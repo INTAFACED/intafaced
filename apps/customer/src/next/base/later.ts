@@ -19,7 +19,6 @@ const LATER = {
   },
   closing: { title: 'Closing your account', words: 'Closing your account isn’t in this app yet.' },
   verification: { title: 'Verification', words: 'Showing who you are isn’t in this app yet.' },
-  support: { title: 'Support', words: 'Writing to Support isn’t in this app yet.' },
   help: { title: 'Help', words: 'Help has no page in this app yet. Ask your question in the search line.' },
   status: { title: 'Is everything working?', words: 'A page that says whether everything works isn’t in this app yet.' },
   fees: { title: 'Fees', words: 'The list of fees isn’t in this app yet. Every review says its fee before you send.' },
@@ -39,7 +38,6 @@ const ALSO: Readonly<Partial<Record<LaterId, string>>> = {
   recovery: 'backup codes 2fa',
   closing: 'close my account delete leave remove',
   verification: 'kyc identity verify passport',
-  support: 'contact customer service live chat person',
   status: 'down broken outage maintenance',
   fees: 'fee tier maker taker commission',
 };

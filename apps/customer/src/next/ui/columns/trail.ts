@@ -14,7 +14,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
-  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling';
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling' | 'write us' | 'talk';
   id?: string;
 }
 export type Page =
@@ -162,13 +162,21 @@ const ACTS: Readonly<Record<string, Act>> = {
   keys: { do: 'keys' },
   telling: { do: 'telling' },
   compromised: { do: 'someone got in' },
+  support: { do: 'write us' },
 };
+/** One conversation with us is asked for by its name. */
+const TALK = 'talk:';
+const actAt = (part: string | undefined): Act | undefined =>
+  part?.startsWith(TALK) ? { do: 'talk', id: part.slice(TALK.length) } : part ? ACTS[part] : undefined;
 /** The sentence for what isn't here yet. */
 export const laterPage = (x: Later): Page => ({ k: 'told', good: true, ...x });
 export function pageAt(at: Visit | undefined): Page | null {
   const later = at?.room === 'home' ? laterOf(at.part) : null;
   if (later) return laterPage(later);
-  if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
+  if (at?.room === 'account') {
+    const act = actAt(at.part);
+    return { k: 'account', ...(act ? { act } : {}) };
+  }
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
   if (at?.room === 'deal' && at.market) return { k: 'deal', market: at.market, id: at.part ?? null };
   if (at?.room !== 'money') return null;

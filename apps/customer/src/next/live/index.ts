@@ -55,6 +55,7 @@ import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
+import { createTalks, withAnswers, withTalks } from './you/support';
 
 const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
@@ -324,6 +325,7 @@ const ownRules = createRules({
     return !('value' in now && now.value.missing.some(({ what }) => what === 'stops'));
   },
 });
+const talks = createTalks({ api: () => api.read(), userId, own });
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
@@ -440,7 +442,7 @@ const plug: Plug = {
     lists,
     alerts,
     swap: (ask) => opensFirst(coins.swap(ask)),
-    inbox: createInbox({ api: () => api.read(), userId, own }),
+    inbox: withAnswers(createInbox({ api: () => api.read(), userId, own }), talks.talks, kept('answers-read', {}), userId),
     ...day.part,
   }),
   person: createPerson({
@@ -456,7 +458,7 @@ const plug: Plug = {
     readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
     trading: access,
   }),
-  rest: { ...createRest(trades, orders.preview), ...ownRules },
+  rest: { ...createRest(trades, orders.preview), ...withTalks(ownRules, talks) },
   review(draft) {
     if (coinStops.isMine(draft)) return coinStops.review(draft);
     return coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft));

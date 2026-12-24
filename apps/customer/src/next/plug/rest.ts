@@ -297,23 +297,31 @@ export interface Topic {
   go: { words: string; to: 'journal' | 'rules' | 'agents' | 'keys' | 'fees' | 'security' | 'money' | 'desk' | 'a person' } | null;
 }
 /** What a question is about. The person picks it, or the screen they come from says it: then nobody has to copy numbers. */
-export type About = { kind: 'trade' | 'order' | 'move' | 'agent' | 'key' | 'something else'; id: string | null };
+export type About = {
+  /** `trick`: somebody tried to cheat them, or did. */
+  kind: 'account' | 'trade' | 'order' | 'move' | 'agent' | 'key' | 'trick' | 'something else';
+  id: string | null;
+};
+/** One thing that was written in a conversation. */
+export interface TalkLine {
+  id: string;
+  at: Time;
+  by: 'you' | 'us' | 'system';
+  name: string | null;
+  words: string;
+  state: 'sent' | 'sending' | 'unanswered';
+}
 /** One conversation with a person of ours, whether it goes back and forth now or over days. */
 export interface Talk {
   id: string;
   title: string;
   about: About;
+  /** `waits for you`: we answered last. */
   state: 'waits for us' | 'waits for you' | 'solved' | 'closed';
-  lines: readonly {
-    id: string;
-    at: Time;
-    by: 'you' | 'us' | 'system';
-    name: string | null;
-    words: string;
-    state: 'sent' | 'sending' | 'unanswered';
-  }[];
-  /** Until when our people may look at the account for this, and what they looked at. Nobody can without a yes. */
-  look: { until: Time | null; seen: readonly { at: Time; words: string }[] };
+  /** When something last happened in it. */
+  at: Time;
+  /** Until when our people may look at the account for this, and what they looked at. Nobody can without a yes. Null: they can't be let in from here. */
+  look: { until: Time | null; seen: readonly { at: Time; words: string }[] } | null;
   /** When somebody will answer, if we have promised that. Null: we haven't, so nobody says a time. */
   answer: { words: string } | null;
   /** It was solved and may be rated once. */
@@ -443,6 +451,8 @@ export interface Rest extends Story {
 
   /** `unknown` for a visitor: help is open to everybody, a conversation needs an address to answer to. */
   talks: Live<readonly Talk[]>;
+  /** Everything written in one of them, the oldest first. */
+  lines(talk: string): Live<readonly TalkLine[]>;
   status: Live<Status>;
   /** The pages outside the app, for people and for programs. Null: not there yet, so no screen shows a link. */
   pages: { docs: string | null; status: string | null; terms: string | null };

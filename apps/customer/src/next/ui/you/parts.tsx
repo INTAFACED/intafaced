@@ -612,8 +612,9 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
   const look = useLook(),
     hidden = useHidden(),
     acting = useActing(),
-    p = usePlug().person,
-    telling = useKnown(p?.telling);
+    { person: p, rest } = usePlug(),
+    telling = useKnown(p?.telling),
+    answers = useKnown(rest?.talks)?.some((t) => t.state === 'waits for you');
   return (
     <div className="y-rows">
       <Name go={go} />
@@ -637,6 +638,9 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
         />
       ) : null}
       {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
+      {rest?.do && rest.talks ? (
+        <Row face="mail" name="Write to us" end={answers ? 'We answered' : 'Open'} press={() => go({ do: 'write us' })} />
+      ) : null}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
@@ -686,7 +690,7 @@ function Name({ go }: { go: Go }): JSX.Element {
       <Row
         face="copy"
         name="Your account number"
-        more="when you write to us"
+        more="when you write to us from outside"
         end={said.id ?? 'Copy'}
         press={() =>
           void navigator.clipboard.writeText(me.id).then(

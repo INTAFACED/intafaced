@@ -9,7 +9,7 @@ import type { Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
-import type { Rest, RestOrder } from '../../plug/rest.ts';
+import type { Rest, RestOrder, Talk } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
@@ -70,6 +70,13 @@ const number = (raw: string, at: string): { n: string } | { field: string; words
 };
 
 // ---------------------------------------------------------------- orders of the account and of the smaller rooms
+
+const TALK: Readonly<Record<Talk['state'], string>> = {
+  'waits for us': 'we have it',
+  'waits for you': 'we answered',
+  solved: 'solved',
+  closed: 'closed',
+};
 
 const PROOFS: Readonly<Record<Proof, string>> = {
   passkey: 'your passkey',
@@ -1129,14 +1136,12 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           { first: true },
         );
     }
-    if (can.talks)
+    if (can.talks && !visitor)
       one(
         'person',
-        'Ask a person',
-        'help support contact question problem report bug broken',
-        ask('Ask a person', [field('words', 'Your question')], (v) =>
-          rest(s, { do: 'ask a person', words: v['words']!, about: { kind: 'something else', id: null } }, 'Ask a person'),
-        ),
+        'Write to us',
+        'help support contact customer service live chat person ask question problem report bug broken',
+        room(s, 'account', 'support'),
       );
     for (const t of list(can.talks)) {
       const state = t.state,
@@ -1145,21 +1150,33 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         `talk:${t.id}`,
         t.title,
         'conversation support help question answer',
-        state,
+        TALK[state],
         [
-          act('open', 'Open it', room(s, 'help', t.id)),
-          act(
-            'write',
-            'Write…',
-            ask(t.title, [field('words', 'Your words')], (v) => rest(s, { do: 'write', talk: t.id, words: v['words']! }, 'Write')),
-          ),
-          t.look.until
-            ? act('look', 'Stop them looking at my account', rest(s, { do: 'let them look', talk: t.id, hours: null }, 'Stop them looking'))
-            : act(
-                'look',
-                'Let them look at my account for a day',
-                rest(s, { do: 'let them look', talk: t.id, hours: 24 }, 'Let them look', undefined, true),
-              ),
+          act('open', 'Open it', room(s, 'account', `talk:${t.id}`)),
+          ...(state === 'closed'
+            ? []
+            : [
+                act(
+                  'write',
+                  'Write…',
+                  ask(t.title, [field('words', 'Your words')], (v) => rest(s, { do: 'write', talk: t.id, words: v['words']! }, 'Write')),
+                ),
+              ]),
+          ...(t.look
+            ? [
+                t.look.until
+                  ? act(
+                      'look',
+                      'Stop them looking at my account',
+                      rest(s, { do: 'let them look', talk: t.id, hours: null }, 'Stop them looking'),
+                    )
+                  : act(
+                      'look',
+                      'Let them look at my account for a day',
+                      rest(s, { do: 'let them look', talk: t.id, hours: 24 }, 'Let them look', undefined, true),
+                    ),
+              ]
+            : []),
           ...(open ? [act('close', 'It’s solved', rest(s, { do: 'close talk', talk: t.id }, 'Close it'))] : []),
           ...(t.rate === 'open'
             ? [
