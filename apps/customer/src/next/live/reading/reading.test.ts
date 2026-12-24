@@ -42,6 +42,7 @@ describe('what stands open', () => {
   const open = (part: Partial<Open>): Open => ({
     trades: [short],
     coins,
+    opening: [],
     whatIf: whatIf('6000'),
     weak: () => null,
     atEntry: () => dec('-70')!,
@@ -77,18 +78,55 @@ describe('what stands open', () => {
     expect(second?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
     expect(asked[0]).toBe('{"BTC-PERP":"47250"}');
   });
-  // Catches: a loss of all trades together that leaves out a liquidation, because each was held against its own price alone.
-  it('says nothing about everything falling while trades share their margin', () => {
-    const two = [short, { ...short, market: 'ETH-PERP' }].map((one) => ({ ...one, marginMode: 'cross' }) as Position);
-    const ids = (trades: Position[]) => foundOpen(open({ trades, whatIf: whatIf('-900') })).map((one) => one.id);
-    expect(ids(two)).not.toContain('if everything moves');
-    expect(ids(two.map((one) => ({ ...one, marginMode: 'isolated' })))).toContain('if everything moves');
+  // Catches: the ending of another open trade told as this one's, and a cost where the exchange may close it on the way.
+  it('looks at the ending of the trade it speaks of, and says no cost where a forced close can’t be ruled out', () => {
+    const long = { ...short, market: 'ETH-PERP', side: 'long', value: '900' } as Position;
+    const ends = [
+      { market: 'ETH-PERP', profit: '0', ends: 'liquidation' as const },
+      { market: 'BTC-PERP', profit: '-4500', ends: null, fills: 1 },
+    ];
+    const first = (more: Partial<WhatIf>) =>
+      foundOpen(
+        open({ coins: [], trades: [long, short], whatIf: () => partial<WhatIf>({ change: '-4500', positions: ends, ...more }) }),
+      )[0];
+    expect(first({})?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
+    expect(first({})?.figures[0]?.name).toBe('If BTC rises 5%, after an order on the way');
+    expect(first({ unsure: true })?.words).toBe('Your BTC short has no stop.');
+  });
+  // Catches: "you'd lose $900" about trades that share their margin, without that they are closed by force together or that it may happen.
+  it('says who is liquidated when everything moves, what is gone at worst, and where it can’t be ruled out', () => {
+    const two = [short, { ...short, market: 'ETH-PERP' }] as Position[];
+    const asked: string[][] = [];
+    const all = (more: Partial<WhatIf>) =>
+      foundOpen(
+        open({
+          trades: two,
+          coins: [],
+          opening: [{ market: 'SOL-PERP', mark: '100' }],
+          whatIf(prices) {
+            asked.push(Object.keys(prices));
+            return partial<WhatIf>({
+              change: '-900',
+              positions: two.map(({ market }) => ({ market, profit: '-450', ends: null })),
+              ...more,
+            });
+          },
+        }),
+      ).find((one) => one.id === 'if everything moves');
+    expect(all({})?.words).toBe('If everything falls 10%, you’d lose about $900.');
+    expect(asked).toContainEqual(['SOL-PERP', 'BTC-PERP', 'ETH-PERP']);
+    expect(all({ unsure: true })?.words).toBe(
+      'If everything falls 10%, you’d lose about $900. That the exchange closes a trade by force on the way can’t be ruled out.',
+    );
+    const gone = all({ worst: '-1000', positions: two.map(({ market }) => ({ market, profit: '-450', ends: 'liquidation' })) });
+    expect(gone?.words).toBe('If everything falls 10%, you’d lose about $900. Of your trades, two would be liquidated.');
+    expect(gone?.figures.at(-1)).toMatchObject({ name: 'If the exchange keeps the rest of the margin', amount: '-1000' });
   });
 });
 
 describe('the last weeks', () => {
   const facts = factsOf([ended('a', on(3), '20'), ended('b', on(9), '1576.19'), ended('c', on(15), '-40'), ended('d', on(22), '12')]);
-  const rows = [fill(on(20), '-100'), fill(on(21, 0), '-4.51'), fill(on(23), '-3'), fill(on(24), '0.25')];
+  const rows = [fill(on(20), '-100'), fill(on(21, 0), '-4.501'), fill(on(23), '-3'), fill(on(24), '0.25')];
   const weeks = { facts, untold: [], rows, from: 0 };
   it('tells the best trade of the month with its costs, and what the days since Monday cost', () => {
     const [best, fees] = foundLately(weeks, NOW);
