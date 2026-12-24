@@ -145,9 +145,7 @@ export function MarketsRoom(): JSX.Element {
             ' '
           )
         ) : middle ? (
-          <span>
-            The middle one {cmp(middle, '0') < 0 ? 'lost' : 'gained'} {pct(middle, 1, false).replace('−', '')}
-          </span>
+          <span>Median move {pct(middle, 1)}</span>
         ) : (
           ' '
         )}
