@@ -28,10 +28,16 @@ afterEach(async () => {
   host.remove();
 });
 
-const as = (userId: string | null, children: React.ReactNode, more: object = {}) =>
+const as = (
+  userId: string | null,
+  children: React.ReactNode,
+  { subAccountId, ...more }: { subAccountId?: string; logout?: unknown } = {},
+) =>
   act(async () =>
     root.render(
-      <TestSessionProvider value={{ session: userId ? { userId } : null, userId, api, ...more }}>{children}</TestSessionProvider>,
+      <TestSessionProvider value={{ session: userId ? { userId, subAccountId } : null, userId, api, ...(more as object) }}>
+        {children}
+      </TestSessionProvider>,
     ),
   );
 
@@ -62,4 +68,46 @@ it('takes the messages of one person away before the next one signs in', async (
   await as(null, page);
   await as(B, page);
   expect(document.body.textContent).not.toContain('TEST stop fired');
+});
+
+// Catches: what was read or typed on the main account still standing there as the sub-account's own, or the other way round.
+it('makes the page anew when a person switches to a sub-account and back', async () => {
+  const page = (
+    <Shell path="/help">
+      <input name="draft" />
+    </Shell>
+  );
+  const draft = () => host.querySelector<HTMLInputElement>('input[name=draft]');
+  await as(A, page);
+  for (const subAccountId of [B, undefined]) {
+    const before = draft();
+    before!.value = 'typed here';
+    await as(A, page, { subAccountId });
+    expect(before!.isConnected).toBe(false);
+    expect(draft()!.value).toBe('');
+  }
+});
+
+// Catches: a sign-out the server never confirmed that looks finished, while a reload signs the person back in.
+it('still says that a sign-out was not confirmed after the page was made anew', async () => {
+  const page = (
+    <Shell path="/help">
+      <p>page</p>
+    </Shell>
+  );
+  let answer: (result: unknown) => void = () => undefined;
+  const logout = () => new Promise((resolve) => (answer = resolve));
+  const press = async (name: string) => {
+    const button = await vi.waitFor(() => {
+      const found = [...host.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.textContent)?.trim() === name);
+      return found ?? Promise.reject(new Error(`no button ${name}`));
+    });
+    await act(async () => button.click());
+  };
+  await as(A, page, { logout });
+  await press('Account menu');
+  await press('Sign out');
+  await as(null, page);
+  await act(async () => answer({ ok: false, reason: 'unreachable', message: 'TEST' }));
+  expect(host.textContent).toContain('Not signed out yet');
 });
