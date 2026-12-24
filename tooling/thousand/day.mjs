@@ -1,0 +1,280 @@
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { world, signed, person, market, order } from '../../packages/venue-practice/src/practice.testkit.ts';
+import { U, fmt, tally, compare } from './book.mjs';
+import { ledger, shown } from './read.mjs';
+const config = JSON.parse(readFileSync(new URL('round.json', import.meta.url)));
+const hour = 3600000;
+const BTC = 'BTC-PERP';
+const coin = ['BTC', 'HYPE'];
+const unit = (c) => (c === 'BTC' ? U / 100000n : U / 100n);
+const opposite = (side) => (side === 'buy' ? 'sell' : 'buy');
+const count = {
+  days: 0,
+  orders: 0,
+  accepted: 0,
+  fills: 0,
+  replays: 0,
+  restarts: 0,
+  hours: 0,
+  payments: 0,
+  credits: 0,
+  spots: 0,
+  stops: 0,
+  moves: 0,
+  gaps: 0,
+  offline: 0,
+  turns: 0,
+  partials: 0,
+  inspections: 0,
+};
+const found = new Map();
+const diagnostic = (key, seed, step) => {
+  if (!found.has(key)) {
+    found.set(key, [seed, step]);
+    console.log('difference', key, seed, step);
+  }
+  if (found.size >= 10) throw Error('ten differences');
+};
+function checkTools(raw, b, view, other) {
+  const clean = compare(raw, b, view);
+  assert.deepEqual(clean, []);
+  const trials = {
+    cash: (x) => (x.balances[0].total += U / 100n),
+    equity: (x) => (x.equity -= U / 100n),
+    average: (x) => (x.positions[0].entryPrice += U),
+    quantity: (x) => (x.positions[0].size *= 2n),
+    direction: (x) => (x.positions[0].side = 'short'),
+    protection: (x) => (x.bare[BTC] = x.positions[0].size / 2n),
+    owner: (x) => x.fillIds.push(other.fillIds[0]),
+    'one order': (x) => x.historyIds.push(x.historyIds[0]),
+    status: (x) => (x.deals[BTC].is = 'closed'),
+    'receipt fee': (x) => (x.receipts[0].fee.amount = '0'),
+    'activity net': (x) => (x.sums.earned = '0'),
+    unknown: (x) => (x.unknown = '0'),
+  };
+  for (const [label, plant] of Object.entries(trials)) {
+    const broken = structuredClone(view);
+    plant(broken);
+    assert.ok(compare(raw, b, broken).includes(label), label);
+    console.log('caught', label);
+  }
+  assert.deepEqual(compare(raw, b, view), []);
+}
+async function run(seed, calibrate = false) {
+  let s = seed + 275939;
+  const roll = (n) => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return Math.floor((s / 4294967296) * n);
+  };
+  const style = seed % 8;
+  const start = (style === 5 ? 100000000n : 100000n) * U;
+  const w = world({ start: fmt(start) });
+  const people = [person('day-' + seed), person('neighbour-' + seed)];
+  const db = ledger(w.path);
+  const marks = new Map([
+    ['BTC', 50000n * U],
+    ['HYPE', 60n * U],
+  ]);
+  const show = (c) => {
+    const m = marks.get(c),
+      tick = c === 'BTC' ? U : U / 100n;
+    w.book(c, { bid: fmt(m - tick), ask: fmt(m + tick), size: c === 'BTC' ? '1000' : '1000000' });
+    w.prices(c, fmt(m));
+  };
+  const refresh = () => coin.forEach(show);
+  const data = (i = 0) => db.read(i + 1, start);
+  let step = -1;
+  async function inspect(i = 0) {
+    const raw = data(i),
+      b = tally(raw, marks),
+      view = await shown(w, people[i]);
+    if (calibrate) return { raw, b, view };
+    for (const e of compare(raw, b, view)) diagnostic(e, seed, step);
+    count.inspections++;
+    return { raw, b, view };
+  }
+  async function send(i, intent, replay = 0) {
+    w.now++;
+    const who = people[i],
+      before = data(i);
+    let result;
+    try {
+      const { prepared, signature } = await signed(w, who, intent);
+      const submit = () => w.venue.submit(prepared, signature);
+      if (replay === 1) {
+        const [a, b] = await Promise.all([submit(), submit()]);
+        assert.deepEqual(a, b);
+        result = a;
+      } else {
+        result = await submit();
+        if (replay === 2) {
+          w.restart();
+          refresh();
+          assert.deepEqual(await submit(), result);
+          if (!calibrate) count.restarts++;
+        }
+      }
+      const after = data(i);
+      if (after.actions !== before.actions + 1) diagnostic('submission count', seed, step);
+      const n = intent.orders?.length ?? 1;
+      if (after.ids.length - before.ids.length > n) diagnostic('extra order', seed, step);
+      if (!calibrate && replay) count.replays++;
+    } catch (e) {
+      if (e.name !== 'VenueRefusalError') throw e;
+      return false;
+    }
+    return result.definite && result.accepted;
+  }
+  const open = (key, side, amount = '0.01') =>
+    market(side, { symbol: BTC, price: side === 'buy' ? '54000' : '46000', amount, clientOrderKey: key });
+  function guard(symbol, side, amount, at, key, parent) {
+    return market(side, {
+      symbol,
+      price: fmt(((side === 'sell' ? at * 9n : at * 11n) / 10n / U) * U),
+      amount,
+      reduceOnly: true,
+      trigger: { price: at, source: 'mark', role: 'stop_loss' },
+      clientOrderKey: key,
+      ...(parent ? { parentClientOrderKey: parent } : {}),
+    });
+  }
+  try {
+    refresh();
+    for (const p of people) await w.venue.balances(p.account);
+    assert.ok(await send(1, open('test:other:' + seed, 'sell', '0.007')));
+    if (calibrate) {
+      assert.ok(await send(0, open('test:initial', 'buy')));
+      assert.ok(await send(0, guard(BTC, 'sell', '0.01', 48000n * U, 'test:stop')));
+      const { raw, b, view } = await inspect();
+      assert.equal(view.bare[BTC], 0n);
+      checkTools(raw, b, view, (await inspect(1)).view);
+      return;
+    }
+    await inspect(1);
+    let latest = (await inspect()).view;
+    for (step = 0; step < config.steps; step++) {
+      const key = 'test:' + seed + ':' + step;
+      const c = coin[roll(2)],
+        tick = c === 'BTC' ? U : U / 100n;
+      const symbol = (style === 0 ? 'BTC' : c) + (roll(100) < (style === 3 ? 53 : 15) ? '-USDC' : '-PERP');
+      const base = symbol.split('-')[0];
+      const spot = symbol.endsWith('USDC');
+      if (step % 37 === 7) {
+        const hourAt = (Math.floor(w.now / hour) + 1) * hour;
+        w.rates.push({ timeMs: hourAt, rate: roll(2) ? '0.00012' : '-0.00023', premium: null });
+        w.now = hourAt + 500;
+        refresh();
+        w.venue.tick();
+        await w.venue.settleFunding();
+        count.hours++;
+        latest = (await inspect()).view;
+      }
+      if (step % 33 === 10) {
+        const deposit = { asset: 'USDC', amount: BigInt(roll(900) + 1) * U, ref: '84532:credit-' + seed + '-' + step + ':0' };
+        assert.equal(w.venue.credit(people[0].account, deposit), true);
+        assert.equal(w.venue.credit(people[0].account, deposit), false);
+        count.credits++;
+        latest = (await inspect()).view;
+      }
+      if (step % 42 === 14) {
+        w.restart();
+        refresh();
+        count.restarts++;
+        latest = (await inspect()).view;
+      }
+      if (step % 30 === 11) {
+        w.venue.onAway([c], 'TEST offline');
+        count.offline++;
+        refresh();
+        latest = (await inspect()).view;
+      }
+      const gap = roll(100) < (style === 2 ? 13 : 4);
+      const before = marks.get(c);
+      const shift = BigInt(roll(2) ? 1 : -1) * (gap ? before / 15n : tick * BigInt(1 + roll(23)));
+      marks.set(c, ((before + shift) / tick) * tick);
+      if (gap) count.gaps++;
+      show(c);
+      latest = (await inspect()).view;
+      const m = marks.get(base);
+      const pos = latest.positions.find((p) => p.symbol === symbol);
+      const held = latest.balances.find((p) => p.asset === base)?.free ?? 0n;
+      let side = roll(2) ? 'buy' : 'sell';
+      let size = (base === 'BTC' ? 30n : 50n) * unit(base) * BigInt(style === 4 ? 1 : 1 + roll(style === 5 ? 900 : 32));
+      const act = roll(100);
+      let reduceOnly = false;
+      if (spot) {
+        if (held < unit(base) * 30n || act < 52) side = 'buy';
+        else {
+          side = 'sell';
+          size = (held / BigInt(1 + roll(3)) / unit(base)) * unit(base);
+        }
+      } else if (pos) {
+        const same = pos.side === 'long' ? 'buy' : 'sell';
+        if (act < 30) {
+          side = opposite(same);
+          reduceOnly = true;
+          size = pos.size;
+          if (act < 19 && size >= unit(base) * 2n) {
+            size = (size / 2n / unit(base)) * unit(base);
+            count.partials++;
+          }
+        } else if (act < 49) {
+          side = opposite(same);
+          size += pos.size;
+          count.turns++;
+        } else if (act < 72) side = same;
+      }
+      const at = (m / U) * U;
+      const low = at - (at / 25n / U) * U,
+        high = at + (at / 25n / U) * U;
+      const amount = fmt(size),
+        price = fmt(side === 'buy' ? high : low);
+      const entry = market(side, { amount, price, symbol, reduceOnly, clientOrderKey: key });
+      const stops = data().live.filter((o) => o.trigger?.state === 'waiting');
+      let intent = entry;
+      if (stops.length && act >= 95) {
+        const o = stops[roll(stops.length)];
+        const mid = marks.get(o.symbol.split('-')[0]);
+        const triggerPrice = ((o.side === 'sell' ? mid * 98n : mid * 102n) / 100n / U) * U;
+        intent = { kind: 'move_trigger', symbol: o.symbol, venueClientOrderId: o.venueClientOrderId, triggerPrice, price: o.price };
+        count.moves++;
+      } else if (!spot && !reduceOnly && roll(100) < 22) {
+        const stop = guard(symbol, opposite(side), amount, side === 'buy' ? low : high, key + ':stop', key);
+        intent = { kind: 'place_orders', actionKey: key + ':group', orders: [entry, stop] };
+      } else if (!reduceOnly && roll(100) < 10) {
+        intent = order(side, { amount, symbol, clientOrderKey: key, price: fmt(side === 'buy' ? low : high) });
+      }
+      const replay = roll(100);
+      const yes = await send(0, intent, replay < 6 ? 1 : replay < 9 ? 2 : 0);
+      if (intent.kind.startsWith('place_')) count.orders++;
+      if (yes && intent.kind.startsWith('place_')) count.accepted++;
+      latest = (await inspect()).view;
+      if (step % 15 === 4) await inspect(1);
+    }
+    await inspect(1);
+    const r = data();
+    count.fills += r.fills.length;
+    count.payments += r.funding.length;
+    count.spots += r.fills.filter((x) => x.symbol.endsWith('-USDC')).length;
+    count.stops += r.live.filter((x) => x.trigger).length;
+    count.days++;
+  } finally {
+    db.close();
+    w.close();
+  }
+}
+const first = config.first + Number(process.argv[2]) * config.days;
+await run(0, true);
+for (let seed = first; seed < first + config.days; seed++) {
+  try {
+    await run(seed);
+  } catch (e) {
+    console.log('seed', seed);
+    throw e;
+  }
+  if (seed % 10 === 0) console.log('progress', seed, count.accepted);
+}
+console.log('total', JSON.stringify({ first, ...count, found: [...found] }));
+assert.ok(count.payments > 0 && count.fills > 0);
+assert.equal(found.size, 0);
