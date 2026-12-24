@@ -10,7 +10,7 @@ import { costs, gets, makes } from '../columns/cents.ts';
 import { useMarks } from '../columns/coin.tsx';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useKnown, useMarket, usePlug, useStep } from '../columns/kit.tsx';
 import { leave } from '../columns/left.ts';
-import { guarded, useCuts, useLost, useParts, useReview } from '../columns/sure.tsx';
+import { arrives, guarded, priceIs, useCuts, useLost, useParts, useReview } from '../columns/sure.tsx';
 import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
@@ -256,9 +256,12 @@ export function Review({ draft, back }: { draft: Draft; back?: () => void }): JS
             </Tell>
           ) : null}
           {v.value && sized && v.earns ? <Tell name="Worth">{cash(v.value)}</Tell> : null}
-          {v.price && draft.do !== 'protect' ? <Tell name="Price you get">{priced(m, v.price)}</Tell> : null}
+          {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
+            <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
+          ) : null}
           {v.worst && draft.do !== 'protect' ? <Tell name="Never worse than">{priced(m, v.worst)}</Tell> : null}
           {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
+          {v.arrives ? <Tell name="You get">{arrives(v.arrives)}</Tell> : null}
           {v.liquidation.after || v.noLiquidationAfter ? (
             <Tell name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Tell>
           ) : null}

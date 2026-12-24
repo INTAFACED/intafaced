@@ -26,7 +26,7 @@ export type Page =
   | { k: 'order'; id: string }
   | { k: 'move'; id: string }
   | { k: 'line'; id: string }
-  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string }
+  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string; /** The price it waits for. */ at?: Dec }
   | {
       k: 'trade';
       id: string;
