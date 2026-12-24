@@ -192,6 +192,7 @@ test('on Hyperliquid’s test network a long opens with its stop and target, the
   const [size, stop, target, nearer] = [twice(half), under(90), over(120), under(93)];
   const before = await exchange.account(owner);
   const began = Date.now() - 1_000;
+  await quiet();
   await openToTrade(page, run.read().person, privateKey);
   await honestAccount(page, owner);
 
@@ -242,6 +243,7 @@ test('on Hyperliquid’s test network an order that waits gets another price and
   const [price, lower, stop] = [under(80), under(75), under(60)];
   const size = halfAt(lower);
   const rests = (at) => ({ exits: [`stop_loss ${stop} waits`], orders: [`buy ${size} at ${at}`] });
+  await quiet();
   await openToTrade(page, run.read().person, privateKey);
 
   await quiet();
