@@ -300,7 +300,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins'),
-    [box, { w }] = useSize<HTMLDivElement>();
+    [box, { w }] = useSize<HTMLDivElement>(),
+    // where one row would be drawn out into a long thin line, the coins stand in two columns
+    pair = coins.length > 5 && (held.length ? w * 0.65 : w) > 1400;
   return (
     <Vessel
       where="trading"
@@ -328,7 +330,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     >
       <div className={`v-two${coins.length && held.length ? '' : ' one'}`} ref={box}>
         {coins.length ? (
-          <div className="v-coins list">
+          <div className={`v-coins list${pair ? ' pair' : ''}`} style={{ '--rows': Math.ceil(coins.length / 2) } as CSSProperties}>
             <p className="v-group" title={lies?.words}>
               <span className="name">{coins.length === 1 ? 'One coin' : `${coins.length} coins`}. Only dollars can leave</span>
               <span className="n">{lies ? cash(lies.amount) : ''}</span>

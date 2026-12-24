@@ -433,6 +433,21 @@
     color: var(--down);
   }
 }
+.money .v-coins.pair {
+  display: grid;
+  grid: 26px repeat(var(--rows), minmax(25px, 124px)) / 1fr 1fr;
+  grid-auto-flow: column;
+  column-gap: 26px;
+  & .v-group {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  & .v-coin {
+    max-height: none;
+  }
+  & .way {
+    height: min(62%, 72px);
+  }
+}
 @container (max-width: 400px) {
   .money .v-coin .each {
     display: none;
