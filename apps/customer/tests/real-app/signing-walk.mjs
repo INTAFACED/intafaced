@@ -3,7 +3,7 @@ import { fromUnits, restartService, toUnits } from './stack.mjs';
 import { confirmDrop } from './venue-exits.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
-import { continueInWallet, sameDecimal, testVenue, venueMinutePassed, venueRecord } from './venue.mjs';
+import { continueInWallet, pressInList, sameDecimal, testVenue, venueMinutePassed, venueRecord } from './venue.mjs';
 
 // The one walk a wallet takes in the daily run on Hyperliquid's own test network (intafaced#16632; J-wallet-01-hl-venue). A person presses the app; after each press the exchange
 // is asked, never the app (exchange-reads.mjs). Every figure is TEST.
@@ -86,7 +86,7 @@ export async function cancelWhatIsLeft(page, { exchange, owner }) {
   for (const { cloid, trigger } of await left()) {
     const open = async () => (await left()).some((o) => o.cloid === cloid);
     const cancel = orderRow(page, cloid).getByRole('button', { name: 'Cancel', exact: true });
-    const pressed = await cancel.click({ timeout: 20_000 }).then(
+    const pressed = await pressInList(page, cancel, { timeout: 20_000 }).then(
       () => true,
       async (err) => {
         if (await open()) throw err;
