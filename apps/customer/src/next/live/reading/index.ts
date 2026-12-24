@@ -2,7 +2,7 @@
  * `plug.reading`: what somebody's own account says, from the same lists and the same sums as every other screen. What stands open is looked at again
  * at every price and waits for nothing else. The past is worked out once for each new list, in small pieces so that the page never waits for it.
  */
-import { sumOf, type Scaled } from '../../../data/decimal';
+import { dec, sumOf, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
 import { resting, withWaits, type Coin } from '../../base/if-moved';
 import type { Holding, Known, Live, MarketId, Plug, Position, Time, Trade } from '../../plug';
@@ -28,7 +28,7 @@ import { bestOf, ordered, plain } from './choose';
 import { factsOf } from './facts';
 import { BOOKED_KINDS, ENOUGH, KINDS, LATER_KINDS, type Booked, type Found, type Past } from './habits';
 import { foundLately, lastTrade, type Weeks } from './lately';
-import { foundOpen, type Open } from './open';
+import { foundOpen, type Open, type Said } from './open';
 import * as say from './words';
 
 /**
@@ -212,6 +212,18 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   }));
 });
 
+/**
+ * What stands first on these trades. An account that was read and the copy of it are the same trades, so the sentence somebody is reading stays
+ * while the one becomes the other. Another trade, or another size, is something new to say.
+ */
+let first: { readonly of: string; readonly said: Said } | null = null;
+const tradesIn = (trades: readonly Position[]): string =>
+  JSON.stringify(trades.map(({ market, side, size }) => [market, side, String(dec(size))]).sort());
+const saidOf = (trades: readonly Position[]): Said | null => (first?.of === tradesIn(trades) ? first.said : null);
+const saying = (trades: readonly Position[], top: Said | null | undefined): void => {
+  if (top && trades.length > 0) first = { of: tradesIn(trades), said: { id: top.id, market: top.market } };
+};
+
 /** An account that was only read, as it stood then: a public one, before it is copied. */
 export interface ReadAccount {
   readonly at: Time;
@@ -233,16 +245,20 @@ export const readingOf = ({ at, borrowed = false, trades, coins, account: read, 
       );
       // an order that would open a trade where no price is known leaves out what becomes of everything
       const whole = adding.every((one) => opening.some(({ market }) => market === one.symbol));
-      const all = foundOpen({
-        borrowed,
-        trades,
-        coins,
-        opening,
-        whatIf: would,
-        weak: (market) => (trades.find((one) => one.market === market)?.guardsRead === 'known' ? weakIn(read, market, null) : null),
-        atEntry: () => null,
-        moves: (market) => movesIn(days, market),
-      }).filter((one) => whole || one.id !== 'if everything moves');
+      const all = foundOpen(
+        {
+          borrowed,
+          trades,
+          coins,
+          opening,
+          whatIf: would,
+          weak: (market) => (trades.find((one) => one.market === market)?.guardsRead === 'known' ? weakIn(read, market, null) : null),
+          atEntry: () => null,
+          moves: (market) => movesIn(days, market),
+        },
+        saidOf(trades),
+      ).filter((one) => whole || one.id !== 'if everything moves');
+      saying(trades, all[0]);
       const past = { state: 'unread' as const, fills: 0, trades: 0, since: null, words: say.WITH_COPY };
       return { at, value: { first: all[0] ?? null, all, best: all.slice(0, 5), past } };
     },
@@ -307,13 +323,15 @@ export function createReading(copy: () => Live<CopyNow> | undefined): Live<Readi
       const soon = has(ended) && has(untold) ? lastOf({ trades: ended.value, untold: untold.value, start, day }) : null;
       const last = now.trades.length === 0 ? (soon ?? whole?.last) : null;
       const parts = {
-        open: foundOpen(now),
+        open: foundOpen(now, saidOf(now.trades)),
         lately: [...(last ? [last] : []), ...(whole?.weeks ?? [])],
         habits: has(made) ? made.value.habits : [],
       };
       const top = (now.trades.length === 0 ? parts.lately : parts.open)[0] ?? null;
       // whether a short stands on a coin of theirs decides what is said about it
       const waits = now.settling && !top?.urgent && now.trades.some((one) => one.side === 'short');
+      // while the stops can't be read, what comes first is said without them and isn't what stays
+      if (!waits && now.trades.every((one) => one.guardsRead !== 'unknown')) saying(now.trades, top);
       return {
         first: waits ? null : top,
         all: [...parts.open, ...parts.lately, ...parts.habits.map(plain)],
