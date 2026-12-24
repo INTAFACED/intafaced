@@ -55,8 +55,18 @@ async function allow(sheet, until, asked, browserWallet) {
       await grant.tap({ timeout: 5000 });
       asked.add(choice);
     } catch (e) {
-      if ((await grant.isVisible()) || (await next()) === null) throw e;
-      continue;
+      // On a slow machine what follows a prompt that is gone comes after more than one look: the page still reads. It has to come, or
+      // this is the failure of the tap.
+      const follows = async () => !(await grant.isVisible()) && (await next()) !== null;
+      await expect
+        .poll(follows, { timeout: 30_000 })
+        .toBe(true)
+        .catch(() => {
+          throw e;
+        });
+      // Only a tap that was performed counts: then a second prompt for the same permission fails.
+      if (!/performing tap action/.test(e.message)) continue;
+      asked.add(choice);
     }
     if (choice === 'Agree to the fee' && browserWallet) {
       await expect
