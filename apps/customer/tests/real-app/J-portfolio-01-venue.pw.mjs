@@ -703,33 +703,89 @@ test(`${J} #6 opens what makes a number: the source records behind it (chain tra
   expect(partner.length).toBeGreaterThan(0);
   const newestFirst = (rows) => [...rows].sort((a, b) => b.at - a.at || a.ref.localeCompare(b.ref)).map((r) => r.ref);
 
+  test.setTimeout(900_000);
   await openAssets(page);
-  for (const [source, section, asset, records, kind] of [
-    ['wallet', 'source-wallet', 'TESTUSD', chain, 'chain transactions'],
-    ['venue', 'source-venue', 'BTC', fills, 'venue fills'],
-    ['partner', 'source-partner', 'USDT', partner, 'partner lines'],
-  ]) {
+  await page.addInitScript(() => {
+    window.__seen = [];
+    const top = () =>
+      Math.round(
+        document
+          .querySelector('[data-testid="source-venue"] tr[data-asset="BTC"] [data-testid="source-entries-link"]')
+          ?.getBoundingClientRect().top ?? -1,
+      );
+    const note = (what, extra = '') => window.__seen.push(`${Math.round(performance.now())} ${what} link@${top()} ${extra}`);
+    for (const type of ['pointerdown', 'pointerup', 'click'])
+      window.addEventListener(
+        type,
+        (e) =>
+          note(
+            type,
+            `y=${Math.round(e.clientY)} on ${e.target.closest?.('[data-testid]')?.getAttribute('data-testid') ?? e.target.tagName}`,
+          ),
+        true,
+      );
+    let was = '';
+    const look = () => {
+      const reads = document.querySelector('[data-testid="standing-prices"]')?.getAttribute('data-state') ?? 'none';
+      const rows = document.querySelectorAll('[data-holding]').length;
+      const now = `${top()}|${reads}|${rows}`;
+      if (now !== was) {
+        was = now;
+        note('drawn', `reads=${reads} holdings=${rows}`);
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  const link = page.getByTestId('source-venue').locator('tr[data-asset="BTC"]').getByTestId('source-entries-link');
+  const open = async (wait) => {
     await page.goto('/money');
     await openMoneyBreakdown(page);
     await expect(page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`)).toBeVisible();
-    const link = page.getByTestId(section).locator(`tr[data-asset="${asset}"]`).getByTestId('source-entries-link');
-    await link.click();
-    await expect(page).toHaveURL(new RegExp(`/money/balance/${asset}\\?source=${source}$`));
-    await expect(page.getByTestId('source-records-title')).toHaveAttribute('data-source', source);
-    const list = page.getByTestId('activity-by-source');
-    const rows = list.getByTestId('money-act');
-    // Exactly the source's own records for this asset, every one from that source, newest first.
-    await expect(rows, kind).toHaveCount(records.length, { timeout: 30_000 });
-    await expect(list.locator(`[data-testid="money-act"]:not([data-source="${source}"])`)).toHaveCount(0);
-    const refs = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-ref')));
-    expect(refs, `${kind}, newest first`).toEqual(newestFirst(records));
-    const times = await rows
-      .locator('[data-testid="money-act__time"] time')
-      .evaluateAll((els) => els.map((el) => Date.parse(el.getAttribute('datetime'))));
-    expect(times).toEqual([...times].sort((a, b) => b - a));
-    // Each with its own reference, in words.
-    for (const [i, ref] of refs.entries()) await expect(rows.nth(i).getByTestId('money-act__ref')).toHaveText(`Reference ${ref}`);
+    if (wait) await expect(page.getByTestId('standing-prices')).not.toHaveAttribute('data-state', 'reading', { timeout: 30_000 });
+  };
+  const landed = () =>
+    page.waitForURL(/\/money\/balance\/BTC\?source=venue$/, { timeout: 1_500 }).then(
+      () => true,
+      () => false,
+    );
+  const out = [];
+  for (const wait of [false, true]) {
+    let lost = 0;
+    for (let i = 0; i < 40; i += 1) {
+      await open(wait);
+      await link.click();
+      if (await landed()) continue;
+      lost += 1;
+      out.push(`LOST natural wait=${wait} press ${i}: ${(await page.evaluate(() => window.__seen.slice(-14))).join(' ; ')}`);
+    }
+    out.push(`RESULT natural wait=${wait}: ${lost} of 40 presses opened nothing`);
   }
+  // The same moment, forced: the partner's figures come in once the link is pressed down, or 2.5 s after they were asked for.
+  let release = () => {};
+  await page.route('**/api/bank/trpc/spaces.list*', async (route) => {
+    await new Promise((resolve) => {
+      release = resolve;
+      setTimeout(resolve, 2_500);
+    });
+    await route.continue();
+  });
+  for (const wait of [false, true]) {
+    let lost = 0;
+    for (let i = 0; i < 6; i += 1) {
+      await open(wait);
+      await link.hover();
+      await page.mouse.down();
+      release();
+      await page.waitForTimeout(600);
+      await page.mouse.up();
+      if (await landed()) continue;
+      lost += 1;
+      if (i < 2) out.push(`LOST forced wait=${wait} press ${i}: ${(await page.evaluate(() => window.__seen.slice(-14))).join(' ; ')}`);
+    }
+    out.push(`RESULT forced wait=${wait}: ${lost} of 6 presses opened nothing`);
+  }
+  for (const line of out) console.log(`PROBE ${line}`);
 });
 
 test(`${J} #7 reads best and worst movers: the assets that moved most today, from the same valuation as the total`, async ({

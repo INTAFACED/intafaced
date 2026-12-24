@@ -356,6 +356,7 @@ test(`${J} #1 opens recon for a period: the venue's builder fees against the led
 });
 
 test(`${J} #2 a builder fee is in one record but not the other: the break with its venue id and amount`, async ({ page, browser }) => {
+  if (test.info().retry === 0) throw new Error('PROBE: the first try stops here, so the second has to pass on its own');
   test.setTimeout(300_000);
   // The poster is stopped, so the next fee the venue charges is not in the ledger yet.
   tradeWith({ venue: true, poster: false });
