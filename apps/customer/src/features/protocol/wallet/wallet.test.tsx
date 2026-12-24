@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DiscoveredWallet, SignResult } from './eip1193';
+import { EMBEDDED_WALLET_RDNS } from '../embedded-wallet/embedded-provider';
 import { WalletConnectionHost } from '../../../shared/wallet-connection-host';
 import { useWallet, WalletProvider, type WalletApi } from './WalletProvider';
 
@@ -247,7 +248,7 @@ describe('wallet provider', () => {
     try {
       await act(async () =>
         root.render(
-          <WalletConnectionHost>
+          <WalletConnectionHost ownerKey="user-a">
             <WalletProvider key="desk" scope="venue-desk">
               <Probe />
             </WalletProvider>
@@ -259,7 +260,7 @@ describe('wallet provider', () => {
       const callsBefore = calls.length;
       await act(async () =>
         root.render(
-          <WalletConnectionHost>
+          <WalletConnectionHost ownerKey="user-a">
             <WalletProvider key="wallet" scope="/wallet">
               <Probe />
             </WalletProvider>
@@ -268,6 +269,62 @@ describe('wallet provider', () => {
       );
       expect(api).toMatchObject({ status: 'connected', address: ADDR });
       expect(calls.length).toBe(callsBefore);
+    } finally {
+      window.removeEventListener('eip6963:requestProvider', announce);
+    }
+  });
+
+  it('WalletConnectionHost disconnects and discards user A made wallet when A signs out and user B signs in', async () => {
+    const madeA: DiscoveredWallet = {
+      ...wallet([ADDR]),
+      info: { uuid: 'u-made-a', name: 'INTAFACED Wallet', icon: '', rdns: EMBEDDED_WALLET_RDNS },
+    };
+    let activeWallet: DiscoveredWallet | null = madeA;
+    const announce = () => {
+      if (activeWallet) {
+        window.dispatchEvent(
+          new CustomEvent('eip6963:announceProvider', { detail: { info: activeWallet.info, provider: activeWallet.provider } }),
+        );
+      }
+    };
+    window.addEventListener('eip6963:requestProvider', announce);
+    try {
+      await act(async () =>
+        root.render(
+          <WalletConnectionHost ownerKey="user-a">
+            <WalletProvider scope="/wallet">
+              <Probe />
+            </WalletProvider>
+          </WalletConnectionHost>,
+        ),
+      );
+      await act(async () => api.connect(madeA));
+      expect(api).toMatchObject({ status: 'connected', address: ADDR });
+      expect(sessionStorage.getItem('if.web3.wallet')).toBe(EMBEDDED_WALLET_RDNS);
+
+      activeWallet = null;
+      await act(async () =>
+        root.render(
+          <WalletConnectionHost ownerKey={null}>
+            <WalletProvider scope="/wallet">
+              <Probe />
+            </WalletProvider>
+          </WalletConnectionHost>,
+        ),
+      );
+      expect(api).toMatchObject({ status: 'disconnected', address: null });
+      expect(sessionStorage.getItem('if.web3.wallet')).toBeNull();
+
+      await act(async () =>
+        root.render(
+          <WalletConnectionHost ownerKey="user-b">
+            <WalletProvider scope="/wallet">
+              <Probe />
+            </WalletProvider>
+          </WalletConnectionHost>,
+        ),
+      );
+      expect(api).toMatchObject({ status: 'disconnected', address: null });
     } finally {
       window.removeEventListener('eip6963:requestProvider', announce);
     }

@@ -197,8 +197,10 @@ type WalletProviderProps = {
 
 export function WalletProvider(props: WalletProviderProps) {
   const override = useContext(TestOverrideContext);
+  const host = useWalletConnectionHost();
   if (override) return <Context.Provider value={override}>{props.children}</Context.Provider>;
-  return <LiveWalletProvider {...props} />;
+  const hostKey = props.discovery !== false && host !== null ? `host:${host.id}` : 'own';
+  return <LiveWalletProvider key={hostKey} {...props} />;
 }
 
 function LiveWalletProvider({ children, discovery = true, scope, chainId: configured = APP_CHAIN_ID, gate = true }: WalletProviderProps) {
@@ -212,7 +214,12 @@ function LiveWalletProvider({ children, discovery = true, scope, chainId: config
     if (existing) return existing;
     const created = createWalletConnection(browserStore(), { discovery: true });
     hostedConnections.set(host.token, created);
-    host.onStop(() => created.stop());
+    host.onStop((reason) => {
+      if (reason === 'user-change' && created.getState().connected?.info.rdns === EMBEDDED_WALLET_RDNS) {
+        created.disconnect();
+      }
+      created.stop();
+    });
     return created;
   });
   const { status, wallets, connected, address, chainId, problem } = useSyncExternalStore(

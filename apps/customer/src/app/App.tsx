@@ -359,18 +359,22 @@ export function App() {
       <>
         {ribbon}
         <SessionNotice />
-        <Suspense fallback={framedFallback}>
-          <PublicRoutes path={path} search={search} />
-        </Suspense>
+        <RoomBoundary key={path}>
+          <Suspense fallback={framedFallback}>
+            <PublicRoutes path={path} search={search} />
+          </Suspense>
+        </RoomBoundary>
       </>
     ) : (
       <div className="legacy-room">
         {ribbon}
         <NotOfferedNote path={path} />
         <SessionNotice />
-        <Suspense fallback={framedFallback}>
-          <PublicRoutes path={path} search={search} />
-        </Suspense>
+        <RoomBoundary key={path}>
+          <Suspense fallback={framedFallback}>
+            <PublicRoutes path={path} search={search} />
+          </Suspense>
+        </RoomBoundary>
       </div>
     )
   ) : (
@@ -382,7 +386,7 @@ export function App() {
   );
   const coveredByModal = wayIn ? true : undefined;
   return (
-    <WalletConnectionHost>
+    <WalletConnectionHost ownerKey={session?.userId ?? null}>
       <div
         onClick={followLink}
         onPointerOver={preloadLinkTarget}
@@ -397,7 +401,7 @@ export function App() {
             <BetaAccessSync />
           </Suspense>
         ) : null}
-        <RoomBoundary resetKey={`${frameKey}:${visits}`} bare>
+        <RoomBoundary key={visits} resetKey={frameKey} bare>
           {content}
         </RoomBoundary>
       </div>
