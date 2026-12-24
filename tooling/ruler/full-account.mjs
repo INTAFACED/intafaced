@@ -632,6 +632,17 @@ export function byThread(events, most = 14) {
   return out.sort((a, b) => b.ms - a.ms);
 }
 
+/** One screen, open and untouched for a while. */
+async function hold() {
+  const one = await open(saved());
+  const [screen, device] = rest[0].split('/');
+  await as(one, device);
+  await withAccount(one);
+  await one.page.goto(SCREENS[screen]);
+  await wait(Number(given('for', '60')) * 1000);
+  await one.context.close();
+}
+
 async function trace() {
   const kept = saved(),
     folder = given('out', path.join(STATE, 'ruler-profiles')),
@@ -706,6 +717,7 @@ else if (command === 'allow') await allow();
 else if (command === 'measure') await measure();
 else if (command === 'press') await press();
 else if (command === 'trace') await trace();
+else if (command === 'hold') await hold();
 else if (command === 'profile') await profile();
 else {
   console.error('full-account.mjs setup | measure | press | profile <screen>/<device>');

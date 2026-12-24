@@ -68,16 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part:
-          [
-            home desk mac,
-            money activity mac,
-            coin markets mac,
-            home desk phone,
-            money activity phone,
-            coin markets phone,
-            profile,
-          ]
+        part: ${{ fromJSON(startsWith(inputs.journeys, 'services:') && '["services"]' || '["home desk mac","money activity mac","coin markets mac","home desk phone","money activity phone","coin markets phone","profile"]') }}
     env:
       LOCAL_STACK_PROFILE: launch-desk
       LOCAL_STACK_TEST_MARKETS: 'off'
@@ -140,7 +131,7 @@ jobs:
           node tooling/ruler/full-account.mjs setup || { cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/ 2>/dev/null; exit 1; }
           cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/
       - name: Measure
-        if: matrix.part != 'profile'
+        if: matrix.part != 'profile' && matrix.part != 'services'
         env:
           PART: ${{ matrix.part }}
         run: |
@@ -162,6 +153,19 @@ jobs:
             node tooling/ruler/full-account.mjs press --only "$first/$device,$second/$device" --out "ruler-out/$name-$first-$device-press.json" | tee -a "ruler-out/$name-press.txt"
           done
           { for one in ruler-out/*.txt; do echo "### $(basename "$one" .txt)"; echo '```'; cat "$one"; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Where the services' time goes
+        if: matrix.part == 'services'
+        run: |
+          front=$(ls -d "$HOME"/ruler-fronts/*/ | head -1)
+          node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
+          sleep 60
+          node tooling/ruler/services.mjs ruler-out/services quiet 25 | tee -a ruler-out/services.txt
+          for screen in home/mac desk/mac; do
+            node tooling/ruler/full-account.mjs hold $screen --for 60 &
+            sleep 25
+            node tooling/ruler/services.mjs ruler-out/services "with-${screen%/*}" 25 | tee -a ruler-out/services.txt
+            wait
+          done
       - name: Where the time goes
         if: matrix.part == 'profile'
         run: |
@@ -194,7 +198,7 @@ jobs:
   # The same on a real Mac with a graphics chip: what an open page costs there. Linux machines have no chip and draw with the processor.
   mac:
     name: real mac ${{ matrix.part }}
-    if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:')
+    if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:') && !startsWith(inputs.journeys, 'services:')
     runs-on: macos-15
     timeout-minutes: 90
     strategy:
