@@ -114,6 +114,39 @@ describe('hidden amounts', () => {
     expect(box.textContent).toBe('$2.04B traded');
   });
 
+  // Catches: recovery codes, a setup key or an address copied down wrong, because a piece of it reads like a figure with its coin.
+  it('never touches a code, a key or an address', async () => {
+    await turn(true);
+    const codes = ['3FA0B-12CDE', '0D1E2-7ABCD'],
+      key = '3PXP 2345 ABCD 7XYZ',
+      to = '0x12AB7ABC0F9D2EF05CDE';
+    await show(
+      <>
+        <ol className="y-codes">
+          {codes.map((one) => (
+            <li key={one}>{one}</li>
+          ))}
+        </ol>
+        <code>{key}</code>
+        <p className="address">
+          {to.match(/.{1,4}/g)!.map((four, i) => (
+            <span key={i}>
+              {four}
+              <wbr />
+            </span>
+          ))}
+        </p>
+      </>,
+    );
+    expect(box.textContent).toBe(codes.join('') + key + to);
+    for (const short of ['to 0xAB12…5FA0', '0x12AB…7ABC']) expect(cover(short)).toBe(short);
+    // The parts that show them one time are written so that the veil knows them.
+    const written = (file: string): string => readFileSync(join(import.meta.dirname, '../ui', file), 'utf8');
+    expect(written('you/form.tsx')).toMatch(/<ol className="y-codes">\s*\{all\.map/);
+    expect(written('you/form.tsx')).toMatch(/<code>\{\(key\.match/);
+    expect(written('wallet/index.tsx')).toMatch(/<code className="wl-key">\{of\.show/);
+  });
+
   // Catches: an order or a transfer confirmed without its amount in sight, also after somebody renames the class of a review.
   it('never covers an amount that is being confirmed', async () => {
     await turn(true);

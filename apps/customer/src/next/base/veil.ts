@@ -5,6 +5,9 @@
  * It covers every figure in dollars and every amount of a coin. Percentages, times and prices without a dollar sign stay. So does everything in a part with
  * one of the classes below, because there somebody reads an amount to confirm it, and everything under `data-open`: a part where something is typed, or a
  * sum of the whole market that is written in dollars. A figure that is somebody's own and stands without its coin says so with `data-own`.
+ *
+ * An address, a key and a recovery code are no amounts. A sign of theirs that is covered is copied down wrong, and then the money or the account is gone, so
+ * the veil leaves them alone: they stand in a `code`, or in a part whose class names them.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -13,7 +16,9 @@ const DOTS = '••••';
 const GONE = '\u200b';
 /** Where amounts are confirmed. */
 export const STAYS_OPEN = ['form', 'review', 'sure', 'receipt'] as const;
-const OPEN = ['[data-open]', 'textarea', 'script', 'style', ...STAYS_OPEN.map((name) => `.${name}`)].join();
+/** What is copied down sign by sign. */
+export const COPIED = ['code', '[class*="address"]', '[class*="codes"]'] as const;
+const OPEN = ['[data-open]', 'textarea', 'script', 'style', ...COPIED, ...STAYS_OPEN.map((name) => `.${name}`)].join();
 /** What somebody hears or sees of an element besides its text. */
 const SAID = ['aria-label', 'aria-valuetext', 'title', 'placeholder'] as const;
 
@@ -22,7 +27,8 @@ const FIGURE = String.raw`\d(?:[\d,]*\d)?(?:\.\d+)?`;
 const COIN = String.raw`(?!(?:UTC|GMT|AM|PM|TP|SL|PNL|ROE|APR|APY|MAX|MIN|TOP|OF|US|USA|EU|UK|AI|ETF)\b)(?:[a-z]{0,3}[A-Z][A-Z0-9]{1,11}e?|1INCH|0G|[SWFG])\b`;
 /** Names with a figure of their own: "S&P 500". */
 const NAMED = String.raw`(?<!\b(?:S&P|Tech|Russell|Nikkei|Dow|DAX|Stoxx|Nasdaq|Hang Seng|Hong Kong|Japan|Korea|China|Germany|France|Europe|UK|US)\s)`;
-const ALONE = String.raw`(?<![\d.,:$/A-Za-z])`;
+/** Where a figure begins that is no part of a word, a time or an address (`0x12AB…`). */
+const ALONE = String.raw`(?<![\d.,:$/A-Za-z…])(?!0x[\dA-Fa-f])`;
 const MONEY = new RegExp(String.raw`(\$\s?)${FIGURE}[KMBT]?`, 'g');
 const COINS = new RegExp(String.raw`${ALONE}${NAMED}${FIGURE}[KMB]?(?=\s?${COIN})`, 'g');
 /** An amount whose coin is said elsewhere: "0.5 at 1,560", "0.5 done", "Long 0.5", "fee 0.02". A share and how often a trade is lifted ("Long 3×") are none. */

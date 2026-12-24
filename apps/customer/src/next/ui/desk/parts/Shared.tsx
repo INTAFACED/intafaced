@@ -232,6 +232,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           </div>
           <form
             className="orderForm sharedOrder"
+            data-open={!!typed || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               void take();
@@ -439,6 +440,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
       </div>
       <form
         className="orderForm sharedOrder"
+        data-open={!!typed || undefined}
         onSubmit={(e) => {
           e.preventDefault();
           if (!blocked) review(d);
