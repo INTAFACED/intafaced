@@ -52,6 +52,13 @@ export type RestOptions = RequestOptions & {
   idempotencyKey?: string;
 };
 
+/** The door in front of the app held this call while a new version started, and gave it up: it never reached a service. */
+const NOT_SENT = 'edge.not_sent';
+/** This call went nowhere. It says nothing about an earlier one for the same thing. */
+export const wentNowhere = (result: ApiResult<unknown>): boolean => !result.ok && result.code === NOT_SENT;
+/** The writes of this page that nobody answered, by their exact words. What signs somebody in isn't kept. */
+const unanswered = new Set<string>();
+
 export const isServiceNotConnected = (code: string | undefined): boolean => code === 'edge.upstream_unwired';
 
 export function needsVerification(code: string | undefined, message: string | undefined): boolean {
@@ -103,7 +110,17 @@ export function createApiClient(
   } = {},
 ) {
   const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
-  async function request<T>(
+  /** A second try that went nowhere leaves the first one as it was: without an answer. */
+  const request: typeof ask = async (url, method, schema, input, ...rest) => {
+    const result = await ask(url, method, schema, input, ...rest);
+    if (method === 'GET' || url.startsWith('/api/identity/')) return result;
+    const words = `${method} ${url} ${JSON.stringify(input)}`;
+    if (wentNowhere(result)) return unanswered.has(words) ? authoredRefusal('uncertain', { key: 'gatewayUncertain' }) : result;
+    if (!result.ok && result.reason === 'uncertain') unanswered.add(words);
+    else if (result.ok || result.reason !== 'aborted') unanswered.delete(words);
+    return result;
+  };
+  async function ask<T>(
     url: string,
     method: string,
     schema: ZodType<T>,
@@ -121,7 +138,7 @@ export function createApiClient(
       const answer = options.onUnauthorized?.(token);
       if (method !== 'GET' || successor !== undefined) return undefined;
       const next = await answer;
-      return typeof next === 'string' && next !== token ? request(url, method, schema, input, raw, requestOptions, next) : undefined;
+      return typeof next === 'string' && next !== token ? ask(url, method, schema, input, raw, requestOptions, next) : undefined;
     };
     const sessionEnds = (code?: string) => !overridden && !(code !== undefined && requestOptions.keepSessionFor?.includes(code));
     if (token) headers.authorization = `Bearer ${token}`;
@@ -210,17 +227,19 @@ export function createApiClient(
         return {
           ...(needsVerification(code, message)
             ? authoredRefusal(reason, { key: 'verifyFirst', ...(gap ? { gap } : {}) }, response.status)
-            : message === undefined
+            : message === undefined || code === NOT_SENT
               ? authoredRefusal(
                   reason,
                   {
                     key: isServiceNotConnected(code)
                       ? 'serviceNotConnected'
-                      : reason === 'uncertain'
-                        ? 'gatewayUncertain'
-                        : reason === 'unreachable'
-                          ? 'serviceNoAnswer'
-                          : 'serviceRefusal',
+                      : code === NOT_SENT && method !== 'GET'
+                        ? 'notSent'
+                        : reason === 'uncertain'
+                          ? 'gatewayUncertain'
+                          : reason === 'unreachable'
+                            ? 'serviceNoAnswer'
+                            : 'serviceRefusal',
                   },
                   response.status,
                 )

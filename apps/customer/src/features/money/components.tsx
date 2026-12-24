@@ -8,7 +8,7 @@ import { amount, date } from './money-format';
 import { useSession } from '../session';
 import { held, useResource, type Resource } from '../../shared/resource';
 import { useKept } from '../../shared/kept';
-import { authoredRefusal, callAs, type ApiResult, type AppProcedure } from '../../shared/api';
+import { authoredRefusal, callAs, wentNowhere, type ApiResult, type AppProcedure } from '../../shared/api';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
 import { SelectField } from '@intafaced/ui/lit/templates';
@@ -469,7 +469,12 @@ export function MutationDialog({
     const settled = settleRefusal(outcome, writeName(spec));
     outcome = settled.outcome;
     const definitive =
-      outcome.ok || outcome.code === 'money.invalid_transfer' || outcome.status === 401 || outcome.status === 403 || settled.refusedFirst;
+      outcome.ok ||
+      wentNowhere(outcome) ||
+      outcome.code === 'money.invalid_transfer' ||
+      outcome.status === 401 ||
+      outcome.status === 403 ||
+      settled.refusedFirst;
     return { outcome, definitive };
   }
   async function settle(outcome: ApiResult<unknown>, definitive: boolean, original: PendingReservation, live: () => boolean) {
