@@ -32,9 +32,9 @@ services:
       - ./tooling/launch/front.conf:/etc/nginx/nginx.conf:ro
       - ./.env.d/site.pem:/launch/site.pem:ro
       - ./.env.d/site.key:/launch/site.key:ro
-    ports: ['443:443']
+    ports: ['127.0.0.1:443:443'] # GitHub's own proxy may listen on 127.0.0.2:443
     networks:
       default: { aliases: [mail.intafaced.test] }
-      front: { ipv4_address: 172.30.0.11, gw_priority: 1 }
+      front: { ipv4_address: 172.30.0.11 }
     depends_on:
       outside: { condition: service_healthy }

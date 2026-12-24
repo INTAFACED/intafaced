@@ -123,6 +123,8 @@ export async function badDay({ note, fail, ca }) {
     note(
       `${words}: healthy again after ${Math.round((Date.now() - from - apart) / 1000)} s; the longest wait for one order was ${(longest / 1000).toFixed(1)} s; ${during.length} orders asked, ${lost} without an answer`,
     );
+    for (const words of new Set(during.flatMap((one) => (one.lost ? [one.lost.replace(/0x[0-9a-f]+(:\d+)?/g, '…')] : []))))
+      console.log(`  ${words}`);
     if (during.length === 0) fail(`nobody could trade any more after ${words}`);
   };
   await scene('svc-trade dies in the middle of orders', () => kill(['svc-trade']));

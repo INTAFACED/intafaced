@@ -132,7 +132,9 @@ export class Person {
     const until = Date.now() + patience;
     for (;;) {
       const answer = await this.call('POST', '/api/v1/venue/submit', body);
-      if (!uncertain(answer)) return answer.body;
+      if (answer.body?.outcome && !uncertain(answer)) return answer.body;
+      if (!uncertain(answer))
+        throw new Error(`${prepared.actionKey} was answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 400)}`);
       if (Date.now() > until) throw new Error(`no yes or no for ${prepared.actionKey}: ${JSON.stringify(answer).slice(0, 300)}`);
       await pause(500);
     }
