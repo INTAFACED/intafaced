@@ -1,7 +1,7 @@
 // World: restart
 import { randomBytes, randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { restartWithSetting, restartService, signOutBrowser, signUpInBrowser } from './stack.mjs';
+import { api, restartWithSetting, restartService, signOutBrowser, signUpInBrowser } from './stack.mjs';
 import { expectFront, expectSignedIn } from './next-front.mjs';
 import { device } from './embedded-wallet.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
@@ -33,9 +33,8 @@ test('J-identity-02 #4 the passkey added in Account answers only for its owner',
   } finally {
     await other.close();
   }
-  const joined = page.waitForResponse((r) => r.url().includes('auth.signUpFinish')).then(async (r) => (await r.json()).result.data.userId);
   await signUpInBrowser(page, who);
-  const userId = await joined;
+  const { userId } = await api(who);
   expect(Boolean(userId)).toBe(true);
   await page.goto('/uc/account');
   await expectFront(page, 'next');
