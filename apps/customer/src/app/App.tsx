@@ -1,17 +1,29 @@
-import { Component, lazy, Suspense, useRef, type ComponentType, type MouseEvent, type ReactNode } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useRef,
+  useState,
+  type ComponentType,
+  type FocusEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { lazyPart, lazyRoom, retryFailedRooms, STAY_ON_PAGE } from '../shared/lazy-room';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, opensInPlace, resolveAlias, roomAtAddress, roomDescription, roomTitle, type Room } from './navigation';
 import { useLocation, navigate, noteNotOffered, useNotOffered } from './location';
 import { Shell } from './Shell';
+import { WalletConnectionHost } from '../shared/wallet-connection-host';
 import { useSession } from '../features/session/session';
 import { ApplyView } from '../features/account/ApplyView';
 import { AccountViewSync } from '../features/account/ViewSync';
 import { appCopy } from './app-copy';
 import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
 import { useCustomerRoomArrival } from '../shared/room-arrival';
-import { useWhenSet } from '../shared/outside';
+import { useEventListener, useWhenSet } from '../shared/outside';
 import { useDocumentTitle } from '../shared/document-title';
 import { betaAddressRedirect, hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { betaRooms, useFollowBetaAccess } from './beta-volt';
@@ -46,10 +58,17 @@ const DesktopRoomFailure = lazy(() =>
 );
 type Failure = { retry: () => void; bare: boolean };
 
-class RoomBoundary extends Component<{ children: ReactNode; bare?: boolean }, { failed: boolean }> {
-  override state = { failed: false };
+class RoomBoundary extends Component<
+  { children: ReactNode; bare?: boolean; resetKey?: string },
+  { failed: boolean; lastResetKey?: string }
+> {
+  override state: { failed: boolean; lastResetKey?: string } = { failed: false, lastResetKey: this.props.resetKey };
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+  static getDerivedStateFromProps(props: { resetKey?: string }, state: { failed: boolean; lastResetKey?: string }) {
+    if (props.resetKey === state.lastResetKey) return null;
+    return { failed: false, lastResetKey: props.resetKey };
   }
   readonly retry = () => {
     retryFailedRooms();
@@ -203,13 +222,50 @@ export function App() {
   const guestSupport = path === '/support/new' && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
+  const quietLoad = (load: () => Promise<unknown>) => void load().catch(() => undefined);
+  function preloadAddress(href: string) {
+    try {
+      const url = new URL(href, location.href);
+      if (url.origin !== location.origin) return;
+      const target = roomAtAddress(url.pathname);
+      if (!target) return;
+      if (target.screen) preloadScreen(target.screen);
+      else if (target.area === 'public') quietLoad(loadPublic);
+      else if (target.area === 'web3') quietLoad(loadProtocol);
+      else if (target.area === 'person') quietLoad(preloadAccountRoutes);
+    } catch {}
+  }
+  function preloadLinkTarget(event: PointerEvent<HTMLDivElement> | FocusEvent<HTMLDivElement>) {
+    const anchor = event.target instanceof Element ? event.target.closest('a') : null;
+    if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
+    preloadAddress(anchor.href);
+  }
+  const [roomsWarmed, setRoomsWarmed] = useState(false);
+  const warmPrimaryRooms = () => {
+    if (roomsWarmed || !session) return;
+    setRoomsWarmed(true);
+    const run = () => {
+      quietLoad(loadProtocol);
+      preloadScreen('money');
+      preloadScreen('home');
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 600 });
+    else setTimeout(run, 150);
+  };
+  useEventListener<globalThis.PointerEvent>(session && !roomsWarmed ? document : null, 'pointerdown', warmPrimaryRooms, {
+    capture: true,
+    passive: true,
+  });
+  useEventListener<globalThis.KeyboardEvent>(session && !roomsWarmed ? document : null, 'keydown', warmPrimaryRooms, {
+    capture: true,
+    passive: true,
+  });
   useWhenSet(room && willRender && !arrival ? path : null, () => {
     if (!room) return;
-    const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
-    else if (room.area === 'public') quiet(loadPublic);
-    else if (room.area === 'web3') quiet(loadProtocol);
-    else if (room.area === 'person') quiet(preloadAccountRoutes);
+    else if (room.area === 'public') quietLoad(loadPublic);
+    else if (room.area === 'web3') quietLoad(loadProtocol);
+    else if (room.area === 'person') quietLoad(preloadAccountRoutes);
   });
   const ribbon = dev && hidden && !devFeatures ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} path={path} />;
@@ -303,18 +359,22 @@ export function App() {
       <>
         {ribbon}
         <SessionNotice />
-        <Suspense fallback={framedFallback}>
-          <PublicRoutes path={path} search={search} />
-        </Suspense>
+        <RoomBoundary key={path}>
+          <Suspense fallback={framedFallback}>
+            <PublicRoutes path={path} search={search} />
+          </Suspense>
+        </RoomBoundary>
       </>
     ) : (
       <div className="legacy-room">
         {ribbon}
         <NotOfferedNote path={path} />
         <SessionNotice />
-        <Suspense fallback={framedFallback}>
-          <PublicRoutes path={path} search={search} />
-        </Suspense>
+        <RoomBoundary key={path}>
+          <Suspense fallback={framedFallback}>
+            <PublicRoutes path={path} search={search} />
+          </Suspense>
+        </RoomBoundary>
       </div>
     )
   ) : (
@@ -326,8 +386,14 @@ export function App() {
   );
   const coveredByModal = wayIn ? true : undefined;
   return (
-    <>
-      <div onClick={followLink} aria-hidden={coveredByModal} inert={coveredByModal}>
+    <WalletConnectionHost ownerKey={session?.userId ?? null}>
+      <div
+        onClick={followLink}
+        onPointerOver={preloadLinkTarget}
+        onFocus={preloadLinkTarget}
+        aria-hidden={coveredByModal}
+        inert={coveredByModal}
+      >
         <ApplyView />
         <AccountViewSync />
         {betaEnabled ? (
@@ -335,7 +401,7 @@ export function App() {
             <BetaAccessSync />
           </Suspense>
         ) : null}
-        <RoomBoundary key={`${frameKey}:${visits}`} bare>
+        <RoomBoundary key={visits} resetKey={frameKey} bare>
           {content}
         </RoomBoundary>
       </div>
@@ -346,6 +412,6 @@ export function App() {
           </Suspense>
         </div>
       ) : null}
-    </>
+    </WalletConnectionHost>
   );
 }

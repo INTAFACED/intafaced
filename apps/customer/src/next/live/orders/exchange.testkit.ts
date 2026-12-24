@@ -368,6 +368,7 @@ export function exchange() {
     },
     /** As our service does it where an exchange can't change one in its place: a new one for no more than is open, then the old one off. */
     moveTrigger: async (one: { symbol: string; venueClientOrderId: string; triggerPrice: string }) => {
+      if (!state.reads) return unreadable;
       const id = one.venueClientOrderId;
       const o = orders.get(id);
       if (!o || !live(o))
