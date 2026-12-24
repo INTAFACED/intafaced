@@ -2,7 +2,8 @@
 const MARK = '#take=';
 const KEPT = 'if.trade.shared';
 
-export const sharedTradePath = (code: string): string => `/trade/futures${MARK}${code}`;
+export const SHARED_TRADE_PAGE = '/trade/futures';
+export const sharedTradePath = (code: string): string => `${SHARED_TRADE_PAGE}${MARK}${code}`;
 
 const listeners = new Set<() => void>();
 let shown: string | null = null;
@@ -26,10 +27,15 @@ function catchFromAddress(): boolean {
   return true;
 }
 
-/** Runs before the first screen is drawn: a sign-in address made from this page must not hold the code either. */
-export function watchSharedTrades(): void {
-  window.addEventListener('hashchange', catchFromAddress);
-  if (catchFromAddress()) return;
+/**
+ * Runs before the first screen is drawn: a sign-in address made from this page must not hold the code either. `came` hears of each link this
+ * page was opened with, `first` when that was before anything was drawn.
+ */
+export function watchSharedTrades(came: (first: boolean) => void = () => undefined): void {
+  window.addEventListener('hashchange', () => {
+    if (catchFromAddress()) came(false);
+  });
+  if (catchFromAddress()) return came(true);
   try {
     shown = sessionStorage.getItem(KEPT);
   } catch {
