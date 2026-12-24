@@ -28,6 +28,8 @@ const refusedWith = (err: unknown, code: string) => err instanceof UserVenueDoor
 /** Whose wallet is it? A venue's accounts are shown to their own person, unless the venue itself shows every account to everybody. */
 export class OwnWallets {
   private readonly found = new Map<string, number>();
+  /** A page that opens reads some twenty things of one account at once: while one of them asks whose it is, the others wait for that answer. */
+  private readonly asking = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: OwnWalletsDeps) {}
 
@@ -55,6 +57,17 @@ export class OwnWallets {
     const now = this.deps.now().getTime();
     const age = now - (this.found.get(key) ?? Number.NEGATIVE_INFINITY);
     if (age < ASK_AGAIN_MS) return;
+    const asked = this.asking.get(key);
+    if (asked) return asked;
+    const asks = this.ask(connection, { userId, owner, key, now, age }).finally(() => this.asking.delete(key));
+    this.asking.set(key, asks);
+    return asks;
+  }
+
+  private async ask(
+    connection: Pick<VenueWalletConnectionGate, 'assertLive'>,
+    { userId, owner, key, now, age }: { userId: string; owner: string; key: string; now: number; age: number },
+  ): Promise<void> {
     try {
       await connection.assertLive(userId, owner);
     } catch (err) {
