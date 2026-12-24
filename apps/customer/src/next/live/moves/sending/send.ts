@@ -205,6 +205,8 @@ export function createSending(deps: SendingDeps) {
   const locks = deps.locks ?? navigator.locks;
   const made = new WeakMap<MoneyReviewed, Made>();
   const lastSeen = new Map<string, MoneyPreview>();
+  /** What this page handed to the exchange or the wallet. From then on nobody may say that nothing left, also when it can't be written down. */
+  const handed = new Set<string>();
   let reviews = 0;
 
   /** One thing at a time for one wallet, over all tabs. Null: somebody else is at it. */
@@ -479,6 +481,7 @@ export function createSending(deps: SendingDeps) {
         refusal(no('next.again', 'The same went out a moment ago. Say that you mean it once more. Nothing was sent.')),
       );
     const run = leave(reviewed, mine).catch((error: unknown): MoneyOutcome => {
+      if (handed.has(reviewed.id)) return { result: 'unanswered', move: reviewed.id, words: UNANSWERED };
       if (memoryFails(error)) return refusal(NO_MEMORY);
       throw error;
     });
@@ -645,7 +648,10 @@ export function createSending(deps: SendingDeps) {
       actions.run(intent, {
         stepUpApprovalId: one.approval,
         ...(venueId ? { venueId } : {}),
-        onSigned: () => note({ is: 'going', sentAt: now(), why: null }),
+        onSigned: () => {
+          note({ is: 'going', sentAt: now(), why: null });
+          if (!unkept) handed.add(one.id);
+        },
         leaves: () => !unkept,
       });
     let result: ActionResult;
@@ -726,6 +732,7 @@ export function createSending(deps: SendingDeps) {
       );
     // a wallet signs and sends in one go: from here on it may be out
     kept.change(one.id, { is: 'going', count, sentAt: now(), why: null });
+    handed.add(one.id);
     const sent = await deps.pay(route, one.owner, units, count).catch((): Paid => ({ is: 'lost' }));
     if (sent.is === 'sent') kept.change(one.id, { is: 'left', tx: low(sent.hash) });
     else if (sent.is === 'lost') kept.change(one.id, { is: 'asking' });
@@ -763,6 +770,8 @@ export function createSending(deps: SendingDeps) {
       moved();
       return turn === null ? BUSY : (turn.done ?? { ok: true });
     } catch (error) {
+      // it is out: the move itself tells how far it is
+      if (handed.has(id)) return { ok: true };
       if (memoryFails(error)) return NO_MEMORY;
       throw error;
     }

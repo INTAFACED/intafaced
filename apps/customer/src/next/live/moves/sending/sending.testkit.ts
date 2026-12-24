@@ -86,6 +86,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     approvalGood: true,
     wallet_: 'signs' as 'signs' | 'turns down' | 'lost after' | 'lost before',
     onWallet: null as null | (() => void),
+    onSubmit: null as null | (() => void),
     keeps: true,
     node: true,
     door: `0x${'22'.repeat(20)}`,
@@ -134,6 +135,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     }),
     submit: vi.fn(async (key: string) => {
       state.submits += 1;
+      state.onSubmit?.();
       if (state.submit === 'cut before') return lost;
       if (state.submit === 'dearer') return says('trade.venue_withdrawal_route_dearer', 'the fee went up');
       const row = prepared.get(key)!;

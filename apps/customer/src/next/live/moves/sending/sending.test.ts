@@ -319,6 +319,39 @@ describe('one confirmation takes money out once', () => {
   });
 
   it.each([
+    ['the exchange has it', 'onSubmit', out()],
+    ['the wallet has it', 'onWallet', into()],
+  ] as const)('never says that nothing left when the browser stops keeping things while %s', async (_, when, draft) => {
+    const w = world({ wallet: '200' });
+    const tab = w.tab();
+    w.state[when] = () => void (w.state.keeps = false);
+    const made = await reviewed(tab, draft);
+    const answer = await tab.send(made);
+    expect(answer).toMatchObject({ result: 'unanswered', move: made.id });
+    expect(await tab.send(made)).toEqual(answer);
+    expect(w.paid.length + w.chain.sent.length).toBe(1);
+    w.state[when] = null;
+    w.state.keeps = true;
+    const again = w.tab();
+    expect(await again.review(draft)).toMatchObject({ refused: 'next.held' });
+    if (when === 'onWallet') w.credit();
+    await again.look();
+    expect(w.kept()).toMatchObject([{ is: 'left' }]);
+    expect(w.paid.length + w.chain.sent.length).toBe(1);
+  });
+
+  it('says the same after a code that was typed later', async () => {
+    const w = world();
+    w.state.proof = 'code';
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    await tab.send(made);
+    w.state.onSubmit = () => void (w.state.keeps = false);
+    expect(await tab.reply(made.id, { code: '123456' })).toEqual({ ok: true });
+    expect([w.paid.length, w.row().move.state]).toEqual([1, 'moving']);
+  });
+
+  it.each([
     ['the fee', { networkFee: null }],
     ['what may leave', { limit: false }],
     ['the account', { summary: false }],
