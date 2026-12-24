@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mul } from '@intafaced/money-math';
 import { dec, str, ZERO } from '../../../data/decimal';
+import { accountHeard } from '../../../shared/account-stands';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { SwapAsk } from '../../plug/markets';
 import { OWNER, world, type AcceptFault, type QuoteFault, type World } from './coins.testkit';
@@ -187,6 +188,19 @@ describe('nothing goes out twice', () => {
     expect((await here.coins.send(first)).result).toBe('accepted');
     expect(await there.coins.send(second)).toMatchObject({ result: 'refused', code: 'next.turn_passed' });
     expect(w.went).toHaveLength(1);
+  });
+
+  // Catches: a coin sold from the copy that another tab put in the place of the account it was reviewed on.
+  it('refuses a review of the account that stood behind the wallet before', async () => {
+    const tab = w.tab();
+    const stands = (account: string, seconds: number) =>
+      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(Date.now() + seconds * 1_000).toISOString() });
+    stands('1', 0);
+    const before = await reviewed(tab, buying('0.002'));
+    stands('2', 1);
+    expect(await tab.coins.send(before)).toMatchObject({ result: 'refused', code: 'next.other_account' });
+    expect(w.went).toEqual([]);
+    expect((await tab.coins.send(await reviewed(tab, buying('0.002')))).result).toBe('accepted');
   });
 
   it('lets one tab send at a time', async () => {
