@@ -151,7 +151,7 @@ describe('questions about the own account', () => {
         typeof untoldOf
       >[0][number];
     const seen = [fill('ETH-PERP', 'buy', '0'), fill('ETH-PERP', 'sell', '2'), fill('SOL-PERP', 'sell', '5')];
-    expect(untoldOf(seen)).toEqual([]);
+    expect(untoldOf([...seen, { ...fill('HYPE-USDC', 'buy', '0'), positionBefore: undefined }])).toEqual([]);
     const older = untoldOf([...seen, fill('BTC-PERP', 'sell', '2')]);
     expect(older).toEqual([{ market: 'BTC-PERP', at }]);
     // what a fill that turned opened isn't told either, so its end is missing as well

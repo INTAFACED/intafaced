@@ -14,6 +14,8 @@ export function untoldOf(fills: readonly VenueFill[]): Untold[] {
   const seen = new Set<string>();
   const ends: Untold[] = [];
   for (const one of [...fills].sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt))) {
+    // Buying and selling a coin opens and closes nothing. The exchange says a position before a fill only for futures.
+    if (one.positionBefore === undefined && !/-PERP$/i.test(one.symbol)) continue;
     const before = one.positionBefore === undefined ? null : dec(one.positionBefore);
     const [amount, price] = [dec(one.amount), dec(one.price)];
     const readable = before !== null && amount !== null && price !== null;
