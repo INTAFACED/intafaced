@@ -195,7 +195,7 @@ export function lookRound(size) {
     const W = (ms) => page.waitForTimeout(ms),
       pic = async (name) => {
         await page
-          .screenshot({ path: info.outputPath(`${String(++n).padStart(2, '0')}-${name}.png`) })
+          .screenshot({ path: info.outputPath(`${String(++n).padStart(2, '0')}-${name.replace(/[^\w-]+/g, '-')}.png`) })
           .catch((e) => say('no picture', name, String(e).slice(0, 80)));
         const found = await page.evaluate(audit).catch((e) => [`no audit ${String(e).slice(0, 120)}`]);
         for (const x of found) say(`[${name}]`, x);
@@ -204,7 +204,7 @@ export function lookRound(size) {
       whole = async (name) => {
         await page.setViewportSize({ width: sw, height: sh });
         await safe(sh > 700 ? 59 : 20, sh > 700 ? 34 : 0);
-        await W(500);
+        await W(1500);
         await pic(`${name}-whole`);
         await page.setViewportSize({ width: w, height: h });
         await safe(0, 0);
@@ -235,7 +235,7 @@ export function lookRound(size) {
           await W(700);
           await pic(`${name}-keys-${i + 1}`);
         }
-        await all.first().evaluate((e) => document.activeElement?.blur());
+        await all.first().evaluate(() => document.activeElement?.blur());
         await W(500);
       },
       allow = async (until) => {
@@ -379,6 +379,7 @@ export function lookRound(size) {
       await box('Stop, a price').tap();
       const price = Number((await top().innerText()).match(/\b(\d{2},\d{3})(?:\.\d)?\b/)?.[1].replace(',', '') ?? 60000);
       await page.keyboard.type(String(Math.round(price * 0.95)));
+      say('typed over the offered stop', Math.round(price * 0.95), 'it says', await box('Stop, a price').inputValue());
       await W(700);
       await pic('long-stop-keys');
       await box('Target, a price').fill(String(Math.round(price * 1.1)));
@@ -387,6 +388,12 @@ export function lookRound(size) {
       await allow(review);
       await W(600);
       await pic('long-ready');
+      say(
+        'before the review the stop says',
+        await box('Stop, a price').inputValue(),
+        'the target',
+        await box('Target, a price').inputValue(),
+      );
       await whole('long-ready');
       await review.tap();
       const h = top().locator('.hold');
@@ -407,6 +414,10 @@ export function lookRound(size) {
       await whole('home-trade');
       await coin();
       await pic('coin-trade');
+      const f = top().getByRole('button', { name: 'Futures', exact: true });
+      if (await f.count()) await f.first().tap();
+      await W(800);
+      await pic('coin-trade-futures');
       await button(top(), 'Close').tap();
       const h = top().locator('.hold');
       await h.waitFor();
@@ -448,8 +459,23 @@ export function lookRound(size) {
       await four.tap();
       await W(800);
       await pic('send-four-keys');
+      const stands = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll('.ph,.ph .scene,.ph .sh,.ph .sh-in,.ph .sh-body')]
+            .filter((e) => e.scrollTop || e.scrollLeft)
+            .map((e) => `${e.className}:${e.scrollLeft},${e.scrollTop}`)
+            .concat(
+              `sheet at ${Math.round([...document.querySelectorAll('.sh.on')].at(-1).getBoundingClientRect().top)}`,
+              `window ${scrollX},${scrollY}`,
+            )
+            .join(' '),
+        );
+      say('while the four are typed', await stands());
       await page.evaluate(() => document.activeElement?.blur());
-      await W(500);
+      for (const ms of [500, 1000, 1500]) {
+        await W(ms);
+        say('after the keyboard', ms, await stands());
+      }
       await pic('send-review-after');
     });
     await step('the search line', async () => {
@@ -461,7 +487,8 @@ export function lookRound(size) {
       await page.keyboard.type('long btc $200 stop 2%');
       await W(1500);
       await pic('search-typed');
-      await button(page, 'Clear').tap();
+      const x = await button(page, 'Clear').boundingBox();
+      await page.touchscreen.tap(x.x + x.width / 2, x.y + x.height / 2);
       await W(500);
       say(
         'after Clear the field is still typed in:',
@@ -497,7 +524,7 @@ export function lookRound(size) {
     });
     await step('the account', async () => {
       await home();
-      await page.locator('.me > button').first().tap();
+      await page.locator('.ph .me > button:not(.me-eye)').first().tap();
       await W(2000);
       await pic('account');
       const all = await top().getByRole('button').allInnerTexts();
@@ -514,7 +541,8 @@ export function lookRound(size) {
       }
     });
     await step('activity', async () => {
-      await home('/activity');
+      await home();
+      await button(page.getByRole('navigation', { name: 'Rooms' }), 'Activity').tap();
       await W(2000);
       await pic('activity');
       await whole('activity');
