@@ -36,6 +36,7 @@ import {
   theTrade,
   windowsAway,
 } from './next-front.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 
 // The new front (apps/customer/src/next) in a real browser, before it replaces today's screens: a person gets it only by the
 // server's word, places an order with its stop, changes it and closes it, and sees the amounts the exchange itself has on record.
@@ -479,9 +480,10 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   // Require a successful read begun here, in this tab, before the one press that asks the wallet.
   await page.waitForRequest(
     async (request) => {
-      const url = new URL(request.url());
-      if (request.method() !== 'GET' || url.pathname !== '/api/v1/venue/session' || url.searchParams.get('owner') !== owner) return false;
-      return (await request.response())?.ok() === true;
+      const isRead = (url) => url.pathname === '/api/v1/venue/session' && url.searchParams.get('owner') === owner;
+      if (request.method() !== 'GET' || !asksOf(request.url()).some(isRead)) return false;
+      const response = await request.response();
+      return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && status === 200);
     },
     { timeout: 30_000 },
   );
