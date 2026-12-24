@@ -22,11 +22,14 @@ const LOADS = {
   phone: () => import('./ui/phone'),
   door: () => import('./ui/door'),
 };
-const Desk = lazy(LOADS.desk),
-  Home = lazy(LOADS.home),
-  Phone = lazy(LOADS.phone),
-  AtTheDoor = lazy(LOADS.door),
-  WalletCard = lazy(() => import('./ui/wallet'));
+type Pages = { [K in Product]: Awaited<ReturnType<(typeof LOADS)[K]>>['default'] };
+/** The products whose files are here. They are drawn at once: `lazy` would show an empty page for a third of a second first, even with the files in hand. */
+const here: Partial<Pages> = {};
+const bring = async <K extends Product>(is: K): Promise<void> => {
+  const { default: page } = await LOADS[is]();
+  here[is] = page as Pages[K];
+};
+const WalletCard = lazy(() => import('./ui/wallet'));
 
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
 const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
@@ -83,6 +86,22 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     const at = visitAt(location);
     return { at, is: productOf(at) };
   });
+  // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
+  const [asked, look] = useState<{ why: unknown } | null>(null);
+  if (asked?.why) throw asked.why;
+  const { desk: Desk, home: Home, phone: Phone, door: AtTheDoor } = here as Pages,
+    missing = !here[now.is];
+  useEffect(() => {
+    if (!missing) return;
+    let gone = false;
+    const came = (why?: unknown): void => {
+      if (!gone) look({ why });
+    };
+    bring(now.is).then(() => came(), came);
+    return () => {
+      gone = true;
+    };
+  }, [now.is, missing]);
   const between = useRef<Way | null>(null);
   useEffect(() => {
     const it = openWay();
@@ -90,7 +109,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     return () => it.close();
   }, []);
   const ahead = useCallback((room: Visit['room']): void => {
-    void (room === 'desk' ? LOADS.desk() : LOADS.home()).catch(() => undefined);
+    void bring(room === 'desk' ? 'desk' : 'home').catch(() => undefined);
   }, []);
   // Once this page has had its start, the files of the other one come too: the first press on it then waits for nothing.
   useEffect(() => {
@@ -101,7 +120,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const go = useCallback((at: Visit, step: () => void) => {
     const is = productOf(at);
     // The next product is there before the page changes, so nobody looks at an empty one.
-    void LOADS[is]().then(() => {
+    void bring(is).then(() => {
       const change = (): void => {
         step();
         setUp(is);
@@ -137,7 +156,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     [go],
   );
   /** The address follows the desk's market. It stays one step of the browser's back, and whatever else it says stays in it. */
-  const here = useCallback((at: Visit) => {
+  const moved = useCallback((at: Visit) => {
     if (at.market) {
       const url = new URL(location.href);
       url.searchParams.set('symbol', at.market);
@@ -168,7 +187,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const house = useMemo(() => ({ plug, leave, out: leaveAccount }), [plug, leave]);
   return (
     <Suspense fallback={null}>
-      {now.is === 'door' ? (
+      {missing ? null : now.is === 'door' ? (
         <AtTheDoor
           plug={plug}
           door={door}
@@ -180,7 +199,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           leave={lookAround}
         />
       ) : now.is === 'desk' ? (
-        <Desk {...house} version={1} bolder at={now.at} here={here} />
+        <Desk {...house} version={1} bolder at={now.at} here={moved} />
       ) : now.is === 'phone' ? (
         <Phone {...house} at={now.at} href={hrefOf} elsewhere={elsewhere} />
       ) : (
@@ -197,5 +216,5 @@ export function begin(): void {
   if (door) history.replaceState(null, '', door);
   const is = productOf(visitAt(location));
   setUp(is);
-  void LOADS[is]().catch(() => undefined);
+  void bring(is).catch(() => undefined);
 }
