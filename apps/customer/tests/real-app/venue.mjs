@@ -22,6 +22,8 @@ export const TEST_VENUE = stackUrl('test-venue');
 const SWITCH = 'LOCAL_STACK_USER_VENUE';
 /** Whether the TEST venue refuses what Hyperliquid does not offer; on unless a file says otherwise. */
 const STRICT = 'LOCAL_STACK_VENUE_SIM_STRICT';
+/** Whether this file runs against the simulator, which says how much of its minute is spent; Hyperliquid's server has no such address. */
+let onSimulator = false;
 
 /**
  * Turns the door on for this file and always off after it, so every other file in the shard sees the door off. Trade's
@@ -60,6 +62,7 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     // `hl-recorded` and `hl-testnet` are Hyperliquid's test network, replayed from this file's recording or live and
     // recorded into it, for the address the file's wallet signs as.
     withSettings(hl, () => restartWithSetting('trade', SWITCH, value));
+    onSimulator = hl === null;
   });
   test.afterAll(async () => {
     test.setTimeout(240_000);
@@ -351,6 +354,7 @@ export async function openVenueDesk(page, who, path, privateKey) {
   const wallet = await installTestWallet(page, { chainId, privateKey });
   // By way of a page that asks the venue nothing: Home asks for prices that no desk's recording holds, so a slow step past it failed a replay.
   await signIn(page, who, '/verification');
+  await testVenueMinuteHasRoom();
   await page.goto(path);
   await expect(page.getByTestId('venue-header')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Connect TEST Wallet', exact: true }).click();
@@ -415,9 +419,11 @@ const TEST_DESK_WEIGHT = 6_000;
 
 /**
  * TEST venue only: waits for its next minute when the app's reads have left too little of this one for a desk to open.
- * The desk would show "Couldn't load this market" (HTTP 429), as it does when Hyperliquid's own minute is spent.
+ * The desk would show "Couldn't load this market" (HTTP 429), as it does when Hyperliquid's own minute is spent. Whatever
+ * opens a page that reads the exchange calls it first: a quick machine fits enough of them in one minute to spend it (#17288).
  */
 export async function testVenueMinuteHasRoom() {
+  if (!onSimulator) return;
   const { status, body } = await testVenue('/test/switches', {});
   expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
   const { spent, limit, endsInMs } = body.appWeightMinute;
@@ -470,6 +476,7 @@ export async function openVenuePage(page, who, path, privateKey) {
   const { chainId } = await venueInfo();
   const wallet = await installTestWallet(page, { chainId, privateKey });
   await signIn(page, who);
+  await testVenueMinuteHasRoom();
   await page.goto(path);
   if (path === '/money') await openMoneyBreakdown(page);
   const address = page.getByTestId('venue-wallet-address');

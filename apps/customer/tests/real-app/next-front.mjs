@@ -2,7 +2,7 @@ import { expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { venueInfo } from './venue.mjs';
+import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 
 // Where a person presses and reads in the new front (apps/customer/src/next), each thing once. A new screen changes this file and
 // leaves the walks (next-front-venue.pw.mjs) as they are: they say what a person can do and which amounts are true. Nothing in
@@ -48,6 +48,7 @@ export async function openToTrade(page, who, privateKey) {
   const { chainId } = await venueInfo();
   const wallet = await installTestWallet(page, { chainId, privateKey });
   await signIn(page, who, '/verification');
+  await testVenueMinuteHasRoom();
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
   // Where the review will stand, the ticket puts the one step that is missing. A review that can be pressed is the yes:
