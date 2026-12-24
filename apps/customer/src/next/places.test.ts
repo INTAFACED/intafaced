@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backFrom, drawn, hrefOf, inviteIn, otherDoor, visitAt } from './places';
+import { backFrom, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt } from './places';
 
 const origin = 'https://app.example';
 const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
@@ -66,5 +66,9 @@ describe('the addresses of the account', () => {
       expect(at(hrefOf(to))).toEqual(to);
       expect(drawn(to)).toBe(true);
     }
+  });
+  // Catches: the new front taking the one page with sub-accounts, which nobody it is open for could reach then.
+  it('leave the page with sub-accounts to today’s app', () => {
+    expect(drawnAt('/uc/sub-accounts#subaccount-list-heading')).toBe(false);
   });
 });

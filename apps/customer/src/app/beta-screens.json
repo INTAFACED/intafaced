@@ -71,6 +71,7 @@
     "/uc/safe/compromised",
     "/uc/safe/post-quantum",
     "/uc/safe/staff-access",
+    "/uc/sub-accounts",
     "/verification",
     "/view",
     "/wallet",

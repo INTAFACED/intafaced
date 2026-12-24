@@ -14,7 +14,7 @@ const clean = (path: string) => path.split(/[?#]/)[0]!.replace(/\/+$/, '') || '/
 
 export function deskAreaOf(path: string): DeskArea | null {
   const at = clean(path);
-  if (at === '/uc/account' || at === '/uc' || at === '/account') return 'account';
+  if (at === '/uc/account' || at === '/uc' || at === '/account' || at === '/uc/sub-accounts') return 'account';
   if (at === '/verification') return 'verification';
   if (at === '/view') return 'display';
   if (at === '/notifications') return 'notifications';
