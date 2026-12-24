@@ -893,6 +893,18 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           act('end', 'End it now', person(s, { do: 'end key', id: k.id }, `End ${k.name}`, true), { danger: true }),
         ]);
     if (keys?.list.some((k) => !k.over)) o('end keys', 'End all API keys', 'program bot stop emergency', { do: 'end all keys' }, '', true);
+    if (p.traders)
+      one('acting', 'Who may act for you', 'allowed permission trade for me agent session api key app', room(s, 'account', 'keys'));
+    for (const t of (p.traders && val(p.traders.read())) ?? [])
+      if (can('stop trading for me'))
+        o(
+          `trader:${t.id}`,
+          t.id === 'app' ? 'Take this app’s permission to trade back' : 'Take the stops’ permission back',
+          'revoke end agent session stop trading for me',
+          { do: 'stop trading for me', id: t.id },
+          '',
+          true,
+        );
     // Being told
     if (p.telling)
       one(

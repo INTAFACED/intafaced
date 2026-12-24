@@ -1,9 +1,9 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
 import { useState, type JSX, type ReactNode } from 'react';
-import type { Device, Gain, Key, Reach, Telling as Told, WayIn } from '../../plug/person.ts';
+import type { Device, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { useNow } from '../../base/use-live.ts';
-import { day, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { day, hour, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
@@ -181,7 +181,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
     mail = useKnown(p?.me)?.email,
-    programs = useKeys();
+    acting = useActing();
   if (!s) return <Why what="How you get in" of={[p?.security]} />;
   const has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
     keys = has('passkey'),
@@ -242,8 +242,9 @@ export function Ways({ go }: { go: Go }): JSX.Element {
       {p?.keys ? (
         <Row
           face="key"
-          name="Programs with a key"
-          end={programs.list ? programs.list.length || 'none' : '…'}
+          name="Who may act for you"
+          more="this app, your stops, programs with a key"
+          end={acting === null ? '…' : acting || 'nobody'}
           press={() => go({ do: 'keys' })}
         />
       ) : null}
@@ -315,32 +316,64 @@ const useKeys = (): { list: readonly Key[] | null } => {
   const k = useKnown(usePlug().person?.keys);
   return { list: k ? k.list.filter((x) => !x.over) : null };
 };
-/** Every program with a key that works: what it may do, when it was here last, and the end of it. */
+const TRADER: Readonly<Record<Trader['id'], readonly [name: string, does: string]>> = {
+  app: ['This app', 'sends the orders you confirm'],
+  stops: ['Your stops and targets', 'INTAFACED sets them on each part of an order that fills in parts'],
+};
+/** How many there are, for the line that leads here. Null: something isn't read yet, and then no number is said. */
+const useActing = (): number | null => {
+  const traders = useKnown(usePlug().person?.traders),
+    { list } = useKeys();
+  return traders && list ? traders.length + list.length : null;
+};
+/** Whatever acts without asking them each time: what their wallet allowed, and every program with a key that works. And the end of each. */
 export function Keys({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
+    traders = useKnown(p?.traders),
     { list } = useKeys(),
     now = useNow(30_000);
-  if (!list) return <Why what="Your keys" of={[p?.keys]} />;
-  if (!list.length) return <p className="y-say">None. Nobody can act for you with a key.</p>;
   return (
     <div className="y-form">
-      <p className="y-lead">A key lets a program in without you. It can’t withdraw. End each one you don’t know.</p>
-      <div className="y-rows">
-        {list.map((k) => (
-          <Row
-            key={k.id}
-            className="two"
-            face="key"
-            name={k.name}
-            more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}`}
-            end="End it"
-            press={() => go({ do: 'end key', id: k.id })}
-          />
-        ))}
-      </div>
-      {list.length > 1 ? (
+      <p className="y-lead">Each of these acts without asking you every time. None of them can take money out. End what you don’t know.</p>
+      {traders ? (
+        <div className="y-rows y-told">
+          {traders.map((t) => (
+            <Row
+              key={t.id}
+              className="two"
+              face={t.id === 'app' ? 'laptop' : 'lock'}
+              name={TRADER[t.id][0]}
+              more={`${TRADER[t.id][1]}${t.here ? '' : ', allowed in another browser'}${t.ends ? `, until ${day(t.ends)}, ${hour(t.ends)}` : ''}`}
+              end="End it"
+              press={() => go({ do: 'stop trading for me', id: t.id })}
+            />
+          ))}
+        </div>
+      ) : (
+        <Why what="What your wallet allowed" of={[p?.traders]} />
+      )}
+      {list ? (
+        <div className="y-rows y-told">
+          {list.map((k) => (
+            <Row
+              key={k.id}
+              className="two"
+              face="key"
+              name={k.name}
+              more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}`}
+              end="End it"
+              press={() => go({ do: 'end key', id: k.id })}
+            />
+          ))}
+        </div>
+      ) : (
+        <Why what="Your keys" of={[p?.keys]} />
+      )}
+      {traders && list && !traders.length && !list.length ? <p className="y-say">Nobody. Your wallet asks you for every order.</p> : null}
+      {traders && list && traders.length && !list.length ? <p className="y-say">No program has a key.</p> : null}
+      {list && list.length > 1 ? (
         <Press quiet press={() => go({ do: 'end all keys' })}>
-          End all of them
+          End all keys
         </Press>
       ) : null}
     </div>

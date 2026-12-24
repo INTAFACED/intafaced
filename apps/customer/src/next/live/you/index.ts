@@ -8,6 +8,7 @@ import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
 import { createSettings } from './settings';
 import { tellingOf } from './telling';
+import { createTraders, type Trading } from './traders';
 import { createWallets, type MadeBefore } from './wallets';
 
 export { createInbox } from './inbox';
@@ -20,6 +21,7 @@ export function createPerson(deps: {
   /** What our service says about the wallet it made with them, and "look again". */
   said: Store<Answer<MadeBefore>>;
   readAgain(): void;
+  trading: Trading;
 }): PersonHere {
   const { api, userId, own, changed } = deps;
   const reads = createReads(own, api, () => userId.read());
@@ -54,6 +56,7 @@ export function createPerson(deps: {
     },
   });
   const wallets = createWallets({ ...deps, mine });
+  const traders = createTraders({ trading: deps.trading, mine });
   return {
     me: mine((get) => {
       const id = get(userId) ?? '',
@@ -102,7 +105,10 @@ export function createPerson(deps: {
     ...orders,
     wallets: wallets.wallets,
     picking: wallets.picking,
-    can: (what) => orders.can(what) || (wallets.does(what) && userId.read() !== null),
-    do: (order) => wallets.order(order) ?? orders.do(order),
+    traders: traders.traders,
+    before: (order) => traders.before(order) ?? orders.before(order),
+    can: (what) =>
+      orders.can(what) || (what === 'stop trading for me' && userId.read() !== null) || (wallets.does(what) && userId.read() !== null),
+    do: (order) => wallets.order(order) ?? traders.order(order) ?? orders.do(order),
   };
 }
