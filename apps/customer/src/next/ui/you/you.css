@@ -35,11 +35,15 @@
   scrollbar-width: none;
 }
 .you.room {
-  /* what can be done is always there in full; the two lists take what is left */
-  & .y-ways,
+  /* what can be done is always there in full; the ways in and what changed take what is left, each in its own column */
+  & .y-ways {
+    flex: 1 1 0;
+    /* half of a fifth line, so that they see there is more */
+    min-height: 206px;
+    animation-delay: 0.08s;
+  }
   & .y-you {
     flex: 0 1 auto;
-    /* half of a fifth line, so that they see there is more */
     min-height: 206px;
     animation-delay: 0.08s;
   }
@@ -48,8 +52,9 @@
     animation-delay: 0.16s;
   }
   & .y-in {
-    flex: 1 1 0;
-    min-height: 120px;
+    /* as many devices as there are; from the fourth on it scrolls, and the list of changes keeps its place */
+    flex: 0 0 auto;
+    max-height: 172px;
     animation-delay: 0.12s;
   }
   & .y-log {
@@ -1088,6 +1093,7 @@
     }
     & .y-in {
       grid-area: in;
+      max-height: none;
     }
     & .y-log {
       grid-area: log;

@@ -270,7 +270,7 @@ export function createOrders({
       }),
       async (proof) => {
         const answer = (await alone(owner(), () => addPasskey(api(), owner(), label, proof))) as OrProof;
-        if (answer !== 'proof') again('passkeys', 'factors', 'methods');
+        if (answer !== 'proof') again('passkeys', 'factors', 'methods', 'broken');
         return answer;
       },
     );
@@ -304,7 +304,7 @@ export function createOrders({
               const answer = await confirm((given.code ?? '').replace(/\s/g, ''), held);
               if (answer.result === 'refused') return orAgain(answer);
               end();
-              again('totp', 'factors');
+              again('totp', 'factors', 'broken');
               // The codes are shown even when no answer came: if it did go through, they are the only way back.
               return answer.result === 'done'
                 ? done('Your authenticator is on.', [secret('Recovery codes', codes)])
@@ -348,7 +348,7 @@ export function createOrders({
                 totpReplacedSchema,
                 { keepSessionFor: ['auth.mfa_invalid'] },
               );
-              again('totp', 'factors', 'sessions');
+              again('totp', 'factors', 'sessions', 'broken');
               if (!answer.ok) return orAgain(failed(answer, 'code'));
               end();
               return done('The new authenticator is on, and the old one no longer works. Your other devices were signed out.', [
