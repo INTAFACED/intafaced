@@ -120,7 +120,7 @@ export function DeskSessionScope({
   return (
     <DeskSessionContext.Provider value={value}>
       <DeskSigningContext.Provider value={session.signing}>{children}</DeskSigningContext.Provider>
-      {owner ? <SessionByItself session={session} owner={owner} /> : null}
+      {owner ? <SessionByItself session={session} owner={owner} status={status} /> : null}
     </DeskSessionContext.Provider>
   );
 }
