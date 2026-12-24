@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lastThatSays, mergedIn, message, newlyFailing, toJudge } from './main-trust.mjs';
+import { lastThatSays, mergedIn, message, newlyFailing, repairOf, REPAIR, testOf, toJudge } from './main-trust.mjs';
 
 const run = (n, conclusion) => ({
   id: 100 + n,
@@ -58,4 +58,27 @@ test('the message names the walks, both ways out, and nobody by accident', () =>
   assert.match(say([]), /- `J-wallet-05\.pw\.mjs › J-wallet-05 #3`: `Error: {2}?@someone {1,2}1\.00, not 2\.00`/);
   assert.match(say([]), /gh pr revert 12 -R o\/r/);
   assert.match(say([15]), /Main fails since this change and #15 came in/);
+});
+
+// Catches: a break on main that nobody repairs because no builder sees it, and one that opens a new issue with every run.
+test('a red main opens one repair for each cause, with the label the builders look for', () => {
+  const failing = [{ what: 'J-wallet-05.pw.mjs › J-wallet-05 #3 pays @someone -- 1,00', why: 'not 2.00' }, { what: 'Tests' }];
+  const ask = (open, over) =>
+    repairOf({ red: run(2, 'failure'), before: run(1, 'success'), failing, pulls: [12, 15], open, repo: 'o/r', ...over });
+  const first = ask([]);
+  assert.deepEqual([first.labels, REPAIR], [['regression'], 'regression']);
+  assert.match(first.title, /^Main is red: J-wallet-05\.pw\.mjs › J-wallet-05 #3 .* and 1 more$/);
+  assert.match(first.body, /Between the two came #12, #15\./);
+  assert.equal(ask([null, first.body]), null, 'the same failures again');
+  const later = ask([ask([], { failing: failing.slice(0, 1) }).body]);
+  assert.match(later.title, /^Main is red: Tests$/, 'only what no open repair is about');
+});
+
+test('a browser check of a screen is named by its test, not by the machine it ran on', () => {
+  const title = '  1) apps/customer/src/features/trade/screen/buy/buy.pw.mjs:105:1 › a double-click on Confirm sends one order ───';
+  assert.deepEqual(testOf({ title, message: '\n    Error: expected 1, got 2\n  at x' }), {
+    what: 'buy.pw.mjs › a double-click on Confirm sends one order',
+    why: 'Error: expected 1, got 2',
+  });
+  assert.equal(testOf({ title: null, message: 'Process completed with exit code 1.' }), null);
 });

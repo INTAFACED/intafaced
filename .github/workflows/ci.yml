@@ -959,31 +959,31 @@ jobs:
         uses: ./.github/actions/browser
       - name: One figure, one value across rooms
         if: ${{ !cancelled() && matrix.part == 1 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs --reporter=list,github
       - name: Notifications room in the harness
         if: ${{ !cancelled() && matrix.part == 1 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs --reporter=list,github
       - name: Money screen in the harness
         if: ${{ !cancelled() && matrix.part == 2 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs --reporter=list,github
       - name: Buy and sell in the harness
         if: ${{ !cancelled() && matrix.part == 3 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs --reporter=list,github
       - name: Coin room in the harness
         if: ${{ !cancelled() && matrix.part == 4 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs --reporter=list,github
       - name: Beta rooms when every read fails
         if: ${{ !cancelled() && matrix.part == 5 }}
-        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs --reporter=list,github
       - name: Way in at phone and desk size
         if: ${{ !cancelled() && matrix.part == 5 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/public/way-in.playwright.config.mjs --reporter=list,github
       - name: Account settings in the harness
         if: ${{ !cancelled() && matrix.part == 6 }}
-        run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs --reporter=list,github
       - name: APP system screens, built
         if: ${{ !cancelled() && matrix.part == 6 }}
-        run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
+        run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs --reporter=list,github
 
   desk:
     name: Perp desk frame (${{ matrix.shard }}/14)
@@ -1012,7 +1012,7 @@ jobs:
       - name: Perp desk frame on the demo world
         env:
           PERPS_FIT_SHARD: ${{ matrix.shard }}/14
-        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs --reporter=list,github
 
   money:
     name: Money browser checks
