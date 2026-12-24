@@ -10,8 +10,8 @@ import { Extremes, Lead, Sources } from './activity-best.tsx';
 import { Days, type Shown } from './activity-days.tsx';
 import { List } from './activity-list.tsx';
 import { NOTHING, RoomIs, keyDay, monday, plusDays, type Lit, type Look, type Room } from './activity-look.ts';
-import { Way } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { SmallOf } from './small.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useKept } from '../columns/kept.ts';
 import './activity.css';
@@ -155,7 +155,7 @@ function Begin(): JSX.Element {
             <small>
               <Moved id={a.own!} /> in a day
             </small>
-            <Way path={paths?.[a.id]} w={360} h={110} fill />
+            <SmallOf id={a.main} path={paths?.[a.id]} kind="tile" />
           </button>
         ))}
       </div>
