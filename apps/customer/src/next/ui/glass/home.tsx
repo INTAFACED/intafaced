@@ -141,7 +141,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
         </Pane>
       ) : reading ? (
-        <Pane className="hero" label="Everything you have" edge={20}>
+        <Pane className="hero" label="Account value" edge={20}>
           <ReadLine />
           <Vial hideDollars />
         </Pane>
