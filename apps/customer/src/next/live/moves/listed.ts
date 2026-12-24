@@ -9,7 +9,7 @@ import { answer } from '../money/then';
 import { has, live, map, perKey, type Answer, type Store } from '../store';
 import { isSame, type Row } from './sending/rows';
 import { UNVERIFIED } from './sending/send';
-import { dangersThere, wayId, wayToSomebody } from './sending/ways';
+import { dangersThere, notHere, wayId, wayToSomebody } from './sending/ways';
 
 /** Open ones first, then the newest. */
 export function together(listed: readonly Move[], own: readonly Row[]): Move[] {
@@ -35,10 +35,27 @@ export function alsoToSomebody(ways: readonly Way[], verified: boolean | null): 
   });
 }
 
-export function withMoves(money: Money, { rows, verified }: { rows: Live<readonly Row[]>; verified: Store<Answer<boolean>> }): Money {
+/** Only what the moves here really take: a way that every review refuses is no way. Out of the wallet go the coins that are known by their contract. */
+export function onlyTaken(ways: readonly Way[], coins: readonly string[]): Way[] {
+  return ways.filter(({ from, to, asset }) => {
+    if (from === 'outside') return true;
+    if (to === 'somebody' && from === 'wallet' && !coins.includes(asset)) return false;
+    return (
+      notHere(to === 'somebody' ? { do: 'send', asset, amount: '1', from, to: '' } : { do: 'move', asset, amount: '1', from, to }) === null
+    );
+  });
+}
+
+interface Moving {
+  rows: Live<readonly Row[]>;
+  verified: Store<Answer<boolean>>;
+  /** What can be sent out of the wallet. */
+  coins: Store<readonly string[]>;
+}
+export function withMoves(money: Money, { rows, verified, coins }: Moving): Money {
   const ways = live(account.whose, (get) => {
-    const level = get(verified);
-    return map(answer(get(money.ways)), (all) => alsoToSomebody(all, has(level) ? level.value : null));
+    const [level, known] = [get(verified), get(coins)];
+    return map(answer(get(money.ways)), (all) => alsoToSomebody(onlyTaken(all, known), has(level) ? level.value : null));
   });
   const moves = live(account.whose, (get) => movesOf(answer(get(money.moves)), answer(get(rows))));
   const one = perKey((id) =>

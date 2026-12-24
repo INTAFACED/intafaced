@@ -3,7 +3,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import { coinFullName } from '../../../shared/coin-names';
-import type { Account, Dec, Holding, Known, Live } from '../../plug';
+import type { Account, Dec, Holding, Known, Live, Quote } from '../../plug';
 import type { Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
@@ -21,6 +21,20 @@ const asAnswer = <T>(one: Known<T>): Answer<T> => {
 const short = (symbol: string) => symbol.replace(/^[a-z0-9]+:/i, '').replace(/-PERP$/, '');
 const positive = (amount: string) => (dec(amount) ?? ZERO) > ZERO;
 
+/**
+ * External: a standard account at Hyperliquid has two sides, and its dollars for futures are called `USDC-PERP` there. The account's own figures
+ * count that side alone. An account with one side has one name for its dollars.
+ */
+export function otherSide(
+  now: { readonly asset: string },
+  rows: readonly { readonly asset: string; readonly total: string; readonly free: string }[],
+): Account['forCoins'] | null {
+  const dollar = coinName(now.asset);
+  if (dollar === now.asset) return null;
+  const other = rows.find((one) => one.asset === dollar);
+  return { all: other?.total ?? '0', free: other?.free ?? '0' };
+}
+
 function trading(get: Get): Answer<Trading> {
   const [open, vaults, { up }] = [account.openOrders(get), account.vaults(get), get(venueStatus)];
   return all([account.summary(get), account.balances(get), account.heldPositions(get)], (now, rows, held): Trading => {
@@ -33,6 +47,7 @@ function trading(get: Get): Answer<Trading> {
     }));
     if (dollars !== null && !rows.some((one) => one.asset === now.asset))
       coins.push({ asset: coinName(now.asset), amount: dollars, sure: true });
+    const other = otherSide(now, rows);
     const [behind, waiting] = [
       held.filter((one) => positive(one.margin)),
       has(open) ? open.value.filter((one) => positive(one.locked) && PAR_ASSETS.has(coinName(one.lockedAsset))) : [],
@@ -40,6 +55,7 @@ function trading(get: Get): Answer<Trading> {
     return {
       coins,
       leaves: account.withdrawable(get, now),
+      ...(other ? { forCoins: other.all } : {}),
       practice: up?.venue.practice === true,
       apart: has(vaults) ? vaults.value.filter((one) => positive(one.amount)) : vaults.missing === 'loading' ? [] : null,
       positions: behind.map((one): Kept => ({
@@ -87,6 +103,17 @@ function between(get: Get): Answer<readonly Between[]> {
   ]);
 }
 
+function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, 'price' | 'change' | 'name'> {
+  const priced = has(prices) ? prices.value : {};
+  // A coin in the trading account is the one the exchange trades by that name. In a wallet a future's price will do, as for the fee coin.
+  const marketOf = (asset: string, where: Where) => priced[`${asset}-USDC`] ?? (where === 'trading' ? undefined : priced[`${asset}-PERP`]);
+  return {
+    price: (asset, where) => (PAR_ASSETS.has(asset) ? '1' : (marketOf(asset, where)?.mark ?? null)),
+    change: (asset, where) => (PAR_ASSETS.has(asset) ? '0' : (marketOf(asset, where)?.change24h ?? null)),
+    name: (asset) => coinFullName(asset) ?? null,
+  };
+}
+
 function seenNow(get: Get): Answer<Seen> {
   const { address } = get(owner);
   const [own, coins, bank, moving, prices] = [trading(get), wallet(get), spending(get), between(get), asAnswer(get(quotes))];
@@ -94,9 +121,6 @@ function seenNow(get: Get): Answer<Seen> {
   // a total that grows while its parts come in looks like money that arrived
   if (address === null) return has(own) ? LOADING : own;
   if (parts.some((one) => !has(one) && one.missing === 'loading')) return LOADING;
-  const priced = has(prices) ? prices.value : {};
-  // A coin in the trading account is the one the exchange trades by that name. In a wallet a future's price will do, as for the fee coin.
-  const marketOf = (asset: string, where: Where) => priced[`${asset}-USDC`] ?? (where === 'trading' ? undefined : priced[`${asset}-PERP`]);
   const read = parts.flatMap((one) => (has(one) ? [one] : []));
   return {
     value: {
@@ -106,9 +130,7 @@ function seenNow(get: Get): Answer<Seen> {
       wallet: coins,
       spending: bank,
       between: moving,
-      price: (asset, where) => (PAR_ASSETS.has(asset) ? '1' : (marketOf(asset, where)?.mark ?? null)),
-      change: (asset, where) => (PAR_ASSETS.has(asset) ? '0' : (marketOf(asset, where)?.change24h ?? null)),
-      name: (asset) => coinFullName(asset) ?? null,
+      ...pricesOf(prices),
     },
     at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
     ...(read.some((one) => one.late) ? { late: true } : {}),
@@ -158,6 +180,20 @@ function movingNow(get: Get): Account['moving'] | null {
   };
 }
 
+/** What lies in the trading account, by the same count as its place in `have`, but without waiting for the wallet and Spending. */
+function inTrading(get: Get): Pick<Account, 'inTrading' | 'forCoins'> {
+  const [own, rows, now] = [trading(get), account.balances(get), account.summary(get)];
+  if (!has(own) || !has(rows) || !has(now)) return { inTrading: null };
+  const prices = asAnswer(get(quotes));
+  const nothing = { wallet: [], spending: null, between: { value: [], at: own.at } };
+  const { places, gaps } = haveOf({ address: '', exchange: '', trading: own, ...nothing, ...pricesOf(prices) }, own.at);
+  const value = places.find((one) => one.where === 'trading')?.value;
+  const other = otherSide(now.value, rows.value);
+  // while the prices are still on their way a coin would be missing from it
+  const whole = has(prices) || !gaps.some((one) => one.id.startsWith('price-'));
+  return { inTrading: whole ? (value ?? null) : null, ...(other ? { forCoins: other } : {}) };
+}
+
 /** The trading account with everything beside it. While the other places are still being read, `everything` isn't there. */
 export const ownAccount: Live<Account> = derive((get): Known<Account> => {
   const [now, whole] = [get(account.account), get(have)];
@@ -165,5 +201,5 @@ export const ownAccount: Live<Account> = derive((get): Known<Account> => {
   const { moving: _, ...own } = now.value;
   const moving = movingNow(get);
   const everything = whole.is === 'known' || whole.is === 'old' ? whole.value.everything : null;
-  return { ...now, value: { ...own, ...(everything === null ? {} : { everything }), ...(moving ? { moving } : {}) } };
+  return { ...now, value: { ...own, ...inTrading(get), ...(everything === null ? {} : { everything }), ...(moving ? { moving } : {}) } };
 });

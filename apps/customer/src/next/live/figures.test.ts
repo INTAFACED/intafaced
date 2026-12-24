@@ -3,7 +3,7 @@ import { dec, str } from '../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import { whatIf } from './act';
-import { exitTold, slippageBps, standsAt } from './figures';
+import { coinPrice, exitTold, slippageBps, standsAt } from './figures';
 import type { SoFar } from './orders/so-far';
 import { cents } from './orders/words';
 import { tradesOf } from './trades-of';
@@ -28,6 +28,18 @@ describe('what a size costs in the book', () => {
     expect(cost['1000000']?.buy).toBeNull();
     expect(slippageBps({ asks: [], bids: [] })['1000']).toEqual({ buy: null, sell: null });
   });
+});
+
+// Catches: a coin without any price, so that nothing on the screens can buy it and what a person owns of it is worth nothing.
+describe('what a coin costs, where the exchange publishes a mark for futures only', () => {
+  it.each([
+    ['the last trade', { last: '60005', bid: '60000', ask: '60010' }, '60005'],
+    ['what is bid, when the last trade was lower', { last: '58000', bid: '60000', ask: '60010' }, '60000'],
+    ['what is asked, when it was higher', { last: '61000', bid: '60000', ask: '60010' }, '60010'],
+    ['the middle, when nothing was traded yet', { last: null, bid: '60000', ask: '60010' }, '60005'],
+    ['the last trade, when nobody offers', { last: '60005', bid: null, ask: null }, '60005'],
+    ['nothing anybody knows, from one side alone', { last: null, bid: '60000', ask: null }, null],
+  ])('is %s', (_name, row, price) => expect(coinPrice(row)).toBe(price));
 });
 
 // Catches: a loss drawn as if the stop weren't there, and a profit drawn past the target.

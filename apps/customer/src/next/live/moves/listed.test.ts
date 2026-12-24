@@ -12,18 +12,19 @@ vi.mock('../money/then', () => ({
         ? { missing: 'loading' }
         : { missing: 'unread', why: (one as { why: string }).why },
 }));
-const { alsoToSomebody, withMoves } = await import('./listed');
+const { alsoToSomebody, onlyTaken, withMoves } = await import('./listed');
 
 const move = (id: string, startedAt: number, endedAt: number | null = null): Move => ({ id, startedAt, endedAt }) as Move;
 const row = (listed: string | null, one: Move, tx: string | null = null): Row => ({ listed, move: one, tx });
 const now = <T>(value: Known<T>): Live<T> => ({ read: () => value, watch: () => () => undefined });
 const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
 const LEVEL = { read: () => ({ value: true, at: 1 }), watch: () => () => undefined };
+const COINS = { read: () => ['USDC', 'ETH'], watch: () => () => undefined };
 const UNREAD = { is: 'unknown', why: 'The exchange didn’t answer.' } as const;
 const joined = (listed: Known<readonly Move[]>, own: Known<readonly Row[]>) => {
   const move = (id: string): Live<Move | null> =>
     now('value' in listed ? known(listed.value.find((one) => one.id === id) ?? null) : listed);
-  return withMoves({ moves: now(listed), move } as Money, { rows: now(own), verified: LEVEL });
+  return withMoves({ moves: now(listed), move } as Money, { rows: now(own), verified: LEVEL, coins: COINS });
 };
 const ids = (money: Money) => {
   const all = money.moves.read();
@@ -105,5 +106,19 @@ describe('the ways money can go', () => {
       'It is play money.',
       'It is play money.',
     ]);
+  });
+
+  // Catches: a form that offers to fill Spending or to send any coin, and a review that then refuses it every time.
+  it('leaves out what every review here refuses', () => {
+    const coin = (asset: string) => ({ ...way(`wallet-somebody-${asset}`, 'wallet', 'somebody'), asset });
+    const refused = [
+      way('trading-spending-USDC', 'trading', 'spending'),
+      way('wallet-spending-USDC', 'wallet', 'spending'),
+      way('spending-wallet-USDC', 'spending', 'wallet'),
+      way('spending-somebody-USDC', 'spending', 'somebody'),
+      coin('PEPE'),
+    ];
+    const taken = [way('in', 'outside', 'wallet'), ...all, coin('USDC'), coin('ETH')];
+    expect(onlyTaken([...taken, ...refused], ['USDC', 'ETH'])).toEqual(taken);
   });
 });
