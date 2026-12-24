@@ -198,3 +198,26 @@ it('counts the fee of a coin that was bought today once', () => {
     ['Your trades, fees inside', '−$4.00'],
   ]);
 });
+
+// Catches: "I can’t answer that yet" to "can i walk away", while Home and the desk both knew the answer, and "You can go" while it is still being read.
+it('says whether the account can be left alone, and what needs the person', () => {
+  const leaving = { words: 'Your 1 stop stays at the exchange.', stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare: [], fix: null },
+    fix = { do: 'protect', market: 'BTC-PERP', stop: '45000', target: 'keep' } as const,
+    walk = { is: 'not yet', words: 'Not yet', line: 'BTC has no stop.', fix } as const,
+    bare = { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '2090.92', fix } as const,
+    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), ...one });
+  const asks = (one: Partial<Plug>, text = 'can i walk away'): unknown => {
+    const x = asked(plug(one), text, false);
+    return [x?.title, x?.topic?.text, x?.page?.[0]];
+  };
+  expect(asks({ leaving: live({ ...leaving, walk }) })).toEqual(['Not yet', ['BTC has no stop.'], 'Set a stop for BTC']);
+  expect(asks({ leaving: live(leaving) })).toEqual(['Your account is still being read', [leaving.words], 'What comes next']);
+  expect(title(plug({ leaving: { read: () => ({ is: 'loading' }), watch: () => () => undefined } }), 'can i walk away')).toBe(
+    'Your trades are still being read',
+  );
+  const hurts = asked(plug({ dangers: live([bare]) }), 'what can hurt me', false);
+  expect([hurts?.title, hurts?.lines.map((l) => [l.words, l.text])]).toEqual([
+    'One thing needs you',
+    [['BTC has no stop', 'up to $2,090.92']],
+  ]);
+});

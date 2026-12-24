@@ -9,7 +9,7 @@ import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { cash, day, long, many, marketsBy, pct, priced, when } from '../columns/kit.tsx';
-import { baseOf, known, type Page } from '../columns/trail.ts';
+import { baseOf, idOf, known, needs, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
 import { formsOf, namedIn, type Deed } from './stage-ask.ts';
@@ -17,6 +17,7 @@ import { formsOf, namedIn, type Deed } from './stage-ask.ts';
 const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
 type Line = Asked['lines'][number] & { good?: boolean };
+const MINE = 'From your own account, as it is now.';
 const usd = (v: number | Dec, plus = true): string => cash(Number(v).toFixed(2), plus);
 const gain = (words: string, v: number | Dec): Line => ({ words, text: usd(v), good: Number(Number(v).toFixed(2)) >= 0 });
 const says = (words: string, text: string): Line => ({ words, text }),
@@ -633,6 +634,49 @@ function funding(plug: Plug, t: string): Asked | null {
   );
 }
 /** "How much can I lose": from now on, to every stop. */
+/** "Can I walk away?": the same answer as on the desk, with the one page that helps most. */
+function walkAway(plug: Plug, t: string): Asked | null {
+  if (
+    !/\b(can|could|may|should|safe|ok|okay)\b/.test(t) ||
+    !/\b(walk away|(leave|let) (it|them|this|that|everything|my \w+)\b.*\b(alone|open|be|run)|go to (sleep|bed)|log off|close (my|the) (laptop|computer|page|tab|app|browser))\b/.test(
+      t,
+    )
+  )
+    return null;
+  const no = notRead('trades', plug.leaving),
+    l = known(plug.leaving?.read()),
+    first = needs(plug)[0],
+    next: readonly [string, Page] = first ? [first.act, first.page] : ['What comes next', { k: 'next' }];
+  if (!l) return no;
+  const w = l.walk;
+  if (!w) return read('Your account is still being read', [l.words], next, MINE);
+  const fix = w.fix?.do === 'protect' && w.fix.stop !== 'keep' && w.fix.stop !== 'none' && w.fix.stop !== 'entry' ? w.fix : null;
+  return read(
+    w.words,
+    [w.line],
+    fix
+      ? [
+          `Set a stop for ${baseOf(plug, fix.market)}`,
+          { k: 'exit', id: idOf(plug, fix.market), market: fix.market, what: 'stop', at: fix.stop as Dec },
+        ]
+      : next,
+    'For the next 24 hours, from your own account as it is now.',
+  );
+}
+/** "What can hurt me?": the lines that stand on Home, the most pressing first. */
+function whatNeeds(plug: Plug, t: string): Asked | null {
+  if (!/\bwhat (can|could|might|would) hurt me\b|\bwhat needs me\b|\bam i (safe|in danger)\b|\b(biggest|worst) (risk|danger)\b/.test(t))
+    return null;
+  const no = notRead('trades', plug.dangers);
+  if (no) return no;
+  const all = needs(plug);
+  return say(
+    all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',
+    all.slice(0, 5).map((n) => says(n.words, n.cost ? `up to ${cash(n.cost)}` : 'waits')),
+    all[0] ? [all[0].act, all[0].page] : ['What comes next', { k: 'next' }],
+    MINE,
+  );
+}
 function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (
     !/\b(how much|what)\b.*\b(can|could|might|would|do) i (still )?(lose|risk)\b(?!.*\bif\b)|\b(my|total|at) risk\b|\bam i risking\b|\bworst case\b|\bif (all |every |my )+stops? (fires?|hits?|get hit)\b|\bmax(imum)? loss\b|\bhow (risky|safe|much risk)\b/.test(
@@ -1199,6 +1243,8 @@ export function toldOf(plug: Plug, text: string): Asked | null {
     person(plug, t) ??
     whatWould(plug, t, a) ??
     liquidation(plug, t, a) ??
+    walkAway(plug, t) ??
+    whatNeeds(plug, t) ??
     couldLose(plug, t, a) ??
     funding(plug, t) ??
     bought(plug, t, a) ??
