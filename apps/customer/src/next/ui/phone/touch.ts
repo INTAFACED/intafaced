@@ -8,6 +8,9 @@
  */
 export const SWIPES = typeof CSS !== 'undefined' && CSS.supports('-webkit-touch-callout', 'none');
 
+/** So far from the left edge, in px, a finger may mean the way back. */
+export const EDGE = 24;
+
 /** The line a coin was opened from: the round face and the name on it, as they stood. */
 export interface From {
   el: HTMLElement;
