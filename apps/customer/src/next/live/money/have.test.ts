@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { add, dec, str, sumOf } from '../../../data/decimal';
+import { haveOf, type Coin, type Have, type Network, type Seen, type Trading } from './have';
+import type { Answer } from '../store';
+
+const NOW = Date.parse('2026-12-24T01:00:00Z');
+const read = <T>(value: T, late?: true): Answer<T> => ({ value, at: NOW, ...(late ? { late } : {}) });
+const failed = { missing: 'unread', why: 'No answer.' } as const;
+const coin = (asset: string, amount: string, sure = true): Coin => ({ asset, amount, sure });
+
+const trading = (more: Partial<Trading> = {}): Trading => ({
+  coins: [coin('USDC', '1000.37')],
+  leaves: '700.12',
+  practice: false,
+  apart: [],
+  positions: [],
+  orders: [],
+  ...more,
+});
+const network = (name: string, coins: Network['coins'], more: Partial<Network> = {}): Network => ({
+  chainId: 1,
+  name,
+  coins,
+  unread: [],
+  gas: 'ETH',
+  ...more,
+});
+const PRICES: Record<string, string> = { USDC: '1', ETH: '3000.1', BTC: '90000' };
+const seen = (more: Partial<Seen> = {}): Seen => ({
+  address: '0xme',
+  exchange: 'Hyperliquid',
+  trading: read(trading()),
+  wallet: [network('Arbitrum', read([coin('USDC', '50.5'), coin('ETH', '0.1')]))],
+  spending: null,
+  between: read([]),
+  price: (asset) => PRICES[asset] ?? null,
+  change: () => null,
+  name: () => null,
+  ...more,
+});
+const kept = (id: string, amount: string) => ({
+  id,
+  words: id,
+  market: id,
+  amount,
+  free: { words: 'Close it', draft: { do: 'close', market: id, share: '1', kind: 'market' } as const },
+});
+const at = (have: Have, where: string) => have.places.find((one) => one.where === where)!;
+const sum = (amounts: readonly (string | null)[]) => str(sumOf(amounts.map((one) => dec(one) ?? 0n)));
+
+/** Every figure is the sum of the lines under it, to the last digit. */
+function addsUp(have: Have) {
+  expect(have.everything).toBe(sum(have.holdings.map((one) => one.value)));
+  for (const place of have.places) {
+    const lies = have.holdings.filter((one) => one.where === place.where && !one.onItsWay);
+    expect(place.value).toBe(sum(lies.map((one) => one.value)));
+    expect(place.value).toBe(str(add(dec(place.mayLeave)!, dec(sum(place.stuck.map((one) => one.amount)))!)));
+    for (const stuck of place.stuck) if (stuck.parts) expect(stuck.amount).toBe(sum(stuck.parts.map((one) => one.amount)));
+  }
+}
+
+describe('everything a person has', () => {
+  // Catches: a total that is another figure than the coins below it, or a headline that promises more than can leave.
+  it('is the sum of the holdings, and each place is what may leave plus what stays', () => {
+    const have = haveOf(
+      seen({
+        trading: read(
+          trading({
+            coins: [coin('USDC', '1000.37'), coin('BTC', '0.0123')],
+            positions: [kept('BTC-PERP', '120.4'), kept('ETH-PERP', '80')],
+            orders: [kept('o1', '40.1')],
+          }),
+        ),
+        spending: read({ label: 'Partner', coins: [coin('USDC', '20')], leaves: [coin('USDC', '15')] }),
+        between: read([{ id: 'w1', to: 'wallet', asset: 'USDC', amount: '9' }]),
+      }),
+      NOW,
+    );
+    addsUp(have);
+    // 1000.37 + 0.0123 × 90,000 + 50.5 + 0.1 × 3,000.1 + 20 + 9
+    expect(have.everything).toBe('2486.88');
+    expect(at(have, 'trading')).toMatchObject({ value: '2107.37', mayLeave: '700.12' });
+    expect(at(have, 'trading').stuck.map(({ why, amount }) => [why, amount])).toEqual([
+      ['coins', '1107'],
+      ['positions', '200.4'],
+      ['orders', '40.1'],
+      ['other', '59.75'],
+    ]);
+    expect(at(have, 'spending')).toMatchObject({ value: '20', mayLeave: '15' });
+    expect(have.gaps).toEqual([]);
+  });
+
+  // Catches: a wallet that didn't answer shown as an empty one, or taking the rest of the money off the screen.
+  it('names what couldn’t be read and still counts the rest', () => {
+    const have = haveOf(
+      seen({ wallet: [network('Arbitrum', read([coin('ETH', '1')]), { unread: ['USDC'] }), network('Base', failed)], between: failed }),
+      NOW,
+    );
+    addsUp(have);
+    expect(have.everything).toBe('4000.47');
+    expect(have.gaps.map((one) => one.words)).toEqual([
+      'USDC on Arbitrum couldn’t be read',
+      'Your wallet on Base couldn’t be read',
+      'What is on its way between your places couldn’t be read',
+    ]);
+    const blind = haveOf(seen({ trading: failed, wallet: [network('Base', failed)] }), NOW);
+    expect(blind.everything).toBeNull();
+    expect(blind.places.map((one) => one.read)).toEqual(['unknown', 'unknown']);
+    // the exchange alone is silent: the wallet still counts, and the total says what is left out
+    const half = haveOf(seen({ trading: failed }), NOW);
+    expect(half.everything).toBe('350.51');
+    expect(half.gaps.map((one) => one.id)).toEqual(['trading']);
+  });
+
+  // Catches: a worthless coin that somebody named USDC counted as dollars, or a coin without a price counted as zero.
+  it('gives no price to a coin that only has the name, nor to one nobody trades', () => {
+    const coins = [coin('USDC', '5'), coin('USDC', '1000000', false), coin('ODD', '3'), coin('ETH', '0.01')];
+    const have = haveOf(seen({ wallet: [network('Base', read(coins))] }), NOW);
+    addsUp(have);
+    expect(at(have, 'wallet').value).toBe('35.001');
+    expect(have.holdings.filter((one) => one.where === 'wallet').map(({ asset, amount, value }) => [asset, amount, value])).toEqual([
+      ['USDC', '5', '5'],
+      ['USDC', '1000000', null],
+      ['ODD', '3', null],
+      ['ETH', '0.01', '30.001'],
+    ]);
+    expect(have.gaps.map((one) => one.words)).toEqual(['1000000 USDC has no price', '3 ODD has no price']);
+  });
+
+  // Catches: "all of it may leave" while the exchange didn't say, on play money, or where nothing pays for the move.
+  it('promises only what can really leave', () => {
+    const unsaid = haveOf(seen({ trading: read(trading({ leaves: null })) }), NOW);
+    addsUp(unsaid);
+    expect(at(unsaid, 'trading')).toMatchObject({ mayLeave: '0', stuck: [{ why: 'check', amount: '1000.37' }] });
+    expect(unsaid.gaps.map((one) => one.id)).toEqual(['leaves-trading']);
+    const play = haveOf(seen({ trading: read(trading({ practice: true, leaves: null })) }), NOW);
+    expect(at(play, 'trading')).toMatchObject({ mayLeave: '0', stuck: [{ why: 'other', words: 'Play money. It can’t leave' }] });
+    expect(play.gaps).toEqual([]);
+    const dry = haveOf(seen({ wallet: [network('Base', read([coin('USDC', '12')]))] }), NOW);
+    addsUp(dry);
+    expect(at(dry, 'wallet')).toMatchObject({ value: '12', mayLeave: '0' });
+    expect(at(dry, 'wallet').stuck[0]?.parts?.[0]?.words).toBe('You need ETH on Base for the network’s fee');
+  });
+
+  // Catches: an account that lost more than it holds promising a withdrawal, or its lines no longer adding up.
+  it('adds up when the account owes', () => {
+    const have = haveOf(
+      seen({ trading: read(trading({ coins: [coin('USDC', '-12.5')], leaves: '0', positions: [kept('BTC-PERP', '40')] })) }),
+      NOW,
+    );
+    addsUp(have);
+    expect(at(have, 'trading').value).toBe('-12.5');
+    expect(at(have, 'trading').mayLeave).toBe('0');
+  });
+});
