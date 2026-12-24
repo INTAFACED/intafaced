@@ -3,6 +3,7 @@
 import { abs, add, cmp, div, max, sub } from '../../base/dec.ts';
 import { whatIf, type After } from '../act.ts';
 import { exitTold } from '../figures.ts';
+import { readingOf } from '../reading/index.ts';
 import type { Account, Holding, Known, Live, Plug, Position, Quote } from '../../plug.ts';
 import type { Found } from '../../plug/copy.ts';
 
@@ -150,6 +151,7 @@ export function readBook(plug: Plug, found: Found): Plug {
     account: still(account, at),
     orders: still([], at),
     whatIf: (prices: Record<string, string>) => whatIf(prices, after),
+    reading: readingOf({ at, trades: rows, coins: holdings, account: after.account, whatIf: (prices) => whatIf(prices, after) }),
   });
   return reader;
 }

@@ -45,7 +45,9 @@ function useAccount(first: First, source: Plug) {
     coins = holdings ?? [];
   const bare = trades.filter((p) => !p.stop && p.guardsRead !== 'unknown' && p.guardsRead !== 'old').sort((a, b) => cmp(b.value, a.value));
   const near = trades.filter((p) => p.room !== null && cmp(p.room, '0.10') <= 0).sort((a, b) => cmp(a.room!, b.room!))[0];
-  const lead = near ?? bare[0] ?? trades[0];
+  // What the account says first, from the same sums as "read my trading". It stays about the trade it names.
+  const told = useKnown(source.reading)?.first ?? null;
+  const lead = trades.find((p) => p.market === told?.market) ?? near ?? bare[0] ?? trades[0];
   // Keep the selected trade as a read becomes a copy, even when the exchange reorders the rows.
   const [asset, select] = useState(lead?.market);
   const focus = trades.find((p) => p.market === asset) ?? lead;
@@ -53,7 +55,9 @@ function useAccount(first: First, source: Plug) {
     [all, together] = useState(false);
   const symbol = focus ? baseOf(source, focus.market) : null;
   const every = all || !focus;
-  const distance = move ?? (focus?.side === 'short' ? 5 : -5);
+  const about = told && focus && told.market === focus.market ? told : null;
+  const hurts = about?.opens.to === 'what if' ? Number(about.opens.move) * 100 : focus?.side === 'short' ? 5 : -5;
+  const distance = move ?? hurts;
   const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
   const ready =
     !!account &&
@@ -92,7 +96,9 @@ function useAccount(first: First, source: Plug) {
   }, [ready, empty, every, positions, holdings, orders, focus, symbol, source]);
   const answer = calc?.(distance);
   const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
-  const delta = focus && end ? sub(end.profit, focus.profit) : answer?.change;
+  // Somebody who owns the coin as well gets both counted, as the sum above it does.
+  const held = !every && coins.some((h) => h.asset === symbol && h.value !== null && cmp(h.value, '1') >= 0);
+  const delta = focus && end && !held ? sub(end.profit, focus.profit) : answer?.change;
   const project = move !== null && move !== 0 && !!answer?.change;
   const projected = (id: string) => (project ? answer?.ends.find((p) => p.market === id) : undefined);
   const state = first.book ? null : first.now;
@@ -123,6 +129,8 @@ function useAccount(first: First, source: Plug) {
     account,
     near,
     bare,
+    says: about ? (about.stands ?? about.words) : null,
+    held,
     symbol,
     state,
     made,
@@ -441,6 +449,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     change: rChange,
     near,
     bare,
+    says,
+    held,
     answer,
     end,
     ready,
@@ -489,7 +499,9 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             </div>
           ) : null}
           <h2>
-            {focus ? (
+            {says ? (
+              says + ' '
+            ) : focus ? (
               <>
                 Your {symbol} {focus.side}
                 {urgent
@@ -510,7 +522,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             {amount != null ? (
               <>
                 {cmp(amount, '0') < 0 ? 'you lose ' : cmp(amount, '0') > 0 ? 'you gain ' : 'your change is '}
-                <b className={tone(amount)}>{cash(abs(amount))}</b>.
+                <b className={tone(amount)}>{cash(abs(amount))}</b>
+                {held ? ', your ' + symbol + ' counted in' : ''}.
               </>
             ) : (
               'the result is unknown.'
