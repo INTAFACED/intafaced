@@ -565,7 +565,7 @@ const kycSelfie = new KycSelfieDesk(sql, {
   uploadCaps: kycUploadCaps,
   vault: vault?.kycDocs,
 });
-const customerDetails = new CustomerDetailsDesk(sql, founderControls, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY));
+const customerDetails = new CustomerDetailsDesk(sql, founderControls, parseKycDocKey(env.IDENTITY_KYC_DOC_KEY), shortcuts.openLevel);
 const accountLimits = new AccountLimitsDesk(sql, founderControls, parseLimitPolicy(env.IDENTITY_LIMIT_OVERRIDE_POLICY));
 
 const waitlist = new WaitlistService(

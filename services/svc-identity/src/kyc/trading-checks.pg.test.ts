@@ -9,6 +9,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { AuthService } from '../auth/auth-service.js';
+import { CustomerDetailsDesk } from '../controls/customer-details.js';
 import { FounderControls } from '../controls/founder-controls.js';
 import { sealBirthDate } from './birth-date.js';
 import { parseKycCapabilitiesByLevel } from './capabilities.js';
@@ -215,6 +216,22 @@ if (!available) {
       } finally {
         auth.useOpenLevel(null);
       }
+    });
+
+    it('on the beta an account in the name given at sign-up is the own account, and any other name is refused (project-state decision PR #5589)', async () => {
+      const own = await person();
+      const outcome = async (userId: string, name: string, openLevel: 'full' | null) =>
+        (await new CustomerDetailsDesk(db.sql, new FounderControls(db.sql, null), KEY, openLevel).holderNameCheck({ userId, name }))
+          ?.outcome;
+      expect(await outcome(own, 'TEST Trader One', 'full')).toBe('unverified');
+      await desk().run(own, { legalName: 'TEST Trader One', country: 'DE', confirmed: true });
+      expect(await outcome(own, 'test trader one', 'full')).toBe('match');
+      expect(await outcome(own, 'TEST Somebody Else', 'full')).toBe('mismatch');
+      expect(await outcome(own, 'TEST Trader One', null)).toBe('unverified');
+
+      const listed = await person('1970-01-01');
+      expect((await desk().run(listed, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true })).outcome).toBe('held');
+      expect(await outcome(listed, 'TEST Listed Person', 'full')).toBe('unverified');
     });
 
     it('a request submitted before a sanctions hit, or after the held record is rejected, still cannot be approved while held', async () => {
