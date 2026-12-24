@@ -30,12 +30,12 @@ beforeEach(async () => {
 });
 
 let requests = 0;
-function harness() {
+function harness(now = () => new Date('2026-12-22T12:00:00.000Z')) {
   const approvals = new MemoryApprovalBook();
   const desk = new PlatformPauseDesk({
     sql: sql(),
     approvals,
-    now: () => new Date('2026-12-22T12:00:00.000Z'),
+    now,
     leaderUserIdByRef: async (ref) => (ref === 'ldr_test' ? ALICE : null),
     marketIdBySymbol: async (symbol) => (symbol === 'BTC/USDT' ? MARKET_ID : null),
   });
@@ -108,5 +108,25 @@ describe('the platform pause of copying and bots takes two founders', () => {
     expect([...(await desk.snapshot()).botTypes].sort()).toEqual(['grid', 'twap']);
     await confirm(FOUNDER_B, id);
     expect([...(await desk.snapshot()).botTypes]).toEqual(['twap']);
+  });
+
+  // Catches: a schedule that counts the time its market stood paused, and then sends what it missed at once.
+  it('tells how long a symbol stood paused between two moments, over several pauses and an open one', async () => {
+    let minute = 0;
+    const at = (m: number) => new Date(Date.parse('2026-12-22T12:00:00.000Z') + m * 60_000);
+    const { desk, ask, confirm } = harness(() => at(minute));
+    const change = async (op: PauseOp, m: number) => {
+      minute = m;
+      await confirm(FOUNDER_B, await ask(op, { kind: 'symbol', value: 'BTC/USDT' }));
+    };
+    await change('pause', 10);
+    await change('resume', 15);
+    await change('pause', 30);
+    const minutes = async (symbol: string, from: number, until: number) =>
+      (await desk.symbolPausedMs(symbol, at(from), at(until))) / 60_000;
+    expect(await minutes('BTC-USDT', 0, 40)).toBe(15);
+    expect(await minutes('BTC-USDT', 12, 20)).toBe(3);
+    expect(await minutes('BTC-USDT', 16, 29)).toBe(0);
+    expect(await minutes('ETH-USDT', 0, 40)).toBe(0);
   });
 });

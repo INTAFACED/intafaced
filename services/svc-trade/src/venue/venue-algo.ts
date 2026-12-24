@@ -3,7 +3,9 @@ import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@int
 import type { Principal } from '@intafaced/auth';
 import type { PlaceUserOrderIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
 import { planTwapSlices } from '../algo/schedule.js';
+import { botOrdersHalted, newBotPausedReason, type PlatformPauseDesk } from '../copy/platform-pauses.js';
 import { TradeError, type TradeErrorCode } from '../spot/types.js';
+import { engineActor } from './protections.js';
 import { SPOT_ENGINE_LABEL, SpotConditionalError, type VenueSpotConditionals } from './spot-conditionals.js';
 import { LIVE_VENUE_ALGO_STATUSES, type VenueAlgoOrder, type VenueAlgoStatus, type VenueAlgoStore } from './venue-algo-store.js';
 import { assertTradingLevel, type UserVenueDoor } from './user-venue-door.js';
@@ -54,6 +56,7 @@ export interface VenueAlgoView {
   readonly triggerSource: 'last';
   readonly triggeredAt: string | null;
   readonly awaitingTrigger: boolean;
+  readonly pausedByPlatform: boolean;
   readonly slicesPlanned: number;
   readonly nextSliceIndex: number;
   readonly childrenEmitted: number;
@@ -71,6 +74,7 @@ export interface VenueAlgoDeps {
   readonly agent: Pick<VenueSpotConditionals, 'agent' | 'sendAsAgent' | 'orderOf'> & {
     readonly freezeOwners?: VenueSpotConditionals['freezeOwners'];
   };
+  readonly pauses: Pick<PlatformPauseDesk, 'snapshot' | 'symbolPausedMs'>;
   readonly now: () => Date;
 }
 
@@ -181,6 +185,9 @@ export class VenueAlgoOrders {
     }
     const existing = await this.deps.store.byClientKey(principal.userId, account.owner, clientKey);
     if (existing) return this.replayOf(existing, { kind, symbol, side, totalQty, durationMs, sliceIntervalMs, limitPrice, triggerPrice });
+
+    const pausedWhy = newBotPausedReason(await this.deps.pauses.snapshot(), kind, symbol);
+    if (pausedWhy) throw new TradeError(pausedWhy, 'trade.bots_paused_by_platform');
 
     const triggerAbove = triggerPrice === null ? null : await this.triggerSide(symbol, triggerPrice);
     await this.assertFirstSliceFree({ account, market, side, qty: plan[0] ?? ZERO, price: limitPrice ?? triggerPrice });
@@ -381,13 +388,40 @@ export class VenueAlgoOrders {
     }
   }
 
+  private async halted(row: VenueAlgoOrder): Promise<boolean> {
+    return botOrdersHalted(await this.deps.pauses.snapshot(), row.symbol);
+  }
+
+  // A slice that was signed may have reached the venue, so it is settled under its own key whatever has happened since.
+  private async claimedSliceMayGoOn(row: VenueAlgoOrder): Promise<boolean> {
+    const key = venueAlgoKey(row, row.nextSlice);
+    if (row.status === 'cancelling') {
+      const unsent = await this.deps.door.withdrawUnsent(engineActor(row.userId, 'none'), key);
+      if (unsent === 'signed') return true;
+      if (unsent !== 'busy') await this.deps.store.update(row, { status: 'cancelled' }, this.deps.now());
+      return false;
+    }
+    if (!(await this.halted(row))) return true;
+    const sent = await this.deps.agent.orderOf(row, key);
+    return sent !== null && sent.state !== 'not_sent';
+  }
+
+  // The time a market stood paused doesn't count: the schedule goes on where it stopped, never with the missed slices at once.
+  private async sliceDue(row: VenueAlgoOrder, now: Date): Promise<boolean> {
+    if (row.nextSlice >= row.plan.length) return false;
+    const from = row.triggeredAt ?? row.createdAt;
+    const reached = (ms: number) => row.nextSlice <= Math.floor(ms / row.sliceIntervalMs);
+    const passed = now.getTime() - from.getTime();
+    return reached(passed) && reached(passed - (await this.deps.pauses.symbolPausedMs(row.symbol, from, now)));
+  }
+
   async tick(): Promise<{ readonly sent: number }> {
     let sent = 0;
     const prices = new Map<string, Amount | null>();
     for (let row of await this.deps.store.live()) {
       try {
         if (row.status === 'sending' || row.status === 'cancelling') {
-          if (await this.sendSlice(row)) sent += 1;
+          if ((await this.claimedSliceMayGoOn(row)) && (await this.sendSlice(row))) sent += 1;
           continue;
         }
         const now = this.deps.now();
@@ -395,13 +429,12 @@ export class VenueAlgoOrders {
           if (!prices.has(row.symbol)) prices.set(row.symbol, await this.lastPrice(row.symbol));
           const last = prices.get(row.symbol) ?? null;
           if (last === null || !triggerReached(row.triggerPrice, row.triggerAbove ?? true, last)) continue;
+          if (await this.halted(row)) continue;
           const started = await this.deps.store.update(row, { triggeredAt: now }, now);
           if (!started) continue;
           row = started;
         }
-        const from = (row.triggeredAt ?? row.createdAt).getTime();
-        const due = Math.floor((now.getTime() - from) / row.sliceIntervalMs);
-        if (row.nextSlice > due || row.nextSlice >= row.plan.length) continue;
+        if (!(await this.sliceDue(row, now)) || (await this.halted(row))) continue;
         const claimed = await this.deps.store.update(row, { status: 'sending' }, now);
         if (!claimed) continue;
         if (await this.sendSlice(claimed)) sent += 1;
@@ -491,6 +524,7 @@ export class VenueAlgoOrders {
       triggerSource: 'last',
       triggeredAt: row.triggeredAt?.toISOString() ?? null,
       awaitingTrigger: row.status === 'active' && row.triggerPrice !== null && row.triggeredAt === null,
+      pausedByPlatform: (row.status === 'active' || row.status === 'sending') && (await this.halted(row)),
       slicesPlanned: row.plan.length,
       nextSliceIndex: row.nextSlice,
       childrenEmitted: children.length,

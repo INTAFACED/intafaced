@@ -133,6 +133,7 @@
   { "path": "facts.coin", "type": "query", "caller": "public" },
   { "path": "facts.dayLines", "type": "query", "caller": "public" },
   { "path": "facts.headlines", "type": "query", "caller": "public" },
+  { "path": "facts.marketDays", "type": "query", "caller": "public" },
   { "path": "facts.optionsVolume", "type": "query", "caller": "public" },
   { "path": "forex.assertProductionListing", "type": "mutation", "caller": "scope" },
   { "path": "forex.productStatus", "type": "query", "caller": "scope" },
