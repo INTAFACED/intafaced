@@ -1,0 +1,383 @@
+diff --git a/apps/customer/src/features/public/FeesDesk.tsx b/apps/customer/src/features/public/FeesDesk.tsx
+index 8aadc7b..406f594 100644
+--- a/apps/customer/src/features/public/FeesDesk.tsx
++++ b/apps/customer/src/features/public/FeesDesk.tsx
+@@ -31,6 +31,7 @@ import {
+   feeOn,
+   marketFor,
+   placeIn,
++  ratesOn,
+   takerSaved,
+   tradesToReach,
+   venueRates,
+@@ -316,7 +317,7 @@ function Calculator({ fees, tier, product, t }: { fees: VenuePublicFees; tier: T
+       name: tierName ? t(yours ? 'calcNow' : 'calcStart', { tier: tierName }) : t('calcNowBare'),
+       venue: side(rates),
+     },
+-    ...(next ? [{ key: 'next', name: t('calcAt', { tier: next.name }), venue: side(next[product]) }] : []),
++    ...(next ? [{ key: 'next', name: t('calcAt', { tier: next.name }), venue: side(ratesOn(market, next[product])) }] : []),
+   ];
+   return (
+     <div className="ln-calc" data-fees="calculator">
+diff --git a/apps/customer/src/features/public/fees-math.ts b/apps/customer/src/features/public/fees-math.ts
+index f5d761a..8f4d6e0 100644
+--- a/apps/customer/src/features/public/fees-math.ts
++++ b/apps/customer/src/features/public/fees-math.ts
+@@ -1,7 +1,15 @@
+ import { add, dec, str, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
+ import { dayIn } from '../../shared/time';
+ import type { Preferences } from '../../shared/preferences';
+-import { bpsToPercent, type VenueFeeRates, type VenueFeeTier, type VenueFeeTiers, type VenueFill, type VenuePublicFees } from '../trade';
++import {
++  bpsToPercent,
++  chargedOn,
++  type VenueFeeRates,
++  type VenueFeeTier,
++  type VenueFeeTiers,
++  type VenueFill,
++  type VenuePublicFees,
++} from '../trade';
+ 
+ export type Product = 'perpetual' | 'spot';
+ export type Rate = VenueFeeRates['makerFeeBps'];
+@@ -24,14 +32,24 @@ export function addRates(a: Rate, b: Rate): Rate {
+   return x === null || y === null ? { known: false } : { known: true, value: str(add(x, y)) };
+ }
+ 
++const ONE = dec('1');
++const chargesOwnRate = ({ feeTerms }: Market) => Boolean(feeTerms?.known && dec(feeTerms.value.feeTimes) === ONE);
++
++/** The market a product's fee is shown on: one that charges the account's rate as it is, where one is listed. */
+ export function marketFor(markets: readonly Market[], product: Product): Market | null {
+-  const of = markets.filter((m) => m.kind === product);
++  const listed = markets.filter((m) => m.kind === product);
++  const plain = listed.filter(chargesOwnRate);
++  const of = plain.length > 0 ? plain : listed;
+   return of.find((m) => m.symbol.startsWith('BTC')) ?? of[0] ?? null;
+ }
+ 
+ export const ratedByTier = ({ markets, schedule }: VenuePublicFees['value']): boolean =>
+   Boolean(schedule.tiers?.length) && markets.every((m) => !m.makerFeeBps.known && !m.takerFeeBps.known);
+ 
++/** An account's or a tier's rates as `market` charges them. With no market to show, the rates as they are. */
++export const ratesOn = (market: Market | null, rates: VenueFeeRates): VenueFeeRates =>
++  market ? { makerFeeBps: chargedOn(market, rates.makerFeeBps), takerFeeBps: chargedOn(market, rates.takerFeeBps) } : rates;
++
+ export function venueRates(
+   account: Account,
+   market: Market | null,
+@@ -39,9 +57,9 @@ export function venueRates(
+   fees: VenuePublicFees['value'] | null,
+ ): { rates: VenueFeeRates; yours: boolean; tier: string | null } {
+   const own = account?.[product];
+-  if (own && (own.makerFeeBps.known || own.takerFeeBps.known)) return { rates: own, yours: true, tier: account.tierName };
++  if (own && (own.makerFeeBps.known || own.takerFeeBps.known)) return { rates: ratesOn(market, own), yours: true, tier: account.tierName };
+   const first = fees && ratedByTier(fees) ? fees.schedule.tiers?.[0] : undefined;
+-  if (first) return { rates: first[product], yours: false, tier: first.name };
++  if (first) return { rates: ratesOn(market, first[product]), yours: false, tier: first.name };
+   return {
+     rates: market ?? { makerFeeBps: { known: false }, takerFeeBps: { known: false } },
+     yours: false,
+diff --git a/apps/customer/src/features/public/venue-tier.render.test.tsx b/apps/customer/src/features/public/venue-tier.render.test.tsx
+index 022b24b..8301bce 100644
+--- a/apps/customer/src/features/public/venue-tier.render.test.tsx
++++ b/apps/customer/src/features/public/venue-tier.render.test.tsx
+@@ -1,7 +1,8 @@
+ import { renderToString } from 'react-dom/server';
+ import type { VenueFeeTier, VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
+ import { describe, expect, it } from 'vitest';
+-import { OtherFees, TierHero, type PaidRead } from './FeesPanels';
++import { Cost, OtherFees, TierHero, type PaidRead } from './FeesPanels';
++import { feesRoomCopy } from './fees-room-copy';
+ import { VenueTierView } from './VenueFees';
+ 
+ const rate = (value: string) => ({ known: true as const, value });
+@@ -99,6 +100,32 @@ describe("/fees: a withdrawal's cost beside the trading fees", () => {
+   });
+ });
+ 
++describe("/fees: what a spot trade costs you, at the listed market's own terms", () => {
++  const times = (value: string) => ({ known: true as const, value: { feeTimes: value, rebateTimes: value } });
++  const spot = (symbol: string, feeTerms: VenuePublicFees['value']['markets'][number]['feeTerms']) => ({
++    ...builder[0]!,
++    symbol,
++    feeTerms,
++  });
++  function Page({ markets }: { markets: VenuePublicFees['value']['markets'] }) {
++    const { t } = feesRoomCopy.useCopy();
++    const fees = { value: { schedule: tier.value.schedule, markets } } as VenuePublicFees;
++    return <Cost fees={fees} account={tier.value.account} product="spot" t={t} />;
++  }
++  const taker = (...markets: VenuePublicFees['value']['markets']) =>
++    renderToString(<Page markets={markets} />)
++      .match(/data-cell="cost-taker">(.*?)<\/span>(?:<|$)/)?.[1]
++      ?.replace(/<[^>]*>/g, '');
++
++  // Catches: your own spot rate shown for a pair that charges a fifth of it, or whose terms aren't known (#16784); each is a plausible fee.
++  it('a pair of two quote coins costs a fifth of your rate, unknown terms leave no rate, and an ordinary pair speaks for spot', () => {
++    const stable = spot('USDE-USDC', times('0.2'));
++    expect(taker(stable)).toBe('0.020%');
++    expect(taker(spot('HYPE-USDH', { known: false }))).toBe('not set');
++    expect(taker(stable, spot('HYPE-USDC', times('1')))).toBe('0.100%');
++  });
++});
++
+ describe('My tier: what you paid carries its unit (#15595)', () => {
+   const owner = '0x00000000000000000000000000000000000000aa';
+   // Catches: the fee page promising the desk while linking to Markets.
+diff --git a/apps/customer/src/features/trade/index.ts b/apps/customer/src/features/trade/index.ts
+index c666746..2cec01c 100644
+--- a/apps/customer/src/features/trade/index.ts
++++ b/apps/customer/src/features/trade/index.ts
+@@ -19,7 +19,7 @@ export {
+   type VenueUp,
+   type VenueVaultHoldings,
+ } from './venue-api';
+-export { bpsToPercent, perpetualsDiffer, rateShown } from './venue/fee-rates';
++export { bpsToPercent, chargedOn, perpetualsDiffer, rateShown } from './venue/fee-rates';
+ export {
+   useAsOfText,
+   useEventTime,
+diff --git a/apps/customer/src/features/trade/screen/futures/own-rates.ts b/apps/customer/src/features/trade/screen/futures/own-rates.ts
+index 61a6e7a..2040b6d 100644
+--- a/apps/customer/src/features/trade/screen/futures/own-rates.ts
++++ b/apps/customer/src/features/trade/screen/futures/own-rates.ts
+@@ -1,21 +1,10 @@
+-import { formatAmount, parseAmount } from '../../../../shared/money';
+-import { marketFeeRate } from '@intafaced/venue-contracts';
++import { chargedOn } from '../../venue/fee-rates';
+ import type { VenueFeeRates, VenueMarket } from '../../venue-api';
+ 
+ export interface FeeWait {
+   readonly detail: string | null;
+ }
+ 
+-type Rate = VenueFeeRates['makerFeeBps'];
+-
+-function chargedOn(market: VenueMarket, own: Rate): Rate {
+-  if (!own.known || !market.feeTerms?.known) return { known: false };
+-  const { feeTimes, rebateTimes } = market.feeTerms.value;
+-  const terms = { known: true, value: { feeTimes: parseAmount(feeTimes), rebateTimes: parseAmount(rebateTimes) } } as const;
+-  const rate = marketFeeRate({ known: true, value: parseAmount(own.value) }, terms);
+-  return rate.known ? { known: true, value: formatAmount(rate.value) } : rate;
+-}
+-
+ /** Each perpetual's fee for this account: its own rate times the market's own terms. A market whose terms aren't known keeps no fee. */
+ export function withOwnRates(perps: readonly VenueMarket[], own: VenueFeeRates | null): VenueMarket[] {
+   if (!own) return [...perps];
+diff --git a/apps/customer/src/features/trade/venue/fee-rates.ts b/apps/customer/src/features/trade/venue/fee-rates.ts
+index 2032c7e..a5ac0ad 100644
+--- a/apps/customer/src/features/trade/venue/fee-rates.ts
++++ b/apps/customer/src/features/trade/venue/fee-rates.ts
+@@ -1,4 +1,17 @@
+-import type { VenuePublicFees } from '../venue-api';
++import { marketFeeRate } from '@intafaced/venue-contracts';
++import { formatAmount, parseAmount } from '../../../shared/money';
++import type { VenueFeeRates, VenueMarket, VenuePublicFees } from '../venue-api';
++
++type Rate = VenueFeeRates['makerFeeBps'];
++
++/** What a market charges at the account's own rate, by the market's own terms; not known when those aren't. */
++export function chargedOn(market: Pick<VenueMarket, 'feeTerms'>, own: Rate): Rate {
++  if (!own.known || !market.feeTerms?.known) return { known: false };
++  const { feeTimes, rebateTimes } = market.feeTerms.value;
++  const terms = { known: true, value: { feeTimes: parseAmount(feeTimes), rebateTimes: parseAmount(rebateTimes) } } as const;
++  const rate = marketFeeRate({ known: true, value: parseAmount(own.value) }, terms);
++  return rate.known ? { known: true, value: formatAmount(rate.value) } : rate;
++}
+ 
+ export function bpsToPercent(bps: string): string {
+   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(bps.trim());
+diff --git a/apps/customer/tests/demo-world/index.mjs b/apps/customer/tests/demo-world/index.mjs
+index aaffd07..c089408 100644
+--- a/apps/customer/tests/demo-world/index.mjs
++++ b/apps/customer/tests/demo-world/index.mjs
+@@ -42,6 +42,9 @@ function load() {
+           // The recording is older than this field. The exchange runs these perpetuals itself, so they charge the account's own rate.
+           else if (!market.symbol.includes(':')) market.feeTerms ??= { known: true, value: { feeTimes: '1', rebateTimes: '1' } };
+         }
++      else if (key.startsWith('GET /api/v1/venue/fees'))
++        // Older than this field too, and none of the markets it lists has terms of its own.
++        for (const market of json?.value?.markets ?? []) market.feeTerms ??= { known: true, value: { feeTimes: '1', rebateTimes: '1' } };
+   for (const group of ['signedOut', 'signedIn']) calls[group] = walkSpotMarkets(calls[group], Date.parse(beta.at));
+   return { label: beta.label, at: beta.at, source: beta.source, calls, trpc: beta.calls.trpc ?? {} };
+ }
+diff --git a/apps/customer/tests/real-app/look-fixtures.mjs b/apps/customer/tests/real-app/look-fixtures.mjs
+index 8e45248..b1aa19d 100644
+--- a/apps/customer/tests/real-app/look-fixtures.mjs
++++ b/apps/customer/tests/real-app/look-fixtures.mjs
+@@ -1195,6 +1195,7 @@ const testMarket = (symbol, kind, cap) => ({
+   kind,
+   makerFeeBps: { known: false },
+   takerFeeBps: { known: false },
++  feeTerms: { known: true, value: { feeTimes: '1', rebateTimes: '1' } },
+   builderFeeCapBps: bps(cap),
+   builderFeeBps: bps('0.5'),
+ });
+diff --git a/packages/contracts/src/trade-venue-door.ts b/packages/contracts/src/trade-venue-door.ts
+index dcfd878..4e22169 100644
+--- a/packages/contracts/src/trade-venue-door.ts
++++ b/packages/contracts/src/trade-venue-door.ts
+@@ -830,6 +830,7 @@ export const venuePublicFeesSchema = asOf(
+         kind: z.enum(['spot', 'perpetual']),
+         makerFeeBps: maybeKnown(signedDecimalSchema),
+         takerFeeBps: maybeKnown(signedDecimalSchema),
++        feeTerms: feeTermsSchema.optional(),
+         builderFeeCapBps: maybeKnown(decimalSchema),
+         builderFeeBps: maybeKnown(decimalSchema),
+       }),
+diff --git a/packages/venue-hyperliquid/src/core.ts b/packages/venue-hyperliquid/src/core.ts
+index c93a660..0e1d7be 100644
+--- a/packages/venue-hyperliquid/src/core.ts
++++ b/packages/venue-hyperliquid/src/core.ts
+@@ -14,7 +14,7 @@ import {
+ } from '@intafaced/venue-contracts';
+ import { AccountFeed, type AccountMove } from './account-feed.js';
+ import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+-import { deployedMarketTerms } from './fee-rates.js';
++import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
+ import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
+ import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
+ import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
+@@ -756,9 +756,13 @@ export abstract class HyperliquidCore {
+       });
+     }
+     list.push(...(await this.readDexMarkets(tokens)));
+-    for (const p of arr(spot.universe, 'spotMeta.universe')) {
++    const pairs = arr(spot.universe, 'spotMeta.universe').map((p) => {
+       const pair = obj(p, 'spot pair');
+       const [b, q] = arr(pair.tokens, 'pair tokens').map((x) => int(x, 'pair token'));
++      return { pair, b, q };
++    });
++    const quoteCoins = new Set(pairs.map(({ q }) => q));
++    for (const { pair, b, q } of pairs) {
+       const base = tokens.get(b!);
+       const quote = tokens.get(q!);
+       if (!base || !quote) continue;
+@@ -773,7 +777,7 @@ export abstract class HyperliquidCore {
+         maxLeverage: null,
+         onlyIsolated: false,
+         marginTiers: null,
+-        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
++        feeTerms: spotPairTerms({ quotedInUsdc: quote.name === PERP_QUOTE, baseIsQuoteCoin: quoteCoins.has(b) }),
+         dex: null,
+         canonical: pair.isCanonical === true,
+       });
+diff --git a/packages/venue-hyperliquid/src/fee-rates.ts b/packages/venue-hyperliquid/src/fee-rates.ts
+index 5e9382d..1fcdc79 100644
+--- a/packages/venue-hyperliquid/src/fee-rates.ts
++++ b/packages/venue-hyperliquid/src/fee-rates.ts
+@@ -1,5 +1,5 @@
+ import { add, compare, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+-import { marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
++import { ACCOUNT_RATE_TERMS, marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
+ import { rateToBps } from './wire.js';
+ import type { Json } from './wire-json.js';
+ 
+@@ -7,6 +7,7 @@ const ONE = parseAmount('1');
+ const TWO = parseAmount('2');
+ const GROWTH_MODE_TIMES = parseAmount('0.1');
+ const MAX_DEPLOYER_FEE_SCALE = parseAmount('10');
++const QUOTE_COIN_PAIR_TIMES = parseAmount('0.2');
+ 
+ function decimalOf(raw: Json | undefined): Amount | null {
+   if (typeof raw !== 'string') return null;
+@@ -34,6 +35,20 @@ export function deployedMarketTerms(market: { readonly [key: string]: Json }): M
+   return { known: true, value: { feeTimes: mul(growth, deployed, 'ceil'), rebateTimes: growth } };
+ }
+ 
++/**
++ * External: what a spot pair charges of the account's spot rate: a fifth, fee and rebate alike, when both its coins are quote coins, and
++ * the rate itself on any other pair (Hyperliquid's fees page). The venue names no quote coins: they are the ones a listed pair is quoted
++ * in, which is what the fees of public fills on both its networks followed on 24 Dec 2026. An "aligned" quote coin lowers a taker's fee
++ * again, and the info endpoint doesn't say which coins are, so only a pair quoted in USDC, which isn't one, has terms that are known.
++ */
++export function spotPairTerms(pair: { readonly quotedInUsdc: boolean; readonly baseIsQuoteCoin: boolean }): MaybeKnown<UserVenueFeeTerms> {
++  if (!pair.quotedInUsdc) return { known: false };
++  return {
++    known: true,
++    value: pair.baseIsQuoteCoin ? { feeTimes: QUOTE_COIN_PAIR_TIMES, rebateTimes: QUOTE_COIN_PAIR_TIMES } : ACCOUNT_RATE_TERMS,
++  };
++}
++
+ /**
+  * External: the account's own rates from `userFees`, before a market's terms. `activeReferralDiscount` isn't in the `user*Rate` figures:
+  * the venue takes it off a fee, never off a rebate (the same formula). One that can't be read leaves every rate not known.
+diff --git a/packages/venue-hyperliquid/src/venue.test.ts b/packages/venue-hyperliquid/src/venue.test.ts
+index 59cccc1..d3d82fa 100644
+--- a/packages/venue-hyperliquid/src/venue.test.ts
++++ b/packages/venue-hyperliquid/src/venue.test.ts
+@@ -3380,6 +3380,61 @@ describe('HIP-3 perp DEXs: the stock, index and gold perpetuals', () => {
+     });
+   });
+ 
++  // Catches: the account's whole spot rate shown on a pair of two quote coins, five times too much, or on a pair whose quote coin may be
++  // "aligned" (#16784); each figure is a plausible fee, so nothing else sees it. The shares are what public fills of 23 December 2026 paid.
++  describe('the fee of a spot pair follows its two coins', () => {
++    const coins = ['USDC', 'HYPE', 'USDE', 'USDH', 'USDT0', 'FEUSD'];
++    const pairs = ['USDE-USDC', 'USDH-USDC', 'USDT0-USDC', 'HYPE-USDC', 'FEUSD-USDC', 'HYPE-USDE', 'HYPE-USDH', 'HYPE-USDT0', 'USDE-USDH'];
++    const at = (fees: Record<string, string>) => {
++      const fake = fakeVenue();
++      fake.info.userFees = () => fees;
++      fake.info.l2Book = () => ({ coin: 'X', time: NOW, levels: [[], [{ px: '1', sz: '500', n: 1 }]] });
++      fake.info.spotMeta = () => ({
++        tokens: coins.map((name, index) => ({ name, szDecimals: 2, weiDecimals: 8, index })),
++        universe: pairs.map((pair, index) => ({ name: `@${index}`, tokens: pair.split('-').map((c) => coins.indexOf(c)), index })),
++      });
++      return venueWith(fake);
++    };
++    const said = ({ makerFeeBps, takerFeeBps }: VenueFeeRates) =>
++      [takerFeeBps, makerFeeBps].map((r) => (r.known ? formatAmount(r.value) : 'unknown'));
++    const listed = async (fees: Record<string, string>) =>
++      Object.fromEntries((await at(fees).markets(account)).value.filter((m) => m.kind === 'spot').map((m) => [m.symbol, said(m)]));
++    const unknown = ['unknown', 'unknown'];
++
++    it('a fifth of the account’s rate between two quote coins, the rate itself on another pair, not known unless quoted in USDC', async () => {
++      expect(await listed({ userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004' })).toEqual({
++        'USDE-USDC': ['1.4', '0.8'],
++        'USDH-USDC': ['1.4', '0.8'],
++        'USDT0-USDC': ['1.4', '0.8'],
++        'HYPE-USDC': ['7', '4'],
++        'FEUSD-USDC': ['7', '4'],
++        'HYPE-USDE': unknown,
++        'HYPE-USDH': unknown,
++        'HYPE-USDT0': unknown,
++        'USDE-USDH': unknown,
++      });
++    });
++
++    it('a rebate is a fifth too, and a referral discount comes off the fee alone', async () => {
++      const referred = { userSpotCrossRate: '0.0007', userSpotAddRate: '-0.00002', activeReferralDiscount: '0.04' };
++      expect(await listed(referred)).toMatchObject({ 'USDT0-USDC': ['1.344', '-0.04'], 'HYPE-USDC': ['6.72', '-0.2'] });
++    });
++
++    it('an order’s review names the pair’s rate and charges it', async () => {
++      const review = async (symbol: string) =>
++        (
++          await at({ userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004' }).preview(
++            account,
++            order({ symbol, amount: a('100'), price: a('1') }),
++          )
++        ).value;
++      const p = await review('USDE-USDC');
++      expect(said(p.rates!)).toEqual(['1.4', '0.8']);
++      expect(p.venueFee).toEqual({ known: true, value: { asset: 'USDE', amount: a('0.014') } });
++      expect((await review('HYPE-USDH')).venueFee).toEqual({ known: false });
++    });
++  });
++
+   // Catches: the desk saying a stock, index or commodity market is open while its home market is shut for a night, a weekend, Christmas or an
+   // unpublished holiday, or naming the wrong reopening after a clock change (#16492); the times are data, so no type or schema sees a wrong one.
+   it.each([
+diff --git a/services/svc-trade/src/venue/user-venue-door.ts b/services/svc-trade/src/venue/user-venue-door.ts
+index ccbb6f0..b872ba6 100644
+--- a/services/svc-trade/src/venue/user-venue-door.ts
++++ b/services/svc-trade/src/venue/user-venue-door.ts
+@@ -1624,6 +1624,7 @@ export class UserVenueDoor {
+         kind: m.kind,
+         makerFeeBps: m.makerFeeBps.known ? m.makerFeeBps : (start?.makerFeeBps ?? m.makerFeeBps),
+         takerFeeBps: m.takerFeeBps.known ? m.takerFeeBps : (start?.takerFeeBps ?? m.takerFeeBps),
++        ...(m.feeTerms ? { feeTerms: m.feeTerms } : {}),
+         builderFeeCapBps: m.builderFeeCapBps ?? { known: false },
+         builderFeeBps: ours && ours.carries ? { known: true, value: ours.feeBps } : { known: false },
+       });
