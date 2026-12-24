@@ -100,6 +100,8 @@ export function cash(of: Dec | null | undefined, plus = false): string {
   const t = f.money(a, { plus });
   return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
 }
+/** A gain or a loss in whole dollars from a hundred on. Below it the cents count. */
+export const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? cash(d, true).split('.')[0]! : cash(d, true));
 /** What stands under a need: what it costs and in what case, or that nobody knows. Money that waits costs nothing. */
 export const costOf = (n: Need): string =>
   n.cost
