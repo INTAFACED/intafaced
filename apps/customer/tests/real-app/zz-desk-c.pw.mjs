@@ -59,11 +59,9 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     say('   says:', await w.windows());
     await w.away();
   });
-  let stock = null;
   await step('a stock, with a stop', async () => {
     const { body } = await testVenue('/markets', { account: null });
     const one = (body.value ?? []).find((m) => /TSLA/.test(m.symbol)) ?? (body.value ?? []).find((m) => m.symbol.includes(':'));
-    stock = one?.symbol ?? null;
     say(
       '   stock:',
       one && {
