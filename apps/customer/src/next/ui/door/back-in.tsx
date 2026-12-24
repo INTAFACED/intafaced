@@ -266,7 +266,7 @@ function LostSecond({ enter, turn, removal }: Card & { removal: Person['removal'
   return (
     <form className="dr-tall" noValidate onSubmit={submit(() => void (busy || give({ do: 'lost my second step', name, password })))}>
       <Head title="Lost your authenticator?" back={() => turn('help')}>
-        And its recovery codes too? Prove that it’s you, and we remove both. Then you get in without them.
+        And its recovery codes too? Prove that it’s you, and we remove both. Every device is signed out then.
       </Head>
       <dl className="dr-what">
         <dt>Stays</dt>
