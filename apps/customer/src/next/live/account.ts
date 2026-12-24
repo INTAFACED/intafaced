@@ -54,7 +54,7 @@ const WEEK_MS = 7 * 24 * 3_600_000;
 export const since = new Date(Date.now() - WEEK_MS).toISOString();
 
 /** What this person pays, for a market whose fee the exchange tells to them alone. */
-const tier = own(
+export const tier = own(
   (one) => `next-fee-tier:${one}`,
   (from, one, signal) => from.feeTier(one, signal),
   300_000,
@@ -111,7 +111,7 @@ export const arrivals = own(
   SLOW_MS,
 );
 /** What the venue takes for a withdrawal, for each of the two dollars an account can hold. */
-const terms = perKey((asset) =>
+export const terms = perKey((asset) =>
   own(
     (one) => `next-withdrawal-terms:${one}:${asset}`,
     (_from, one, signal) => createVenueAccountApi(api.read()).withdrawalTerms(one, asset, signal),

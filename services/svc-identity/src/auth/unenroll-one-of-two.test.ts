@@ -1,8 +1,5 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import type { ApiKeyMinter } from './mint-api-key-ip.js';
-import { mintApiKeyAfterPasskey, requireVerifiedPasskey } from './mint-api-key-passkey.js';
-import { PlaceDoor } from './place-door.js';
-import { rotateApiKeyAfterPasskey } from './rotate-api-key-passkey.js';
+import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { unenrollOneOfTwo } from './unenroll-one-of-two.js';
 import { beginVerifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import type { ChallengeStorePort } from './webauthn.js';
@@ -205,32 +202,9 @@ function memChallenges(): ChallengeStorePort {
   };
 }
 
-function makeMinter() {
-  const created: unknown[] = [];
-  const revoked: string[] = [];
-  const minter: ApiKeyMinter = {
-    async createApiKey(input) {
-      created.push(input);
-      return { id: 'k1', key: 'ifk_live_secret', prefix: 'ifk_live', mode: input.mode ?? 'live' };
-    },
-    async revokeApiKey(_userId, keyId) {
-      revoked.push(keyId);
-      return true;
-    },
-  };
-  return { minter, created, revoked };
-}
-
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const enrolled = { credentialId: 'cred-1' };
 const other = { credentialId: 'cred-2', lastVerifiedAt: '2026-08-25T00:00:00.000Z' };
-const mintInput = {
-  userId: A,
-  name: 'desk',
-  scopes: ['identity:read'],
-  grantorScopes: ['identity:read', 'identity:write'] as const,
-};
-const rotateInput = { userId: A, keyId: 'live-1', grantorScopes: ['identity:read'] as const };
 const rp = { rpId: 'intafaced.com', rpName: 'INTAFACED', origin: 'https://app.intafaced.com' };
 
 function liveSeats() {
@@ -254,17 +228,7 @@ describe('unenrollOneOfTwo', () => {
     expect(sql.sessions.map((s) => s.revoked)).toEqual([false, false, true]);
     expect(sql.keys.map((k) => k.revoked)).toEqual([false, false, true]);
 
-    const door = new PlaceDoor(sql);
-    await expect(door.assertSessionLive('live-1')).resolves.toEqual({ id: 'live-1', userId: A });
-    await expect(door.assertApiKeyLive('live-1')).resolves.toEqual({ id: 'live-1', userId: A });
-
     expect(() => requireVerifiedPasskey(sql.users[0]?.webauthn_creds)).not.toThrow();
-
-    const { minter, created, revoked } = makeMinter();
-    await expect(mintApiKeyAfterPasskey(minter, sql, mintInput)).resolves.toMatchObject({ id: 'k1' });
-    await expect(rotateApiKeyAfterPasskey(minter, sql, rotateInput)).resolves.toMatchObject({ id: 'k1', revokedKeyId: 'live-1' });
-    expect(created).toHaveLength(2);
-    expect(revoked).toEqual(['live-1']);
 
     const generateCalls: unknown[] = [];
     const ceremony: VerifyPasskeyCeremony = {
@@ -292,16 +256,12 @@ describe('unenrollOneOfTwo', () => {
     expect(sql.keyWrites).toBe(0);
   });
 
-  it('last remaining cred still revokes sessions and keys so PlaceDoor refuses', async () => {
+  it('last remaining cred still revokes sessions and keys', async () => {
     const sql = combinedStore([{ id: A, webauthn_creds: [enrolled] }], liveSeats(), liveSeats());
     const out = await unenrollOneOfTwo(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 0, sessionsRevoked: 2, keysRevoked: 2 });
     expect(sql.users[0]?.webauthn_creds).toEqual([]);
     expect(sql.sessions.map((s) => s.revoked)).toEqual([true, true, true]);
     expect(sql.keys.map((k) => k.revoked)).toEqual([true, true, true]);
-
-    const door = new PlaceDoor(sql);
-    await expect(door.assertSessionLive('live-1')).rejects.toMatchObject({ code: 'auth.session_revoked' });
-    await expect(door.assertApiKeyLive('live-1')).rejects.toMatchObject({ code: 'auth.api_key_revoked' });
   });
 });

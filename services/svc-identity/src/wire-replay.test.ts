@@ -32,11 +32,7 @@ import { PgHandleLookupLimiter } from './handle-lookup.js';
 import { createTradeIdentityAuthRouter } from './auth/trade-identity-auth-router.js';
 import { assertStaffSessionLive, type TradeIdentityStore } from './auth/trade-identity-auth.js';
 import { partial } from '@intafaced/service-kit/testing';
-import { createApiKeyIpRouter } from './api-key-ip-router.js';
-import { createApiKeyOriginRouter } from './api-key-origin-router.js';
 import { createApiKeyAccountRouter } from './api-key-account-router.js';
-import { createApiKeyRotateRouter } from './api-key-rotate-router.js';
-import { createApiKeyExpireRouter } from './api-key-expire-router.js';
 import { createApiKeyRevokeAllRouter } from './api-key-revoke-all-router.js';
 import { createSessionFamiliesRouter } from './session-families-router.js';
 import { createSessionSettingsRouter, parseSessionLimits } from './auth/session-limits.js';
@@ -46,7 +42,6 @@ import { createSessionRevokeRouter } from './session-revoke-router.js';
 import { createListSessionsRouter } from './list-sessions-router.js';
 import { createPanicRevokeRouter } from './panic-revoke-router.js';
 import { createApiKeyProductRouter } from './api-key-product-router.js';
-import { createApiKeyAttributionRouter } from './api-key-attribution-router.js';
 import { createDisableUserRouter } from './disable-user-router.js';
 import { parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
@@ -109,7 +104,6 @@ import { requestProductAls } from './auth/auth-service-product.js';
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
-import { createApiKeyRequestSignRouter } from './api-key-request-sign-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
 import { httpLeadCheck } from './auth/lead-key-check.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
@@ -267,13 +261,8 @@ export function createReplayIdentityRouter() {
       antiPhishing: stub('antiPhishing'),
     }),
     createClosureOpsRouter(sql),
-    createApiKeyIpRouter(sql, auth, auth),
-    createApiKeyRequestSignRouter(sql, auth, signingEncKey, env.API_KEY_SIGNING_OPTIONAL.trim() === 'true'),
     createRequestSigningPolicyRouter(requestSignWindowSeconds),
-    createApiKeyOriginRouter(sql, auth, auth),
-    createApiKeyAccountRouter(sql, auth, auth, parsePortfolioKeyCap(env.IDENTITY_PORTFOLIO_KEYS_MAX)),
-    createApiKeyRotateRouter(sql, auth, auth, signingEncKey),
-    createApiKeyExpireRouter(sql, auth),
+    createApiKeyAccountRouter(sql, auth),
     createApiKeyRevokeAllRouter(sql),
     createDeveloperKeysRouter({
       sql,
@@ -301,8 +290,7 @@ export function createReplayIdentityRouter() {
     }),
     createListSessionsRouter(sql),
     createPanicRevokeRouter(sql),
-    createApiKeyProductRouter(sql, auth, auth),
-    createApiKeyAttributionRouter(auth),
+    createApiKeyProductRouter(auth),
     createDisableUserRouter(founderControls),
     createFounderControlsRouter(founderControls, stub('customerDetails'), stub('accountLimits')),
     createOperatorOpsRouter(sql),
@@ -802,8 +790,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '1b523af337555ef6161eeeb06355f71a9538681eca94067596f24f1bdefaebba';
-const EXPECTED_INPUTS_SHA256 = '865badf89dc16458c81697ff07c15abd889e884d2617dc6270d701c283448af1';
+const EXPECTED_CALLERS_SHA256 = 'c3d06235be63edf25bcf79b12e55b1f1c076f96a7a6c1a1609fc71a161f96d44';
+const EXPECTED_INPUTS_SHA256 = '49006c6f38db5175a88dd35fb5876c2a593fadc8bcf59f082461adc19dbb5f5d';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -934,7 +922,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'affiliates.unpaidCommissions': '8e1b7d097233d5d0cbd5740272ca5e9d80e5108f7a5b46e59d0d7c508b319b03',
   'affiliates.withdrawRebind': 'd50441fed689b2774b2ec1b621204764812cdb0338afee8c69d8b53b984a22bc',
   'apiKeyOps.revoke': 'd6e875686836e156633059d1366497ab8a9e13c25002d5e519d88b472eac68be',
-  'apiKeys.create': '3b693a3cb6c2d50eb353bb6095496ed71166c9e2e05f60f1d1aa0f0d1a239e23',
   'apiKeys.exchange': 'd59b5f2e259b3ff370d5f2e7edc5ba7bd612826ba5e75196bcfca77d474b28e9',
   'apiKeys.list': '21913110918959d93bebafa5999c9fbbafa795f1e85588e29a97abcfd1564e65',
   'apiKeys.revoke': 'a21c673fdfd13285c78ab4321a2ff6149f6584c05d200a91d0ede51fe2d84cfa',
@@ -949,10 +936,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   assertOrgActor: 'fe7ccbb7de9b2a95620a3f301249c8de7d9ff4ff75d271dd74943fb891f8077b',
   assertOrgPlace: 'd9d4173deeb513a85f242bbcc171b51c6e0ff15db4a31be815de192c228545c3',
   assertOrgRisk: 'db8fd0766018d9ec3cc4dd9772e32dacaa651b9f578e6ec15cea7dcc207fc61b',
-  'attribution.assert': '3657cd2884a03d62acf1bb5830cd0929c4692c910bf14840a4bbbfc5eb4c52ae',
-  'attribution.exchange': '44ee9455ee31e3becfa6059365446b0c8421440ff0674bef4df07a5d8444bed6',
-  'attribution.mint': 'cc39c7934afbe9aa26ba082105c2667c0d5d489ba9ba10d1933e98c4ea9bab0b',
-  'attribution.stamp': 'e7753f03cbe2ebb789cd6307852f17f7b25a0586c7a23840d5660c0067f26822',
   'auth.challenge': '6d7f7f306712fe8bdaa03779dcb72ac0529ff27fda7829cf1e132e83e3896390',
   'auth.changePassword': '7c41b9f2508416be78b2c0b6157e2ba89674766cd597cc010f65562c26a65d27',
   'auth.completePasswordReset': 'cb7946db685d9367071d4a3d8ea2c38f62de0b6a60b6cbb257d4ea1d3f08fc59',
@@ -996,10 +979,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'authKeys.state': '31bda13e8fe68debbc066396b28728390fcd2ce3b6307774bdf64f478a1d354b',
   beginEnrollPasskey: '8cd663175b5b5e279cf26def584717fb4eaaac5b572fd95cb314fe726417324e',
   beginVerifyPasskey: '822087f6c0473bbeb70f8402a0adcb9681cf992927cb4e729c9ad96bd539738a',
-  bindApiKeyAccount: '13adba08cb012a83800125e1af983cdb40ce1a93dd867add007bb8e218b8cddd',
-  bindApiKeyIpAllowlist: '85502763cfeac82c83b0d910b2ccff52fb5558a89b7e854e32ef928bc4521746',
-  bindApiKeyOriginAllowlist: '63cb3d3485783a742b4029708d5a4320794fcfd45cbe3d9bf4c694ebac5c2e40',
-  bindApiKeyProductScope: 'e52697285cc221d1c410e9b009f5909dda11006510e2551c8536dc3d9e5b7ace',
   changeFeeTier: 'a34c93a83a87a7704f692e3dee00a93af70ed8724fa60c8298164fdb5b52fec2',
   changeLimit: '314f02a4e93172090d4dcbc959b3061bc515f7eff0d8615737c376f0a6792112',
   'compliance.freezeIdentity': '64be2097258b4ef9cfe5f95041057cb544a280f309e6ce09c438460846978263',
@@ -1035,7 +1014,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   enrollPasskey: '93022470cfe388b4993548ce50a433a6546c53c675c8e69b6f5177c6ed1d5c46',
   exchangeApiKeyForAccount: 'b87d2c28a2f03362aaf52ff8981b66b91997340ad80b7851463a3fef4c62a5cd',
   exchangeApiKeyForProduct: 'ece4ac650ba8d32c17536a8f92fa807bd6b2bb27187e6e9340bd770061dca1d7',
-  expireApiKey: '3dec982c70112922b9517fcb2850f7f7567a17d8cf9769d39e3edf219248b3ae',
   factorStatus: 'e07c0b8c9e8a518ab995a317edf20c65acff14a3f580e9a750d225ca103a136e',
   'freezeLink.redeem': '54ec125478b16d17a3263dad8f777d2e327f7e685b59f73e227f81d4e8318edb',
   'frozenRead.fillsForOrder': '5b70e5d36adff1075db3ee3e0d54ed52eb9967cb603e6822ccc50c3d7c905310',
@@ -1097,10 +1075,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'mfaReset.confirm': '300a6f029f8df12fc04f4461377c52e0f1e70a9b5034ba6044f3d2fabebed891',
   'mfaReset.start': 'b134c617653a93edd83df28a2d238ee55bb32067e02b9007308c74138c4c3df8',
   'mfaReset.status': 'f328db959b259752631a3d5f0c8016e57c823c8e62223eb3c2a2ee5093b134c5',
-  mintApiKeyBoundToAccount: '28e7bab7a003abe0f2000f99e7ade0e1798d1a2750fe98421f96493f5a28de40',
-  mintApiKeyWithIpAllowlist: 'fa650150e520ffda5f54f7f367bbd9c7f640560a8eb2d076cd67906f7ef5e499',
-  mintApiKeyWithOriginAllowlist: '588e5b222a05a152543ce1c66a52fb100d70c94f060628bfb747653d86cb2b88',
-  mintApiKeyWithProductScope: '242e776f2f4c41730df3d5cd614b45bbd61eb7d5799f23b9bb6f85e48ac773d2',
   'oauth.apps.list': '262832c38d37990055fe4f281e1e45505ca0d876aba5058b429d942b0200284f',
   'oauth.apps.queue': '2fdbc53ef126aed4cb8958f533317bce7d689911d45aafd6649416625bef4943',
   'oauth.apps.register': '70fe0c0db28b9b0cfd155533df1ac543b6e48f366aa65b2b24debb160153e5d2',
@@ -1145,8 +1119,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   revokeOtherSessions: 'd2828002188205e5896be4b01c3221a33eab3b20a09077e86dc7b799ae3ded33',
   revokeSession: '0e068a3ccf6ea811faf9e06060bd43fbc72a0918a14b6c0fb57414bd422dd3e1',
   revokeSessionFamily: 'f639b9f2cf5861992c406ba04aa4d5d9d3bb959fa02f2a3f914fbd8451e273f0',
-  rotateApiKey: '57652931e829a30bfa22fd90aefbc3477cfbab87be67d4c134dc49c8f70e1f52',
-  rotateSigningSecret: '3586837866ef34de5c8105678cce487cf27fbc94ac3b3529fbafa6c912c13402',
   'securityLock.read': '11c19a415a37d41bb3879277d1179f7366bfec96e668016cc2edede26f861f4a',
   'securityLock.requestUnlock': '18e46b6d9cb0cefdc8b8c7f3e0b04ecd5c03bc71fabbd802509b7d42bcdf843a',
   'securityLock.set': 'f728ab32bf3191c7b00da5d98311c2f88124de5925512fe873a4922fa20d5f22',
@@ -1158,7 +1130,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   sessionSettings: '2a5433b3b3a3ee3c997d536b19475adb6f0c934f67dc9bc3bb743a0f5c1a17eb',
   'sessions.listForUser': '37ae1b3d30fb7efe33720e1c60085e5d03d44d2bf1e6c98cb08cc6d32d2e8e3c',
   'sessions.revokeForUser': 'd64c559f3d598a108e0d9f2f0497682c460df2a974d456e2ad93e2fd76819e12',
-  setApiKeyRequestSigning: '5f3f530a760d435bcd98e77d11b7ba3a051df985fa69310efa8eb29942e59a83',
   setIdleSignout: 'a205a51376c04ad4cd26b7cfc7ce9942512035c65aa8d9e6163d56dfb5d51992',
   setPasskeyPurposes: '5cda3c6d335ff948103440b25a33b4b30f2172f9ea5ca451c2d08484bb60940a',
   setPasskeySecondStep: '87e14d89b721932935ed1dab57bf398c76f9079a0f0117afe3f6faafaf78a3fb',
@@ -1197,9 +1168,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'trustedDevices.confirmSignIn': 'abf61c50ac3ce520cd5ba4753f1c4d042cb274571ad5bd4aa00316201433ee79',
   'trustedDevices.list': '2bbfba933575c86a3d17800253d4ee394776d7d5fce38305300d60b90c75c0fe',
   'trustedDevices.remove': '9890371de110a5f620ee4a2a9fd83d35126e89b718808f726f83b2b7f8bc56a8',
-  unbindApiKeyIpAllowlist: '1329929d1070a7e3889ac436e156da2666f808f2f1e643cad838729369dced14',
-  unbindApiKeyOriginAllowlist: '39ce3676976caa30499e123c7aacb7934e13a47e1b15ecf5474c68355baeb7cf',
-  unbindApiKeyProductScope: '7fa8648ff4a1036d385b39131fc2e332e08773555e8d6c73cbd093f36efa5439',
   unenrollPasskey: '2b50a56b3a54ac036fd9411d4eb8aef70432cddce156af6212d206298d2ab412',
   unlinkSigninMethod: 'bcd584c638a3dffe7354f5798d3bdcb51e2ccb028eb079b68999cde3d9267cc2',
   'users.payeeCard': '6b19b8e6ce0567dc28bdbab183a9e97aa5fd95e332e15439dfa4a63062862669',

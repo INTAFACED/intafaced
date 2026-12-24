@@ -1,0 +1,396 @@
+/** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
+import { add, compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import type { Dec, MarketId, Time, Trade } from '../../plug';
+import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, Sums, Year } from '../../plug/money';
+import { dayDate } from '../../../shared/time';
+import type { Moved } from './moved';
+import { changeOf, isDollar, partsOf, type Moment, type Past, type PastIn } from './past';
+
+const isTrade = (one: Pick<Moved, 'kind'>) => one.kind === 'perp' || one.kind === 'spot';
+const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
+  in: 'money',
+  out: 'money',
+  own: 'money',
+  swap: 'money',
+  spot: 'trades',
+  perp: 'trades',
+  funding: 'funding',
+};
+export interface Row extends Line {
+  readonly group: NonNullable<ActivityAsk['what']>;
+  readonly put: Scaled;
+  readonly closed: Scaled;
+  readonly paid: Scaled;
+  readonly cost: Scaled;
+  /** It cost something that nobody can put in dollars, because this coin had no price then. No day and no year may be added up over it. */
+  readonly unpriced: string | null;
+}
+
+/** Every move with what it did to the total, in dollars. */
+export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: readonly Trade[] = []): Row[] {
+  const tradeAt = (one: Moved) =>
+    trades.find((trade) => trade.market === one.market && one.at >= trade.openedAt && one.at <= trade.closedAt)?.id;
+  return moved.map((one) => {
+    const parts = partsOf(one, price);
+    const put = parts ? add(parts.deposits, parts.withdrawals) : ZERO;
+    const [closed, paid, cost] = parts ? [parts.trading, parts.funding, parts.fees] : [ZERO, ZERO, ZERO];
+    const trade = isTrade(one) ? tradeAt(one) : undefined;
+    return {
+      id: one.id,
+      at: one.at,
+      what: one.what,
+      words: one.words,
+      market: one.market,
+      amount: one.amount,
+      state: one.state,
+      more: one.more,
+      asset: one.asset,
+      effect: str(sumOf([put, closed, paid, cost])),
+      ...(parts ? {} : { unread: true as const }),
+      fee: str(-cost),
+      where: one.where,
+      ...(GROUP[one.kind] === 'money' && one.kind !== 'swap' ? { move: one.id } : {}),
+      ...(trade ? { trade } : {}),
+      ...(one.proof ? { proof: one.proof } : {}),
+      group: GROUP[one.kind],
+      put,
+      closed,
+      paid,
+      cost,
+      unpriced: parts || !one.fee ? null : ([one.fee, ...one.legs].find((leg) => !isDollar(leg.asset))?.asset ?? one.asset),
+    };
+  });
+}
+/** Why these lines can't be added up to what was booked, or null when every one of them can. */
+export function uncounted(rows: readonly Row[]): string | null {
+  const one = rows.find((row) => row.unpriced !== null);
+  return one ? `What ${one.unpriced} was worth on ${dayDate(one.at)} isn’t known, so the fees can’t be added up.` : null;
+}
+
+export function sumsOf(rows: readonly Row[]): Sums {
+  const total = (of: (one: Row) => Scaled) => sumOf(rows.map(of));
+  const [closed, funding, fees] = [total((one) => one.closed), total((one) => one.paid), total((one) => one.cost)];
+  const into = total((one) => (one.put > ZERO ? one.put : ZERO));
+  const out = total((one) => (one.put < ZERO ? one.put : ZERO));
+  const earned = sumOf([closed, funding, fees]);
+  return {
+    in: str(into),
+    out: str(out),
+    closed: str(closed),
+    funding: str(funding),
+    fees: str(fees),
+    earned: str(earned),
+    net: str(sumOf([into, out, earned])),
+    lines: rows.length,
+  };
+}
+
+// ---------------------------------------------------------------- what somebody typed
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const monthOf = (word: string) =>
+  /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/.test(word) ? MONTHS.indexOf(word.slice(0, 3)) : -1;
+interface Asked {
+  readonly from: Time;
+  readonly to: Time;
+  readonly amounts: readonly { readonly way: '=' | '>' | '<'; readonly than: Scaled; readonly cents: boolean }[];
+  readonly words: readonly string[];
+}
+/** Takes the days and the amounts out of a search; the rest are words. The days are those of the person's own clock. */
+export function understood(typed: string, now: Time): Asked {
+  const list = typed.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const today = new Date(now);
+  const [words, amounts]: [string[], Asked['amounts'][number][]] = [[], []];
+  let [from, to] = [-Infinity, Infinity];
+  const span = (year: number, month: number, day: number | null) => {
+    from = new Date(year, month, day ?? 1).getTime();
+    to = (day === null ? new Date(year, month + 1, 1) : new Date(year, month, day + 1)).getTime();
+  };
+  const yearOf = (month: number) => (month > today.getMonth() ? today.getFullYear() - 1 : today.getFullYear());
+  for (let k = 0; k < list.length; k++) {
+    const [word, next] = [list[k]!, list[k + 1] ?? ''];
+    const iso = /^(\d{4})-(\d\d)-(\d\d)$/.exec(word);
+    const amount = /^([<>])?\$?(\d[\d,]*(?:\.\d+)?)$/.exec(word);
+    if (word === 'today') span(today.getFullYear(), today.getMonth(), today.getDate());
+    else if (word === 'yesterday') span(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    else if (iso) span(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+    else if (/^\d{1,2}$/.test(word) && monthOf(next) >= 0) {
+      span(yearOf(monthOf(next)), monthOf(next), Number(word));
+      k++;
+    } else if (monthOf(word) >= 0) {
+      const day = /^\d{1,2}$/.test(next) ? Number(next) : null;
+      span(yearOf(monthOf(word)), monthOf(word), day);
+      if (day !== null) k++;
+    } else if (amount) {
+      const plain = amount[2]!.replaceAll(',', '');
+      amounts.push({ way: (amount[1] as '<' | '>' | undefined) ?? '=', than: dec(plain) ?? ZERO, cents: plain.includes('.') });
+    } else words.push(word);
+  }
+  return { from, to, amounts, words };
+}
+const ONE = dec('1')!;
+/** "250" finds 250, 250.37 and −250: what stands before the point, or all of it when somebody types the cents. */
+function fits(row: Row, { way, than, cents }: Asked['amounts'][number]): boolean {
+  return [row.amount, row.effect].some((value) => {
+    const signed = dec(value);
+    if (signed === null) return false;
+    const size = signed < ZERO ? -signed : signed;
+    if (way === '>') return size > than;
+    if (way === '<') return size < than && size > ZERO;
+    return cents ? size === than : size - (size % ONE) === than;
+  });
+}
+
+export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number, gaps: readonly string[], now: Time): Activity {
+  const { from, to, amounts, words } = understood(ask.text ?? '', now);
+  const hits = rows.filter((one) => {
+    if (one.at < Math.max(from, ask.from ?? -Infinity) || one.at >= Math.min(to, ask.to ?? Infinity)) return false;
+    if (ask.what && ask.what !== 'all' && one.group !== ask.what) return false;
+    if (ask.market && one.market !== ask.market) return false;
+    const says =
+      `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.id}`.toLowerCase();
+    return words.every((word) => says.includes(word)) && amounts.every((amount) => fits(one, amount));
+  });
+  const unread = hits.filter((one) => one.unread).length;
+  return {
+    lines: hits.slice(0, many).map(({ group: _g, put: _p, closed: _c, paid: _f, cost: _k, unpriced: _u, ...line }): Line => line),
+    sums: sumsOf(hits),
+    gaps:
+      unread > 0
+        ? [...gaps, `What ${unread === 1 ? 'one line' : `${unread} lines`} was worth that day isn’t known, so the sums leave it out`]
+        : gaps,
+    more: hits.length > many,
+  };
+}
+
+// ---------------------------------------------------------------- by day, by market, by year
+
+type By = 'day' | 'week' | 'month';
+/** Where a day, a week from Monday or a month begins on the person's own clock. */
+function begins(at: Time, by: By): Time {
+  const day = new Date(at);
+  if (by === 'month') day.setDate(1);
+  if (by === 'week') day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+  return day.setHours(0, 0, 0, 0);
+}
+function after(at: Time, by: By): Time {
+  const day = new Date(at);
+  if (by === 'month') day.setMonth(day.getMonth() + 1);
+  else day.setDate(day.getDate() + (by === 'week' ? 7 : 1));
+  return day.getTime();
+}
+
+export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Time, now: Time, by: By = 'day'): Day[] {
+  const all = new Map<Time, { rows: Row[]; trades: Trade[] }>();
+  for (let at = begins(since, by); at <= now; at = after(at, by)) all.set(at, { rows: [], trades: [] });
+  for (const one of rows) if (one.at > since) all.get(begins(one.at, by))?.rows.push(one);
+  for (const one of trades) if (one.closedAt > since) all.get(begins(one.closedAt, by))?.trades.push(one);
+  let soFar = ZERO;
+  return [...all].map(([at, day]): Day => {
+    const { closed, funding, fees, earned } = sumsOf(day.rows);
+    soFar = add(soFar, dec(earned)!);
+    const markets = new Map<MarketId, Scaled>();
+    for (const one of day.rows)
+      if (one.market !== null) markets.set(one.market, sumOf([markets.get(one.market) ?? ZERO, one.closed, one.paid, one.cost]));
+    return {
+      at,
+      closed,
+      funding,
+      fees,
+      booked: earned,
+      soFar: str(soFar),
+      won: day.trades.filter((one) => won(one) > 0).length,
+      lost: day.trades.filter((one) => won(one) < 0).length,
+      markets: [...markets].filter(([, booked]) => booked !== ZERO).map(([market, booked]) => ({ market, booked: str(booked) })),
+    };
+  });
+}
+const won = (one: Trade) => compare(dec(one.result) ?? ZERO, ZERO);
+
+/** What a range earned, from the same two moments as `change`, so that both say the same. */
+export function resultsOf(
+  start: Moment,
+  end: Moment,
+  rows: readonly Row[],
+  trades: readonly Trade[],
+  open: readonly { readonly market: MarketId; readonly profit: Dec }[],
+): Results {
+  const change = changeOf(start, end);
+  const inside = rows.filter((one) => one.at > start.t);
+  const ended = trades.filter((one) => one.closedAt > start.t);
+  const { closed, funding, fees } = sumsOf(inside);
+  const openNow = sumOf(open.map((one) => dec(one.profit) ?? ZERO));
+  const by = new Map<MarketId | null, { closed: Scaled; open: Scaled; funding: Scaled; fees: Scaled }>();
+  const at = (market: MarketId | null) => {
+    const known = by.get(market) ?? { closed: ZERO, open: ZERO, funding: ZERO, fees: ZERO };
+    by.set(market, known);
+    return known;
+  };
+  for (const one of inside) {
+    if (one.closed === ZERO && one.paid === ZERO && one.cost === ZERO) continue;
+    const row = at(one.market);
+    row.closed += one.closed;
+    row.funding += one.paid;
+    row.fees += one.cost;
+  }
+  for (const one of open) at(one.market).open += dec(one.profit) ?? ZERO;
+  const size = (one: ResultRow) => {
+    const total = dec(one.total) ?? ZERO;
+    return total < ZERO ? -total : total;
+  };
+  const market = [...by].map(([id, one]): ResultRow => ({
+    market: id,
+    closed: str(one.closed),
+    openNow: str(one.open),
+    funding: str(one.funding),
+    fees: str(one.fees),
+    total: str(sumOf([one.closed, one.open, one.funding, one.fees])),
+    won: ended.filter((trade) => trade.market === id && won(trade) > 0).length,
+    lost: ended.filter((trade) => trade.market === id && won(trade) < 0).length,
+  }));
+  const coins = dec(change.coins)!;
+  return {
+    since: start.t,
+    total: str(sumOf([dec(change.trading)!, coins, dec(change.funding)!, dec(change.fees)!])),
+    closed,
+    openNow: str(openNow),
+    // what trading made is what was closed and what the open trades moved by
+    openBefore: str(sub(add(dec(closed)!, openNow), dec(change.trading)!)),
+    coins: change.coins,
+    funding,
+    fees,
+    rows: market.sort((a, b) => compare(size(b), size(a))),
+    won: ended.filter((one) => won(one) > 0).length,
+    lost: ended.filter((one) => won(one) < 0).length,
+    left: [],
+  };
+}
+
+/** From the first year in which anything was booked: a trade, a funding, or a withdrawal that cost something. */
+export function yearsOf(rows: readonly Row[], trades: readonly Trade[], now: Time): Year[] {
+  const booked = rows.filter((one) => one.group !== 'money' || one.cost !== ZERO).map((one) => one.at);
+  if (booked.length === 0) return [];
+  const out: Year[] = [];
+  for (let year = new Date(booked.reduce((a, b) => Math.min(a, b))).getFullYear(); year <= new Date(now).getFullYear(); year++) {
+    const [from, to] = [new Date(year, 0).getTime(), new Date(year + 1, 0).getTime()];
+    const { closed, funding, fees, earned } = sumsOf(rows.filter((one) => one.at >= from && one.at < to));
+    const ended = trades.filter((one) => one.closedAt >= from && one.closedAt < to);
+    out.unshift({
+      id: String(year),
+      running: to > now,
+      closed,
+      funding,
+      fees,
+      booked: earned,
+      won: ended.filter((one) => won(one) > 0).length,
+      lost: ended.filter((one) => won(one) < 0).length,
+    });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- on paper
+
+const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/**
+ * A statement for each month. Its two ends are moments the exchange recorded, the last one before the month began and the last one in it:
+ * `from` and `to` say which, so that the parts between them are exact and no day is in two of them.
+ */
+export function statementsOf({ moments }: Past): Statement[] {
+  const [first, last] = [moments[0], moments.at(-1)];
+  if (!first || !last) return [];
+  const before = (at: Time) => moments.findLast((one) => one.t < at) ?? first;
+  const out: Statement[] = [];
+  const begin = new Date(first.t);
+  for (
+    let [year, month] = [begin.getUTCFullYear(), begin.getUTCMonth()];
+    Date.UTC(year, month) <= last.t;
+    month === 11 ? ((month = 0), year++) : month++
+  ) {
+    const running = Date.UTC(year, month + 1) > last.t;
+    const [a, b] = [before(Date.UTC(year, month)), running ? last : before(Date.UTC(year, month + 1))];
+    // nothing was recorded in that month, so it stands in the next one
+    if (a.t === b.t && !running) continue;
+    const { from, to, deposits, withdrawals, trading, coins, funding, fees } = changeOf(a, b);
+    out.unshift({
+      id: `${year}-${String(month + 1).padStart(2, '0')}`,
+      name: `${NAMES[month]} ${year}`,
+      from: a.t,
+      to: b.t,
+      running,
+      start: from,
+      in: deposits,
+      out: withdrawals,
+      trading,
+      coins,
+      funding,
+      fees,
+      end: to,
+    });
+  }
+  return out;
+}
+
+/** A cell that a spreadsheet reads as text or a number, never as a formula. */
+function cell(value: string | null): string {
+  const text = value ?? '';
+  const number = /^-?\d+(\.\d+)?$/.test(text);
+  const safe = !number && /^[=+@\t\r-]/.test(text) ? `'${text}` : text;
+  return /[",\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+}
+const sheet = (rows: readonly (readonly (string | null)[])[]) => `${rows.map((row) => row.map(cell).join(',')).join('\r\n')}\r\n`;
+const iso = (at: Time) => new Date(at).toISOString();
+export const activityFile = ({ lines, sums, gaps }: Activity): string =>
+  sheet([
+    ['Time (UTC)', 'What', 'Detail', 'Market', 'Asset', 'Amount', 'Fee, USD', 'Changed your total by, USD', 'State'],
+    ...lines.map((one) => [
+      iso(one.at),
+      one.words,
+      one.more,
+      one.market,
+      one.asset,
+      one.amount,
+      one.unread ? 'not known' : one.fee,
+      one.unread ? 'not known' : one.effect,
+      one.state,
+    ]),
+    ['', 'Total', '', '', '', '', sums.fees, sums.net, ''],
+    ...gaps.map((gap) => ['', gap]),
+  ]);
+export const yearFile = (one: Year, trades: readonly Trade[]): string =>
+  sheet([
+    ['Opened (UTC)', 'Closed (UTC)', 'Market', 'Side', 'Size', 'Entry', 'Exit', 'Net result after fees and funding, USD', 'Ended'],
+    ...trades
+      .filter((trade) => String(new Date(trade.closedAt).getFullYear()) === one.id)
+      .map((trade) => [
+        iso(trade.openedAt),
+        iso(trade.closedAt),
+        trade.market,
+        trade.side,
+        trade.size,
+        trade.entry,
+        trade.exit,
+        trade.result,
+        trade.ended,
+      ]),
+    [],
+    ['Booked in the year, USD'],
+    ['Closed trades', one.closed],
+    ['Funding', one.funding],
+    ['Fees', one.fees],
+    ['Together', one.booked],
+  ]);
+export const statementFile = (one: Statement): string =>
+  sheet([
+    [one.name, 'USD'],
+    ['From (UTC)', iso(one.from)],
+    ['To (UTC)', iso(one.to)],
+    ['At the start', one.start],
+    ['Deposits', one.in],
+    ['Sent', one.out],
+    ['Trading', one.trading],
+    ['Coins', one.coins],
+    ['Funding', one.funding],
+    ['Fees', one.fees],
+    [one.running ? 'Now' : 'At the end', one.end],
+  ]);

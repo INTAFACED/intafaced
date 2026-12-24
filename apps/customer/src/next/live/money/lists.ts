@@ -189,6 +189,8 @@ const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MO
 
 export interface Listed {
   readonly moved: readonly Moved[];
+  readonly fills: readonly VenueFill[];
+  readonly funding: readonly VenueFundingPayment[];
   readonly passages: readonly Passage[];
   /** The lists that couldn't be read, by name. */
   readonly gaps: readonly { readonly of: 'trading' | 'wallet' | 'spending'; readonly words: string }[];
@@ -226,10 +228,12 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   );
   const own = spending(get) === null ? [] : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   if (waits) return LOADING;
+  const traded = newest(fills ?? [], account.readFills(get), (one) => one.fillId);
+  const funding = newest(paid ?? [], account.funding(get), (one) => one.paymentId);
   const moved = movedOf({
     address: address.toLowerCase(),
-    fills: newest(fills ?? [], account.readFills(get), (one) => one.fillId),
-    funding: newest(paid ?? [], account.funding(get), (one) => one.paymentId),
+    fills: traded,
+    funding,
     arrivals: came ?? [],
     landings: coming ?? [],
     left: went ?? [],
@@ -238,5 +242,9 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     own: own ?? [],
     door: get(venueStatus).up?.deposit?.address ?? null,
   });
-  return { value: { moved, passages: passed, gaps }, at: Number.isFinite(at) ? at : Date.now(), ...(late ? { late } : {}) };
+  return {
+    value: { moved, fills: traded, funding, passages: passed, gaps },
+    at: Number.isFinite(at) ? at : Date.now(),
+    ...(late ? { late } : {}),
+  };
 });
