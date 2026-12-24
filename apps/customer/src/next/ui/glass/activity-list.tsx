@@ -5,7 +5,8 @@ import { isZero } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Line } from '../../plug/money.ts';
 import { booked } from '../columns/cents.ts';
-import { Face, Sign, cash, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
+import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, summed } from '../columns/state.tsx';
 import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
@@ -16,31 +17,9 @@ import { Lens } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { useOn } from '../columns/kept.ts';
 
-/** One line of the list: one thing that happened, or the funding of one hour. */
+/** One line of the list: one thing that happened, or the funding of a day (of an hour, for who asks for funding alone). */
 type Row = { key: string; at: number; line: Line; all?: undefined } | { key: string; at: number; all: readonly Line[]; line?: undefined };
-/** Funding that comes with the end of a trade belongs to that trade and stands in its story. */
-function rowsOf(lines: readonly Line[], alone: boolean): Row[] {
-  const out: Row[] = [],
-    ends = lines.filter((l) => / closed/.test(l.words));
-  let hourly: Line[] = [];
-  const put = (): void => {
-    if (hourly.length === 1) out.push({ key: hourly[0]!.id, at: hourly[0]!.at, line: hourly[0]! });
-    else if (hourly.length) out.push({ key: `h${hourly[0]!.id}`, at: hourly[0]!.at, all: hourly });
-    hourly = [];
-  };
-  for (const l of lines) {
-    if (l.what === 'funding') {
-      if (!alone && ends.some((e) => e.market === l.market && Math.abs(e.at - l.at) < 60_000)) continue;
-      if (hourly.length && Math.floor(hourly[0]!.at / 3_600_000) !== Math.floor(l.at / 3_600_000)) put();
-      hourly.push(l);
-      continue;
-    }
-    put();
-    out.push({ key: l.id, at: l.at, line: l });
-  }
-  put();
-  return out;
-}
+const rowOf = ({ key, at, of }: Gathered): Row => (of.length === 1 ? { key, at, line: of[0]! } : { key, at, all: of });
 const wordsOf = (l: Line): ReactNode => {
   const c = coinIn(l);
   if (c)
@@ -68,6 +47,8 @@ const wordsOf = (l: Line): ReactNode => {
   );
 };
 
+const nearEnd = (el: HTMLElement): boolean => el.scrollHeight - el.scrollTop - el.clientHeight < 500;
+
 export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades: readonly Trade[] }): JSX.Element {
   const plug = usePlug(),
     { look, put } = useRoom(),
@@ -93,7 +74,9 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
   const a = now ?? was.current,
     sums = a?.sums,
     narrowed = !!(look.span || look.market || text || look.kind !== 'all');
-  const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding'), [a, look.kind]),
+  const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day').map(rowOf), [a, look.kind]),
+    /** Lines that stand together count as one, so who sees all of them hears a number only when the last one is read. */
+    count = a?.more ? a.sums.lines : rows.length,
     byId = useMemo(() => new Map(trades.map((t) => [t.id, t])), [trades]);
   const groups = useMemo(() => {
     const out: { key: string; rows: Row[] }[] = [];
@@ -124,13 +107,13 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     setFar(true);
     void live.older().finally(() => setFar(false));
   };
-  // A list that doesn't fill its room reads on by itself, for as long as that brings more.
+  // A list whose end is near reads on by itself, for as long as that brings more: a hundred payments of funding may be one line.
   const had = useRef(0);
   useOn([ask], () => void (had.current = 0));
   useOn([rows, far], () => {
     const el = box.current,
       n = a?.lines.length ?? 0;
-    if (!el || n <= had.current || el.scrollHeight > el.clientHeight + 1) return;
+    if (!el || n <= had.current || !nearEnd(el)) return;
     had.current = n;
     older();
   });
@@ -215,7 +198,7 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
         <span>
           {sums ? (
             <>
-              {(a!.more ? sums.lines : rows.length) === 1 ? 'one line' : `${a!.more ? sums.lines : rows.length} lines`}
+              {a!.more && look.kind === 'all' ? '' : count === 1 ? 'one line' : `${count} lines`}
               {money ? (
                 <>
                   {Number(sums.in) ? <b className="up">{cash(sums.in, true)}</b> : null}
@@ -236,8 +219,7 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
         ref={box}
         onKeyDown={walk}
         onScroll={(e) => {
-          const el = e.currentTarget;
-          if (el.scrollHeight - el.scrollTop - el.clientHeight < 500) older();
+          if (nearEnd(e.currentTarget)) older();
         }}
       >
         {a?.gaps.map((g) => (
@@ -289,11 +271,22 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
             {look.span && rows.some((r) => r.line?.trade && byId.has(r.line.trade) && !starts(r.line)) ? (
               <p className="a-note">What a trade made counts everything it paid since its first day, also before this one.</p>
             ) : null}
-            <Save ask={ask} n={rows.length} />
+            <Save ask={ask} />
           </>
         ) : null}
       </div>
     </Pane>
+  );
+}
+/** On what it was paid, and how often if that was more than once. */
+function Funding({ of }: { of: readonly Line[] }): JSX.Element {
+  const plug = usePlug(),
+    { markets, times } = paidOn(of);
+  return (
+    <>
+      {markets.length === 1 ? `${baseOf(plug, markets[0]!)} funding` : `Funding of ${markets.length} trades`}
+      {times > 1 ? <small>{times} times</small> : null}
+    </>
   );
 }
 function OneRow({
@@ -346,20 +339,20 @@ function OneRow({
         ) : (
           <Sign of={l ? (KIND[l.what] ?? 'line') : 'clock'} />
         )}
-        <span className="name">{l ? wordsOf(l) : <>Funding of {r.all!.length} trades</>}</span>
+        <span className="name">{l ? wordsOf(l) : <Funding of={r.all!} />}</span>
         {paid ? (
           <span className="n dim fee">{l!.fee === null ? 'fee not known' : !isZero(l!.fee) ? `${booked(l!.fee)} fee` : ''}</span>
         ) : (
           <span className={`n ${colour}`}>{l?.state === 'on its way' ? 'on its way' : figure}</span>
         )}
-        <span className="n far">{loose ? when(r.at) : hour(r.at)}</span>
+        <span className="n far">{r.all && paidOn(r.all).times > 1 ? (loose ? day(r.at) : '') : loose ? when(r.at) : hour(r.at)}</span>
       </button>
       {on ? <Story of={l ? [l] : r.all!} trade={ends ?? (part ? trade : undefined)} /> : null}
     </div>
   );
 }
 /** The lines that stand here as a file, with all that wasn't read yet. */
-function Save({ ask, n }: { ask: ActivityAsk; n: number }): JSX.Element {
+function Save({ ask }: { ask: ActivityAsk }): JSX.Element {
   const plug = usePlug(),
     [said, tell] = useState('');
   const save = async (): Promise<void> => {
@@ -378,7 +371,7 @@ function Save({ ask, n }: { ask: ActivityAsk; n: number }): JSX.Element {
   useEffect(() => tell(''), [ask]);
   return (
     <button type="button" className="a-older" onClick={() => void save()}>
-      {said || (n === 1 ? 'Save this line as a file' : `Save these ${n} lines as a file`)}
+      {said || 'Save this list as a file'}
     </button>
   );
 }
