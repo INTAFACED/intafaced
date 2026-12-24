@@ -5,6 +5,7 @@ import type { Answer as Said } from '../../plug/person';
 import { devices, reach, security, type Facts } from './facts';
 import { messageOf } from './inbox';
 import { createOrders } from './orders';
+import { safeOf } from '../../ui/you/words';
 import type { Reads } from './reads';
 
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
@@ -14,7 +15,7 @@ function partial(one: unknown): unknown {
   return one;
 }
 const ME = '018f3b7a-0000-7000-8000-000000000001';
-type Safe = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted'>;
+type Safe = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted' | 'reset'>;
 function facts(passkeys = 0, asks = false, authenticator = false): Safe {
   return partial<Safe>({
     factors: {
@@ -35,6 +36,7 @@ function facts(passkeys = 0, asks = false, authenticator = false): Safe {
     totp: { enabled: authenticator, label: null, enrolledAt: null, recoveryCodesLeft: authenticator ? 8 : 0 },
     idle: { own: { idleSeconds: null }, range: { minSeconds: 900, maxSeconds: 7_776_000 } },
     trusted: { check: 'off', devices: [], waiting: [] },
+    reset: { waiting: null },
   });
 }
 function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} })) {
@@ -51,7 +53,16 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
       again: () => undefined,
     }),
   });
-  return { sent, ...createOrders({ api: () => api, userId: () => ME, reads, standing: () => null }) };
+  return {
+    sent,
+    ...createOrders({
+      api: () => api,
+      userId: () => ME,
+      reads,
+      standing: () => null,
+      changed: () => void sent.push({ path: 'read again', input: {} }),
+    }),
+  };
 }
 const asked = (answer: Said) => {
   if (answer.result !== 'asks') throw new Error(`it answered ${JSON.stringify(answer)}`);
@@ -177,6 +188,44 @@ describe('a change to the account', () => {
     expect(sent.at(-1)!.input).toEqual({ email: 'somebody@example.com', code: '123456', newPassword: 'a long new password' });
     over(asked(await run({ do: 'renew password', next: 'a long new password' })));
     expect(mails()).toHaveLength(3);
+  });
+
+  // Catches: somebody who can't trade because their address isn't confirmed, and who finds no way to do it, or stays blocked after they did.
+  it('confirms the mail address with the code from the mail', async () => {
+    const mail = { ...facts(), methods: { ...facts().methods, emailCode: { on: true, address: 'somebody@example.com', proved: false } } };
+    const no = (code: string) => ({ ok: false, reason: 'refused', code, message: code });
+    const answers: Record<string, unknown[]> = {
+      // A code that went out a moment ago can still be typed.
+      'auth.requestEmailConfirmation': [no('auth.email_confirm_resend_too_soon')],
+      'auth.confirmEmailCode': [no('auth.email_confirm_code_invalid')],
+    };
+    const { sent, do: run, prove } = orders(mail, (path) => answers[path]?.shift() ?? { ok: true, data: {} });
+    const ask = asked(await run({ do: 'prove email' }));
+    expect(ask).toMatchObject({ good: ['mailed code'], sentTo: 'so•••@example.com' });
+    expect(await prove(ask, { with: 'mailed code', code: '12345' })).toMatchObject({ result: 'refused' });
+    expect(sent.map(({ path }) => path)).toEqual(['auth.requestEmailConfirmation']);
+    expect(await prove(ask, { with: 'mailed code', code: '111111' })).toMatchObject({ result: 'refused', field: 'code' });
+    expect(await prove(ask, { with: 'mailed code', code: '123 456' })).toMatchObject({ result: 'done' });
+    expect(sent.slice(-2)).toEqual([
+      { path: 'auth.confirmEmailCode', input: { code: '123456' } },
+      { path: 'read again', input: {} },
+    ]);
+    const off = orders(mail, () => no('auth.email_confirm_unwired'));
+    expect(await off.do({ do: 'prove email' })).toMatchObject({ result: 'refused', code: 'auth.email_confirm_unwired' });
+  });
+
+  // Catches: a thief with the password and the mail who has the second step taken away, while its owner is told that all is well or can't stop it.
+  it('tells that the second step is being taken away, and stops it', async () => {
+    const until = '2026-12-27T10:00:00Z';
+    const mine = {
+      ...facts(0, false, true),
+      reset: { waiting: { resetId: ME, waitingSince: '2026-12-24T10:00:00Z', completesAt: until } },
+    };
+    expect(safeOf(security(mine), null, null)).toMatchObject({ is: 'now', act: { to: { do: 'stop the reset' } } });
+    expect(safeOf(security(facts(0, false, true)), null, null).is).toBe('shut');
+    const { sent, do: run } = orders(mine, () => ({ ok: true, data: { cancelled: true } }));
+    expect(await run({ do: 'stop the reset' })).toMatchObject({ result: 'done' });
+    expect(sent.map(({ path }) => path)).toEqual(['mfaReset.cancel']);
   });
 
   // Catches: a password the service refuses, with no way left but to ask for another mail: the code still counts, so only the password is asked for.

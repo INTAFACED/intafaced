@@ -20,6 +20,9 @@ export const NEXT_PATHS: readonly string[] = [
   '/money',
   '/money/move',
   '/money/activity',
+  '/uc/account',
+  '/uc/safe',
+  '/uc/safe/compromised',
   ...DESK_PATHS,
 ];
 /** A coin's page: `/coin/BTC`. */

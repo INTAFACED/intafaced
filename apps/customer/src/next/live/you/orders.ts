@@ -10,8 +10,14 @@ import {
 import { IDENTITY_AUTH_CHANGE_PASSWORD, IDENTITY_AUTH_SELF_FREEZE } from '@intafaced/contracts/identity-auth-procedures';
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
+import { IDENTITY_MFA_RESET_CANCEL } from '@intafaced/contracts/identity-mfa-reset-procedures';
 import { IDENTITY_RENAME_PASSKEY } from '@intafaced/contracts/identity-rename-passkey-procedures';
-import { IDENTITY_AUTH_COMPLETE_PASSWORD_RESET, IDENTITY_AUTH_REQUEST_PASSWORD_RESET } from '@intafaced/contracts/identity-auth-procedures';
+import {
+  IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
+  IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+  IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION,
+  IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
+} from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_REVOKE_OTHER_SESSIONS } from '@intafaced/contracts/identity-revoke-other-sessions-procedures';
 import { IDENTITY_REVOKE_SESSION_FAMILY } from '@intafaced/contracts/identity-revoke-session-family-procedures';
 import {
@@ -66,6 +72,8 @@ interface Open {
 }
 /** A proof that wasn't given for this long is asked for again. */
 const ASK_MS = 5 * 60_000;
+/** A mail can take its time, and the service itself says when its code is too old. */
+const MAIL_MS = 30 * 60_000;
 /** The service took the proof, and the code or the time after it didn't fit. */
 const SPENT: ReadonlySet<string> = new Set(['auth.mfa_invalid', 'identity.step_up_used', 'identity.step_up_expired']);
 /** The service knows the person, and refuses the password they chose. */
@@ -74,6 +82,7 @@ const NOT_GOOD: ReadonlySet<string> = new Set(['auth.password_policy', 'auth.pas
 const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'change handle',
   'be findable',
+  'prove email',
   'change password',
   'renew password',
   'add passkey',
@@ -83,6 +92,7 @@ const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'replace authenticator',
   'remove way in',
   'set idle sign-out',
+  'stop the reset',
   'sign out',
   'sign out device',
   'forget device',
@@ -110,6 +120,8 @@ export interface OrdersDeps {
   readonly userId: () => string | null;
   readonly reads: Reads;
   readonly standing: () => Standing | null;
+  /** The name or the mail address is another now: what the rest of the page knows of this person is read again. */
+  readonly changed: () => void;
 }
 
 export function createOrders({
@@ -117,6 +129,7 @@ export function createOrders({
   userId,
   reads,
   standing,
+  changed,
 }: OrdersDeps): Pick<Person, 'before' | 'do' | 'prove' | 'again' | 'over'> & { can(what: PersonOrder['do']): boolean } {
   const now = <K extends keyof Reads>(what: K): Facts[K] | null => {
     const one = reads[what].now.read() as Reading<Facts[K]>;
@@ -438,6 +451,7 @@ export function createOrders({
       if (!was) return refused('unread', 'Your name can’t be read right now.');
       const answer = await api().call(IDENTITY_HANDLE_CHANGE, { handle: handle.trim(), fromHandle: was.handle });
       again('handle');
+      changed();
       return told(answer, ({ handle: is }) => `Others see you as ${is} now.`, 'handle');
     },
     'be findable': async ({ on }) => {
@@ -494,6 +508,33 @@ export function createOrders({
       if (asked.result === 'asks') open.get(asked.ask.id)!.send = send;
       return asked;
     },
+    'prove email': async () => {
+      const mail = now('methods')?.emailCode;
+      if (!mail?.address) return refused('no_mail', 'Your mail address can’t be read right now. Try again in a minute.');
+      if (mail.proved) return done('Your mail address is confirmed already.');
+      const send = async (): Promise<Answer | null> => {
+        const sent = await api().call(IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION, undefined);
+        return sent.ok ? null : notYet(sent);
+      };
+      const no = await send();
+      // A code that went out a moment ago still counts, so there is something to type.
+      if (no && !(no.result === 'refused' && no.code === 'auth.email_confirm_resend_too_soon')) return no;
+      const asked = asks(
+        'Confirm your mail address',
+        ['mailed code'],
+        async (proof) => {
+          const code = (proof.code ?? '').replace(/\s/g, '');
+          if (!/^\d{6}$/.test(code)) return refused('code', 'It is the 6 digits from the mail.', { field: 'code' });
+          const answer = await api().call(IDENTITY_AUTH_CONFIRM_EMAIL_CODE, { code });
+          again('methods');
+          changed();
+          return told(answer, 'Your mail address is confirmed.', 'code');
+        },
+        { sentTo: hiddenMail(mail.address), until: Date.now() + MAIL_MS },
+      );
+      if (asked.result === 'asks') open.get(asked.ask.id)!.send = send;
+      return asked;
+    },
     'add passkey': ({ label }) => newPasskey(cleanName(label) ?? ''),
     'rename passkey': ({ id: credentialId, label }) => {
       const name = cleanName(label),
@@ -515,6 +556,13 @@ export function createOrders({
           again('passkeys', 'factors');
           return told(answer, on ? 'Now nobody gets in without your passkey.' : 'A password or a mailed code is enough again.');
         },
+      );
+    },
+    'stop the reset': async () => {
+      const answer = await api().call(IDENTITY_MFA_RESET_CANCEL, {});
+      again('reset', 'factors', 'totp');
+      return told(answer, ({ cancelled }) =>
+        cancelled ? 'Stopped. Your second step stays as it is.' : 'It had ended already, so there was nothing to stop.',
       );
     },
     'add authenticator': newAuthenticator,
@@ -668,7 +716,10 @@ export function createOrders({
         case 'end all keys': {
           const work = now('keys')?.keys.filter((one) => !endedAt(one, Date.now()));
           if (work && !work.length) no = 'No program has a key that works.';
-          else if (work) takes.push(`${work.map((one) => `“${one.name}”`).join(', ')}: every one of them stops working at once.`);
+          else if (work)
+            takes.push(
+              `${work.map((one) => `“${one.name}”`).join(', ')}${work.length > 1 ? ': every one of them' : ''} stops working at once.`,
+            );
           break;
         }
         case 'unfreeze':

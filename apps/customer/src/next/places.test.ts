@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
-import { backFrom, inviteIn, otherDoor, visitAt } from './places';
+import { backFrom, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt } from './places';
 
 const origin = 'https://app.example';
 const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
@@ -85,5 +85,26 @@ describe('getting back in', () => {
     expect(leave.mock.calls).toEqual([['/findPwd'], ['/findPwd'], ['/cannot-sign-in']]);
     expect(take('/completePasswordReset', '')).toEqual({ for: 'new password', token: '' });
     expect(take('/findPwd', '')).toBeNull();
+  });
+});
+
+describe('the addresses of the account', () => {
+  const at = (href: string) => visitAt(new URL(href, origin));
+  // Catches: a reload, a mail's link or Back inside the account that opens Home or today's page instead.
+  it('open the account, and the way out of trouble its own form', () => {
+    expect(at('/uc/account')).toEqual({ room: 'account' });
+    expect(at('/uc/safe/')).toEqual({ room: 'account', part: 'security' });
+    for (const href of ['/uc/safe/compromised', '/uc/safe?at=compromised'])
+      expect(at(href)).toEqual({ room: 'account', part: 'compromised' });
+    for (const part of [undefined, 'security', 'compromised'] as const) {
+      const to = { room: 'account' as const, ...(part ? { part } : {}) };
+      expect(at(hrefOf(to))).toEqual(to);
+      expect(drawn(to)).toBe(true);
+    }
+  });
+  // Catches: the new front taking the only pages with sub-accounts and the rarer locks, which nobody it is open for could reach then.
+  it('leave what the room doesn’t do itself to today’s app', () => {
+    for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/uc/safe/staff-access'])
+      expect(drawnAt(href)).toBe(false);
   });
 });

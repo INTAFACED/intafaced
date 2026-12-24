@@ -7,9 +7,10 @@ import { isHiddenPath } from '../../../app/feature-registry';
 import { useProduct } from '../../../shared/product';
 import { AccountDesk, FRAMES_ITSELF, deskAreaOf } from '../desk/AccountDesk';
 const clean = (path: string) => path.split('?')[0]!.replace(/\/+$/, '') || '/';
-const isAccountRoot = (path: string) => ['/uc/account', '/uc', '/account'].includes(clean(path));
+const isAccountRoot = (path: string) => ['/uc/account', '/uc', '/account', '/uc/sub-accounts'].includes(clean(path));
 const APP_SYSTEM_PAGES = new Set([
   '/uc/safe',
+  '/uc/safe/all',
   '/uc/safe/api-keys',
   '/uc/safe/compromised',
   '/uc/safe/post-quantum',
