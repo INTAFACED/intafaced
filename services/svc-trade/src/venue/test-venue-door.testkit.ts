@@ -92,6 +92,7 @@ export class TestVenueDoor {
       appEnv: 'test',
       chainId: 84532,
       ordersPerAction: 10,
+      cancelsPerAction: 20,
       ...(bothModes ? { positionModes: ['one_way', 'hedge'] } : { realVenue: HYPERLIQUID_NOT_OFFERED }),
     });
     await seedTestVenue(sim);
