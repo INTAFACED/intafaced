@@ -10,7 +10,7 @@ import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { KEEPS, lineOf } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
-import { ADDRESS, fill, plainly, soundsLikeATrade, wordProblem, blanksOf } from './lines.ts';
+import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import type { Mine, Word } from './mine.ts';
@@ -639,6 +639,8 @@ export function find(s: Seen, raw: string): readonly Group[] {
         ],
       },
     ];
+  const used = s.plug.copy && usedIn(text);
+  if (s.plug.copy && used) return [{ title: 'Account', rows: [useRow(s, s.plug.copy, used)] }];
   if (!q.all) return text.trim() ? [] : start(s, names);
   const typed = text.trim().toLowerCase();
   // A row is only made when it fits: hundreds of past trades are asked on every key.
@@ -654,6 +656,13 @@ export function find(s: Seen, raw: string): readonly Group[] {
       weight: s.mine.points(r.id) * 1e15 + weight,
     });
   };
+  if (s.plug.copy && s.host.owns && typed === USING.trim())
+    hits.push({
+      part: 'do',
+      row: step(s, 'use', 'Paste the account’s public address here', KEEPS, { to: 'line', text: USING }),
+      tier: -2,
+      weight: 0,
+    });
   const typedNow = typedRow(s, names, expand(s, text)),
     line = typedNow ? null : lineRow(s, text, names);
   if (typedNow) hits.push({ part: 'answer', row: typedNow, tier: -2, weight: 0 });
