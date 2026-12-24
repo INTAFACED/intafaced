@@ -965,9 +965,9 @@ export function createSending(deps: SendingDeps) {
     if (!facts) return waits(kept, one.id, WALLET_UNREAD);
     if ((dec(one.amount) ?? ZERO) > facts.may) return ends(kept, one.id, no('next.not_enough', STOPS.not_enough));
     const call = { chainId, ...callOf({ token, address }, toTokenUnits(one.signed, decimals)!) };
-    const back = sub(dec(one.amount) ?? ZERO, dec(one.signed) ?? ZERO);
+    // of its own coin twice the fee was kept back, and a network that got dearer than that is stopped in any case
     return goes(kept, one, call, read, (fee) =>
-      fee.known && (dec(fee.amount) ?? ZERO) > (token === null ? back : facts.gas.has) ? no('next.gas_short', STOPS.gas_short) : null,
+      token !== null && fee.known && (dec(fee.amount) ?? ZERO) > facts.gas.has ? no('next.gas_short', STOPS.gas_short) : null,
     );
   }
   /** The last look and the payment itself, under the number that the network expects next. */
