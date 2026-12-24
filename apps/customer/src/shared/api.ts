@@ -14,6 +14,7 @@ import {
   secondStepSchema,
 } from '@intafaced/contracts/wire-envelope';
 import type { z, ZodType } from 'zod';
+import { readFast } from './read-fast';
 import { uiMessage, type UiMessage } from './ui-copy';
 import { isGateSentence, verificationGap } from './verification-gap';
 
@@ -264,7 +265,7 @@ export function createApiClient(
           { key: method === 'GET' ? 'unverifiedRead' : 'unverifiedWrite' },
           response.status,
         );
-      const data = schema.safeParse(raw ? body : envelope.success ? envelope.data.result.data : undefined);
+      const data = readFast(schema, raw ? body : envelope.success ? envelope.data.result.data : undefined);
       if (!data.success)
         return authoredRefusal(
           method === 'GET' ? 'invalid_response' : 'uncertain',
@@ -361,7 +362,7 @@ export type AppProcedure = ProcedureRecord & TrpcTransport & { readonly module: 
 export const parsesAs =
   (schema: ZodType) =>
   (data: unknown): boolean =>
-    schema.safeParse(data).success;
+    readFast(schema, data).success;
 
 export async function callAs<R extends AppProcedure, T>(
   api: Pick<ApiClient, 'call'>,
