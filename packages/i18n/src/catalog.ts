@@ -191,23 +191,23 @@ export const en = {
   'notify.trade.risk.liquidation.body':
     'Your {symbol} margin ratio reached {ratio}%: at {level}% the venue liquidates the position. Add {asked} {asset} of margin to bring it back to {level}%.',
   'notify.trade.margin_use.title': 'Margin use at {use}%',
-  'notify.trade.margin_use.title_test': 'Practice · Margin use at {use}%',
+  'notify.trade.margin_use.title_test': 'Margin use at {use}%',
   'notify.trade.margin_use.body':
     'Your venue account uses {used} {asset} of margin on {value} {asset}: {use}%, at or past {level}%. The closer it gets to 100%, the nearer your positions are to liquidation. Add margin or reduce a position.',
   'notify.trade.venue_fill.title': 'Order filled, {symbol}',
-  'notify.trade.venue_fill.title_test': 'Practice · Order filled, {symbol}',
+  'notify.trade.venue_fill.title_test': 'Order filled, {symbol}',
   'notify.trade.venue_fill.body_closed':
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
   'notify.trade.venue_exit.stop_loss.title': 'Your stop loss filled, {symbol}',
-  'notify.trade.venue_exit.stop_loss.title_test': 'Practice · Your stop loss filled, {symbol}',
+  'notify.trade.venue_exit.stop_loss.title_test': 'Your stop loss filled, {symbol}',
   'notify.trade.venue_exit.take_profit.title': 'Your take profit filled, {symbol}',
-  'notify.trade.venue_exit.take_profit.title_test': 'Practice · Your take profit filled, {symbol}',
+  'notify.trade.venue_exit.take_profit.title_test': 'Your take profit filled, {symbol}',
   'notify.trade.venue_exit.liquidation.title': 'The venue liquidated your position, {symbol}',
-  'notify.trade.venue_exit.liquidation.title_test': 'Practice · The venue liquidated your position, {symbol}',
+  'notify.trade.venue_exit.liquidation.title_test': 'The venue liquidated your position, {symbol}',
   'notify.wallet.received.title': 'Money received',
-  'notify.wallet.received.title_test': 'Practice · Money received',
+  'notify.wallet.received.title_test': 'Money received',
   'notify.wallet.received.body': '{amount} {asset} to your wallet.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':

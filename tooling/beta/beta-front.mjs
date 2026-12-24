@@ -242,7 +242,7 @@ export const ADDRESS_CALLS = Object.freeze({
 export const REFUSED_CALLS = Object.freeze(['auth.register']);
 const REGISTER_REFUSAL = JSON.stringify({
   error: {
-    message: `On the beta, sign up on the sign-up page: its code arrives in your TEST mailbox, ${MAILBOX_URL}`,
+    message: `On the beta, sign up on the sign-up page: its code arrives in your mailbox, ${MAILBOX_URL}`,
     code: -32600,
     data: { code: 'beta.register_refused', httpStatus: 400 },
   },
@@ -306,13 +306,13 @@ function namesOtherAddress(input, token, own) {
 const OWN_FIRST = 'the email you signed in to the beta with (its code is filled in for you)';
 const REFUSAL_COPY = {
   'sign-up': (token) =>
-    `On the beta, sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
+    `On the beta, sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
   code: (token) =>
-    `On the beta, sign in or sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
+    `On the beta, sign in or sign up with ${OWN_FIRST}, or with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), whose code arrives in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
   'sign-in': (token) =>
-    `On the beta, sign in with ${OWN_FIRST}, your handle, or the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes arrive in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
+    `On the beta, sign in with ${OWN_FIRST}, your handle, or the address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes arrive in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
   other: (token) =>
-    `On the beta, use ${OWN_FIRST} or the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes and links arrive in your TEST mailbox, ${MAILBOX_URL}. No other address is taken.`,
+    `On the beta, use ${OWN_FIRST} or the address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), whose codes and links arrive in your mailbox, ${MAILBOX_URL}. No other address is taken.`,
 };
 
 function addressRefusal(calls, text, token, own = null) {
@@ -708,7 +708,7 @@ fill('input[name="kyc-country"]','DE');
 };
 const chip=()=>{const host=document.createElement('div');host.id='intafaced-tour';const root=host.attachShadow({mode:'open'});
 root.innerHTML='<style>:host{all:initial}div{position:fixed;inset-block-end:.75rem;inset-inline-start:.75rem;z-index:2147483647;max-width:min(22rem,calc(100vw - 1.5rem));background:#0c0c0e;color:#f7f7f8;border:1px solid #ff6b00;border-radius:8px;padding:.5rem .75rem;font:12px/1.4 system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.5)}b{color:#ff6b00}code{font:11px ui-monospace,monospace;word-break:break-all;user-select:all}button{font:inherit;margin-block-start:.4rem;margin-inline-end:.4rem;padding:.15rem .6rem;background:#1b1b1f;color:#f7f7f8;border:1px solid #3a3a40;border-radius:4px;cursor:pointer}</style>'
-+'<div role="status" aria-label="Tour"><b>Tour on</b> TEST<br>Address <code id="a"></code><br>Password <code id="p"></code><br><button id="again" type="button">Start over</button><button id="off" type="button">Turn off</button></div>';
++'<div role="status" aria-label="Tour"><b>Tour on</b><br>Address <code id="a"></code><br>Password <code id="p"></code><br><button id="again" type="button">Start over</button><button id="off" type="button">Turn off</button></div>';
 root.getElementById('a').textContent=address();root.getElementById('p').textContent=s.pw;
 root.getElementById('off').onclick=()=>{location.href='${TOUR_OFF_PATH}';};
 root.getElementById('again').onclick=()=>{s.was=[s.id,...s.was.filter((w)=>w!==s.id)].slice(0,200);s.id=stamp();save();fetch('/api/identity/trpc/auth.logout',{method:'POST',credentials:'include',headers:{'content-type':'application/json'},body:'{}'}).catch(()=>{}).finally(()=>{location.href='/';});};
