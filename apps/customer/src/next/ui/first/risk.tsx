@@ -1,17 +1,22 @@
+import { Percent } from './percent.tsx';
+import { Candles } from '../glass/candles.tsx';
+import { PhoneCandles } from '../phone/candles.tsx';
+import { Finger } from '../phone/finger.tsx';
+import type { Mark } from '../columns/chart.tsx';
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { add, cmp, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
+import { abs, add, cmp, div, mul, sub, toPixel, toStep } from '../../base/dec.ts';
 import { atStop } from '../../base/exits.ts';
 import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
 import { Face, cash, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { idOf } from '../columns/trail.ts';
 import { reached } from '../desk/chart/noise.ts';
-import { amount, showLine } from './entry.ts';
+import { amount, showLine, riskDollars } from './entry.ts';
 
+const grip = () => {};
 const options = ['BTC', 'ETH', 'SOL'];
 export function Choose({ coin, change }: { coin: string; change: (coin: string) => void }) {
-  const markets = useKnown(usePlug().markets);
   return (
     <div className="ft-switch" aria-label="Market">
       {options.map((b) => (
@@ -19,18 +24,6 @@ export function Choose({ coin, change }: { coin: string; change: (coin: string) 
           {b}
         </button>
       ))}
-      <select aria-label="More markets" value={options.includes(coin) ? '' : coin} onChange={(e) => change(e.target.value)}>
-        <option disabled value="">
-          More
-        </option>
-        {markets
-          ?.filter((m) => m.kind === 'perp' && m.open && m.id === m.base + '-PERP' && !options.includes(m.base))
-          .map((m) => (
-            <option key={m.id} value={m.base}>
-              {m.base}
-            </option>
-          ))}
-      </select>
     </div>
   );
 }
@@ -132,8 +125,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
     account = useLive(plug.account);
   const day = useKnown(useMemo(() => plug.candles(market, '1d'), [market, plug])),
     hour = useKnown(useMemo(() => plug.candles(market, '1h'), [market, plug]));
-  const start =
-    account.is === 'known' && account.value.everything ? round(mul(account.value.everything, '0.01', 'floor'), 2, 'floor') : null;
+  const start = account.is === 'known' ? riskDollars(account.value.everything) : null;
   const [own, set] = useState<string | null>(null),
     risk = own ?? start ?? '';
   const good = amount(risk);
@@ -179,32 +171,10 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
               }}
             />
           </label>
-          <label>
-            Stop{' '}
-            <input
-              type="number"
-              aria-label="Stop distance in percent"
-              inputMode="decimal"
-              min=".2"
-              max="7"
-              step=".1"
-              value={dist}
-              onChange={(e) => {
-                const x = e.target.valueAsNumber;
-                if (x >= 0.2 && x <= 7) move(x);
-              }}
-            />
-            %
-          </label>
-          <input
-            type="range"
-            aria-label="Move the stop"
-            min={0.2}
-            max={7}
-            step={0.1}
-            value={dist}
-            onChange={(e) => move(e.target.valueAsNumber)}
-          />
+          <span>
+            Stop <Percent label="Stop distance in percent" value={dist} change={move} min={0.2} max={7} />
+          </span>
+          <small className="ft-hint">Drag the stop</small>
           <span>{priced(m, stop)}</span>
         </div>
       </div>
@@ -243,7 +213,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
 }
 
 /** The trade is already open. Changing its hypothetical exit must never resize it or open a fresh one. */
-export function Stop({ source, trade, onBack }: { source: Plug; trade: Position; onBack: () => void }) {
+export function Stop({ source, trade, phone, snapshot }: { source: Plug; trade: Position; phone: boolean; snapshot: boolean }) {
   const plug = usePlug(),
     open = useOpen(),
     m = useMarket(trade.market);
@@ -259,7 +229,8 @@ export function Stop({ source, trade, onBack }: { source: Plug; trade: Position;
     down = side === 'long';
   const fraction = mul(distance.toString(), '0.01', 'half-up');
   const level = mul(mark, down ? sub('1', fraction) : add('1', fraction), 'half-up');
-  const stop = m ? toStep(level, m.priceStep(level), 'half-up') : null;
+  const [exact, place] = useState<string | null>(null);
+  const stop = exact ?? (m ? toStep(level, m.priceStep(level), 'half-up') : null);
   const valid = stop && cmp(stop, '0') > 0 && (down ? cmp(stop, mark) < 0 : cmp(stop, mark) > 0);
   const scenario = valid ? source.whatIf({ [trade.market]: stop }) : null;
   const result = scenario?.positions.find((p) => p.market === trade.market);
@@ -267,38 +238,61 @@ export function Stop({ source, trade, onBack }: { source: Plug; trade: Position;
     result?.ends === 'liquidation' ||
     (stop && trade.liquidation && (down ? cmp(stop, trade.liquidation) <= 0 : cmp(stop, trade.liquidation) >= 0));
   const symbol = m?.base ?? trade.market;
+  const drag = (v: string) => {
+    if (!m || cmp(v, '0') <= 0 || (down ? cmp(v, mark) >= 0 : cmp(v, mark) <= 0)) return;
+    const level = toStep(v, m.priceStep(v), 'half-up');
+    if (cmp(level, '0') <= 0 || (down ? cmp(level, mark) >= 0 : cmp(level, mark) <= 0)) return;
+    place(level);
+    move(Math.round(toPixel(div(abs(sub(level, mark)), mark, 'half-up')) * 1000) / 10);
+  };
+  const lines: Mark[] = [
+    { kind: 'entry', word: 'Entry', price: trade.entry },
+    ...(stop ? [{ kind: 'new' as const, word: 'Stop', price: stop }] : []),
+  ];
   return (
     <div ref={chart} className="ft-stop-edit">
       <div className="ft-row">
-        <h2>
-          {symbol} {side} · {many(trade.size, 10)} {symbol}
-        </h2>
-        <button type="button" className="ft-link" onClick={onBack}>
-          Back
-        </button>
-      </div>
-      <div className="ft-row">
-        <small>Drag the stop · 1h</small>
+        <small>
+          {symbol} · {many(trade.size, 10)} {symbol} · {phone ? '1D' : '1h'}
+        </small>
         <small>Mark {priced(m, mark)}</small>
       </div>
-      {candles?.length && cmp(mark, '0') > 0 ? (
-        <Tape rows={candles} mark={mark} side={side} dist={distance} onChange={move} />
+      {candles?.length && cmp(mark, '0') > 0 && stop ? (
+        phone ? (
+          <Finger m={m} marks={lines} drag={drag} point={drag} says={cash(scenario?.change, true)}>
+            <PhoneCandles market={trade.market} m={m} span="1D" marks={lines} height={167} drag={grip} />
+          </Finger>
+        ) : (
+          <div className="ft-candles">
+            <Candles
+              market={trade.market}
+              m={m}
+              span="1W"
+              length="1h"
+              lines={[
+                { id: 'entry', kind: 'entry', word: 'Entry', price: trade.entry },
+                { id: 'stop', kind: 'stop', word: 'Stop', price: stop, bright: true, drag, drop: drag },
+              ]}
+              press={drag}
+            />
+          </div>
+        )
       ) : (
         <p>Reading {symbol} prices…</p>
       )}
       <div className="ft-row">
         <b>Stop {priced(m, stop)}</b>
-        <input
-          type="range"
-          aria-label="Move the stop"
-          aria-valuetext={distance + '%'}
-          min={0.2}
-          max={7}
-          step={0.1}
+        <small>Drag the line</small>
+        <Percent
+          label="Stop distance in percent"
           value={distance}
-          onChange={(e) => move(e.target.valueAsNumber)}
+          change={(n) => {
+            place(null);
+            move(n);
+          }}
+          min={0.1}
+          max={99}
         />
-        <span>{distance}%</span>
       </div>
       <div role="status">
         {before ? (
@@ -320,11 +314,11 @@ export function Stop({ source, trade, onBack }: { source: Plug; trade: Position;
           <small>Waiting for a valid stop price.</small>
         )}
       </div>
-      {source === plug ? (
+      {!snapshot && source === plug ? (
         <button
           type="button"
           className="press"
-          disabled={!result || !!before}
+          disabled={!result || !!before || !valid}
           onClick={() => {
             if (stop && result && !before)
               open('', { k: 'exit', market: trade.market, id: idOf(plug, trade.market), what: 'stop', at: stop });

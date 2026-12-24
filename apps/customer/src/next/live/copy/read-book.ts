@@ -36,7 +36,7 @@ export function readBook(plug: Plug, found: Found): Plug {
     marginMode: t.isolated ? 'isolated' : 'cross',
     margin: t.margin,
     unrealisedPnl: t.result,
-    liquidationPrice: t.liquidation === null ? { known: false } : { known: true, value: t.liquidation },
+    liquidationPrice: t.liquidation === null ? { known: false, none: true } : { known: true, value: t.liquidation },
   }));
   const orders: NonNullable<After['account']['orders']> = found.orders
     .filter((o) => !o.behind && (o.price !== null || o.trigger !== null))
@@ -129,13 +129,21 @@ export function readBook(plug: Plug, found: Found): Plug {
       openInterest: null,
       funding: null,
     };
+  const prices = new Map(Object.entries(quotes).map(([id, q]) => [id, still(q, at)]));
   const reader: Plug = Object.create(null);
   Object.assign(reader, {
     mode: 'watching',
     markets: plug.markets,
+    who: plug.who,
+    candles: plug.candles,
+    watchlist: still([], at),
+    holds: still([], at),
+    events: still([], at),
+    dangers: still([], at),
+    fills: still([], at),
     daily: plug.daily,
     quotes: still(quotes, at),
-    quote: (id: string) => (quotes[id] ? still(quotes[id], at) : plug.quote(id)),
+    quote: (id: string) => prices.get(id) ?? plug.quote(id),
     positions: still(rows, at),
     holdings: still(holdings, at),
     account: still(account, at),

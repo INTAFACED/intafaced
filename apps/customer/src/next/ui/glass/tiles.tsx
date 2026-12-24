@@ -1,3 +1,4 @@
+import { useReading } from '../first/book.tsx';
 /**
  * The markets on Home that aren't this person's own already. Each says why it stands there: something of theirs waits in it, they follow it, it moves
  * far more than it usually does, or it is how the wider world does. Who owns nothing yet sees what $10 would have become.
@@ -131,6 +132,7 @@ export function Tiles({
   mine: ReadonlySet<string>;
   /** Owns nothing and trades nothing yet. */ begins: boolean;
 }): JSX.Element {
+  const reading = useReading();
   const plug = usePlug(),
     open = useOpen(),
     paths = useKnown(plug.daily?.paths?.('1D')),
@@ -158,14 +160,26 @@ export function Tiles({
   const grown = `${'value' in b ? b.value : 0}|${listed}`;
   const list = useMemo(() => {
     void grown;
+    if (reading) {
+      const held: Tile[] = Array.from(mine).flatMap((id) => {
+        const a = known(plug.daily?.asset(id).read());
+        return a ? [{ id: a.id, why: { is: 'world' as const, words: 'In your account' } }] : [];
+      });
+      const more = reading.snapshot
+        ? WORLD.flatMap(([id, words]): Tile[] =>
+            !mine.has(id) && known(plug.daily?.asset(id).read()) ? [{ id, why: { is: 'world', words } }] : [],
+          )
+        : choose(plug, n, mine, false);
+      return [...new Map([...held, ...more].map((x) => [x.id, x])).values()].slice(0, n);
+    }
     if (!can) return [];
     const was = kept.get(plug);
     if (was && was.key === key && now - was.at < STAYS) return was.list;
     const next = stay(was?.list ?? [], choose(plug, n, mine, begins));
     if (next.length === n) kept.set(plug, { key, at: now, list: next });
     return next;
-  }, [plug, key, now, can, n, mine, begins, grown]);
-  if (!can)
+  }, [plug, key, now, can, n, mine, begins, grown, reading]);
+  if (!can && !reading)
     return (
       <div className="watch">
         {Array.from({ length: n }, (_, i) => (

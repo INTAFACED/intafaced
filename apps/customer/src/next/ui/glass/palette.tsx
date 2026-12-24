@@ -1,4 +1,4 @@
-import { useExample, useFirstLine } from '../first/entry.ts';
+import { idea, useExample, useFirstLine } from '../first/entry.ts';
 /**
  * The one line. It lies at the top of every room: type a coin, a person or what should happen. Under it stands what it found, and beside
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
@@ -286,7 +286,9 @@ function starts(plug: Plug): Entry[] {
   for (const [say, words] of [
     ...(first
       ? [[`close half of ${first}`, 'Sells half of your trade. You see the review before anything is sent.']]
-      : [['long eth risk 1% stop 2%', 'See the size and estimated cost at the stop.']]),
+      : idea(plug)
+        ? [[idea(plug)!, 'See the size and estimated cost at the stop.']]
+        : []),
     ...(first
       ? [['can I walk away?', 'Check your exits for the next 24 hours.']]
       : [['tell me when eth hits 1600', 'It rings while this page is open.']]),

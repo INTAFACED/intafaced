@@ -1,145 +1,181 @@
-import { useContext, useMemo, useState, type ComponentType, type ReactNode } from 'react';
-import { cmp } from '../../base/dec.ts';
-import type { Plug, Position } from '../../plug.ts';
-import { pct, Face, HouseIs, cash, hour, many, marketsBy, priced, tone, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
-import { baseOf, coinOf } from '../columns/trail.ts';
-import { ifAll, readNow } from '../sheet/rows.ts';
-import { toldOf } from '../glass/stage-told.ts';
-import { leadsTo } from '../glass/asked.tsx';
-import { Risk, Stop } from './risk.tsx';
+/** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
+import { createContext, useContext, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
+import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
+import { ifMoved } from '../../base/if-moved.ts';
+import type { Plug } from '../../plug.ts';
+import { Face, HouseIs, cash, hour, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
+import { Opens } from '../phone/opens.ts';
+import { Stop } from './risk.tsx';
+import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 
-type Pane = ComponentType<{ className?: string; label: string; children: ReactNode }>;
-const percent = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
-
-export function AccountView({ first, Pane, phone = false }: { first: First; Pane: Pane; phone?: boolean }) {
+export function FirstHome({ first, children }: { first: First; children: ReactNode }) {
   const plug = usePlug();
   const state = first.book ? null : first.now;
   const found = state?.at === 'read' || (state?.at === 'copied' && !first.copied) ? state.found : null;
-  const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [first.copy, plug, found]);
-  if (state?.at === 'copied' && !first.copied && !read && !first.book)
+  const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
+  if (!first.active) return children;
+  const source = first.book?.plug ?? read ?? (first.copied ? plug : null);
+  if (!source)
     return (
-      <div className="ft-first ft-book">
-        <Pane label="Reading account">
-          <p role="status">Reading your practice account…</p>
-          <button type="button" className="ft-link" onClick={first.leave}>
-            Home
-          </button>
-        </Pane>
+      <div className="ft-first">
+        <p role="status">Reading your practice account…</p>
+        <button type="button" className="ft-link" onClick={first.leave}>
+          Home
+        </button>
       </div>
     );
-  return <Book first={first} source={first.book?.plug ?? read ?? plug} Pane={Pane} phone={phone} />;
-}
-
-function Bend({ source, move, set }: { source: Plug; move: number; set: (n: number) => void }) {
-  const ps = useKnown(source.positions),
-    held = useKnown(source.holdings);
-  const points = useMemo(() => {
-    if (!ps || !held) return [];
-    const now = readNow(source);
-    return Array.from({ length: 41 }, (_, i) => ifAll(source, now, (i - 20) / 100).change);
-  }, [source, ps, held]);
-  const peak = Math.max(1, ...points.map((v) => Math.abs(v)));
-  const y = (v: number) => 53 - (44 * v) / peak;
-  const along = (i: number) => i * 15;
-  const position = (v: number) => Math.max(-20, Math.min(20, Math.round(v)));
-  const path = points.map((v, i) => (i ? 'L' : 'M') + along(i) + ' ' + y(v)).join(' ');
   return (
-    <div className="ft-bend">
-      <svg viewBox="0 0 600 106" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="ft-shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="106">
-            <stop stopColor="var(--up)" />
-            <stop offset=".499" stopColor="var(--up)" />
-            <stop offset=".501" stopColor="var(--down)" />
-            <stop offset="1" stopColor="var(--down)" />
-          </linearGradient>
-        </defs>
-        {[0, 150, 300, 450, 600].map((x) => (
-          <path key={x} d={'M' + x + ' 0V106'} stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
-        ))}
-        <path d="M0 53H600" stroke="var(--w4)" vectorEffect="non-scaling-stroke" />
-        <path d={path + ' L600 53H0Z'} fill="url(#ft-shade)" opacity=".095" />
-        <path d={path} stroke="url(#ft-shade)" strokeWidth="1.7" fill="none" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <i style={{ insetInlineStart: (move + 20) * 2.5 + '%' }}>
-        <b style={{ top: (y(points[move + 20] ?? 0) / 106) * 100 + '%' }} />
-      </i>
-      <input
-        type="range"
-        aria-label="Move all prices"
-        aria-valuetext={percent(move)}
-        min="-20"
-        max="20"
-        value={move}
-        onChange={(e) => set(position(e.target.valueAsNumber))}
-      />
-      <div className="ft-row">
-        {[-20, -10, 0, 10, 20].map((x) => (
-          <button key={x} type="button" aria-pressed={move === x} onClick={() => set(x)}>
-            {x ? percent(x) : 'Now'}
-          </button>
-        ))}
-      </div>
-    </div>
+    <Reading first={first} source={source}>
+      {children}
+    </Reading>
   );
 }
 
-function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane: Pane; phone: boolean }) {
-  const plug = usePlug(),
-    house = useContext(HouseIs),
-    open = useOpen();
+function useAccount(first: First, source: Plug) {
+  const original = usePlug(),
+    snapshot = original !== source;
   const positions = useKnown(source.positions),
     holdings = useKnown(source.holdings),
     account = useKnown(source.account);
   useKnown(source.daily?.assets);
-  useKnown(source === plug ? plug.leaving : undefined);
+  const orders = useKnown(source.orders);
   const trades = positions ?? [],
-    coins = holdings ?? [],
-    sample = first.book;
-  const snapshot = source !== plug;
-  const state = sample ? null : first.now;
-  const read = state?.at === 'read' ? state : null;
-  const made = state?.at === 'copied' ? state.made : null;
-  const info = sample ? null : (read?.found ?? made);
-  const books = useKnown(first.copy?.books);
-  const empty = !trades.length && positions && holdings && !coins.some((h) => h.asset !== 'USDC');
+    coins = holdings ?? [];
   const bare = trades.filter((p) => !p.stop && p.guardsRead !== 'unknown' && p.guardsRead !== 'old').sort((a, b) => cmp(b.value, a.value));
   const near = trades.filter((p) => p.room !== null && cmp(p.room, '0.10') <= 0).sort((a, b) => cmp(a.room!, b.room!))[0];
-  const exposed = near ?? bare[0];
-  const hedge = trades.find(
-    (p) => p.side === 'short' && p.target && coins.some((c) => c.asset === baseOf(source, p.market) && cmp(c.amount, '0') > 0),
-  );
-  // The copy may arrive in a different order. Keep the trade the person is looking at while it is still open.
-  const initial = exposed?.market ?? hedge?.market ?? 'all';
-  const [move, change] = useState(exposed ? (exposed.side === 'long' ? -5 : 5) : -10),
-    [asset, select] = useState<string>(initial),
-    [walking, ask] = useState(false),
-    [editing, edit] = useState(false),
-    [clear, confirm] = useState(false);
-  const market = asset === 'all' || trades.some((p) => p.market === asset) ? asset : initial,
-    focus = trades.find((p) => p.market === market);
-  const symbol = focus ? baseOf(source, focus.market) : 'everything';
-  const query = 'What if ' + symbol + (move < 0 ? ' falls ' : ' rises ') + Math.abs(move) + '%?';
-  const lead = walking && exposed ? exposed : (focus ?? trades[0]);
-  const unavailable =
-    !holdings ||
-    !positions ||
-    !account ||
-    coins.some((h) => h.value === null) ||
-    source.positions.read().is !== 'known' ||
-    source.holdings.read().is !== 'known';
-  const answer = !unavailable && !empty && move ? toldOf(source, query) : null;
-  const walk = trades.length && !snapshot && !unavailable ? toldOf(plug, 'Can I walk away?') : null;
-  const to = walk ? leadsTo(walk) : null;
+  const lead = near ?? bare[0] ?? trades[0];
+  // Keep the selected trade as a read becomes a copy, even when the exchange reorders the rows.
+  const [asset, select] = useState(lead?.market);
+  const focus = trades.find((p) => p.market === asset) ?? lead;
+  const [move, change] = useState<number | null>(null),
+    [all, together] = useState(false);
+  const symbol = focus ? baseOf(source, focus.market) : null;
+  const every = all || !focus;
+  const distance = move ?? (focus?.side === 'short' ? 5 : -5);
+  const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
+  const ready =
+    !!account &&
+    !!positions &&
+    !!holdings &&
+    !!orders &&
+    !coins.some((h) => h.value === null) &&
+    source.positions.read().is === 'known' &&
+    source.holdings.read().is === 'known';
+  const [editing, edit] = useState(false);
+  const choose = (market: string) => {
+    select(market);
+    change(null);
+    together(false);
+    edit(false);
+    const node = document.querySelector('.ph .ft-finding');
+    if (node) node.scrollIntoView({ block: 'center', behavior: 'instant' });
+  };
+  const set = (n: number) => {
+    together(false);
+    change(n);
+  };
+  const calc = useMemo(() => {
+    if (!ready || empty || !positions || !holdings) return null;
 
-  const go = (p: Position) => (phone ? open('', coinOf(plug, p.market)) : house.desk(p.market));
+    const affected = every ? positions : focus ? [focus] : [];
+    const own = every ? holdings : holdings.filter((h) => h.asset === symbol);
+    const quotes = known(source.quotes.read());
+    const opening = every
+      ? (orders ?? []).flatMap(({ market }) => {
+          const mark = positions.some((p) => p.market === market) ? null : quotes?.[market]?.mark;
+          return mark ? [{ market, mark }] : [];
+        })
+      : [];
+    return (n: number) => ifMoved(source.whatIf, affected, own, mul(String(n), '0.01', 'half-up'), opening);
+  }, [ready, empty, every, positions, holdings, orders, focus, symbol, source]);
+  const answer = calc?.(distance);
+  const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
+  const delta = focus && end ? sub(end.profit, focus.profit) : answer?.change;
+  const project = move !== null && move !== 0 && !!answer?.change;
+  const projected = (id: string) => (project ? answer?.ends.find((p) => p.market === id) : undefined);
+  const state = first.book ? null : first.now;
+  const made = state?.at === 'copied' ? state.made : null;
+  const info = state?.at === 'read' ? state.found : made;
+  return {
+    first,
+    original,
+    snapshot,
+    focus,
+    choose,
+    set,
+    change,
+    move,
+    distance,
+    answer,
+    delta,
+    end,
+    project,
+    projected,
+    editing,
+    edit,
+    every,
+    together,
+    calc,
+    ready,
+    empty,
+    account,
+    near,
+    bare,
+    symbol,
+    state,
+    made,
+    info,
+  };
+}
+const ReadingIs = createContext<ReturnType<typeof useAccount> | null>(null);
+export const useReading = () => useContext(ReadingIs);
+
+function Reading({ first, source, children }: { first: First; source: Plug; children: ReactNode }) {
+  const house = useContext(HouseIs),
+    r = useAccount(first, source);
+  const select = (id: string) => {
+    const trade = known(source.positions.read())?.find((p) => idOf(source, p.market) === id);
+    if (trade) r.choose(trade.market);
+  };
+  // A read is local to Home. The session's time line, order tools and private account pages belong to the signed-in trader.
+  const content = r.snapshot ? (
+    <HouseIs.Provider
+      value={{
+        plug: source,
+        finds: house.finds,
+        open: (_lane, _at, _id, page) => {
+          if (page?.k === 'coin') select(page.id);
+          else if (page?.k === 'markets') house.open(_lane, _at, _id, page);
+        },
+        desk: () => {},
+      }}
+    >
+      <Opens.Provider
+        value={(page) => {
+          if (page?.k === 'coin') select(page.id);
+        }}
+      >
+        {children}
+      </Opens.Provider>
+    </HouseIs.Provider>
+  ) : (
+    children
+  );
+  return <ReadingIs.Provider value={r}>{content}</ReadingIs.Provider>;
+}
+
+export function Source({ phone = false }: { phone?: boolean }) {
+  const { first, state, info, made, snapshot, focus } = useReading()!;
+  const house = useContext(HouseIs),
+    open = useOpen();
+  const read = state?.at === 'read' ? state : null;
+  const sample = first.book;
   const time = sample?.time ?? info?.at;
   const label = sample ? 'Sample account' : info?.address ? 'Read from Hyperliquid' : 'Borrowed account';
-  const title = info && snapshot ? 'Value at the time of the read' : 'Account value';
-  const tryStop = focus && bare.includes(focus) ? focus : null;
-  const target = lead ? baseOf(source, lead.market) : null;
-  const [pending, wait] = useState(false);
+  const [clear, confirm] = useState(false),
+    [pending, wait] = useState(false);
   const restore = async (approved = false) => {
     if (!first.copy || pending || state?.at !== 'copied') return;
     if (state.asks && !approved) {
@@ -154,344 +190,350 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
       wait(false);
     }
   };
-  const actions = (
-    <div className="ft-row ft-modes">
-      <button type="button" className="ft-link" onClick={sample ? first.back : first.leave}>
-        {sample ? 'Back' : 'Home'}
-      </button>
-      {read && !sample ? (
-        <button type="button" className="ft-link" onClick={first.back}>
-          Another address
-        </button>
+  return (
+    <div className="ft-first ft-source">
+      <div className="ft-row">
+        <span>
+          {label}
+          {time ? ' · ' + hour(time) : ''}
+          {sample ? ' · Preview' : snapshot ? (read?.asks ? ' · Read only' : '') : ' · Play money'}
+        </span>
+        <div className="ft-row ft-modes">
+          {!snapshot && focus ? (
+            <button
+              type="button"
+              className="ft-link"
+              onClick={() => (phone ? open('', coinOf(house.plug, focus.market)) : house.desk(focus.market))}
+            >
+              {phone ? 'Open trade' : 'Open desk'} ↗
+            </button>
+          ) : null}
+          {read && !sample ? (
+            <button type="button" className="ft-link" onClick={first.back}>
+              Another address
+            </button>
+          ) : null}
+          {made && !sample && !clear ? (
+            <button type="button" className="ft-link" disabled={pending} onClick={() => void restore()}>
+              Clear
+            </button>
+          ) : null}
+          <button
+            type="button"
+            aria-label={sample ? 'Back' : 'Close reading'}
+            className="ft-link ft-close"
+            onClick={sample ? first.back : first.leave}
+          >
+            ×
+          </button>
+        </div>
+      </div>
+      {state?.at === 'copied' && state.refused ? <p role="alert">{state.refused}</p> : null}
+      {clear && state?.at === 'copied' && state.asks ? (
+        <div className="ft-row ft-confirm">
+          <p>{state.asks}</p>
+          <button type="button" className="ft-link" disabled={pending} onClick={() => confirm(false)}>
+            Keep
+          </button>
+          <button type="button" className="press" disabled={pending} onClick={() => void restore(true)}>
+            Restore account
+          </button>
+        </div>
       ) : null}
-      {made && !sample && !clear ? (
-        <button type="button" className="ft-link" disabled={pending} onClick={() => void restore()}>
-          Clear
-        </button>
+      {info?.byKey ? <p>{info.byKey}</p> : null}
+      {info?.restless ? <p>{info.restless}</p> : null}
+      {read?.refused ? (
+        <p role="alert">{read.refused}</p>
+      ) : read?.asks ? (
+        <div className="ft-row ft-confirm">
+          <p>{read.asks}</p>
+          <button
+            type="button"
+            className="press"
+            disabled={pending}
+            onClick={() => {
+              if (pending || !first.copy) return;
+              wait(true);
+              void first.copy.copy().finally(() => wait(false));
+            }}
+          >
+            Copy to play money
+          </button>
+        </div>
+      ) : !sample && snapshot ? (
+        <p role="status">Copying to play money…</p>
+      ) : null}
+      {info &&
+      (info.left.length ||
+        info.turned.length ||
+        info.others.length ||
+        (info.elsewhere && cmp(info.elsewhere, '0') > 0) ||
+        info.there !== info.here) ? (
+        <details>
+          <summary>
+            {info.line ?? 'Account details'} · {cash(info.there)} on Hyperliquid · {cash(info.here)} copied
+          </summary>
+          {info.left.concat(info.turned).map((v, i) => (
+            <p key={i}>{v.words}</p>
+          ))}
+          {info.elsewhere && cmp(info.elsewhere, '0') > 0 ? (
+            <p>About {cash(info.elsewhere)} in vaults and staking stays on Hyperliquid.</p>
+          ) : null}
+          {info.others.map((o) => (
+            <button type="button" className="ft-link" key={o.address} onClick={() => void first.copy?.read({ address: o.address })}>
+              Read {o.name}
+            </button>
+          ))}
+        </details>
+      ) : info?.line ? (
+        <small>{info.line}</small>
       ) : null}
     </div>
   );
+}
+
+const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
+export function ReadLine({ phone = false }: { phone?: boolean }) {
+  const { symbol, every, together, account, change, move, project, answer, calc, empty, focus } = useReading()!;
+  const points = useMemo(() => (calc ? Array.from({ length: 41 }, (_, i) => calc(i - 20).change) : []), [calc]);
+  const knownLine = points.length && points.every((p) => p !== null);
+  const peak = Math.max(1, ...points.map((p) => Math.abs(toPixel(p ?? '0'))));
+  const y = (n: number) => 85 - (74 * n) / peak;
+  const path = points.map((p, i) => (i ? 'L' : 'M') + i * 25 + ' ' + y(toPixel(p ?? '0'))).join(' ');
+  const total = account?.everything;
+  const then = total && project && answer?.change ? add(total, answer.change) : total;
+  const [whole, cents] = cash(then).split('.');
+  const slide = (e: PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    change(Math.max(-20, Math.min(20, Math.round(((e.clientX - box.left) / box.width) * 400 - 200) / 10)));
+  };
   return (
-    <div className="ft-first ft-book">
-      <Pane className="ft-overview" label={label}>
-        <div className="ft-row">
-          <b>
-            {label} · {time ? hour(time) : 'Play money'}
-            {sample ? ' · Preview only' : snapshot ? ' · Read only' : ' · Play money'}
-          </b>
-          {actions}
-        </div>
-        {state?.at === 'copied' && state.refused ? <p role="alert">{state.refused}</p> : null}
-        {clear && state?.at === 'copied' && state.asks ? (
-          <div className="ft-row ft-confirm">
-            <p>{state.asks}</p>
-            <button type="button" className="press quiet" disabled={pending} onClick={() => confirm(false)}>
-              Keep
-            </button>
-            <button type="button" className="press" disabled={pending} onClick={() => void restore(true)}>
-              Restore account
-            </button>
-          </div>
-        ) : null}
-        {info?.byKey ? <p>{info.byKey}</p> : null}
-        {info?.restless ? <p>{info.restless}</p> : null}
-        {read?.refused ? (
-          <p role="alert">{read.refused}</p>
-        ) : read?.asks ? (
-          <div className="ft-row ft-confirm">
-            <p>{read.asks}</p>
-            <button
-              type="button"
-              className="press"
-              disabled={pending}
-              onClick={() => {
-                if (pending || !first.copy) return;
-                wait(true);
-                void first.copy.copy().finally(() => wait(false));
-              }}
-            >
-              Copy to play money
-            </button>
-          </div>
-        ) : !sample && snapshot ? (
-          <p role="status">Copying to play money…</p>
-        ) : null}
-        {info && (info.left.length || info.turned.length) ? (
-          <details>
-            <summary>
-              {cash(info.there)} on Hyperliquid · {cash(info.here)} in play money · {info.line ?? 'See details'}
-            </summary>
-            {info.left.concat(info.turned).map((v, i) => (
-              <p key={i}>{v.words}</p>
-            ))}
-          </details>
-        ) : info && cash(info.there) !== cash(info.here) ? (
-          <small>
-            {cash(info.there)} on Hyperliquid · {cash(info.here)} in play money
-          </small>
-        ) : info?.line ? (
-          <small>{info.line}</small>
-        ) : null}
-        {info?.elsewhere && cmp(info.elsewhere, '0') > 0 ? (
-          <small>About {cash(info.elsewhere)} in vaults and staking stays on Hyperliquid.</small>
-        ) : null}
-        <div className="ft-pair">
-          <div className="ft-summary">
-            <small>{title}</small>
-            <strong>{cash(info && snapshot ? info.there : account?.everything)}</strong>
-            <p>
-              {trades.length} open · {coins.filter((c) => c.asset !== 'USDC').length + ' coins'}
-            </p>
-            {!empty ? (
-              <div className="ft-select">
-                <div className="ft-row">
-                  <h2>What if</h2>
-                  <select
-                    aria-label="Move prices for"
-                    value={market}
-                    onChange={(e) => {
-                      edit(false);
-                      ask(false);
-                      select(e.target.value);
-                    }}
-                  >
-                    <option value="all">Everything</option>
-                    {trades.map((p) => (
-                      <option key={p.market} value={p.market}>
-                        {baseOf(source, p.market)}
-                      </option>
-                    ))}
-                  </select>
-                  <select aria-label="Change in price" value={move} onChange={(e) => change(Number(e.target.value))}>
-                    {Array.from({ length: 41 }, (_, i) => i - 20).map((n) => (
-                      <option value={n} key={n}>
-                        {n ? percent(n) : 'Now'}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="ft-switch">
-                  {[-10, -5, -2, 0, 2, 5, 10].map((n) => (
-                    <button type="button" key={n} aria-pressed={move === n} onClick={() => change(n)}>
-                      {n ? percent(n) : 'Now'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-          <div className="ft-outcome" aria-live="polite">
-            {empty ? (
+    <div className="ft-read">
+      <Source phone={phone} />
+      <header className="hero-head">
+        <div className="hero-sum">
+          <h2>{project ? 'You would have' : 'Everything you have'}</h2>
+          <strong>
+            {whole}
+            {cents ? <i>.{cents}</i> : null}
+          </strong>
+          <p>
+            {project ? (
               <>
-                <h2>Nothing open here.</h2>
-                <p>
-                  {read?.found.orders.length
-                    ? 'There are ' + read.found.orders.length + ' waiting orders.'
-                    : 'There are no open trades in this account.'}
-                </p>
-                {info?.others.map((o) => (
-                  <button className="ft-query" key={o.address} type="button" onClick={() => void first.copy?.read({ address: o.address })}>
-                    Read {o.name}
-                  </button>
-                ))}
-                {books?.[0] ? (
-                  <button className="ft-query" type="button" onClick={() => void first.copy?.read({ book: books[0]!.id })}>
-                    Borrow a public account · {books[0].words}
-                  </button>
-                ) : null}
+                <span className={tone(answer?.change)}>{cash(answer?.change, true)}</span> · now {cash(total)}
               </>
+            ) : empty ? (
+              'No open trades or coins'
+            ) : every ? (
+              'If every price moves'
             ) : (
-              <>
-                {focus && focus === near ? (
-                  <b>
-                    {baseOf(source, focus.market)} is about {pct(focus.room, 1, false)} from liquidation.
-                  </b>
-                ) : focus && bare.includes(focus) ? (
-                  <b>
-                    {trades.length >= 10 ? trades.length + ' open · ' + bare.length + ' without a stop · ' : ''}
-                    {baseOf(source, focus.market)} {focus.side} has no stop.
-                  </b>
-                ) : null}
-                <h2>
-                  {unavailable ? 'Reading positions and prices…' : !move ? 'Current prices' : (answer?.title ?? 'Reading the market…')}
-                </h2>
-                {answer?.lines.map((line, i) => (
-                  <div key={i} className="ft-row">
-                    <span>{line.words}</span>
-                    <b className={line.text?.startsWith('−') ? 'down' : line.text?.startsWith('+') ? 'up' : ''}>{line.text}</b>
-                  </div>
-                ))}
-                {focus && hedge === focus && move < 0 && answer?.lines.some((l) => l.words.includes('target')) ? (
-                  <p>The short ends at its target. The coins keep falling.</p>
-                ) : null}
-                <small>Estimate before closing fees.</small>
-                {tryStop ? (
-                  <button
-                    type="button"
-                    className="ft-query"
-                    onClick={() => {
-                      ask(false);
-                      edit(true);
-                    }}
-                  >
-                    <span>Try a stop on {baseOf(source, tryStop.market)}</span>
-                    <b>On chart ↗</b>
-                  </button>
-                ) : !snapshot && move && answer?.lines.length ? (
-                  <button
-                    type="button"
-                    className="ft-link"
-                    onClick={() => {
-                      first.leave();
-                      showLine(plug, query.replace('?', ''));
-                    }}
-                  >
-                    Ask in search ↗
-                  </button>
-                ) : null}
-              </>
+              'If only ' + symbol + ' moves'
             )}
-          </div>
+          </p>
         </div>
-      </Pane>
-      <Pane className="ft-next" label="What could happen">
-        {empty ? (
-          <Risk />
-        ) : editing && tryStop ? (
-          <Stop key={tryStop.market} source={source} trade={tryStop} onBack={() => edit(false)} />
-        ) : walking ? (
-          <>
-            <div className="ft-row">
-              <h2>Can I walk away?</h2>
-              <button type="button" className="ft-link" onClick={() => ask(false)}>
-                Back
+        {empty ? null : (
+          <div className="ft-scale">
+            {project ? (
+              <button type="button" onClick={() => change(null)}>
+                Back to now
               </button>
-            </div>
-            {sample ? (
-              <>
-                <p>
-                  {bare.length} of {trades.length} open trades without a stop.
-                </p>
-              </>
-            ) : (
-              <>
-                <strong>{walk?.title}</strong>
-                <p>{walk?.topic?.text}</p>
-                {to ? (
-                  <button type="button" className="press" onClick={() => open('', to[1])}>
-                    {to[0]}
-                  </button>
-                ) : null}
-              </>
-            )}
-            {sample && exposed ? <Stop key={exposed.market} source={source} trade={exposed} onBack={() => ask(false)} /> : null}
-          </>
-        ) : (
-          <>
-            <div className="ft-row">
-              <h2>If every price moves</h2>
-              <small>{market === 'all' ? percent(move) : 'All markets'}</small>
-            </div>
-            {!unavailable ? (
-              <Bend
-                source={source}
-                move={market === 'all' ? move : 0}
-                set={(n) => {
-                  select('all');
-                  change(n);
+            ) : null}
+            {focus ? (
+              <button
+                type="button"
+                onClick={() => {
+                  together(!every);
+                  change(null);
                 }}
-              />
-            ) : null}
-            {(sample && exposed) || (walk && /\d/.test(walk.title + walk.lines.map((l) => l.text).join())) ? (
-              <button type="button" className="ft-query" onClick={() => ask(true)}>
-                <span>Can I walk away?</span>
-                <b>Check exits ↗</b>
+              >
+                {every ? symbol + ' only' : 'If every price moves'}
               </button>
             ) : null}
-          </>
-        )}
-        {lead && (!snapshot || sample) && !walking && !editing ? (
-          <button type="button" className="press quiet" onClick={() => go(lead)}>
-            {phone ? 'Open ' + target : 'Open ' + target + ' on Desk'}
-            {sample ? ' · Your account' : ''}
-          </button>
-        ) : null}
-      </Pane>
-      <Pane className="ft-positions" label="Open trades">
-        <div className="ft-row">
-          <h2>Open trades</h2>
-          <small>{snapshot ? 'Read only' : 'Play money'} · Select a trade</small>
-        </div>
-        {!trades.length ? (
-          <p>Nothing open now.</p>
-        ) : (
-          <div className="ft-line ft-key">
-            <span>Market</span>
-            <span>Size</span>
-            <span>Entry</span>
-            <span>Stop</span>
-            <span>Target</span>
-            <span>Open P&amp;L</span>
+            {project ? (
+              <b>
+                {every ? 'Every price' : symbol} {mark(move ?? 0)}
+              </b>
+            ) : null}
           </div>
         )}
-        {trades.map((p) => {
-          const m = marketsBy(source).get(p.market) ?? null,
-            base = baseOf(source, p.market);
-          return (
-            <button
-              className="ft-line"
-              type="button"
-              key={p.market}
-              aria-pressed={p === focus}
-              onClick={() => {
-                edit(false);
-                select(p.market);
-                ask(false);
-              }}
-            >
-              <span>
-                <Face of={base} />
-                <b>
-                  {base}
-                  <small className={p.side === 'long' ? 'up' : 'down'}>
-                    {p.side} {p.leverage}×
-                  </small>
-                </b>
-              </span>
-              <span>{many(p.size, 10)}</span>
-              <span>{priced(m, p.entry)}</span>
-              <span>
-                {p.stop ? priced(m, p.stop.trigger) : p.guardsRead === 'unknown' || p.guardsRead === 'old' ? 'Unknown' : 'No stop'}
-              </span>
-              <span>{priced(m, p.target?.trigger)}</span>
-              <b className={tone(p.profit)}>{cash(p.profit, true)}</b>
-            </button>
-          );
-        })}
-      </Pane>
-      <Pane className="ft-coins" label="What you own">
-        <h2>What you own</h2>
-        {coins.map((h) => (
-          <div key={h.asset + h.where} className="ft-row">
-            <span>
-              <Face of={h.asset} /> {h.asset === 'USDC' ? 'Dollars' : h.asset}
-            </span>
-            <span>{many(h.amount, 10)}</span>
-            <b>{cash(h.value)}</b>
+      </header>
+      {knownLine ? (
+        <div className="ft-plot">
+          <div
+            className="ft-bend"
+            role="slider"
+            tabIndex={0}
+            aria-label={every ? 'Move every price' : 'Move ' + symbol}
+            aria-valuemin={-20}
+            aria-valuemax={20}
+            aria-valuenow={move ?? 0}
+            aria-valuetext={mark(move ?? 0)}
+            onPointerDown={(e) => {
+              if (e.button === 0) {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                slide(e);
+              }
+            }}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) slide(e);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+                change(Math.min(20, Math.max(-20, (move ?? 0) + (e.key === 'ArrowRight' ? 1 : -1))));
+              } else if (e.key === 'Home') change(null);
+            }}
+          >
+            <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="ft-shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="170">
+                  <stop stopColor="var(--up)" />
+                  <stop offset=".499" stopColor="var(--up)" />
+                  <stop offset=".501" stopColor="var(--down)" />
+                  <stop offset="1" stopColor="var(--down)" />
+                </linearGradient>
+              </defs>
+              {[11, 48, 85, 122, 159].map((t) => (
+                <path
+                  key={t}
+                  d={'M0 ' + t + 'H1000'}
+                  stroke={t === 85 ? 'var(--w4)' : 'var(--hair)'}
+                  strokeDasharray={t === 85 ? '' : '2 4'}
+                  vectorEffect="non-scaling-stroke"
+                />
+              ))}
+              {[0, 250, 500, 750, 1000].map((x) => (
+                <path key={x} d={'M' + x + ' 0V170'} stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
+              ))}
+              <path d={path + ' L1000 85H0Z'} fill="url(#ft-shade)" opacity=".08" />
+              <path d={path} stroke="url(#ft-shade)" strokeWidth="1.65" fill="none" vectorEffect="non-scaling-stroke" />
+            </svg>
+            <i style={{ left: ((move ?? 0) + 20) * 2.5 + '%' }}>
+              <b style={{ top: y(project ? toPixel(answer?.change ?? '0') : 0) / 1.7 + '%' }} />
+            </i>
           </div>
-        ))}
-        {info?.others.length && !empty ? (
-          <details>
-            <summary>Other accounts on Hyperliquid</summary>
-            {info.others.map((o) => (
-              <button className="ft-query" key={o.address} type="button" onClick={() => void first.copy?.read({ address: o.address })}>
-                Read {o.name}
-              </button>
+          <div className="ft-axis">
+            {[-20, -10, 0, 10, 20].map((n) => (
+              <span key={n}>{n ? mark(n) : 'Now'}</span>
             ))}
-          </details>
-        ) : null}
-        {sample ? <p>Preview only. Search and trading use your own practice account.</p> : null}
-      </Pane>
+          </div>
+        </div>
+      ) : empty ? null : (
+        <p role="status">Waiting for prices…</p>
+      )}
+    </div>
+  );
+}
+
+export function Finding({ phone = false }: { phone?: boolean }) {
+  const {
+    symbol,
+    focus,
+    delta,
+    distance,
+    set,
+    change: rChange,
+    near,
+    bare,
+    answer,
+    end,
+    ready,
+    empty,
+    editing,
+    edit,
+    snapshot,
+    first,
+    original,
+    every,
+  } = useReading()!;
+  const plug = usePlug(),
+    m = useMarket(focus?.market);
+  const books = useKnown(first.copy?.books);
+  const exposed = focus && bare.includes(focus);
+  const sign = distance > 0 || (!distance && focus?.side === 'short') ? 1 : -1;
+  const urgent = focus && focus === near;
+  const amount = every ? answer?.change : delta;
+  const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
+  return (
+    <div className="ft-first ft-finding">
+      {empty ? (
+        <>
+          <h2>No open trades or coins here.</h2>
+          <button type="button" className="ft-link" onClick={first.back}>
+            Read another address
+          </button>
+          {books?.[0] ? (
+            <button type="button" className="ft-link" onClick={() => void first.copy?.read({ book: books[0]!.id })}>
+              Borrow a public account · {books[0].words}
+            </button>
+          ) : null}
+        </>
+      ) : !ready ? (
+        <p role="status">Reading positions and prices…</p>
+      ) : (
+        <>
+          {focus ? (
+            <div className="ft-row ft-instrument">
+              <Face of={symbol!} share={m?.group === 'stock'} />
+              <b>{symbol}</b>
+              <span>
+                {focus.leverage}× {focus.side}
+              </span>
+              <span>{priced(m, focus.mark)}</span>
+            </div>
+          ) : null}
+          <h2>
+            {focus ? (
+              <>
+                Your {symbol} {focus.side}
+                {urgent
+                  ? ' is about ' + pct(focus.room, 1, false) + ' from liquidation. '
+                  : exposed
+                    ? ' has no stop. '
+                    : focus.stop
+                      ? ' has a stop at ' + priced(m, focus.stop.trigger) + '. '
+                      : ' is open. '}
+              </>
+            ) : null}
+            {every ? 'If every price' : 'If it'} {sign === 1 ? 'rises' : 'falls'}{' '}
+            <Percent
+              label="Price change in percent"
+              value={Math.abs(distance)}
+              change={(n) => (every ? rChange(n * sign) : set(n * sign))}
+            />{' '}
+            {amount != null ? (
+              <>
+                {cmp(amount, '0') < 0 ? 'you lose ' : cmp(amount, '0') > 0 ? 'you gain ' : 'your change is '}
+                <b className={tone(amount)}>{cash(abs(amount))}</b>.
+              </>
+            ) : (
+              'the result is unknown.'
+            )}
+          </h2>
+          <small>
+            From now · before fees
+            {!every && end?.ends && end.ends !== 'liquidation' ? ' · ' + end.ends + ' at ' + priced(m, end.price) : ''}
+          </small>
+          {gone.length ? (
+            <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
+          ) : null}
+          {answer?.unsure ? <p>Margin data is incomplete. These figures assume no further liquidations.</p> : null}
+          {exposed ? (
+            <>
+              <button type="button" className="ft-query" aria-expanded={editing} onClick={() => edit(!editing)}>
+                <span>{editing ? 'Stop preview' : 'Try a stop on ' + symbol}</span>
+                <b>{editing ? 'Hide' : '↗'}</b>
+              </button>
+              {editing ? <Stop key={focus.market} source={plug} trade={focus} snapshot={snapshot} phone={phone} /> : null}
+            </>
+          ) : null}
+          {!snapshot && focus && !editing ? (
+            <button type="button" className="ft-link" onClick={() => showLine(original, 'Can I walk away?')}>
+              Can I walk away? ↗
+            </button>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }

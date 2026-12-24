@@ -30,14 +30,14 @@
     color: var(--ft-quiet);
     text-wrap: pretty;
   }
-  & :is(button, select, summary) {
+  & :is(button, summary) {
     cursor: pointer;
   }
   & button:disabled {
     opacity: 0.56;
     cursor: default;
   }
-  & :is(input, button, select, summary):focus-visible {
+  & :is(input, button, summary):focus-visible {
     outline: 1.5px solid var(--w2);
     outline-offset: 2px;
   }
@@ -74,8 +74,7 @@
     width: auto;
     flex: 0 0 auto;
   }
-  & .ft-confirm,
-  & .ft-overview > .ft-row:first-child {
+  & .ft-confirm {
     flex-wrap: wrap;
   }
   & .ft-confirm > p {
@@ -84,19 +83,6 @@
   }
   & .ft-modes {
     flex: none;
-  }
-  & select {
-    font: inherit;
-    color: var(--w1);
-    border: 0;
-    background: transparent;
-    text-align: start;
-    color-scheme: dark;
-    max-width: 105px;
-    min-width: 0;
-  }
-  & option {
-    background: rgb(var(--g2));
   }
   & input {
     min-width: 0;
@@ -110,7 +96,7 @@
     padding: 2px;
     max-width: 100%;
   }
-  & .ft-switch :is(button, select) {
+  & .ft-switch :is(button) {
     font-size: 11.5px;
     line-height: 1;
     min-height: 24px;
@@ -119,11 +105,6 @@
     padding-inline: 9px;
     border-radius: calc(var(--r) - 1px);
     white-space: nowrap;
-  }
-  & .ft-switch select {
-    flex: 0 0 68px;
-    max-width: 75px;
-    padding-inline: 5px;
   }
   & .ft-switch button:hover {
     background: var(--ft-wash);
@@ -358,7 +339,7 @@
     line-height: 28px;
     color: var(--ft-quiet);
   }
-  & .ft-fields input:not([type='range']) {
+  & .ft-fields label input {
     width: 60px;
     padding-inline: 4px;
     background: var(--ft-wash);
@@ -366,12 +347,6 @@
     color: var(--w1);
     border: var(--hl) solid var(--ft-edge);
     line-height: 26px;
-  }
-  & input[type='range'] {
-    flex: 1;
-    accent-color: var(--w1);
-    height: 20px;
-    cursor: ew-resize;
   }
   & .ft-loading {
     display: grid;
@@ -430,205 +405,12 @@
   gap: 7px;
   padding: 15px 17px;
 }
-:is(.glass, .ph) .ft-first.ft-balance strong,
-:is(.glass, .ph) .ft-book strong {
+:is(.glass, .ph) .ft-first.ft-balance strong {
   font-size: 26px;
   line-height: 1.1;
   font-weight: 510;
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
-}
-:is(.glass, .ph) .ft-first.ft-book {
-  height: 100%;
-  display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(375px, 1fr);
-  grid-template-rows: minmax(339px, 0.92fr) minmax(0, 1fr);
-  gap: 11px;
-  overflow: auto;
-  & > .pane {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-    padding: 24px;
-    overflow: auto;
-    animation: ft-in 0.38s var(--ease) both;
-  }
-  & > .pane:nth-child(2) {
-    animation-delay: 0.06s;
-  }
-  & > .pane:nth-child(3) {
-    animation-delay: 0.12s;
-  }
-  & > .pane:nth-child(4) {
-    animation-delay: 0.18s;
-  }
-  & .ft-pair {
-    display: grid;
-    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    gap: 26px;
-    align-items: center;
-    margin-block: auto;
-  }
-  & .ft-summary {
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-  }
-  & .ft-select {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-    margin-block-start: 17px;
-  }
-  & .ft-select select {
-    height: 32px;
-    border: 1px solid var(--ft-edge);
-    border-radius: var(--r);
-    background: var(--ft-wash);
-    flex: 1;
-    max-width: none;
-    padding-inline: 6px;
-  }
-  & .ft-outcome {
-    display: grid;
-    gap: 13px;
-    padding-inline-start: 26px;
-    border-inline-start: 1px solid var(--hair);
-  }
-  & .ft-outcome h2 {
-    font-size: 17px;
-    text-wrap: balance;
-  }
-  & .ft-line {
-    display: grid;
-    align-items: center;
-    grid-template-columns: 1.28fr repeat(5, minmax(0, 1fr));
-    gap: 7px;
-    width: 100%;
-    text-align: end;
-    min-height: 50px;
-    border-block-start: 1px solid var(--hair);
-    overflow-wrap: anywhere;
-  }
-  & .ft-line > span:first-child,
-  .ft-coins span:first-child {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    text-align: start;
-  }
-  & .ft-line .face,
-  .ft-coins .face {
-    width: 21px;
-    height: 21px;
-  }
-  & .ft-line small {
-    display: block;
-  }
-  & .ft-key {
-    font-size: 11px;
-    color: var(--ft-quiet);
-    min-height: 28px;
-    border: 0;
-  }
-  & .ft-positions {
-    gap: 0;
-  }
-  & .ft-positions > .ft-row {
-    margin-block-end: 12px;
-  }
-  & .ft-line[aria-pressed='true'],
-  button.ft-line:hover {
-    background: var(--ft-wash);
-  }
-  & .ft-coins > .ft-row {
-    border-block-end: 1px solid var(--hair);
-    padding-block-end: 14px;
-  }
-  & .ft-next .ft-risk {
-    padding: 0;
-    grid-template-columns: 1fr;
-    grid-template-rows: auto auto auto;
-  }
-  & .ft-next .ft-risk > .ft-row h2 {
-    display: none;
-  }
-  & .ft-next .ft-chart {
-    min-height: 175px;
-  }
-  & .ft-next .ft-figures {
-    flex-direction: row;
-    justify-content: space-between;
-    flex-wrap: wrap;
-  }
-  & .ft-next .ft-figures span {
-    flex-direction: column;
-  }
-  & .ft-next .ft-figures b {
-    text-align: start;
-  }
-  & .ft-next > .press {
-    align-self: start;
-    flex-shrink: 0;
-  }
-  & .ft-bend {
-    flex: 1 0 105px;
-    margin-block-end: 20px;
-    margin-inline: 6px;
-    position: relative;
-  }
-  & .ft-bend svg,
-  .ft-bend input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  & .ft-bend input {
-    opacity: 0;
-    cursor: ew-resize;
-  }
-  & .ft-bend:focus-within {
-    outline: 1px solid var(--w3);
-  }
-  & .ft-bend i {
-    position: absolute;
-    inset-block: 0;
-    border-inline-start: 1px dashed var(--w3);
-  }
-  & .ft-bend b {
-    position: absolute;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--w1);
-    transform: translate(-55%, -50%);
-  }
-  & .ft-bend .ft-row {
-    position: absolute;
-    inset: 100% -5px auto;
-    font-size: 11px;
-    color: var(--ft-quiet);
-  }
-  & .ft-bend button[aria-pressed='true'] {
-    color: var(--w1);
-  }
-}
-@keyframes ft-in {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  :is(.glass, .ph) .ft-first.ft-book > .pane {
-    animation: none;
-  }
 }
 @container (max-width:1000px) {
   .glass .ft-first.ft-start {
@@ -664,128 +446,11 @@
   padding: 0;
 }
 .ph .ft-first.ft-start,
-.ph .ft-first.ft-book {
-  display: flex;
-  flex-direction: column;
-  height: auto;
-  overflow: visible;
-  gap: 0;
-}
-.ph .ft-first.ft-start .ft-intro,
-.ph .ft-first.ft-start .ft-risk,
-.ph .ft-first.ft-book > .pane {
-  padding: 16px;
-  gap: 11px;
-}
-.ph .ft-first.ft-start .ft-intro h2 {
-  font-size: 17px;
-}
-.ph .ft-first.ft-start form {
-  --bh: 44px;
-  --bp: 12px;
-}
-.ph .ft-first.ft-start .ft-input {
-  padding-inline: 9px;
-}
-.ph .ft-first.ft-start .ft-input input {
-  font-size: 16px;
-}
-.ph .ft-first.ft-start .ft-alt {
-  padding-block-start: 12px;
-}
-.ph .ft-first.ft-start .ft-alt b {
-  font-size: 12px;
-}
-.ph .ft-first.ft-start .ft-alt small {
-  font-size: 10.5px;
-}
-.ph .ft-first.ft-start .ft-risk {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  border-block-start: 1px solid var(--hair);
-}
-.ph .ft-first.ft-start .ft-risk > .ft-row {
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.ph .ft-first.ft-start .ft-risk > .ft-row h2 {
-  display: none;
-}
-.ph .ft-first .ft-switch :is(button, select) {
-  font-size: 12px;
-  padding-inline: 7px;
-  min-height: 32px;
-}
-.ph .ft-first .ft-switch select {
-  max-width: 69px;
-}
-.ph .ft-first .ft-risk .ft-fields label {
-  font-size: 12px;
-}
-.ph .ft-first .ft-risk .ft-fields input:not([type='range']) {
-  font-size: 15px;
-  line-height: 32px;
-  width: 47px;
-}
-.ph .ft-first .ft-chart {
-  min-height: 185px;
-}
-.ph .ft-first .ft-risk .ft-figures {
-  flex-direction: row;
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-.ph .ft-first .ft-risk .ft-figures span {
-  flex-direction: column;
-}
-.ph .ft-first .ft-risk .ft-figures b {
-  text-align: start;
-}
-.ph .ft-first .ft-query {
-  min-height: 44px;
-}
-.ph .ft-first.ft-book {
-  gap: 10px;
-}
-.ph .ft-first.ft-book > .pane {
-  overflow: visible;
-  animation: none;
-}
-.ph .ft-first.ft-book .ft-pair {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 16px;
-}
-.ph .ft-first.ft-book .ft-outcome {
-  padding: 0;
-  border: 0;
-  gap: 8px;
-}
-.ph .ft-first.ft-book .ft-select {
-  margin-block-start: 6px;
-}
-.ph .ft-first.ft-book .ft-bend {
-  flex-basis: 90px;
-}
-.ph .ft-first.ft-book .ft-line {
-  grid-template-columns: 1.2fr 1fr 1fr 1.2fr;
-  font-size: 12px;
-}
-.ph .ft-first.ft-book .ft-line > span:nth-child(3),
-.ph .ft-first.ft-book .ft-line > span:nth-child(5) {
-  display: none;
-}
-.ph .ft-first.ft-book .ft-summary {
-  gap: 5px;
-}
-.ph .ft-first.ft-book .ft-link,
 .ph .ft-first.ft-start .ft-link {
   min-height: 32px;
 }
 @media (max-width: 360px) {
-  .ph .ft-first .ft-switch :is(button, select) {
+  .ph .ft-first .ft-switch :is(button) {
     padding-inline: 4px;
   }
   .ph .ft-first.ft-start .ft-alt {
@@ -797,17 +462,9 @@
   flex: 1;
   flex-direction: column;
   gap: 10px;
-  & .ft-tape {
-    flex: 1 0 120px;
-  }
-  & input[type='range'] {
-    flex: 1;
-    min-width: 50px;
-    accent-color: var(--w1);
-  }
 }
 /* The floating Home total belongs to the signed-in account. Keep it off a read-only book. */
-.ph .room[data-room='home']:has(.ft-book) ~ .pin {
+.ph .room[data-room='home']:has(.ft-read) ~ .pin {
   display: none;
 }
 :is(.glass, .ph) .ft-first .ft-risk .ft-fields input[aria-label='Risk in dollars'] {
@@ -816,11 +473,8 @@
 .ph .ft-first .ft-risk .ft-fields {
   gap: 7px;
 }
-.ph .ft-first .ft-risk .ft-fields input:not([type='range']) {
+.ph .ft-first .ft-risk .ft-fields label input {
   font-size: 16px;
-}
-.ph .ft-first .ft-risk .ft-fields input[type='range'] {
-  min-width: 36px;
 }
 .ph .ft-first.ft-start .ft-intro .ft-link {
   flex-shrink: 0;
@@ -829,4 +483,299 @@
   .ph .ft-first .ft-risk .ft-fields {
     flex-wrap: wrap;
   }
+}
+
+/* The copied book stands inside Home. Only the origin, the forward line and the finding are new. */
+:is(.glass, .ph) .ft-first .ft-number {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  color: var(--w1);
+  font-weight: 600;
+  background: rgba(var(--t1), 0.085);
+  border-radius: 4px;
+  border-bottom: 1px dashed var(--w3);
+  padding: 0 5px;
+  line-height: 1.28;
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+  & input {
+    appearance: none;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+    text-align: right;
+    line-height: inherit;
+    cursor: inherit;
+    border: 0;
+    background: none;
+    margin: 0;
+    padding: 0;
+    touch-action: none;
+  }
+  &:hover,
+  &:focus-within {
+    background: rgba(var(--t1), 0.15);
+  }
+}
+:is(.glass, .ph) .ft-first .ft-risk .ft-fields {
+  & > span {
+    white-space: nowrap;
+  }
+  & > span:last-child {
+    margin-inline-start: auto;
+  }
+  & .ft-number {
+    padding: 3px 6px;
+  }
+}
+.ph .ft-risk .ft-hint {
+  display: none;
+}
+.glass .home.ft-reading .hero {
+  overflow: auto;
+}
+.glass .home.ft-reading .aside {
+  overflow: auto;
+}
+.glass .home.ft-reading .aside > .ft-focus {
+  flex: none;
+}
+.glass .home.ft-reading .aside > .movers {
+  min-height: 142px;
+}
+.glass .home.ft-reading .own .coins.few {
+  flex: none;
+}
+.glass .home.ft-reading .own .movers {
+  min-height: 145px;
+}
+.glass .home.ft-reading .ft-read {
+  min-height: 210px;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  & .hero-head {
+    height: auto;
+    padding: 7px 22px 0;
+  }
+}
+:is(.glass, .ph) .ft-source {
+  font-size: 12px;
+  color: var(--w3);
+  & .ft-close {
+    font-size: 18px;
+    min-width: 23px;
+  }
+  & .ft-confirm {
+    padding: 4px 0 6px;
+  }
+  & details {
+    max-height: 100px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  & summary {
+    color: var(--w2);
+    line-height: 1.5;
+  }
+}
+.glass .home.ft-reading .ft-source {
+  margin: 5px 22px 0;
+  border-bottom: var(--hl) solid var(--hair);
+  & > .ft-row:first-child {
+    min-height: 30px;
+  }
+}
+:is(.glass, .ph) .ft-read {
+  font-variant-numeric: tabular-nums;
+  & .hero-head {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+  }
+  & .hero-sum p {
+    color: var(--w3);
+  }
+  & .hero-sum strong {
+    white-space: nowrap;
+  }
+  & .ft-scale {
+    display: flex;
+    align-items: end;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 17px;
+  }
+  & .ft-scale button {
+    color: var(--w2);
+    border-bottom: 1px dotted var(--w4);
+    cursor: pointer;
+  }
+  & .ft-scale b {
+    color: var(--w1);
+    font-weight: 520;
+  }
+  & .ft-plot {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 72px;
+    padding: 8px 23px 8px;
+  }
+  & .ft-bend {
+    flex: 1;
+    min-height: 48px;
+    position: relative;
+    cursor: ew-resize;
+    touch-action: pan-y;
+  }
+  & .ft-bend svg {
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    width: 100%;
+    pointer-events: none;
+  }
+  & .ft-bend i {
+    position: absolute;
+    inset-block: 0;
+    background: var(--w4);
+    width: 1px;
+    pointer-events: none;
+  }
+  & .ft-bend b {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--w1);
+    box-shadow: 0 0 0 3px rgb(var(--g1));
+  }
+  & .ft-axis {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--w3);
+  }
+}
+:is(.glass, .ph) .ft-first.ft-finding {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  & .ft-instrument {
+    justify-content: start;
+    gap: 7px;
+    font-size: 12.5px;
+  }
+  & .ft-instrument .face {
+    width: 22px;
+    height: 22px;
+  }
+  & .ft-instrument span:last-child {
+    margin-inline-start: auto;
+  }
+  & h2 {
+    font-size: 20px;
+    font-weight: 480;
+    line-height: 1.37;
+    letter-spacing: -0.025em;
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+  }
+  & h2 b {
+    white-space: nowrap;
+    font-weight: 560;
+  }
+  & .ft-query {
+    font-size: 12.5px;
+  }
+  & .ft-link {
+    text-align: start;
+    align-self: flex-start;
+  }
+  & .ft-stop-edit {
+    font-size: 12px;
+  }
+  & .ft-candles {
+    position: relative;
+    height: 194px;
+  }
+}
+.glass .ft-first.ft-finding {
+  padding: 17px 18px 15px;
+}
+:is(.glass, .ph) .home.ft-reading .trade.ft-chosen {
+  background: rgba(var(--t1), 0.052);
+  box-shadow: inset 2px 0 rgba(var(--t1), 0.6);
+}
+.ph .home.ft-reading .ft-source {
+  font-size: 11px;
+  & .ft-row {
+    gap: 7px;
+  }
+  & .ft-modes {
+    gap: 8px;
+  }
+  & .ft-link {
+    min-height: 35px;
+  }
+  & .ft-confirm .press {
+    min-height: 36px;
+  }
+}
+.ph .home.ft-reading .ft-read {
+  padding: 0 5px;
+  & .hero-head {
+    padding: 6px 0;
+    gap: 6px;
+  }
+  & .hero-sum {
+    min-width: 0;
+  }
+  & .hero-sum h2 {
+    font-size: 12px;
+    color: var(--w3);
+    font-weight: 500;
+  }
+  & .hero-sum strong {
+    display: block;
+    font-size: clamp(21px, 6.5vw, 28px);
+    letter-spacing: -0.034em;
+    font-weight: 570;
+    color: var(--w1);
+    line-height: 1.4;
+  }
+  & .hero-sum strong i {
+    font-style: normal;
+    color: var(--w3);
+  }
+  & .hero-sum p {
+    font-size: 11px;
+    line-height: 16px;
+  }
+  & .ft-plot {
+    height: 111px;
+    padding: 4px 1px;
+  }
+  & .ft-scale {
+    font-size: 11px;
+    text-align: end;
+  }
+  & .ft-scale button {
+    min-height: 25px;
+  }
+}
+.ph .ft-first.ft-finding {
+  gap: 8px;
+  & h2 {
+    font-size: 18px;
+  }
+}
+.ph .ft-first .ft-number input {
+  font-size: max(16px, 1em);
 }
