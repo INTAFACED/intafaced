@@ -107,15 +107,17 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
   const bare = trades.filter((p) => !p.stop && p.guardsRead !== 'unknown' && p.guardsRead !== 'old').sort((a, b) => cmp(b.value, a.value));
   const near = trades.filter((p) => p.room !== null && cmp(p.room, '0.10') <= 0).sort((a, b) => cmp(a.room!, b.room!))[0];
   const exposed = near ?? bare[0];
-  const [move, change] = useState(exposed ? (exposed.side === 'long' ? -5 : 5) : -10),
-    [asset, select] = useState(''),
-    [walking, ask] = useState(false),
-    [editing, edit] = useState(false),
-    [clear, confirm] = useState(false);
   const hedge = trades.find(
     (p) => p.side === 'short' && p.target && coins.some((c) => c.asset === baseOf(source, p.market) && cmp(c.amount, '0') > 0),
   );
-  const market = asset || exposed?.market || hedge?.market || 'all',
+  // The copy may arrive in a different order. Keep the trade the person is looking at while it is still open.
+  const initial = exposed?.market ?? hedge?.market ?? 'all';
+  const [move, change] = useState(exposed ? (exposed.side === 'long' ? -5 : 5) : -10),
+    [asset, select] = useState<string>(initial),
+    [walking, ask] = useState(false),
+    [editing, edit] = useState(false),
+    [clear, confirm] = useState(false);
+  const market = asset === 'all' || trades.some((p) => p.market === asset) ? asset : initial,
     focus = trades.find((p) => p.market === market);
   const symbol = focus ? baseOf(source, focus.market) : 'everything';
   const query = 'What if ' + symbol + (move < 0 ? ' falls ' : ' rises ') + Math.abs(move) + '%?';
