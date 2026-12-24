@@ -766,7 +766,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
     )
       hits.splice(i, 1);
   }
-  const gone = lastDid(s.plug);
+  // What the box itself only offered to take back may never have been sent: then there is nothing to undo, and nobody says it has happened.
+  const last = lastDid(s.plug),
+    gone = last && (last.why || !last.undo) ? last : null;
   if (/^(undo|again|repeat)$/.test(typed) && !hits.some((h) => h.row.id === (typed === 'undo' ? 'step:undo' : 'step:again')))
     hits.push({
       part: 'do',
