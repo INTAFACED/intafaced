@@ -29,7 +29,7 @@ const WITHDRAWN = '1.5';
 
 /**
  * TEST setup: our service lets dollars go out of trading to somebody else only for a person it has verified. Before any walk, because
- * whoever verifies them signs in for them, and after the second walk that takes a code of their authenticator.
+ * whoever verifies them signs in for them, and once they have an authenticator that takes a code.
  */
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(180_000);
@@ -161,20 +161,9 @@ test('on Hyperliquid’s test network a coin is bought and sold again, and its b
   }
 });
 
-// Catches: a withdrawal that takes the slow way, leaves twice, or arrives as another amount than the page says.
-test('on Hyperliquid’s test network dollars leave trading for the person’s own wallet once, and the page says what arrived', async ({
-  page,
-}) => {
-  test.setTimeout(900_000);
-  page.setDefaultTimeout(30_000);
-  await pace.ready();
-  const { privateKey, owner } = await trader();
-  await quiet();
-  await openToTrade(page, run.read().person, privateKey);
-  run.write({ codes: await enrolOnAccount(page, totp) });
+/** Dollars from trading to the wallet this person signs with. */
+async function toTheirWallet(page, owner) {
   const before = await chain.inWallet(owner);
-
-  await quiet();
   await page.goto('/money');
   await expectFront(page, 'next');
   const pick = (name, where) =>
@@ -195,26 +184,13 @@ test('on Hyperliquid’s test network dollars leave trading for the person’s o
   await expect(hold).toBeEnabled();
   const { nonce, signed } = await leavesTrading(page, { owner, hold });
   await arrives(page, { heading: 'Arrived in your wallet', holds: () => chain.inWallet(owner, nonce), before, signed });
-});
+}
 
-// Catches: money that goes to another address than the one that was checked, a second withdrawal from one press, or a receipt that names
-// the person's own wallet or another amount.
-test('on Hyperliquid’s test network dollars go from trading to somebody else once, and the page says what they received', async ({
-  page,
-}) => {
-  test.setTimeout(900_000);
-  page.setDefaultTimeout(30_000);
-  await pace.ready();
-  const { privateKey, owner } = await trader();
-  const { person } = run.read();
+/** Dollars from trading to an address that isn't theirs. */
+async function toSomebody(page, owner) {
   // TEST: an address nobody has used. Its key is dropped here, so these test dollars stay where they are.
   const friend = privateKeyToAccount(testWalletKey()).address.toLowerCase();
-  await quiet();
-  await openToTrade(page, person, privateKey);
-  if (!run.read().codes) run.write({ codes: await enrolOnAccount(page, totp) });
   const own = await chain.inWallet(owner);
-
-  await quiet();
   await page.goto('/money');
   await expectFront(page, 'next');
   await page.getByRole('tab', { name: 'Send', exact: true }).click({ timeout: 60_000 });
@@ -251,4 +227,22 @@ test('on Hyperliquid’s test network dollars go from trading to somebody else o
     signed,
   });
   if (exchange.live) expect(await chain.inWallet(owner), 'their own wallet got nothing').toBe(own);
+}
+
+// Catches: a withdrawal that takes the slow way, leaves twice, or arrives as another amount than the page says; money that goes to another
+// address than the one that was checked, and a receipt that names the wrong wallet.
+test('on Hyperliquid’s test network dollars leave trading for the person’s own wallet and for somebody else, once each, and the page says what arrived', async ({
+  page,
+}) => {
+  test.setTimeout(1_200_000);
+  page.setDefaultTimeout(30_000);
+  await pace.ready();
+  const { privateKey, owner } = await trader();
+  await quiet();
+  await openToTrade(page, run.read().person, privateKey);
+  run.write({ codes: await enrolOnAccount(page, totp) });
+  await quiet();
+  await toTheirWallet(page, owner);
+  await quiet();
+  await toSomebody(page, owner);
 });
