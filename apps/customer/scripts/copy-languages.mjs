@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { parseSync } from 'vite';
@@ -40,9 +41,16 @@ function keysOf(node) {
 
 function walk(node, visit) {
   if (!node || typeof node !== 'object') return;
-  if (Array.isArray(node)) return node.forEach((one) => walk(one, visit));
+  if (Array.isArray(node)) {
+    for (let i = 0; i < node.length; i++) walk(node[i], visit);
+    return;
+  }
   if (typeof node.type === 'string') visit(node);
-  for (const key in node) if (key !== 'parent') walk(node[key], visit);
+  for (const key in node) {
+    if (key === 'parent' || key === 'loc' || key === 'range') continue;
+    const child = node[key];
+    if (child && typeof child === 'object') walk(child, visit);
+  }
 }
 
 function splitCopy(file, code) {
@@ -54,10 +62,16 @@ function splitCopy(file, code) {
     const [one] = statement.declarations;
     if (one.id.type === 'Identifier') consts.set(one.id.name, { statement, init: one.init });
   }
-  const named = new Map();
-  walk(program, (node) => {
-    if (node.type === 'Identifier') named.set(node.name, (named.get(node.name) ?? 0) + 1);
-  });
+  let named;
+  const countIdentifier = (name) => {
+    if (!named) {
+      named = new Map();
+      walk(program, (node) => {
+        if (node.type === 'Identifier') named.set(node.name, (named.get(node.name) ?? 0) + 1);
+      });
+    }
+    return named.get(name);
+  };
   const found = [];
   walk(program, (node) => {
     if (node.type !== 'CallExpression' || node.callee.type !== 'Identifier' || node.callee.name !== 'defineCopy') return;
@@ -76,7 +90,7 @@ function splitCopy(file, code) {
       let text = textOf(value);
       if (value.type === 'Identifier') {
         const held = consts.get(value.name);
-        if (!held || named.get(value.name) !== (p.shorthand ? 3 : 2)) return;
+        if (!held || countIdentifier(value.name) !== (p.shorthand ? 3 : 2)) return;
         text = textOf(held.init);
         edits.push([held.statement.start, held.statement.end, '']);
       }
@@ -242,20 +256,39 @@ function copyFiles(dir) {
   return out;
 }
 
-function copySplits(src) {
+function buildSplits(files) {
   const splits = new Map();
-  if (!existsSync(src)) return splits;
-  const files = new Map();
-  for (const file of copyFiles(src)) {
-    const code = readFileSync(file, 'utf8');
-    files.set(file, code);
+  for (const [file, code] of files) {
     if (!code.includes('defineCopy(')) continue;
     const found = splitCopy(file, code);
-    if (found.length) splits.set(file, found);
+    if (found.length)
+      splits.set(
+        file,
+        found.map((one) => ({ ...one, source: code, direct: true })),
+      );
   }
   for (const [file, found] of gatheredSplits(files))
-    splits.set(file, [...(splits.get(file) ?? []), ...found.map((one) => ({ ...one, source: files.get(file) }))]);
+    splits.set(file, [...(splits.get(file) ?? []), ...found.map((one) => ({ ...one, source: files.get(file), direct: false }))]);
   return splits;
+}
+
+const READ_CONCURRENCY = 64;
+
+async function copySplitsAsync(src) {
+  if (!existsSync(src)) return new Map();
+  const list = copyFiles(src);
+  const codes = Array.from({ length: list.length });
+  let next = 0;
+  const worker = async () => {
+    while (next < list.length) {
+      const i = next++;
+      codes[i] = await readFile(list[i], 'utf8');
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, list.length) }, worker));
+  const files = new Map();
+  for (let i = 0; i < list.length; i++) files.set(list[i], codes[i]);
+  return buildSplits(files);
 }
 
 function languageFiles(moduleIds, splits) {
@@ -284,7 +317,8 @@ function languageLine({ files, namespaces }) {
   return `\nglobalThis[Symbol.for(${JSON.stringify(COPY_FILES)})]?.({ ${loaders.join(', ')} }, ${JSON.stringify(namespaces)});\n`;
 }
 
-export function copyLanguages() {
+export function copyLanguages(options = {}) {
+  const cache = options?.cache;
   let moving = false;
   let src = '';
   let splits = new Map();
@@ -297,12 +331,25 @@ export function copyLanguages() {
       moving = config.command === 'build';
       src = join(config.root, 'src') + '/';
     },
-    buildStart() {
-      if (moving) splits = copySplits(src);
+    async buildStart() {
+      if (!moving) return;
+      if (cache) {
+        let pending = cache.get(src);
+        if (!pending) {
+          pending = copySplitsAsync(src);
+          cache.set(src, pending);
+        }
+        splits = await pending;
+      } else {
+        splits = await copySplitsAsync(src);
+      }
     },
     transform(code, id) {
       if (!moving || !splits.has(id)) return null;
-      const found = [...splitCopy(id, code), ...splits.get(id).filter((one) => one.source === code)];
+      const entries = splits.get(id);
+      const found = entries.every((one) => one.source === code)
+        ? entries
+        : [...splitCopy(id, code), ...entries.filter((one) => !one.direct && one.source === code)];
       return found.length ? { code: withoutLanguages(code, found), map: null } : null;
     },
     renderChunk(code, chunk) {

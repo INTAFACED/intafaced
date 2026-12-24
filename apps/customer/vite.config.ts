@@ -1,13 +1,23 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
-import { isAbsolute } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, defineConfig, loadEnv, minifySync, runnerImport, type Plugin, type PluginOption } from 'vite';
+import {
+  build,
+  createRunnableDevEnvironment,
+  defineConfig,
+  loadEnv,
+  minifySync,
+  parseSync,
+  resolveConfig,
+  type Plugin,
+  type PluginOption,
+} from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { frontChunks, homeBoot } from './src/app/boot';
 import { testBanner } from './deployment/test-banner.mjs';
 import { TEST_BUDGET, workerPool } from '../../tooling/vitest/budget.mjs';
-import { copyLanguages } from './scripts/copy-languages.mjs';
+import { copyLanguages, type CopySplitsCache } from './scripts/copy-languages.mjs';
 import { copyCoins } from '../../packages/ui/vite-coins.mjs';
 import { copyArt } from '../../packages/ui/vite-art.mjs';
 import { stripContracts, stripRoomNotes } from './scripts/strip-contracts.mjs';
@@ -67,30 +77,160 @@ export function noNodeBuiltins(): Plugin {
   };
 }
 
+const CUSTOMER_ROOT = fileURLToPath(new URL('.', import.meta.url));
+const CUSTOMER_SRC = fileURLToPath(new URL('./src/', import.meta.url)).replace(/\\/g, '/');
 const DEVELOPER_FILES = fileURLToPath(new URL('./src/features/developers/developers-files.ts', import.meta.url));
 const DEVELOPER_FILE = /^\/developers\/([a-z0-9-]+\.(?:md|txt|json))$/;
 const DEVELOPER_TYPE: Record<string, string> = { md: 'text/markdown', txt: 'text/plain', json: 'application/json' };
 
 type DeveloperFilesModule = typeof import('./src/features/developers/developers-files');
 
+function resolveTsFile(base: string): string | null {
+  for (const candidate of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')]) {
+    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+  }
+  return null;
+}
+
+const barrelExportCache = new Map<string, Map<string, { target: string; imported: string }>>();
+
+function barrelExports(barrelFile: string): Map<string, { target: string; imported: string }> {
+  const cached = barrelExportCache.get(barrelFile);
+  if (cached) return cached;
+  const code = readFileSync(barrelFile, 'utf8');
+  const { program, errors } = parseSync(barrelFile, code);
+  const map = new Map<string, { target: string; imported: string }>();
+  if (!errors.length) {
+    const dir = dirname(barrelFile);
+    for (const stmt of program.body) {
+      if (stmt.type !== 'ExportNamedDeclaration' || !stmt.source || stmt.exportKind === 'type') continue;
+      const target = resolveTsFile(resolve(dir, stmt.source.value));
+      if (!target) continue;
+      for (const spec of stmt.specifiers) {
+        if (spec.exportKind === 'type') continue;
+        const exported = spec.exported.type === 'Identifier' ? spec.exported.name : spec.exported.value;
+        const local = spec.local.type === 'Identifier' ? spec.local.name : spec.local.value;
+        map.set(exported, { target, imported: local });
+      }
+    }
+  }
+  barrelExportCache.set(barrelFile, map);
+  return map;
+}
+
 const RUNNER_NO_STYLE = '\0runner-no-style';
+/**
+ * Used only by Vite's unbundled server module runner during build-time metadata loading (`developerDocs`, `betaVoltDefine`).
+ * Stubs CSS and follows pure named re-exports through `FEATURE_ENTRY` / `DATA_INDEX` barrels so loading a copy table from
+ * `../trade` does not evaluate the entire trade UI tree.
+ */
 const runnerNoStyles: Plugin = {
   name: 'intafaced-runner-no-styles',
   enforce: 'pre',
   resolveId: (source) => (/\.css(?:\?|$)/u.test(source) ? RUNNER_NO_STYLE : null),
   load: (id) => (id === RUNNER_NO_STYLE ? 'export {};' : null),
+  transform(code, id) {
+    const cleanId = id.split('?')[0]!.replace(/\\/g, '/');
+    if (!/\.tsx?$/.test(cleanId) || !cleanId.startsWith(CUSTOMER_SRC) || FEATURE_ENTRY.test(cleanId) || DATA_INDEX.test(cleanId)) {
+      return null;
+    }
+    if (!code.includes('import')) return null;
+    const { program, errors } = parseSync(cleanId, code);
+    if (errors.length) return null;
+    const dir = dirname(cleanId);
+    const edits: [start: number, end: number, text: string][] = [];
+    for (const stmt of program.body) {
+      if (stmt.type !== 'ImportDeclaration' || stmt.importKind === 'type' || !stmt.specifiers.length) continue;
+      const source = stmt.source.value;
+      if (!source.startsWith('.')) continue;
+      const targetFile = resolveTsFile(resolve(dir, source));
+      if (!targetFile) continue;
+      const normalizedTarget = targetFile.replace(/\\/g, '/');
+      if (!FEATURE_ENTRY.test(normalizedTarget) && !DATA_INDEX.test(normalizedTarget)) continue;
+      if (stmt.specifiers.some((s) => s.type !== 'ImportSpecifier')) continue;
+      const valueSpecs = stmt.specifiers.filter((s) => s.type === 'ImportSpecifier' && s.importKind !== 'type');
+      if (!valueSpecs.length) {
+        edits.push([stmt.start, stmt.end, '']);
+        continue;
+      }
+      const exportsMap = barrelExports(targetFile);
+      const grouped = new Map<string, string[]>();
+      let ok = true;
+      for (const spec of valueSpecs) {
+        if (spec.type !== 'ImportSpecifier') continue;
+        const imported = spec.imported.type === 'Identifier' ? spec.imported.name : spec.imported.value;
+        const local = spec.local.name;
+        const entry = exportsMap.get(imported);
+        if (!entry) {
+          ok = false;
+          break;
+        }
+        const list = grouped.get(entry.target) ?? [];
+        list.push(entry.imported === local ? local : `${entry.imported} as ${local}`);
+        grouped.set(entry.target, list);
+      }
+      if (!ok) continue;
+      const replacement = [...grouped.entries()]
+        .map(([t, names]) => `import { ${names.join(', ')} } from ${JSON.stringify(t)};`)
+        .join('\n');
+      edits.push([stmt.start, stmt.end, replacement]);
+    }
+    if (!edits.length) return null;
+    let out = code;
+    for (const [start, end, text] of edits.sort((a, b) => b[0] - a[0])) out = out.slice(0, start) + text + out.slice(end);
+    return { code: out, map: null };
+  },
 };
 
+async function withRunner<R>(run: (load: <M>(id: string) => Promise<M>) => Promise<R>): Promise<R> {
+  const config = await resolveConfig(
+    {
+      configFile: false,
+      envDir: false,
+      cacheDir: process.cwd(),
+      plugins: [runnerNoStyles],
+      root: CUSTOMER_ROOT,
+      logLevel: 'error',
+      environments: {
+        inline: {
+          consumer: 'server',
+          dev: { moduleRunnerTransform: true },
+          resolve: { external: true, mainFields: [], conditions: ['node', 'module-sync'] },
+        },
+      },
+    },
+    'serve',
+  );
+  const environment = createRunnableDevEnvironment('inline', config, {
+    runnerOptions: { hmr: { logger: false } },
+    hot: false,
+  });
+  await environment.init();
+  try {
+    return await run(<M>(id: string) => environment.runner.import<M>(id));
+  } finally {
+    await environment.close();
+  }
+}
+
 export function developerDocs(): Plugin {
+  const load = () => withRunner((imp) => imp<DeveloperFilesModule>(DEVELOPER_FILES));
+  let isBuild = false;
+  let pending: Promise<DeveloperFilesModule> | undefined;
   return {
     name: 'intafaced-developer-docs',
+    configResolved(config) {
+      isBuild = config.command === 'build';
+    },
+    buildStart() {
+      if (!isBuild) return;
+      pending = load();
+      // Keep Node from flagging an unhandled rejection if the main build fails before generateBundle awaits `pending`.
+      pending.catch(() => {});
+    },
     async generateBundle() {
-      const { module } = await runnerImport<DeveloperFilesModule>(DEVELOPER_FILES, {
-        configFile: false,
-        plugins: [runnerNoStyles],
-        root: fileURLToPath(new URL('.', import.meta.url)),
-        logLevel: 'error',
-      });
+      const module = await (pending ?? load());
+      pending = undefined;
       for (const [name, source] of Object.entries(module.developerFiles())) {
         this.emitFile({ type: 'asset', fileName: `developers/${name}`, source });
       }
@@ -114,20 +254,31 @@ export function developerDocs(): Plugin {
 }
 
 /** A page with browser rules of its own is built apart from the app, so it shares no file with it. */
+function buildOwnPage(dir: string | undefined, input: string, plugins: PluginOption[]) {
+  return build({
+    configFile: false,
+    root: CUSTOMER_ROOT,
+    publicDir: false,
+    logLevel: 'error',
+    esbuild: { jsx: 'automatic' },
+    plugins,
+    build: {
+      target: 'es2022',
+      reportCompressedSize: false,
+      outDir: dir,
+      emptyOutDir: false,
+      assetsInlineLimit,
+      rolldownOptions: { input },
+    },
+  });
+}
+
 function ownPage(name: string, input: string, plugins: () => PluginOption[]): Plugin {
   return {
     name,
     apply: 'build',
     async writeBundle({ dir }) {
-      await build({
-        configFile: false,
-        root: fileURLToPath(new URL('.', import.meta.url)),
-        publicDir: false,
-        logLevel: 'error',
-        esbuild: { jsx: 'automatic' },
-        plugins: plugins(),
-        build: { target: 'es2022', outDir: dir, emptyOutDir: false, assetsInlineLimit, rolldownOptions: { input } },
-      });
+      await buildOwnPage(dir, input, plugins());
     },
   };
 }
@@ -174,19 +325,33 @@ function noDuplicateModules(): Plugin {
   };
 }
 
-export function signingPage(env: Record<string, string | undefined>): Plugin {
-  return ownPage('intafaced-signing-page', 'sign.html', () => [
-    copyLanguages(),
-    stripContracts(env),
-    noNodeBuiltins(),
-    noAccountReader(),
-    tailwindcss(),
-    testBanner(env),
-  ]);
+function signingPagePlugins(env: Record<string, string | undefined>, copyCache?: CopySplitsCache): PluginOption[] {
+  return [copyLanguages({ cache: copyCache }), stripContracts(env), noNodeBuiltins(), noAccountReader(), tailwindcss(), testBanner(env)];
+}
+
+function walkAwayPagePlugins(env: Record<string, string | undefined>): PluginOption[] {
+  return [noNodeBuiltins(), testBanner(env)];
+}
+
+export function signingPage(env: Record<string, string | undefined>, copyCache?: CopySplitsCache): Plugin {
+  return ownPage('intafaced-signing-page', 'sign.html', () => signingPagePlugins(env, copyCache));
 }
 
 export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
-  return ownPage('intafaced-walk-away-page', 'walk-away.html', () => [noNodeBuiltins(), testBanner(env)]);
+  return ownPage('intafaced-walk-away-page', 'walk-away.html', () => walkAwayPagePlugins(env));
+}
+
+function ownPages(env: Record<string, string | undefined>, copyCache: CopySplitsCache): Plugin {
+  return {
+    name: 'intafaced-own-pages',
+    apply: 'build',
+    async writeBundle({ dir }) {
+      await Promise.all([
+        buildOwnPage(dir, 'sign.html', signingPagePlugins(env, copyCache)),
+        buildOwnPage(dir, 'walk-away.html', walkAwayPagePlugins(env)),
+      ]);
+    },
+  };
 }
 
 const BETA_SCREENS = fileURLToPath(new URL('./src/app/beta-screens.json', import.meta.url));
@@ -218,15 +383,10 @@ export function betaJsxSource(runtime: string): string {
 }
 export async function betaVoltDefine(env: Record<string, string | undefined> = process.env): Promise<Record<string, string>> {
   if (env.INTAFACED_BETA_VOLT_ONLY !== '1') return {};
-  const load = <T>(file: string) =>
-    runnerImport<T>(file, {
-      configFile: false,
-      plugins: [runnerNoStyles],
-      root: fileURLToPath(new URL('.', import.meta.url)),
-      logLevel: 'error',
-    });
-  const { module: beta } = await load<typeof import('./src/app/beta-volt')>(BETA_VOLT);
-  const { module: navigation } = await load<typeof import('./src/app/navigation')>(NAVIGATION);
+  const [beta, navigation] = await withRunner(async (imp) => [
+    await imp<typeof import('./src/app/beta-volt')>(BETA_VOLT),
+    await imp<typeof import('./src/app/navigation')>(NAVIGATION),
+  ]);
   return { __BETA_VOLT_ROOMS__: JSON.stringify(beta.betaRoomList(JSON.parse(readFileSync(BETA_SCREENS, 'utf8')).rooms, navigation.rooms)) };
 }
 
@@ -241,10 +401,11 @@ const NO_OUTSIDE_SOCKETS = fileURLToPath(new URL('./scripts/no-outside-sockets-s
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
+  const copyCache: CopySplitsCache = new Map();
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
-      copyLanguages(),
+      copyLanguages({ cache: copyCache }),
       copyCoins(),
       copyArt(),
       stripContracts(env),
@@ -258,8 +419,7 @@ export default defineConfig(({ mode }) => {
       hostDispatchReceipt(),
       developerDocs(),
       betaVolt(),
-      signingPage(env),
-      walkAwayPage(env),
+      ownPages(env, copyCache),
     ],
     worker: { plugins: () => [noNodeBuiltins(), noAccountReader()] },
     server: {
@@ -272,6 +432,7 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       target: 'es2022',
+      reportCompressedSize: false,
       assetsInlineLimit,
       rolldownOptions: {
         // The present front is named here, so that its sheets keep the order it imports them in. As a mere `import()` it

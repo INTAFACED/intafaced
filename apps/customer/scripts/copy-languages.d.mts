@@ -15,4 +15,5 @@ export function languageFiles(
   splits: Map<string, CopySplit[]>,
 ): { files: Record<string, [name: string, source: string]>; namespaces: string[] } | null;
 export function languageLine(made: { files: Record<string, [name: string, source: string]>; namespaces: string[] }): string;
-export function copyLanguages(): Plugin;
+export type CopySplitsCache = Map<string, Promise<Map<string, CopySplit[]>>>;
+export function copyLanguages(options?: { cache?: CopySplitsCache }): Plugin;
