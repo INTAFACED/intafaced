@@ -12,6 +12,7 @@ import { createAway } from './away';
 import { createMarkets, type MarketPart } from './index';
 import { everyDay, everySlice } from './pasts';
 import { createTodo, type TodoReads } from './todo';
+import { lastVisit } from './visit';
 
 const rowsOf = <T>(one: Store<Known<readonly T[]>>): readonly T[] => {
   const now = one.read();
@@ -51,6 +52,7 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
     ],
     now: Date.now,
     page,
+    before: lastVisit,
     shelf: { getItem: (key) => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) },
   });
   const todo = createTodo({
