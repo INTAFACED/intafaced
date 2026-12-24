@@ -49,7 +49,8 @@ export function wayOf({ pairs, restricted }: ConvertPairs, from: string, to: str
   if (from === to) return refusal('next.same_coin', 'Choose two different coins.');
   const dollars = new Set(pairs.map((one) => one.quote));
   if (!dollars.has(from) && !dollars.has(to)) {
-    const [quote = 'USDC'] = dollars;
+    const [quote] = dollars;
+    if (!quote) return refusal('next.no_coin', 'This pair can’t be traded right now.');
     return refusal('next.two_steps', `This goes through ${quote}: sell your ${from} first, then buy ${to}.`);
   }
   const coin = dollars.has(from) ? to : from;

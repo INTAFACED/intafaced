@@ -131,6 +131,30 @@ export function createMoves({
       return now.ok ? sidesOf(balances.data.value, now.data.value, pair) : refusedAs(now);
     },
     glance: {
+      limited(from, to) {
+        const row = listing
+          .read()
+          .data?.value.find(
+            (m) =>
+              m.kind === 'spot' &&
+              m.listing?.routing === 'show' &&
+              !m.listing.delisted &&
+              ((m.baseAsset === from && m.quoteAsset === to) || (m.baseAsset === to && m.quoteAsset === from)),
+          );
+        if (!row || (row.status !== 'limit_only' && row.status !== 'cancel_only')) return null;
+        return {
+          status: row.status,
+          pair: {
+            symbol: row.symbol,
+            base: row.baseAsset,
+            quote: row.quoteAsset,
+            tickSize: row.tickSize,
+            lotSize: row.lotSize,
+            minOrderNotional: row.minOrderNotional ?? null,
+            maxPerConvert: row.maxOrderNotional ? { asset: row.quoteAsset, amount: row.maxOrderNotional } : null,
+          },
+        };
+      },
       pairs() {
         const now = pairsNow();
         if (now === null) return { why: 'Sign in to buy.' };

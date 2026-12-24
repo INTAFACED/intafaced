@@ -80,14 +80,15 @@ test('J-cex-spot-14 #3 and #4 trade at a price in limit-only mode and release th
     await mode('limit_only');
     await buy(true);
     await spend.fill('200');
-    const review = await approvals(page);
+    const review = button(page, /^Review\b/);
     const calls = doorCalls(page);
-    await review.click();
     await expect(page.getByText(/takes limit orders only|takes only limit orders|limit orders are allowed/i).first()).toBeVisible(wait);
+    await expect(review).toBeDisabled();
     expect(await orders()).toEqual([]);
     expect(await balance()).toEqual(initial);
     expect(calls.of('submit').length + calls.of('convert/submit').length).toBe(0);
     await limit();
+    await approvals(page);
     await review.click();
     const hold = button(page, /^Hold to buy .*BTC/i);
     await expect(hold).toBeEnabled(wait);

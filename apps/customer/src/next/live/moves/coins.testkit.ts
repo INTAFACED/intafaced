@@ -62,6 +62,7 @@ export function world() {
     /** What the person agreed to pay us at most, in hundredths of a percent. */
     agreed: '10',
     paused: false,
+    mode: null as null | 'limit_only' | 'cancel_only',
     /** Why the orders refuse one that waits for a price of its own. */
     waits: null as string | null,
     haveUnread: false,
@@ -193,7 +194,7 @@ export function world() {
         restricted: ['OLD'],
         cash: [],
         cashReason: null,
-        pairs: [{ ...pair }],
+        pairs: state.mode ? [] : [{ ...pair }],
       }),
     quote: async (body: Parameters<typeof fix>[0]) => {
       state.asked += 1;
@@ -363,6 +364,7 @@ export function world() {
       acting,
       have: async () => (state.haveUnread ? { refused: 'next.error', words: 'Your balance can’t be read right now.' } : have()),
       glance: {
+        limited: () => (state.mode ? { status: state.mode, pair } : null),
         pairs: () => ({
           venueId: 'sim',
           test: true,
@@ -371,7 +373,7 @@ export function world() {
           restricted: ['OLD'],
           cash: [],
           cashReason: null,
-          pairs: [{ ...pair }],
+          pairs: state.mode ? [] : [{ ...pair }],
         }),
         have: () => (state.haveUnread ? { why: 'Your balance is still being read.' } : have()),
         around: (_: unknown, side: 'buy' | 'sell') => ({

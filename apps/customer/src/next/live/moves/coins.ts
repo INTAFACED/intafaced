@@ -91,6 +91,8 @@ const NOTHING: Short = { equity: null, free: null, marginUsed: null };
 
 /** What a screen shows before anybody presses: what is known this moment, or why it isn't. */
 export interface Glance {
+  /** The market list also knows about pairs that no longer allow instant conversions. */
+  readonly limited: (from: string, to: string) => { status: 'limit_only' | 'cancel_only'; pair: ConvertPair } | null;
   readonly pairs: () => ConvertPairs | { readonly why: string };
   readonly have: (pair: ConvertPair) => Have | { readonly why: string };
   readonly around: (pair: ConvertPair, side: CoinSide) => Around;
@@ -263,7 +265,11 @@ export function createCoins(deps: CoinsDeps) {
     const pairs = glance.pairs();
     if ('why' in pairs) return stops('market', pairs.why);
     if (pairs.paused) return stops('market', PAUSED);
-    const way = wayOf(pairs, ask.from, ask.to);
+    const limited = glance.limited(ask.from, ask.to);
+    if (limited?.status === 'cancel_only') return stops('market', `${limited.pair.base} takes no new orders right now.`);
+    if (limited && ask.at === undefined) return stops('market', `${limited.pair.base} takes only limit orders right now.`);
+    // Only the ordinary signed limit order path can take a pair absent from instant conversions.
+    const way = wayOf(limited ? { ...pairs, pairs: [limited.pair] } : pairs, ask.from, ask.to);
     if (isRefusal(way)) return stops('market', way.words);
     const have = glance.have(way.pair);
     if ('why' in have) return stops('account', have.why);
