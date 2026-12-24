@@ -5,6 +5,7 @@ import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
 import { readClosing } from './closing';
 import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
+import { createLetters } from './letters';
 import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
 import { createSettings } from './settings';
@@ -23,7 +24,7 @@ export function createPerson(deps: {
   said: Store<Answer<MadeBefore>>;
   readAgain(): void;
   trading: Trading;
-}): PersonHere {
+}): PersonHere & Pick<Required<PersonHere>, 'letters'> {
   const { api, userId, own, changed } = deps;
   const reads = createReads(own, api, () => userId.read());
   const mine = <T>(work: (get: Get) => Answer<T>): Live<T> => live<T>((get) => get(userId) ?? '', work);
@@ -105,6 +106,7 @@ export function createPerson(deps: {
       })),
     ),
     telling: mine((get) => map(get(reads.told.now), tellingOf)),
+    letters: createLetters({ api, userId, own }),
     settings: settings.now,
     ...orders,
     wallets: wallets.wallets,

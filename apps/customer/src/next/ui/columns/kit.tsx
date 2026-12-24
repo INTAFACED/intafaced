@@ -43,6 +43,7 @@ export interface House {
   plug: Plug;
   open(lane: string, at: number, id: string, page: Page | null, walk?: boolean): void;
   desk(market?: MarketId): void;
+  home?(): void;
   /** A room of another product, and the way out. Absent where the product stands alone. */
   leave?: ProductProps['leave'];
   out?: ProductProps['out'];

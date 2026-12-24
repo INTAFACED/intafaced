@@ -1,6 +1,7 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePart } from '../../base/use-live.ts';
+import { onFirstLook } from '../../base/first-look.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
 import type { Live, Plug } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
@@ -138,6 +139,9 @@ export function useFirst() {
     else if (plug !== was.plug || (was.as === 'person' && as === 'visitor') || (was.name && name && was.name !== name)) set('begin');
   }, [as, name, plug, carried]);
   useEffect(() => {
+    if (available && copy && !visitor) return onFirstLook(copy, back);
+  }, [available, copy, visitor, back]);
+  useEffect(() => {
     if (!visible) return;
     const close = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.palette.open,.dock.typing,.stage,.sh,.dr')) return;
@@ -154,7 +158,6 @@ export function useFirst() {
     now,
     copied,
     ready,
-    available,
     visitor,
     leave,
     back,

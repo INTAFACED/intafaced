@@ -2579,7 +2579,7 @@ body {
     font-weight: 560;
     color: var(--w1);
   }
-  & .two:not(.fct) {
+  & .two:not(.fct, .y-row) {
     display: block;
   }
   & .spark {

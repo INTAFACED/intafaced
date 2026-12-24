@@ -11,6 +11,7 @@
  * 3. **`before` says what an order takes away, or why it can't be done.** Show it before the press, never after.
  */
 import type { Dec, Live, Time } from '../plug.ts';
+import type { Letters } from './letters.ts';
 
 // ---------------------------------------------------------------- answers
 
@@ -538,6 +539,7 @@ export interface Person {
   keyUse(id: string): Live<readonly KeyUse[]>;
   traders: Live<readonly Trader[]>;
   telling: Live<Telling>;
+  /** What they write to Support, and what comes back. */ letters: Letters;
   /** A visitor has settings too, on this machine only. */
   settings: Live<Settings>;
   /** What still stands in the way of closing the account, and what stays the person's own. Asked fresh each time; `no`: why nobody can say. */
