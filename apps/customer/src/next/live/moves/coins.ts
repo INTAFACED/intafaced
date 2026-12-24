@@ -33,7 +33,7 @@ import type { Allow } from '../access';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
 import { clock, notSent, refusedAs, shown, type Refusal } from '../orders/words';
-import { asideWords, PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts } from './coin-ask';
+import { asideWords, PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
   estimate,
   fixed,
@@ -361,12 +361,12 @@ export function createCoins(deps: CoinsDeps) {
     );
   };
 
-  /** Our service fixes a price for exactly this size. Null: the price moves too fast to do that. */
-  async function priced(owner: string, up: VenueUp, pair: ConvertPair, { side, size }: { side: CoinSide; size: Scaled }, first: string) {
+  /** Our service fixes a price for exactly this size, or for the size that these dollars buy without ever costing more. */
+  async function priced(owner: string, up: VenueUp, pair: ConvertPair, { side, size, within }: Sized, first: string) {
     let limit = first;
     for (let tries = 0; tries < TRIES; tries += 1) {
       // What it may cost at most decides the size of a purchase, so the size is asked for by what it costs at the worst price.
-      const spend = side === 'buy' ? mul(size, dec(limit)!, 'ceil') : size;
+      const spend = within ?? (side === 'buy' ? mul(size, dec(limit)!, 'ceil') : size);
       const quoteKey = `cq-${draftId(Date.now(), (asked += 1))}`;
       const [from, to] = side === 'buy' ? [pair.quote, pair.base] : [pair.base, pair.quote];
       const at = Date.now();
@@ -382,8 +382,10 @@ export function createCoins(deps: CoinsDeps) {
       const lives = Date.parse(quote.freshUntil) - Date.parse(quote.createdAt);
       if (!(lives > 0)) return refusal('next.price_unread', 'There is no fresh price for this coin right now. Nothing was sent.');
       // Counted from before it was asked, by how long it lives and not by when: this device's clock may be wrong.
-      if (dec(quote.size) === size) return { quote, until: at + Math.min(lives, REVIEW_MS) };
-      if (side === 'sell') return NOT_SAME;
+      const most = dec(quote.maxCost);
+      const fits = within === undefined ? dec(quote.size) === size : most !== null && most <= within;
+      if (fits) return { quote, until: at + Math.min(lives, REVIEW_MS) };
+      if (side === 'sell' || within !== undefined) return NOT_SAME;
       limit = quote.limitPrice;
     }
     return refusal('next.price_moving', 'The price moves too fast to fix this amount right now. Nothing was sent. Try again.');
@@ -398,7 +400,9 @@ export function createCoins(deps: CoinsDeps) {
       return [];
     }
     const said: string[] = [];
-    if (was.size !== now.size) said.push(`The amount went from ${shown(str(was.size))} to ${shown(str(now.size))} ${base}.`);
+    // What some dollars buy follows the price, and the price is told below.
+    const follows = draft.do === 'open' && draft.size.in === 'quote';
+    if (was.size !== now.size && !follows) said.push(`The amount went from ${shown(str(was.size))} to ${shown(str(now.size))} ${base}.`);
     const [room, worse] =
       now.side === 'buy'
         ? [sub(was.limit, was.average), sub(now.average, was.average)]
