@@ -188,9 +188,6 @@ jobs:
     if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:')
     runs-on: macos-15
     timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -235,10 +232,12 @@ jobs:
             crates/*/dist
           key: ${{ steps.names.outputs.bins }}
           restore-keys: ${{ steps.names.outputs.prefix }}
-      - name: The recorded market
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run download 51567082636 --name ruler-market --dir ruler-market
+      - name: The recorded market, as the Linux machine kept it
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ruler-market
+          key: ruler-market-Linux-1
+          fail-on-cache-miss: true
       - name: The browser
         run: node_modules/.bin/playwright install chromium
       - name: Build the stack

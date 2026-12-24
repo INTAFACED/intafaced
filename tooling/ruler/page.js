@@ -74,5 +74,7 @@
     R.seen = seen;
     R.timer = setInterval(look, every);
   };
-  if (window.name === 'ruler-time') R.watch();
+  try {
+    if (sessionStorage.getItem('ruler-time')) R.watch();
+  } catch {}
 })();

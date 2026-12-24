@@ -102,12 +102,36 @@ async function open({ wallet }) {
   });
   const page = context.pages()[0] ?? (await context.newPage());
   if (wallet) {
-    const { installTestWallet } = await import(path.join(REAL_APP, 'test-wallet.mjs'));
+    const { installTestWallet, TEST_WALLET } = await import(path.join(REAL_APP, 'test-wallet.mjs'));
     await installTestWallet(page, { chainId: wallet.chainId, privateKey: wallet.privateKey });
-    await page.addInitScript(() => void window.__testWalletAuthorised?.(true));
+    // The app remembers an open wallet for the tab alone (features/protocol/wallet/remembered.ts): this tab is the one it was opened in.
+    await page.addInitScript((rdns) => {
+      window.__testWalletAuthorised?.(true);
+      try {
+        sessionStorage.setItem('if.web3.wallet', rdns);
+      } catch {}
+    }, TEST_WALLET.rdns);
   }
   const cdp = await context.newCDPSession(page);
   return { context, page, cdp };
+}
+/** A page without its account proves nothing, so nothing is measured on one. */
+async function withAccount({ page }) {
+  const refused = [];
+  const hear = async (res) => {
+    if (res.url().includes('/api/') && !res.ok()) refused.push(`${res.status()} ${new URL(res.url()).pathname} ${(await res.text().catch(() => '')).slice(0, 160)}`); // prettier-ignore
+  };
+  page.on('response', hear);
+  await page.goto('/home');
+  try {
+    await page.waitForFunction(() => /What you own/.test(document.body.innerText) && (document.body.innerText.match(/\$[\d,]+\.\d\d/g) ?? []).length > 12, undefined, { timeout: 45_000 }); // prettier-ignore
+  } catch {
+    await page.screenshot({ path: path.join(STATE, 'ruler-setup.png') });
+    throw new Error(`the account isn't on Home: ${refused.slice(0, 12).join('\n')}\n${(await page.innerText('body')).slice(0, 600)}`);
+  } finally {
+    page.off('response', hear);
+  }
+  if (refused.length) console.log('refused while it opened:', [...new Set(refused)].slice(0, 6));
 }
 async function as({ cdp }, device) {
   const d = DEVICES[device];
@@ -296,8 +320,8 @@ async function measure() {
   // The files are in the browser's cache from here on, as they are for somebody who comes back.
   for (const device of new Set(only.map((o) => o.split('/')[1]))) {
     await as(one, device);
-    await page.goto('/home');
-    await wait(9_000);
+    await withAccount(one);
+    await wait(5_000);
   }
   for (const what of only) {
     const [screen, device] = what.split('/');
@@ -342,16 +366,16 @@ async function measure() {
     };
     // ---- when the last figure stands
     const stands = [];
+    await page.evaluate(() => sessionStorage.setItem('ruler-time', '1'));
     for (let i = 0; i < times; i += 1) {
       await page.goto('about:blank');
       await wait(400);
-      await page.evaluate(() => (window.name = 'ruler-time'));
       await page.goto(SCREENS[screen], { waitUntil: 'commit' });
       await wait(openS * 1000);
       const frames = await page.evaluate(() => (clearInterval(window.__ruler.timer), window.__ruler.frames));
       stands.push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy, f.waits.slice(0, 4).join(' | ')]), waterfall: net.waterfall() }); // prettier-ignore
     }
-    await page.evaluate(() => (window.name = ''));
+    await page.evaluate(() => sessionStorage.removeItem('ruler-time'));
     all[what] = { opened, atRest, stands };
     if (given('pictures', null)) await page.screenshot({ path: path.join(given('pictures'), `${screen}-${device}.png`) });
     const s = stands.map((x) => `${x.first}→${x.at}`).join(' ');
@@ -407,8 +431,8 @@ async function press() {
   for (const what of given('only').split(',')) {
     const [screen, device] = what.split('/');
     await as(one, device);
-    await page.goto('/home');
-    await page.evaluate(() => (window.name = 'ruler-time'));
+    await withAccount(one);
+    await page.evaluate(() => sessionStorage.setItem('ruler-time', '1'));
     const fresh = async () => {
       await page.goto(SCREENS[screen]);
       await wait(6_000);
@@ -531,6 +555,7 @@ async function trace() {
   for (const what of rest[0].split(',')) {
     const [screen, device] = what.split('/');
     await as(one, device);
+    await withAccount(one);
     await page.goto(SCREENS[screen]);
     await wait(12_000);
     const events = [];
@@ -560,6 +585,7 @@ async function profile() {
   const one = await open(kept);
   const { page, cdp, context } = one;
   await as(one, device);
+  await withAccount(one);
   await page.goto(SCREENS[screen]);
   await wait(8_000);
   await cdp.send('Profiler.enable');
