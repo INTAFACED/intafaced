@@ -4,7 +4,7 @@ import type { JSX, ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Plug } from '../../plug.ts';
+import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
@@ -29,6 +29,12 @@ export const Pair = ({ name, children, t }: { name: string; children: ReactNode;
     <dd className={t}>{children}</dd>
   </div>
 );
+/** What a stop or a target makes. In the seconds before the exchange has said its fee, that is the move of the price alone, and it says so. */
+export const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefined }): JSX.Element => (
+  <>{of === null && bare ? `${cash(bare, true)} before fees` : cash(of, true)}</>
+);
+/** A market order is reckoned from the worst price it takes, also while its fee isn't known. */
+export const atMost = (v: Preview): boolean => atStopNear(v) !== null || Boolean(v.worst && v.bare?.stop);
 /** The same as one row of figures, for the strip. */
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
@@ -59,8 +65,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.exits?.stop ? (
-          <Pair name={`Stop ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`} t={tone(atStop(v))}>
-            {cash(atStop(v), true)}
+          <Pair name={`Stop ${priced(m, v.exits.stop)}${atMost(v) ? ', at most' : ''}`} t={tone(atStop(v) ?? v.bare?.stop)}>
+            <Makes of={atStop(v)} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {atStopNear(v) ? (
@@ -69,8 +75,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.exits?.target ? (
-          <Pair name={`Target ${priced(m, v.exits.target)}`} t={tone(atTarget(v))}>
-            {cash(atTarget(v), true)}
+          <Pair name={`Target ${priced(m, v.exits.target)}`} t={tone(atTarget(v) ?? v.bare?.target)}>
+            <Makes of={atTarget(v)} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

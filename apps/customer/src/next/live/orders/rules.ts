@@ -538,6 +538,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const atTarget = resultAt(exitAt('take_profit'));
   /** What this order alone makes there, both of its fees paid. Without a rate that isn't known. */
   const own = (one: ReturnType<typeof resultAt>) => (one?.afterFees ? one.money : null);
+  const bare = (one: ReturnType<typeof resultAt>) => (one && !one.afterFees ? one.money : null);
+  const unpaid = held ? null : { stop: bare(atStop), target: bare(atTarget) };
   /** With what is held already, each part closed where it is guarded, up to the end that is forced on it. */
   const grown = (role: ExitLeg[0], end: string | null): Grown | null => {
     if (held?.side !== draft.side) return null;
@@ -568,6 +570,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(parts?.venueFee ? { feeParts: { venue: parts.venueFee.amount, platform: parts.builderFee?.amount ?? '0' } } : {}),
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
     ifTarget: held ? decOrNull(targets?.whole ?? null) : own(atTarget),
+    ...(unpaid && (unpaid.stop ?? unpaid.target) !== null ? { bare: unpaid } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
     ...(targets?.rest ? { restIfTarget: str(targets.rest) } : {}),

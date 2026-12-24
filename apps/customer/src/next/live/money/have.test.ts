@@ -120,6 +120,17 @@ describe('everything a person has', () => {
     const half = haveOf(seen({ trading: failed }), NOW);
     expect(half.everything).toBe('350.51');
     expect(half.gaps.map((one) => one.id)).toEqual(['trading']);
+    // and with an empty wallet beside it nobody knows the total: "$0.00" would say that the money is gone
+    expect(haveOf(seen({ trading: failed, wallet: [network('Arbitrum', read([]))] }), NOW).everything).toBeNull();
+    expect(haveOf(seen({ trading: read(trading({ coins: [] })), wallet: [network('Arbitrum', read([]))] }), NOW).everything).toBe('0');
+  });
+
+  // Catches: "Your wallet on Base Sepolia couldn’t be read" over play money, and the same said once for each test network.
+  it('names no test network over play money', () => {
+    const wallet = [network('Base Sepolia', failed, { play: true }), network('Other Sepolia', failed, { play: true })];
+    expect(haveOf(seen({ wallet }), NOW).gaps.map((one) => one.words)).toEqual(['Your wallet couldn’t be read']);
+    const some = [network('Base Sepolia', read([]), { play: true, unread: ['USDC'] })];
+    expect(haveOf(seen({ wallet: some }), NOW).gaps.map((one) => one.words)).toEqual(['USDC in your wallet couldn’t be read']);
   });
 
   // Catches: one network that doesn't answer for five coins filling the line under the sum with five sentences, right across the next panel.

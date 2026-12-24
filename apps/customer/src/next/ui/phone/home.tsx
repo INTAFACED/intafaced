@@ -10,7 +10,7 @@ import { usePrices } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
-import { sells, sendable } from '../columns/can.ts';
+import { leads, sells, sendable } from '../columns/can.ts';
 import {
   Away,
   Face,
@@ -456,10 +456,12 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
   );
 }
 export function Presses(): JSX.Element {
-  const open = useOpens();
+  const open = useOpens(),
+    plug = usePlug();
+  useKnown(plug.money?.ways);
   return (
     <Pane as="div" className="presses" label="Your money" r={9} edge={12} lift={10}>
-      {PRESSES.map(([w, s, p]) => (
+      {PRESSES.filter(([, , p]) => leads(plug, p)).map(([w, s, p]) => (
         <button key={w} type="button" onClick={() => open(p, -1)}>
           <Sign of={s} />
           <span>{w}</span>

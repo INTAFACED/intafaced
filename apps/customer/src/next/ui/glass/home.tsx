@@ -30,6 +30,7 @@ import {
   useSize,
   when,
 } from '../columns/kit.tsx';
+import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
@@ -107,6 +108,7 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
     trades = [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value));
+  useKnown(plug.money?.ways);
   const out = useLeftOut(),
     tall = size.h > 1200,
     vast = size.w > 2900,
@@ -124,12 +126,14 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
                 ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
                 ['Buy', 'wallet', { k: 'markets', buy: true }],
               ] as [string, string, Page][]
-            ).map(([w, s, p]) => (
-              <button key={w} type="button" onClick={() => open('', p)}>
-                <Sign of={s} />
-                {w}
-              </button>
-            ))}
+            )
+              .filter(([, , p]) => leads(plug, p))
+              .map(([w, s, p]) => (
+                <button key={w} type="button" onClick={() => open('', p)}>
+                  <Sign of={s} />
+                  {w}
+                </button>
+              ))}
           </nav>
         </Hero>
         <Vial />

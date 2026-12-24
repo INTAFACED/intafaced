@@ -4,11 +4,12 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { SOME, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
+import { SOME, useGap, useHad, useLeftOut, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
-import type { Account, Dec, Point } from '../../plug.ts';
+import { totalOf } from '../../base/total.ts';
+import type { Dec, Point } from '../../plug.ts';
 import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
@@ -43,7 +44,6 @@ const SPANS: readonly (readonly [Span, string])[] = [
   ['year', 'Year'],
 ];
 
-const whole = (a: Account): Dec => a.everything ?? a.equity;
 /** What an eye can see of a change: the line and its dot move by such steps, so four prices a second don't draw them four times. */
 const seeing = (total: number): number => 10 ** Math.floor(Math.log10(Math.max(total * 0.012, 1) / 40));
 /** Where the wallet couldn’t be read, the figure is that of trading alone, and the line above it says so. */
@@ -64,12 +64,14 @@ export function Scrub(): JSX.Element {
     line = times.line,
     stood = useRef<Dec | null>(null),
     read = usePart(seenOf(plug).account, (a) => {
-      const v = whole(a),
+      const v = totalOf(a),
         s = stood.current;
+      if (v === null) return null;
       return s !== null && Math.abs(Number(v) - Number(s)) < seeing(Number(v)) ? s : (stood.current = v);
     }),
     lost = read.is === 'unknown',
-    all = known(read),
+    only = usePartOnly(),
+    all = only ? null : known(read),
     span = useSyncExternalStore(line.watch, () => line.span),
     m = useSyncExternalStore(line.watch, () => line.moment);
   const points = useKnown(plug.worth(rangeOf(span), 'everything')),
@@ -490,12 +492,14 @@ export function Scrub(): JSX.Element {
 /** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
 function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JSX.Element {
   const plug = usePlug(),
-    read = usePart(seenOf(plug).account, whole),
+    read = usePart(seenOf(plug).account, totalOf),
+    only = usePartOnly(),
     lost = read.is === 'unknown',
-    all = known(read),
-    part = known(usePart(seenOf(plug).account, (a) => a.everything === undefined)) === true,
+    all = only ? null : known(read),
+    part = known(usePart(seenOf(plug).account, (a) => a.everything === undefined)) === true && !only,
     why = useWhy('Your account', plug.account),
-    out = useLeftOut(),
+    left = useLeftOut(),
+    /** The line over it already says that it is trading alone. */ out = part ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
     total = all === null ? null : Number(all),
