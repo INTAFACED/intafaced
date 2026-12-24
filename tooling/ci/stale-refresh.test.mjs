@@ -57,7 +57,7 @@ test('only a pull request its own chat armed is ever written to', async () => {
 });
 
 // Catches: a refresh that stops at the first conflict or writes when main can't be read, which the updater's own tests miss.
-test('a conflict is left to its builder, and an unreadable main changes nothing', async () => {
+test('a conflict is left to whoever opened it, and an unreadable main changes nothing', async () => {
   const c = await run([pr(1), pr(2)], { said: 'it conflicts with main' });
   assert.deepEqual(c.updated, [1, 2]);
   assert.match(c.lines[0], /it conflicts with main/);

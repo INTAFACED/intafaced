@@ -36,7 +36,7 @@ const GATE_PATHS = [
   ['clippy.toml', 'where the Rust lints let tests unwrap, panic and index'],
   ['rust-toolchain.toml', 'the Rust toolchain every machine and CI job compiles and lints with'],
   ['.cargo/**', 'cargo settings that could swap a crate source or change how Rust builds'],
-  ['**/build.rs', 'Rust code that runs at build time, on CI and on every builder machine'],
+  ['**/build.rs', 'Rust code that runs at build time, on CI and on every machine of ours'],
   ['tooling/lint/**', 'the garden lint plugin and the ratchet start dates the lint ratchet reads from main'],
 ];
 

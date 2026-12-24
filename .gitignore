@@ -109,7 +109,7 @@ apps/customer/public/developers/
 # Kept ignored so older worktrees that still hold the folder stay clean.
 .t3/
 
-# A builder's own stack and journey results in its checkout (docs/LOCAL-TEST-STACK.md, "Check your own journey").
+# A checkout's own stack and journey results (docs/LOCAL-TEST-STACK.md, "Check your own journey").
 /.stack-state/
 /.jr/
 # pnpm local:stack verify (tooling/scripts/verify-app.mjs): this checkout's launch record and kept evidence, and the
