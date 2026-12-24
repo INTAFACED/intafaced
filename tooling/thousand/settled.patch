@@ -83,10 +83,10 @@
  import { feeOn } from './fees.js';
  import {
    a,
-@@ -768,6 +775,25 @@
-     ['0.11108', '119.8', '0.005988'],
-   ])('takes the fee that Hyperliquid took: at %s for %s it is %s', (price, size, fee) => {
-     expect(f(feeOn((a(price) * a(size)) / a('1'), a('4.5')))).toBe(fee);
+@@ -790,6 +797,25 @@
+     expect(refusal(await send(w, ann, allow('desk')))).toBe('agent_removal_pending');
+     w.now += 8_000;
+     expect(taken(await send(w, ann, allow('desk')))).toBe(true);
 +  });
 +
 +  // Catches: a trade result that uses the displayed entry price even when the venue supplies the exact settlement.
