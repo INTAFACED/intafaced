@@ -1,3 +1,4 @@
+import { picture } from './pictures.mjs';
 import { spawnSync } from 'node:child_process';
 import { isDeepStrictEqual as same } from 'node:util';
 import assert from 'node:assert/strict';
@@ -103,7 +104,8 @@ async function gapped(w, who, lot, buy) {
   const price = String(quote);
   w.book('BTC', { bid: String(quote - (buy ? 0n : 1n)), ask: String(quote + (buy ? 1n : 0n)), size: fmt(lot) });
   w.prices('BTC', price);
-  const { v, raw } = await reconcile('gap', w, who, quote);
+  const { v, raw, b } = await reconcile('gap', w, who, quote);
+  if (probe) picture('gap', marketId, raw, b, v);
   see('gap', [raw.fills[1]?.price, raw.fills[1]?.side], [quote * U, exitSide], (x) => (x[0] = num(at)));
   see('partial stop', [raw.fills[1]?.amount, v.positions[0]?.size, v.bare[marketId]], [lot, lot, lot], (x) => (x[2] = 0n));
   w.live('BTC', { bid: String(quote - 1n), ask: String(quote + 1n), mark: price });

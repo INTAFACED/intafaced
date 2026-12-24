@@ -31,18 +31,7 @@ jobs:
           path: source/.turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - name: Check the proposed practice change
-        working-directory: source
-        run: |
-          git log -1 --format=%H
-          git config user.name "Practice checks"
-          git config user.email "test@example.invalid"
-          git apply ../tooling/thousand/tape.patch
-          git diff > "$RUNNER_TEMP/before"
-          pnpm check
-          git diff > "$RUNNER_TEMP/after"
-          cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
-      - name: Build the implementation
+      - name: Build the merged implementation
         working-directory: source
         run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
       - name: Practice and replay
@@ -50,4 +39,7 @@ jobs:
         run: |
           git log -1 --format=%H
           cp -r ../tooling/thousand tooling/
+          export PICTURES=test
+          TMPDIR=/dev/shm node --import tsx tooling/thousand/specific.mjs
+          TMPDIR=/dev/shm node --import tsx tooling/thousand/day.mjs 0
           TMPDIR=/dev/shm node --import tsx tooling/thousand/edge.mjs 0

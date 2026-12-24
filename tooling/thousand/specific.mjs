@@ -1,3 +1,4 @@
+import { picture } from './pictures.mjs';
 // Extra TEST samples of complete orders, reviews and combined accounts.
 import assert from 'node:assert/strict';
 import { COINS, market, person, send, world } from '../../packages/venue-practice/src/practice.testkit.ts';
@@ -48,6 +49,7 @@ async function levels(seed) {
     db.close();
     const book = tally(raw, new Map([['BTC', 50000n * U]]));
     const view = await shown(w, who);
+    if (seed === 0) picture(0, marketId, raw, book, view);
     for (const e of compare(raw, book, view)) note('levels ' + e, seed, true, false);
     assert.equal(raw.fills.length, 3);
     const last = raw.fills.at(-1);

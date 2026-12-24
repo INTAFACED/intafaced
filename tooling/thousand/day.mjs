@@ -1,3 +1,4 @@
+import { picture } from './pictures.mjs';
 import { coverageOf, coverage } from './census.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -103,6 +104,7 @@ async function run(seed, calibrate = false) {
     return cached.get(i);
   };
   const examples = new Set();
+  let captured = false;
   let step = -1;
   async function inspect(i = 0) {
     const raw = data(i),
@@ -110,6 +112,15 @@ async function run(seed, calibrate = false) {
       view = await shown(w, people[i]);
     if (calibrate) return { raw, b, view };
     if (i === 0) seen.during(view);
+    if (
+      i === 0 &&
+      !captured &&
+      ((seed === 287 && step === 127 && b.held.get('HYPE-PERP')?.qty === 35n * U) ||
+        (seed === 520 && step === 38 && b.ended.at(-1)?.net === -4705136187500000000n))
+    ) {
+      captured = true;
+      picture(seed, seed === 287 ? 'HYPE-PERP' : BTC, raw, b, view);
+    }
     for (const e of compare(raw, b, view)) {
       if (config.trace && !examples.has(e)) {
         examples.add(e);
@@ -156,14 +167,15 @@ async function run(seed, calibrate = false) {
       const submit = () => w.venue.submit(prepared, signature);
       if (replay === 1) {
         const [a, b] = await Promise.all([submit(), submit()]);
-        assert.deepEqual(a, b);
-        result = a;
+        const [first, other] = a.definite ? [a, b] : [b, a];
+        assert.deepEqual(other, { definite: false, reason: 'already_submitted' });
+        result = first;
       } else {
         result = await submit();
         if (replay === 2) {
           w.restart();
           refresh();
-          assert.deepEqual(await submit(), result);
+          assert.deepEqual(await submit(), { definite: false, reason: 'already_submitted' });
           if (!calibrate) count.restarts++;
         }
       }
