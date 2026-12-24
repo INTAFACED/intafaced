@@ -32,7 +32,7 @@ function WorkspaceBar({ brand, links, tab, widgets, search, bell, account, guest
             onFocus={() => preloadScreen('home')}
           >
             <Icon name="home" small />
-            {t('Home')}
+            Start
           </a>
           <a
             href={links.trade}
