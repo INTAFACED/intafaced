@@ -94,10 +94,10 @@ export const tone = (of: Dec | null | undefined, places = 2): string => {
   const s = sign(round(a, places, 'half-up'));
   return s > 0 ? 'up' : s < 0 ? 'down' : '';
 };
-export function cash(of: Dec | null | undefined, plus = false): string {
+export function cash(of: Dec | null | undefined, plus = false, places = 2): string {
   const a = seen(of);
   if (a === null) return '–';
-  const t = f.money(a, { plus });
+  const t = f.money(a, { plus, places });
   return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
 }
 /** A gain or a loss in whole dollars from a hundred on. Below it the cents count. */

@@ -7,6 +7,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Draft, Market } from '../../plug.ts';
 import type { Asset, Figures } from '../../plug/markets.ts';
 import type { ActivityAsk } from '../../plug/money.ts';
+import { booked } from './cents.ts';
 import { Spark } from './chart.tsx';
 import {
   Away as Far,
@@ -376,7 +377,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
                 <Fact name="Changed what you have by">
                   <Did of={l.effect} />
                 </Fact>
-                <Fact name="Fee inside it">{l.fee === null ? 'not known' : cash(l.fee)}</Fact>
+                <Fact name="Fee inside it">{l.fee === null ? 'not known' : booked(l.fee)}</Fact>
               </>
             ) : null}
           </>

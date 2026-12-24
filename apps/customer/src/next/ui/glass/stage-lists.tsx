@@ -6,6 +6,7 @@ import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
+import { booked } from '../columns/cents.ts';
 import { Made, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   Away,
@@ -515,7 +516,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
               {l.fee === null ? (
                 <Tell name="Fee inside it">not known</Tell>
               ) : !isZero(l.fee) ? (
-                <Tell name="Fee inside it">{cash(l.fee)}</Tell>
+                <Tell name="Fee inside it">{booked(l.fee)}</Tell>
               ) : null}
             </>
           ) : null}
