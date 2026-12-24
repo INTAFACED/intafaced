@@ -1,7 +1,7 @@
 /** A new person: what we have to know before the first order, on one card. What is wrong is said by the engine, and the field it is about takes the hand. */
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Door } from '../../plug/person.ts';
-import { Head, Main, Refusal, submit, useOrder, type Enter } from './parts.tsx';
+import { Head, Main, Refusal, Secret, submit, useOrder, type Enter } from './parts.tsx';
 
 type At = Extract<Door, { at: 'about you' }>;
 /** "24121990" reads "24 12 1990" while it is typed. A date somebody writes in another way stays as it is. */
@@ -73,7 +73,6 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
     [province, setProvince] = useState(''),
     [usPerson, setUs] = useState<boolean | null>(null),
     [password, setPassword] = useState(''),
-    [shown, show] = useState(false),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null,
     form = useRef<HTMLFormElement>(null),
@@ -92,7 +91,7 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
   return (
     <form
       ref={form}
-      className="dr-about"
+      className="dr-about dr-tall"
       noValidate
       onSubmit={submit(() => {
         if (!busy)
@@ -177,24 +176,15 @@ export function About({ at, enter }: { at: At; enter: Enter }): JSX.Element {
           </label>
         ))}
       </div>
-      <div className={`field dr-field${wrong('password') ? ' wrong' : ''}`}>
-        <label htmlFor="dr-new-password">Choose a password</label>
-        <input
-          id="dr-new-password"
-          name="password"
-          placeholder=" "
-          type={shown ? 'text' : 'password'}
-          autoComplete="new-password"
-          maxLength={200}
-          readOnly={busy}
-          value={password}
-          onChange={(e) => type(setPassword)(e.currentTarget.value)}
-          aria-describedby="dr-rule"
-        />
-        <button type="button" aria-label={shown ? 'Hide the password' : 'Show the password'} onClick={() => show(!shown)}>
-          {shown ? 'Hide' : 'Show'}
-        </button>
-      </div>
+      <Secret
+        label="Choose a password"
+        value={password}
+        set={type(setPassword)}
+        wrong={wrong('password')}
+        busy={busy}
+        rule="dr-rule"
+        fresh
+      />
       {no ? (
         <Refusal no={no} />
       ) : (

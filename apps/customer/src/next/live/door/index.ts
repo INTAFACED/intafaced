@@ -38,9 +38,11 @@ import type { Answer, Door, DoorOrder, Invite, Limit, Person, Proof } from '../.
 import { cell } from '../cell';
 import { standing } from '../you/facts';
 import { done, failed, mayHaveHappened, refused } from '../you/parts';
+import { createBackIn } from './back-in';
 import { countries, homeOf } from './countries';
+import type { FromMail } from './from-mail';
 import { keep, keptCode, type Waiting } from './kept';
-import { CLOSED, FROZEN, no, noAccount, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
+import { CLOSED, FROZEN, no, noAccount, RULE, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
 
 export interface DoorDeps {
   api(): ApiClient;
@@ -53,6 +55,8 @@ export interface DoorDeps {
   look(): Promise<void>;
   /** The wallet of whoever came in with one click. `made`: the account is new, so it waits a little for its wallet. */
   wallet(): Promise<void>;
+  /** What the link that opened this page brought along. Asking takes it out of the address. */
+  fromMail(): FromMail | null;
 }
 export type AtDoor = Pick<Person, 'door' | 'enter'>;
 
@@ -112,12 +116,13 @@ export function createDoor(deps: DoorDeps): AtDoor {
     second = null;
     fresh = null;
     device = null;
+    backIn.forget();
   }
-  const toName = (said?: string): void => {
+  const toName = (said?: string, good?: boolean): void => {
     forget();
     sent = null;
     keep(null);
-    stand({ at: 'name', invite: invite(), back, ...(said ? { said } : {}) });
+    stand({ at: 'name', invite: invite(), back, ...(said ? { said } : {}), ...(good ? { good } : {}) });
   };
   const toCode = (one: Waiting): void => {
     sent = one;
@@ -250,7 +255,6 @@ export function createDoor(deps: DoorDeps): AtDoor {
 
   // ---------------------------------------------------------------- a new person
 
-  const RULE = 'Take 12 letters or more.';
   function isNew(who: NonNullable<typeof fresh>): void {
     forget();
     sent = null;
@@ -456,6 +460,18 @@ export function createDoor(deps: DoorDeps): AtDoor {
     return letIn(mine, () => deps.api().call(IDENTITY_AUTH_DEVICE_APPROVE, { flowId: mine.of.flowId, secret: mine.of.secret, code }));
   }
 
+  const backIn = createBackIn({
+    api: deps.api,
+    signal: () => signal(),
+    watch() {
+      const mine = turn;
+      return () => mine === turn;
+    },
+    stand,
+    toName,
+    signIn: withPassword,
+  });
+
   // ---------------------------------------------------------------- one click
 
   /** Whoever passed the login in front of the beta is in without another word. False: it knows nobody, so the person says who they are. */
@@ -476,10 +492,23 @@ export function createDoor(deps: DoorDeps): AtDoor {
     }
     return true;
   }
-  async function open(to: string | null, asked: string | null): Promise<Answer> {
+  async function open(to: string | null, asked: string | null, help: boolean): Promise<Answer> {
     back = to;
     inviteToken = asked ?? inviteToken;
     const { at } = here();
+    const mail = deps.fromMail();
+    if (mail) {
+      forget();
+      backIn.standAtLink(mail);
+      return done('');
+    }
+    if (at === 'link') return done('');
+    if (help) {
+      // What was said at the door has been read by whoever goes on from it.
+      const stands = here();
+      if (at === 'outside' || at === 'in' || (stands.at === 'name' && stands.said)) toName();
+      return done('');
+    }
     if (deps.signedIn()) return at === 'in' ? done('You are in.') : isIn();
     if (at !== 'outside' && at !== 'in') return done('');
     forget();
@@ -497,13 +526,17 @@ export function createDoor(deps: DoorDeps): AtDoor {
   function give(order: DoorOrder): Promise<Answer> {
     switch (order.do) {
       case 'open':
-        return open(order.back ?? null, order.invite ?? null);
+        return open(order.back ?? null, order.invite ?? null, order.help ?? false);
       case 'send a code':
         return sendCode(order.to);
       case 'send it again':
-        return sendAgain();
+        return here().at === 'new password' ? backIn.again() : sendAgain();
       case 'enter the code':
-        return here().at === 'new device' ? approve(order.code) : withCode(order.code);
+        return here().at === 'new device'
+          ? approve(order.code)
+          : here().at === 'second step reset'
+            ? backIn.resetCode(order.code)
+            : withCode(order.code);
       case 'use a password':
         return withPassword(order.name, order.password);
       case 'use a passkey':
@@ -514,6 +547,20 @@ export function createDoor(deps: DoorDeps): AtDoor {
         return withSecond(order.with, order.code ?? '');
       case 'tell about you':
         return tellAbout(order);
+      case 'forgot password':
+        return backIn.forgot(order.email);
+      case 'set a new password':
+        return backIn.newPassword(order.code, order.password);
+      case 'forgot handle':
+        return backIn.handle(order.email);
+      case 'lost my second step':
+        return backIn.lostSecond(order.name, order.password);
+      case 'appeal':
+        return backIn.appeal(order.name, order.password, order.words);
+      case 'write to us':
+        return backIn.write(order.email, order.words);
+      case 'use the link':
+        return backIn.useLink(order.password);
       default:
         return Promise.resolve(refused('not_here', 'That can’t be done here.'));
     }
@@ -533,7 +580,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
         return Promise.resolve(done(''));
       }
       if (order.do === 'step back') {
-        const again = second?.from === 'code' ? sent : null;
+        const again = !order.out && second?.from === 'code' ? sent : null;
         running = null;
         if (again) {
           forget();

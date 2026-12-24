@@ -307,13 +307,18 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     of = Object.keys(prices);
   if (!now) return { title: 'Your account can’t be read right now', note: '', of };
   const w = s.plug.whatIf(prices),
-    ends = w.positions.filter((p) => p.ends);
+    ends = w.positions.filter((p) => p.ends),
+    // Another order fills on the way, so its stop or target closes only a part of it.
+    parts = w.positions.flatMap((p) =>
+      p.ends ? [] : (p.met ?? []).filter((x) => x.what === 'stop' || x.what === 'target').map((x) => [p, x.what] as const),
+    );
   if (w.equity === null) return { title: 'Your account can’t be read right now', note: words, of };
   const moved = sub(w.equity, now.equity);
   const how = [
     ...ends.map(
       (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
     ),
+    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
   ].join(', ');
   return {

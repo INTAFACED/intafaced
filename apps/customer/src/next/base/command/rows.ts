@@ -1160,6 +1160,8 @@ export function again(s: Seen, r: Row, raw: string): Row | null {
   if (r.id === 'step:none') return r;
   if (r.id.startsWith('step:watched:')) return actRows(s, marketsOf(s.plug), text.trim().toLowerCase())[0] ?? null;
   if (r.thing.is === 'more' || r.thing.is === 'look' || r.id.startsWith('topic:')) return r;
+  // it stands under a typed address and nowhere else, so no list has it
+  if (r.id.startsWith('step:use 0x')) return s.plug.copy ? r : null;
   return byId(s, marketsOf(s.plug), r.id);
 }
 

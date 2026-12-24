@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import type { Visit } from '../../base/house.ts';
-import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
+import { stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -1043,7 +1043,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
   useLive(plug.account);
   const v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
-    b = market ? baseOf(plug, market) : '';
+    b = market ? baseOf(plug, market) : '',
+    stop = stopOf(v),
+    target = targetOf(v);
   return (
     <div className="coin-look">
       <header>
@@ -1064,19 +1066,24 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             {cash(v.earns.amount, true)}
           </Pair>
         ) : null}
-        {v.exits?.stop ? (
-          <Pair name={`Stop at ${priced(m, v.exits.stop)}${atMost(v) ? ', at most' : ''}`} t={tone(atStop(v) ?? v.bare?.stop)}>
-            <Makes of={atStop(v)} bare={v.bare?.stop} />
+        {stop.at ? (
+          <Pair name={`Stop at ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
+            <Makes of={stop.most} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {atStopNear(v) ? (
-          <Pair name={`The same, filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
-            {cash(atStopNear(v), true)}
+        {stop.near ? (
+          <Pair name={`The same, filled at ${priced(m, v.price)}`} t={tone(stop.near)}>
+            {cash(stop.near, true)}
           </Pair>
         ) : null}
-        {v.exits?.target ? (
-          <Pair name={`Target at ${priced(m, v.exits.target)}`} t={tone(atTarget(v) ?? v.bare?.target)}>
-            <Makes of={atTarget(v)} bare={v.bare?.target} />
+        {stop.whole ? (
+          <Pair name="The whole trade at its stops" t={tone(stop.whole)}>
+            {cash(stop.whole, true)}
+          </Pair>
+        ) : null}
+        {target.at && (target.makes !== null || !stop.whole) ? (
+          <Pair name={`Target at ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

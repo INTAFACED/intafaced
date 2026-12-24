@@ -168,3 +168,19 @@ it('says before a rule is set that nothing is sent without a yes', () => {
     /^Loses \$5\. We watch until .+, also while this page is closed\. Then we ask you: nothing is sent without your yes\. A stop needs none\.$/,
   );
 });
+
+// Catches: "Use its trades as play money" that never answers a press, because a new price had the row looked up by its name and not found (#17565).
+it('copies the account behind a typed address, also after the account changed while the line was open', async () => {
+  const address = `0x${'5'.repeat(40)}`;
+  const read = vi.fn(async () => ({ at: 'failed', why: 'nothing there', words: 'Nothing there.', others: [], made: null }) as const);
+  const box = new Command(partial<Plug>({ ...plug, copy: partial<NonNullable<Plug['copy']>>({ now: live({ at: 'none' }), read }) }), {
+    here: () => null,
+    open: () => undefined,
+  });
+  box.open();
+  box.type(address);
+  const row = box.read().rows.find((one) => one.title === 'Use its trades as play money');
+  box.run(row);
+  await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
+  expect(box.read().hint).not.toMatch(/just changed|isn’t there/);
+});

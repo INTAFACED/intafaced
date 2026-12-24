@@ -11,7 +11,7 @@ import { openSize } from './base/size';
 import { openWay, type Way } from './desk-way';
 import { backFrom, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt } from './places';
 import type { Plug } from './plug';
-import type { AtDoor, In } from './ui/door';
+import type { AtDoor, DoorPart, In } from './ui/door';
 
 type Product = 'desk' | 'home' | 'phone' | 'door';
 const LOADS = {
@@ -103,8 +103,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [go],
   );
-  const swap = useCallback(() => {
-    history.pushState(null, '', otherDoor(location));
+  const turn = useCallback((part?: DoorPart) => {
+    history.pushState(null, '', otherDoor(part, location));
     stand({ at: visitAt(location), is: 'door' });
   }, []);
   const lookAround = useCallback(() => leave({ room: small() ? 'home' : 'desk' }), [leave]);
@@ -128,7 +128,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     stand((was) => ({ ...was, at }));
   }, []);
   useEffect(() => {
-    // Home and the phone walk their own steps; this hears a step from one product to another, and one between the two doors.
+    // Home and the phone walk their own steps; this hears a step from one product to another, and one between the pages of the door.
     const back = (): void => {
       const at = visitAt(location),
         is = productOf(at);
@@ -154,8 +154,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         <AtTheDoor
           plug={plug}
           door={door}
-          making={now.at.part === 'new'}
-          swap={swap}
+          part={now.at.part as DoorPart | undefined}
+          turn={turn}
           back={backFrom(location)}
           invite={inviteIn(location)}
           goOn={goOn}

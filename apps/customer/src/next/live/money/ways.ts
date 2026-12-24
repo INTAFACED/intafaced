@@ -23,13 +23,14 @@ export interface WaysIn {
   /** What may leave Spending, coin by coin, and who keeps it. Null: there is none. */
   readonly spending: { readonly label: string; readonly leaves: readonly Coin[] | null } | null;
   /** Where Spending takes money in, and what the partner keeps of it. Null: it takes none now. */
-  readonly into: { readonly chainId: number; readonly fee: Dec | null } | null;
+  readonly into: { readonly chainId: number; readonly fee: Dec | null; readonly asset: string } | null;
 }
 const CENT = dec('0.01')!;
 const PLAY: Way['off'] = { words: 'It is play money. It can’t leave.', until: null, closed: true };
 const NEVER_BACK = 'You can’t undo it.';
 const of = (value: Dec | null | undefined): Scaled => dec(value) ?? ZERO;
 const off = (words: string | null): Way['off'] => (words === null ? null : { words, until: null });
+const UNSAID_FEE = 'What Spending takes for it isn’t known right now.';
 const place: Record<Where, string> = { trading: 'your trading account', wallet: 'your wallet', spending: 'Spending' };
 
 function short(where: Where, asset: string, most: Scaled, least: Scaled | null): string | null {
@@ -117,6 +118,26 @@ export function waysOf(all: WaysIn): Way[] {
         dangers: dangersOf(door),
       });
     }
+    if (all.spending && all.into?.chainId === net.chainId) {
+      const { asset, fee } = all.into;
+      const most = sumOf(coins.filter((one) => one.asset === asset).map((one) => of(one.amount)));
+      out.push({
+        id: `wallet-spending-${asset}`,
+        from: 'wallet',
+        to: 'spending',
+        asset,
+        most: str(most),
+        least: null,
+        fee,
+        feeWords,
+        takes: null,
+        needs: ['signature'],
+        legs: 1,
+        off: off(short('wallet', asset, most, null) ?? dry ?? (fee === null ? UNSAID_FEE : null)),
+        network: net.name,
+        dangers: [],
+      });
+    }
     for (const one of coins)
       out.push({
         id: `wallet-somebody-${one.asset}${net === networks[0] ? '' : `-${net.chainId}`}`,
@@ -197,24 +218,45 @@ export function waysOf(all: WaysIn): Way[] {
     });
   }
 
-  // ---- out of Spending
-  if (all.spending)
-    for (const one of all.spending.leaves ?? [])
-      out.push({
-        id: `spending-wallet-${one.asset}`,
+  // ---- out of Spending, into the wallet, and from there on to trading
+  if (all.spending && all.into)
+    for (const one of (all.spending.leaves ?? []).filter(({ asset }) => asset === all.into?.asset)) {
+      const { fee, chainId } = all.into;
+      const base = {
         from: 'spending',
-        to: 'wallet',
         asset: one.asset,
         most: one.amount,
-        least: null,
-        fee: null,
-        feeWords: `What ${all.spending.label} takes for it isn’t known before`,
+        fee: fee === null ? null : '0',
         takes: null,
-        needs: ['code', 'signature'],
+        needs: ['signature'],
+      } as const;
+      const why = (least: Scaled | null) => off(short('spending', one.asset, of(one.amount), least) ?? (fee === null ? UNSAID_FEE : null));
+      const onto = nameOf(chainId, null);
+      out.push({
+        ...base,
+        id: `spending-wallet-${one.asset}`,
+        to: 'wallet',
+        least: null,
+        feeWords: 'Spending takes nothing for it',
         legs: 1,
-        off: off(short('spending', one.asset, of(one.amount), null)),
+        off: why(null),
+        ...(onto ? { network: onto } : {}),
         dangers: [],
       });
+      const net = networks.find((each) => each.chainId === door?.chainId);
+      if (door && door.credits !== 'account' && coin === one.asset)
+        out.push({
+          ...base,
+          id: `spending-trading-${one.asset}`,
+          to: 'trading',
+          least: door.minimum ?? null,
+          feeWords: net?.gas ? `The network’s fee is paid in ${net.gas}` : 'The network takes a fee',
+          legs: 2,
+          off: why(dec(door.minimum)),
+          ...(net ? { network: net.name } : {}),
+          dangers: dangersOf(door),
+        });
+    }
   return out;
 }
 

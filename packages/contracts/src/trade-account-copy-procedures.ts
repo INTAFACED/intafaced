@@ -21,8 +21,8 @@ export const ACCOUNT_COPY_REFUSALS = ['has_traded', 'money_on_its_way', 'read_ag
 
 /** Every amount is in dollars unless it says otherwise. */
 const source = {
-  /** Whose account it is. Only the person who pasted it gets this answer. */
-  address: z.string(),
+  /** Whose account it is. Only the person who pasted it gets this answer. Null: a borrowed book, and whose that is nobody is told. */
+  address: z.string().nullable(),
   at: z.string(),
   /** False: the account was trading while it was read, so an order or a trade of that second may be missing. */
   steady: z.boolean(),
@@ -149,8 +149,36 @@ export const ACCOUNT_COPY_GET = defineProcedure({
   ],
 });
 
+/** Real books from the public chain, for whoever has no address of their own at hand. Empty: they are being picked, or none was found. */
+export const ACCOUNT_COPY_BOOKS = defineProcedure({
+  ...base,
+  name: 'trade.accountCopy.books',
+  kind: 'query',
+  path: 'accountCopy.books',
+  access: READ,
+  refusals,
+  input: z.object({}),
+  output: z.object({
+    books: z.array(
+      z.object({
+        id: z.string(),
+        worth: amount,
+        trades: z.number().int(),
+        /** The largest first. */
+        markets: z.array(z.string()),
+        /** How many of them have no stop. */
+        noStop: z.number().int(),
+      }),
+    ),
+  }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: null },
+  ],
+});
+
 /**
- * Reads a public account of the real exchange. It answers at once, and `accountCopy.get` says how far it is. Somebody who has never traded
+ * Reads a public account of the real exchange, or a borrowed book (`accountCopy.books`). It answers at once, and `accountCopy.get` says how far it is. Somebody who has never traded
  * on their play-money account gets the copy by itself, right behind what was read. The address travels only in the body, so it stands in no
  * log.
  */
@@ -161,11 +189,13 @@ export const ACCOUNT_COPY_READ = defineProcedure({
   path: 'accountCopy.read',
   access: WRITE,
   refusals,
-  input: z.object({ owner, address: z.string().max(200) }),
+  input: z.union([z.strictObject({ owner, address: z.string().max(200) }), z.strictObject({ owner, book: z.string().max(40) })]),
   output: accountCopyViewSchema,
   samples: [
     { verdict: 'accept', input: { owner: OWNER, address: PUBLIC } },
+    { verdict: 'accept', input: { owner: OWNER, book: '1766570000000-1' } },
     { verdict: 'refuse', input: { owner: OWNER } },
+    { verdict: 'refuse', input: { owner: OWNER, address: PUBLIC, book: '1766570000000-1' } },
   ],
 });
 

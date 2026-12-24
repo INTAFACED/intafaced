@@ -7,13 +7,13 @@ import type { Account, Dec, Holding, Known, Live, Quote } from '../../plug';
 import type { Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
-import { leadsOut, stays } from '../moves/sending/ways';
+import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
 import { boughtOf, dayOf } from './coins';
 import { haveOf, type Between, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { listed } from './lists';
-import { depositRoute, spending, wallet } from './reads';
+import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
 import { createStands } from './stands';
 
 const asAnswer = <T>(one: Known<T>): Answer<T> => {
@@ -84,6 +84,8 @@ function trading(get: Get): Answer<Trading> {
 /** Whether a withdrawal ends in the person's own wallet, or with somebody else. */
 const ownEnd = (address: string | null, to: string | null) => to !== null && to.toLowerCase() === address;
 
+/** So long a payment that left trading and that Spending hasn't seen yet can still be on its way there: it looks at the network every few seconds. */
+const UNSEEN_MS = 2 * 60_000;
 /** What left one of the person's own places and hasn't reached the other. */
 function between(get: Get): Answer<readonly Between[]> {
   const { address } = get(owner);
@@ -91,18 +93,32 @@ function between(get: Get): Answer<readonly Between[]> {
   const waits = has(coming) && coming.value.some((one) => one.status === 'confirming');
   // only a deposit that is under way needs to know whose money it can be
   const route: Answer<{ credits?: 'sender' | 'account' } | null> = waits ? depositRoute(get) : { value: null, at: Date.now() };
-  return all([coming, account.withdrawals(get), route], (landing, going, by): Between[] => [
-    ...landing
-      .filter((one) => one.status === 'confirming' && by?.credits !== 'account')
-      .map((one) => ({ id: one.depositRef, to: 'trading' as const, asset: coinName(one.asset), amount: one.amount })),
-    // one without an answer may still lie in the trading account, so counting it here could count it twice
-    ...going
-      .filter((one) => one.status === 'pending' && !one.unanswered && ownEnd(address, one.destination))
-      .map((one) => {
+  const none = { value: null, at: Date.now() };
+  const bank = spending(get) !== null;
+  const into = bank ? intoSpending(get) : none;
+  const filling: ReturnType<typeof credits> = bank ? credits(get) : { value: [], at: none.at };
+  return all([coming, account.withdrawals(get), route, into, filling], (landing, going, by, till, filled): Between[] => {
+    const seen = (tx: string | undefined) => filled.find((one) => one.txHash.toLowerCase() === tx?.toLowerCase());
+    /** Paid out to Spending a moment ago, and not on its list. */
+    const unseen = (one: (typeof going)[number]) =>
+      one.status === 'done' && !seen(one.txHash) && Date.now() - Date.parse(one.arrivedAt ?? one.askedAt) < UNSEEN_MS;
+    return [
+      ...landing
+        .filter((one) => one.status === 'confirming' && by?.credits !== 'account')
+        .map((one) => ({ id: one.depositRef, to: 'trading' as const, asset: coinName(one.asset), amount: one.amount })),
+      // one without an answer may still lie in the trading account, so counting it here could count it twice
+      ...going.flatMap((one): Between[] => {
+        const to = ownEnd(address, one.destination) ? 'wallet' : till && ownEnd(till.address, one.destination) ? 'spending' : null;
+        if (to === null || one.unanswered || !(one.status === 'pending' || (to === 'spending' && unseen(one)))) return [];
         const lands = sub(dec(one.amount) ?? ZERO, one.networkFee.known ? (dec(one.networkFee.value) ?? ZERO) : ZERO);
-        return { id: one.nonce, to: 'wallet' as const, asset: coinName(one.asset), amount: str(lands > ZERO ? lands : ZERO) };
+        return [{ id: one.nonce, to, asset: coinName(one.asset), amount: str(lands > ZERO ? lands : ZERO) }];
       }),
-  ]);
+      // Spending has seen it and doesn't let it be spent yet
+      ...filled
+        .filter((one) => one.status === 'pending')
+        .map((one) => ({ id: one.key, to: 'spending' as const, asset: till?.asset ?? 'USDC', amount: one.amount })),
+    ];
+  });
 }
 
 function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, 'price' | 'change' | 'name'> {
@@ -119,6 +135,7 @@ function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<Seen, '
 function seenNow(get: Get): Answer<Seen> {
   const { address } = get(owner);
   const [own, coins, bank, moving, prices] = [trading(get), wallet(get), spending(get), between(get), asAnswer(get(quotes))];
+  const till = bank ? intoSpending(get) : null;
   const parts: readonly Answer<unknown>[] = [own, ...coins.map((one) => one.coins), ...(bank ? [bank] : []), moving, prices];
   // a total that grows while its parts come in looks like money that arrived
   if (address === null) return has(own) ? LOADING : own;
@@ -130,7 +147,8 @@ function seenNow(get: Get): Answer<Seen> {
       exchange: get(venueStatus).up?.venue.displayName ?? 'The exchange',
       trading: own,
       wallet: coins,
-      spending: bank && has(bank) ? { ...bank, value: { ...bank.value, stays: !leadsOut('spending') } } : bank,
+      // a bank that names no address for this person pays nothing out for them either
+      spending: bank && has(bank) && till && has(till) ? { ...bank, value: { ...bank.value, stays: till.value === null } } : bank,
       between: moving,
       ...pricesOf(prices),
     },
@@ -172,11 +190,13 @@ function movingNow(get: Get): Account['moving'] | null {
   const { address } = get(owner);
   const [coming, going, route] = [account.deposits(get), account.withdrawals(get), depositRoute(get)];
   if (!has(coming) || !has(going) || !has(route)) return null;
+  const into = spending(get) === null ? null : intoSpending(get);
+  const till = into && has(into) ? (into.value?.address ?? null) : null;
   const total = (rows: readonly { asset: string; amount: string }[]) =>
     str(rows.filter((one) => PAR_ASSETS.has(coinName(one.asset))).reduce((sum, one) => add(sum, dec(one.amount) ?? ZERO), ZERO));
   return {
     in: total(coming.value.filter((one) => one.status === 'confirming' && route.value?.credits === 'account')),
-    out: total(going.value.filter((one) => one.status === 'pending' && !ownEnd(address, one.destination))),
+    out: total(going.value.filter((one) => one.status === 'pending' && ![address, till].some((to) => ownEnd(to, one.destination)))),
   };
 }
 

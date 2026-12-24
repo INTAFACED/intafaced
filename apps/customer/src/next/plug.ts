@@ -638,6 +638,8 @@ export interface Preview {
    * `why` says what keeps it from standing there, and without `why` it is an offer.
    */
   cover?: { stop: Dec; adds: Dec; was: 'all' | 'part'; taken: boolean; why?: string };
+  /** Only when it adds to a position: the stop and the target of this order alone. `exits` names the ones that are met first, also older ones. */
+  ownAt?: { stop: Dec | null; target: Dec | null };
   /** Only when it adds to a position: what this order alone makes or loses at the stop, both of its fees included. */
   ownIfStop?: Dec | null;
   ownIfTarget?: Dec | null;

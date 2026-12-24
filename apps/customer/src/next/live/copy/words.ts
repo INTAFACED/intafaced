@@ -1,8 +1,8 @@
 /** Every sentence about a copied account, in one place. Nothing is left out, scaled or replaced without one. */
 import type { z } from 'zod';
-import type { accountCopyViewSchema } from '@intafaced/contracts/trade-account-copy-procedures';
+import type { ACCOUNT_COPY_BOOKS, accountCopyViewSchema } from '@intafaced/contracts/trade-account-copy-procedures';
 import { sign } from '../../base/dec.ts';
-import type { CopyFailed, NotTheSame } from '../../plug/copy.ts';
+import type { Book, CopyFailed, NotTheSame } from '../../plug/copy.ts';
 import { cents, coinOf, shown } from '../orders/words';
 
 export type View = z.output<typeof accountCopyViewSchema>;
@@ -93,4 +93,12 @@ export function lineOf({ left, leftInAll, turned }: Pick<NonNullable<View['copy'
   const now = [...new Set(turned.map(({ coin }) => coin))];
   if (now.length > 0) out.push(`${now.join(', ')} counted as dollars`);
   return out.length === 0 ? null : out.join('; ');
+}
+
+const NAMED = 3;
+/** "5 open: BTC, HYPE, NVDA and 2 more". */
+export function bookOf({ id, worth, trades, markets, noStop }: z.output<(typeof ACCOUNT_COPY_BOOKS)['output']>['books'][number]): Book {
+  const more = trades - NAMED;
+  const words = `${trades} open: ${markets.slice(0, NAMED).map(coinOf).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+  return { id, words, worth, trades, markets, noStop };
 }

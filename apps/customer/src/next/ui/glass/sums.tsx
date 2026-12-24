@@ -2,7 +2,7 @@
 import { numberWords } from '../columns/locale.ts';
 import type { JSX, ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
-import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
+import { stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -34,7 +34,7 @@ export const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefin
   <>{of === null && bare ? `${cash(bare, true)} before fees` : cash(of, true)}</>
 );
 /** A market order is reckoned from the worst price it takes, also while its fee isn't known. */
-export const atMost = (v: Preview): boolean => atStopNear(v) !== null || Boolean(v.worst && v.bare?.stop);
+export const atMost = (v: Preview): boolean => stopOf(v).near !== null || Boolean(v.worst && v.bare?.stop);
 /** The same as one row of figures, for the strip. */
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
@@ -45,7 +45,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
     b = market ? baseOf(plug, market) : '',
-    what = draft.do;
+    what = draft.do,
+    stop = stopOf(v),
+    target = targetOf(v);
   return (
     <>
       {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
@@ -64,19 +66,24 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {cash(v.earns.amount, true)}
           </Pair>
         ) : null}
-        {v.exits?.stop ? (
-          <Pair name={`Stop ${priced(m, v.exits.stop)}${atMost(v) ? ', at most' : ''}`} t={tone(atStop(v) ?? v.bare?.stop)}>
-            <Makes of={atStop(v)} bare={v.bare?.stop} />
+        {stop.at ? (
+          <Pair name={`Stop ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
+            <Makes of={stop.most} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {atStopNear(v) ? (
-          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
-            {cash(atStopNear(v), true)}
+        {stop.near ? (
+          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(stop.near)}>
+            {cash(stop.near, true)}
           </Pair>
         ) : null}
-        {v.exits?.target ? (
-          <Pair name={`Target ${priced(m, v.exits.target)}`} t={tone(atTarget(v) ?? v.bare?.target)}>
-            <Makes of={atTarget(v)} bare={v.bare?.target} />
+        {stop.whole ? (
+          <Pair name="Whole trade, stopped" t={tone(stop.whole)}>
+            {cash(stop.whole, true)}
+          </Pair>
+        ) : null}
+        {target.at && (target.makes !== null || !stop.whole) ? (
+          <Pair name={`Target ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
@@ -133,6 +140,10 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
 /** What a move of every price would do, in the same figures as the big line. */
 export function WhatSum({ move }: { move: number }): JSX.Element {
   const plug = usePlug(),
+    owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => h.asset !== 'USDC'),
+    // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
+    bare = owns?.filter((h) => h.value === null) ?? [],
+    unread = !owns || (bare.length > 0 && bare.length === owns.length),
     x = ifAll(plug, readNow(plug), move),
     of = (e: string): string =>
       x.ends
@@ -147,17 +158,19 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     [all, trades] = [Math.round(x.change), Math.round(x.trades)],
     sum = (v: number): string => dollars(v, 0, true);
   useLive(plug.account);
+  useLive((plug.seen ?? plug).holdings);
   return (
     <dl className="a-sum">
-      <Pair name="Everything, before fees" t={tone(String(all))}>
-        {sum(all)}
+      <Pair name="Everything, before fees" t={unread ? '' : tone(String(all))}>
+        {unread ? 'Reading…' : sum(all)}
       </Pair>
       <Pair name="Your trades" t={tone(String(trades))}>
         {sum(trades)}
       </Pair>
-      <Pair name="Your coins" t={tone(String(all - trades))}>
-        {sum(all - trades)}
+      <Pair name="Your coins" t={unread ? '' : tone(String(all - trades))}>
+        {unread ? 'Reading…' : sum(all - trades)}
       </Pair>
+      {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
@@ -174,14 +187,12 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     </dl>
   );
 }
-/** The orders that wait and fill before the prices are there: "BTC buy at 46,860". */
+/** What fills before the prices are there: "BTC buy at 46,860". A stop or a target that closes only a part stands here too, because the trade doesn’t end at it. */
 export const onTheWay = (plug: Plug, ends: If['ends']): string =>
   ends
     .flatMap((e) =>
       (e.met ?? []).flatMap((x) =>
-        x.what === 'buy' || x.what === 'sell'
-          ? [`${baseOf(plug, e.market)} ${x.what} at ${priced(marketsBy(plug).get(e.market) ?? null, x.price)}`]
-          : [],
+        x.what !== e.ends ? [`${baseOf(plug, e.market)} ${x.what} at ${priced(marketsBy(plug).get(e.market) ?? null, x.price)}`] : [],
       ),
     )
     .join(', ');

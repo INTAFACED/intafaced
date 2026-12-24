@@ -11,6 +11,7 @@ import type { Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
 import { inPieces } from './index';
+import { everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const NOW = new Date(2026, 11, 24, 18).getTime();
@@ -123,6 +124,13 @@ describe('what stands open', () => {
     );
     const gone = all({ worst: '-1000', positions: two.map(({ market }) => ({ market, profit: '-450', ends: 'liquidation' })) });
     expect(gone?.words).toBe('If everything falls 10%, you’d lose about $900. Of your trades, two would be liquidated.');
+    const some = { way: 'falls', percent: 10, lost: dec('-900')!, unsure: false } as const;
+    expect(everythingWords({ ...some, gone: 1, stops: 2, targets: 1 })).toMatch(
+      / Of your trades, one would be liquidated, two would end at their stop and one at its target\.$/,
+    );
+    expect(everythingWords({ ...some, gone: 1, stops: 0, targets: 2 })).toMatch(
+      /one would be liquidated and two would end at their target\.$/,
+    );
     expect(gone?.figures.at(-1)).toMatchObject({ name: 'If the exchange keeps the rest of the margin', amount: '-1000' });
   });
 });

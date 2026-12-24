@@ -25,6 +25,12 @@ export type Stream =
   | { readonly of: 'about' | 'places' | 'coins' | 'orders' | 'sliced'; readonly address: string }
   | { readonly of: 'leverage'; readonly address: string; readonly coin: string };
 
+/** What an account is asked about. The trades of a market are everybody's. */
+export interface MarketStream {
+  readonly of: 'trades';
+  readonly coin: string;
+}
+
 /** External: what the exchange calls each stream, there and in what it sends back. */
 const CHANNEL: Readonly<Record<Stream['of'], string>> = {
   about: 'webData3',
@@ -75,6 +81,22 @@ export function streamMessage(method: 'subscribe' | 'unsubscribe', stream: Strea
   const more =
     stream.of === 'leverage' ? { coin: coinOf(stream.coin) } : stream.of === 'orders' || stream.of === 'sliced' ? { dex: 'ALL_DEXS' } : {};
   return JSON.stringify({ method, subscription: { type: CHANNEL[stream.of], user: addressOf(stream.address), ...more } });
+}
+
+export const marketMessage = (method: 'subscribe' | 'unsubscribe', { coin }: MarketStream): string => {
+  if (method !== 'subscribe' && method !== 'unsubscribe') throw refused('the reader does not send this');
+  return JSON.stringify({ method, subscription: { type: 'trades', coin: coinOf(coin) } });
+};
+
+/** The two sides of every trade in a message of a market. Public, like all here. */
+export function tradersOf(text: unknown): readonly string[] {
+  try {
+    const { channel, data } = JSON.parse(String(text));
+    if (channel !== 'trades' || !Array.isArray(data)) return [];
+    return data.flatMap(({ users }) => (Array.isArray(users) ? users.map(readAddress) : [])).filter((one) => one !== null);
+  } catch {
+    return [];
+  }
 }
 
 export type AccountNews = { readonly address: string; readonly of: Stream['of']; readonly data: Json };
