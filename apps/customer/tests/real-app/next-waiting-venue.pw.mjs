@@ -187,6 +187,12 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   await expect(hold).toBeEnabled(wait);
   let release = false,
     accepted = 0;
+  // Hold the first reconciliation after reload in flight until the customer has read the block.
+  let reloading = false,
+    answer;
+  const mayAnswer = new Promise((resolve) => {
+    answer = resolve;
+  });
   const lookups = [];
   await page.route('**/api/v1/venue/submit', async (route) => {
     const result = await route.fetch();
@@ -196,7 +202,12 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   });
   await page.route('**/api/v1/venue/orders/by-client-id**', async (route) => {
     const id = new URL(route.request().url()).searchParams.get('clientOrderId');
-    lookups.push({ id, release });
+    const request = { id, release };
+    lookups.push(request);
+    if (reloading && !release) {
+      await mayAnswer;
+      request.release = release;
+    }
     if (!release) return route.abort('connectionreset');
     await route.continue();
   });
@@ -213,6 +224,7 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   expect(Boolean(id)).toBe(true);
   await expect.poll(() => lookups.some((q) => q.id === id && !q.release), wait).toBe(true);
   const first = lookups.length;
+  reloading = true;
   await page.reload();
   await expectFront(page, 'next');
   await go();
@@ -226,6 +238,7 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   await expect.poll(() => lookups.slice(first).some((q) => q.id === id), wait).toBe(true);
   expect(calls.of('submit').length).toBe(1);
   release = true;
+  answer();
   await expect.poll(() => lookups.some((q) => q.id === id && q.release), wait).toBe(true);
   await expect(waiting).toBeHidden(wait);
   await tab(page, 'Home').click();
