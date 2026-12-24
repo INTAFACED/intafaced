@@ -233,7 +233,11 @@ test('a press that sends nothing, because the price stood still, says so once', 
   await pass(1_000);
   expect(sent).toEqual([]);
   expect(document.querySelector('dialog [role="alert"]')?.textContent).toBe('Not sent: the price had stopped updating. Check it again.');
+  // This one goes out: while it is on its way, nothing may still say that it wasn't sent.
+  answers = () => new Promise(() => {});
   await act(async () => button('Confirm').click());
   await pass(1_000);
   expect(sent).toHaveLength(1);
+  expect(said()).toContain('Sending…');
+  expect(said()).not.toContain('Not sent');
 });

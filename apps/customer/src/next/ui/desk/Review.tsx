@@ -1160,6 +1160,7 @@ export function Review({
       }
     }
     lock.current = true;
+    refuse(null);
     sentAt.current = Date.now();
     setBusy(true);
     leaves(false);
