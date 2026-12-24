@@ -100,7 +100,7 @@ describe('from trading into Spending', () => {
     ]);
     w.fill(paidOut(w), dec('199')!, 'available');
     await tab.look();
-    expect(w.row().move).toMatchObject({ state: 'arrived', words: 'Moved 200 USDC to Spending · 1 USDC fee' });
+    expect(w.row().move).toMatchObject({ state: 'arrived', words: 'Moved 199 USDC to Spending · 1 USDC fee' });
     expect(lies(w)).toEqual(['800', '300', '2599']);
   });
 

@@ -257,12 +257,16 @@ function follow(plug: Plug) {
   const activity = plug.money!.activity({});
   const both = new Set<string>();
   const sums = new Set<string>();
+  /** What the page says stands here, with the money beside it. */
+  const beside = new Set<string>();
   const all = [...lives(plug), ['activity', activity] as [string, Live<unknown>]];
   const look = () => {
     for (const [name, live] of all) {
       const text = JSON.stringify(live.read()) ?? '';
       if (text.includes('SOL') && text.includes('BTC')) both.add(`${name}: ${text}`);
     }
+    const [copy, money] = [plug.copy && said(plug.copy.now.read()), said(plug.account.read())];
+    if (copy && money && copy.at !== 'reading') beside.add(`${copy.at} ${money.equity}`);
     const now = said(activity.read());
     if (now && !now.gaps.includes(LATE)) sums.add(`${now.sums.fees} ${now.sums.closed} of ${now.lines.map((one) => one.market).join(' ')}`);
   };
@@ -271,6 +275,8 @@ function follow(plug: Plug) {
   return {
     both,
     sums,
+    beside,
+    look,
     /** What was summed up from its trades: nothing is, before all of them are there. */
     summed: () => [plug.money!.trades!, plug.money!.years!, plug.money!.days!('ALL')].map((live) => live.read().is),
     now: () => ({ activity: said(activity.read()), account: said(plug.account.read()), copy: said(plug.copy!.now.read()) }),
@@ -295,7 +301,7 @@ it('shows only the account that stands there, in both tabs and in both direction
   };
   await pass(1_000);
   // the page follows it as soon as the exchange has said that it is a practice one
-  for (const { copy } of [one, two]) ends.unshift(copy!.now.watch(() => undefined));
+  for (const { copy } of [one, two]) ends.unshift(copy!.now.watch(() => [first, second].forEach(({ look }) => look())));
   await pass(10_000);
   stands('-5.4', '9953.90', 'none');
 
@@ -325,8 +331,9 @@ it('shows only the account that stands there, in both tabs and in both direction
   await pass(10_000);
   stands('-5.4', '9953.90', 'none');
 
-  for (const { both, sums } of [first, second]) {
+  for (const { both, sums, beside } of [first, second]) {
     expect([...both]).toEqual([]);
+    expect([...beside]).toEqual(['none 9953.90', 'copied 460000']);
     expect([...sums]).toEqual([own, copied, halved]);
   }
 });

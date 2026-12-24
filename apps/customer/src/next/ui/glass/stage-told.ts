@@ -2,6 +2,7 @@
  * What people ask about their own money and about one coin, each answered with the figure that stands on its own page. A question that nobody can answer
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
+import { carried } from '../../base/carried.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, fromPixel, mul, sub, toPixel } from '../../base/dec.ts';
@@ -1022,7 +1023,9 @@ function person(plug: Plug, t: string): Asked | null {
   return say(
     p.times ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}` : `You sent ${p.name} nothing yet`,
     [
-      ...sent.slice(0, 4).map((m) => says(day(m.startedAt), m.asset === 'USDC' ? usd(m.amount, false) : `${many(m.amount)} ${m.asset}`)),
+      ...sent
+        .slice(0, 4)
+        .map((m) => says(day(m.startedAt), m.asset === 'USDC' ? usd(carried(m), false) : `${many(carried(m))} ${m.asset}`)),
       ...(!sent.length && p.lastSent ? [says('Last on', day(p.lastSent))] : []),
     ],
     [`Send ${p.name} money`, { k: 'send', to: p.address, name: p.name }],

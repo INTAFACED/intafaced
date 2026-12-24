@@ -59,7 +59,7 @@ import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { judgeMargin, marginTo } from './margin';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
-import { batches, cancelStep, CHANGED, leftovers, stillOpen, type Moving, type Plan, type Step } from './plan';
+import { batches, cancelStep, CHANGED, leftovers, namesOf, stillOpen, type Moving, type Plan, type Step } from './plan';
 import { pressBook, unsentWords } from './pressed';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, type Judged } from './rules';
@@ -1397,7 +1397,7 @@ export function createOrders(deps: OrdersDeps) {
       const open = positionIn(now.facts) !== null;
       if (open && all && look < 3) continue;
       const entries = orders === 'cancel' ? now.facts.orders.filter((o) => o.symbol === symbol && !o.reduceOnly) : [];
-      const gone = [...entries, ...(open ? [] : leftovers(now.facts))].map((o) => o.venueClientOrderId).filter((id) => id !== null);
+      const gone = namesOf([...entries, ...(open ? [] : leftovers(now.facts))]);
       if (gone.length === 0) return nothing;
       let last: Sent = nothing;
       for (const ids of batches(gone, now.facts)) {

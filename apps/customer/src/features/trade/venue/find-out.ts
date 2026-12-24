@@ -30,7 +30,8 @@ async function shownBy(venue: Read, owner: string, proof: Proof): Promise<Found 
   }
   const open = await venue.openOrders(owner);
   if (!open.ok) return 'unread';
-  const same = (id: string) => (o: VenueOrder) => id.toLowerCase() === o.venueClientOrderId?.toLowerCase();
+  const same = (id: string) => (o: VenueOrder) =>
+    [o.venueClientOrderId, o.venueOrderId].some((one) => one?.toLowerCase() === id.toLowerCase());
   if (proof.by === 'gone') return proof.ids.some((id) => open.data.value.some(same(id))) ? null : { is: 'reached', order: null };
   const order = open.data.value.find(same(proof.id));
   return order?.trigger?.price === proof.price ? { is: 'reached', order } : null;

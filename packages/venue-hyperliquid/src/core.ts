@@ -33,6 +33,11 @@ export const HL_TESTNET_BRIDGE_PAYS = {
   tokenDecimals: 6,
 } as const;
 export const HL_CANCELS_PER_ACTION = 20;
+/** Hyperliquid's own number of an order, or null for any other name. A client id starts with 0x, so the two are never mixed up. */
+export function numberOfOrder(name: string): number | null {
+  const number = /^[1-9]\d*$/.test(name) ? Number(name) : Number.NaN;
+  return Number.isSafeInteger(number) ? number : null;
+}
 /** External: Hyperliquid's own rules on `scheduleCancel` (exchange endpoint, "Schedule cancel (dead man's switch)"). */
 export const HL_SCHEDULED_CANCEL = {
   minLeadMs: 5_000,
