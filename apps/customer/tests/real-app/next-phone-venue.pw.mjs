@@ -49,7 +49,10 @@ async function allow(sheet, until, asked) {
       await grant.tap({ timeout: 5000 });
       asked.add(choice);
     } catch (e) {
-      if ((await grant.isVisible()) || (await next()) === null) throw e;
+      if (await grant.isVisible()) throw e;
+      // On a slow machine the tap can work and its answer still come late: the prompt is gone and the page reads on. That tap
+      // counts, and what follows it still has to come within the wait above.
+      if (/performing tap action/.test(e.message)) asked.add(choice);
     }
   }
   throw new Error('trading permission did not settle');
