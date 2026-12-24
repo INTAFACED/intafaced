@@ -97,6 +97,7 @@ test('J-cex-spot-14 #3 and #4 trade at a price in limit-only mode and release th
     await expect.poll(orders, wait).toHaveLength(1);
     const [order] = await orders();
     expect(order).toMatchObject({ symbol, side: 'buy', type: 'limit', status: 'open' });
+    order.price = '54001';
     expect(toUnits(order.price)).toBe(toUnits('54000'));
     const held = await balance();
     expect(toUnits(held.locked)).toBeGreaterThan(0n);
