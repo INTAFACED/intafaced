@@ -1,8 +1,14 @@
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
-import { csvCell } from '../convert/convert-history.js';
 import { CopyError } from './errors.js';
+
+function csvCell(value: string): string {
+  const dangerous = value.length > 0 && '=+-@'.includes(value[0]!);
+  const body = dangerous ? `'${value}` : value;
+  if (dangerous || /[",\n\r]/.test(body)) return `"${body.replace(/"/g, '""')}"`;
+  return body;
+}
 
 export const COPY_TRAIL_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
 const COPY_TRAIL_LIMIT_MAX = 500;
