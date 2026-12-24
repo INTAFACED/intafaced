@@ -163,6 +163,8 @@ export interface Exit {
   /** Only once a part was closed: what is left makes or loses there by itself, from its entry, the fee of leaving paid. What was paid before stays out: the stop
    * doesn't change it. The one figure for "what does it still cost me", the same as `Preview.restIfStop` and `restIfTarget`. */
   rest?: Dec;
+  /** From the price of now to there: what it still gains or loses, the fee of leaving paid. The figure for what lies ahead, where `result` counts from the entry. */
+  ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
 }
@@ -588,6 +590,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'move orders'; market: MarketId; side?: 'buy' | 'sell'; by: { in: 'share' | 'price'; amount: Dec } }
   | { do: 'cancel'; orders: readonly string[] | 'all'; market?: MarketId }
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
+  /** Money put into an open trade that has its own margin, or taken out of it. The trade itself keeps its size and its price. */
+  | { do: 'margin'; market: MarketId; change: 'add' | 'take'; amount: Dec }
   | { do: 'withdraw'; asset: string; amount: Dec; to: string }
 );
 
@@ -645,6 +649,18 @@ export interface Preview {
   liquidation: { before: Dec | null; after: Dec | null };
   /** Only true when no price can liquidate the projected position. */
   noLiquidationAfter?: boolean;
+  /**
+   * Only for `margin`: what the trade holds of its own and what is free, now and after it, and the `most` that can go in or come out now.
+   * `keeps`: what the exchange wants to stay in it. `after` is null until the amount fits. `safe`: no price can liquidate it as it is now.
+   */
+  ownMargin?: {
+    asset: string;
+    most: Dec;
+    keeps: Dec;
+    safe?: true;
+    before: { margin: Dec; free: Dec };
+    after: { margin: Dec; free: Dec } | null;
+  };
   /** The whole position, also what was there before this order. Where its stops close only a part of it (`stops`), only that part. */
   ifStop: Dec | null;
   ifTarget: Dec | null;
@@ -962,6 +978,11 @@ export interface Plug {
   watchlist: Live<readonly MarketId[]> & { set(next: readonly MarketId[]): void };
 
   preview(draft: Draft): Preview;
+  /**
+   * For an open trade with its own margin: how much has to go in, or can come out, for the exchange to close it by force at this price. Never
+   * less than it takes. Null: that price is where it is now, or it can't be told yet. A `preview` of a `margin` draft reads what it needs.
+   */
+  marginFor?(market: MarketId, price: Dec): { change: 'add' | 'take'; amount: Dec } | null;
   /** With `after`, as if that draft had gone through: while an order is being looked at, it is exactly what can hurt. */
   whatIf(prices: Readonly<Record<MarketId, Dec>>, after?: Draft | null): WhatIf;
   /** What is there already, never a wait. Null: too little of the past is known. */

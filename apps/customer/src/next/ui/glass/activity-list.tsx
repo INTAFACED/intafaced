@@ -25,7 +25,7 @@ const wordsOf = (l: Line): ReactNode => {
   if (c)
     return (
       <>
-        {c.way === 'bought' ? 'Bought' : 'Sold'} {many(c.size.replace(/,/g, ''), 5)} {c.asset}
+        {c.way === 'bought' ? 'Bought' : 'Sold'} {many(c.size.replace(/,/g, ''))} {c.asset}
         <small>at {c.at}</small>
       </>
     );
@@ -39,7 +39,7 @@ const wordsOf = (l: Line): ReactNode => {
             ? `for ${more}`
             : plain(l.more!).replace(
                 /^([\d.,]+) at ([\d.]+)$/,
-                (_, a: string, p: string) => `${many(a, 4)} at ${numberWords(Number(p), { maximumFractionDigits: 6 })}`,
+                (_, a: string, p: string) => `${many(a)} at ${numberWords(Number(p), { maximumFractionDigits: 6 })}`,
               )}
         </small>
       ) : null}
@@ -74,7 +74,7 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
   const a = now ?? was.current,
     sums = a?.sums,
     narrowed = !!(look.span || look.market || text || look.kind !== 'all');
-  const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day').map(rowOf), [a, look.kind]),
+  const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day', a?.more).map(rowOf), [a, look.kind]),
     /** Lines that stand together count as one, so who sees all of them hears a number only when the last one is read. */
     count = a?.more ? a.sums.lines : rows.length,
     byId = useMemo(() => new Map(trades.map((t) => [t.id, t])), [trades]);

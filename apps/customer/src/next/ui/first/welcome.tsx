@@ -1,11 +1,14 @@
 /** The first part of Home uses the same market data, layout and controls as a return visit. */
 import { useRef, useState, type ReactNode } from 'react';
 import { Face, cash, useKnown, usePlug } from '../columns/kit.tsx';
+import { baseOf } from '../columns/trail.ts';
 import { type First } from './entry.ts';
 import { Risk } from './risk.tsx';
 import './first.css';
 
-export function Welcome({ first, phone = false }: { first: First; phone?: boolean }) {
+/** `beside`: what stands next to it for somebody without an account. Every sum of the other half begins with a balance, and they have none. */
+export function Welcome({ first, phone = false, beside }: { first: First; phone?: boolean; beside?: ReactNode }) {
+  const plug = usePlug();
   const [help, explain] = useState(false),
     [why, warn] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -41,13 +44,19 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
     <div className="ft-first ft-start">
       <div className="ft-intro">
         <div className="ft-row">
-          <h2>Your trades, in play money</h2>
-          <button type="button" className="ft-link" onClick={first.leave}>
-            Skip
-          </button>
+          <h2>{beside === undefined ? 'Your trades, in play money' : 'See your own account here'}</h2>
+          {beside === undefined ? (
+            <button type="button" className="ft-link" onClick={first.leave}>
+              Skip
+            </button>
+          ) : null}
         </div>
 
-        <p>Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.</p>
+        <p>
+          {beside === undefined
+            ? 'Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.'
+            : 'Paste your public Hyperliquid address and see your positions, coins and orders. You need no account here for it.'}
+        </p>
         <form
           autoComplete="off"
           onSubmit={(e) => {
@@ -101,7 +110,11 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
           </button>
         </form>
         <div className="ft-row">
-          <small>Address saved with your copy. No wallet connection.</small>
+          <small>
+            {beside === undefined
+              ? 'Address saved with your copy. No wallet connection.'
+              : 'We keep it for 15 minutes. No wallet connection.'}
+          </small>
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
             Find my address
           </button>
@@ -121,7 +134,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
             >
               <span className="ft-faces" aria-hidden="true">
                 {book.markets.slice(0, 3).map((id) => (
-                  <Face key={id} of={id.split('-')[0]!} />
+                  <Face key={id} of={baseOf(plug, id)} />
                 ))}
               </span>
               <span className="ft-offer">
@@ -134,7 +147,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
               <span aria-hidden="true">→</span>
             </button>
           ) : (
-            <small role="status">No public account available right now. Try the chart instead.</small>
+            <small role="status">No public account available right now.{beside === undefined ? ' Try the chart instead.' : ''}</small>
           )}
         </div>
         {now?.at === 'copied' || now?.at === 'read' ? (
@@ -168,7 +181,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
           </p>
         ) : null}
       </div>
-      <Risk />
+      {beside === undefined ? <Risk /> : beside}
     </div>
   );
 }

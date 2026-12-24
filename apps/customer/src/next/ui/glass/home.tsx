@@ -7,7 +7,7 @@ import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } f
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
-import { sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
+import { Brings, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   costOf,
   Away,
@@ -113,7 +113,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const need = reading?.snapshot ? [] : needs(plug),
     holdings = known(seenOf(plug).holdings.read()),
     positions = known(plug.positions.read()),
-    visits = useVisits(under),
+    visits = useVisits(under) && !reading,
     next = reading?.snapshot ? [] : soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -136,13 +136,13 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   return (
     <div className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
       {visits ? (
-        <Pane className="hero" label="The market today" edge={20}>
-          <Today />
+        <Pane className={first.copy ? 'hero ft-entry' : 'hero'} label="The market today" edge={20}>
+          {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
         </Pane>
       ) : reading ? (
         <Pane className="hero" label="Everything you have" edge={20}>
           <ReadLine />
-          <Vial />
+          <Vial hideDollars />
         </Pane>
       ) : first.visible ? (
         <Pane className="hero ft-entry" label="Your trades" edge={20}>
@@ -272,7 +272,7 @@ const thousandths = (plug: Plug): ReturnType<typeof sharesOf> => {
   return all.map((x) => ({ ...x, v: Math.round((x.v / sum) * 1000) }));
 };
 /** What everything is made of, as shades of the liquid in one glass tube. */
-const Vial = memo(function Vial(): JSX.Element {
+const Vial = memo(function Vial({ hideDollars = false }: { hideDollars?: boolean }): JSX.Element | null {
   const plug = usePlug(),
     open = useOpen();
   useLook();
@@ -286,6 +286,7 @@ const Vial = memo(function Vial(): JSX.Element {
     sum = 1000,
     big = all.filter((x) => x.v / sum > 0.028),
     rest = all.filter((x) => x.v / sum <= 0.028);
+  if (hideDollars && all.some((x) => x.id === 'USDC' && x.v === sum)) return null;
   return (
     <div className="vial">
       <div className="tube">
@@ -433,7 +434,7 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
     fit = Math.max(3, Math.floor(h / 30));
   return (
     <Pane className={`coming${short ? ' short' : ''}`} label="Comes next">
-      <Title press={() => open('', { k: 'next' })} more={<span className="dim">by itself</span>}>
+      <Title press={() => open('', { k: 'next' })} more={<span className="dim">by itself, from now</span>}>
         Comes next
       </Title>
       <div className="list" ref={box}>
@@ -448,7 +449,7 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
                 </small>
               ) : null}
             </span>
-            <span className={`n ${x.brings ? tone(x.brings) : ''}`}>{x.brings ? cash(x.brings, true) : ''}</span>
+            <Brings x={x} className="n" />
             <span className="n far">
               {x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
             </span>
@@ -722,9 +723,8 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
       <span className="n each">
         <At
           of={(t) => {
-            const v = t.coin(asset),
-              n = t.many(asset);
-            return [v && n ? priced(m, String(v / n)) : ''];
+            const v = t.each(asset);
+            return [v ? priced(m, String(v)) : ''];
           }}
         >
           {price}

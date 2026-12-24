@@ -7,7 +7,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
 import { booked } from '../columns/cents.ts';
-import { Made, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
+import { Brings, Made, sharesOf, soon, swapOf, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -34,7 +34,7 @@ import {
   seenOf,
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
-import { brought } from '../columns/trade-line.ts';
+import { brought, onlyPaid } from '../columns/trade-line.ts';
 import { Did, useHad, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
@@ -380,7 +380,9 @@ function Then({ x }: { x: Soon }): JSX.Element {
       {x.face}
       <span className="name">{x.name}</span>
       <em>{x.at ? priced(m, x.at) : ''}</em>
-      <b>{x.brings ? <span className={tone(x.brings)}>{cash(x.brings, true)}</span> : ''}</b>
+      <b>
+        <Brings x={x} />
+      </b>
       <small>{x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}</small>
     </button>
   );
@@ -415,7 +417,7 @@ export function NextIs(): JSX.Element {
         </Group>
       ) : null}
       {near.length ? (
-        <Group name="At a price, the nearest first" more="how far">
+        <Group name="At a price, the nearest first" more="from now, and how far">
           {near.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -469,7 +471,7 @@ export function ToldIs({ words, good, title }: { words: string; good: boolean; t
         </div>
       )}
       {all.length ? (
-        <Group name="Comes next" more="how far">
+        <Group name="Comes next" more="from now, and how far">
           {all.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -490,7 +492,8 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
   if (!x) return <Head name="What happened" more="Reading…" />;
-  const swap = swapped(plug, { ...x, more: l?.more ?? null }),
+  const swap = swapOf(plug, { ...x, more: l?.more ?? null }),
+    paid = !!l && onlyPaid(l),
     more = l?.more ? /^([\d.]+) at ([\d.]+)$/.exec(l.more) : null,
     away = t ? (Number(t.exit) / Number(t.entry) - 1) * (t.side === 'long' ? 1 : -1) : 0;
   return (
@@ -501,32 +504,44 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         <div className="slip">
           <i className="mark plain">{b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}</i>
           <h2>{plain(x.words)}</h2>
-          {swap ? <strong>{swap}</strong> : brought(x) ? <strong className={tone(brought(x))}>{cash(brought(x), true)}</strong> : null}
+          {swap ? (
+            <strong>{swap.bought ? swap.coin : cash(swap.usd)}</strong>
+          ) : brought(x) ? (
+            <strong className={tone(brought(x))}>{cash(brought(x), true)}</strong>
+          ) : null}
           <small>
             {day(x.at)}, {hour(x.at)}
           </small>
           <hr />
-          {more ? (
+          {swap ? (
+            <>
+              {swap.bought || !swap.sized ? null : <Tell name="Sold">{swap.coin}</Tell>}
+              {swap.price ? <Tell name="Price">{priced(m, swap.price)}</Tell> : null}
+              {swap.bought ? <Tell name="Worth">{cash(swap.usd)}</Tell> : null}
+            </>
+          ) : more ? (
             <Tell name={`At ${priced(m, more[2]!)}`}>
               {many(more[1]!)} {b}
             </Tell>
           ) : l?.more ? (
             <Say>{plain(l.more)}</Say>
           ) : null}
-          {x.did && !more ? (
+          {x.did && !more && !swap ? (
             <Tell name={`At ${priced(m, x.did.price)}`}>
               {many(x.did.size)} {b}
             </Tell>
           ) : null}
           {l ? (
             <>
-              <Tell name="Changed what you have by">
-                <Did of={l.effect} />
-              </Tell>
+              {paid ? null : (
+                <Tell name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
+                  <Did of={l.effect} />
+                </Tell>
+              )}
               {l.fee === null ? (
                 <Tell name="Fee inside it">not known</Tell>
               ) : !isZero(l.fee) ? (
-                <Tell name="Fee inside it">{booked(l.fee)}</Tell>
+                <Tell name={paid ? 'Fee' : 'Fee inside it'}>{booked(l.fee)}</Tell>
               ) : null}
             </>
           ) : null}

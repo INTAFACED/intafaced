@@ -29,9 +29,14 @@ export async function openCompromiseCase(tx: Queryable, userId: string): Promise
     UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze'
     WHERE user_id = ${userId} AND revoked = false RETURNING id`;
   const freeze = await applySelfFreeze(tx, userId, 'compromise');
-  const open = await tx<CaseRow[]>`
-    SELECT id, opened_at, sessions_ended, keys_ended FROM compromise_cases WHERE user_id = ${userId} AND state = 'open'`;
-  if (open[0]) {
+  const open = await tx<Array<CaseRow & { freeze_id: string | null }>>`
+    SELECT id, opened_at, sessions_ended, keys_ended, freeze_id FROM compromise_cases WHERE user_id = ${userId} AND state = 'open'`;
+  // A case belongs to one freeze. If the account was opened again since then, this is a new break-in with a list of its own: in the old one the steps
+  // taken after the first would stand as done already.
+  const same = open[0]?.freeze_id === freeze.id;
+  if (open[0] && !same)
+    await tx`UPDATE compromise_cases SET state = 'closed', closed_at = now(), updated_at = now() WHERE id = ${open[0].id}`;
+  if (open[0] && same) {
     const changed = sessions.length > 0 || keys.length > 0 || freeze.changed;
     return { caseId: open[0].id, openedAt: open[0].opened_at, changed, sessionsEnded: sessions.length };
   }

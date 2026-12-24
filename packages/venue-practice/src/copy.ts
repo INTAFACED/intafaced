@@ -180,7 +180,7 @@ export function writeCopy(
         symbol,
         side: position.size > ZERO ? ('long' as const) : ('short' as const),
         size: abs(position.size),
-        entry: entryPriceOf(position),
+        entry: entryPriceOf(position, marketOf(symbol).tick),
         leverage: x,
         isolated: mode === 'isolated',
         margin: mode === 'isolated' ? position.margin : initial,

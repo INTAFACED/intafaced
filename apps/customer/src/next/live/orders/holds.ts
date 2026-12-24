@@ -6,11 +6,13 @@ import { clock, coinOf, shown, tradesCoins, type Refusal } from './words';
 
 /**
  * What a draft is about, in the words of the memory both fronts share: only an order can be sent twice by asking again. Selling a coin
- * is one of those: nothing keeps a second sale from selling more, as a position does that is already closed.
+ * is one of those: nothing keeps a second sale from selling more, as a position does that is already closed. Margin is one too: asked for
+ * again, the same amount goes in twice.
  */
 export function doesOf(draft: Draft): Held['does'] {
   if (draft.do === 'close' && tradesCoins(draft.market)) return 'open';
-  if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order' || draft.do === 'move orders') return 'open';
+  if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order' || draft.do === 'move orders' || draft.do === 'margin')
+    return 'open';
   return draft.do === 'close' || draft.do === 'close all' ? 'close' : 'other';
 }
 
@@ -49,7 +51,13 @@ export function nameOf(step: Step, market: string): string {
     const role = step.do === 'move' ? (step.order.trigger?.role ?? '') : step.role;
     return `The new ${/stop/.test(role) ? 'stop' : 'target'} in ${coin} at ${shown(step.at)}`;
   }
-  return step.do === 'act' && step.intent.kind === 'update_leverage' ? `The new leverage in ${coin}` : `The cancel in ${coin}`;
+  if (step.do !== 'act') return `The cancel in ${coin}`;
+  const { kind } = step.intent;
+  return kind === 'update_leverage'
+    ? `The new leverage in ${coin}`
+    : kind === 'update_isolated_margin'
+      ? `The change of margin in ${coin}`
+      : `The cancel in ${coin}`;
 }
 /** What is known while one step around an order has no answer: about that step, and about the order. */
 export const besideWords = (name: string, since: number, undone: readonly string[], went: readonly string[]): string =>

@@ -41,7 +41,8 @@ function facts(passkeys = 0, asks = false, authenticator = false): Safe {
   });
 }
 function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} })) {
-  const sent: { path: string; input: Record<string, unknown> }[] = [];
+  const sent: { path: string; input: Record<string, unknown> }[] = [],
+    reread: string[] = [];
   const call = async (record: { path?: string }, input: Record<string, unknown>) => {
     const path = String(record.path);
     sent.push({ path, input });
@@ -51,11 +52,12 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
   const reads = new Proxy({} as Reads, {
     get: (_, name: keyof Facts) => ({
       now: { read: () => (name in now ? { value: now[name] } : { missing: 'unread', why: 'Not read.' }) },
-      again: () => undefined,
+      again: () => void reread.push(name),
     }),
   });
   return {
     sent,
+    reread,
     ...createOrders({
       api: () => api,
       userId: () => ME,
@@ -176,6 +178,27 @@ describe('a change to the account', () => {
     const tries = sent.filter(({ path }) => path === 'totpManage.disable').map(({ input }) => input);
     expect(tries.map(({ stepUpApprovalId }) => stepUpApprovalId)).toEqual([guid(1), guid(2)]);
     expect(new Set(tries.map(({ clientRequestId }) => clientRequestId)).size).toBe(2);
+  });
+
+  // Catches: "one thing left to look at" still standing after somebody whose account was broken into has done that very thing.
+  it('looks again at the steps after "somebody got in" once the authenticator has a new key', async () => {
+    const guid = '018f3b7a-0000-7000-8000-000000000001',
+      base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null };
+    const {
+      reread,
+      do: run,
+      prove,
+    } = orders(facts(0, false, true), (path) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: guid, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: guid } };
+      if (path === 'totpManage.replaceStart') return { ok: true, data: { uri: 'otpauth://totp/x', secret: 'ABCDEFGH' } };
+      return { ok: true, data: { replaced: true, recoveryCodeSpent: false, recoveryCodes: ['one'], sessionsEnded: 1 } };
+    });
+    const first = asked(await run({ do: 'replace authenticator' })),
+      both = asked(await prove(first, { with: 'authenticator', code: '111111' }));
+    expect(reread).not.toContain('broken');
+    expect(await prove(both, { with: 'new authenticator', code: '222222', also: '333333' })).toMatchObject({ result: 'done' });
+    expect(reread).toContain('broken');
   });
 
   // Catches: the ordinary change after "somebody got in", which leaves the account frozen for good; and a mail sent again by closing the form.

@@ -7,7 +7,7 @@ import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
-import { KEEPS, lineOf } from './copied.ts';
+import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
@@ -616,8 +616,10 @@ const reads = (s: Seen, text: string): string => (s.host.owns ? numbersIn(text) 
 const seeAccount = (plug: Plug, address: string): Do =>
   plug.look ? { to: 'look', address } : { to: 'go', run: () => void window.open(`/walk-away#${address}`, '_blank', 'noopener,noreferrer') };
 const USE = 'step:use ';
-/** The trades of a typed address as play money. */
+/** The trades of a typed address as play money. Without an account there is nothing to copy them into, so they are only read. */
 function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
+  if (val(s.plug.who.read())?.as === 'visitor')
+    return step(s, `use ${address}`, 'See it on Home as yours', 'you need no account for it', readFor(copy, address, room(s, 'home')));
   const { asks, go } = lineOf(copy, val(copy.now.read()), address, s.host.owns);
   return asks
     ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, go), means: asks }

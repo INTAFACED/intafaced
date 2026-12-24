@@ -585,13 +585,12 @@ const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean =
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
   row.signature === null && row.lastOutcome?.definite === true && !row.lastOutcome.accepted ? row.lastOutcome : null;
 /**
- * External: An agent approval sent while the venue still removes an agent ended moments before is refused `agent_removal_pending`
- * (Hyperliquid holds the removal a few seconds). The same signed approval is sent again after each pause, at most this
- * many times, and only while the pause and a send as slow as the last one still end before the app's 15-second request timeout.
+ * External: Hyperliquid removes an agent some seconds after it was revoked or another one took its name, and refuses every approval until
+ * then (`agent_removal_pending`). That refusal uses the nonce up, so the same signed approval sent again is only a duplicate and never
+ * lands. An approval therefore waits before it is sent. On its test network the removal took 5.5 to 7.1 seconds, seven times over (25 Dec
+ * 2026); with this and a slow send the answer still comes before the app's 15-second request timeout.
  */
-const REMOVAL_PENDING_RESENDS = 4;
-const REMOVAL_PENDING_PAUSE_MS = 2_000;
-const REMOVAL_PENDING_WITHIN_MS = 12_000;
+const REMOVAL_TAKES_MS = 8_000;
 const REMOVAL_PENDING_WORDS = 'the venue is still ending your last trading session; nothing was approved: try again in a few seconds';
 
 export function orderKeyOfIdempotencyKey(header: string | null | undefined): string {
@@ -3707,7 +3706,7 @@ export class UserVenueDoor {
         const outcome = await this.refuseUnsent(loaded, 'it expired before it was signed and sent: nothing reached the venue');
         return { actionKey: key, outcome, readBack: null, replayed: false };
       }
-      return { ...(await this.send(principal, { key, row: loaded, signature, caller, at })), replayed: false };
+      return { ...(await this.send(principal, { key, row: loaded, signature, caller })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
     }
@@ -3715,11 +3714,12 @@ export class UserVenueDoor {
 
   private async send(
     principal: Principal,
-    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller; at: Date },
+    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller },
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
-    const { key, row, signature, caller, at } = req;
+    const { key, row, signature, caller } = req;
     let signed = row;
     if (!row.signature) {
+      await this.outlastRemoval(row.prepared);
       try {
         const venue = await this.venue();
         await checkAll([
@@ -3798,11 +3798,8 @@ export class UserVenueDoor {
         return { actionKey: key, outcome, readBack: readBackOf(outcome) };
       }
       const sent = signed.signature as VenueSignature;
-      const sentAt = this.deps.now().getTime();
-      answered = await venue.submit(signed.prepared, sent);
-      const tookMs = this.deps.now().getTime() - sentAt;
-      const until = at.getTime() + REMOVAL_PENDING_WITHIN_MS;
-      answered = await this.waitOutRemoval(venue, { prepared: signed.prepared, signature: sent, tookMs, until }, answered);
+      const removes = await this.removesAgent(venue, signed.prepared);
+      answered = this.notedRemoval(signed.prepared, removes, await venue.submit(signed.prepared, sent));
     } catch (error) {
       const down = error instanceof VenueRefusalError && error.refusal.code === 'venue_down';
       if (down && row.signature) {
@@ -3866,32 +3863,40 @@ export class UserVenueDoor {
     };
   }
 
-  private async waitOutRemoval(
-    venue: ConnectedUserVenue,
-    { prepared, signature, tookMs, until }: { prepared: PreparedVenueAction; signature: VenueSignature; tookMs: number; until: number },
-    first: VenueSubmitOutcome,
-  ): Promise<VenueSubmitOutcome> {
-    const pending = (o: VenueSubmitOutcome) => o.definite && !o.accepted && o.refusal.code === 'agent_removal_pending';
-    if (prepared.intent.kind !== 'approve_agent' || !pending(first)) return first;
+  private readonly removals = new Map<string, number>();
+
+  private removalOf(prepared: PreparedVenueAction): string {
+    return `${prepared.venueId}:${prepared.account.owner.toLowerCase()}`;
+  }
+
+  /** Only this process knows of the removal it began. For one it doesn't know of, the refusal tells the person to try again, and that try waits. */
+  private async outlastRemoval(prepared: PreparedVenueAction): Promise<void> {
+    if (prepared.intent.kind !== 'approve_agent' && prepared.intent.kind !== 'revoke_agent') return;
+    const left = (this.removals.get(this.removalOf(prepared)) ?? 0) - this.deps.now().getTime();
+    if (left <= 0) return;
     const wait = this.deps.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-    let answered = first;
-    let lastMs = tookMs;
-    for (let i = 0; i < REMOVAL_PENDING_RESENDS && pending(answered); i++) {
-      if (this.deps.now().getTime() + REMOVAL_PENDING_PAUSE_MS + lastMs > until) break;
-      await wait(REMOVAL_PENDING_PAUSE_MS);
-      const sentAt = this.deps.now().getTime();
-      let again: VenueSubmitOutcome;
-      try {
-        again = await venue.submit(prepared, signature);
-      } catch (error) {
-        if (error instanceof VenueRefusalError && error.refusal.code === 'venue_down') break;
-        throw error;
-      }
-      lastMs = this.deps.now().getTime() - sentAt;
-      if (!again.definite && again.reason === 'already_submitted') break;
-      answered = again;
+    await wait(Math.min(left, REMOVAL_TAKES_MS));
+  }
+
+  /** Whether this action makes the venue remove an agent: a revocation does, and an approval does when its name is taken. Unread counts as yes. */
+  private async removesAgent(venue: ConnectedUserVenue, { intent, account }: PreparedVenueAction): Promise<boolean> {
+    if (intent.kind === 'revoke_agent') return true;
+    if (intent.kind !== 'approve_agent') return false;
+    try {
+      return (await venue.agents(account)).value.some((agent) => agent.name === intent.agentName);
+    } catch {
+      return true;
     }
-    if (!pending(answered) || answered.definite !== true || answered.accepted) return answered;
+  }
+
+  private notedRemoval(prepared: PreparedVenueAction, removes: boolean, answered: VenueSubmitOutcome): VenueSubmitOutcome {
+    const pending = answered.definite && !answered.accepted && answered.refusal.code === 'agent_removal_pending';
+    const now = this.deps.now().getTime();
+    if (pending || (removes && (!answered.definite || answered.accepted))) {
+      for (const [key, until] of this.removals) if (until <= now) this.removals.delete(key);
+      this.removals.set(this.removalOf(prepared), now + REMOVAL_TAKES_MS);
+    }
+    if (!pending || prepared.intent.kind !== 'approve_agent') return answered;
     return {
       ...answered,
       refusal: { ...answered.refusal, detail: `${REMOVAL_PENDING_WORDS} (the venue said: ${answered.refusal.detail})` },

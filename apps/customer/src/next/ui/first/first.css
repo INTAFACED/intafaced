@@ -415,8 +415,8 @@
 }
 .ph .ft-first.ft-start .ft-intro,
 .ph .ft-first.ft-start .ft-risk {
-  padding: 16px;
-  gap: 11px;
+  padding: 14px 16px;
+  gap: 9px;
 }
 .ph .ft-first.ft-start .ft-intro h2 {
   font-size: 17px;
@@ -804,10 +804,12 @@
   padding-block-start: 3px;
   border-block-start: none;
   & button {
+    display: flex;
+    width: 100%;
+    text-align: start;
     border: var(--hl) solid var(--ft-edge);
     background: var(--ft-wash);
     border-radius: var(--r);
-    flex-direction: row;
     align-items: center;
     gap: 13px;
     padding: 12px;
@@ -847,6 +849,20 @@
     font-size: 11.5px;
   }
 }
+.ph .ft-first.ft-start .ft-alt {
+  & button {
+    gap: 10px;
+    padding: 10px;
+  }
+  & .face {
+    width: 21px;
+    height: 21px;
+  }
+  & small {
+    font-size: 11px;
+    text-wrap: pretty;
+  }
+}
 :is(.glass, .ph) .ft-accept {
   display: flex;
   flex-direction: column;
@@ -857,6 +873,16 @@
   & .press {
     --bh: 39px;
     width: 100%;
+  }
+  & .ft-keep {
+    gap: 16px;
+    padding-block-start: 3px;
+  }
+  & .ft-keep > .press {
+    flex: 1 1 auto;
+  }
+  & .ft-keep > .ft-link {
+    align-self: center;
   }
   & .ft-meta {
     display: flex;
@@ -964,5 +990,95 @@
     & .trade {
       animation: ft-settle 270ms 140ms both;
     }
+  }
+}
+
+:is(.glass, .ph) .ft-finding .ft-follow {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 10px;
+  border-block-start: var(--hl) solid var(--hair);
+  & p {
+    color: var(--w2);
+    font-size: 13px;
+  }
+}
+
+:is(.glass, .ph) .ft-read .ft-past {
+  & .ft-record {
+    display: flex;
+    flex: 1;
+    gap: 11px;
+    min-width: 0;
+  }
+  & .ft-samples {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+    gap: 4px;
+  }
+  & .ft-bend {
+    cursor: crosshair;
+    touch-action: pan-y;
+  }
+  & .ft-bend:focus-visible {
+    outline: var(--hl) solid var(--w3);
+    outline-offset: 3px;
+  }
+  & .ft-bend i {
+    background: var(--w4);
+  }
+  & .ft-bend b {
+    width: 6px;
+    height: 6px;
+  }
+  & .ft-values {
+    display: grid;
+    grid-template-rows: repeat(3, 1fr);
+    margin: 20px 0 18px;
+    font-size: 11px;
+    color: var(--w3);
+    text-align: end;
+    & span {
+      position: relative;
+      transform: translateY(-50%);
+      height: fit-content;
+      top: 23%;
+    }
+    & span:nth-child(2) {
+      top: 50%;
+    }
+    & span:last-child {
+      top: 77%;
+    }
+  }
+  & .ft-when {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--w3);
+    font-size: 11.5px;
+    line-height: 16px;
+    flex-wrap: wrap;
+    row-gap: 0;
+    & b {
+      font-weight: 540;
+      color: var(--w1);
+    }
+  }
+}
+.ph .home.ft-reading .ft-read .ft-past {
+  & .ft-values,
+  & .ft-clock {
+    display: none;
+  }
+  & .ft-when {
+    font-size: 10.5px;
+    gap: 0 5px;
+    line-height: 13px;
+  }
+  & .ft-axis {
+    font-size: 10px;
   }
 }

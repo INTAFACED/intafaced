@@ -32,6 +32,8 @@ export const stepOf = ({ what }: Todo, s: Security | null): Act =>
       : what === 'keys'
         ? { do: 'keys' }
         : { do: 'looked over', id: what };
+/** Somebody got in, and not every step after it is done yet. Once they are, the account looks as it always does, and a new break-in can be told. */
+export const midway = (st: Standing | null | undefined): boolean => !!st?.brokenInto?.todo.some((t) => !t.done);
 export const nameOf = (t: Todo, s: Security | null): string =>
   t.what !== 'second step'
     ? t.words

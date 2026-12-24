@@ -8,14 +8,14 @@ import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
-import { titleOfAct } from './words.ts';
+import { midway, titleOfAct } from './words.ts';
 import './you.css';
 
 export function AccountSheet({ act, at }: { act: Act | undefined; at: number }): JSX.Element {
   const open = useOpens(),
     person = usePlug().person,
     me = useKnown(person?.me),
-    /** Somebody got in: then the steps stand right under how it is. */ broken = !!useKnown(person?.standing)?.brokenInto,
+    /** Somebody got in: then the steps stand right under how it is. */ broken = midway(useKnown(person?.standing)),
     back = (): void => open(null, at - 1),
     go = (to: Act): void => open({ k: 'account', act: to }, at),
     /** One change after another: the next takes the place of the one that is done. */ on = (to: Act): void =>

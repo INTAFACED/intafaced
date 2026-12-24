@@ -55,6 +55,7 @@ import {
 import { asExchange, endsFirst } from './ends';
 import { isCoin, judgeCoin, ofCoin } from './coin';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
+import { judgeMargin, marginTo } from './margin';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, leftovers, stillOpen, type Moving, type Plan, type Step } from './plan';
@@ -389,6 +390,21 @@ export function createOrders(deps: OrdersDeps) {
     return withSums(facts);
   };
 
+  /** What a trade with its own margin holds, asked again for as long as somebody looks at a change of it. */
+  const own = new Map<string, { asked: number; now: Facts['ownMargin'] }>();
+  const withMargin = (facts: Facts): Facts => {
+    const last = own.get(olderKey(facts));
+    return last && last.now !== undefined ? { ...facts, ownMargin: last.now } : facts;
+  };
+  const readMargin = async (facts: Facts): Promise<Facts> => {
+    if (positionIn(facts)?.marginMode !== 'isolated') return facts;
+    const answer = await venue()
+      .isolatedMargin(facts.owner, { symbol: facts.market.symbol })
+      .catch(() => null);
+    own.set(olderKey(facts), { asked: Date.now(), now: answer?.ok ? answer.data.value : null });
+    return withMargin(facts);
+  };
+
   /** The market an order rests in, as far as anything read here knows. */
   const placeOf = (id: string, orders: readonly VenueOrder[] = []): MarketId | null =>
     [orders, whole?.()?.orders ?? [], ...[...known.values()].map((facts) => facts.orders)]
@@ -436,6 +452,14 @@ export function createOrders(deps: OrdersDeps) {
         void readSums(facts).then((now) => (now.soFar ? looks.set({ is: 'known', value: Date.now(), at: Date.now() }) : undefined));
       }
     }
+    if (draft.do === 'margin' && !facts.partial) {
+      const last = own.get(olderKey(facts));
+      if (positionIn(facts)?.marginMode === 'isolated' && Date.now() - (last?.asked ?? 0) > LOOK_MS) {
+        own.set(olderKey(facts), { asked: Date.now(), now: last?.now });
+        void readMargin(facts).then(() => looks.set({ is: 'known', value: Date.now(), at: Date.now() }));
+      }
+      return judged(draft, withMargin(facts));
+    }
     return judged(draft, summed, depth?.(market));
   }
 
@@ -449,6 +473,7 @@ export function createOrders(deps: OrdersDeps) {
     if (coin) return offered(judgeCoin(coin, facts));
     if (draft.do === 'close') return judgeClose(draft, facts).preview;
     if (draft.do === 'protect') return judgeProtect(draft, facts).preview;
+    if (draft.do === 'margin') return judgeMargin(draft, facts).preview;
     if (draft.do === 'open') return offered(judgeOpen(draft, facts, seen));
     const planned = planOf(draft, facts, seen);
     return planned.ok ? planned.plan.preview : stopped(blank(facts), planned.refusal);
@@ -476,6 +501,12 @@ export function createOrders(deps: OrdersDeps) {
     const said = together(draft, now, plans, turned, quote);
     return 'refused' in said ? stopped(unread(), said) : said.preview;
   }
+
+  /** What has to go into a trade, or can come out of it, for the exchange to close it by force at this price. */
+  const marginFor = (market: string, price: string): ReturnType<typeof marginTo> => {
+    const facts = lastOf(market);
+    return facts && marginTo(withMargin(facts), price);
+  };
 
   /** What a draft would do once `market` stands at this price, by the rules of its review. Today's order book says nothing about then. */
   function previewAt(draft: Draft, market: string, price: string): Preview {
@@ -518,7 +549,8 @@ export function createOrders(deps: OrdersDeps) {
     if (!read.ok) return no(read.refusal);
     const { from } = read;
     // A close whose account can't be read doesn't wait for another read, and one of several markets doesn't either.
-    const facts = SUMMED.has(draft.do) && from === null && !reads ? await readSums(read.facts) : withSums(read.facts);
+    const summed = SUMMED.has(draft.do) && from === null && !reads ? await readSums(read.facts) : withSums(read.facts);
+    const facts = draft.do === 'margin' ? await readMargin(summed) : summed;
     const planned = planOf(draft, facts, depth?.(market));
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
@@ -856,7 +888,8 @@ export function createOrders(deps: OrdersDeps) {
     if (not) return refused(not);
     const now = await readFor(mine.plan.closes, market, reads);
     if (!now.ok) return refused({ ...now.refusal, words: `${now.refusal.words} Nothing was sent.` });
-    const why = (now.from === null ? mine.plan.again(now.facts) : null) ?? old(reviewed) ?? (await noRoom(mine.plan, now.facts));
+    const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
+    const why = (now.from === null ? mine.plan.again(seen) : null) ?? old(reviewed) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
     // Whoever comes next has this market's turn by now.
     if (way.over.aborted) return refused(way.over.reason as Refusal);
@@ -1049,6 +1082,7 @@ export function createOrders(deps: OrdersDeps) {
       const { refused: code, words } = stopped;
       return refused({ refused: code, words: [words, ...before(went()), ...failed().filter((one) => one !== words)].join(' ') });
     }
+    if (mine.draft.do === 'margin') own.delete(olderKey(facts));
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again.
     const after = reads ? null : await read(market);
     const position = after?.ok ? positionIn(after.facts) : null;
@@ -1594,6 +1628,7 @@ export function createOrders(deps: OrdersDeps) {
     previewAt,
     /** Its first figures are on their way, so a preview has none yet. Without a wallet, or after a read that failed, this is false. */
     reads: (market: string): boolean => lastOf(market) === null && (underway.get(market) ?? 0) > 0,
+    marginFor,
     /** Whoever asks always gets an answer. A review sends nothing, so when it breaks nothing went out. */
     review: (asked: Draft): Promise<Reviewed | Refused> =>
       review(asked).catch(() => ({ refused: 'next.failed', words: 'That went wrong. Nothing was sent.' })),

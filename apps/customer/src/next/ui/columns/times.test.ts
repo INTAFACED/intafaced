@@ -1,0 +1,54 @@
+/** What lies where once the prices have moved. */
+import { expect, it } from 'vitest';
+import { ifMoved, withWaits } from '../../base/if-moved.ts';
+import { toPixel } from '../../base/dec.ts';
+import type { Holding } from '../../plug.ts';
+import { coinsThere } from './times.tsx';
+
+const btc = (where: Holding['where'], price = '100') => ({ asset: 'BTC', amount: '1', price, value: price, where });
+const noTrades = (): never => {
+  throw new Error('no trade is open');
+};
+const market = (id: string): string | null => id.split('/')[0] ?? null;
+
+// Catches: the wallet losing money because a stop sold coins in the trading account, and coins that were bought on the way standing nowhere,
+// so that the places on the Money page don't add up to the total above them (review of #17739).
+it('puts what is sold and bought on the way into the trading account, and leaves the other places alone', () => {
+  const held = [btc('wallet'), btc('trading')],
+    stop = withWaits(held, [], [{ market: 'BTC/USDC', price: '90', size: '1' }], market, () => '100'),
+    fell = ifMoved(noTrades, [], stop, '-0.2');
+  expect(coinsThere(held, fell.own, -0.2)).toEqual([
+    { asset: 'BTC', where: 'wallet', value: 80 },
+    { asset: 'BTC', where: 'trading', value: 0 },
+  ]);
+  expect(fell.own.map((x) => x.cash)).toEqual(['90']);
+
+  // One more is on its way there: it moves with the price, and the stop sells only what lies there already.
+  const coming = { ...btc('trading'), amount: '0.1', value: '10', onItsWay: true as const },
+    two = [coming, btc('trading')],
+    with10 = ifMoved(
+      noTrades,
+      [],
+      withWaits(two, [], [{ market: 'BTC/USDC', price: '90', size: '1' }], market, () => '100'),
+      '-0.2',
+    );
+  expect(coinsThere(two, with10.own, -0.2).map((x) => x.value)).toEqual([8, 0]);
+  expect(with10.change).toBe('-12');
+
+  // Nothing is held, or only in the wallet: what the buy brings lies in the trading account either way.
+  const buy = [{ market: 'ETH/USDC', side: 'buy' as const, price: '900', size: '1' }];
+  for (const eth of [[], [{ asset: 'ETH', amount: '1', price: '1000', value: '1000', where: 'wallet' as const }]]) {
+    const there = ifMoved(
+        noTrades,
+        [],
+        withWaits(eth, buy, [], market, () => '1000'),
+        '-0.2',
+      ),
+      places = coinsThere(eth, there.own, -0.2);
+    expect(places.filter((x) => x.where === 'trading')).toEqual([{ asset: 'ETH', where: 'trading', value: 800 }]);
+    // All places together changed by what the calculation says changed.
+    const before = eth.reduce((n, x) => n + Number(x.value), 0),
+      cash = there.own.reduce((n, x) => n + toPixel(x.cash), 0);
+    expect(places.reduce((n, x) => n + (x.value ?? 0), 0) + cash - before).toBeCloseTo(toPixel(there.change!), 6);
+  }
+});

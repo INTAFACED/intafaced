@@ -29,7 +29,21 @@ import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
 
-const FORMS = new Set(['swap', 'trade', 'exit', 'alert', 'taken', 'send', 'shift', 'sure', 'suremoney', 'suresell', 'people', 'move']);
+const FORMS = new Set([
+  'swap',
+  'trade',
+  'exit',
+  'margin',
+  'alert',
+  'taken',
+  'send',
+  'shift',
+  'sure',
+  'suremoney',
+  'suresell',
+  'people',
+  'move',
+]);
 const ICON: Record<Exclude<Room, 'account'>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
   markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
@@ -112,6 +126,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       plug,
       open,
       times,
+      ...(leave ? { leave } : {}),
       ...(elsewhere ? { elsewhere } : {}),
       ...(href ? { href } : {}),
       desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),

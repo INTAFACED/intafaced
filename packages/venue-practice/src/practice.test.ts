@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { withdrawalAssetOf, type VenueLegOutcome, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { feeOn } from './fees.js';
 import {
   a,
   BTC,
@@ -68,15 +69,16 @@ describe('an account', () => {
     }).toEqual(before);
   });
 
-  // Catches: a retry or a double click that trades twice; the answer to the first must come back, also after a restart.
+  // Catches: a retry or a double click that trades twice, also after a restart. The second copy hears only that it was used, as at Hyperliquid.
   it('does one signed action once, however often it arrives', async () => {
     const w = btc();
     const { prepared, signature } = await signed(w, ann, market('buy', { amount: '0.1', price: '101000' }));
     const [first, second] = await Promise.all([w.venue.submit(prepared, signature), w.venue.submit(prepared, signature)]);
-    expect(second).toEqual(first);
+    const used = { definite: false, reason: 'already_submitted' };
+    expect([taken(first), second]).toEqual([true, used]);
     w.restart();
     w.live('BTC', { bid: '100000', ask: '100010' });
-    expect(await w.venue.submit(prepared, signature)).toEqual(first);
+    expect(await w.venue.submit(prepared, signature)).toEqual(used);
     expect(f((await positionOf(w, ann))!.size)).toBe('0.1');
     expect(await fillsOf(w, ann)).toHaveLength(1);
   });
@@ -364,6 +366,18 @@ describe('an order', () => {
     expect((await fillsOf(w, ann)).map((x) => f(x.price))).toEqual(['99999', '99999']);
   });
 
+  // Catches: repeats in a single message. Two distinct trades at the same price and time still both count.
+  it('counts each trade once within a batch and across a replay', async () => {
+    const w = btc();
+    await send(w, ann, order('buy', { amount: '0.05', price: '99999' }));
+    const one = { id: 'first', timeMs: ++w.now, px: '99998', sz: '0.01', takerSide: 'sell' } as const;
+    const two = { ...one, id: 'second' };
+    w.venue.onTrades('BTC', [one, one, two]);
+    w.venue.onTrades('BTC', [two, one]);
+    expect((await fillsOf(w, ann)).map((x) => f(x.amount))).toEqual(['0.01', '0.01']);
+    expect((await openOf(w, ann)).map((o) => f(o.remaining))).toEqual(['0.03']);
+  });
+
   // Catches: two testers trading with each other, or one tester's order moving the price another one sees (OPERATOR's point 3).
   it('never meets another person and never shows in the book', async () => {
     const w = btc();
@@ -463,7 +477,6 @@ describe('an order that opens once its price is reached', () => {
     const wants = entry('buy', 'stop_loss', { amount: '0.1', at: '101000', price: '102000' });
     const said = (await w.venue.preview(ann.account, wants)).value;
     expect(said).toMatchObject({ refusal: null, fill: { known: false }, atTrigger: { holds: { known: true, value: 0n } } });
-    expect(refusal(await send(w, ann, { ...wants, trigger: { ...wants.trigger!, price: a('99000') } }))).toBe('venue_rejected');
     await send(w, ann, wants);
     // More than the account can carry, for the same moment, and one behind it that it can.
     await send(w, ann, entry('buy', 'stop_loss', { amount: '3', at: '101000', price: '102000' }));
@@ -665,7 +678,8 @@ describe('a position', () => {
     await send(w, ben, market('buy', { amount: '1', price: '101000' }));
     w.live('BTC', { bid: '50000', ask: '50010' });
     expect([await positionOf(w, ann), await positionOf(w, ben)]).toEqual([null, null]);
-    expect(await money(w, ann)).toBe('9499.95');
+    // Its margin was a twentieth of its value at the mark price, and the dollar it was bought above that: 501.
+    expect(await money(w, ann)).toBe('9499');
     expect(await money(w, ben)).toBe('0');
   });
 
@@ -710,5 +724,184 @@ describe('a position', () => {
       a('500') + now.removable - (now.minimumMargin > now.margin + a('-1') ? now.minimumMargin - now.margin + a('1') : 0n),
     );
     expect(refusal(await leverage(w, ann, 10, 'cross'))).toBe('venue_rejected');
+  });
+});
+
+/**
+ * What Hyperliquid's test network answered on 25 Dec 2026, to a wallet made for that: its own prices, sizes, fees and results. TEST money.
+ * A coin here with the same steps stands in for the one that was traded there.
+ */
+describe('as Hyperliquid answered the same', () => {
+  const HYPE = 'HYPE-PERP';
+  /** The book and the mark price of a moment. `levels` are what the order met, from the best on. */
+  const meets = (
+    w: World,
+    coin: string,
+    side: 'buy' | 'sell',
+    levels: readonly (readonly [px: string, sz: string])[],
+    mark = levels[0]![0],
+  ) => {
+    const far = String(Number((Number(levels[0]![0]) * (side === 'buy' ? 0.99 : 1.01)).toPrecision(4)));
+    const [met, other] = [levels.map(([px, sz]) => ({ px, sz })), [{ px: far, sz: '1000' }]];
+    w.venue.onBook({ coin, timeMs: ++w.now, bids: side === 'buy' ? other : met, asks: side === 'buy' ? met : other });
+    w.prices(coin, mark);
+  };
+  const row = async (w: World, symbol: string) => {
+    const p = await positionOf(w, ann, symbol);
+    return p && `${p.side} ${f(p.size)} at ${f(p.entryPrice)}`;
+  };
+  const past = async (w: World) =>
+    (await w.venue.orderHistory(ann.account)).value.map(({ order: o }) =>
+      `${o.origin} ${f(o.amount)} ${o.status} ${o.cancelReason ?? ''}`.trim(),
+    );
+
+  // Catches: a fee that is a millionth more or less than Hyperliquid takes. Each row is a trade that a TEST wallet took on its test network
+  // on 25 Dec 2026, at its rate of 0.045 %: the price, the size and the fee as the exchange listed them.
+  it.each([
+    ['1583.3', '0.01', '0.007124'],
+    ['1574.8', '0.0077', '0.005456'],
+    ['1574.9', '0.0166', '0.011764'],
+    ['1582.7', '0.0076', '0.005412'],
+    ['49735', '0.00037', '0.00828'],
+    ['61.407', '0.27', '0.00746'],
+    ['0.003968', '3351', '0.005983'],
+    ['0.11108', '119.8', '0.005988'],
+  ])('takes the fee that Hyperliquid took: at %s for %s it is %s', (price, size, fee) => {
+    expect(f(feeOn((a(price) * a(size)) / a('1'), a('4.5')))).toBe(fee);
+  });
+
+  // Catches: an entry price, a result or a fee that is rounded another way than there, or money that moves by the rounded result.
+  it('cuts the entry price and the fee, counts a result from the entry it shows, and moves the money by neither', async () => {
+    const w = world({ start: '120' });
+    const deal = async (side: 'buy' | 'sell', amount: string, levels: readonly (readonly [string, string])[], reduceOnly = false) => {
+      meets(w, 'HYPE', side, levels);
+      const price = String((Number(levels[0]![0]) * (side === 'buy' ? 1.05 : 0.95)).toFixed(2));
+      expect(taken(await send(w, ann, market(side, { symbol: HYPE, amount, price, reduceOnly })))).toBe(true);
+      return row(w, HYPE);
+    };
+    const held = [
+      await deal('buy', '0.18', [['61.58', '9']]),
+      await deal('buy', '0.21', [['61.564', '9']]),
+      await deal('buy', '0.22', [['61.564', '9']]),
+      await deal('sell', '0.23', [['61.356', '9']], true),
+      await deal('sell', '0.65', [
+        ['61.356', '0.17'],
+        ['61.335', '9'],
+      ]),
+      await deal('buy', '0.27', [['61.407', '9']], true),
+    ];
+    expect(held).toEqual([
+      'long 0.18 at 61.58',
+      'long 0.39 at 61.5713',
+      'long 0.61 at 61.5687',
+      'long 0.38 at 61.5687',
+      'short 0.27 at 61.335',
+      null,
+    ]);
+    const fills = await fillsOf(w, ann);
+    expect(fills.map((x) => [f(x.venueFee), x.realisedPnl === null ? null : f(x.realisedPnl)])).toEqual([
+      ['0.004987', null],
+      ['0.005817', null],
+      ['0.006094', null],
+      ['0.00635', '-0.048921'],
+      ['0.004693', '-0.036159'],
+      ['0.013248', '-0.049077'],
+      ['0.00746', '-0.01944'],
+    ]);
+    const cash = fills.reduce((sum, x) => sum + (x.side === 'sell' ? 1n : -1n) * ((x.price * x.amount) / a('1')) - x.venueFee, a('120'));
+    expect(await money(w, ann)).toBe(f(cash));
+  });
+
+  // Catches: an isolated position that is given other margin than there, or lower leverage that quietly takes money from the account.
+  it('gives an isolated position its margin at the mark price, takes the fee out of it, and moves no money for lower leverage', async () => {
+    const w = world({ start: '120' });
+    const margin = async () => f((await positionOf(w, ann))!.margin);
+    meets(w, 'BTC', 'buy', [['1580.8', '9']], '1580.1');
+    await leverage(w, ann, 7, 'isolated');
+    await send(w, ann, market('buy', { amount: '0.0146', price: '1660' }));
+    expect(await margin()).toBe('3.295472');
+    expect(taken(await leverage(w, ann, 9, 'isolated'))).toBe(true);
+    expect(refusal(await leverage(w, ann, 5, 'isolated'))).toBe('venue_rejected');
+    expect(await margin()).toBe('3.295472');
+    meets(w, 'BTC', 'buy', [['1580.2', '9']], '1580');
+    await send(w, ann, market('buy', { amount: '0.0083', price: '1660' }));
+    expect(await margin()).toBe('4.748341');
+    meets(w, 'BTC', 'sell', [['1579.7', '9']]);
+    await send(w, ann, market('sell', { amount: '0.0076', price: '1500', reduceOnly: true }));
+    expect(await margin()).toBe('3.168863');
+  });
+
+  // Catches: a part closed here that is refused there, and a small order that is counted at another price.
+  it('takes no order under 10 dollars at the price it would get, unless it closes all', async () => {
+    const w = world({ start: '120' });
+    meets(w, 'BTC', 'buy', [['1583', '9']]);
+    const says = async (asked: ReturnType<typeof market>) => refusal(await send(w, ann, asked)) ?? 'taken';
+    const small = 'order_below_venue_min';
+    // four dollars at the price of now, and nineteen at its own limit
+    expect(await says(market('buy', { amount: '0.0026', price: '7750' }))).toBe(small);
+    expect(await says(order('sell', { amount: '0.0016', price: '7750' }))).toBe('taken');
+    expect(await says(order('buy', { amount: '0.0102', price: '1267' }))).toBe('taken');
+    expect(await says(market('buy', { amount: '0.0114', price: '1660' }))).toBe('taken');
+    meets(w, 'BTC', 'sell', [['1583', '9']]);
+    expect(await says(market('sell', { amount: '0.0044', price: '1500', reduceOnly: true }))).toBe(small);
+    expect(await says(market('sell', { amount: '0.007', price: '1500', reduceOnly: true }))).toBe('taken');
+    expect(await says(market('sell', { amount: '0.0044', price: '1500', reduceOnly: true }))).toBe('taken');
+    expect(await positionOf(w, ann)).toBeNull();
+  });
+
+  // Catches: a price that is taken here and refused there, or the other way round.
+  it('takes a price from a fifth of the price of now to five times it', async () => {
+    const w = world({ start: '120' });
+    meets(w, 'BTC', 'buy', [['1583.8', '9']], '1583.8');
+    const says = async (side: 'buy' | 'sell', amount: string, price: string) =>
+      codeOf(send(w, ann, order(side, { amount, price })).then(refusal));
+    expect([await says('sell', '0.0016', '7760'), await says('sell', '0.0016', '8077')]).toEqual(['taken', 'price_outside_venue_band']);
+    expect([await says('buy', '0.0377', '318.3'), await says('buy', '0.0377', '315.1')]).toEqual(['taken', 'price_outside_venue_band']);
+  });
+
+  // Catches: a stop that this exchange turns away and that one takes: it closes at once there, or lies in wait for the next trade.
+  it('takes a stop whose price has passed and one with nothing to close, and drops one for a part under 10 dollars when it goes off', async () => {
+    const w = world({ start: '120' });
+    const now = () => meets(w, 'BTC', 'sell', [['1583', '9']]);
+    const stop = (amount: string, at: string) => send(w, ann, exit('stop_loss', 'sell', { amount, at }));
+    now();
+    expect(taken(await stop('0.0076', '1740'))).toBe(true);
+    now();
+    expect(await past(w)).toEqual(['stop 0.0076 rejected reduce_only']);
+    // One that waits stands beside a short that it can't close, and leaves when that short ends.
+    await stop('0.0076', '1266');
+    await send(w, ann, market('sell', { amount: '0.0076', price: '1500' }));
+    expect(await openOf(w, ann)).toHaveLength(1);
+    meets(w, 'BTC', 'buy', [['1583', '9']]);
+    await send(w, ann, market('buy', { amount: '0.0076', price: '1660', reduceOnly: true }));
+    expect(await openOf(w, ann)).toHaveLength(0);
+    await send(w, ann, market('buy', { amount: '0.0143', price: '1660' }));
+    expect(taken(await stop('0.0032', '1743'))).toBe(true);
+    now();
+    expect([await row(w, BTC), (await past(w))[0]]).toEqual(['long 0.0143 at 1583', 'stop 0.0032 rejected below_minimum']);
+    // All of a position closes at any size.
+    await send(w, ann, market('sell', { amount: '0.0099', price: '1500', reduceOnly: true }));
+    await stop('0.0044', '1743');
+    now();
+    expect(await positionOf(w, ann)).toBeNull();
+  });
+
+  // Catches: closing orders that together are for more than the position: there an older one shrinks and then leaves.
+  it('keeps the resting orders that only close within the position, the newest first', async () => {
+    const w = world({ start: '120' });
+    meets(w, 'BTC', 'buy', [['1582.6', '9']]);
+    await send(w, ann, market('buy', { amount: '0.019', price: '1660' }));
+    const target = async (price: string) => {
+      await send(w, ann, order('sell', { amount: '0.0127', price, reduceOnly: true }));
+      return (await openOf(w, ann)).map((o) => `${f(o.remaining)} at ${f(o.price)}`);
+    };
+    expect(await target('1899.8')).toEqual(['0.0127 at 1899.8']);
+    expect(await target('2058.1')).toEqual(['0.0063 at 1899.8', '0.0127 at 2058.1']);
+    expect(await target('1741.5')).toEqual(['0.0063 at 2058.1', '0.0127 at 1741.5']);
+    meets(w, 'BTC', 'sell', [['1582.6', '9']]);
+    await send(w, ann, market('sell', { amount: '0.0076', price: '1504', reduceOnly: true }));
+    expect((await openOf(w, ann)).map((o) => `${f(o.remaining)} at ${f(o.price)}, filled ${f(o.filled)}`)).toEqual([
+      '0.0114 at 1741.5, filled 0',
+    ]);
   });
 });

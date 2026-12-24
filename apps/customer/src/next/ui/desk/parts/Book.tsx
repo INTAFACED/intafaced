@@ -239,7 +239,9 @@ export function Book({ m }: { m: Market }) {
                     <i style={{ width: share * 100 + '%' }} />
                   </div>
                   <Pair name={asks.length === bids.length ? count + ' levels' : bids.length + ' bids · ' + asks.length + ' asks'}>
-                    {number(b, 3, 1)} / {number(a, 3, 1)} {m.base}
+                    <span data-open>
+                      {number(b, 3, 1)} / {number(a, 3, 1)} {m.base}
+                    </span>
                   </Pair>
                   {extra >= 150 && (
                     <Pair name={group ? 'Grouped spread' : 'Spread'}>

@@ -5,7 +5,7 @@ import { inNext } from './next-paths';
 /**
  * Which front an account gets is said by the server alone, in its sign-in answer (`front: 'next'`). The browser only
  * remembers that there was such an answer, so that the next page load asks again before it draws anything. Setting this by
- * hand opens nothing: the page asks, hears no, and opens the old front (`next-door.ts`).
+ * hand opens no account in the new front: the page asks, hears no, and opens the old one (`next-door.ts`).
  */
 export const FRONT_MEMORY = 'intafaced.front.v1';
 /** The head script in `boot.ts` puts this on the page when it left the old front's styles out. */
@@ -19,8 +19,20 @@ export const FOR_EVERYBODY = 'data-front-for-everybody';
 /** Whether this browser asks for the new front before it draws. The head script in `boot.ts` decides the same. */
 export function remembersNext(): boolean {
   try {
-    if (localStorage.getItem(FRONT_MEMORY) === 'next') return true;
+    if (hadNext()) return true;
     return document.documentElement.hasAttribute(FOR_EVERYBODY) && !rests();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether somebody had the new front in this browser by the server's own yes, and nobody has heard a no here since. It stays after a sign-out: whoever
+ * comes back finds the door they know. Set by hand it shows that door to a visitor, and nobody's account.
+ */
+export function hadNext(): boolean {
+  try {
+    return localStorage.getItem(FRONT_MEMORY) === 'next';
   } catch {
     return false;
   }

@@ -1,14 +1,15 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
 import { createContext, useContext, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
-import { abs, add, cmp, mul, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
-import { dateWords } from '../columns/locale.ts';
-import { Face, HouseIs, cash, hour, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { Past } from './history.tsx';
+import { Face, HouseIs, cash, hour, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
 import { Opens } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
+import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 
@@ -149,12 +150,13 @@ function useAccount(first: First, source: Plug) {
     info,
   };
 }
-const ReadingIs = createContext<ReturnType<typeof useAccount> | null>(null);
+/** `enter`: opens the door over this page. */
+const ReadingIs = createContext<(ReturnType<typeof useAccount> & { enter(part?: string): void }) | null>(null);
 export const useReading = () => useContext(ReadingIs);
 
 function Reading({ first, source, children }: { first: First; source: Plug; children: ReactNode }) {
   const house = useContext(HouseIs),
-    r = useAccount(first, source);
+    r = { ...useAccount(first, source), enter: (part?: string) => house.leave?.({ room: 'door', ...(part ? { part } : {}) }) };
   const select = (id: string) => {
     const trade = known(source.positions.read())?.find((p) => idOf(source, p.market) === id);
     if (trade) r.choose(trade.market);
@@ -215,7 +217,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
         <span>
           {label}
           {time ? ' · ' + hour(time) : ''}
-          {snapshot ? (read?.asks ? ' · Read only' : '') : ' · Play money'}
+          {snapshot ? (read?.asks || read?.visiting ? ' · Read only' : '') : ' · Play money'}
         </span>
         <div className="ft-row ft-modes">
           {!snapshot && focus ? (
@@ -306,7 +308,9 @@ function Acceptance() {
       ) : info.line ? (
         <small>{info.line}</small>
       ) : null}
-      {read?.refused ? (
+      {read?.visiting ? (
+        <Keep />
+      ) : read?.refused ? (
         <p role="alert">{read.refused}</p>
       ) : read?.asks ? (
         <>
@@ -331,58 +335,37 @@ function Acceptance() {
   );
 }
 
-/** The public record ends where the exchange stopped reporting it. The separate price scale starts at the read. */
-function Past({ history }: { history: NonNullable<import('../../plug/copy.ts').Found['history']> }) {
-  const { points, words } = history;
-  const date = (t: number) => dateWords(t, { day: 'numeric', month: 'short', year: '2-digit' });
-  const first = points[0]!,
-    last = points[points.length - 1]!;
-  const ink = useMemo(() => {
-    let lo = first.v,
-      hi = first.v;
-    for (const p of points) {
-      lo = Math.min(lo, p.v);
-      hi = Math.max(hi, p.v);
-    }
-    const x = (t: number) => ((t - first.t) * 1000) / Math.max(1, last.t - first.t);
-    const y = (v: number) => (hi === lo ? 85 : 157 - ((v - lo) * 144) / (hi - lo));
-    return {
-      path: points.map((p, i) => (i && !p.gap ? 'L' : 'M') + x(p.t).toFixed(2) + ' ' + y(p.v).toFixed(2)).join(' '),
-      end: y(last.v),
-    };
-  }, [points, first, last]);
-  return (
-    <div
-      className="ft-past"
-      title={words}
-      role="img"
-      aria-label={'Account value on Hyperliquid from ' + date(first.t) + ' to ' + date(last.t) + '. ' + words}
-    >
-      <div className="ft-bend">
-        <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true">
-          {[11, 48, 85, 122, 159].map((t) => (
-            <path key={t} d={'M0 ' + t + 'H1000'} stroke="var(--hair)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />
-          ))}
-          <path
-            className="ft-trace"
-            d={ink.path}
-            stroke="var(--w1)"
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-            fill="none"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-        <i style={{ right: 0 }}>
-          <b style={{ top: ink.end / 1.7 + '%' }} />
-        </i>
-      </div>
-      <div className="ft-axis">
-        <span>{date(first.t)}</span>
-        <span>At read</span>
-      </div>
-    </div>
+/** Read by somebody without an account: the door opens over it, and once they are through, it becomes their own by itself. */
+function Keep() {
+  const { first, original, enter } = useReading()!;
+  const who = useKnown(original.who),
+    next = who?.next;
+  if (first.visitor)
+    return (
+      <>
+        <small>
+          Nothing is saved yet. With an account it’s yours to trade, in play money
+          {first.now?.at === 'read' && first.now.found.address ? ', and we keep the address with it.' : '.'}
+        </small>
+        <div className="ft-row ft-keep">
+          <button type="button" className="press" onClick={() => void first.copy?.copy().then(() => enter('new'))}>
+            Make an account to keep it
+          </button>
+          <button type="button" className="ft-link" onClick={() => void first.copy?.copy().then(() => enter())}>
+            Sign in
+          </button>
+        </div>
+      </>
+    );
+  return next?.wallet ? (
+    <>
+      <small>{who?.blocked} Then this is yours, in play money.</small>
+      <button type="button" className="press" onClick={() => void next.start()}>
+        {next.words}
+      </button>
+    </>
+  ) : (
+    <p role="status">Opening your practice account…</p>
   );
 }
 
@@ -542,11 +525,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     end,
     ready,
     empty,
-    editing,
-    edit,
     snapshot,
     first,
-    original,
     every,
   } = useReading()!;
   const plug = usePlug(),
@@ -610,7 +590,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
               <>
                 {cmp(amount, '0') < 0 ? 'you lose ' : cmp(amount, '0') > 0 ? 'you gain ' : 'your change is '}
                 <b className={tone(amount)}>{cash(abs(amount))}</b>
-                {held ? ', your ' + symbol + ' counted in' : ''}.
+                {held ? ', including the ' + symbol + ' you own' : ''}.
               </>
             ) : (
               'the result is unknown.'
@@ -624,23 +604,113 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
           ) : null}
           {answer?.unsure ? <p>Margin data is incomplete. These figures assume no further liquidations.</p> : null}
-          {!snapshot && exposed ? (
-            <>
-              <button type="button" className="ft-query" aria-expanded={editing} onClick={() => edit(!editing)}>
-                <span>{editing ? 'Stop preview' : 'Try a stop on ' + symbol}</span>
-                <b>{editing ? 'Hide' : '↗'}</b>
-              </button>
-              {editing ? <Stop key={focus.market} source={plug} trade={focus} snapshot={snapshot} phone={phone} /> : null}
-            </>
-          ) : null}
-          {!snapshot && focus && !editing ? (
-            <button type="button" className="ft-link" onClick={() => showLine(original, 'Can I walk away?')}>
-              Can I walk away? ↗
-            </button>
-          ) : null}
+          {!snapshot && focus ? <Follow phone={phone} /> : null}
         </>
       )}
       <Acceptance />
+    </div>
+  );
+}
+
+/** One useful action on the practice account. Remember only which tools were opened for this copy. */
+function Follow({ phone }: { phone: boolean }) {
+  const { original, made, focus, symbol, editing, edit, bare } = useReading()!;
+  const house = useContext(HouseIs);
+  const open = useOpen();
+  const market = useMarket(focus?.market);
+  const reading = useKnown(original.reading);
+  const positions = useKnown(original.positions);
+  const saved = useMemo(() => original.kept?.('first-look-tools', { copy: 0, stop: false, half: false, opened: false }), [original]);
+  const previous = useKnown(saved);
+  if (!focus || !symbol || !made) return null;
+  const done = previous?.copy === made.copied ? previous : { copy: made.copied, stop: false, half: false, opened: false };
+  const used = (what: 'stop' | 'half' | 'opened') => saved?.set({ ...done, [what]: true });
+  if (bare.includes(focus) && (editing || !done.stop)) {
+    return (
+      <>
+        <button
+          type="button"
+          className="ft-query"
+          aria-expanded={editing}
+          onClick={() => {
+            if (!editing) used('stop');
+            edit(!editing);
+          }}
+        >
+          <span>{editing ? 'Stop preview' : 'Try a stop on ' + symbol}</span>
+          <b>{editing ? 'Hide' : '↗'}</b>
+        </button>
+        {editing ? <Stop key={focus.market} source={original} trade={focus} snapshot={false} phone={phone} /> : null}
+      </>
+    );
+  }
+  const query = 'close half of ' + symbol.toLowerCase();
+  // The same first match as the search line. Don't suggest it for two markets with the same name.
+  const match = done.half ? null : formsOf(original, query)[0];
+  const draft = !match?.which && match?.page.k === 'sure' ? match.page.draft : null;
+  if (draft?.do === 'close' && draft.share === '0.5' && draft.market === focus.market) {
+    const preview = original.preview(draft);
+    if (
+      preview.size &&
+      cmp(preview.size, '0') > 0 &&
+      cmp(preview.size, focus.size) < 0 &&
+      !preview.problems.some((p) => p.weight === 'stops')
+    ) {
+      return (
+        <div className="ft-follow">
+          <p>
+            Closing half would leave you {focus.side}{' '}
+            <b>
+              {many(sub(focus.size, preview.size), 32)} {symbol}
+            </b>
+            .
+          </p>
+          <button
+            className="ft-query"
+            type="button"
+            onClick={() => {
+              showLine(original, query);
+              used('half');
+            }}
+          >
+            <span>{query}</span>
+            <b>Preview ↗</b>
+          </button>
+        </div>
+      );
+    }
+  }
+  if (done.opened) return null;
+  const detail = reading?.all.find((f) => f.market === focus.market && f.opens.to === 'break even');
+  const unsure = positions?.some((p) => p.guardsRead === 'old' || p.guardsRead === 'unknown');
+  const walk = !unsure && bare.length > 0 && phone;
+  return (
+    <div className="ft-follow">
+      <p>
+        {walk
+          ? bare.length === 1
+            ? 'One open trade has no stop.'
+            : bare.length + ' open trades have no stop.'
+          : (detail?.words ?? (
+              <>
+                You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}
+                <b className={tone(focus.profit)}>{cash(focus.profit, true)}</b>.
+              </>
+            ))}
+      </p>
+      <button
+        className="ft-query"
+        type="button"
+        onClick={() => {
+          used('opened');
+          if (walk) showLine(original, 'Can I walk away?');
+          else if (phone) open('', coinOf(original, focus.market));
+          else house.desk(focus.market);
+        }}
+      >
+        <span>{walk ? 'Can I walk away?' : phone ? 'Open the ' + symbol + ' chart' : 'Open the desk on ' + symbol}</span>
+        <b>↗</b>
+      </button>
     </div>
   );
 }

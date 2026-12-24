@@ -1,5 +1,5 @@
 /** What one line of a trade says at its right: the same figure on the Mac and on the phone, with every fee inside. */
-import { isZero } from '../../base/dec.ts';
+import { cmp, isZero, neg } from '../../base/dec.ts';
 import type { Dec, Event, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 
@@ -29,3 +29,6 @@ export const brought = (l: Pick<Event, 'what' | 'amount' | 'effect'>): Dec | nul
 /** It only made a trade larger, so it cost its fee and neither won nor lost. */
 export const onlyFee = (l: Line, trade: Trade | undefined, part: boolean): boolean =>
   starts(l) || (isPerp(l) && (part || !trade) && (l.amount === null || isZero(l.amount)));
+/** All it did to what somebody has is what it cost, so the fee says it once. */
+export const onlyPaid = (l: Pick<Line, 'effect' | 'fee'>): boolean =>
+  !!l.effect && !!l.fee && !isZero(l.fee) && cmp(l.effect, neg(l.fee)) === 0;

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { dec, str } from '../../data/decimal';
+import { add, dec, str } from '../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import { whatIf } from './act';
-import { coinPrice, exitTold, slippageBps, standsAt } from './figures';
+import { coinPrice, dayMove, exitTold, slippageBps, standsAt } from './figures';
 import type { SoFar } from './orders/so-far';
 import { cents } from './orders/words';
 import { tradesOf } from './trades-of';
@@ -230,7 +230,30 @@ describe('the stop that a position shows', () => {
       trigger,
       result,
       open,
+      // the price stands at the entry: what lies ahead is the result without the 0.05 for coming in
+      ...(result === null ? {} : { ahead: str(add(dec(result)!, dec('0.05')!)) }),
       ...(covers === undefined ? {} : { covers }),
     });
   });
+  // Catches: "Comes next: stop −$2,247.37" beside "$2,248.80 from now" for the same stop, on one page (seen on the beta).
+  it('counts what lies ahead from the price of now', () => {
+    const ahead = (markPrice: string, side: 'long' | 'short', at: string) =>
+      exitTold({ ...held(), side, markPrice }, [{ ...rests(at, '1'), side: side === 'long' ? 'sell' : 'buy' }], 'stop_loss', {
+        sum,
+        bps: dec('5'),
+      })?.ahead;
+    expect([ahead('110', 'long', '95'), ahead('97', 'long', '95'), ahead('90', 'short', '105')]).toEqual([
+      '-15.0475',
+      '-2.0475',
+      '-15.0525',
+    ]);
+  });
+});
+
+// Catches: the total fell by $190 and "in 24h" by $6, because the price was new and its percentage up to half a minute old (seen on the beta).
+it('counts the day of a price from where it began to that very price', () => {
+  const row = { open: '47000', changePct: '0.057' };
+  expect([dayMove(row, '49820'), dayMove(row, '48880'), dayMove(row, '46530')]).toEqual(['0.06', '0.04', '-0.01']);
+  expect(dayMove({ open: null, changePct: '0.057' }, '49820')).toBe('0.057');
+  expect([dayMove({}, '49820'), dayMove(undefined, '49820')]).toEqual([null, null]);
 });

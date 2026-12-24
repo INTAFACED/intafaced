@@ -50,6 +50,19 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
         }
       : null;
   }
+  if (d.do === 'margin') {
+    const p = at(d.market);
+    return p
+      ? {
+          words: d.change === 'add' ? `the margin you put into ${base}` : `the margin you took out of ${base}`,
+          do: { to: 'review', draft: { do: 'margin', market: d.market, change: d.change === 'add' ? 'take' : 'add', amount: d.amount } },
+          still: () => {
+            const n = at(d.market);
+            return !!n && n.side === p.side && n.size === p.size && n.marginMode === 'isolated';
+          },
+        }
+      : null;
+  }
   if (d.do === 'cancel' && d.orders !== 'all' && d.orders.length === 1) {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);
     if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || Number(o.filled)) return null;

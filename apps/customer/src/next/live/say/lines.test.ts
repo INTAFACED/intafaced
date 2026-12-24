@@ -1047,6 +1047,48 @@ describe('while the positions can’t be read', () => {
     });
 });
 
+// Catches: "add 200 margin" read as a larger trade, or an amount that goes the other way.
+describe('the margin behind a trade', () => {
+  const into = (amount: string, market = 'BTC-PERP') => ({ do: 'margin', market, change: 'add', amount });
+  const out = (amount: string, market = 'BTC-PERP') => ({ do: 'margin', market, change: 'take', amount });
+  for (const line of [
+    'add 200 margin to btc',
+    'add $200 of margin to my btc',
+    'add 200 btc margin',
+    'btc add 200 margin',
+    'put 200 more margin into btc',
+    'put 200 margin in btc',
+    'increase btc margin by 200',
+  ])
+    reads(line, into('200'));
+  reads('add 1.5k margin to sol', into('1500', 'SOL-PERP'));
+  reads('add 12.345678 margin to btc', into('12.345678'));
+  for (const line of [
+    'take 100 margin out of btc',
+    'take out 100 margin from btc',
+    'remove $100 margin from my btc',
+    'reduce btc margin by 100',
+    'withdraw 100 margin from btc',
+  ])
+    reads(line, out('100'));
+  reads('add 200 margin', into('200'), { here: 'BTC-PERP' });
+  refuses('add margin to btc', /how much margin/i, [into('100')]);
+  refuses('add 10% margin to btc', /in dollars/i, [into('100')]);
+  refuses('add 0 margin to btc', /above zero/i);
+  refuses('btc margin', /Put margin into BTC, or take some out/, [into('100'), out('100')]);
+  refuses('btc margin 200', /or take some out/);
+  refuses('add 200 margin to doge', /no DOGE/);
+  refuses('add 200 margin to btc stop 44000', /stop/i);
+  refuses('add 200 take 100 margin btc', /one action/i);
+  // Only a trade has margin and leverage: who owns the coin too, or only the coin, still means the trade.
+  reads('add 20 margin to hype', into('20', 'HYPE-PERP'));
+  const alone = { do: 'leverage', market: 'HYPE-PERP', leverage: '10', marginMode: 'isolated' };
+  reads('hype 10x isolated', alone);
+  reads('hype 10x isolated', alone, { as: 'owner' });
+  // The same words without "margin" stay what they were, and how a trade is set up is something else.
+  reads('take half off btc', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' });
+});
+
 // Catches: a line read against the wrong side or size of what the person holds, or against an account that wasn't read as if it were empty.
 describe('read against the account the exchange gives', () => {
   const now = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 1 }), watch: () => () => undefined });

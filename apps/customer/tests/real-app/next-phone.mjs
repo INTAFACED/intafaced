@@ -71,3 +71,18 @@ export async function allow(sheet, until, asked, browserWallet) {
   }
   throw new Error('trading permission did not settle');
 }
+
+/**
+ * Presses what opens a review. It can be pressed while the page still reads what was permitted, so a prompt may take its place before the touch
+ * lands: then that prompt is answered first, each of them once (#17774). A touch that was sent is never sent again, and a review sends no order.
+ */
+export async function openReview(sheet, review, asked, browserWallet) {
+  for (let i = 0; ; i++) {
+    await allow(sheet, review, asked, browserWallet);
+    try {
+      return await review.tap({ timeout: 5000 });
+    } catch (e) {
+      if (i === 5 || /performing tap action/.test(e.message)) throw e;
+    }
+  }
+}

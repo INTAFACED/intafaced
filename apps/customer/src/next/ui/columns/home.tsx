@@ -2,8 +2,7 @@
 import { leads } from './can.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, cmp, mul, toPixel } from '../../base/dec.ts';
-import { atExit } from '../../base/exits.ts';
+import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Order, Owned, Plug, Position } from '../../plug.ts';
 import {
@@ -69,8 +68,14 @@ export interface Soon {
   at?: Dec;
   until?: number;
   /** It should have been there by now. */ late?: true;
+  /** Counted from now: what lies ahead, and never what the whole trade makes from its entry. */
   brings: Dec | null;
 }
+const carried = (all: readonly Position[]): Dec | null =>
+  all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
+/** What selling at the stop of a coin makes against its cost, without what it has made until now. */
+const coinAhead = (x: Owned): Dec | null =>
+  x.stop?.result && x.value && x.cost ? sub(x.stop.result, sub(x.value, mul(x.cost, x.size, 'half-up'))) : null;
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
 export function soon(plug: Plug): Soon[] {
   const out: Soon[] = [],
@@ -101,7 +106,7 @@ export function soon(plug: Plug): Soon[] {
       name: `Funding on ${paid.length === 1 ? '1 trade' : `${paid.length} trades`}`,
       page: { k: 'next' },
       until: Math.min(...paid.map((p) => p.carry!.next)),
-      brings: paid.map((p) => p.carry!.amount).reduce((a, b) => add(a, b), '0'),
+      brings: carried(positions),
     });
   const far = (m: MarketId, p: Dec): number => {
     const q = toPixel(quotes[m]?.mark ?? '0');
@@ -121,7 +126,7 @@ export function soon(plug: Plug): Soon[] {
           name: `${baseOf(plug, p.market)} ${what}`,
           page: { k: 'exit', id: idOf(plug, p.market), market: p.market, what },
           at: e.trigger,
-          brings: atExit(e),
+          brings: e.ahead ?? null,
         });
   // The target of a coin is a sale that waits, and stands with the orders.
   for (const x of known(plug.owned?.read()) ?? [])
@@ -134,7 +139,7 @@ export function soon(plug: Plug): Soon[] {
         name: `${x.asset} you own, stop`,
         page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
         at: x.stop.trigger,
-        brings: atExit(x.stop),
+        brings: coinAhead(x),
       });
   for (const o of orders)
     if (o.role !== 'stop' && o.role !== 'target') {
@@ -166,6 +171,20 @@ export function soon(plug: Plug): Soon[] {
   return out.sort((a, b) => a.near - b.near);
 }
 const left = (o: Order): Dec => (cmp(o.filled, '0') > 0 ? add(o.size, `-${o.filled}`) : o.size);
+/** What it brings from now, so with every price: the lists around it draw again only for another line. */
+export function Brings({ x, className = '' }: { x: Soon; className?: string }): JSX.Element {
+  const plug = usePlug(),
+    exit = x.page.k === 'exit' ? x.page : null,
+    trade = usePart(plug.positions, (all) =>
+      exit ? (all.find((p) => p.market === exit.market)?.[exit.what]?.ahead ?? null) : x.id === 'funding' ? carried(all) : null,
+    ),
+    coin = usePart(plug.owned ?? (NONE as never), (all: readonly Owned[]) => {
+      const own = exit?.what === 'stop' ? all.find((one) => one.market === exit.market) : undefined;
+      return own ? coinAhead(own) : null;
+    }),
+    v = known(trade) ?? known(coin) ?? (exit ? null : x.brings);
+  return <span className={`${className} ${v ? tone(v) : ''}`}>{v ? cash(v, true) : ''}</span>;
+}
 export function SoonRow({ x }: { x: Soon }): JSX.Element {
   return (
     <Row
@@ -174,7 +193,7 @@ export function SoonRow({ x }: { x: Soon }): JSX.Element {
       face={x.face}
       name={x.name}
       {...(x.at && x.market ? { a: <Money market={x.market} at={x.at} /> } : {})}
-      b={x.brings ? <span className={tone(x.brings)}>{cash(x.brings, true)}</span> : ''}
+      b={<Brings x={x} />}
       c={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
     />
   );
@@ -333,7 +352,7 @@ export function Home(): JSX.Element {
         ) : null}
         {next.length ? (
           <>
-            <Part id="next" to={{ k: 'next' }} name="Comes next" a="at" b="brings" c="away" />
+            <Part id="next" to={{ k: 'next' }} name="Comes next" a="at" b="from now" c="away" />
             {next.slice(0, nexts).map((x) => (
               <SoonRow key={x.id} x={x} />
             ))}
@@ -794,24 +813,38 @@ export const SinceMoved = memo(function SinceMoved({
     />
   );
 });
+type Moved = {
+  what: string;
+  words: string;
+  market: MarketId | null;
+  amount: Dec | null;
+  more?: string | null;
+  did?: { size: Dec; price?: Dec };
+};
 /**
- * A coin bought or sold for dollars is an exchange, never a win or a loss: "$474.15 → 0.01 BTC". It says what went and what came, in no colour.
- * The size comes from the line's own words ("0.01 at 47415"), or from what the exchange showed of the order.
+ * A coin bought or sold for dollars: how much of it, at which price, and what it was worth. The size comes from the line's own words
+ * ("0.01 at 47415"), or from what the exchange showed of the order. Null: this is no such exchange, or nobody knows what it was worth.
  */
-export function swapped(
-  plug: Plug,
-  x: { what: string; words: string; market: MarketId | null; amount: Dec | null; more?: string | null; did?: { size: Dec } },
-): string | null {
+export function swapOf(plug: Plug, x: Moved): { bought: boolean; coin: string; sized: boolean; usd: Dec; price: Dec | null } | null {
   if (x.what !== 'trade' || !x.market || marketsBy(plug).get(x.market)?.kind !== 'spot') return null;
   // The exchange says no amount for a coin: size and price say it.
   const told = /^([\d.]+) at ([\d.]+)$/.exec(x.more ?? ''),
     dollars = x.amount ?? (told ? mul(told[1]!, told[2]!, 'half-up') : null);
   if (!dollars) return null;
   const b = baseOf(plug, x.market),
-    size = x.did?.size ?? /^([\d.]+) at /.exec(x.more ?? '')?.[1],
-    coin = size ? `${many(size)} ${b}` : b,
-    usd = cash(dollars.replace(/^-/, ''));
-  return (x.amount ? x.amount.startsWith('-') : x.words.endsWith(' bought')) ? `${usd} → ${coin}` : `${coin} → ${usd}`;
+    size = x.did?.size ?? told?.[1];
+  return {
+    bought: x.amount ? x.amount.startsWith('-') : x.words.endsWith(' bought'),
+    coin: size ? `${many(size)} ${b}` : b,
+    sized: !!size,
+    usd: dollars.replace(/^-/, ''),
+    price: x.did?.price ?? told?.[2] ?? null,
+  };
+}
+/** The same in one line, what went and what came, in no colour, because it is never a win or a loss: "$474.15 → 0.01 BTC". */
+export function swapped(plug: Plug, x: Moved): string | null {
+  const s = swapOf(plug, x);
+  return s && (s.bought ? `${cash(s.usd)} → ${s.coin}` : `${s.coin} → ${cash(s.usd)}`);
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
 export function Made({

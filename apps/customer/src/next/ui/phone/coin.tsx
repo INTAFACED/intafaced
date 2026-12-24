@@ -51,7 +51,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     row = useKnown(plug.daily?.board)?.rows[a?.id ?? id];
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
-      return x ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.guardsRead ?? ''}` : null;
+      return x ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.guardsRead ?? ''}|${x.marginMode}` : null;
     }),
     p = known(mine),
     blind = mine.is === 'unknown',
@@ -85,7 +85,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         <Why what="This market" of={[plug.daily?.asset(id)]} none="This market isn’t traded here." />
       </div>
     );
-  const [market, , stop, guards] = p ? p.split('|') : [],
+  const [market, , stop, guards, mode] = p ? p.split('|') : [],
     future = market ?? a.future,
     go = (page: Any): void => open(page, at),
     sure = (draft: Draft): Page => ({ k: 'sure', draft });
@@ -130,6 +130,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ['Close part', { k: 'close', id: a.id, market, share: '0.5' }],
         ['Target', { k: 'exit', id: a.id, market, what: 'target' }],
         ...ends,
+        ...(mode === 'isolated' ? [['Margin', { k: 'margin', id: a.id, market }] as [string, Any]] : []),
         ['Turn around', sure({ do: 'flip', market })],
         ...(plug.shared ? [['Share', { k: 'share', market }] as [string, Page]] : []),
         ['Alert', { k: 'alert', id: a.id, market: a.main }],

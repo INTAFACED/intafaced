@@ -10,6 +10,7 @@ import {
   mul,
   mulBps,
   parseAmount,
+  parseUnboundedAmount,
   proRata,
   sum,
   type Amount,
@@ -45,6 +46,52 @@ describe('parse / format are exact inverses', () => {
         expect(text).not.toBe('-0');
         expect(formatAmount(parseAmount(text))).toBe(text);
       }),
+    );
+  });
+
+  // Catches: a faster way to read an amount that takes a text the pattern refuses, or makes another amount of it.
+  it('reads exactly the texts the pattern allows, each as its own digits', () => {
+    const meant = (input: string): Amount | null => {
+      const [, sign, whole, frac = ''] = /^(-)?(\d+)(?:\.(\d+))?$/.exec(input.trim()) ?? [];
+      if (whole === undefined || frac.length > DECIMALS) return null;
+      const value = BigInt(whole) * SCALE + BigInt(frac.padEnd(DECIMALS, '0'));
+      return sign ? -value : value;
+    };
+    const read = (input: string): Amount | null => {
+      try {
+        return parseUnboundedAmount(input);
+      } catch (refusal) {
+        expect(refusal).toBeInstanceOf(MoneyError);
+        return null;
+      }
+    };
+    const pieces = fc.constantFrom(
+      '-',
+      '+',
+      '.',
+      ',',
+      ' ',
+      '\n',
+      '\u00a0',
+      'e',
+      'x',
+      '_',
+      '٣',
+      '0',
+      '00',
+      '7',
+      '123',
+      '000000000000000000',
+    );
+    const text = fc.oneof(
+      fc.array(pieces, { maxLength: 6 }).map((all) => all.join('')),
+      fc.stringMatching(/^ ?-?\d{0,30}\.?\d{0,20} ?$/),
+    );
+    fc.assert(
+      fc.property(text, (input) => {
+        expect(read(input)).toBe(meant(input));
+      }),
+      { numRuns: 5_000 },
     );
   });
 

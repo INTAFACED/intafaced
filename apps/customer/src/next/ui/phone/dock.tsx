@@ -66,9 +66,11 @@ export function Dock({
     list = useRef<HTMLDivElement>(null),
     hereRef = useRef(here),
     [high, setHigh] = useState(0),
-    house = useRef(useContext(HouseIs));
+    house = useRef(useContext(HouseIs)),
+    walk = useRef(visit);
   hereRef.current = here;
   house.current = useContext(HouseIs);
+  walk.current = visit;
   const cmd = useMemo(() => {
     let caught: Page | null = null,
       looking = false;
@@ -139,7 +141,11 @@ export function Dock({
         else if (v.room === 'desk')
           to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
         else if (v.room === 'door') house.current.leave?.(v);
-        else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
+        else if (v.room === 'home') {
+          field.current?.blur();
+          clear();
+          walk.current('home');
+        } else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
       },
     });
     const lead = (r: Found | undefined): Page | null => {

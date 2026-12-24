@@ -35,6 +35,7 @@ import {
 } from '../columns/kit.tsx';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
+import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { baseOf, known } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
@@ -1023,6 +1024,156 @@ function One({
       {a && p.value ? <Could a={a} worth={p.value} short={!up} /> : null}
       {p.coin ? null : <TradeCard market={market} a={a} quiet />}
       {a ? <Usual a={a} /> : null}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the money behind a trade
+const farOf = (e: Ending | null): string => (e?.safe ? 'no price reaches it' : e?.far ? `${pct(e.far, 1, false)} away` : 'not known');
+export function MarginForm({ id, market, way, amount }: { id: string; market: MarketId; way?: Way; amount?: Dec }): JSX.Element {
+  const [asked, ask, back] = useAsk<Draft>();
+  return (
+    <Form asked={!!asked} review={asked ? <Review draft={asked} back={back} /> : null}>
+      <Behind id={id} market={market} way={way} amount={amount} still={!!asked} ask={ask} />
+    </Form>
+  );
+}
+function Behind({
+  id,
+  market,
+  way,
+  amount,
+  still,
+  ask,
+}: {
+  id: string;
+  market: MarketId;
+  way: Way | undefined;
+  amount: Dec | undefined;
+  still: boolean;
+  ask(d: Draft): void;
+}): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    all = useMarks(a),
+    f = useMarginForm(market, { way, amount }),
+    { m, p, own, trouble, ends } = f,
+    adds = f.way === 'add',
+    then = ends.after?.at ?? null,
+    go = (): void => {
+      if (f.draft && f.ready) ask(f.draft);
+    };
+  useShown({
+    lines: [
+      ...others(all),
+      ...(ends.now.at && then ? [{ id: 'was', price: ends.now.at, word: 'Liquidation until now', kind: 'was' as const }] : []),
+      ...(then || ends.now.at
+        ? [
+            {
+              id: 'new:end',
+              price: (then ?? ends.now.at)!,
+              word: 'Liquidation',
+              kind: 'end' as const,
+              bright: true,
+              drag: still ? undefined : f.drag,
+            },
+          ]
+        : []),
+    ],
+  });
+  if (!p)
+    return (
+      <>
+        <Head>
+          <b>{known(plug.positions.read()) ? 'This trade is closed' : (a?.name ?? id)}</b>
+        </Head>
+        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
+      </>
+    );
+  const head = (
+    <small>
+      {a?.name ?? id} <span className={p.side}>{p.side}</span> {p.leverage}×
+    </small>
+  );
+  if (p.marginMode !== 'isolated')
+    return (
+      <>
+        <Head more={head}>
+          <b>Its margin</b>
+        </Head>
+        <Say lead>
+          This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
+          liquidation away.
+        </Say>
+        <Line to={{ k: 'add' }} name="Add money" more="to your trading account" />
+        <TradeCard market={market} a={a} quiet />
+      </>
+    );
+  return (
+    <>
+      <Head more={head}>
+        <Lens<Way>
+          label="Which way"
+          of={[
+            ['add', 'Add margin'],
+            ['take', 'Take out'],
+          ]}
+          on={f.way}
+          set={f.turn}
+        />
+      </Head>
+      <Big
+        label={adds ? 'Put into this trade' : 'Take out of this trade'}
+        dollars
+        value={f.text}
+        set={f.set}
+        go={go}
+        wrong={trouble?.weight === 'stops'}
+        under={
+          <>
+            <span>{own ? `${cash(own.most)} ${adds ? 'free' : 'can come out'}` : ' '}</span>
+            <span>{ends.after ? `Liquidation then ${farOf(ends.after)}` : ''}</span>
+          </>
+        }
+      />
+      {f.picks.length ? (
+        <>
+          <Picks label="How far away its liquidation then is" near on={f.text} of={f.picks} set={f.set} />
+          <p className="big-under">
+            <span>How far away its liquidation then is</span>
+          </p>
+        </>
+      ) : null}
+      <div className="f-if">
+        <span>{ends.after ? 'The exchange then closes it by force at' : 'The exchange closes it by force at'}</span>
+        <strong>{(ends.after ?? ends.now).safe ? 'No price' : priced(m, (ends.after ?? ends.now).at)}</strong>
+        <small>
+          {ends.after
+            ? `Until now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.`
+            : `That is ${farOf(ends.now)}.`}
+        </small>
+      </div>
+      {own ? (
+        <div className="tells">
+          <div className="tell head">
+            <span>Your money</span>
+            <small>now</small>
+            <b>after</b>
+          </div>
+          <Tell name="In this trade" was={cash(own.before.margin)}>
+            {cash((own.after ?? own.before).margin)}
+          </Tell>
+          <Tell name="Free to use" was={cash(own.before.free)}>
+            {cash((own.after ?? own.before).free)}
+          </Tell>
+          {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
+        </div>
+      ) : null}
+      {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
+      <Press press={go} off={!f.ready} step={stepOf(trouble)}>
+        Review
+      </Press>
+      <TradeCard market={market} a={a} quiet />
     </>
   );
 }

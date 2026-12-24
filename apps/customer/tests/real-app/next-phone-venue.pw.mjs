@@ -9,7 +9,7 @@ import { signIn } from './desk.mjs';
 import { api, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
-import { button, coin, allow } from './next-phone.mjs';
+import { button, coin, allow, openReview } from './next-phone.mjs';
 import { expectFront, openWallet, signInThere } from './next-front.mjs';
 import { nextVenue, wallet, START, FRONT } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
@@ -43,8 +43,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await field('Target, a price').blur();
   const asked = new Set();
   const review = button(page, 'Review');
-  await allow(page.getByRole('dialog', { name: 'Short Bitcoin', exact: true }), review, asked, browserWallet);
-  await review.tap();
+  await openReview(page.getByRole('dialog', { name: 'Short Bitcoin', exact: true }), review, asked, browserWallet);
   const hold = button(page, /^Hold to short BTC$/i);
   await allow(page.getByRole('dialog', { name: 'Short BTC', exact: true }), hold, asked, browserWallet);
   const sheet = page.getByRole('dialog').filter({ has: hold });
@@ -126,8 +125,7 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
       await amount.blur();
       const asked = new Set();
       const review = button(form, 'Review');
-      await allow(form, review, asked, browserWallet);
-      await review.tap();
+      await openReview(form, review, asked, browserWallet);
       const sheet = page.getByRole('dialog', { name: buy ? 'Buy BTC' : 'Sell part of your BTC', exact: true });
       const hold = button(sheet, buy ? /^Hold to buy BTC$/i : /^Hold to sell part of your BTC$/i);
       await allow(sheet, hold, asked, browserWallet);
@@ -173,8 +171,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
     await amount.fill(inbound ? '25' : '11');
     await amount.blur();
     const review = button(page, 'Review');
-    await allow(page, review, new Set());
-    await review.tap();
+    await openReview(page, review, new Set());
     const hold = button(page, inbound ? /^Hold to move \$25\.00$/ : /^Hold to move \$11\.00$/);
     const reviewSheet = page.getByRole('dialog').filter({ has: hold });
     await expect(fact(reviewSheet, 'Leaves')).toContainText(inbound ? '$25.00' : '$11.00');

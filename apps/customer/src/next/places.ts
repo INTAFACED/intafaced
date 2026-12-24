@@ -157,9 +157,9 @@ export function hrefOf(to: Visit): string {
     return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
 }
-/** The door, with the way back to where somebody is now. */
-export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>): string =>
-  `${PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
+/** The door, with the way back to where somebody is now. `new`: where an account is made. */
+export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>, part?: string): string =>
+  `${part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
 /** The door in the place of this address, or null when it opens for anybody: the account's own rooms are empty for somebody who isn't signed in. */
 export const doorBefore = (at: Pick<Location, 'pathname' | 'search' | 'hash'>, signedIn: boolean): string | null =>
   !signedIn && visitAt(at).room === 'account' ? signInAt(at) : null;

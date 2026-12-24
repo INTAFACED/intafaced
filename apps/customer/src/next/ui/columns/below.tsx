@@ -133,7 +133,7 @@ export function Soonest({ most }: { most: number }): JSX.Element | null {
   const all = soon(plug).slice(0, Math.max(4, most));
   return all.length ? (
     <>
-      <Part name="Comes next" a="at" b="brings" c="away" />
+      <Part name="Comes next" a="at" b="from now" c="away" />
       {all.map((x) => (
         <SoonRow key={x.id} x={x} />
       ))}

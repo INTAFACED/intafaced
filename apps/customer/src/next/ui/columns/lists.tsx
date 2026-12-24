@@ -1,5 +1,5 @@
 /** The lists: markets, what happened, what comes next, one order, and what the one line at the top finds. */
-import { toPixel } from '../../base/dec.ts';
+import { isZero, toPixel } from '../../base/dec.ts';
 import { Why, Did } from './state.tsx';
 import { memo, useContext, useRef, useState, type JSX } from 'react';
 import { short } from '../../base/format.ts';
@@ -47,9 +47,9 @@ import {
 } from './kit.tsx';
 import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
-import { Made, SinceMoved, SoonRow, soon, swapped } from './home.tsx';
+import { Made, SinceMoved, SoonRow, soon, swapOf, swapped } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
-import { brought } from './trade-line.ts';
+import { brought, onlyPaid } from './trade-line.ts';
 import { useKept } from './kept.ts';
 import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.tsx';
@@ -333,7 +333,8 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         <div className="empty">Reading…</div>
       </>
     );
-  const swap = swapped(plug, { ...x, more: l?.more ?? null });
+  const swap = swapOf(plug, { ...x, more: l?.more ?? null }),
+    paid = !!l && onlyPaid(l);
   return (
     <>
       <Head
@@ -344,7 +345,8 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           made ? (
             figureOf(made)
           ) : swap ? (
-            <span className="old">{swap}</span>
+            // what came of it: the coin, or the dollars. What went stands under it.
+            <>{swap.bought ? swap.coin : cash(swap.usd)}</>
           ) : brought(x) ? (
             <span className={tone(brought(x))}>{cash(brought(x), true)}</span>
           ) : (
@@ -357,14 +359,20 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           <OrderFacts made={made} />
         ) : (
           <>
-            {l?.more ? (
+            {swap ? (
+              <>
+                {swap.bought || !swap.sized ? null : <Fact name="Sold">{swap.coin}</Fact>}
+                {swap.price ? <Fact name="Price">{priced(m, swap.price)}</Fact> : null}
+                {swap.bought ? <Fact name="Worth">{cash(swap.usd)}</Fact> : null}
+              </>
+            ) : l?.more ? (
               <Words>
                 {/^([\d.]+) at ([\d.]+)$/.exec(l.more)
                   ? l.more.replace(/^([\d.]+) at ([\d.]+)$/, (_, n: string, p: string) => `${many(n)} ${b ?? ''} at ${priced(m, p)}`)
                   : plain(l.more)}
               </Words>
             ) : null}
-            {x.did ? (
+            {x.did && !swap ? (
               <>
                 <Fact name="Size">
                   {many(x.did.size)} {b}
@@ -374,10 +382,14 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             ) : null}
             {l ? (
               <>
-                <Fact name="Changed what you have by">
-                  <Did of={l.effect} />
-                </Fact>
-                <Fact name="Fee inside it">{l.fee === null ? 'not known' : booked(l.fee)}</Fact>
+                {paid ? null : (
+                  <Fact name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
+                    <Did of={l.effect} />
+                  </Fact>
+                )}
+                {l.fee !== null && isZero(l.fee) ? null : (
+                  <Fact name={paid ? 'Fee' : 'Fee inside it'}>{l.fee === null ? 'not known' : booked(l.fee)}</Fact>
+                )}
               </>
             ) : null}
           </>
@@ -458,7 +470,7 @@ export function Next(): JSX.Element {
         ))}
         {near.length ? (
           <>
-            <Part name="At a price, the nearest first" a="at" b="brings" c="away" />
+            <Part name="At a price, the nearest first" a="at" b="from now" c="away" />
             {near.map((x) => (
               <SoonRow key={x.id} x={x} />
             ))}
