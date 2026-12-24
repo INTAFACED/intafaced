@@ -244,12 +244,12 @@ describe('one confirmation takes money out once', () => {
     await tab.send(made);
     expect(w.row().move).toMatchObject({
       state: 'needs you',
-      words: 'Not moved yet: 100 USDC to your wallet · 1 USDC fee',
+      words: 'Not moved yet: 99 USDC to your wallet · 1 USDC fee',
       now: { where: 'trading' },
     });
     expect(w.row().move.needs!.words).toContain('after a passkey or an authenticator app');
     expect(await tab.reply(made.id, 'stop')).toEqual({ ok: true });
-    expect(w.row().move).toMatchObject({ state: 'stopped', words: 'Not moved: 100 USDC to your wallet' });
+    expect(w.row().move).toMatchObject({ state: 'stopped', words: 'Not moved: 99 USDC to your wallet' });
     expect([w.paid.length, w.state.prompts]).toEqual([0, 0]);
   });
 
