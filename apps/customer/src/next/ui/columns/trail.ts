@@ -2,9 +2,9 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
-import { plain as bare, toPixel } from '../../base/dec.ts';
+import { plain as bare } from '../../base/dec.ts';
 import { isLeft } from './left.ts';
-import { dateWords, numberWords } from './locale.ts';
+import { dateWords } from './locale.ts';
 import type { Visit } from '../../base/house.ts';
 import type { Dec, Draft, Known, MarketId, Outcome, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -157,7 +157,7 @@ export interface Need {
   market: MarketId | null;
   words: string;
   cost: Dec | null;
-  /** What has to fail before it costs that, after "up to $552.39". */
+  /** In what case it costs that, after "$4,094.39": "if it falls 50%". A price can always go farther, so it is never "up to". */
   when?: string;
   /** What pressing it leads to, in words. */
   act: string;
@@ -174,23 +174,15 @@ export function needs(plug: Plug): Need[] {
         ? { k: 'exit', id: idOf(plug, d.market), market: d.market, what: 'stop', at: fix.stop }
         : { k: 'sure', draft: fix };
     const words =
-      d.kind === 'no stop'
-        ? `${b} has no stop`
-        : d.kind === 'near liquidation'
-          ? d.far
-            ? `${b} is ${numberWords(toPixel(d.far) * 100, { maximumFractionDigits: 1 })}% from liquidation`
-            : `${b} is close to liquidation`
-          : d.kind === 'late stop'
-            ? `${b}: the stop comes too late`
-            : d.kind === 'weekend'
-              ? `${b} may jump ${d.until ? `on ${dateWords(d.until, { weekday: 'long' })}` : 'when its market opens'}`
-              : d.words;
+      d.kind === 'weekend'
+        ? `${b} may jump ${d.until ? `on ${dateWords(d.until, { weekday: 'long' })}` : 'when its market opens'}`
+        : (d.title ?? d.words);
     out.push({
       id: `need:${d.kind}:${d.market}`,
       market: d.market,
       words,
       cost: d.cost,
-      ...(d.kind === 'near liquidation' ? { when: 'without its stop' } : {}),
+      ...(d.cost && d.when ? { when: d.when } : {}),
       act: page.k === 'exit' ? 'Set a stop' : 'Look at it',
       page,
     });

@@ -21,6 +21,7 @@ import {
   Sign,
   biggest,
   cash,
+  costOf,
   long,
   many,
   marketsBy,
@@ -484,15 +485,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
             to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page}
             face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
             name={n.words}
-            sub={
-              n.cost ? (
-                <>
-                  up to <Cost id={n.id} />
-                </>
-              ) : (
-                'It stays where it is until then'
-              )
-            }
+            sub={<Cost need={n} />}
             mid={<em className="press">{act(n)}</em>}
           />
         ))}
@@ -549,11 +542,11 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
     </Pane>
   );
 }
-const Cost = ({ id }: { id: string }): JSX.Element => {
+/** The price moves, and with it the figure and the move it stands for. */
+const Cost = ({ need }: { need: Need }): JSX.Element => {
   const plug = usePlug();
   useLive(plug.dangers);
-  const c = needs(plug).find((n) => n.id === id)?.cost;
-  return <>{c ? cash(c) : ''}</>;
+  return <>{costOf(needs(plug).find((n) => n.id === need.id) ?? need)}</>;
 };
 
 /** For drawing only: what everything is made of, the largest first, as coloured liquid in one glass tube. */
