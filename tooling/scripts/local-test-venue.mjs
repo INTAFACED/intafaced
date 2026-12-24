@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TEST_CHAIN_ID } from './local-test-chain.mjs';
 import { STACK_PORTS, localStackState } from './local-test-facts.mjs';
 import { testRealMarket } from './local-test-real-market.mjs';
+import { replayedMarket } from '../ruler/market.mjs';
 import { loadProfile } from './owner-settings.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -142,7 +143,12 @@ export async function serveTestVenue({
       file: practiceFile,
       route: testVenueDepositRoute({ rpcUrl, token: depositToken }),
       rpcUrl,
-      market: kind === PRACTICE_TEST ? testRealMarket() : null,
+      market:
+        kind !== PRACTICE_TEST
+          ? null
+          : fs.existsSync(path.join(path.dirname(practiceFile), 'ruler-market')) // RULER: the recorded market, on its branch only
+            ? replayedMarket(path.join(path.dirname(practiceFile), 'ruler-market'))
+            : testRealMarket(),
     });
   if (!second && (kind === 'hl-recorded' || kind === 'hl-testnet'))
     return serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, ...hl });
