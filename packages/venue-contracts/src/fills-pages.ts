@@ -33,8 +33,15 @@ export async function readFillPages(
     from = new Date(last);
   }
   // One page that is in order already stays the list it came as.
-  const alone = first.more !== true && seen.size === first.value.length;
-  const inOrder = alone && first.value.every((f, i, all) => i === 0 || all[i - 1]!.filledAt.getTime() <= f.filledAt.getTime());
+  let latest = Number.NEGATIVE_INFINITY;
+  const inOrder =
+    first.more !== true &&
+    seen.size === first.value.length &&
+    first.value.every((f) => {
+      const inTurn = f.filledAt.getTime() >= latest;
+      latest = f.filledAt.getTime();
+      return inTurn;
+    });
   const value = inOrder ? first.value : [...seen.values()].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
   return { venueId: first.venueId, asOf: first.asOf, value, ...(first.reportedAt !== undefined ? { reportedAt: first.reportedAt } : {}) };
 }

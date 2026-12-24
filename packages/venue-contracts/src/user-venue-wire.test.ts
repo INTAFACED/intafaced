@@ -133,7 +133,7 @@ describe('user-venue wire', () => {
     const read = readVenueAnswer<typeof answer>(text);
     expect(read).toEqual(answer);
     expect(isLastingWire(read.value)).toBe(true);
-    expect(() => read.value.push(read.value[0]!)).toThrow(TypeError);
+    expect(() => read.value.pop()).toThrow(TypeError);
     for (const said of [read, answer, { ...read, test: true, more: undefined, asOf: new Date(9) }, { ...read, value: null }, null, 'x'])
       expect(venueWireText(said)).toBe(JSON.stringify(encodeVenueWire(said)));
     // An answer laid out another way is read all the same, and nothing of its text is kept.

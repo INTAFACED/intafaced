@@ -271,9 +271,11 @@ function lastingText(value: object): string {
 
 /** The same text as `JSON.stringify(encodeVenueWire(answer))`. What stands under `value` and lasts is not written again for each reader. */
 export function venueWireText(answer: unknown): string {
-  const value = answer !== null && typeof answer === 'object' && 'value' in answer ? answer.value : null;
-  if (value === null || typeof value !== 'object' || !lasting.has(value)) return JSON.stringify(encodeVenueWire(answer));
-  const fields = Object.entries(answer as object).flatMap(([key, inner]) => {
+  const written = () => JSON.stringify(encodeVenueWire(answer));
+  if (answer === null || typeof answer !== 'object' || !('value' in answer)) return written();
+  const { value } = answer;
+  if (value === null || typeof value !== 'object' || !lasting.has(value)) return written();
+  const fields = Object.entries(answer).flatMap(([key, inner]) => {
     const text = key === 'value' ? lastingText(value) : JSON.stringify(encodeVenueWire({ [key]: inner })).slice(1, -1);
     return text === '' ? [] : [key === 'value' ? `"value":${text}` : text];
   });
