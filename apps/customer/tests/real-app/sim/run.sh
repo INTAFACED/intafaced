@@ -1,22 +1,28 @@
 #!/bin/bash
-# Boots two iPhones, opens the page in Mobile Safari, walks flow.yaml with real touches and films it.
+# run.sh <device type> <recorded.json.gz>: boots one iPhone, opens the recorded page in Mobile Safari, walks flow.yaml with real touches and films it.
 set -u
-D=$(cd "$(dirname "$0")" && pwd); mkdir -p out; T0=$SECONDS; say() { echo "[$((SECONDS - T0)) s] $*"; }
-sw_vers | tail -2; xcodebuild -version | head -1; xcrun simctl list runtimes | grep iOS; java -version 2>&1 | head -1
+D=$(cd "$(dirname "$0")" && pwd); mkdir -p out; T0=$SECONDS
+say() { echo "[$((SECONDS - T0)) s] $*"; }
+lim() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
+sw_vers | tail -2; xcodebuild -version | head -1; sysctl -n hw.ncpu hw.memsize; xcrun simctl list runtimes | grep iOS
 ( curl -fsSL -o maestro.zip https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip \
-  && echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip" | shasum -a 256 -c && unzip -q maestro.zip ) &
-get=$!
-( cd "$D/site" && exec python3 -m http.server 8080 ) >out/server.log 2>&1 &
+  && echo "8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500  maestro.zip" | shasum -a 256 -c && unzip -q maestro.zip ) & get=$!
+( mkdir -p again && cd again && cp "$D/again.mjs" . && npm init -y >/dev/null && npm i --silent --no-audit --no-fund ws@8.18.3 ) & ws=$!
 RT=$(xcrun simctl list runtimes | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*' | sort -V | tail -1); say "runtime $RT"
-big=$(xcrun simctl create big "iPhone 16" "$RT") && small=$(xcrun simctl create small "iPhone SE (3rd generation)" "$RT"); say "made $big $small"
-xcrun simctl boot "$big"; xcrun simctl boot "$small"
-for d in $big $small; do xcrun simctl bootstatus "$d" >/dev/null; xcrun simctl ui "$d" appearance dark; done; say booted
-wait $get; say "tool here"; export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true
-for d in $big $small; do xcrun simctl openurl "$d" http://localhost:8080/; done; sleep 8
-xcrun simctl io "$big" screenshot out/big-0.png; xcrun simctl io "$small" screenshot out/small-0.png; say "first pictures"
-for n in big small; do
-  d=${!n}; mkdir -p "out/$n"
-  xcrun simctl io "$d" recordVideo --codec h264 --force "out/$n.mp4" & v=$!
-  ( cd "out/$n" && timeout 400 ../../maestro/bin/maestro --udid "$d" test "$D/flow.yaml" ) >"out/$n.log" 2>&1; say "$n walked: $?"
-  kill -INT $v; wait $v 2>/dev/null; tail -40 "out/$n.log"
+d=$(xcrun simctl create phone "$1" "$RT"); say "made $d"
+xcrun simctl boot "$d"; lim 240 xcrun simctl bootstatus "$d" | tail -3; say "booted: $?"
+xcrun simctl ui "$d" appearance dark
+wait $ws; node again/again.mjs "$2" >out/server.log 2>&1 & sleep 3; cat out/server.log
+U=$(node -e "const z=require('zlib'),f=require('fs');console.log(JSON.parse(z.gunzipSync(f.readFileSync(process.argv[1]))).origin)" "$2")
+curl -s -o /dev/null -w '%{http_code} %{size_download}\n' -H 'accept: text/html' "$U/home"
+lim 60 xcrun simctl openurl "$d" "$U/home"; say "opened: $?"; sleep 15
+lim 40 xcrun simctl io "$d" screenshot out/00-first.png; say "first picture: $?"
+wait $get; say "tool: $?"; export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
+xcrun simctl io "$d" recordVideo --codec h264 --force out/film.mp4 >/dev/null 2>&1 & v=$!
+for f in "$D"/flows/*.yaml; do
+  n=$(basename "$f" .yaml); mkdir -p "out/$n"
+  ( cd "out/$n" && echo "== $n" >>../page.log && lim 420 ../../maestro/bin/maestro --udid "$d" test -e URL="$U" "$f" ) >"out/$n.log" 2>&1; say "$n: $?"
+  tail -25 "out/$n.log" | cut -c1-200
+  lim 30 xcrun simctl io "$d" screenshot "out/$n-end.png" >/dev/null 2>&1
 done
+kill -INT $v; sleep 4; say done; cat out/misses.log 2>/dev/null | head -40

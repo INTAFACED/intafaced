@@ -1,0 +1,14 @@
+appId: com.apple.mobilesafari
+---
+- openLink: ${URL}/money
+- extendedWaitUntil: { visible: 'Can leave now.*', timeout: 60000 }
+- takeScreenshot: 01-money
+- tapOn: { text: 'Send', index: 0 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 02-send
+- tapOn: { text: 'To', index: 0 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 03-to
+- swipe: { start: '50%, 25%', end: '50%, 10%', duration: 300 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 04-dragged-with-keyboard

@@ -1,4 +1,4 @@
-# Scratch, never merged: opens a page in Mobile Safari on Apple's simulator and keeps pictures.
+# Scratch, never merged: opens the recorded page in Mobile Safari on Apple's simulator and keeps pictures.
 name: Scratch iPhone simulator
 on:
   push:
@@ -6,22 +6,35 @@ on:
     paths: ['apps/customer/tests/real-app/sim/**', '.github/workflows/scratch-iphone-sim.yml']
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: scratch-iphone-sim
   cancel-in-progress: true
 jobs:
   sim:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: big, type: iPhone 16 }
+          - { name: small, type: iPhone SE (3rd generation) }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: apps/customer/tests/real-app/sim
-      - run: bash apps/customer/tests/real-app/sim/run.sh
+      - name: Fetch the recording
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh run download "$(cat apps/customer/tests/real-app/sim/recorded-by)" -R "$GITHUB_REPOSITORY" -n real-app-journeys-pictures-1 -D rec && cp "$(find rec -name recorded.json.gz | head -1)" recorded.json.gz
+      - run: bash apps/customer/tests/real-app/sim/run.sh "$TYPE" "$PWD/recorded.json.gz"
+        env:
+          TYPE: ${{ matrix.type }}
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sim
+          name: sim-${{ matrix.name }}
           path: out
           retention-days: 1

@@ -1,0 +1,29 @@
+appId: com.apple.mobilesafari
+---
+- openLink: ${URL}/home
+- extendedWaitUntil: { visible: 'Everything you have.*', timeout: 60000 }
+- tapOn: 'Markets'
+- extendedWaitUntil: { visible: '.*Bitcoin.*', timeout: 20000 }
+- tapOn: { text: '.*Bitcoin.*', index: 0 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 01-coin
+- tapOn: 'Long'
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 02-long
+- tapOn: 'Stop, a price'
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 03-stop-touched
+- inputText: '57000'
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 04-stop-typed
+- tapOn: { text: 'Worth.*', optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 05-worth-touched
+- tapOn: { text: 'Done|done|return', optional: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: 06-after-keyboard
+- longPressOn: { text: 'Long Bitcoin', optional: true }
+- takeScreenshot: 07-long-press-on-words
+- swipe: { start: '1%, 50%', end: '80%, 50%', duration: 400 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 08-swiped-back
