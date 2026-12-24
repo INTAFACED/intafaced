@@ -163,6 +163,22 @@ if (!available) {
       expect(storedText(kept)).not.toContain('1990-05-01');
     });
 
+    // Catches: on a busy opening day people who sign up in the same moment lose their checks to each other and can never trade.
+    it('everybody who signs up in the same moment is checked', async () => {
+      const people = await Promise.all(Array.from({ length: 24 }, () => person()));
+      const told = await Promise.all(
+        people.map((userId) =>
+          desk()
+            .run(userId, { legalName: 'TEST Trader One', country: 'DE', confirmed: true })
+            .then(
+              ({ outcome }) => outcome,
+              (err: { code?: string }) => err.code,
+            ),
+        ),
+      );
+      expect(told).toEqual(people.map(() => 'cleared'));
+    });
+
     it("a clear never raises the level that Edge's per-request authority read forwards to every service", async () => {
       const userId = await person();
       const [session] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${userId} LIMIT 1`;
