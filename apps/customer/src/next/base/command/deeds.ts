@@ -283,8 +283,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   if (plug.copy && !visitor) {
     const now = val(plug.copy.now.read());
     one('use my trades', 'Use my trades', 'copy hyperliquid account address import paste play money practice', askTrades(plug.copy));
-    if (now?.at === 'copied')
-      one('clear the copy', 'Clear the copied account', 'undo copy trades hyperliquid back', takeBack(plug.copy, now.made.touched));
+    if (now && now.at !== 'none' && now.made)
+      one('clear the copy', 'Clear the copied account', 'undo copy trades hyperliquid back', takeBack(plug.copy));
   }
   if (plug.again) {
     const { again } = plug;

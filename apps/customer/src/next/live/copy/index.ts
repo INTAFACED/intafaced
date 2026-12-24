@@ -10,7 +10,21 @@ import type { Known } from '../../plug';
 import type { Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
 import type { Store } from '../store';
-import { ASKS, BY_KEY, failed, leftOf, lineOf, NO_WALLET, NOT_SENT, REFUSED, RESTLESS, turnedOf, type Reading, type View } from './words';
+import {
+  ASKS,
+  BY_KEY,
+  CLEAR_ASKS,
+  failed,
+  leftOf,
+  lineOf,
+  NO_WALLET,
+  NOT_SENT,
+  REFUSED,
+  RESTLESS,
+  turnedOf,
+  type Reading,
+  type View,
+} from './words';
 
 export interface CopyDeps {
   api(): ApiClient;
@@ -67,35 +81,46 @@ const running = ({ reading, copy, refused }: View): boolean =>
     reading.state === 'reading' ||
     (reading.state === 'done' && refused === null && copy?.reading !== reading.id));
 
-/** `pressed`: it was asked for on this page. A reading that failed on an earlier visit is no news any more. */
-function nowOf(view: View, pressed: boolean): CopyNow {
-  const { reading, copy, refused, traded } = view;
-  if (reading && copy?.reading !== reading.id) {
-    if (reading.state === 'waiting' || reading.state === 'reading') return { at: 'reading', ahead: reading.ahead };
-    const found = foundOf(reading);
-    if (found) {
-      const other = refused === null || refused === 'has_traded' ? null : REFUSED[refused];
-      return { at: 'read', found, asks: refused === 'has_traded' ? ASKS : null, refused: other };
-    }
-    if (pressed) return { at: 'failed', ...failed(reading), others: reading.others };
-  }
-  if (!copy) return { at: 'none' };
-  const of = reading?.id === copy.reading ? reading : null;
+type Press = 'read' | 'copy' | 'clear';
+
+function madeOf({ reading, copy }: View): Copied | null {
+  if (!copy) return null;
   const { positions: trades, orders, coins, copiedAt } = copy;
-  const made: Copied = { ...sourceOf(copy, of), copied: Date.parse(copiedAt), trades, orders, coins, touched: traded };
-  return { at: 'copied', made, found: of && foundOf(of) };
+  return { ...sourceOf(copy, reading?.id === copy.reading ? reading : null), copied: Date.parse(copiedAt), trades, orders, coins };
+}
+
+/** `pressed`: the last press on this page. Without one, a reading that failed on an earlier visit is no news any more. */
+function nowOf(view: View, pressed: Press | null): CopyNow {
+  const { reading, copy, refused } = view;
+  const made = madeOf(view);
+  const no = refused === null || refused === 'has_traded' ? null : REFUSED[refused];
+  // What the service refuses belongs to the press it answers, also while another account is waiting for its yes.
+  if (reading && copy?.reading !== reading.id && !(pressed === 'clear' && made)) {
+    if (reading.state === 'waiting' || reading.state === 'reading') return { at: 'reading', ahead: reading.ahead, made };
+    const found = foundOf(reading);
+    if (found) return { at: 'read', found, asks: refused === 'has_traded' ? ASKS : null, refused: no, made };
+    if (pressed) return { at: 'failed', ...failed(reading), others: reading.others, made };
+  }
+  if (pressed === 'copy' && refused === 'read_again')
+    return { at: 'failed', why: 'too long ago', words: REFUSED.read_again, others: [], made };
+  if (!made) return { at: 'none' };
+  const found = reading && copy?.reading === reading.id ? foundOf(reading) : null;
+  const clearing = pressed === 'clear';
+  return { at: 'copied', made, found, asks: clearing && refused === 'has_traded' ? CLEAR_ASKS : null, refused: clearing ? no : null };
 }
 
 export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
   const now = cell<CopyNow>();
   let whose: string | null = null;
   let view: View | null = null;
-  let pressed = false;
+  let pressed: Press | null = null;
+  let last: CopyNow = { at: 'none' };
   /** A newer press, or another person, makes every older answer late. */
   let turn = 0;
   let watching = 0;
 
-  const say = (value: CopyNow) => now.set({ is: 'known', value, at: Date.now() });
+  const say = (value: CopyNow) => now.set({ is: 'known', value: (last = value), at: Date.now() });
+  const notSent = (words: string) => say({ at: 'failed', why: 'not sent', words, others: [], made: view && madeOf(view) });
   const show = (next: View) => {
     const before = view;
     view = next;
@@ -113,7 +138,7 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
         show(answer.data);
         if (!running(answer.data)) return;
       } else if ((lost += 1) >= LOST_MOST || !view) {
-        if (pressed) say({ at: 'failed', why: 'not sent', words: NOT_SENT, others: [] });
+        if (pressed) notSent(NOT_SENT);
         else now.set({ is: 'unknown', why: NOT_SENT });
         return;
       }
@@ -122,18 +147,34 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     }
   }
 
-  /** Every call here may be sent twice and does its thing once. So a lost answer is looked up, and nothing is sent again by itself. */
-  function press(send: (api: ApiClient, of: string) => Promise<ApiResult<View>>): void {
+  /**
+   * Every call here may be sent twice and does its thing once. So a lost answer is looked up, and nothing is sent again by itself. `arrived`: what
+   * our service shows then is the work of this press, and not what stood there already.
+   */
+  async function press(
+    how: Press,
+    send: (api: ApiClient, of: string) => Promise<ApiResult<View>>,
+    arrived: (then: View) => boolean,
+  ): Promise<CopyNow | null> {
     look();
     const of = whose;
-    pressed = true;
-    if (of === null) return say({ at: 'failed', why: 'not sent', words: NO_WALLET, others: [] });
+    pressed = how;
+    if (of === null) {
+      notSent(NO_WALLET);
+      return last;
+    }
     const mine = ++turn;
-    void send(api(), of).then((answer) => {
-      if (mine !== turn) return;
-      if (answer.ok) show(answer.data);
-      if (!answer.ok || running(answer.data)) void follow(mine, of);
-    });
+    const answer = await send(api(), of);
+    if (mine !== turn) return null;
+    if (answer.ok) show(answer.data);
+    if (!answer.ok || (how !== 'clear' && running(answer.data))) await follow(mine, of);
+    if (mine !== turn) return null;
+    if (!answer.ok && last.at !== 'failed' && !(view && arrived(view))) {
+      // What they were asked, or the copy they wanted to clear, still stands there for another press.
+      if ((how === 'copy' && last.at === 'read') || (how === 'clear' && last.at === 'copied')) say({ ...last, refused: NOT_SENT });
+      else notSent(NOT_SENT);
+    }
+    return last;
   }
 
   /** Another person signed in, or another wallet: what was known belongs to somebody else. */
@@ -142,7 +183,8 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     if (address === whose) return;
     whose = address;
     view = null;
-    pressed = false;
+    pressed = null;
+    last = { at: 'none' };
     const mine = ++turn;
     now.set({ is: 'loading' } satisfies Known<CopyNow>);
     if (address !== null) void follow(mine, address);
@@ -164,20 +206,35 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
         };
       },
     },
-    read(from) {
-      if (!('address' in from)) return;
-      press((to, of) => {
-        say({ at: 'reading', ahead: 0 });
-        return to.call(ACCOUNT_COPY_READ, { owner: of, address: from.address.slice(0, 200) });
-      });
+    async read(from) {
+      if (!('address' in from)) return last;
+      const before = view?.reading?.id;
+      return press(
+        'read',
+        (to, of) => {
+          say({ at: 'reading', ahead: 0, made: view && madeOf(view) });
+          return to.call(ACCOUNT_COPY_READ, { owner: of, address: from.address.slice(0, 200) });
+        },
+        ({ reading }) => reading !== null && reading.id !== before,
+      );
     },
-    copy() {
-      const [reading, over] = [view?.reading, view?.traded ? view.stands : null];
-      if (reading?.found) press((to, of) => to.call(ACCOUNT_COPY_TAKE, { owner: of, reading: reading.id, over }));
+    async copy() {
+      if (!view?.reading?.found) return last;
+      const [reading, over] = [view.reading.id, last.at === 'read' && last.asks !== null ? view.stands : null];
+      return press(
+        'copy',
+        (to, of) => to.call(ACCOUNT_COPY_TAKE, { owner: of, reading, over }),
+        ({ copy }) => copy?.reading === reading,
+      );
     },
-    clear() {
-      const one = view;
-      if (one?.copy) press((to, of) => to.call(ACCOUNT_COPY_CLEAR, { owner: of, stands: one.stands, evenTraded: one.traded }));
+    async clear() {
+      if (!view?.copy) return last;
+      const [stands, evenTraded] = [view.stands, last.at === 'copied' && last.asks !== null];
+      return press(
+        'clear',
+        (to, of) => to.call(ACCOUNT_COPY_CLEAR, { owner: of, stands, evenTraded }),
+        (then) => then.stands !== stands,
+      );
     },
   };
 }

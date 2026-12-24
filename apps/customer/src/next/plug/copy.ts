@@ -4,7 +4,7 @@
  *
  * One press does it: `read` reads the account (about a second), `now` shows everything it found, and for somebody who has never traded here the
  * copy is made at once, behind what they are looking at. Only somebody who has traded here is asked first (`asks`), because their account is set
- * aside for it. `clear` takes the copy back, and what stood here before is there again.
+ * aside for it. `clear` takes the copy back, and what stood here before is there again. It asks in the same way once they have traded on the copy.
  *
  * It is a copy of one moment. From then on it is theirs, nothing they do reaches the real account, and nothing that happens there comes here. Our
  * server reads the address and keeps it with the copy, for this person alone: a screen with the field says so.
@@ -89,16 +89,38 @@ export interface Found {
   readonly line: string | null;
 }
 
+/** `made`: the copy that stands here meanwhile, from an earlier press. "Clear" is for that one. */
 export type CopyNow =
   | { readonly at: 'none' }
   /** `ahead`: how many people are read first. */
-  | { readonly at: 'reading'; readonly ahead: number }
+  | { readonly at: 'reading'; readonly ahead: number; readonly made: Copied | null }
   /** Never says that an account is empty unless the exchange itself said so (`nothing there`). `words` is the whole sentence. */
-  | { readonly at: 'failed'; readonly why: CopyFailed; readonly words: string; readonly others: Found['others'] }
+  | {
+      readonly at: 'failed';
+      readonly why: CopyFailed;
+      readonly words: string;
+      readonly others: Found['others'];
+      readonly made: Copied | null;
+    }
   /** Read, and shown before anything is saved. `asks`: they have traded here, so it needs their press. Else it is being copied now. */
-  | { readonly at: 'read'; readonly found: Found; readonly asks: string | null; readonly refused: string | null }
-  /** Theirs. `found` is what came over, until the page is opened again: from then on the account itself is the answer. */
-  | { readonly at: 'copied'; readonly made: Copied; readonly found: Found | null };
+  | {
+      readonly at: 'read';
+      readonly found: Found;
+      readonly asks: string | null;
+      readonly refused: string | null;
+      readonly made: Copied | null;
+    }
+  /**
+   * Theirs. `found` is what came over, until the page is opened again: from then on the account itself is the answer. `asks`: they pressed
+   * "Clear" and have traded on the copy, so it is still here and a second press is their yes. `refused`: it can't be taken back just now.
+   */
+  | {
+      readonly at: 'copied';
+      readonly made: Copied;
+      readonly found: Found | null;
+      readonly asks: string | null;
+      readonly refused: string | null;
+    };
 
 export type CopyFailed =
   | 'not an address'
@@ -107,6 +129,8 @@ export type CopyFailed =
   | 'no answer'
   | 'unreadable'
   | 'too many people'
+  /** Their yes came too late: what was read is forgotten by then. */
+  | 'too long ago'
   /** We couldn't ask our own server. */
   | 'not sent';
 
@@ -115,8 +139,6 @@ export type Copied = Omit<Found, 'dollars' | 'trades' | 'orders' | 'coins'> & {
   readonly trades: number;
   readonly orders: number;
   readonly coins: number;
-  /** They have traded on it since, so "Clear" says first that this goes too. */
-  readonly touched: boolean;
 };
 
 /** A real, live book from the public chain, for whoever has no address at hand. */
@@ -130,15 +152,19 @@ export interface Book {
   readonly noStop: number;
 }
 
+/**
+ * Each press answers with what became of it, once nothing more happens by itself. Null: a newer press took its place, and that one counts.
+ * `now` says the same, and what happens on the way.
+ */
 export interface CopyPart {
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
   /** Starts at once and shows itself in `now`. Another address takes the place of one that is still being read. */
-  read(from: CopyFrom): void;
+  read(from: CopyFrom): Promise<CopyNow | null>;
   /** Their yes, when `asks` stood there. What they had is set aside whole. Pressing twice is one copy. */
-  copy(): void;
-  /** Takes back what was copied. Their account from before is there again, as it was. */
-  clear(): void;
+  copy(): Promise<CopyNow | null>;
+  /** Takes back what was copied. Their account from before is there again, as it was. Never what they did on it since without `asks`. */
+  clear(): Promise<CopyNow | null>;
   /** Two or three, picked among those that trade now. Absent until the server picks them. */
   readonly books?: Live<readonly Book[]>;
 }
