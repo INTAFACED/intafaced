@@ -19,7 +19,7 @@ function page(
   const api = createApiClient({
     token: () => token,
     fetch: async (url, init) => {
-      asked.push(`${(init?.headers as Record<string, string>).authorization} ${String(url)}`);
+      asked.push(`${new Headers(init?.headers).get('authorization')} ${String(url)}`);
       return String(url).startsWith('/api/v1/together') ? door(String(url)) : json({ part: String(url) });
     },
   });

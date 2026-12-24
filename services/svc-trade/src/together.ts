@@ -40,15 +40,16 @@ export function attachTogether(app: FastifyInstance, { requirePrincipal, lateMs 
       const refused = permissionDenied('An API key asks for one thing at a time', 'scope.denied');
       return reply.code(refused.status).send(refused.body);
     }
-    const parts = [req.query.ask ?? []].flat().map(partOf);
-    if (parts.length === 0 || parts.length > TOGETHER_MOST || parts.includes(null)) {
+    const asked = [req.query.ask ?? []].flat();
+    const parts = asked.map(partOf).filter((part) => part !== null);
+    if (asked.length === 0 || asked.length > TOGETHER_MOST || parts.length < asked.length) {
       const refused = badRequest(`ask names 1 to ${TOGETHER_MOST} reads of this service`, 'trade.venue_request_invalid');
       return reply.code(refused.status).send(refused.body);
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     /** One slow part doesn't hold up the others. */
     const late = new Promise<string>((go) => (timer = setTimeout(go, lateMs, 'null')));
-    const answers = await Promise.all(parts.map((url) => Promise.race([answer(req, url!).catch(() => 'null'), late])));
+    const answers = await Promise.all(parts.map((url) => Promise.race([answer(req, url).catch(() => 'null'), late])));
     clearTimeout(timer);
     return reply
       .code(200)
