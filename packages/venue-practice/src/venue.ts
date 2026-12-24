@@ -1047,9 +1047,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       case 'withdraw': {
         const { amount, destination } = intent;
         takeOut(tx, { asset: ASSET, amount, destination, nonce });
-        const free = this.freeNow(tx.state);
-        if (free < ZERO)
-          this.refuse('insufficient_balance', `you have ${formatAmount(atLeastZero(add(free, amount)))} ${ASSET} of practice money free`);
+        const { leaves } = this.riskNow(tx.state);
+        if (leaves < ZERO)
+          this.refuse(
+            'insufficient_balance',
+            `${formatAmount(atLeastZero(add(leaves, amount)))} ${ASSET} of your practice money can leave`,
+          );
         return { definite: true, accepted: true, venueRef: nonce, order: null, asOf: this.clock() };
       }
       case 'approve_builder_fee':
@@ -1177,7 +1180,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const total = moneyIn(s);
     const now = s.positions.size === 0 ? null : this.risk(s);
     const inOrders = now?.held ?? [...holdsOf(s, this.marketOf).values()].reduce(add, ZERO);
-    const free = min(atLeastZero(now?.free ?? sub(total, inOrders)), atLeastZero(total));
+    const free = min(atLeastZero(now?.leaves ?? sub(total, inOrders)), atLeastZero(total));
     const locked = sub(total, free);
     const ordered = min(inOrders, atLeastZero(locked));
     const lockedBy = { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO };
@@ -1205,8 +1208,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       asset: ASSET,
       equity: r.equity,
       free,
-      // all that lies free may leave, and the fee comes out of what arrives
-      ...(this.paysOn ? { withdrawable: toMoney(free) } : {}),
+      // the fee comes out of what arrives
+      ...(this.paysOn ? { withdrawable: toMoney(atLeastZero(r.leaves)) } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, p.position.margin), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },

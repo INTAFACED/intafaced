@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { div, mul, sub } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
   encodeVenueWire,
@@ -184,6 +185,26 @@ describe('an account', () => {
     expect(refusal(await send(w, ann, out(may + a('0.01'))))).toBe('insufficient_balance');
     expect(taken(await send(w, ann, out(may)))).toBe(true);
     expect((await w.venue.accountSummary(ann.account)).value.withdrawable).toBe(a('0'));
+  });
+
+  // Catches: money that leaves here and buys a coin, which the real exchange keeps behind a trade with a high leverage.
+  it('keeps a tenth of an open trade’s value back, for what leaves and for a coin, and lets another trade use it', async () => {
+    const w = btc();
+    expect(taken(await leverage(w, ann, 40))).toBe(true);
+    expect(taken(await send(w, ann, market('buy', { amount: '0.5', price: '101000' })))).toBe(true);
+    const { free, withdrawable } = (await w.venue.accountSummary(ann.account)).value;
+    const [{ value }] = (await w.venue.positions(ann.account)).value.map((p) => ({ value: mul(p.size, p.markPrice) })) as [
+      { value: bigint },
+    ];
+    // A fortieth stands behind the trade, and a tenth of its value stays.
+    expect(sub(free, withdrawable!)).toBe(sub(div(value, a('10')), div(value, a('40'))));
+    const dollars = (await w.venue.balances(ann.account)).value.find((b) => b.asset === 'USDC')!;
+    expect([dollars.free, sub(dollars.total, dollars.locked)]).toEqual([withdrawable, withdrawable]);
+    w.live('BTC', { bid: '99900', ask: '100000' });
+    const costs = (amount: string) => market('buy', { amount, price: '100000', symbol: 'BTC-USDC' });
+    expect(withdrawable! < a('5000') && free > a('5000'), 'the coin costs more than may leave and less than is free').toBe(true);
+    expect(refusal(await send(w, ann, costs('0.05')))).toBe('insufficient_balance');
+    expect(taken(await send(w, ann, costs('0.02')))).toBe(true);
   });
 
   // Catches: a deposit counted while it is still on its way, never credited, or credited again after a restart.
