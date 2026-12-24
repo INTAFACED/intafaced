@@ -96,7 +96,7 @@ export async function badDay({ note, fail, ca }) {
     workerData: { ca, people: 6, tag: randomBytes(3).toString('hex') },
   });
   const ready = new Promise((yes, no) => {
-    work.on('error', no);
+    work.on('error', (err) => (fail(`the people who trade broke off: ${err.message}`), no(err)));
     work.on('message', (one) => (one.ready ? yes(one.ready) : one.key ? told.push(one) : null));
   });
   const over = new Promise((yes) => work.on('exit', yes));
@@ -155,6 +155,7 @@ export async function badDay({ note, fail, ca }) {
 
   // Planted: an order lost while a service restarts, and one that nobody asked for. A check that can't see them is worth nothing.
   const gone = told.findLast((one) => one.outcome?.accepted);
+  if (!gone) throw new Error('not one order was accepted all day, so there is nothing to plant');
   sql(`SET session_replication_role = replica; DELETE FROM trade.user_venue_actions WHERE business_key = '${gone.key}';`);
   const planted = await wrongs(
     people,

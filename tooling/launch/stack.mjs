@@ -62,7 +62,7 @@ export async function healthy(names, seconds = 300, { patient = false } = {}) {
     const missing = names.filter((name) => !all.some((one) => one.name === name)).map((name) => ({ name, state: 'never started' }));
     const broken = patient && Date.now() < until ? [] : all.filter(bad);
     if (missing.length === 0 && all.every(fine)) return [];
-    if (broken.length > 0 || Date.now() > until) return [...broken, ...missing, ...all.filter((one) => !fine(one) && !bad(one))];
+    if (broken.length > 0 || Date.now() > until) return [...missing, ...all.filter((one) => !fine(one) || broken.includes(one))];
     await pause(1000);
   }
 }

@@ -3,8 +3,10 @@
 # answers nobody but its own machine; so svc-trade can die and come back while the exchange goes on, as in real life.
 services:
   outside:
-    image: intafaced/app:dev
+    # A name of its own for the same image, so that a new version of ours never replaces the exchange.
+    image: intafaced/app:outside
     init: true
+    restart: unless-stopped
     command: ['node', 'tooling/launch/stand-in.mjs']
     environment: { APP_ENV: test }
     networks: { default: { aliases: [svc-trade] } }
@@ -25,6 +27,7 @@ services:
     volumes: ['./.env.d/ca.pem:/launch/ca.pem:ro']
   front:
     image: nginx:1.30.5-alpine
+    restart: unless-stopped
     volumes:
       - ./tooling/launch/front.conf:/etc/nginx/nginx.conf:ro
       - ./.env.d/site.pem:/launch/site.pem:ro

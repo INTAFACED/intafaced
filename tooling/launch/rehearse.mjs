@@ -46,6 +46,7 @@ async function open(change) {
   setDefaultCACertificates([...getCACertificates(), writeCertificate(ROOT)]);
   alsoUse('tooling/launch/stand-in.yml');
   await build();
+  run('docker', ['tag', 'intafaced/app:dev', 'intafaced/app:outside']);
   const from = Date.now();
   await database(sql);
   const all = services();
