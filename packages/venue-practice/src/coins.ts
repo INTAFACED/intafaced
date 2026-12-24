@@ -1,5 +1,6 @@
 import { add, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { AccountChange } from './change.js';
+import { symbolOf } from './market.js';
 
 /**
  * The coins a person can own here. External: the real exchange trades a future of each (its `meta`, read 24 Dec 2026), and a coin is
@@ -20,6 +21,12 @@ export function coinOf(symbol: string): string | null {
 
 /** External: the last decimal the real exchange rounds a coin's fee to (its spot tokens keep 8 or more, read 24 Dec 2026). */
 export const COIN_UNIT = parseAmount('0.00000001');
+
+/** The market a symbol is traded in: a coin has the book, the price and the trades of its own future. */
+export function tradedAs(symbol: string): string {
+  const coin = coinOf(symbol);
+  return coin === null ? symbol : symbolOf(coin);
+}
 
 export interface CoinDeal {
   readonly coin: string;
