@@ -273,7 +273,9 @@ export function createTradeApi(api: ApiClient) {
       const result = await currentReview(draft, reviewed);
       if (!result.ok) return result;
       if (!canDispatch(result.data)) return tradeRefusal('tradingContextChangedBeforePlacementNoOrderWasSent', { reason: 'aborted' });
-      const placed = await api.rest('/orders', orderSchema, { method: 'POST', body: placeBody(draft) });
+      const post = () => api.rest('/orders', orderSchema, { method: 'POST', body: placeBody(draft) });
+      const first = await post();
+      const placed = first.ok ? first : await post();
       if (placed.ok && (placed.data.symbol !== draft.symbol || placed.data.clientOrderId !== draft.clientOrderId))
         return tradeRefusal('thePlacementResponseDoesNotIdentifyThisRequestReconcileTheOriginal', { reason: 'uncertain' });
       if (placed.ok && placed.data.recoveryRequired)
