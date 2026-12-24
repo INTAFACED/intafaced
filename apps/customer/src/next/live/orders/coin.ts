@@ -332,6 +332,59 @@ function wordsOf({ side, size, price, rests }: CoinOrder, made: Preview, coin: s
   ].join(' ');
 }
 
+const rateOf = (rate: NonNullable<VenuePreview['rates']>['makerFeeBps'] | undefined) => (rate?.known ? dec(rate.value) : null);
+const chargedIn = (fee: VenuePreview['venueFee']) => (fee?.known ? fee.value.asset : null);
+
+/** The limit and quantity are fixed. Compare the exchange's rates directly: a sale can take several bids,
+ * so dividing its fee by the best bid alone gives the wrong rate. */
+export function sameCoinTerms(plan: Plan, b: Preview, quote: VenuePreview, side: Side): boolean {
+  const { preview: a, coinQuote: before } = plan;
+  if (
+    !before ||
+    before.role !== quote.role ||
+    dec(a.worst) !== dec(b.worst) ||
+    dec(a.size) !== dec(b.size) ||
+    a.arrives?.asset !== b.arrives?.asset ||
+    chargedIn(before.venueFee) !== chargedIn(quote.venueFee) ||
+    chargedIn(before.builderFee) !== chargedIn(quote.builderFee) ||
+    rateOf(before.rates?.makerFeeBps) !== rateOf(quote.rates?.makerFeeBps) ||
+    rateOf(before.rates?.takerFeeBps) !== rateOf(quote.rates?.takerFeeBps) ||
+    dec(before.builderFeeBps) !== dec(quote.builderFeeBps)
+  )
+    return false;
+  // A buyer pays the fee in the coin. Its dollar equivalent moves with the book.
+  if (side === 'buy') return dec(a.arrives?.amount) === dec(b.arrives?.amount);
+  const first = dec(a.fee),
+    next = dec(b.fee);
+  if (first === null || next === null) return false;
+  if (a.worst == null) return first === next && dec(a.arrives?.amount) === dec(b.arrives?.amount);
+  // Two full fills at the same published rates can cost different dollar amounts. Only the
+  // exchange's average includes every level. A changed fill quantity may also change the maker share.
+  if (
+    before.fill?.known &&
+    quote.fill?.known &&
+    rateOf(quote.rates?.takerFeeBps) !== null &&
+    dec(before.fill.value.amount) === dec(a.size) &&
+    dec(quote.fill.value.amount) === dec(b.size)
+  ) {
+    const was = dec(before.fill.value.averagePrice),
+      now = dec(quote.fill.value.averagePrice);
+    if (was !== null && now !== null && was > ZERO && now > ZERO && was !== now && first * now === next * was) return true;
+  }
+  // The limit still bounds the sale. A move in one bid can change a fraction of a cent in fees.
+  // Use the very same rounding as the review, including each fee when the exchange names both.
+  const sameCost = (was?: string, now?: string) => {
+    const left = dec(was),
+      right = dec(now);
+    return left !== null && right !== null && paysCents(left) === paysCents(right);
+  };
+  return (
+    paysCents(first) === paysCents(next) &&
+    sameCost(a.feeParts?.venue, b.feeParts?.venue) &&
+    sameCost(a.feeParts?.platform, b.feeParts?.platform)
+  );
+}
+
 export function planCoin(draft: CoinDraft, f: Facts): Planned {
   const { problems, order, preview } = judgeCoin(draft, f);
   if (!order) return { ok: false, refusal: first(problems) ?? { refused: 'next.failed', words: 'This can’t be worked out right now.' } };
@@ -351,9 +404,9 @@ export function planCoin(draft: CoinDraft, f: Facts): Planned {
     clientOrderKey: keys.order(owner, market.symbol, newDraft()),
     builderFee: null,
   };
-  const say = (made: Preview): Pick<Plan, 'preview' | 'words'> => ({
+  const say = (made: Preview, at = order): Pick<Plan, 'preview' | 'words'> => ({
     preview: made,
-    words: `${wordsOf(order, made, coin, market.quoteAsset)}${post ? ' It is post only: the exchange turns it down if it would trade at once.' : ''}`,
+    words: `${wordsOf(at, made, coin, market.quoteAsset)}${post ? ' It is post only: the exchange turns it down if it would trade at once.' : ''}`,
   });
   /** What was reviewed: the size doesn't follow the balance on the way out. */
   const fixed: CoinDraft = {
@@ -372,11 +425,13 @@ export function planCoin(draft: CoinDraft, f: Facts): Planned {
     plan: {
       market: market.symbol,
       ...say(preview),
-      priced: (its) => {
-        const fees = namedBy(its, side, coin) ?? order.fees;
+      priced: (its, now) => {
+        const current = now ? judgeCoin(fixed, now).order : order;
+        if (!current) return CHANGED;
+        const fees = namedBy(its, side, coin) ?? current.fees;
         if (!fees) return FEE_UNKNOWN;
-        const made = order.with(fees);
-        return made.arrives ? say(made) : TOO_SMALL;
+        const made = current.with(fees);
+        return made.arrives ? say(made, current) : TOO_SMALL;
       },
       steps: [
         {

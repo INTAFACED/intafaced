@@ -4,6 +4,7 @@
  */
 import { liquidationPriceOf, venueClientOrderId } from '@intafaced/venue-contracts';
 import { add, compare, dec, roundScaled, str, sub, times, ZERO } from '../../../data/decimal';
+import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { VenueOrder } from '../../../features/trade/plain';
 import { createOrders, type OrdersDeps } from './engine';
 import type { OwedExit } from './guards';
@@ -79,6 +80,7 @@ export function exchange() {
   const box = new Map<string, string>();
   const state = {
     reads: true,
+    coinQuote: null as Pick<VenuePreview, 'venueFee' | 'builderFee' | 'rates' | 'role' | 'fill' | 'builderFeeBps'> | null,
     settle: true,
     /** Whether an order can be looked up by its name. Our service still says whether it arrived. */
     named: true,
@@ -497,6 +499,7 @@ export function exchange() {
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
     builderFeeApproval: async () => (state.feeAgreed === 'unread' ? unreadable : as(state.feeAgreed)),
     preview: async (_owner: string, intent: Intent) => {
+      if (state.coinQuote && ofCoin(intent.symbol)) return as(state.coinQuote);
       const value = typeof state.ends === 'function' ? state.ends(intent) : state.ends;
       return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});
     },
