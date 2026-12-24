@@ -7,10 +7,21 @@ import { z } from 'zod';
 const entrySchema = z.object({
   /** The move's id, which is also the review it was confirmed in: one review is one move. */
   id: z.string().min(1),
-  /** `withdraw`: the exchange pays it out. `deposit`: the wallet pays it in. `send`: the wallet pays somebody. */
-  kind: z.enum(['withdraw', 'deposit', 'send']),
+  /**
+   * `withdraw`: the exchange pays it out. `deposit`: the wallet pays it in. `send`: the wallet pays somebody. `fill`: the wallet pays it
+   * into Spending. `payout`: Spending pays it to the wallet.
+   */
+  kind: z.enum(['withdraw', 'deposit', 'send', 'fill', 'payout']),
   /** Somebody's address. Null: it stays with this person. */
   to: z.string().nullable().default(null),
+  /** It goes into Spending, at this address of the person's own. */
+  into: z.string().nullable().default(null),
+  /** Out of Spending, and from the wallet on to trading: it becomes a `deposit` as soon as it lies in the wallet. */
+  onward: z.boolean().default(false),
+  /** The first half of its way is behind it: out of Spending into the wallet, or out of the wallet onto the network. */
+  passed: z.object({ at: z.number(), tx: z.string() }).nullable().default(null),
+  /** Out of Spending: what the wallet signed. A lost answer is asked for again with the very same. */
+  signature: z.string().nullable().default(null),
   owner: z.string().min(1),
   /** As the exchange names it, and as a person does. */
   asset: z.string(),

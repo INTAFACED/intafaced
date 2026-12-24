@@ -108,17 +108,19 @@ describe('the ways money can go', () => {
     ]);
   });
 
-  // Catches: a form that offers to fill Spending or to send any coin, and a review that then refuses it every time.
+  // Catches: a form that offers to pay somebody out of Spending or to send any coin, and a review that then refuses it every time.
   it('leaves out what every review here refuses', () => {
     const coin = (asset: string) => ({ ...way(`wallet-somebody-${asset}`, 'wallet', 'somebody'), asset });
-    const refused = [
+    const refused = [way('spending-somebody-USDC', 'spending', 'somebody'), coin('PEPE')];
+    const taken = [
+      way('in', 'outside', 'wallet'),
+      ...all,
+      coin('USDC'),
+      coin('ETH'),
       way('trading-spending-USDC', 'trading', 'spending'),
       way('wallet-spending-USDC', 'wallet', 'spending'),
       way('spending-wallet-USDC', 'spending', 'wallet'),
-      way('spending-somebody-USDC', 'spending', 'somebody'),
-      coin('PEPE'),
     ];
-    const taken = [way('in', 'outside', 'wallet'), ...all, coin('USDC'), coin('ETH')];
     expect(onlyTaken([...taken, ...refused], ['USDC', 'ETH'])).toEqual(taken);
   });
 });

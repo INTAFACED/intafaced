@@ -124,7 +124,7 @@ export interface Passed {
   readonly failed: boolean;
   readonly link: string | null;
 }
-/** Between the wallet and Spending, as the bank wrote it down. */
+/** Out of Spending into the wallet, as the bank wrote it down. `in`: it was to go on from there to trading, as a deposit of its own. */
 export interface Own {
   readonly id: string;
   readonly direction: 'in' | 'out';
@@ -151,6 +151,8 @@ export interface Lists {
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
   readonly till?: string | null;
+  /** What Spending has seen come in since it last started. */
+  readonly credits?: readonly { readonly txHash: string; readonly status: 'pending' | 'available' }[];
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
@@ -244,6 +246,8 @@ export function movedOf(all: Lists): Moved[] {
 
   // ---- into the trading account
   const landed = new Set<string>();
+  /** Paid into Spending, which doesn't let it be spent yet. */
+  const waiting = new Set((all.credits ?? []).flatMap((one) => (one.status === 'pending' ? [low(one.txHash)] : [])));
   for (const one of all.arrivals) {
     // an exchange may count behind the transaction, when one of them paid in more than once: "…:0x12ab/1" or "…:0x12ab:0"
     const hash = low(
@@ -370,7 +374,7 @@ export function movedOf(all: Lists): Moved[] {
       kind: own ? 'own' : 'out',
       to: own ? end : null,
       what: own ? 'transfer' : 'withdrawal',
-      state: one.state === 'failed' ? 'failed' : one.state === 'pending' ? 'on its way' : 'done',
+      state: one.state === 'failed' ? 'failed' : one.state === 'pending' || (spent && waiting.has(low(one.ref))) ? 'on its way' : 'done',
       words: `${one.asset} withdrawn`,
       more: own ? `From trading to ${spent ? 'Spending' : 'your wallet'}` : one.to ? `To ${short(one.to)}` : null,
       asset: one.asset,
@@ -413,37 +417,39 @@ export function movedOf(all: Lists): Moved[] {
     });
   }
 
-  // ---- between the wallet and Spending
+  // ---- out of Spending into the wallet
   for (const one of all.own) {
-    const tx = one.direction === 'in' ? one.depositTx : one.deliveryTx;
-    const line = tx ? byHash(tx, one.direction === 'in' ? 'out' : 'in') : undefined;
+    const line = one.deliveryTx ? byHash(one.deliveryTx, 'in') : undefined;
     if (line) used.add(line.id);
     const amount = of(one.amount);
     // what reached the wallet says best what the partner kept
-    const kept = line && one.direction === 'out' ? sub(amount, of(line.amount)) : dec(one.partnerFee);
+    const kept = line ? sub(amount, of(line.amount)) : dec(one.partnerFee);
     const paid = kept ?? ZERO;
     const sent = one.sentAt !== null || line !== undefined;
-    const [from, to] = one.direction === 'in' ? (['wallet', 'spending'] as const) : (['spending', 'wallet'] as const);
     out.push({
       ...plain,
       id: `spending:${one.id}`,
       at: line ? line.at : Date.parse(one.sentAt ?? one.createdAt),
       kind: 'own',
-      to,
+      to: 'wallet',
       what: 'transfer',
-      state: line ? 'done' : 'on its way',
-      words: `${one.assetId} moved ${to === 'spending' ? 'to Spending' : 'to your wallet'}`,
-      more: from === 'wallet' ? 'From your wallet' : 'From Spending',
+      // the bank calls it sent once it has the transaction it went in
+      state: line || (one.status === 'sent' && one.deliveryTx) ? 'done' : 'on its way',
+      words: `${one.assetId} moved to your wallet`,
+      more: 'From Spending',
       asset: one.assetId,
       amount: str(sub(amount, paid)),
-      where: from,
+      where: 'spending',
       legs: sent
-        ? legs({ where: from, asset: one.assetId, amount: -amount }, { where: to, asset: one.assetId, amount: sub(amount, paid) })
+        ? legs(
+            { where: 'spending', asset: one.assetId, amount: -amount },
+            { where: 'wallet', asset: one.assetId, amount: sub(amount, paid) },
+          )
         : [],
       ...(sent && kept === null ? { unsaid: 'cost' as const } : {}),
-      fee: sent && paid !== ZERO ? { where: from, asset: one.assetId, amount: paid } : null,
+      fee: sent && paid !== ZERO ? { where: 'spending', asset: one.assetId, amount: paid } : null,
       row: { spending: one },
-      ...proof(line, tx ?? undefined),
+      ...proof(line, one.deliveryTx ?? undefined),
     });
   }
 
@@ -455,22 +461,27 @@ export function movedOf(all: Lists): Moved[] {
     const swap = rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
     for (const one of rows) {
       const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
-      const door = one.way === 'out' && all.door !== null && low(one.with) === low(all.door);
+      const leads = (address: string | null | undefined) => one.way === 'out' && !!address && low(one.with) === low(address);
+      const to: Where | null = leads(all.door) ? 'trading' : leads(all.till) && one.sure ? 'spending' : null;
+      const door = to !== null;
+      const flies = to === 'trading' || (door && waiting.has(one.hash));
       out.push({
         ...plain,
         id: one.id,
         at: one.at,
         kind: swap ? 'swap' : door ? 'own' : one.way,
-        to: door ? 'trading' : null,
+        to,
         what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
-        state: one.failed ? 'failed' : door ? 'on its way' : 'done',
-        words: `${asset} ${door ? 'on its way' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
+        state: one.failed ? 'failed' : flies ? 'on its way' : 'done',
+        words: `${asset} ${flies ? 'on its way' : door ? 'moved to Spending' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
           : swap
             ? 'Exchanged in your wallet'
             : door
-              ? 'To trading'
+              ? flies
+                ? `To ${to === 'trading' ? 'trading' : 'Spending'}`
+                : 'From your wallet'
               : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
         amount: str(amount),
@@ -480,10 +491,7 @@ export function movedOf(all: Lists): Moved[] {
         legs:
           one.failed || !one.sure
             ? []
-            : legs(
-                { where: 'wallet', asset: one.asset, amount },
-                ...(door ? [{ where: 'trading' as const, asset: one.asset, amount: -amount }] : []),
-              ),
+            : legs({ where: 'wallet', asset: one.asset, amount }, ...(to ? [{ where: to, asset: one.asset, amount: -amount }] : [])),
         ...proof(one),
       });
     }

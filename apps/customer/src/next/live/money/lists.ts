@@ -12,7 +12,7 @@ import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type St
 import { movedOf, namedIn, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
 import { names } from './named';
 import type { Names } from './names';
-import { intoSpending, mine, spending, takenName } from './reads';
+import { credits, intoSpending, mine, spending, takenName } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
 /** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
@@ -205,9 +205,10 @@ const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MO
 /** Where money is on its way and what came or left last, without the long lists of trades. Every list has to answer: otherwise "nothing is on its way" isn't known. */
 export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
   const { address } = get(owner);
-  const own = spending(get) === null ? { value: [], at: Date.now() } : ownMoves(get);
+  const none = { value: null, at: Date.now() };
+  const [own, till, filled] = spending(get) === null ? [none, none, none] : [ownMoves(get), intoSpending(get), credits(get)];
   const called = names(get);
-  return all([arrived(get), landings(get), left(get), departed(get), own], (came, coming, went, sent, bank) =>
+  return all([arrived(get), landings(get), left(get), departed(get), own, till, filled], (came, coming, went, sent, bank, into, seen) =>
     namedIn(
       movedOf({
         address: low(address),
@@ -219,8 +220,10 @@ export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
         departed: sent,
         apart: [],
         passed: [],
-        own: bank,
+        own: bank ?? [],
         door: null,
+        till: into?.address ?? null,
+        credits: seen ?? [],
       }),
       called,
     ),
@@ -284,6 +287,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   const bank = spending(get) !== null;
   // without it a payment into Spending would read as money sent to a stranger
   const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
+  const filled = bank ? credits(get) : null;
   const own = !bank ? [] : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   if (waits) return LOADING;
   const says = get(venueSays);
@@ -303,6 +307,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     own: own ?? NONE,
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
+    credits: filled && has(filled) ? filled.value : NONE,
   });
   return {
     value: { moved: named({ moved, called: names(get) }), fills: traded, funding, passages: passed, gaps },
