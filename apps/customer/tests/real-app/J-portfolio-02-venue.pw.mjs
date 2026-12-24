@@ -9,6 +9,7 @@ import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
   openVenueDesk,
+  spendTheMinute,
   otherTraderKey,
   otherTraderRun,
   testDeposit,
@@ -653,6 +654,7 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
     };
     await eye('Hide balances');
     try {
+      await spendTheMinute();
       const hidden = await pnl(page);
       await expect(hidden.locator('tr[data-sale]').filter({ hasText: 'BTC' }).first().locator('[data-effect="unknown-share"]')).toHaveText(
         'Unknown share: •••• BTC sold with no cost',
