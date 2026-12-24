@@ -6,7 +6,8 @@ import { claimedSteps, JOURNEY_DIR, journeysRun, pickWalks, walksIn, WIDE_FILES 
 import { launchFiles } from '../scripts/journey-shards.mjs';
 
 const here = walksIn(readdirSync(new URL(`../../${JOURNEY_DIR}`, import.meta.url)));
-const pick = (files, over = {}) => pickWalks({ files, here, every: false, ...over });
+// The strict set of the launch, unless a test says otherwise.
+const pick = (files, over = {}) => pickWalks({ files, here, every: false, early: false, ...over });
 const journeys = (files, over) => [...journeysRun(pick(files, over))].sort();
 const every = [...new Set(CRITICAL.flatMap((flow) => flow.journeys))].sort();
 
@@ -95,9 +96,20 @@ test('PR_JOURNEYS=all brings every walk back, for a change a walk can meet', () 
   assert.deepEqual(pick(['docs/a.md', 'tooling/ci/gates.mjs'], { every: true }), []);
 });
 
+// Catches: a change held for minutes by walks that main runs right after it (project-state decision PR #5549).
+test('until the launch no change waits for a walk, whatever it touches or claims; the owner’s switch still brings them', () => {
+  const early = { early: true, title: 'svc-p2p: J-p2p-21 #1-3 a dispute' };
+  for (const files of [['services/svc-trade/src/spot/place.ts'], [`${JOURNEY_DIR}J-p2p-21.pw.mjs`], null]) {
+    assert.deepEqual(pick(files, early), []);
+    assert.deepEqual(pick(files, { ...early, every: true }), here);
+  }
+  assert.deepEqual(claimedSteps({ title: early.title }, { early: true }), []);
+});
+
 test('the steps a title claims, less the ones the body leaves; a revert claims none', () => {
+  const claimed = (pull) => claimedSteps(pull, { early: false });
   const title = 'svc-p2p: J-p2p-21 #1 to #3 and #5, a dispute';
-  assert.deepEqual(claimedSteps({ title, body: '' }), ['J-p2p-21#1', 'J-p2p-21#2', 'J-p2p-21#3', 'J-p2p-21#5']);
-  assert.deepEqual(claimedSteps({ title, body: 'Left-or-replaced: J-p2p-21 #2 #5' }), ['J-p2p-21#1', 'J-p2p-21#3']);
-  assert.deepEqual(claimedSteps({ title: `Revert "${title}"`, body: '' }), []);
+  assert.deepEqual(claimed({ title, body: '' }), ['J-p2p-21#1', 'J-p2p-21#2', 'J-p2p-21#3', 'J-p2p-21#5']);
+  assert.deepEqual(claimed({ title, body: 'Left-or-replaced: J-p2p-21 #2 #5' }), ['J-p2p-21#1', 'J-p2p-21#3']);
+  assert.deepEqual(claimed({ title: `Revert "${title}"`, body: '' }), []);
 });

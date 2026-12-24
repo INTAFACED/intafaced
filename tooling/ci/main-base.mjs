@@ -3,7 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { githubFetch, githubToken } from './github-fetch.mjs';
+import { building, onlyLateRed } from './phase.mjs';
 import { refusalDetail } from './refusal.mjs';
+import { runJobs } from './run-jobs.mjs';
 
 export const RUNS = 100;
 const day = (iso) => String(iso).slice(0, 10);
@@ -37,15 +39,30 @@ export function pickBase({ self, head, runs, contains }) {
   return { sha: null, why: `no green run among main's newest ${runs.length} on this commit's line` };
 }
 
-export async function mainRuns(repo) {
-  const path = `/repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=${RUNS}`;
+// A run that is red only in the checks that came after its merge tested everything a base stands for. Only the red ones newer
+// than the newest green run are asked, and at most this many.
+const ASKED = 15;
+export async function forgiveLate(runs, jobsOf, early = building) {
+  if (!early) return runs;
+  const newer = [...runs].sort((a, b) => b.id - a.id).filter(counts);
+  const green = newer.findIndex((r) => r.conclusion === 'success');
+  const red = newer.slice(0, green < 0 ? ASKED : green).filter((r) => r.conclusion === 'failure');
+  const late = new Set();
+  await Promise.all(red.slice(0, ASKED).map(async (r) => onlyLateRed((await jobsOf(r)) ?? [], early) && late.add(r.id)));
+  return runs.map((r) => (late.has(r.id) ? { ...r, conclusion: 'success' } : r));
+}
+
+async function read(path) {
   const res = await githubFetch(path, {
     headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
   });
   const text = await res.text();
   if (!res.ok) throw new Error(`GitHub ${res.status} on GET ${path}: not retried${refusalDetail(res.headers, text)}`);
-  return JSON.parse(text).workflow_runs ?? [];
+  return JSON.parse(text);
 }
+
+export const mainRuns = async (repo) =>
+  (await read(`/repos/${repo}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=${RUNS}`)).workflow_runs ?? [];
 
 const contains = (sha) => {
   try {
@@ -60,7 +77,7 @@ async function main() {
   const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: id, GITHUB_SHA: head, GITHUB_OUTPUT: out } = process.env;
   let answer;
   try {
-    const runs = await mainRuns(repo);
+    const runs = await forgiveLate(await mainRuns(repo), (r) => runJobs(`/repos/${repo}/actions/runs/${r.id}/jobs`, read));
     const self = runs.find((r) => String(r.id) === String(id)) ?? { id: Number(id), created_at: new Date().toISOString() };
     answer = pickBase({ self, head, runs, contains });
   } catch (e) {
