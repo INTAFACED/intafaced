@@ -47,7 +47,7 @@ export function scopeArgs(scope, graph) {
 }
 
 export const SPLIT = ['svc-bank', 'svc-ledger', 'svc-agents'];
-export const SHARDS = { 'svc-bank': 3, 'svc-ledger': 4, 'svc-agents': 2 };
+export const SHARDS = { 'svc-ledger': 2, 'svc-agents': 2 };
 export const PARTS = [...SPLIT, 'rest'];
 export const CI_PARTS = [...SPLIT.flatMap((c) => (SHARDS[c] ? Array.from({ length: SHARDS[c] }, (_, i) => `${c}-${i + 1}`) : [c])), 'rest'];
 const ALL_PARTS = new Set([...PARTS, ...CI_PARTS]);
@@ -74,6 +74,9 @@ export function partArgs(part, args, graph) {
     .sort()
     .flatMap((n) => ['-p', n]);
 }
+
+/** The parts that test something in this scope: a machine for each of the others only set itself up. */
+export const partsWithTests = (args, graph) => CI_PARTS.filter((part) => partArgs(part, args, graph).length > 0);
 
 export function parseListedTests(output) {
   const names = new Set();
@@ -293,12 +296,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     const cacheGroup = argv[1] === 'check' ? 'check' : partInfo(argv[1]).cacheGroup;
     const saveCache = argv[1] === 'check' ? true : partInfo(argv[1]).saveCache;
     const os = process.env.RUNNER_OS || process.platform;
-    const sha = process.env.GITHUB_SHA || 'local';
+    // The crates' own tree, never the commit: a copy for every merge filled GitHub's 10 GB, and the parts whose copy it threw
+    // out compiled from scratch (project-state decision PR #5549).
+    const crates = execFileSync('git', ['rev-parse', 'HEAD:crates'], { cwd: ROOT, encoding: 'utf8' }).trim();
     const hash = lockHash();
     console.log(`cache_group=${cacheGroup}`);
     console.log(`save_cache=${saveCache}`);
-    console.log(`cache_key=rust-main-v2-${os}-${cacheGroup}-${hash}-${sha}`);
+    console.log(`cache_key=rust-main-v2-${os}-${cacheGroup}-${hash}-${crates}`);
     console.log(`cache_restore=rust-main-v2-${os}-${cacheGroup}-${hash}-`);
+  } else if (argv[0] === '--parts') {
+    const metadata = readMetadata();
+    const graph = crateGraph(metadata, realpathSync(metadata.workspace_root));
+    console.log(JSON.stringify(partsWithTests(scopeArgs(argv.slice(1).join(' '), graph), graph)));
   } else {
     const part = argv[0] === '--part' ? argv[1] : undefined;
     const scope = (part === undefined ? argv : argv.slice(2)).join(' ');

@@ -177,7 +177,7 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
     if (run.head_sha === headSha || run.head_repository?.full_name !== headRepo) continue;
     const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, api)) ?? [];
     for (const job of jobs) {
-      if (!/^(?:Tooling tests|Tests) \(/.test(job.name) || job.conclusion !== 'failure') continue;
+      if (!/^(?:(?:Tooling tests|Tests) \(|Doctrine gates$)/.test(job.name) || job.conclusion !== 'failure') continue;
       const { packages, files } = failedInLog(await text(`/repos/${repo}/actions/jobs/${job.id}/logs`));
       for (const file of files) out.push({ sha: run.head_sha, job: job.name, packages, file });
     }
