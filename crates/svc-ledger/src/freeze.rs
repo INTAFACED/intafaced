@@ -343,7 +343,10 @@ pub fn switch(
     next: Command<'_>,
 ) -> Result<FreezeState, StoreError> {
     let (state, _) = write(store, next)?;
-    relay.drain(store)?;
+    if let Err(e) = relay.drain(store) {
+        crate::boot::wake_outbox();
+        return Err(e);
+    }
     Ok(state)
 }
 

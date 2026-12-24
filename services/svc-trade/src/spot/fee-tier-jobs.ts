@@ -1,5 +1,5 @@
 import type { Sql } from 'postgres';
-import { createJobHost, type JobHost } from '../futures/job-host.js';
+import { createJobHost, noteJobIdle, type JobHost } from '../futures/job-host.js';
 import type { OwnerFeeSchedule } from './fee-schedule.js';
 import { programmeSince, runTierSnapshot } from './fee-tier-store.js';
 import { lastSnapshotInstant } from './fee-tiers.js';
@@ -43,7 +43,9 @@ export function startFeeTierJobs(deps: FeeTierJobsDeps): FeeTierJobsHandle {
 
   if (deps.intervalMs !== null && Number.isInteger(deps.intervalMs) && deps.intervalMs > 0) {
     host.every('spot.fee_tier_snapshot', deps.intervalMs, async () => {
-      deps.onResult?.(await tick());
+      const result = await tick();
+      deps.onResult?.(result);
+      if (result.outcome !== 'written') noteJobIdle(30_000);
     });
   }
   return { host, tick, stop: () => host.stopAll() };

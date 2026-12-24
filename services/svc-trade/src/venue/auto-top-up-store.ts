@@ -348,7 +348,7 @@ const addOf = (r: AddRow): AutoTopUpAdd => ({
   updatedAt: r.updated_at,
 });
 
-const EMPTY_CACHE_MS = 10_000;
+const EMPTY_CACHE_MS = 30_000;
 
 export class SqlAutoTopUpStore implements AutoTopUpStore {
   private enabledEmptyUntil = 0;

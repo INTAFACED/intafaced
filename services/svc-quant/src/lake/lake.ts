@@ -65,8 +65,8 @@ type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ status:
 
 const TRADES_PER_PASS = 500;
 const BOOK_DEPTH = 10;
-const PURGE_EVERY_MS = 60_000;
-const CHANGE_CACHE_MS = 10_000;
+const PURGE_EVERY_MS = 300_000;
+const CHANGE_CACHE_MS = 30_000;
 const lastPurgeByStore = new WeakMap<LakeStore, number>();
 
 export async function capturePass(input: {

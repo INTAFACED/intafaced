@@ -167,6 +167,12 @@ await app.register(fastifyTRPCPlugin, {
   } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
 });
 
+let wakeFillSweep: () => void = () => undefined;
+app.addHook('onResponse', (req, _reply, done) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') wakeFillSweep();
+  done();
+});
+
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info(
   { port: env.HTTP_PORT, isolate: ready.isolate, lake: ready.lake, refuse: ready.refuse, venueVault: venueVaultSet },
@@ -195,40 +201,87 @@ const connectBus = (): Promise<JetStreamEventBus | null> => {
 };
 
 const FILL_SWEEP_MS = 15_000;
+const FILL_SWEEP_MAX_IDLE_MS = 60_000;
+let fillSweepStopped = false;
+let fillSweepTimer: NodeJS.Timeout | null = null;
+let fillSweepCurrentMs = FILL_SWEEP_MS;
+let fillSweepIdleStreak = 0;
+let fillSweepWakeQueued = false;
 let sweeping: Promise<unknown> | null = null;
-const fillSweep = setInterval(() => {
-  if (sweeping || !env.DATABASE_URL) return;
-  void runs.repository
-    .endLost()
-    .catch((err: unknown) => app.log.warn({ err }, 'svc-quant: ending cut-off runs failed; the next sweep tries again'));
-  sweeping = sweepFillAlerts({
-    notify: notify.repository,
-    runs: runs.repository,
-    strategies: strategies.repository,
-    prices: venuePrices,
-    fees,
-    sink: async () => {
-      const connected = await connectBus();
-      if (!connected) return null;
-      return async (fill) => {
-        await connected.publish('quantOrderFilled', fill, { idempotencyKey: fill.eventId });
-      };
-    },
-    log: (message, err) => app.log.warn({ err }, message),
-  })
-    .catch((err: unknown) => app.log.warn({ err }, 'svc-quant: fill alert sweep failed; the next sweep tries again'))
-    .finally(() => {
-      sweeping = null;
+
+const scheduleFillSweep = (delayMs: number) => {
+  if (fillSweepStopped) return;
+  if (fillSweepTimer) clearTimeout(fillSweepTimer);
+  fillSweepTimer = setTimeout(runFillSweep, delayMs);
+  fillSweepTimer.unref();
+};
+
+const runFillSweep = () => {
+  fillSweepTimer = null;
+  if (fillSweepStopped || sweeping) return;
+  if (!env.DATABASE_URL) {
+    scheduleFillSweep(FILL_SWEEP_MAX_IDLE_MS);
+    return;
+  }
+  fillSweepWakeQueued = false;
+  sweeping = (async () => {
+    const ended = await runs.repository.endLost().catch((err: unknown) => {
+      app.log.warn({ err }, 'svc-quant: ending cut-off runs failed; the next sweep tries again');
+      return -1;
     });
-}, FILL_SWEEP_MS);
-fillSweep.unref();
+    const published = await sweepFillAlerts({
+      notify: notify.repository,
+      runs: runs.repository,
+      strategies: strategies.repository,
+      prices: venuePrices,
+      fees,
+      sink: async () => {
+        const connected = await connectBus();
+        if (!connected) return null;
+        return async (fill) => {
+          await connected.publish('quantOrderFilled', fill, { idempotencyKey: fill.eventId });
+        };
+      },
+      log: (message, err) => app.log.warn({ err }, message),
+    }).catch((err: unknown) => {
+      app.log.warn({ err }, 'svc-quant: fill alert sweep failed; the next sweep tries again');
+      return -1;
+    });
+    if (ended !== 0 || published !== 0 || fillSweepWakeQueued) {
+      fillSweepIdleStreak = 0;
+      fillSweepCurrentMs = FILL_SWEEP_MS;
+    } else {
+      fillSweepIdleStreak += 1;
+      fillSweepCurrentMs = fillSweepIdleStreak >= 2 ? Math.min(fillSweepCurrentMs * 2, FILL_SWEEP_MAX_IDLE_MS) : FILL_SWEEP_MS;
+    }
+  })().finally(() => {
+    sweeping = null;
+    if (!fillSweepStopped) scheduleFillSweep(fillSweepWakeQueued ? 0 : fillSweepCurrentMs);
+  });
+};
+
+scheduleFillSweep(FILL_SWEEP_MS);
+wakeFillSweep = () => {
+  if (fillSweepStopped) return;
+  fillSweepIdleStreak = 0;
+  const wasBackedOff = fillSweepCurrentMs > FILL_SWEEP_MS;
+  fillSweepCurrentMs = FILL_SWEEP_MS;
+  if (sweeping) fillSweepWakeQueued = true;
+  else if (wasBackedOff) scheduleFillSweep(0);
+};
 
 let capturing: Promise<unknown> | null = null;
+const lakeTradeUrl = env.TRADE_URL;
 const lakeCapture =
-  lakeSql && env.TRADE_URL && lakeSettings.symbols.length > 0 && lakeSettings.captureSeconds !== null
+  lakeSql && lakeTradeUrl && lakeSettings.symbols.length > 0 && lakeSettings.captureSeconds !== null
     ? setInterval(() => {
         if (capturing) return;
-        capturing = capturePass({ tradeUrl: env.TRADE_URL!, settings: lakeSettings, store: lakeStore, now: () => Date.now() })
+        capturing = capturePass({
+          tradeUrl: lakeTradeUrl,
+          settings: lakeSettings,
+          store: lakeStore,
+          now: () => Date.now(),
+        })
           .catch((err: unknown) => app.log.warn({ err }, 'svc-quant: lake capture pass failed; the next pass tries again'))
           .finally(() => {
             capturing = null;
@@ -240,7 +293,8 @@ lakeCapture?.unref();
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
-      clearInterval(fillSweep);
+      fillSweepStopped = true;
+      if (fillSweepTimer) clearTimeout(fillSweepTimer);
       if (lakeCapture) clearInterval(lakeCapture);
       await app.close();
       await bus?.close();

@@ -125,7 +125,7 @@ const planOf = (r: z.infer<typeof PlanRow>): PlanRecord => ({
 });
 
 const DUE_LIMIT = 200;
-const EMPTY_CACHE_MS = 10_000;
+const EMPTY_CACHE_MS = 30_000;
 
 export class SqlPlanStore implements PlanStore, AgentEventStore {
   private dueEmptyUntil = 0;
