@@ -46,7 +46,7 @@ function service() {
   app.get('/internal/everybody', async () => ({ everybody: [ANA, BEN] }));
   attachTogether(app, { requirePrincipal, lateMs: 50 });
   const ask = async (parts: string[], headers: Record<string, string> = as(ANA)) => {
-    const res = await app.inject({ url: `${TOGETHER_PATH}?${new URLSearchParams(parts.map((part) => ['ask', part]))}`, headers });
+    const res = await app.inject({ url: `${TOGETHER_PATH}?${parts.map((part) => `ask=${encodeURIComponent(part)}`).join('&')}`, headers });
     return { status: res.statusCode, body: res.json() };
   };
   return { ask };
