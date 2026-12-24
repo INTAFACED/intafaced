@@ -75,16 +75,23 @@ assert.equal(source.includes('local_phantom'), false);
 console.log('local-test-stack: 6 refusal checks passed');
 
 {
-  const { slotPorts } = await import('./local-test-facts.mjs');
-  const held = [0, 1, 2, 3].flatMap((slot) => {
+  const { SLOTS, slotPorts } = await import('./local-test-facts.mjs');
+  assert.deepEqual(SLOTS, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+  const held = SLOTS.flatMap((slot) => {
     const { stack, hooks, chain } = slotPorts(slot);
     const workers = Array.from({ length: 20 }, (_, i) => stack.edge + 400 + i);
     return [...Object.values(stack), ...Object.values(hooks), ...Object.values(chain), ...workers];
   });
-  assert.ok(held.length > 4 * 40, 'the port tables were read');
+  assert.ok(held.length > SLOTS.length * 40, 'the port tables were read');
   const clash = held.filter((port, i) => held.indexOf(port) !== i);
   assert.deepEqual(clash, [], `ports held twice: ${clash.join(', ')}`);
+  const outOfRange = held.filter((port) => !Number.isInteger(port) || port <= 0 || port >= 32768);
+  assert.deepEqual(outOfRange, [], `ports outside 1..32767 (Linux ephemeral range starts at 32768): ${outOfRange.join(', ')}`);
   assert.equal(slotPorts(0).stack.customer, 3210, 'slot 0 keeps the ports the stack always had');
+  assert.equal(slotPorts(3).stack.customer, 6210, 'slot 3 keeps the beta customer port');
+  assert.equal(slotPorts(4).stack.edge, 22000, 'slot 4 starts the compact 500-port blocks');
+  assert.equal(slotPorts(15).stack.edge, 27500, 'slot 15 sits at 27500..27919');
+  for (const bad of [-1, 16, 1.5, '0', null]) assert.throws(() => slotPorts(bad), /0 to 15/, `bad slot ${bad}`);
   console.log('local-test-stack: every port of every slot, the test chain and second workers included, is held once');
 }
 

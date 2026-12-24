@@ -22,6 +22,7 @@
 @container room (max-width:370px){
   .summit .boxHost .ledger{
     & .openPositions :is(th,td):nth-child(9){display:none}
+    & .offerRow{display:none}
     /* The stop has no column here, so a position without one keeps its warning on its name. */
     & .openPositions tr:has(td:nth-child(9) .warn) .marketLink b{color:var(--warn)}
     & .openOrders :is(th,td):nth-child(2){display:none}

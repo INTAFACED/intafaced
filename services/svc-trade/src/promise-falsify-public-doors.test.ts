@@ -3,7 +3,7 @@ import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { createTradeRouter } from './router.js';
 import { TradeError } from './spot/types.js';
 import { registerPublicRest, fakeMarket } from './public-rest.js';

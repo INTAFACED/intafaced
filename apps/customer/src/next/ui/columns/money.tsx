@@ -10,6 +10,7 @@ import { PASTE, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { Dollars } from './sure.tsx';
+import { Why } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
@@ -306,7 +307,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
                       to={coinOf(plug, t.market)}
                       face={<Face of={b} share={t.market.includes(':')} />}
                       name={b}
-                      more={`${t.side}${t.ended === 'by hand' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+                      more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
                       b={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
                       c={when(t.closedAt)}
                     />
@@ -323,6 +324,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
   );
 }
 
+export const NO_WAY_IN = 'No way to add money from outside is open for you right now.';
 export function Add(): JSX.Element {
   const plug = usePlug(),
     ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside' && w.network),
@@ -330,8 +332,9 @@ export function Add(): JSX.Element {
     [said, tell] = useState('');
   return (
     <>
-      <Head face={<Sign of="in" />} name="Add money" sub="From outside, or from your own wallet" />
+      <Head face={<Sign of="in" />} name="Add money" sub={ways.length ? 'From outside, or from your own wallet' : 'From your own wallet'} />
       <div className="body">
+        {ways.length ? null : <Why what="The ways to add money" of={[plug.money?.ways]} none={NO_WAY_IN} />}
         {ways.map((w) => (
           <div key={w.id}>
             <Part name={`Send ${w.asset} on ${w.network} to`} />
@@ -376,6 +379,16 @@ export function Add(): JSX.Element {
         <Moves />
       </div>
     </>
+  );
+}
+/** Why there is nothing to send. A wallet that couldn’t be read is never called empty. */
+function NothingToSend(): JSX.Element {
+  const money = usePlug().money,
+    unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-'));
+  return unread ? (
+    <Words warn>{`${unread.words}. What lies there can’t be sent until it answers.`}</Words>
+  ) : (
+    <Why what="What you can send" of={[money?.ways, money?.gaps]} none="There is nothing in your wallet to send yet." />
   );
 }
 export function People({ asset }: { asset?: string }): JSX.Element {
@@ -425,7 +438,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
         >
           Go on
         </Go>
-        <Part name="You can send" a="" b="at most" />
+        {coins.length ? <Part name="You can send" a="" b="at most" /> : <NothingToSend />}
         {coins.map((w) => (
           <Row
             key={w.id}

@@ -1,6 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { coolDownRouter } from './cool-down-router.js';
 import { dailyLossRouter } from './daily-loss-router.js';
 import { profitLockRouter } from './profit-lock-router.js';

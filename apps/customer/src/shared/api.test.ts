@@ -41,6 +41,25 @@ describe('customer transport boundary', () => {
     expect(await press()).toBe('done');
     expect(await press()).toEqual(['error', 'notSent']);
   });
+  // Catches: somebody new on the beta is shown "Create with a passkey" because an answer stopped halfway counted as an answer.
+  it.each([
+    ['the time runs out', undefined, 'unreachable'],
+    ['the connection breaks', new TypeError('TEST: network error'), 'unreachable'],
+    ['the answer is no JSON', null, 'invalid_response'],
+  ])('an answer that stops halfway: %s', async (_why, broken, reason) => {
+    const body = (signal: AbortSignal) =>
+      new ReadableStream({
+        start(stream) {
+          stream.enqueue(new TextEncoder().encode('{"result":'));
+          if (broken === null) stream.close();
+          else if (broken) stream.error(broken);
+          else signal.addEventListener('abort', () => stream.error(signal.reason));
+        },
+      });
+    const api = createApiClient({ timeoutMs: 20, fetch: async (_url, init) => new Response(body(init!.signal!)) });
+    expect(await api.rest('/orders', z.unknown())).toMatchObject({ ok: false, reason });
+    expect(await api.rest('/orders', z.unknown(), { method: 'POST', body: {} })).toMatchObject({ ok: false, reason: 'uncertain' });
+  });
   it('reads a 5xx on a write as "may have been sent", unless the service says it sent nothing (#13001)', async () => {
     const answer = (body: Record<string, unknown>) =>
       createApiClient({ fetch: async () => new Response(JSON.stringify(body), { status: 503 }) }).rest('/venue/submit', z.unknown(), {

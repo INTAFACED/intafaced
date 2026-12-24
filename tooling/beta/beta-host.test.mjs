@@ -690,6 +690,8 @@ test("#15815: the venue's Connect message names the venue's wallet chain, the ch
   );
   for (const kind of ['hl-testnet', 'hl-recorded'])
     assert.equal(protocolEnvFor({ LOCAL_STACK_USER_VENUE: kind }).PROTOCOL_VENUE_CHAIN_ID, '421614', kind);
+  const practice = protocolEnvFor({ LOCAL_STACK_USER_VENUE: 'practice' });
+  assert.equal(practice.PROTOCOL_VENUE_CHAIN_ID, undefined, 'play money stands on the TEST chain, where a wallet can be read');
   const journey = protocolEnvFor({ LOCAL_STACK_USER_VENUE: 'on' });
   assert.equal(journey.PROTOCOL_VENUE_CHAIN_ID, undefined, "the TEST venue takes wallets on the stack's TEST chain, the protocol's");
 });

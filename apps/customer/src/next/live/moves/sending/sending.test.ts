@@ -36,6 +36,17 @@ describe('one confirmation takes money out once', () => {
     expect([w.state.submits, w.state.prompts]).toEqual([1, 1]);
   });
 
+  // Catches: somebody without a passkey sent away to add one, where the service lets the money leave without it.
+  it('asks nobody who they are where the service doesn’t', async () => {
+    const w = world();
+    w.state.asksWho = false;
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    expect(await tab.send(made)).toEqual({ result: 'accepted', move: made.id });
+    expect([w.proofs.length, w.paid.length, w.state.prompts]).toEqual([0, 1, 1]);
+    expect(w.row().move.steps.map((one) => one.words)).not.toContain('You confirm that it’s you');
+  });
+
   it('counts what the exchange takes beside it into the fee, and signs for the rest on the way that was read', async () => {
     const w = world();
     w.state.fast = [{ ...FAST }];
@@ -223,6 +234,24 @@ describe('one confirmation takes money out once', () => {
     expect(w.state.submits).toBe(1);
   });
 
+  // Catches: "You do not have access to this" said to somebody who only has to add a passkey, and a move called back that lists still call moving.
+  it('says what is missing where no passkey and no code app is, and names a move by how it ended', async () => {
+    const w = world();
+    w.state.proof = 'none';
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    await tab.send(made);
+    expect(w.row().move).toMatchObject({
+      state: 'needs you',
+      words: 'Not moved yet: 100 USDC to your wallet · 1 USDC fee',
+      now: { where: 'trading' },
+    });
+    expect(w.row().move.needs!.words).toContain('after a passkey or an authenticator app');
+    expect(await tab.reply(made.id, 'stop')).toEqual({ ok: true });
+    expect(w.row().move).toMatchObject({ state: 'stopped', words: 'Not moved: 100 USDC to your wallet' });
+    expect([w.paid.length, w.state.prompts]).toEqual([0, 0]);
+  });
+
   it('stops when it costs more, or less may leave, at the moment it would go, also after a code typed later', async () => {
     const w = world();
     const tab = w.tab();
@@ -379,6 +408,7 @@ describe('one confirmation puts money in once', () => {
     w.credit();
     await tab.look();
     expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'trading' }, amount: '50', fee: '0', arrives: '50' });
+    expect(w.row().move.words).toBe('Moved 50 USDC to trading');
     expect((await reviewed(tab, into('30'))).preview.amount).toBe('30');
   });
 
@@ -482,6 +512,12 @@ describe('what can’t go this way says so in one sentence', () => {
       expect(w.tab().preview(draft).problems[0]!.words).toContain('play money');
       expect(await w.tab().review(draft)).toMatchObject({ refused: 'next.practice' });
     }
+  });
+
+  it('moves play money like any other where the practice exchange has a TEST network', async () => {
+    const w = world({ wallet: '80' });
+    [w.state.practice, w.state.takesIn] = [true, true];
+    for (const draft of [out(), into()]) expect(await words(w.tab(), draft)).toBe('reviewed');
   });
 
   it('warns that open positions keep less behind them', () => {

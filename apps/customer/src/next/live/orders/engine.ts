@@ -635,7 +635,9 @@ export function createOrders(deps: OrdersDeps) {
     }
     if (!market) return { refused: 'next.no_market', words: 'Pick a market first.' };
     const one = await prepare(draft, market);
-    return one.ok ? seal(draft, [one], { ...one.made.plan, wide: false }) : one.refusal;
+    if (one.ok) return seal(draft, [one], { ...one.made.plan, wide: false });
+    const { allow, ...why } = one.refusal;
+    return allow && offer ? { ...why, next: offer(allow) } : why;
   }
 
   /** One press for several markets, all judged on one reading. A market that refuses is named and never stops the others. */

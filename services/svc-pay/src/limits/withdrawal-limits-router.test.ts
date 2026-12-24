@@ -1,7 +1,7 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { PayGuardRefusal } from '../seams/guards.js';
 import { createCustomerLimitsRouter } from './customer-router.js';
 import type { WithdrawalLimitReader } from './reader.js';

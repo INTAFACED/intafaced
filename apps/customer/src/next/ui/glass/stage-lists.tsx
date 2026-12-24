@@ -17,6 +17,7 @@ import {
   biggest,
   cash,
   day,
+  everyTrade,
   hour,
   long,
   many,
@@ -34,7 +35,9 @@ import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
 import { Did, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
-import { Lens, Way } from './parts.tsx';
+import { Lens } from './parts.tsx';
+import { notYet } from './reach.ts';
+import { SmallOf } from './small.tsx';
 import { told, useSince } from './since.ts';
 import { gainOf, useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
@@ -348,7 +351,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
               to={coinOf(plug, t.market)}
               face={<Coin m={t.market} plug={plug} />}
               name={baseOf(plug, t.market)}
-              more={`${t.side}${t.ended === 'by hand' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
+              more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
               a={<span className={tone(t.result)}>{cash(t.result, true)}</span>}
               b={when(t.closedAt)}
             />
@@ -463,7 +466,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id) ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
-    t = (useKnown(plug.trades) ?? []).find((y) => l?.trade === y.id),
+    t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
   if (!x) return <Head name="What happened" more="Reading…" />;
@@ -546,7 +549,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, own } = useSince(),
+    { from, away: was, is, why, own } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
@@ -580,14 +583,8 @@ export function AwayIs(): JSX.Element {
                 b={<span className={tone(String(x.change), 4)}>{pct(String(x.change), 1)}</span>}
               />
             ))}
-            {t.more > 0 ? (
-              <Line
-                to={{ k: 'worth' }}
-                face={<Sign of="line" />}
-                name={`${t.more} more coin${t.more > 1 ? 's' : ''}`}
-                a={sum(t.rest)}
-                b=""
-              />
+            {t.more > 0 || t.unread.length ? (
+              <Line to={{ k: 'worth' }} face={<Sign of="line" />} name={t.name} a={sum(t.rest)} b="" />
             ) : null}
             {is.trades || is.costs ? (
               <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades, fees inside" a={sum(is.trades + is.costs)} b="" />
@@ -595,6 +592,8 @@ export function AwayIs(): JSX.Element {
             {!t.each.length && !is.trades && !is.costs ? <Say>Nothing changed.</Say> : null}
           </Group>
         </>
+      ) : why ? (
+        <Say>{notYet(why)}.</Say>
       ) : (
         <Said what="What changed" of={[plug.account, plug.change('1D', 'everything')]} />
       )}
@@ -644,7 +643,7 @@ export function Buy(): JSX.Element {
           {a.name ?? a.symbol}
           <small>{a.symbol}</small>
         </span>
-        <Way path={paths?.[a.id]} w={56} h={18} />
+        <SmallOf id={a.main} path={paths?.[a.id]} />
         <b>
           <Price id={a.own ?? a.main} />
         </b>

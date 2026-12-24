@@ -3,16 +3,10 @@ import http from 'node:http';
 import Fastify from 'fastify';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { z } from 'zod';
-import {
-  createServiceSigner,
-  createServiceVerifier,
-  currentAuthorityResultSchema,
-  serviceAuthHeadersForBody,
-  type CurrentAuthorityInput,
-  type CurrentAuthorityResult,
-  type Keyring,
-  type ServiceName,
-} from '@intafaced/contracts';
+import { createServiceSigner, createServiceVerifier } from '@intafaced/contracts/service-keys';
+import { currentAuthorityResultSchema } from '@intafaced/contracts/account-controls';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
+import type { CurrentAuthorityInput, CurrentAuthorityResult, Keyring, ServiceName } from '@intafaced/contracts';
 import { createHotDoorsHttpInterceptor } from './hot-doors-http.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');

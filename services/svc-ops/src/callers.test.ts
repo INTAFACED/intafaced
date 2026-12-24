@@ -1,6 +1,7 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { SESSION_SCOPES, expandScopes, type Principal, type Scope } from '@intafaced/auth';
-import { procedureCallers, type Context } from '@intafaced/contracts';
+import { procedureCallers } from '@intafaced/contracts/trpc';
+import type { Context } from '@intafaced/contracts';
 import { OutreachError } from './outreach/config.js';
 import { createOpsRouter } from './router.js';
 

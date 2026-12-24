@@ -2,10 +2,13 @@ import { dec, roundScaled, str } from '../../../data/decimal';
 import type { ActionResult } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import { stamp } from '../../../shared/time';
+import type { Allow } from '../access';
 
 export interface Refusal {
   readonly refused: string;
   readonly words: string;
+  /** What the person has to allow first. */
+  readonly allow?: Allow;
 }
 
 /** An exact number as a person reads it: every digit it has, with thousands apart. */

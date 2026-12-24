@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import type { VenueLegOutcome, VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { withdrawalAssetOf, type VenueLegOutcome, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import {
   a,
   BTC,
@@ -131,14 +131,86 @@ describe('an account', () => {
     expect(await codeOf(send(w, ann, approve))).toBe('venue_rejected');
   });
 
-  // Catches: play money leaving as if it were money, or our refusal blamed on somebody else's exchange.
-  it('never pays practice money out', async () => {
+  // Catches: play dollars that leave the account twice or never come back when the chain can't pay them, and a stop in between losing one.
+  it('pays practice dollars out to a wallet once, and gives them back when they cannot be paid', async () => {
     const w = btc();
-    const out = { kind: 'withdraw', asset: 'USDC', amount: a('5'), destination: ann.wallet.address, withdrawalKey: 'withdraw:test:1' };
-    const said = await w.venue
-      .prepare(ann.account, ann.signer, out as never)
-      .catch((e: { refusal: { code: string; detail: string } }) => e.refusal);
-    expect(said).toMatchObject({ code: 'not_offered', detail: expect.stringContaining('practice money') });
+    const out = (amount: string) => ({
+      kind: 'withdraw' as const,
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount: a(amount),
+      destination: ann.wallet.address,
+      withdrawalKey: key('withdraw'),
+    });
+    expect(taken(await send(w, ann, out('4000')))).toBe(true);
+    expect(await money(w, ann)).toBe('6000');
+    expect(refusal(await send(w, ann, out('6000.5')))).toBe('insufficient_balance');
+    w.restart();
+    w.now += 1_000;
+    const [first] = w.venue.pendingWithdrawals();
+    expect(f(first!.arrives), 'the fee is taken out of what arrives').toBe('3999');
+    expect(w.venue.settleWithdrawal(first!.account, first!.nonce, { outcome: 'done', txHash: `0x${'AB'.repeat(32)}` })).toBe(true);
+    expect((await w.venue.withdrawal(ann.account, first!.nonce)).value).toMatchObject({ status: 'done', txHash: `0x${'ab'.repeat(32)}` });
+    expect(taken(await send(w, ann, out('1000')))).toBe(true);
+    const [second] = w.venue.pendingWithdrawals();
+    expect(w.venue.settleWithdrawal(second!.account, second!.nonce, { outcome: 'failed' })).toBe(true);
+    expect(await money(w, ann)).toBe('6000');
+    expect((await w.venue.departures(ann.account)).value.map((d) => f(d.amount))).toEqual(['4000']);
+  });
+
+  // Catches: a screen that can't tell how much may leave and so lets nothing go, or an amount named that the exchange then refuses.
+  it('says how much may leave while a trade stands: all of that goes, and not a cent more', async () => {
+    const w = btc();
+    expect(taken(await send(w, ann, market('buy', { amount: '0.05', price: '101000' })))).toBe(true);
+    const may = (await w.venue.accountSummary(ann.account)).value.withdrawable!;
+    expect(may > a('0') && may < a('10000')).toBe(true);
+    const out = (amount: ReturnType<typeof a>) => ({
+      kind: 'withdraw' as const,
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount,
+      destination: ann.wallet.address,
+      withdrawalKey: key('withdraw'),
+    });
+    expect(refusal(await send(w, ann, out(may + a('0.01'))))).toBe('insufficient_balance');
+    expect(taken(await send(w, ann, out(may)))).toBe(true);
+    expect((await w.venue.accountSummary(ann.account)).value.withdrawable).toBe(a('0'));
+  });
+
+  // Catches: a deposit counted while it is still on its way, never credited, or credited again after a restart.
+  it('counts a deposit that takes days on the day it arrives, once', async () => {
+    const w = btc();
+    const due = { ref: 'slow:1', amount: a('2500'), due: new Date(w.now + 3 * 86_400_000) };
+    w.venue.expectDeposit(ann.wallet.address, due);
+    w.venue.expectDeposit(ann.wallet.address, due);
+    const seen = async () =>
+      (await w.venue.deposits(ann.account)).value.map(
+        (d) => `${f(d.amount)} ${d.status}${d.arrivesAt ? ` until ${d.arrivesAt.getTime() - due.due.getTime()}` : ''}`,
+      );
+    w.venue.tick();
+    expect([await money(w, ann), await seen()]).toEqual(['10000', ['2500 confirming until 0']]);
+    w.now += 3 * 86_400_000;
+    w.restart();
+    w.venue.tick();
+    w.venue.tick();
+    expect([await money(w, ann), await seen()]).toEqual(['12500', ['2500 credited']]);
+  });
+
+  // Catches: a coin shown at a price nobody asked, its fee taken twice or in the wrong coin, more sold than is owned, or an order for one left waiting.
+  it('buys a coin on the real book of its future and sells it again, with the fee where the exchange takes it', async () => {
+    const w = btc();
+    w.live('BTC', { bid: '99900', ask: '100000' });
+    const coin = { symbol: 'BTC-USDC' };
+    expect(taken(await send(w, ann, market('buy', { amount: '0.05', price: '101000', ...coin })))).toBe(true);
+    const held = async () => (await w.venue.balances(ann.account)).value.map((b) => `${f(b.total)} ${b.asset}`);
+    expect(await held()).toEqual(['5000 USDC', '0.049965 BTC']);
+    expect(refusal(await send(w, ann, market('sell', { amount: '0.05', price: '99000', ...coin })))).toBe('insufficient_balance');
+    expect(refusal(await send(w, ann, market('buy', { amount: '0.06', price: '101000', ...coin })))).toBe('insufficient_balance');
+    expect(await codeOf(send(w, ann, order('buy', { amount: '0.01', price: '90000', ...coin })))).toBe('not_offered');
+    w.live('BTC', { bid: '110000', ask: '110100' });
+    expect(taken(await send(w, ann, market('sell', { amount: '0.04', price: '100000', ...coin })))).toBe(true);
+    // 0.04 x 110,000 = 4,400, less 0.07%
+    expect(await held()).toEqual(['9396.92 USDC', '0.009965 BTC']);
+    const made = (await w.venue.accountHistory(ann.account, 'all')).value.pnl;
+    expect(made.known && f(made.value.at(-1)!.value), 'a coin is no futures profit').toBe('0');
   });
 
   // Catches: a file whose sum was changed by a fault being served as if it were right.
@@ -177,6 +249,27 @@ describe('an order', () => {
     // The same book cannot be bought from twice by the same person.
     await send(w, ann, market('buy', { amount: '0.05', price: '101000' }));
     expect(f((await fillsOf(w, ann)).at(-1)!.price)).toBe('100020');
+  });
+
+  // Catches: a list of trades or orders that is kept from an earlier read, and shows less than what the account did since.
+  it('shows in the lists of trades and orders at once, which are read out only when the account has changed', async () => {
+    const w = btc();
+    const read = async () => {
+      const [fills, orders] = await Promise.all([w.venue.fills(ann.account, new Date(0)), w.venue.orderHistory(ann.account)]);
+      return { fills: fills.value, orders: orders.value };
+    };
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, order('buy', { amount: '0.05', price: '99000' }));
+    const first = await read();
+    const again = await read();
+    expect([again.fills === first.fills, again.orders === first.orders]).toEqual([true, true]);
+    const from = first.fills[0]!.filledAt.getTime() + 1;
+    expect((await w.venue.fills(ann.account, new Date(from))).value).toEqual([]);
+    w.now += 1_000;
+    await send(w, ann, market('sell', { amount: '0.04', price: '99000' }));
+    const then = await read();
+    expect([first.fills.length, then.fills.length, then.orders.length]).toEqual([1, 2, first.orders.length + 1]);
+    expect((await w.venue.fills(ann.account, new Date(from))).value.map((x) => f(x.amount))).toEqual(['0.04']);
   });
 
   // Catches: an order filled from the book in wide steps, where a level is many prices joined at one that nobody may have offered.
@@ -415,6 +508,23 @@ describe('an entry with its stop and target', () => {
     expect((await exits()).map((o) => o.waitsForEntry === true)).toEqual([false, false]);
     w.live('BTC', { bid: '98990', ask: '99505' });
     expect(f((await positionOf(w, ann))!.size)).toBe('0.04');
+  });
+
+  // Catches: a stop for the whole position that, after half was closed by hand, sells the other half twice and leaves a short.
+  it('a stop larger than what is left closes the rest and opens nothing the other way', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, exit('stop_loss', 'sell', { amount: '0.1', at: '99000' }));
+    await send(w, ann, exit('take_profit', 'sell', { amount: '0.1', at: '105000' }));
+    await send(w, ann, market('sell', { amount: '0.05', price: '99000', reduceOnly: true }));
+    // External: Hyperliquid's "TP/SL associated with a position": one with a size keeps it, whatever the position does.
+    expect((await openOf(w, ann)).map((o) => f(o.amount))).toEqual(['0.1', '0.1']);
+    w.live('BTC', { bid: '98900', ask: '98910' });
+    expect(await positionOf(w, ann)).toBeNull();
+    expect(f((await fillsOf(w, ann)).filter((x) => x.side === 'sell').reduce((sum, x) => sum + x.amount, 0n))).toBe('0.1');
+    expect(await openOf(w, ann)).toHaveLength(0);
+    w.live('BTC', { bid: '105100', ask: '105110' });
+    expect(await positionOf(w, ann)).toBeNull();
   });
 
   // Catches: a position turned round by the first half only, or by a pair a trading session may not sign.

@@ -1,7 +1,7 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
 import type { Alert } from '../../../plug/markets.ts';
 import type { Wait, WaitLook } from '../../../plug/waits.ts';
-import { cmp, div, sub } from '../../../base/dec.ts';
+import { add, cmp, div, sub } from '../../../base/dec.ts';
 import type { Dec, Draft, Order, Position } from '../../../plug.ts';
 import type { Held } from '../parts.ts';
 
@@ -59,10 +59,16 @@ export function marksOf(m: Mine): Mark[] {
     const seen = new Set<string>();
     for (const g of p.guards ?? []) {
       seen.add(g.orderId);
-      const whole = cmp(g.covers, p.size) >= 0;
+      // Orders that stand at one price, such as a stop that was taken along with an added part, are one line for what they cover together.
+      const alike =
+        g.state === 'armed' ? p.guards!.filter((x) => x.kind === g.kind && x.state === 'armed' && cmp(x.trigger, g.trigger) === 0) : [g];
+      if (alike[0] !== g) continue;
+      const covers = add(...alike.map((x) => x.covers)),
+        whole = cmp(covers, p.size) >= 0;
       const word = g.kind === 'stop' ? 'Stop' : 'Target';
       const sure = p.guardsRead === undefined || p.guardsRead === 'known';
-      const only = (g.kind === 'stop' ? p.stop : p.target)?.orderId === g.orderId;
+      const first = (g.kind === 'stop' ? p.stop : p.target)?.orderId,
+        only = alike.some((x) => x.orderId === first);
       const name = !sure ? `${word}?` : { armed: word, waiting: `${word} waits`, asked: `${word} sent`, lost: `${word} lost` }[g.state];
       out.push({
         key: g.orderId,
@@ -70,7 +76,7 @@ export function marksOf(m: Mine): Mark[] {
         kind: g.kind,
         value: g.trigger,
         name,
-        ...(whole || g.state !== 'armed' ? {} : { extra: m.share(div(g.covers, p.size, 'floor')) }),
+        ...(whole || g.state !== 'armed' ? {} : { extra: m.share(div(covers, p.size, 'floor')) }),
         ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
         firm: sure && g.state === 'armed', // a moved stop takes the place of every other, whichever of them was pulled
         drag: sure && (only || g.kind === 'stop') && g.state === 'armed',

@@ -140,6 +140,8 @@ export async function serveTestVenue({
       appEnv,
       betaPosture,
       file: practiceFile,
+      route: testVenueDepositRoute({ rpcUrl, token: depositToken }),
+      rpcUrl,
       market: kind === PRACTICE_TEST ? testRealMarket() : null,
     });
   if (!second && (kind === 'hl-recorded' || kind === 'hl-testnet'))
@@ -330,7 +332,7 @@ export const practiceAccountsFile = (state) => path.join(state, 'practice-accoun
 /** Written whole every hour by the venue itself; the beta's backup takes this one, never the file in use. */
 export const PRACTICE_ACCOUNTS_COPY = 'practice-accounts.copy.sqlite';
 
-async function servePracticeVenue({ host, port, appEnv, betaPosture, file, market }) {
+async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route, rpcUrl, market }) {
   if (!file) throw new Error('practice trading needs the file that holds its accounts');
   if (!fs.existsSync(VENUE_PRACTICE_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_PRACTICE_DIST)} is not built: pnpm --filter @intafaced/venue-practice... build`);
@@ -341,7 +343,9 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, marke
     port,
     appEnv,
     betaPosture,
-    chainId: HL_TESTNET_WALLET_NODE.chainId,
+    chainId: TEST_APP_CHAIN_ID,
+    // Its terms stand beside the app's own name for the network, so nothing more is said about it.
+    chain: route && { route: { ...route, warning: null }, rpcUrl },
     file,
     copy: path.join(path.dirname(file), PRACTICE_ACCOUNTS_COPY),
     candles: path.join(path.dirname(file), 'real-candles.sqlite'),

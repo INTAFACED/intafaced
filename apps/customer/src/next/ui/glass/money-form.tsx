@@ -470,7 +470,8 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     </>
   );
 }
-const ASKS: Record<string, string> = { code: 'a code', signature: 'your signature' };
+/** Whether a code is needed is known only once our service answers, so it is said as what may come. */
+const asksFor = (needs: readonly string[]): string => `your signature${needs.includes('code') ? ', and a code if you’re asked' : ''}`;
 function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JSX.Element | null {
   if (!way) return null;
   const fee = v?.fee ?? way.fee;
@@ -487,7 +488,7 @@ function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JS
       <Fact name="Takes about">
         {way.takes === null ? 'Not known' : way.takes < 90 ? `${way.takes} seconds` : `${Math.round(way.takes / 60)} minutes`}
       </Fact>
-      {way.needs.length ? <Fact name="Asks you for">{way.needs.map((x) => ASKS[x]).join(' and ')}</Fact> : null}
+      {way.needs.length ? <Fact name="Asks you for">{asksFor(way.needs)}</Fact> : null}
     </>
   );
 }
@@ -927,10 +928,8 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
       },
     },
   },
-  why:
-    d.do === 'send'
-      ? 'The money has left, and nobody can take it back. Only the person who got it can send it back to you.'
-      : `The money has left ${AT[d.from]}. You can move it back from ${AT[d.to]}.`,
+  // Also when no answer came, or when it was called back somewhere else.
+  why: 'It can’t be called back from here right now. Activity says where the money is.',
 });
 type Reply = Parameters<Money['reply']>[1];
 function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Reply): Promise<boolean> } {

@@ -6,22 +6,27 @@ export const VOLUME_DAYS = 14;
 const BPS = parseAmount('10000');
 const FEE_UNIT = parseAmount('0.000001');
 
-/** External: Hyperliquid's perpetual fee tiers by 14-day volume, taker and maker, in basis points (its fees page, read 22 Dec 2026). */
-const PERP_TIERS: readonly (readonly [from: string, taker: string, maker: string])[] = [
-  ['0', '4.5', '1.5'],
-  ['5000000', '4', '1.2'],
-  ['25000000', '3.5', '0.8'],
-  ['100000000', '3', '0.4'],
-  ['500000000', '2.8', '0'],
-  ['2000000000', '2.6', '0'],
-  ['7000000000', '2.4', '0'],
+/**
+ * External: Hyperliquid's fee tiers by 14-day volume, taker and maker for futures, then for coins, in basis points (its fees page, read
+ * 22 Dec 2026, the coins' 24 Dec). There a coin's volume counts double toward the tier; here only futures count.
+ */
+const FEE_TIERS: readonly (readonly [from: string, taker: string, maker: string, coinTaker: string, coinMaker: string])[] = [
+  ['0', '4.5', '1.5', '7', '4'],
+  ['5000000', '4', '1.2', '6', '3'],
+  ['25000000', '3.5', '0.8', '5', '2'],
+  ['100000000', '3', '0.4', '4', '1'],
+  ['500000000', '2.8', '0', '3.5', '0'],
+  ['2000000000', '2.6', '0', '3', '0'],
+  ['7000000000', '2.4', '0', '2.5', '0'],
 ];
 
-const TIERS = PERP_TIERS.map(([from, taker, maker], n) => ({
+const TIERS = FEE_TIERS.map(([from, taker, maker, coinTaker, coinMaker], n) => ({
   name: `Tier ${n}`,
   from: parseAmount(from),
   taker: parseAmount(taker),
   maker: parseAmount(maker),
+  coinTaker: parseAmount(coinTaker),
+  coinMaker: parseAmount(coinMaker),
 }));
 
 export const PRACTICE_FEE_SCHEDULE: VenueFeeTiers = {
@@ -30,7 +35,7 @@ export const PRACTICE_FEE_SCHEDULE: VenueFeeTiers = {
   tiers: TIERS.map((t) => ({
     name: t.name,
     fromVolume: t.from,
-    spot: { makerFeeBps: { known: false }, takerFeeBps: { known: false } },
+    spot: { makerFeeBps: { known: true, value: t.coinMaker }, takerFeeBps: { known: true, value: t.coinTaker } },
     perpetual: { makerFeeBps: { known: true, value: t.maker }, takerFeeBps: { known: true, value: t.taker } },
   })),
 };
@@ -50,7 +55,8 @@ export function tierAt(volume: Amount): (typeof TIERS)[number] {
   return at;
 }
 
-export function feeOn(notional: Amount, bps: Amount): Amount {
+/** A fee is rounded up to `unit`: a millionth of a dollar, or of a coin the last decimal it is kept to. */
+export function feeOn(notional: Amount, bps: Amount, unit: Amount = FEE_UNIT): Amount {
   const exact = div(mul(notional, bps, 'ceil'), BPS, 'ceil');
-  return ((exact + FEE_UNIT - 1n) / FEE_UNIT) * FEE_UNIT;
+  return ((exact + unit - 1n) / unit) * unit;
 }

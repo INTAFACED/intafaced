@@ -24,6 +24,7 @@ import {
   Words,
   cash,
   day,
+  everyTrade,
   many,
   pct,
   priced,
@@ -185,7 +186,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     own = useMarket(a.main);
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
-  const trades = (useKnown(plug.trades) ?? []).filter((t) => a.markets.includes(t.market)),
+  const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
     did = useKnown(plug.daily?.did?.(a.id));
   const used =
     (mine.length ? 1 + mine.length * 2 : 0) +
@@ -349,7 +350,15 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               name={
                 <>
                   {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
-                  <small>{t.ended === 'by hand' ? '' : t.ended === 'stop' ? 'stop' : t.ended === 'target' ? 'target' : 'liquidated'}</small>
+                  <small>
+                    {t.ended === 'by hand' || t.ended === 'unknown'
+                      ? ''
+                      : t.ended === 'stop'
+                        ? 'stop'
+                        : t.ended === 'target'
+                          ? 'target'
+                          : 'liquidated'}
+                  </small>
                 </>
               }
               b={<span className={tone(t.result)}>{cash(t.result, true)}</span>}

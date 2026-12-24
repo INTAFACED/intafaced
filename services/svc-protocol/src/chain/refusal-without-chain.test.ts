@@ -4,7 +4,7 @@ import { ProtocolChain } from './client.js';
 import { ChainUnavailableError } from './availability.js';
 import { createProtocolRouter } from '../router.js';
 import { SessionRelay } from '../session/relay.js';
-import { createEdgeContext } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
 import { DEV_CHAIN_ID } from '../../scripts/dev-chain.js';
 
 /** External: IANA assigns port 4 to nothing and no system hands it out, so no parallel test's server is ever on it. fetch() tries it, and refuses 1, 7 and 9 before it connects. */

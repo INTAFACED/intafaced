@@ -1348,7 +1348,12 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('go', t.place.stays ? 'Change it' : 'Open', { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() });
       break;
     case 'look':
-      act('look', 'See this account', { to: 'look', address: t.address }, plug.look ? {} : { off: 'Not possible here.' });
+      act(
+        'look',
+        'See this account',
+        { to: 'look', address: t.address },
+        plug.look ? {} : { off: 'This desk shows only your own account.' },
+      );
       break;
     case 'more':
       act('take', 'Go on with this', { to: 'line', text: t.line });

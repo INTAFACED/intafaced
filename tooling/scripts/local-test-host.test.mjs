@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -192,6 +194,103 @@ process.once('SIGTERM', () => {
     assert.equal(code, 0);
   } finally {
     if (child.exitCode === null) child.kill('SIGKILL');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('the next host gets every port: an open WebSocket, a taken port, a late answer and a start that broke off (#17363)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-host-ports-'));
+  const stateDir = path.join(tmp, 'state');
+  fs.mkdirSync(path.join(stateDir, 'run'), { recursive: true });
+  const listen = (port = 0) =>
+    new Promise((resolve, reject) => {
+      const s = net.createServer().once('error', reject);
+      s.listen(port, '127.0.0.1', () => resolve(s));
+    });
+  const taken = await listen();
+  const spare = await listen();
+  const { port } = spare.address();
+  await new Promise((resolve) => spare.close(resolve));
+  const entry = path.join(tmp, 'desk.mjs');
+  fs.writeFileSync(
+    entry,
+    `import http from 'node:http';
+const server = http.createServer((req, res) => {
+  res.end(() => { for (const until = Date.now() + 4_000; Date.now() < until; ); });
+});
+server.on('upgrade', (req, socket) => {
+  socket.on('error', () => {});
+  socket.write('HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\n\\r\\n');
+});
+await new Promise((resolve) => server.listen(${port}, '127.0.0.1', resolve));
+`,
+  );
+  const child = spawn(process.execPath, [HOST_SCRIPT, stateDir], {
+    cwd: REPO,
+    env: { PATH: process.env.PATH, HOME: os.homedir(), LOCAL_STACK_STATE: stateDir },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const gone = new Promise((resolve) => child.once('exit', (code) => resolve(code)));
+  try {
+    await new Promise((resolve) => child.stdout.once('data', resolve));
+    const sock = hostSocketPath(stateDir);
+
+    const helperArgs = { host: '127.0.0.1', port: taken.address().port, stateDir };
+    const refused = await hostRequest(sock, 'POST', '/start', { name: 'rail-statements', kind: 'helper', helperArgs });
+    assert.equal(refused.status, 500, 'a helper that never got its port has not started');
+    assert.match(refused.body.error, /EADDRINUSE/);
+
+    const started = await hostRequest(sock, 'POST', '/start', { name: 'desk', entry });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    const desk = net.connect(port, '127.0.0.1').on('error', () => {});
+    desk.write('GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+    await new Promise((resolve) => desk.once('data', resolve));
+
+    // `edge` has its record. `desk` has none, as after a start that broke off, so the next start replaces the host. It is busy for
+    // longer than one look takes, which must not read as "no host runs".
+    process.env.LOCAL_STACK_STATE = stateDir;
+    const { settleHost } = await import('./local-test-stack.mjs');
+    fs.writeFileSync(path.join(stateDir, 'run', 'processes.json'), JSON.stringify({ edge: { ...started.body, hosted: true } }));
+    await fetch(`http://127.0.0.1:${port}/`);
+    assert.deepEqual(await settleHost(null), ['edge', 'desk']);
+    assert.equal(await gone, 0, 'the host ended by itself, not by a kill');
+    await new Promise((resolve, reject) => listen(port).then((s) => s.close(resolve), reject));
+  } finally {
+    if (child.exitCode === null) child.kill('SIGKILL');
+    taken.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a restarted service leaves no idle connection for the next request to be lost on (#17388)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-host-idle-'));
+  const stateDir = path.join(tmp, 'state');
+  const identity = http.createServer((req, res) => res.end('ok'));
+  const letGo = new Promise((resolve) => {
+    identity.once('connection', (socket) => {
+      socket.once('end', () => resolve('the caller'));
+      socket.once('close', () => resolve('the server'));
+    });
+  });
+  await new Promise((resolve) => identity.listen(0, '127.0.0.1', resolve));
+  const entry = path.join(tmp, 'edge.mjs');
+  fs.writeFileSync(entry, `await (await fetch('http://127.0.0.1:${identity.address().port}/')).text();\n`);
+  const child = spawn(process.execPath, [HOST_SCRIPT, stateDir], {
+    cwd: REPO,
+    env: { PATH: process.env.PATH, HOME: os.homedir(), LOCAL_STACK_STATE: stateDir },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  try {
+    await new Promise((resolve) => child.stdout.once('data', resolve));
+    const sock = hostSocketPath(stateDir);
+    const started = await hostRequest(sock, 'POST', '/start', { name: 'edge', entry });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    await hostRequest(sock, 'POST', '/stop', { name: 'edge' });
+    assert.equal(await letGo, 'the caller', 'who closed the idle connection first');
+  } finally {
+    child.kill('SIGKILL');
+    identity.closeAllConnections();
+    identity.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

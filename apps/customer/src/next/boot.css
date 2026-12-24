@@ -11,7 +11,10 @@ body {
   background: #080909;
   overflow: hidden;
 }
-/* A page that never moves under the thumb: what scrolls is inside it. */
+/* A page that never moves under the thumb: what scrolls is inside it. Safari asks the root, not the body, whether a pull reloads the page. */
+html[data-phone] {
+  overscroll-behavior: none;
+}
 html[data-phone] body {
   position: fixed;
   inset: 0;

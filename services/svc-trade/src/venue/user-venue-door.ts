@@ -62,6 +62,7 @@ import {
   withdrawalChainOf,
   type PreparedVenueAction,
   type UserVenue,
+  type UpdateLeverageIntent,
   type UserVenueAccount,
   type UserVenueDescriptor,
   type UserVenueOrder,
@@ -513,11 +514,12 @@ function refusedApproval(row: StoredVenueAction): boolean {
 }
 const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
+/** It was made ready, and it can't go out any more. */
+const neverWent = (row: StoredVenueAction, at: number): boolean =>
+  row.signature === null && (withdrawnOutcome(row) !== null || expired(row.prepared, at));
 /** The next press of this cancel needs a key of its own: this one went out and wasn't taken, or it can't go out any more. */
 const cancelNotTaken = (row: StoredVenueAction, at: number): boolean =>
-  row.signature === null
-    ? withdrawnOutcome(row) !== null || expired(row.prepared, at)
-    : !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
+  row.signature === null ? neverWent(row, at) : !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
 const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
 const personPresses = (caller: DoorCaller): boolean =>
   !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
@@ -530,8 +532,11 @@ const ORDER_KEYS_PAGE = 500;
 const EXITS_SETTLE_MS = 60_000;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
-/** A cancel with no answer keeps its market shut until it can't land any more, and cancelling again changes nothing: so its time is short. */
-const CANCEL_LANDS_WITHIN_MS: typeof LANDS_WITHIN_MS = { ...LANDS_WITHIN_MS, agent: 20_000 };
+/**
+ * A cancel or a leverage change with no answer keeps its market shut until it can't land any more. Neither one buys or sells
+ * anything, and it can be asked for again: so its time is short.
+ */
+const SHORT_LANDS_WITHIN_MS: typeof LANDS_WITHIN_MS = { ...LANDS_WITHIN_MS, agent: 20_000 };
 /**
  * External: How long after a signed expiry we wait before an order the venue has no record of is read as refused, on our clock
  * and on the one the venue reports with the account's positions. Hyperliquid's HyperCore overview gives an end-to-end
@@ -547,7 +552,7 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_trigger',
   'move_position',
 ]);
-const CANCEL_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders']);
+const SHORT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'update_leverage']);
 const UNSIGNED_HOLD_MS = 15_000;
 /** An action can be given up while it is still being made ready: it is looked for this often, and this long in between. */
 const RELEASE_LOOKS = 5;
@@ -729,11 +734,6 @@ export interface UserVenueDoorDeps {
   readonly walletConnection?: VenueWalletConnectionGate;
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
   readonly guards?: ActionGuards;
-  readonly readCacheMs?: {
-    readonly markets?: number;
-    readonly tickers?: number;
-    readonly candles?: number;
-  };
 }
 
 export interface BuilderFeeDiscounts {
@@ -1635,56 +1635,12 @@ export class UserVenueDoor {
     });
   }
 
-  private venueMarketsCache: { readonly at: number; readonly read: AsOf<readonly UserVenueMarket[]> } | null = null;
-  private venueMarketsInFlight: Promise<AsOf<readonly UserVenueMarket[]>> | null = null;
-  private publicTickersCache: {
-    readonly at: number;
-    readonly answer: {
-      readonly venueId: string;
-      readonly value: Record<string, VenueTickerRow>;
-      readonly asOf: Date;
-      readonly test: boolean;
-    };
-  } | null = null;
-  private publicTickersInFlight: Promise<{
-    readonly venueId: string;
-    readonly value: Record<string, VenueTickerRow>;
-    readonly asOf: Date;
-    readonly test: boolean;
-  }> | null = null;
-  private readonly candlesCache = new Map<
-    string,
-    { readonly at: number; readonly answer: AsOf<readonly import('@intafaced/venue-contracts').VenueCandle[]> & { readonly test: boolean } }
-  >();
-  private readonly candlesInFlight = new Map<
-    string,
-    Promise<AsOf<readonly import('@intafaced/venue-contracts').VenueCandle[]> & { readonly test: boolean }>
-  >();
-
-  private async readVenueMarkets(venue: UserVenue, nowMs: number): Promise<AsOf<readonly UserVenueMarket[]>> {
-    const ttlMs = this.deps.readCacheMs?.markets ?? 0;
-    if (ttlMs > 0 && this.venueMarketsCache && nowMs >= this.venueMarketsCache.at && nowMs - this.venueMarketsCache.at < ttlMs) {
-      return this.venueMarketsCache.read;
-    }
-    if (this.venueMarketsInFlight) return this.venueMarketsInFlight;
-    const p = venue
-      .markets(null)
-      .then((read) => {
-        if (ttlMs > 0) this.venueMarketsCache = { at: this.deps.now().getTime(), read };
-        return read;
-      })
-      .finally(() => {
-        if (this.venueMarketsInFlight === p) this.venueMarketsInFlight = null;
-      });
-    this.venueMarketsInFlight = p;
-    return p;
-  }
-
+  /** Read anew every time: it carries each market's mark and state, and from a 2-second copy the desk refused good orders (#17359). */
   async markets() {
     const venue = await this.venue();
     const now = this.deps.now();
     const [read, shown, board] = await Promise.all([
-      this.readVenueMarkets(venue, now.getTime()),
+      venue.markets(null),
       this.deps.listings.shown(venue.venue.id, now),
       this.deps.maintenanceBoard ? this.deps.maintenanceBoard() : Promise.resolve(null),
     ]);
@@ -1950,34 +1906,9 @@ export class UserVenueDoor {
     const venue = await this.listedVenue(read.symbol);
     if (!venue.candles)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no candles' });
-    const ttlMs = this.deps.readCacheMs?.candles ?? 0;
-    const key = `${venue.venue.id}|${read.symbol}|${read.interval}|${read.limit}|${read.since?.getTime() ?? ''}|${read.openBefore?.getTime() ?? ''}`;
-    const nowMs = this.deps.now().getTime();
-    if (ttlMs > 0) {
-      const cached = this.candlesCache.get(key);
-      if (cached && nowMs >= cached.at && nowMs - cached.at < ttlMs) return cached.answer;
-    }
-    const pending = this.candlesInFlight.get(key);
-    if (pending) return pending;
     const { limit, since, openBefore } = read;
     const query = since || openBefore ? { limit, ...(since ? { since } : {}), ...(openBefore ? { openBefore } : {}) } : limit;
-    const p = venue
-      .candles(read.symbol, read.interval, query)
-      .then((res) => {
-        const answer = { ...res, test: isTestVenue(venue.venue) };
-        if (ttlMs > 0) {
-          this.candlesCache.delete(key);
-          this.candlesCache.set(key, { at: this.deps.now().getTime(), answer });
-          const oldest = this.candlesCache.keys().next().value;
-          if (this.candlesCache.size > ORDER_HISTORY_CACHE_MAX && oldest !== undefined) this.candlesCache.delete(oldest);
-        }
-        return answer;
-      })
-      .finally(() => {
-        if (this.candlesInFlight.get(key) === p) this.candlesInFlight.delete(key);
-      });
-    this.candlesInFlight.set(key, p);
-    return p;
+    return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
   }
 
   async chartMarkets() {
@@ -2122,25 +2053,6 @@ export class UserVenueDoor {
    * perpetuals out, and their rows show no price.
    */
   async publicTickers() {
-    const ttlMs = this.deps.readCacheMs?.tickers ?? 0;
-    const nowMs = this.deps.now().getTime();
-    if (ttlMs > 0 && this.publicTickersCache && nowMs >= this.publicTickersCache.at && nowMs - this.publicTickersCache.at < ttlMs) {
-      return this.publicTickersCache.answer;
-    }
-    if (this.publicTickersInFlight) return this.publicTickersInFlight;
-    const p = this.readPublicTickers()
-      .then((answer) => {
-        if (ttlMs > 0) this.publicTickersCache = { at: this.deps.now().getTime(), answer };
-        return answer;
-      })
-      .finally(() => {
-        if (this.publicTickersInFlight === p) this.publicTickersInFlight = null;
-      });
-    this.publicTickersInFlight = p;
-    return p;
-  }
-
-  private async readPublicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
@@ -2875,9 +2787,11 @@ export class UserVenueDoor {
             ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), (row) =>
                 cancelNotTaken(row, this.deps.now().getTime()),
               )
-            : intent.kind === 'move_trigger' && personPresses(caller)
-              ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
-              : this.businessKey(intent, req.actionKey);
+            : intent.kind === 'update_leverage' && personPresses(caller)
+              ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), (row) => this.leverageNotTaken(row))
+              : intent.kind === 'move_trigger' && personPresses(caller)
+                ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
+                : this.businessKey(intent, req.actionKey);
     const reviewedAt = reviewTime(req.reviewedAt ?? guard?.quotedAt);
     const deadlineAt = earliest(parseRequestDeadline(req.requestDeadline), parseRequestDeadline(guard?.deadline));
     if (deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
@@ -3361,10 +3275,10 @@ export class UserVenueDoor {
   ): Promise<Date | undefined> {
     const { principal, intent, signer, caller, deadlineAt } = of;
     if (!venue.venue.signsExpiry || caller.protectionEngine) return undefined;
-    if (CANCEL_INTENTS.has(intent.kind)) {
-      // Our engines send the same signed cancel again until it is answered, so theirs keeps the venue's full window.
+    if (SHORT_INTENTS.has(intent.kind)) {
+      // Our engines send the same signed bytes again until they are answered, so theirs keep the venue's full window.
       if (!personPresses(caller) || !(await this.signedByThePerson(principal, { signer }))) return undefined;
-      return new Date(Math.min(this.deps.now().getTime() + CANCEL_LANDS_WITHIN_MS[signer.role], deadlineAt ?? Number.POSITIVE_INFINITY));
+      return new Date(Math.min(this.deps.now().getTime() + SHORT_LANDS_WITHIN_MS[signer.role], deadlineAt ?? Number.POSITIVE_INFINITY));
     }
     if (!ORDER_INTENTS.has(intent.kind)) return undefined;
     const symbols = intent.kind === 'place_orders' ? intent.orders.map((o) => o.symbol) : 'symbol' in intent ? [intent.symbol] : [];
@@ -3514,7 +3428,22 @@ export class UserVenueDoor {
     return refusedApproval(latest) ? `${base}:${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
-  private async retryOrderKey(principal: Principal, base: string, next: (latest: StoredVenueAction) => boolean): Promise<string> {
+  /**
+   * The next press of this leverage change needs a key of its own: this one was refused, or it can't land any more. While it
+   * still can, the press sends the same bytes again: a second change beside it could undo a newer one by landing late.
+   */
+  private async leverageNotTaken(row: StoredVenueAction): Promise<boolean> {
+    const at = this.deps.now();
+    if (row.signature === null) return neverWent(row, at.getTime());
+    if (row.lastOutcome?.definite === true) return !row.lastOutcome.accepted;
+    return this.cannotLand(row.prepared, at);
+  }
+
+  private async retryOrderKey(
+    principal: Principal,
+    base: string,
+    next: (latest: StoredVenueAction) => boolean | Promise<boolean>,
+  ): Promise<string> {
     const prefix = `${base}${ORDER_RETRY_INFIX}`;
     const first = await this.deps.store.find(principal.userId, base);
     if (first === null) return base;
@@ -3523,7 +3452,7 @@ export class UserVenueDoor {
       Number.isInteger(n(r.businessKey)),
     );
     const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
-    return next(latest) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
+    return (await next(latest)) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
   async storedByPrefix(principal: Principal, prefix: string): Promise<readonly StoredVenueAction[]> {
@@ -3602,7 +3531,11 @@ export class UserVenueDoor {
     }
     // Asked for the time first: an order that isn't there after its deadline can't arrive any more.
     const over = await this.cannotLand(signed.prepared, this.deps.now());
-    const stands = await this.anyLegStands(signed.prepared);
+    // The venue keeps no record of a leverage change, only the leverage itself, and that settles it once these bytes can't land any more.
+    const stands =
+      over && signed.prepared.intent.kind === 'update_leverage'
+        ? await this.leverageStands(signed.prepared.account, signed.prepared.intent)
+        : await this.anyLegStands(signed.prepared);
     if (stands) return { state: 'accepted', detail: null };
     return over && stands !== null ? LAPSED : { state: 'waiting', detail: null };
   }
@@ -3634,6 +3567,17 @@ export class UserVenueDoor {
       for (const { clientOrderKey, trigger } of intent.orders)
         if (!trigger && (await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value) return true;
       return false;
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
+      throw err;
+    }
+  }
+
+  /** Whether the venue shows the leverage that was asked for, read now and not from what we kept. Null: it can't be asked now. */
+  private async leverageStands(account: UserVenueAccount, asked: UpdateLeverageIntent): Promise<boolean | null> {
+    try {
+      const shown = (await (await this.venue()).leverage(account, asked.symbol, { fresh: true })).value;
+      return shown !== null && shown.leverageBps === asked.leverageBps && shown.marginMode === asked.marginMode;
     } catch (err) {
       if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
       throw err;

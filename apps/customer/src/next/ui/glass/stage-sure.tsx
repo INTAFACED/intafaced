@@ -6,6 +6,7 @@ import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
+import { costs, gets, makes } from '../columns/cents.ts';
 import { useMarks } from '../columns/coin.tsx';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useKnown, useMarket, usePlug, useStep } from '../columns/kit.tsx';
 import { leave } from '../columns/left.ts';
@@ -101,12 +102,12 @@ export function Ends({
     <div className="ends read">
       <div className={`end${s ? '' : ' none'}`}>
         <span>Stop</span>
-        <strong className={s ? tone(atStop(v)) : 'warn'}>{s ? cash(atStop(v), true) : 'None'}</strong>
+        <strong className={s ? tone(atStop(v)) : 'warn'}>{s ? makes(atStop(v)) : 'None'}</strong>
         <small>{s ? `at ${priced(m, s)}` : 'all of it can go'}</small>
       </div>
       <div className={`end${t ? '' : ' none'}`}>
         <span>Target</span>
-        <strong className={t ? tone(atTarget(v)) : ''}>{t ? cash(atTarget(v), true) : 'None'}</strong>
+        <strong className={t ? tone(atTarget(v)) : ''}>{t ? makes(atTarget(v)) : 'None'}</strong>
         <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
       </div>
       {old && (s || t) ? (
@@ -138,10 +139,8 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
     market,
     lines: [
       ...others(all).filter((l) => !(stop && l.kind === 'stop') && !(target && l.kind === 'target')),
-      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${cash(atStop(v), true)}`, kind: 'stop' as const, bright: true }] : []),
-      ...(target
-        ? [{ id: 'new:target', price: target, word: `Target ${cash(atTarget(v), true)}`, kind: 'target' as const, bright: true }]
-        : []),
+      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${makes(atStop(v))}`, kind: 'stop' as const, bright: true }] : []),
+      ...(target ? [{ id: 'new:target', price: target, word: `Target ${makes(atTarget(v))}`, kind: 'target' as const, bright: true }] : []),
     ],
     bands: [...(stop ? [{ to: stop, good: false }] : []), ...(target ? [{ to: target, good: true }] : [])],
   });
@@ -201,16 +200,21 @@ export function Review({ draft, back }: { draft: Draft; back?: () => void }): JS
     cuts = useCuts(draft, v),
     title = cuts ?? TITLE(draft, b, m?.kind === 'spot'),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
-    sized = draft.do !== 'protect' && draft.do !== 'cancel';
+    sized = draft.do !== 'protect' && draft.do !== 'cancel',
+    buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const set = draft.do === 'protect' ? (draft.stop !== 'keep' ? v?.exits?.stop : v?.exits?.target) : null,
     figure = v?.earns ? (
-      <span className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</span>
+      <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>
     ) : draft.do === 'protect' ? (
       set ? (
         priced(m, set)
       ) : null
     ) : sized && v?.value ? (
-      cash(v.value)
+      buys ? (
+        costs(v.value)
+      ) : (
+        cash(v.value)
+      )
     ) : null;
   const coin = market ? coinOf(plug, market) : null;
   return (
@@ -252,7 +256,7 @@ export function Review({ draft, back }: { draft: Draft; back?: () => void }): JS
           {v.value && sized && v.earns ? <Tell name="Worth">{cash(v.value)}</Tell> : null}
           {v.price && draft.do !== 'protect' ? <Tell name="Price you get">{priced(m, v.price)}</Tell> : null}
           {v.worst && draft.do !== 'protect' ? <Tell name="Never worse than">{priced(m, v.worst)}</Tell> : null}
-          {v.fee ? <Tell name="Fee">{cash(v.fee)}</Tell> : null}
+          {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
           {v.liquidation.after || v.noLiquidationAfter ? (
             <Tell name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Tell>
           ) : null}
@@ -267,11 +271,14 @@ export function Review({ draft, back }: { draft: Draft; back?: () => void }): JS
               ['Free to use', v.before.free, v.after.free],
               ['Set aside', v.before.marginUsed, v.after.marginUsed],
             ] as const
-          ).map(([w, a, z]) => (
-            <Tell key={w} name={w} was={cash(a)}>
-              <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{cash(z)}</i>
-            </Tell>
-          ))}
+          ).map(([w, a, z]) =>
+            // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
+            m?.kind === 'spot' && z === null ? null : (
+              <Tell key={w} name={w} was={cash(a)}>
+                <i className={a === z || (a !== null && z !== null && cmp(a, z) === 0) ? 'same' : ''}>{cash(z)}</i>
+              </Tell>
+            ),
+          )}
         </div>
       ) : null}
     </div>
@@ -336,7 +343,7 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
       <Lead
         face={<Face of={ask.asset} />}
         title={`Sell ${a?.name ?? ask.asset}`}
-        figure={s?.gets ? cash(s.gets) : null}
+        figure={s?.gets ? gets(s.gets) : null}
         no={bad ?? no}
         words={r ? plain(r.words) : 'Reading the price…'}
         changed={r?.changed}
@@ -352,7 +359,7 @@ export function ReviewSale({ ask, back }: { ask: SaleAsk; back?: () => void }): 
           </Tell>
           <Tell name="Price you get">{priced(m, s.price)}</Tell>
           <Tell name="Worth">{cash(s.value)}</Tell>
-          <Tell name="Fee">{cash(s.fee)}</Tell>
+          <Tell name="Fee">{costs(s.fee)}</Tell>
           <div className="tell head">
             <span>Your wallet</span>
             <small>now</small>

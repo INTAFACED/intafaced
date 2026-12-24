@@ -7,6 +7,7 @@ import type { Account, Dec, Holding, Known, Live, Quote } from '../../plug';
 import type { Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
+import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
 import { boughtOf, dayOf } from './coins';
@@ -56,7 +57,7 @@ function trading(get: Get): Answer<Trading> {
       coins,
       leaves: account.withdrawable(get, now),
       ...(other ? { forCoins: other.all } : {}),
-      practice: up?.venue.practice === true,
+      stays: stays(up),
       apart: has(vaults) ? vaults.value.filter((one) => positive(one.amount)) : vaults.missing === 'loading' ? [] : null,
       positions: behind.map((one): Kept => ({
         id: one.symbol,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { exchangeErrorSchema } from '@intafaced/exchange-contract';
 import { bootTrade } from './__tests__/entry.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');

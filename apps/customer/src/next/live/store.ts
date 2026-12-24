@@ -70,6 +70,19 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
   };
 }
 
+/** Works something out again only when a part of what it is made from is another one: for a list of months, asked for at every new price. */
+export function kept<F extends object, R>(work: (from: F) => R): (from: F) => R {
+  let last: { readonly from: [string, unknown][]; readonly is: R } | null = null;
+  return (from) => {
+    const parts = Object.entries(from);
+    const was = last?.from;
+    if (!last || was?.length !== parts.length || parts.some(([key, one], at) => was[at]?.[0] !== key || !Object.is(one, was[at]?.[1])))
+      // the rows that stayed what they were stay the same objects, so that whoever compares the two lists is done at once
+      last = { from: parts, is: share(last?.is, work(from)) as R };
+    return last.is;
+  };
+}
+
 /** One of a kind for each key, so that everybody who asks for the same market or wallet shares it. */
 export function perKey<T>(make: (key: string) => T): (key: string) => T {
   const kept = new Map<string, T>();

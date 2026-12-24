@@ -1,17 +1,10 @@
 import { generateKeyPairSync } from 'node:crypto';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import {
-  createServiceSigner,
-  createServiceVerifier,
-  currentAuthorityResultSchema,
-  serviceAuthHeaders,
-  serviceAuthHeadersForBody,
-  type CurrentAuthorityInput,
-  type CurrentAuthorityResult,
-  type Keyring,
-  type ServiceName,
-} from '@intafaced/contracts';
+import { createServiceSigner, createServiceVerifier } from '@intafaced/contracts/service-keys';
+import { currentAuthorityResultSchema } from '@intafaced/contracts/account-controls';
+import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
+import type { CurrentAuthorityInput, CurrentAuthorityResult, Keyring, ServiceName } from '@intafaced/contracts';
 import { registerCurrentAuthorityDoor } from './current-authority-door.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';

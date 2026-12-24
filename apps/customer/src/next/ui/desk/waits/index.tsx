@@ -308,15 +308,30 @@ const nothing: Live<Leaving | null> = still({ is: 'known', value: null, at: 0 })
 export function LeavingLine() {
   const p = usePlug(),
     { review } = useShell(),
-    l = val(useFeed<Leaving | null>(p.leaving ?? nothing)),
+    read = useFeed<Leaving | null>(p.leaving ?? nothing),
+    l = val(read),
     all = useFeed(p.dangers);
-  if (!l) return null;
+  // Whoever asks gets an answer, also while there is none yet.
+  if (!l)
+    return p.leaving && read.is !== 'known' ? (
+      <div className="leaving">
+        <h4>Can I walk away?</h4>
+        <p role="status" className="muted">
+          {read.is === 'unknown' ? read.why : 'Reading your account…'}
+        </p>
+      </div>
+    ) : null;
   const w = l.walk,
     d = w ? w.fix : l.fix,
     there = w && d && 'market' in d && val(all)?.some((x) => x.fix?.do === d.do && 'market' in x.fix && x.fix.market === d.market);
   return (
     <div className="leaving">
-      <h4>{w ? 'Can I walk away?' : 'When you close this page'}</h4>
+      <h4>Can I walk away?</h4>
+      {!w && (
+        <p role="status" className="muted">
+          Not answered yet, your account is still being read.
+        </p>
+      )}
       {w && (
         <p role="status">
           <b className={w.is === 'go' ? 'pos' : 'warn'}>{w.words}.</b> {w.line}

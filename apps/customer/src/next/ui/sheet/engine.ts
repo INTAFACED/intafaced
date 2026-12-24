@@ -125,9 +125,9 @@ export class Engine {
     for (const l of [
       plug.quotes,
       plug.positions,
-      plug.holdings,
+      (plug.seen ?? plug).holdings,
       plug.orders,
-      plug.account,
+      (plug.seen ?? plug).account,
       ...(plug.trades ? [plug.trades] : []),
       ...(plug.money ? [plug.money.places, plug.money.moves] : []),
     ])
@@ -282,6 +282,7 @@ export class Engine {
       if (i === 0) return w[0]!.v;
       const a = w[i - 1]!,
         b = w[i]!;
+      if (b.gap) return null;
       return a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t || 1);
     }
     return null;
@@ -426,7 +427,7 @@ export class Engine {
             : kept < 172_800_000
               ? `${Math.round(kept / 3_600_000)} h`
               : `${Math.round(kept / 86_400_000)} days`;
-      const ends = { 'by hand': 'You', stop: 'Stop', target: 'Target', liquidation: 'Forced' }[t.ended];
+      const ends = { 'by hand': 'You', stop: 'Stop', target: 'Target', liquidation: 'Forced', unknown: '–' }[t.ended];
       return {
         cells: [
           [plain(toPixel(t.size), t.size.split('.')[1]?.length ?? 0)],
@@ -720,7 +721,7 @@ export class Engine {
     );
     ahead(p, then, W2, { marks: marksOf(n, r), been: this.been(r, t.from), side: pos?.side ?? null });
   }
-  private own(range: 'trading' | 'everything', from: number): readonly { t: number; v: number }[] {
+  private own(range: 'trading' | 'everything', from: number): readonly { t: number; v: number; gap?: true }[] {
     const s = this.line.span,
       day = Date.now() - from < 86_400_000 * 1.01;
     return held(this.plug.worth(day ? '1D' : rangeOf(s === 'day' ? 'week' : s), range).read()) ?? [];
@@ -734,6 +735,7 @@ export class Engine {
     if (i <= 0) return i ? value : w[0]!.v;
     const a = w[i - 1]!,
       b = w[i]!;
+    if (b.gap) return null;
     return a.v + ((b.v - a.v) * (t - a.t)) / (b.t - a.t || 1);
   }
   private dollarsLine(where: string, t: Then): { t: number; v: number }[] {

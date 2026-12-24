@@ -1,17 +1,9 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import {
-  createServiceSigner,
-  createServiceVerifier,
-  router,
-  serviceProcedure,
-  serviceProcedureFor,
-  verifyServiceRequest,
-  type Context,
-  type Keyring,
-  type ServiceAuthMode,
-  type ServiceName,
-} from '@intafaced/contracts';
+import { createServiceSigner, createServiceVerifier } from '@intafaced/contracts/service-keys';
+import { router, serviceProcedure, serviceProcedureFor } from '@intafaced/contracts/trpc';
+import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
+import type { Context, Keyring, ServiceAuthMode, ServiceName } from '@intafaced/contracts';
 import { stripReserved } from './principal-exchange.js';
 import { prepareUpstreamRequestHeaders } from './refresh-cookie-proxy.js';
 import { REQUEST_ID_HEADER } from './reply-envelope.js';

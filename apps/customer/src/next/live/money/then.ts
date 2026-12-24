@@ -1,5 +1,5 @@
 /** What everything was worth and what changed it, for the screens: `worth`, `change` and `changeUntil`. */
-import type { MarketId, Change, Known, Live, Point, Range, Time } from '../../plug';
+import type { MarketId, Change, Holding, Known, Live, Point, Range, Time } from '../../plug';
 import { dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import * as account from '../account';
 import { pastCandles, quotes } from '../market';
@@ -15,7 +15,8 @@ import type { Leg, Moved } from './moved';
 import { changeOf, driftOf, HOLE, holed, isDollar, madeOf, pastOf, unread, within, type Past, type PastIn } from './past';
 import { spending, wallet } from './reads';
 
-export type Of = 'trading' | 'everything';
+/** `recorded`: everything but Spending, whose past nobody keeps. For what has to be exact on paper. */
+export type Of = 'trading' | 'everything' | 'recorded';
 
 const LONG: Record<Range, number> = {
   '1D': 86_400_000,
@@ -66,13 +67,22 @@ const ownCloses = (get: Get, market: MarketId, [step, ms]: readonly [string, num
   const now = answered(get(pastCandles(`${market} ${step}`)));
   return has(now) ? { ...now, value: once(now.value, (rows) => ofCandles(rows, ms, now.at)) } : now;
 };
+type Price = (asset: string, at: Time) => Scaled | null;
+type ClosesBy = ReadonlyMap<string, readonly Closes[]>;
+const priceOf =
+  (by: ClosesBy): Price =>
+  (asset, at) => {
+    const all = by.get(asset) ?? [];
+    return closeAt(all, at) ?? near(all, at)?.price ?? latest(all, at);
+  };
 /** The price of a coin at any moment that `step` reaches back to. A coin whose candles are still being read says `loading`. */
 export function pricesAt(
   get: Get,
   coins: Iterable<string>,
   step: readonly [string, number],
   shared = false,
-): ((asset: string, at: Time) => Scaled | null) | 'loading' {
+  made: (by: ClosesBy) => Price = priceOf,
+): Price | 'loading' {
   const asks = [...coins];
   const priced = get(quotes);
   // which coins have a market comes with the quotes: before them no price is known, and none is missing yet
@@ -86,13 +96,19 @@ export function pricesAt(
     if (!has(now) && now.missing === 'loading') return 'loading';
     by.set(asset, [...(has(now) ? [now.value] : []), ...(shared ? sharedCloses(get, market) : [])]);
   }
-  return (asset, at) => {
-    const all = by.get(asset) ?? [];
-    return closeAt(all, at) ?? near(all, at)?.price ?? latest(all, at);
-  };
+  return made(by);
 }
 const marketsOf = (asset: string): MarketId[] => [`${asset}-USDC`, `${asset}-PERP`];
 
+let paid: { readonly by: ClosesBy; readonly price: Price } | null = null;
+/** The same function for as long as its candles are the same ones: months of rows are made with it, and new quotes come every second. */
+function samePrice(by: ClosesBy): Price {
+  const isSame = (was: ClosesBy) =>
+    was.size === by.size &&
+    [...by].every(([asset, all]) => all.length === was.get(asset)?.length && all.every((one, k) => one === was.get(asset)?.[k]));
+  if (!paid || !isSame(paid.by)) paid = { by, price: priceOf(by) };
+  return paid.price;
+}
 /** What a coin was worth on the day it moved: the one answer for every list of moves. */
 export const paidAt = (get: Get, moved: readonly Moved[]) => {
   const coins = new Set(moved.flatMap((one) => [...one.legs, ...(one.fee ? [one.fee] : [])]).map((one) => one.asset));
@@ -100,6 +116,8 @@ export const paidAt = (get: Get, moved: readonly Moved[]) => {
     get,
     [...coins].filter((one) => !isDollar(one)),
     STEPS.ALL,
+    false,
+    samePrice,
   );
 };
 
@@ -144,8 +162,17 @@ export const holdsOn = (get: Get, chainId: number): boolean => {
   return !!net && has(net.coins) && net.coins.value.some((one) => one.sure && (dec(one.amount) ?? ZERO) !== ZERO);
 };
 
+/** Networks whose moves couldn't be read and on which nothing lies. A network whose coins couldn't be read, one of them included, may hold something. */
+const emptyOf = (get: Get, lists: Listed) =>
+  lists.gaps.filter(({ chainId }) => {
+    const net = wallet(get).find((one) => one.chainId === chainId);
+    return !!net && has(net.coins) && net.unread.length === 0 && !holdsOn(get, net.chainId);
+  });
+
 const positive = (one: Scaled) => (one < ZERO ? -one : one);
-/** Where the wallet and Spending can't be followed back, and what to say about it. */
+const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
+const WITHOUT_SPENDING = 'Spending isn’t in here: what was in it before isn’t recorded.';
+/** Where the wallet can't be followed back, and what to say about it. */
 function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
   const seen = answer(get(have));
   if (!has(seen)) return [];
@@ -161,10 +188,16 @@ function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
       if (other) known.push({ from: now, words: `What moved of ${other.asset} in your wallet isn’t listed.` });
     } else if (holdsOn(get, one.chainId)) known.push({ from: now, words });
   }
-  if (spending(get) !== null && lies('spending').length > 0)
-    known.push({ from: now, words: 'What was in Spending before now isn’t recorded.' });
+  // The last time money went between the wallet and any other place, the silent network may have been the one: a deposit out of it would
+  // read as money from outside. Since then nothing did, so since then the rest is known.
+  const passed = lists.moved.filter((one) => /^(in|out|own|swap)$/.test(one.kind)).map((one) => one.at);
+  if (passed.length > 0) for (const one of emptyOf(get, lists)) known.push({ from: Math.max(...passed), words: `${one.words}.` });
   return known;
 }
+/** The partner says what lies in Spending now and not what lay there before. */
+const spent = (get: Get, holdings: readonly Holding[]): boolean =>
+  spending(get) !== null &&
+  holdings.some((one) => one.where === 'spending' && !one.onItsWay && positive(dec(one.value) ?? ZERO) > dec('1')!);
 
 export const pastFor = perKey((key) => {
   const [range, of] = key.split(' ') as [Range, Of];
@@ -175,7 +208,9 @@ export const pastFor = perKey((key) => {
     const parts: readonly Answer<unknown>[] = [lists, seen, now, held, all, ...written];
     for (const one of parts) if (!has(one)) return one;
     if (!has(lists) || !has(seen) || !has(now) || !has(held) || !has(all)) return LOADING;
-    const gap = lists.value.gaps.find((one) => of === 'everything' || one.of === 'trading');
+    // A statement lists what came in and went, so it needs every list. A line needs only those of the places where something lies.
+    const empty = of === 'everything' ? emptyOf(get, lists.value) : [];
+    const gap = lists.value.gaps.find((one) => (of !== 'trading' || one.of === 'trading') && !empty.includes(one));
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
     const { everything, holdings } = seen.value;
@@ -184,7 +219,7 @@ export const pastFor = perKey((key) => {
       .filter((one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-'))
       .map((one) => `${one.words}, so it isn’t counted here.`);
     const equity = dec(account.worthNow(now.value));
-    if (equity === null || (of === 'everything' && everything === null))
+    if (equity === null || (of !== 'trading' && everything === null))
       return { missing: 'unread', why: 'What you have now isn’t known, so what changed it isn’t either.' };
 
     // ---- everything the lists tell has to explain the dollars that lie there now
@@ -202,12 +237,16 @@ export const pastFor = perKey((key) => {
       (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, moved, open) : null);
 
     const time = Date.now();
-    const only = of === 'trading' ? ({ only: 'trading' } as const) : {};
+    const silent = of !== 'trading' && spent(get, holdings);
+    const without = silent && of === 'recorded';
+    const only: Pick<PastIn, 'only'> = of === 'trading' ? { only: ['trading'] } : without ? { only: ['trading', 'wallet'] } : {};
     const counted = moved.map((one) => (of === 'trading' ? { ...one, legs: one.legs.filter((leg) => isDollar(leg.asset)) } : one));
+    const lying = without ? holdings.filter((one) => one.where !== 'spending') : holdings;
+    const aside = without ? sumOf(holdings.map((one) => (one.where === 'spending' ? (dec(one.value) ?? ZERO) : ZERO))) : ZERO;
     const counts: Leg[] =
       of === 'trading'
         ? [{ where: 'trading', asset: now.value.asset, amount: equity }]
-        : holdings.flatMap((one) => (one.value === null ? [] : [{ where: one.where, asset: one.asset, amount: dec(one.amount) ?? ZERO }]));
+        : lying.flatMap((one) => (one.value === null ? [] : [{ where: one.where, asset: one.asset, amount: dec(one.amount) ?? ZERO }]));
     const coins = new Set([...counts, ...counted.flatMap((one) => [...one.legs, ...(one.fee ? [one.fee] : [])])].map((one) => one.asset));
     const price = pricesAt(
       get,
@@ -229,7 +268,7 @@ export const pastFor = perKey((key) => {
     const past = pastOf({
       now: time,
       has: counts,
-      worth: of === 'trading' ? equity : dec(everything)!,
+      worth: of === 'trading' ? equity : sub(dec(everything)!, aside),
       made:
         drift === null
           ? records
@@ -243,7 +282,8 @@ export const pastFor = perKey((key) => {
       paid,
       // a place that nobody can read isn't in the total, and so not in its change either
       notes: [
-        ...(of === 'everything' ? unread : []),
+        ...(of === 'trading' ? [] : [...unread, ...empty.map((one) => `${one.words}, so it isn’t counted here.`)]),
+        ...(silent ? [without ? WITHOUT_SPENDING : SPENDING_AS_NOW] : []),
         ...(moved.some((one) => one.kind === 'apart') ? ['Money in a sub-account or a vault isn’t counted here.'] : []),
       ],
       ...only,

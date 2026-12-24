@@ -285,6 +285,16 @@ describe('sending to somebody out of trading', () => {
     expect(made.preview.problems.map((one) => one.words)).toContain('It arrives on Fast Net. Be sure that they take USDC there.');
   });
 
+  // Catches: one network with two names, "Base Sepolia" under Add money and the exchange's own word for it under Send.
+  it('calls a network by the name it has everywhere else, whatever the exchange calls it', async () => {
+    const w = world();
+    w.state.fast = [{ ...FAST, chainId: 84_532, network: 'a name of the exchange' }];
+    w.state.hides = [1];
+    const made = await reviewed(w.tab(), toFriend('trading'));
+    expect(made.words).toContain('on Base Sepolia in about 20 seconds');
+    expect(made.preview.problems.map((one) => one.words)).toContain('It arrives on Base Sepolia. Be sure that they take USDC there.');
+  });
+
   it('lets no play money out, and leaves the wallet open while the exchange plays', async () => {
     const w = world({ wallet: '80' });
     w.state.practice = true;

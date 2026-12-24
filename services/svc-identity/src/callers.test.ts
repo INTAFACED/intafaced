@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
-import { procedureCallers, type CallerRule, type Context } from '@intafaced/contracts';
+import { procedureCallers } from '@intafaced/contracts/trpc';
+import type { CallerRule, Context } from '@intafaced/contracts';
 import { bootIdentity } from './boot.testkit.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');

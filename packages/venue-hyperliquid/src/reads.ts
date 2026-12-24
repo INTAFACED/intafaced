@@ -2081,10 +2081,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     );
   }
 
-  async leverage(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLeverage | null>> {
+  async leverage(
+    account: UserVenueAccount,
+    symbol: string,
+    opts: { readonly fresh?: boolean } = {},
+  ): Promise<AsOf<UserVenueLeverage | null>> {
     const m = await this.market(symbol);
     if (m.kind !== 'perpetual') return this.asOf(null);
-    const data = obj(await this.info({ type: 'activeAssetData', user: this.user(account), coin: m.coin }), 'activeAssetData');
+    const asked = { type: 'activeAssetData', user: this.user(account), coin: m.coin };
+    const data = obj(await this.info(asked, { fresh: opts.fresh === true }), 'activeAssetData');
     if (!data.leverage) return this.asOf(null);
     const lev = obj(data.leverage, 'leverage');
     return this.asOf({

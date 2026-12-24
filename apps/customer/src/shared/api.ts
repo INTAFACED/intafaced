@@ -53,7 +53,7 @@ export type RestOptions = RequestOptions & {
 };
 
 /** The door in front of the app held this call while a new version started, and gave it up: it never reached a service. */
-const NOT_SENT = 'edge.not_sent';
+export const NOT_SENT = 'edge.not_sent';
 /** This call went nowhere. It says nothing about an earlier one for the same thing. */
 export const wentNowhere = (result: ApiResult<unknown>): boolean => !result.ok && result.code === NOT_SENT;
 /** The writes of this page that nobody answered, by their exact words. What signs somebody in isn't kept. */
@@ -163,7 +163,7 @@ export function createApiClient(
       let body: unknown;
       try {
         body = JSON.parse(await response.text());
-      } catch {
+      } catch (error) {
         if (!response.ok) {
           const reason: RefusalReason =
             response.status === 401
@@ -191,6 +191,8 @@ export function createApiClient(
             response.status,
           );
         }
+        // It stopped halfway, because the time ran out or the connection broke: that is no answer, not an unreadable one.
+        if (!(error instanceof SyntaxError)) throw error;
         return authoredRefusal(
           method === 'GET' ? 'invalid_response' : 'uncertain',
           { key: method === 'GET' ? 'unreadableRead' : 'unreadableWrite' },

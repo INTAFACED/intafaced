@@ -31,6 +31,7 @@ import {
   type UserVenueDeparture,
   type UserVenueOwnMove,
   type UserVenueDeposit,
+  type UserVenueDepositRoute,
   type UserVenueDescriptor,
   type UserVenueFill,
   type UserVenueFundingPayment,
@@ -53,6 +54,8 @@ import {
   type UserVenueSubAccountReads,
   type UserVenueTransfer,
   type UserVenueWithdrawal,
+  type UserVenueWithdrawalNetwork,
+  type UserVenueWithdrawalTerms,
   type VenueBestPrices,
   type VenueBook,
   type VenueBookFigures,
@@ -75,10 +78,12 @@ import {
   type VenuePrint,
   type VenueRefusal,
   type VenueSignature,
+  type VenueSpotDay,
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
 import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader';
+import { keccak256, toHex } from 'viem';
 import { homeTermsAt, requestLane } from '@intafaced/venue-hyperliquid';
 import {
   atLeastZero,
@@ -88,6 +93,7 @@ import {
   hourOf,
   HOUR_MS,
   isWaiting,
+  madeOf,
   moneyIn,
   settingOf,
   walkBook,
@@ -96,7 +102,9 @@ import {
   type PlacedOrder,
   type PositionRisk,
 } from './account.js';
+import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
+import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
 import {
   ASSET,
   BUILDER_FEE_CAP_BPS,
@@ -112,6 +120,7 @@ import {
 } from './engine.js';
 import { feeOn, PRACTICE_FEE_SCHEDULE, tierAt, volumeOf } from './fees.js';
 import { BPS_PER_X, PRICE_SIGNIFICANT_FIGURES } from './market.js';
+import { arrivesOf, payIn, settle, takeOut, WITHDRAWAL_ARRIVAL_SECONDS, WITHDRAWAL_FEE, withdrawalProblem } from './moves.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
 export interface PracticeVenueOptions extends PracticeOptions {
@@ -119,6 +128,8 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly betaPosture?: string | null;
   /** The chain the wallets are on: a wallet signs only for the chain it is on. */
   readonly chainId: number;
+  /** Where dollars come in from a wallet and go out to one, on a TEST chain. Null: none can. */
+  readonly deposit?: UserVenueDepositRoute | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -146,10 +157,10 @@ const RANGE_MS: Readonly<Record<UserVenueHistoryRange, number>> = {
   all: Number.POSITIVE_INFINITY,
 };
 
-const STAYS = 'practice money stays in your practice account: it cannot be paid in, paid out or moved';
+const STAYS = 'practice money goes to a wallet on the TEST chain and back, and nowhere else';
+const NO_CHAIN = 'practice money stays in your practice account here: no TEST chain stands behind it';
 const ONE_ACCOUNT = 'practice trading has one account for each person';
 const NOT_IN_PRACTICE: Readonly<Partial<Record<VenueIntent['kind'], string>>> = {
-  withdraw: STAYS,
   usd_send: STAYS,
   sub_account_transfer: STAYS,
   market_margin_transfer: STAYS,
@@ -179,9 +190,10 @@ const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
 const turnNow = (): ReadTurn => (requestLane() === 'background' ? 'later' : 'person');
 const times = (x: number): Amount => parseAmount(String(x));
 
-export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads {
+export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads, ChainAccounts {
   readonly venue: UserVenueDescriptor;
   readonly chainId: number;
+  private readonly paysOn: UserVenueWithdrawalNetwork | null;
   private lastNonce = 0;
   private listing: AsOf<readonly UserVenueMarket[]> | null = null;
   private forgottenAt = 0;
@@ -191,6 +203,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (!Number.isSafeInteger(options.chainId) || options.chainId <= 0)
       throw new Error(`the practice venue's chain id must be a positive whole number, got ${options.chainId}`);
     this.chainId = options.chainId;
+    const { deposit } = options;
+    this.paysOn = deposit
+      ? { chainId: deposit.chainId, network: deposit.network ?? 'TEST chain', token: deposit.token, tokenDecimals: deposit.tokenDecimals }
+      : null;
     this.venue = {
       id: options.id,
       displayName: options.displayName,
@@ -212,6 +228,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       cancelsPerAction: CANCELS_PER_ACTION,
       movesTriggersInPlace: true,
       scheduledCancel: { minLeadMs: SCHEDULED_CANCEL_LEAD_MS },
+      ...(this.paysOn ? { withdrawalChainId: this.paysOn.chainId, withdrawalNetworks: [this.paysOn] } : {}),
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
   }
@@ -219,6 +236,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   override tick(): void {
     super.tick();
     const now = this.clock().getTime();
+    this.creditDue(now);
     if (now - this.forgottenAt < FORGET_EVERY_MS) return;
     this.forgottenAt = now;
     this.store.forgetActionsBefore(now - ACTIONS_FORGOTTEN_AFTER_MS);
@@ -310,63 +328,116 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ...home(m.coin),
       };
     });
-    return this.asOf(list);
+    const forCoins = account ? coinRates(volumeOf(this.of(account).volume, now)) : null;
+    const coins = [...this.traded.values()].filter((m) => isOwnable(m.coin)).map((m) => this.coinMarket(m, list, forCoins));
+    return this.asOf([...list, ...coins]);
+  }
+
+  /** A coin is sold and bought where its future trades, so it has that market's steps and price. What only a future has, it hasn't. */
+  private coinMarket(m: Market, futures: readonly UserVenueMarket[], rates: VenueFeeRates | null): UserVenueMarket {
+    const future = futures.find((f) => f.symbol === m.symbol);
+    if (!future) throw new Error(`${m.symbol} is not listed`);
+    return {
+      ...future,
+      symbol: coinSymbol(m.coin),
+      kind: 'spot',
+      marginBalance: null,
+      timeInForce: ['IOC'],
+      marginModes: [],
+      maxLeverageBps: null,
+      makerFeeBps: rates?.makerFeeBps ?? { known: false },
+      takerFeeBps: rates?.takerFeeBps ?? { known: false },
+      markRule: { known: true, value: "The mark price of the coin's own future on the real market, live." },
+      openInterest: { known: false },
+      contractSize: { known: false },
+      funding: { known: false },
+      triggerSources: [],
+      marginTiers: { known: false },
+      index: { known: false },
+    };
   }
 
   private away(m: Market): VenueRefusal {
     return { venueId: this.venue.id, code: 'feed_stale', detail: this.awayWords(m) };
   }
 
-  private bookOf(m: Market, depth: number): AsOf<VenueBook> {
+  private bookOf(m: Market, depth: number, symbol: string): AsOf<VenueBook> {
     const book = m.book;
     if (!book || m.away) throw new VenueRefusalError(this.away(m));
     const side = (levels: readonly Level[]): VenueBookLevel[] => levels.slice(0, depth).map((l) => ({ price: l.price, amount: l.size }));
-    return this.asOf({ symbol: m.symbol, bids: side(book.bids), asks: side(book.asks), sequence: book.sequence }, book.at);
+    return this.asOf({ symbol, bids: side(book.bids), asks: side(book.asks), sequence: book.sequence }, book.at);
   }
 
   async book(symbol: string, depth: number): Promise<AsOf<VenueBook>> {
-    return this.bookOf(this.market(symbol), depthOf(depth));
+    return this.bookOf(this.shownBy(symbol), depthOf(depth), symbol);
   }
 
   async wideBook(symbol: string, figures: VenueBookFigures): Promise<AsOf<VenueBook>> {
     if (!VENUE_BOOK_FIGURES.includes(figures)) throw new RangeError(`a wide book keeps 2, 3 or 4 figures, not ${figures}`);
-    const m = this.market(symbol);
+    const m = this.shownBy(symbol);
     if (m.away) throw new VenueRefusalError(this.away(m));
     const book = await this.history(() => this.options.history.wideBook({ coin: m.coin, figures }));
     const side = (levels: RealBook['bids']): VenueBookLevel[] =>
       levels.map((l) => ({ price: parseAmount(l.px), amount: parseAmount(l.sz) }));
-    return this.asOf({ symbol: m.symbol, bids: side(book.bids), asks: side(book.asks) }, new Date(book.timeMs));
+    return this.asOf({ symbol, bids: side(book.bids), asks: side(book.asks) }, new Date(book.timeMs));
   }
 
   watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
     const most = depthOf(depth);
-    const m = this.traded.get(symbol);
+    const m = this.readable(symbol);
     if (!m) {
       listener.onRefusal({ venueId: this.venue.id, code: 'unknown_market', detail: `${symbol} is not in practice trading` });
       return () => {};
     }
-    const tell = (refusal: VenueRefusal | null) => (refusal ? listener.onRefusal(refusal) : listener.onBook(this.bookOf(m, most)));
+    const tell = (refusal: VenueRefusal | null) => (refusal ? listener.onRefusal(refusal) : listener.onBook(this.bookOf(m, most, symbol)));
     tell(m.away || !m.book ? this.away(m) : null);
     m.bookListeners.add(tell);
     return () => m.bookListeners.delete(tell);
   }
 
   watchTrades(symbol: string, listener: VenueTradesListener): () => void {
-    const m = this.traded.get(symbol);
+    const m = this.readable(symbol);
     if (!m) {
       listener.onRefusal({ venueId: this.venue.id, code: 'unknown_market', detail: `${symbol} is not in practice trading` });
       return () => {};
     }
     const tell = (prints: readonly VenuePrint[], refusal: VenueRefusal | null) =>
-      refusal ? listener.onRefusal(refusal) : listener.onTrades(prints);
+      refusal ? listener.onRefusal(refusal) : listener.onTrades(this.named(prints, symbol));
     if (m.away) listener.onRefusal(this.away(m));
     m.tradeListeners.add(tell);
     return () => m.tradeListeners.delete(tell);
   }
 
   async bestPrices(symbol: string): Promise<AsOf<VenueBestPrices>> {
-    const { value, ...at } = this.bookOf(this.market(symbol), 1);
+    const m = this.shownBy(symbol);
+    // Every coin's price is asked for in one answer for everybody: one whose price is away has none, and the others keep theirs.
+    if (coinOf(symbol) !== null && (m.away || !m.book)) return this.asOf({ symbol, bid: null, ask: null });
+    const { value, ...at } = this.bookOf(m, 1, symbol);
     return { ...at, value: { symbol, bid: value.bids[0]?.price ?? null, ask: value.asks[0]?.price ?? null } };
+  }
+
+  /** A coin's day here is its future's. How much of the coin itself was traded nobody says. */
+  async spotDays(): Promise<AsOf<readonly VenueSpotDay[]>> {
+    return this.asOf(
+      [...this.traded.values()]
+        .filter((m) => isOwnable(m.coin))
+        .map((m) => {
+          const openPrice = m.prices?.dayOpen;
+          return { symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) };
+        }),
+    );
+  }
+
+  private readable(symbol: string): Market | null {
+    try {
+      return this.shownBy(symbol);
+    } catch {
+      return null;
+    }
+  }
+
+  private named(prints: readonly VenuePrint[], symbol: string): readonly VenuePrint[] {
+    return coinOf(symbol) === null ? prints : prints.map((p) => ({ ...p, symbol }));
   }
 
   async perpetualPrices(): Promise<AsOf<readonly VenuePerpetualPrice[]>> {
@@ -397,14 +468,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     kind: 'mark' | 'index',
     since: Date,
   ): Promise<AsOf<{ readonly known: true; readonly value: readonly VenuePriceSample[] }>> {
-    const samples = this.market(symbol).samples[kind === 'index' ? 'index' : 'mark'];
+    const samples = this.shownBy(symbol).samples[kind === 'index' ? 'index' : 'mark'];
     return this.asOf({ known: true, value: samples.filter((s) => s.sampledAt >= since) });
   }
 
   async trades(symbol: string, limit: number): Promise<AsOf<readonly VenuePrint[]>> {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`trades limit must be a whole number above 0, not ${limit}`);
-    const { prints } = this.market(symbol);
-    return this.asOf(prints.slice(-limit).reverse(), prints.at(-1)?.tradedAt);
+    const { prints } = this.shownBy(symbol);
+    return this.asOf(this.named(prints.slice(-limit).reverse(), symbol), prints.at(-1)?.tradedAt);
   }
 
   /** What the real exchange published in the past. When it cannot be asked right now, that is said, never an empty chart. */
@@ -440,7 +511,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`candle limit must be a whole number above 0, not ${limit}`);
     if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval) || interval === '6h')
       this.refuse('not_offered', `the real market publishes no ${interval} candles`);
-    const { coin } = this.market(symbol);
+    const { coin } = this.shownBy(symbol);
     const stepMs = VENUE_CANDLE_INTERVALS[interval] * 1000;
     const next = (Math.floor(this.clock().getTime() / stepMs) + 1) * stepMs;
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
@@ -467,8 +538,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async preview(account: UserVenueAccount, intent: PlaceUserOrderIntent): Promise<AsOf<VenueOrderPreview>> {
     if (intent?.kind !== 'place_order') this.refuse('not_offered', 'a preview takes one order');
     const state = this.of(account);
-    const m = this.market(intent.symbol);
+    const m = this.shownBy(intent.symbol);
     this.checkOrder(m, intent);
+    const coin = coinOf(intent.symbol);
+    if (coin !== null) return this.asOf(this.coinPreview(state, m, { intent, coin }));
     const waits = isTriggerEntry(intent);
     if (intent.trigger && !waits) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
     const { side, price } = intent;
@@ -538,6 +611,45 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
             }),
       },
     });
+  }
+
+  private coinPreview(
+    state: AccountState,
+    m: Market,
+    { intent, coin }: { readonly intent: PlaceUserOrderIntent; readonly coin: string },
+  ): VenueOrderPreview {
+    const { side, price, amount } = intent;
+    const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
+    const sumBy = (of: (t: Level) => Amount) => takes.reduce((sum, t) => add(sum, of(t)), ZERO);
+    const filled = sumBy((t) => t.size);
+    const { coinTaker, coinMaker } = tierAt(volumeOf(state.volume, this.clock()));
+    const venueFee =
+      side === 'buy' ? sumBy((t) => feeOn(t.size, coinTaker, COIN_UNIT)) : sumBy((t) => feeOn(mul(t.price, t.size), coinTaker));
+    const builderBps = intent.builderFee?.feeBps ?? ZERO;
+    return {
+      symbol: intent.symbol,
+      kind: 'spot',
+      lock: side === 'buy' ? { asset: ASSET, amount: mul(price, amount, 'ceil') } : { asset: coin, amount },
+      role: 'taker',
+      venueFee: { known: true, value: { asset: side === 'buy' ? coin : ASSET, amount: venueFee } },
+      builderFee: { known: true, value: { asset: ASSET, amount: sumBy((t) => feeOn(mul(t.price, t.size), builderBps)) } },
+      rates: { makerFeeBps: { known: true, value: coinMaker }, takerFeeBps: { known: true, value: coinTaker } },
+      fill: {
+        known: true,
+        value: {
+          amount: filled,
+          averagePrice:
+            filled === ZERO
+              ? null
+              : div(
+                  sumBy((t) => mul(t.price, t.size)),
+                  filled,
+                ),
+        },
+      },
+      refusal: this.wouldRefuse(state, intent),
+      perpetual: null,
+    };
   }
 
   private wouldRefuse(state: AccountState, intent: PlaceUserOrderIntent): VenueRefusal | null {
@@ -615,6 +727,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const absent = NOT_IN_PRACTICE[intent.kind];
     if (absent) this.refuse('not_offered', absent);
     switch (intent.kind) {
+      case 'withdraw': {
+        if (!this.paysOn) this.refuse('not_offered', NO_CHAIN);
+        if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} leaves the practice account: sell a coin first`);
+        if (intent.route) this.refuse('not_offered', `practice money leaves only on ${this.paysOn.network}`);
+        const problem = withdrawalProblem(intent.amount, intent.destination, toMoney);
+        if (problem) this.refuse('venue_rejected', problem);
+        return;
+      }
       case 'place_order':
         if (intent.parentClientOrderKey)
           this.refuse('not_offered', 'a stop or a target that belongs to an entry is signed together with it');
@@ -685,7 +805,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   private checkOne(state: AccountState, order: PlaceUserOrderIntent): void {
-    this.checkOrder(this.market(order.symbol), order);
+    this.checkOrder(this.shownBy(order.symbol), order);
     this.checkBuilder(state, order);
     venueClientOrderId(this.venue.id, order.clientOrderKey);
   }
@@ -819,6 +939,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       case 'update_isolated_margin':
         this.changeMargin(tx, intent, nonce);
         return this.accepted(null);
+      case 'withdraw': {
+        const { amount, destination } = intent;
+        takeOut(tx, { asset: ASSET, amount, destination, nonce });
+        const free = this.freeNow(tx.state);
+        if (free < ZERO)
+          this.refuse('insufficient_balance', `you have ${formatAmount(atLeastZero(add(free, amount)))} ${ASSET} of practice money free`);
+        return { definite: true, accepted: true, venueRef: nonce, order: null, asOf: this.clock() };
+      }
       case 'approve_builder_fee':
         tx.state.builderApprovals.set(intent.builder.toLowerCase(), intent.maxFeeBps);
         tx.dirty = true;
@@ -937,7 +1065,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       .map(({ symbol, side, margin }) => ({ symbol, side, margin }))
       .sort((a, b) => a.symbol.localeCompare(b.symbol));
     const marginFor = positions.length > 0 && locked > ZERO ? { amount: lockedBy.margin, positions } : undefined;
-    return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }]);
+    const coins = [...s.coins]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([asset, amount]): UserVenueBalance => ({ asset, free: amount, locked: ZERO, total: amount }));
+    return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }, ...coins]);
   }
 
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
@@ -945,10 +1076,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const r = this.risk(s);
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
+    const free = atLeastZero(r.free);
     return this.priced(s, {
       asset: ASSET,
       equity: r.equity,
-      free: atLeastZero(r.free),
+      free,
+      // all that lies free may leave, and the fee comes out of what arrives
+      ...(this.paysOn ? { withdrawable: toMoney(free) } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, p.position.margin), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
@@ -977,7 +1111,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const step = Math.max(1, Math.ceil(all.length / HISTORY_POINTS));
     const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
     const live = this.riskIn(s);
-    const ends = live ? [...kept, { at: now, value: live.equity, pnl: sub(live.equity, s.granted) }] : kept;
+    const ends = live ? [...kept, { at: now, value: live.equity, pnl: madeOf(s, live.equity) }] : kept;
     const line = (of: (p: (typeof ends)[number]) => Amount): readonly UserVenueHistoryPoint[] =>
       ends.map((p) => ({ at: p.at, value: of(p) }));
     const first = ends[0]?.pnl ?? ZERO;
@@ -1033,9 +1167,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
     const s = this.of(account);
     const holds = holdsOf(s, this.marketOf);
-    return this.asOf(
-      this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ placedAt: r.placedAt, order: this.shown(r.order, holds) })),
-    );
+    const read = () =>
+      this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ placedAt: r.placedAt, order: this.shown(r.order, holds) }));
+    return this.asOf(this.store.orderLists.list(s.no, [...holds].join(), read));
   }
 
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
@@ -1132,7 +1266,6 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async feeStatus(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>> {
     const s = account ? this.of(account) : null;
     const volume = s ? volumeOf(s.volume, this.clock()) : ZERO;
-    const none: VenueFeeRates = { makerFeeBps: { known: false }, takerFeeBps: { known: false } };
     return this.asOf({
       ratesByTier: true,
       schedule: PRACTICE_FEE_SCHEDULE,
@@ -1140,7 +1273,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         ? {
             tierName: tierAt(volume).name,
             volume: { known: true, value: volume },
-            spot: none,
+            spot: coinRates(volume),
             perpetual: this.ratesOf(s),
             tierUpdatedAt: null,
           }
@@ -1178,27 +1311,96 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf(this.agentsOf(this.of(account)));
   }
 
-  // What practice money never does
+  // Dollars in from a wallet on the TEST chain, and out to one
 
-  async withdrawal(account: UserVenueAccount, _nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
-    this.of(account);
-    return this.asOf(null);
+  async withdrawalTerms(asset: string): Promise<AsOf<UserVenueWithdrawalTerms>> {
+    if (!this.paysOn || asset !== ASSET) this.refuse('not_offered', this.paysOn ? `only ${ASSET} leaves the practice account` : NO_CHAIN);
+    return this.asOf({
+      asset,
+      fee: { known: true, value: ZERO },
+      networkFee: { known: true, value: WITHDRAWAL_FEE },
+      arrivalSeconds: WITHDRAWAL_ARRIVAL_SECONDS,
+      arrivesOn: this.paysOn,
+    });
+  }
+
+  async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
+    return this.asOf(this.store.withdrawal(this.of(account).no, nonce));
   }
 
   async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {
-    this.of(account);
-    return this.asOf([]);
+    return this.asOf(this.store.chainDeposits(this.of(account).no));
   }
 
   async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
-    this.of(account);
-    return this.asOf([]);
+    return this.asOf(this.store.arrivals(this.of(account).no));
   }
 
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
-    this.of(account);
-    return this.asOf([]);
+    const list = this.store.withdrawals(this.of(account).no).filter((w) => w.status !== 'failed');
+    return this.asOf(
+      list.map(({ nonce, asset, amount, destination, requestedAt }) => ({
+        departureId: `withdrawal:${nonce}`,
+        kind: 'withdrawal' as const,
+        asset,
+        amount,
+        destination,
+        leftAt: requestedAt,
+        nonce,
+      })),
+    );
   }
+
+  /** Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between. */
+  credit(account: UserVenueAccount, paid: Parameters<ChainAccounts['credit']>[1]): boolean {
+    const { no } = this.of(account);
+    if (this.store.arrived(no, paid.ref)) return false;
+    this.change(no, (tx) => payIn(tx, paid));
+    return true;
+  }
+
+  trackChainDeposit(account: UserVenueAccount, seen: Omit<UserVenueDeposit, 'seenAt' | 'explorerUrl'>): void {
+    const { no } = this.of(account);
+    const before = this.store.chainDeposit(seen.depositRef);
+    if (before?.status === 'credited' || (before?.status === seen.status && before.confirmations >= seen.confirmations)) return;
+    this.store.keepChainDeposit(no, { ...seen, seenAt: before?.seenAt ?? this.clock(), explorerUrl: null });
+  }
+
+  /** A deposit that takes days, as one over a slow bridge does. It is on its way until `due`, and in no balance before that. */
+  expectDeposit(owner: string, { ref, amount, due }: { readonly ref: string; readonly amount: Amount; readonly due: Date }): void {
+    const { no } = this.of({ venueId: this.venue.id, owner, subAccount: null });
+    if (this.store.chainDeposit(ref)) return;
+    const seen = { depositRef: ref, txHash: keccak256(toHex(ref)), asset: ASSET, amount, confirmations: 1, required: 2, reason: null };
+    this.store.keepChainDeposit(no, { ...seen, status: 'confirming', seenAt: this.clock(), explorerUrl: null }, due.getTime());
+  }
+
+  private creditDue(now: number): void {
+    for (const { no, deposit } of this.store.depositsDue(now)) {
+      const { asset, amount, depositRef, required } = deposit;
+      this.credit({ venueId: this.venue.id, owner: this.ownerOf(no), subAccount: null }, { asset, amount, ref: depositRef });
+      this.store.keepChainDeposit(no, { ...deposit, status: 'credited', confirmations: required });
+    }
+  }
+
+  pendingWithdrawals(): ReturnType<ChainAccounts['pendingWithdrawals']> {
+    return this.store.pendingWithdrawals().map(({ no, withdrawal }) => ({
+      account: { venueId: this.venue.id, owner: this.ownerOf(no), subAccount: null },
+      nonce: withdrawal.nonce,
+      withdrawal,
+      arrives: arrivesOf(withdrawal),
+      submittedAt: withdrawal.requestedAt,
+    }));
+  }
+
+  settleWithdrawal(account: UserVenueAccount, nonce: string, end: WithdrawalEnd): boolean {
+    const { no } = this.of(account);
+    const now = this.store.withdrawal(no, nonce);
+    if (now?.status !== 'pending') return false;
+    this.change(no, (tx) => settle(tx, now, end));
+    return true;
+  }
+
+  // What practice money never does
 
   async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     this.of(account);
@@ -1232,6 +1434,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     this.of(account);
     return this.asOf([]);
   }
+}
+
+function coinRates(volume: Amount): VenueFeeRates {
+  const { coinMaker, coinTaker } = tierAt(volume);
+  return { makerFeeBps: { known: true, value: coinMaker }, takerFeeBps: { known: true, value: coinTaker } };
 }
 
 function depthOf(depth: number): number {

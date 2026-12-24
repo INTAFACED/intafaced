@@ -15,6 +15,15 @@ export const a = (value: string): Amount => parseAmount(value);
 export const f = (value: Amount): string => formatAmount(value);
 export const BTC = 'BTC-PERP';
 const CHAIN_ID = 421_614;
+/** Made up: no chain and no token stands behind it in a test. */
+const DEPOSIT = {
+  chainId: 84_532,
+  token: `0x${'5d'.repeat(20)}`,
+  tokenDecimals: 6,
+  address: `0x${'de'.repeat(20)}`,
+  asset: 'USDC',
+  network: 'TEST chain',
+};
 
 export const COINS: readonly ListedCoin[] = [
   {
@@ -73,6 +82,7 @@ export function world(over: { readonly path?: string; readonly start?: string; r
       displayName: 'Practice',
       appEnv: 'test',
       chainId: CHAIN_ID,
+      deposit: DEPOSIT,
       clock: () => new Date(time.now),
       store,
       markets: COINS,

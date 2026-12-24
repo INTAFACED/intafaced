@@ -296,6 +296,21 @@ body {
 .glass.wide main {
   right: calc(38% + 24px);
 }
+/* A room or a box that broke says so in its own place, and everything beside it goes on. */
+.glass .broken {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  height: 100%;
+  font-size: 13px;
+  color: var(--w2);
+}
+.glass > .broken {
+  position: absolute;
+  inset: 64px 14px 14px 84px;
+  height: auto;
+}
 /* a room: its list or its picture at the left, what you picked beside it */
 .glass .split {
   position: absolute;
@@ -459,6 +474,50 @@ body {
 }
 .glass .way:not(.up, .down) {
   color: var(--w4);
+}
+/* what the mouse is on in a small chart that has no figures of its own beside it */
+.glass .small-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  display: flex;
+  gap: 8px;
+  height: 20px;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 540;
+  white-space: nowrap;
+  border-radius: calc(5px * var(--k));
+  background: rgb(var(--g2));
+  box-shadow:
+    inset 0 0 0 0.5px rgba(var(--t3), 0.3),
+    0 3px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  & span {
+    color: var(--w3);
+  }
+  & b {
+    font-weight: 580;
+    color: var(--w1);
+  }
+  & b:empty {
+    display: none;
+  }
+  & i {
+    font-style: normal;
+    color: var(--w3);
+  }
+  & i.up {
+    color: var(--up);
+  }
+  & i.down {
+    color: var(--down);
+  }
+}
+.glass .small-tag[hidden] {
+  display: none;
 }
 .glass .track {
   position: relative;
@@ -663,21 +722,43 @@ body {
       0 0 0 4px rgba(var(--t2), 0.2),
       0 1px 5px rgba(0, 0, 0, 0.5);
   }
-  & .line-say {
+  & .line-told {
     position: absolute;
-    top: 18px;
-    font-style: normal;
+    min-width: 178px;
     font-size: 11px;
     line-height: 16px;
-    white-space: pre;
+    white-space: nowrap;
     color: var(--w1);
-    background: rgba(var(--g2), 0.8);
+    background: rgba(var(--g2), 0.985);
     border-radius: calc(6px * var(--k));
-    padding: 5px 10px;
+    padding: 6px 10px 7px;
     box-shadow:
-      inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
-      0 4px 16px rgba(0, 0, 0, 0.35);
+      inset 0 0 0 0.5px rgba(var(--t3), 0.28),
+      0 5px 18px rgba(0, 0, 0, 0.42);
     pointer-events: none;
+    z-index: 2;
+    & p {
+      display: flex;
+      gap: 9px;
+      align-items: baseline;
+    }
+    & span {
+      flex: 1;
+      color: var(--w3);
+    }
+    & b {
+      font-weight: 560;
+    }
+    & p:first-child {
+      font-size: 12px;
+      line-height: 19px;
+      & span {
+        color: var(--w2);
+      }
+      & b {
+        font-weight: 600;
+      }
+    }
   }
 }
 .home .vial {
@@ -855,6 +936,19 @@ body {
   & .name {
     flex: 1 1 0;
   }
+  /* how much there is stays whole: only the coin's name gives way */
+  & .name:has(> span) {
+    display: flex;
+    align-items: baseline;
+  }
+  & .name > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .name > small {
+    flex: none;
+  }
   & .way {
     width: 104px;
     height: 20px;
@@ -874,6 +968,26 @@ body {
   }
   & .far {
     width: 58px;
+  }
+}
+/* on the laptop a coin's name and how much of it there is come before the width of its line */
+@media (min-width: 1701px) and (max-width: 1800px) {
+  .home .have {
+    & .way {
+      width: 72px;
+    }
+    & .n {
+      width: 80px;
+    }
+    & .each {
+      width: 62px;
+    }
+    & .made {
+      width: 74px;
+    }
+    & .far {
+      width: 58px;
+    }
   }
 }
 @media (max-width: 1700px) {

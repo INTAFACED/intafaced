@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
-import { type Context } from '@intafaced/contracts';
+import type { Context } from '@intafaced/contracts';
 import { createActionApprovalRouter } from './action-approval-router.js';
 import { ActionApprovalService } from './auth/action-approval-service.js';
 import { MemoryActionApprovalStore } from './auth/action-approval-store.js';

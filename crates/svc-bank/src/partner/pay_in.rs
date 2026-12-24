@@ -184,6 +184,7 @@ impl PayInRail {
     pub fn route(&self, user_id: &str) -> String {
         let a = address(user_id);
         self.watch().owners.insert(a.clone(), user_id.to_owned());
+        crate::timers::wake();
         a
     }
 
@@ -266,6 +267,8 @@ impl PayInRail {
     }
 
     fn poll_inner(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
+        crate::timers::mark_backoff_eligible();
+        let mut saw_activity = false;
         let head_json = self.rpc("eth_blockNumber", Json::Array(Vec::new()))?;
         let head_text = match &head_json {
             Json::String(s) => s.clone(),
@@ -309,6 +312,9 @@ impl PayInRail {
             let Json::Array(logs) = logs else {
                 return Err("TEST chain eth_getLogs gave no list".to_owned());
             };
+            if !logs.is_empty() {
+                saw_activity = true;
+            }
             let mut w = self.watch();
             for log in &logs {
                 if matches!(log.get("removed"), Some(Json::Bool(true))) {
@@ -368,6 +374,7 @@ impl PayInRail {
         w.last_poll_ok_at = Some(now());
         w.last_poll_error = None;
         for k in w.kept.iter_mut().filter(|k| k.available_at.is_none()) {
+            saw_activity = true;
             if partner
                 .lock()
                 .board
@@ -387,6 +394,9 @@ impl PayInRail {
                 k.move_id = Some(m.id);
                 k.available_at = Some(m.moved_at);
             }
+        }
+        if saw_activity {
+            crate::timers::note_work();
         }
         Ok(())
     }

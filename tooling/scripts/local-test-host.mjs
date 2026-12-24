@@ -100,6 +100,9 @@ export function hostRequest(socketPath, method, pathname, body = null, timeoutMs
     const req = http.request(
       {
         socketPath,
+        // A connection of its own. A kept one is lost when the host loads services for longer than its 5 s keep-alive: it then
+        // hangs up before it reads the request waiting there (#17458).
+        agent: false,
         method,
         path: pathname,
         headers: raw === null ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(raw) },
@@ -354,12 +357,26 @@ function runHost(stateDir) {
   globalThis.setTimeout = wrappedSetTimeout;
   globalThis.clearTimeout = wrappedClearTimeout;
 
+  // `fetch` keeps one set of connections for the whole process. Were its timers a service's own, stopping that service left its idle
+  // connections open until the other side cut them, and a request sent at that moment was lost: a sign-in got a 502 (#17388).
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (...args) => svcAls.run(undefined, () => realFetch(...args));
+
   // 5. Track every net.Server / http.Server opened inside a hosted service.
+  const openSockets = new WeakMap();
   net.Server.prototype.listen = function trackedListen(...args) {
     const store = svcAls.getStore();
     if (store) {
       store.servers.add(this);
       this.once('close', () => store.servers.delete(this));
+      if (!openSockets.has(this)) {
+        const sockets = new Set();
+        openSockets.set(this, sockets);
+        this.on('connection', (socket) => {
+          sockets.add(socket);
+          socket.once('close', () => sockets.delete(socket));
+        });
+      }
     }
     return realListen.apply(this, args);
   };
@@ -403,10 +420,10 @@ function runHost(stateDir) {
     if (typeof fn === 'function') runGc = fn;
   } catch {}
   let idleGcTimer = null;
+  let settledGcTimer = null;
   const compactHeap = () => {
     if (!runGc || shuttingDown) return;
     try {
-      runGc();
       runGc();
     } catch {}
   };
@@ -418,16 +435,13 @@ function runHost(stateDir) {
       compactHeap();
     }, 2_000);
     idleGcTimer.unref?.();
+    if (settledGcTimer) realClearTimeout(settledGcTimer);
+    settledGcTimer = realSetTimeout(() => {
+      settledGcTimer = null;
+      compactHeap();
+    }, 10_000);
+    settledGcTimer.unref?.();
   };
-  if (runGc) {
-    // Reclaim excess free V8 heap pages if idle/post-burst fragmentation exceeds 32 MB.
-    const periodicTrim = realSetInterval(() => {
-      if (shuttingDown) return;
-      const { heapTotal, heapUsed } = process.memoryUsage();
-      if (heapTotal - heapUsed > 32 * 1024 * 1024) compactHeap();
-    }, 45_000);
-    periodicTrim.unref?.();
-  }
 
   const loadHelperModules = () => {
     helperModulesPromise ??= Promise.all([
@@ -447,6 +461,17 @@ function runHost(stateDir) {
         server.closeAllConnections?.();
       } catch {}
       server.close(() => resolve());
+      // `closeAllConnections` leaves upgraded ones: a single open desk's WebSocket kept the old host alive until it was killed (#17363).
+      for (const socket of openSockets.get(server) ?? []) socket.destroy();
+    });
+  }
+
+  /** A helper has started only once its port is its own: unanswered, a busy port left somebody else's server counted as ours (#17363). */
+  function listening(server) {
+    if (server.listening) return Promise.resolve(server);
+    return new Promise((resolve, reject) => {
+      server.once('listening', () => resolve(server));
+      server.once('error', reject);
     });
   }
 
@@ -473,6 +498,12 @@ function runHost(stateDir) {
       if (ctx.customClose) {
         await svcAls.run(ctx, () => ctx.customClose());
       } else if (ctx.signals.SIGTERM.length > 0 || ctx.signals.SIGINT.length > 0) {
+        // Drop idle keep-alive sockets before SIGTERM so Fastify app.close() does not stall for Node's 5s keepAliveTimeout while active requests finish.
+        for (const server of ctx.servers) {
+          try {
+            server.closeIdleConnections?.();
+          } catch {}
+        }
         const sig = ctx.signals.SIGTERM.length > 0 ? 'SIGTERM' : 'SIGINT';
         void invokeHandlers(sig);
         await Promise.race([ctx.exitPromise, new Promise((resolve) => realSetTimeout(resolve, 8_000))]);
@@ -532,11 +563,11 @@ function runHost(stateDir) {
       } else if (kind === 'helper') {
         const { stack, rail, wallet, venue, chain } = await loadHelperModules();
         await svcAls.run(ctx, async () => {
-          if (name === 'customer' || name === 'invitation' || name === 'apex') {
-            const server = stack.serveCustomer(helperArgs.port, stack.SITES[name]);
+          if (name === 'invitation' || name === 'apex') {
+            const server = await listening(stack.serveCustomer(helperArgs.port, stack.SITES[name]));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'rail-statements') {
-            const server = rail.serveRailStatements(helperArgs);
+            const server = await listening(rail.serveRailStatements(helperArgs));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'test-wallet-provider') {
             const started = await wallet.serveTestWalletProvider(helperArgs);

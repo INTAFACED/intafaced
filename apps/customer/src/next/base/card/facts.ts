@@ -150,7 +150,9 @@ export function facts(t: Trade, market: CardMarket, candles: readonly Candle[], 
             : 'Kept its stop'
           : t.ended === 'liquidation'
             ? 'Liquidated'
-            : 'Closed by hand',
+            : t.ended === 'unknown'
+              ? 'Closed'
+              : 'Closed by hand',
     cells,
     levels,
   };

@@ -566,7 +566,8 @@ export class Command {
         );
         return;
       case 'review': {
-        const back = this.host.tells ? null : undoOf(this.plug, d.draft);
+        // Nobody tells this box what came of a review. An order that is gone later may have been filled, so it never says it was cancelled.
+        const back = this.host.tells || d.draft.do === 'cancel' ? null : undoOf(this.plug, d.draft);
         if (back) this.undo = back;
         if (this.host.review) {
           this.ran = true;
@@ -673,7 +674,8 @@ export class Command {
   submit(): void {
     const a = this.s.ask;
     if (!a || this.s.working) return;
-    if (a.ask.grave && this.now() - this.asked < ASLEEP) return this.no('Read it first.');
+    // A sheet without a field is there to be read: a doubled press of the Enter that opened it says nothing.
+    if ((a.ask.grave || !a.ask.fields.length) && this.now() - this.asked < ASLEEP) return this.no('Read it first.');
     if (a.ask.until && this.now() >= a.ask.until) return this.no('This is too old to confirm. Go back and do it again.');
     const d = a.ask.done(a.values);
     if (!('to' in d))

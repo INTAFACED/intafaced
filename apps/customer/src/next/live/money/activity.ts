@@ -187,7 +187,7 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
 
 type By = 'day' | 'week' | 'month';
 /** Where a day, a week from Monday or a month begins on the person's own clock. */
-function begins(at: Time, by: By): Time {
+export function begins(at: Time, by: By): Time {
   const day = new Date(at);
   if (by === 'month') day.setDate(1);
   if (by === 'week') day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
@@ -200,11 +200,12 @@ function after(at: Time, by: By): Time {
   return day.getTime();
 }
 
+/** Whole ones, also the one in which `since` lies. */
 export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Time, now: Time, by: By = 'day'): Day[] {
   const all = new Map<Time, { rows: Row[]; trades: Trade[] }>();
   for (let at = begins(since, by); at <= now; at = after(at, by)) all.set(at, { rows: [], trades: [] });
-  for (const one of rows) if (one.at > since) all.get(begins(one.at, by))?.rows.push(one);
-  for (const one of trades) if (one.closedAt > since) all.get(begins(one.closedAt, by))?.trades.push(one);
+  for (const one of rows) all.get(begins(one.at, by))?.rows.push(one);
+  for (const one of trades) all.get(begins(one.closedAt, by))?.trades.push(one);
   let soFar = ZERO;
   return [...all].map(([at, day]): Day => {
     const { closed, funding, fees, earned } = sumsOf(day.rows);
@@ -316,7 +317,7 @@ const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', '
  * A statement for each month. Its two ends are moments the exchange recorded, the last one before the month began and the last one in it:
  * `from` and `to` say which, so that the parts between them are exact and no day is in two of them.
  */
-export function statementsOf({ moments }: Past): Statement[] {
+export function statementsOf({ moments, note }: Past): Statement[] {
   const [first, last] = [moments[0], moments.at(-1)];
   if (!first || !last) return [];
   const before = (at: Time) => moments.findLast((one) => one.t < at) ?? first;
@@ -347,6 +348,7 @@ export function statementsOf({ moments }: Past): Statement[] {
       funding,
       fees,
       end: to,
+      ...(note === null ? {} : { note }),
     });
   }
   return out;
@@ -417,4 +419,5 @@ export const statementFile = (one: Statement): string =>
     ['Funding', one.funding],
     ['Fees', one.fees],
     [one.running ? 'Now' : 'At the end', one.end],
+    ...(one.note === undefined ? [] : [[one.note]]),
   ]);

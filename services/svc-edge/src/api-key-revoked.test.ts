@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serviceBodyDigest } from '@intafaced/contracts';
+import { serviceBodyDigest } from '@intafaced/contracts/service-auth';
 import { assertIdentityApiKeyLive } from './api-key-revoked.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';

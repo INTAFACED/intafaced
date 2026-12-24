@@ -106,8 +106,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
     }),
     [plug, open, times, cmd, leave, elsewhere],
   );
-  useStageKeys(trail.length > 0, () => set((t) => t.slice(0, -1)));
-  useStageKeys(!trail.length, () => times.line.now());
+  // The strip of colours lies over everything, so Escape takes it away first.
+  const [tuner, tune] = useTuner(false);
+  useStageKeys(tuner || trail.length > 0, () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
+  useStageKeys(!tuner && !trail.length, () => times.line.now());
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.amount).join());
   const some = sharesOf(plug).length > 2;
   const [wide, stretch] = useState(innerWidth >= 2600);
@@ -116,7 +118,6 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
     addEventListener('resize', f);
     return () => removeEventListener('resize', f);
   }, []);
-  const [tuner, tune] = useTuner(false);
   const way: RoomProps = { trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) };
   return (
     <HouseIs.Provider value={house}>

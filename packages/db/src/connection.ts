@@ -1,46 +1,4 @@
-import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import postgres, { type Sql, type TransactionSql } from 'postgres';
-
-export interface DbOptions {
-  url: string;
-  schema: string;
-  max: number;
-  ssl?: boolean;
-  statementTimeoutMs?: number;
-  idleInTransactionTimeoutMs?: number;
-  idleTimeoutSeconds?: number;
-  onNotice?: (notice: unknown) => void;
-}
-
-export interface Db<TSchema extends Record<string, unknown> = Record<string, never>> {
-  readonly drizzle: PostgresJsDatabase<TSchema>;
-  readonly sql: Sql;
-  close(): Promise<void>;
-}
-
-export function createDb<TSchema extends Record<string, unknown>>(options: DbOptions, schema: TSchema): Db<TSchema> {
-  const sql = postgres(options.url, {
-    max: publishedPoolMax(options.max),
-    ssl: options.ssl ? 'require' : false,
-    connection: {
-      search_path: `${options.schema},public`,
-      application_name: options.schema,
-      statement_timeout: options.statementTimeoutMs ?? 15_000,
-      idle_in_transaction_session_timeout: options.idleInTransactionTimeoutMs ?? 60_000,
-    },
-    connect_timeout: 10,
-    idle_timeout: options.idleTimeoutSeconds ?? 15,
-    onnotice: options.onNotice ?? (() => undefined),
-  });
-
-  return {
-    drizzle: drizzle(sql, { schema }),
-    sql,
-    close: async () => {
-      await sql.end({ timeout: 5 });
-    },
-  };
-}
+import type { Sql, TransactionSql } from 'postgres';
 
 export type Queryable = Sql | TransactionSql;
 
@@ -85,14 +43,4 @@ export function isSerializationFailure(err: unknown): boolean {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function publishedPoolMax(value: number | undefined | null): number {
-  if (value === undefined || value === null) {
-    throw new Error('createDb max is unset — refuse to invent 10');
-  }
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new Error('createDb max is not a legal pool — refuse to invent 10');
-  }
-  return value;
 }

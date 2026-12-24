@@ -14,6 +14,7 @@ import {
   Row,
   Sign,
   cash,
+  everyTrade,
   many,
   marketsBy,
   pct,
@@ -124,7 +125,7 @@ export function Month(): JSX.Element {
     r = useKnown(plug.money?.results('1M')),
     by = marketsBy(plug),
     since = useMemo(() => Date.now() - 30 * 86_400_000, []),
-    done = (useKnown(plug.trades) ?? []).filter((t) => t.closedAt >= since);
+    done = (useKnown(everyTrade(plug)) ?? []).filter((t) => t.closedAt >= since);
   const line = (name: string, v: Dec, strong = false): JSX.Element => (
     <Fact name={name} b={strong ? <b className={tone(v)}>{cash(v, true)}</b> : <span className={tone(v)}>{cash(v, true)}</span>} />
   );

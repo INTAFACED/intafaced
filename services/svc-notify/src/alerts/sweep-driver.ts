@@ -6,29 +6,39 @@ export type AlertSweepRecorder = {
   readonly onError: (err: unknown) => void;
 };
 
-export async function runAlertSweepPass(alerts: AlertService, recorder: AlertSweepRecorder, watchRules?: WatchRuleService): Promise<void> {
+export async function runAlertSweepPass(
+  alerts: AlertService,
+  recorder: AlertSweepRecorder,
+  watchRules?: WatchRuleService,
+): Promise<boolean> {
+  let busy = false;
   if (watchRules) {
     try {
-      await watchRules.sync();
+      const report = await watchRules.sync();
+      if (report.rules > 0) busy = true;
     } catch (err) {
       recorder.onError(err);
+      busy = true;
     }
   }
   try {
     const report = await alerts.evaluateDueAlerts();
     recorder.onComplete(report, new Date());
+    if (report.markets > 0) busy = true;
   } catch (err) {
     recorder.onError(err);
+    busy = true;
   }
+  return busy;
 }
 
-export function serialSweep(pass: () => Promise<void>): () => Promise<void> {
+export function serialSweep<T>(pass: () => Promise<T>): () => Promise<T | undefined> {
   let running = false;
   return async () => {
-    if (running) return;
+    if (running) return undefined;
     running = true;
     try {
-      await pass();
+      return await pass();
     } finally {
       running = false;
     }

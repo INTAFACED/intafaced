@@ -137,11 +137,10 @@ export type ConnectedHttpUserVenue = HttpUserVenue & UserVenueReads;
 const BOOK_STREAM_RETRY_MS = 1_000;
 const BOOK_STREAM_SILENT_MS = 40_000;
 
-/** A list of markets as it came, up to the end of the list, and what was read out of it. */
-interface ReadOut {
-  readonly list: string;
-  readonly read: object;
-}
+/** The markets are worth keeping, and what a busy account has traded: a list this long. */
+const LONG_LIST = 50_000;
+const LONG_LISTS_KEPT = 16;
+const endOfLongList = (path: string, text: string): number => (path === '/markets' || text.length >= LONG_LIST ? endOfList(text) : 0);
 
 /** What follows a list: when it was read. Every answer carries its own time, also while nothing in the list has moved. */
 const LIST_END = '],"asOf":';
@@ -154,8 +153,8 @@ function endOfList(text: string): number {
 }
 
 export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watchBook' | 'watchTrades' | 'watchMarks'> {
-  /** The last list of markets. It is long and asked for all the time, so the very same list is not read out twice. */
-  private lastMarkets: ReadOut | null = null;
+  /** The long lists read out last, by their own text up to the end of the list. They are asked for all the time, so the very same list is not read out twice. */
+  private readonly longLists = new Map<string, object>();
 
   private constructor(
     readonly venue: UserVenueDescriptor,
@@ -236,7 +235,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     let parsed: unknown;
     try {
       text = await res.text();
-      const again = res.ok && path === '/markets' ? this.sameMarkets(text) : null;
+      const again = res.ok ? this.sameList(path, text) : null;
       if (again) return { ok: true, value: again as T };
       parsed = JSON.parse(text);
     } catch (err) {
@@ -252,8 +251,7 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     if (!res.ok) return { ok: false, failure: { kind: 'error_after_send', detail: `HTTP ${res.status}` } };
     try {
       const value = decodeVenueWire<T>(parsed);
-      if (path === '/markets' && typeof value === 'object' && value !== null)
-        this.lastMarkets = { list: text.slice(0, endOfList(text)), read: value };
+      this.keepList(path, text, value);
       return { ok: true, value };
     } catch (err) {
       return {
@@ -263,12 +261,23 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
     }
   }
 
-  /** The list read out last, with this answer's own time, when this answer holds the very same list. */
-  private sameMarkets(text: string): object | null {
-    const last = this.lastMarkets;
-    const end = endOfList(text);
-    if (!last || end === 0 || end !== last.list.length || !text.startsWith(last.list)) return null;
-    return { ...last.read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
+  /** What was read out of the very same list, with this answer's own time. */
+  private sameList(path: string, text: string): object | null {
+    const end = endOfLongList(path, text);
+    const list = text.slice(0, end);
+    const read = end === 0 ? undefined : this.longLists.get(list);
+    if (!read) return null;
+    this.longLists.delete(list);
+    this.longLists.set(list, read);
+    return { ...read, ...decodeVenueWire<object>(JSON.parse(`{${text.slice(end + 1)}`)) };
+  }
+
+  private keepList(path: string, text: string, read: unknown): void {
+    const end = endOfLongList(path, text);
+    if (end === 0 || typeof read !== 'object' || read === null) return;
+    this.longLists.set(text.slice(0, end), read);
+    const oldest = this.longLists.keys().next().value;
+    if (this.longLists.size > LONG_LISTS_KEPT && oldest !== undefined) this.longLists.delete(oldest);
   }
 
   private async read<T>(path: string, body: unknown): Promise<T> {

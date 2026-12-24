@@ -1,7 +1,9 @@
 import http from 'node:http';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { MarketReader, type MarketReaderOptions, type RealMarket } from '@intafaced/market-reader';
+import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
 import { userVenueHandler } from '@intafaced/venue-hyperliquid';
+import { startChainDeposits } from '@intafaced/venue-sim';
 import { CandleFile } from './candle-file.js';
 import type { ListedCoin } from './market.js';
 import { PracticeStore } from './store.js';
@@ -21,6 +23,8 @@ export interface PracticeServerOptions {
   readonly appEnv: string | null | undefined;
   readonly betaPosture?: string | null;
   readonly chainId: number;
+  /** The TEST chain dollars come in from and go out to, and its node on this machine. Null: play money stays in the account. */
+  readonly chain?: { readonly route: UserVenueDepositRoute; readonly rpcUrl: string } | null;
   /** The one file that holds every practice account. */
   readonly file: string;
   /** Where a whole copy of that file is kept, at most an hour old, for a backup to take. */
@@ -69,6 +73,7 @@ export async function startPracticeServer(
     appEnv: options.appEnv,
     betaPosture: options.betaPosture ?? null,
     chainId: options.chainId,
+    deposit: options.chain?.route ?? null,
     clock: () => new Date(),
     store,
     markets: store.listing(),
@@ -98,10 +103,13 @@ export async function startPracticeServer(
   const server = http.createServer(
     userVenueHandler(venue, {
       chainId: options.chainId,
-      deposit: null,
+      deposit: options.chain?.route ?? null,
       source: { kind: 'practice', recording: null, trader: null, misses: () => [] },
     }),
   );
+  const stopChain = options.chain
+    ? await startChainDeposits({ sim: venue, ...options.chain, paid: store.payments, makesDollars: true, log })
+    : null;
   const ticker = setInterval(() => venue.tick(), TICK_MS);
   const reporter = setInterval(
     () => log({ msg: 'practice.minute', ...reader.status(), away: reader.status().away.length }),
@@ -121,6 +129,7 @@ export async function startPracticeServer(
   const close = async (): Promise<void> => {
     if (closed) return;
     closed = true;
+    stopChain?.();
     clearInterval(ticker);
     clearInterval(reporter);
     clearInterval(copier);

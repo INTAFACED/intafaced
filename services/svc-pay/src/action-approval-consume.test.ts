@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { actionApprovalSchema, type ActionApprovalConsumeInput, type ActionApprovalStatus } from '@intafaced/contracts';
+import { actionApprovalSchema } from '@intafaced/contracts/action-approval';
+import type { ActionApprovalConsumeInput, ActionApprovalStatus } from '@intafaced/contracts';
 import {
   ActionApprovalConsumeError,
   ACTION_APPROVAL_PAYLOAD_MISMATCH,

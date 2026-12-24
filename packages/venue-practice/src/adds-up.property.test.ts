@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { VenueIntent } from '@intafaced/venue-contracts';
+import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { a, BTC, exit, f, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
 
 /** The same run for the same seed, so a failure can be played again. */
@@ -23,24 +23,64 @@ const COINS = [
 ];
 const HOUR = 3_600_000;
 
-/** What the account must hold by its own records, added up without the engine: start + profit - fees + funding + what was covered - what was taken. */
-function byTheRecords(w: World, no: number): Amount {
+const SCALE = 10n ** 18n;
+
+interface Held {
+  readonly dollars: Amount;
+  readonly coins: Record<string, Amount>;
+}
+
+/**
+ * What the account must hold by its own records, added up without the engine: start + profit - fees + funding + what was covered - what
+ * was taken + what came in - what went out. A coin trade counts by its own fill: price times size in dollars, and the fee where it was paid.
+ */
+function byTheRecords(w: World, no: number): Held {
   const db = new DatabaseSync(w.copy(), { readOnly: true });
   const all = (sql: string) => db.prepare(sql).all(no) as { body: string; kind: string; amount: string }[];
   const n = (value: { $n: string } | null): bigint => (value === null ? 0n : BigInt(value.$n));
   let total = ZERO;
+  const coins: Record<string, Amount> = {};
   for (const r of all('SELECT body FROM fills WHERE account = ?')) {
     const fill = JSON.parse(r.body);
-    total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+    if (!fill.symbol.endsWith('-USDC')) {
+      total += n(fill.realisedPnl) - n(fill.venueFee) - n(fill.builderFee);
+      continue;
+    }
+    const coin = fill.symbol.slice(0, -'-USDC'.length);
+    const worth = (n(fill.price) * n(fill.amount)) / SCALE;
+    const bought = fill.side === 'buy';
+    expect(fill.feeAsset).toBe(bought ? coin : 'USDC');
+    total += bought ? -worth : worth - n(fill.venueFee) - n(fill.builderFee);
+    coins[coin] = (coins[coin] ?? ZERO) + (bought ? n(fill.amount) - n(fill.venueFee) : -n(fill.amount));
+  }
+  for (const r of all('SELECT body FROM arrivals WHERE account = ?')) total += n(JSON.parse(r.body).amount);
+  for (const r of all('SELECT body FROM withdrawals WHERE account = ?')) {
+    const gone = JSON.parse(r.body);
+    if (gone.status !== 'failed') total -= n(gone.amount);
   }
   for (const r of all('SELECT body FROM fundings WHERE account = ?')) total += n(JSON.parse(r.body).amount);
   for (const r of all("SELECT amount FROM entries WHERE account = ? AND kind IN ('start', 'covered', 'forfeit')"))
     total += BigInt(r.amount);
   db.close();
-  return total;
+  return { dollars: total, coins };
 }
 
-async function play(seed: number): Promise<{ readonly acted: number; readonly fills: number; readonly liquidated: number }> {
+/** The same, as the exchange answers it. */
+async function byTheVenue(w: World, who: Person): Promise<Held> {
+  const [dollars, ...coins] = (await w.venue.balances(who.account)).value;
+  return { dollars: dollars!.total, coins: Object.fromEntries(coins.map((c) => [c.asset, c.total])) };
+}
+const said = ({ dollars, coins }: Held) => ({
+  dollars: f(dollars),
+  coins: Object.fromEntries(
+    Object.entries(coins)
+      .filter(([, amount]) => amount !== ZERO)
+      .map(([coin, amount]) => [coin, f(amount)])
+      .sort(),
+  ),
+});
+
+async function play(seed: number) {
   const d = dice(seed);
   const w = world();
   const people = [person(`a${seed}`), person(`b${seed}`)];
@@ -102,6 +142,18 @@ async function play(seed: number): Promise<{ readonly acted: number; readonly fi
         leverageBps: (1 + d.up(10)) * 10_000,
         marginMode: c.coin === 'xyz:TSLA' ? 'isolated' : d.pick(['cross', 'isolated'] as const),
       }),
+      ...['BTC', 'HYPE'].flatMap((coin) => {
+        const own = COINS.find((one) => one.coin === coin)!;
+        const [amount, one] = [own.size(d.up(12)), { symbol: `${coin}-USDC`, builderFee: side === 'sell' ? more.builderFee : null }];
+        return [() => market(side, { amount, price: price(own, side === 'buy' ? 0.05 : -0.05), ...one })];
+      }),
+      () => ({
+        kind: 'withdraw',
+        asset: withdrawalAssetOf({}, 'USDC'),
+        amount: a(String(2 + d.up(900))),
+        destination: `0x${'c0'.repeat(20)}`,
+        withdrawalKey: key('withdraw'),
+      }),
       () =>
         ({
           kind: 'update_isolated_margin',
@@ -119,8 +171,22 @@ async function play(seed: number): Promise<{ readonly acted: number; readonly fi
   };
   for (const who of people) await send(w, who, { kind: 'approve_builder_fee', builder: `0x${'ab'.repeat(20)}`, maxFeeBps: a('5') });
 
-  for (let step = 0; step < 120; step++) {
+  let paidIn = 0;
+  for (let step = 0; step < 160; step++) {
+    // Two things in one millisecond would share one point of the curve.
+    w.now += 1;
     const roll = d.next();
+    if (d.next() < 0.12) {
+      // Seen twice, as a watcher that restarts sees it, and credited once.
+      const [who, amount, ref] = [d.pick(people), a(String(5 + d.up(2000))), `84532:tx-${seed}-${++paidIn}:0`];
+      expect(w.venue.credit(who.account, { asset: 'USDC', amount, ref })).toBe(true);
+      expect(w.venue.credit(who.account, { asset: 'USDC', amount, ref })).toBe(false);
+    }
+    for (const out of d.next() < 0.3 ? w.venue.pendingWithdrawals() : []) {
+      const how = d.pick(['done', 'failed'] as const);
+      expect(w.venue.settleWithdrawal(out.account, out.nonce, { outcome: how })).toBe(true);
+      expect(w.venue.settleWithdrawal(out.account, out.nonce, { outcome: 'failed' }), 'what is settled never comes back').toBe(false);
+    }
     const c = d.pick(COINS);
     if (roll < 0.45) await act(d.pick(people));
     else if (roll < 0.75) {
@@ -145,34 +211,52 @@ async function play(seed: number): Promise<{ readonly acted: number; readonly fi
     }
   }
   expect(w.warnings).toEqual([]);
-  let fills = 0;
-  let liquidated = 0;
-  const totals = async () => Promise.all(people.map(async (who) => f((await w.venue.balances(who.account)).value[0]!.total)));
+  let [fills, liquidated, coinTrades, wentOut] = [0, 0, 0, 0];
+  const totals = async () => Promise.all(people.map(async (who) => said(await byTheVenue(w, who))));
   const before = await totals();
   expect(
-    people.map((_, i) => f(byTheRecords(w, i + 1))),
+    people.map((_, i) => said(byTheRecords(w, i + 1))),
     `seed ${seed}: the balances against the records`,
   ).toEqual(before);
   w.restart();
   expect(await totals().catch(() => before), `seed ${seed}: the balances after a restart`).toEqual(before);
   COINS.forEach(show);
   for (const who of people) {
-    fills += (await w.venue.fills(who.account, new Date(0))).value.length;
+    const own = (await w.venue.fills(who.account, new Date(0))).value;
+    fills += own.length;
+    coinTrades += own.filter((one) => one.symbol.endsWith('-USDC')).length;
+    wentOut += (await w.venue.departures(who.account)).value.length;
+    // What futures made is what is there now, less all that came in from outside and plus all that went out.
+    const { value } = await w.venue.accountHistory(who.account, 'all');
+    const [made, equity] = [value.pnl, value.accountValue].map((line) => (line.known ? line.value.at(-1)!.value : ZERO)) as [
+      Amount,
+      Amount,
+    ];
+    const moved = own.reduce((sum, one) => {
+      if (!one.symbol.endsWith('-USDC')) return sum;
+      const worth = (one.price * one.amount) / SCALE;
+      return one.side === 'buy' ? sum - worth : sum + worth - one.venueFee - one.builderFee;
+    }, ZERO);
+    const inward = (await w.venue.arrivals(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
+    const outward = (await w.venue.departures(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
+    expect(f(made), `seed ${seed}: what futures made`).toBe(f(equity - a('10000') - inward + outward - moved));
     liquidated += (await w.venue.liquidations(who.account, new Date(0))).value.length;
   }
-  return { acted, fills, liquidated };
+  return { acted, fills, liquidated, coinTrades, wentOut };
 }
 
 // Catches: a rounding, a failed step, a restart, a liquidation or a funding hour that makes or loses practice money. The store checks each
 // commit against its own entries; this adds the fills, fees and funding up on their own and must reach the same balance.
-describe('money adds up after any mix of orders, prices, liquidations, funding and restarts', () => {
-  const total = { fills: 0, liquidated: 0 };
+describe('money adds up after any mix of orders, coins, deposits, withdrawals, prices, liquidations, funding and restarts', () => {
+  const total = { fills: 0, liquidated: 0, coinTrades: 0, wentOut: 0 };
   it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
     'seed %i',
     async (seed) => {
       const run = await play(seed);
       total.fills += run.fills;
       total.liquidated += run.liquidated;
+      total.coinTrades += run.coinTrades;
+      total.wentOut += run.wentOut;
     },
     60_000,
   );
@@ -180,5 +264,7 @@ describe('money adds up after any mix of orders, prices, liquidations, funding a
   it('and the mix held enough of each to prove it', () => {
     expect(total.fills).toBeGreaterThan(200);
     expect(total.liquidated).toBeGreaterThan(2);
+    expect(total.coinTrades).toBeGreaterThan(40);
+    expect(total.wentOut).toBeGreaterThan(20);
   });
 });
