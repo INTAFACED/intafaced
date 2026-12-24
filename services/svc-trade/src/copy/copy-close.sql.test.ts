@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { formatAmount, MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, parseAmount } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SqlCopyFollowStore } from './follow-store.js';
 import { truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
@@ -179,7 +179,7 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
       lookupLeaderFill: async (fillId) => opts.leaderFills?.find((f) => f.fillId === fillId) ?? null,
       copyClose: closePort(calls),
     });
-    return { copy, calls, mirrored, ledger };
+    return { copy, calls, mirrored };
   }
 
   async function follow(copy: CopyService) {
@@ -276,23 +276,15 @@ describe('copy.closePosition on Postgres (CB-copy-10)', () => {
     const box = harness({ leaderFills: [leaderSell('lead-sell-after-close')] });
     const followId = await follow(box.copy);
     await box.copy.grantSessionKey(principal, { followId });
-    await box.ledger.post(
-      recipes.deposit({ userId: FOLLOWER, assetId: 'BTC', amount: parseAmount('2'), rail: 'test', railRef: 'btc-own' }),
-    );
     const bought = await filledOrder({ followId, side: 'buy', qty: '0.5', at: '2026-10-24T08:00:01Z' });
     const closed = await box.copy.closePosition(principal, { followId, positionId: bought.orderId });
     await fillOrder(closed.orderId, '0.5');
-    const holdings = await box.ledger.balances('user', FOLLOWER);
     const sells = await db!.sql`SELECT id FROM trade.orders WHERE side = 'sell' ORDER BY id`;
 
     await expect(planSell(box.copy, followId, 'lead-sell-after-close')).rejects.toMatchObject({ code: 'trade.copy_position_closed' });
     expect(box.calls).toHaveLength(1);
     expect(box.mirrored).toEqual([]);
     expect(await db!.sql`SELECT id FROM trade.orders WHERE side = 'sell' ORDER BY id`).toEqual(sells);
-    expect(await box.ledger.balances('user', FOLLOWER)).toEqual(holdings);
-    expect(
-      holdings.filter((b) => b.account.assetId === 'BTC' && b.account.kind === 'available').map((b) => formatAmount(b.amount)),
-    ).toEqual(['2']);
   });
 
   it('a leader sell planned while the copy was open is refused at place once the follower closed it: nothing is sold', async () => {

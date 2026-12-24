@@ -24,8 +24,8 @@ use sha2::{Digest, Sha256};
 use svc_ledger::db::{Store, with_client};
 use svc_ledger::door::{DoorConfig, Keys, LedgerDoor, Outcome};
 use svc_ledger::freeze::MemoryBus;
+use svc_ledger::posting::Posting;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
-use svc_ledger::posting::{self, Posting, rules};
 
 use super::TestDb;
 
@@ -83,7 +83,6 @@ impl Write for Captured {
 pub struct Setup<'a> {
     pub mode: Option<Mode>,
     pub services: &'a [&'a str],
-    pub custody_on: bool,
 }
 
 pub struct Kit {
@@ -160,13 +159,11 @@ impl Kit {
         let posting = Posting::new(
             bus.clone(),
             "svc-ledger".to_owned(),
-            setup.custody_on,
             EngineOptions {
                 conflict: Conflict::Refuse,
                 clock_skew_bound_ms: None,
                 clock_ms: fixed_ms,
             },
-            setup.mode.is_some(),
             Some(Logger::new("warn", Box::new(log.clone()))),
         )
         .binding_claimed_names(production);
@@ -192,11 +189,6 @@ impl Kit {
             clock_skew_bound_ms: None,
             now_ms: svc_ledger::clock::system_ms,
             log: Logger::new("info", Box::new(std::io::sink())),
-            custody: if setup.custody_on {
-                svc_ledger::reconcile::CustodyLayer::On
-            } else {
-                svc_ledger::reconcile::CustodyLayer::Off
-            },
             reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
             posting,
             reconciliation_sources: Arc::new(svc_ledger::controls::sources::Unset),
@@ -286,9 +278,7 @@ impl Kit {
     }
 
     pub fn engine(&self, body: &Json) {
-        let r = rules::read_post(body).unwrap();
-        posting::book(&self.store, self.door.posting(), &r)
-            .unwrap_or_else(|f| panic!("the engine refused {}: {f:?}", body.compact()));
+        super::engine_post(&self.store, self.door.posting(), body);
     }
 
     pub fn bal(&self, account: &Json) -> String {

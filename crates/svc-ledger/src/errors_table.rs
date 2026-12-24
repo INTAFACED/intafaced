@@ -2,7 +2,7 @@
 //! The user copy of every `ledger.*` code svc-ledger and `@intafaced/ledger-client` name, sorted. A code without catalogue copy reads as itself.
 
 /// `(code, user copy)`.
-pub const USER_COPY: [(&str, &str); 94] = [
+pub const USER_COPY: [(&str, &str); 91] = [
     (
         "ledger.account_metadata.delete",
         "ledger.account_metadata.delete",
@@ -151,7 +151,6 @@ pub const USER_COPY: [(&str, &str); 94] = [
         "ledger.posted_claim_mismatch",
         "ledger.posted_claim_mismatch",
     ),
-    ("ledger.rebate_unbound", "ledger.rebate_unbound"),
     ("ledger.recipe_input_invalid", "ledger.recipe_input_invalid"),
     ("ledger.recipe_required", "ledger.recipe_required"),
     ("ledger.recipe_unknown", "ledger.recipe_unknown"),
@@ -227,11 +226,6 @@ pub const USER_COPY: [(&str, &str); 94] = [
     ("ledger.unbalanced", "ledger.unbalanced"),
     ("ledger.unfreeze", "ledger.unfreeze"),
     ("ledger.uninitialised", "ledger.uninitialised"),
-    ("ledger.withdraw_fee_unbound", "ledger.withdraw_fee_unbound"),
-    (
-        "ledger.withdraw_return_unbound",
-        "ledger.withdraw_return_unbound",
-    ),
     (
         "ledger.writes_blocked_clock_skew",
         "ledger.writes_blocked_clock_skew",

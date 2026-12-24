@@ -34,52 +34,6 @@ export { localStackState };
 
 export const DEFAULT_SERVICES = ['edge', 'identity', 'trade', 'ledger', 'customer'];
 
-export function stackCustodyLayer(stateDir = localStackState()) {
-  let records;
-  try {
-    records = JSON.parse(fs.readFileSync(path.join(stateDir, 'run', 'processes.json'), 'utf8'));
-  } catch {
-    throw new Error(`refusing: no process records in ${stateDir}; start the stack first (pnpm local:stack)`);
-  }
-  if (!records?.ledger) throw new Error('refusing: the stack has no svc-ledger record; start the stack first (pnpm local:stack)');
-  return custodyLayerOf(records);
-}
-
-export function stackCustodyOff(stateDir = localStackState()) {
-  if (!fs.existsSync(path.join(stateDir, 'run', 'processes.json'))) return false;
-  let records;
-  try {
-    records = JSON.parse(fs.readFileSync(path.join(stateDir, 'run', 'processes.json'), 'utf8'));
-  } catch {
-    return false;
-  }
-  return custodyLayerOf(records) === 'off';
-}
-
-export function startCustodyLayer(env = process.env) {
-  const value = env.LOCAL_STACK_CUSTODY_LAYER ?? '';
-  if (value === '') return 'off';
-  if (value !== 'on' && value !== 'off')
-    throw new Error(`LOCAL_STACK_CUSTODY_LAYER is "${value}"; leave it unset (off), or set it to on or off.`);
-  return value;
-}
-
-export function custodyLayerOf(records) {
-  const value = records?.ledger?.custodyLayer ?? 'off';
-  if (value !== 'on' && value !== 'off') throw new Error(`refusing: svc-ledger's recorded custody switch is "${value}", not on or off`);
-  return value;
-}
-
-const CUSTODY_OFF_CODE = 'local_test.custody_layer_off';
-export function custodyOffRefusal(what) {
-  return (
-    `${CUSTODY_OFF_CODE}: ${what} refused. This stack runs LEDGER_CUSTODY_LAYER off, as the launch build will, so ` +
-    "INTAFACED's ledger holds no customer money (OWNER 226, OWNER 288). A TEST person's money " +
-    'is where launch keeps it: at the TEST partner (testPartner.fund) or on their own TEST venue account. ' +
-    'Nothing was posted.'
-  );
-}
-
 export function readKernelStart(pid, { platform = process.platform, read = fs.readFileSync } = {}) {
   if (platform !== 'linux' || !Number.isSafeInteger(pid) || pid <= 0) return null;
   try {

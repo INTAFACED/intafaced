@@ -204,8 +204,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<LedgerEnv, EnvError> {
     ] {
         o.blank_int(key, Some(default), min, Some(max));
     }
-    let custody = parse_custody_layer(o.f.get("LEDGER_CUSTODY_LAYER"));
-    o.verdict("LEDGER_CUSTODY_LAYER", custody, Json::str);
     let posting = o
         .f
         .get("LEDGER_POSTING_ENABLED")
@@ -286,19 +284,6 @@ fn mode_of(json: &Json) -> &str {
     match json.get("LEDGER_IDEMPOTENCY_CONFLICT_MODE") {
         Some(Json::String(s)) => s,
         _ => "detect",
-    }
-}
-
-pub fn parse_custody_layer(raw: Option<&str>) -> Result<&'static str, String> {
-    let Some(raw) = raw.filter(|r| !js_trim(r).is_empty()) else {
-        return Ok("off");
-    };
-    match js_trim(raw).to_lowercase().as_str() {
-        "on" => Ok("on"),
-        "off" => Ok("off"),
-        _ => Err(format!(
-            "LEDGER_CUSTODY_LAYER must be \"on\" or \"off\", got \"{raw}\""
-        )),
     }
 }
 
@@ -407,27 +392,6 @@ mod tests {
             let env = loaded(&[("LEDGER_POSTING_ENABLED", word)]).unwrap();
             assert_eq!(env.flag("LEDGER_POSTING_ENABLED"), posting, "{word:?}");
         }
-    }
-
-    #[test]
-    fn the_custody_layer_is_off_unless_it_says_on_and_a_word_it_does_not_know_is_refused() {
-        let custody = |vars: &[(&str, &str)]| {
-            loaded(vars).map(|env| env.str("LEDGER_CUSTODY_LAYER").unwrap().to_owned())
-        };
-        assert_eq!(custody(&[]).unwrap(), "off");
-        for (word, layer) in [("on", "on"), (" ON ", "on"), ("off", "off"), ("  ", "off")] {
-            assert_eq!(
-                custody(&[("LEDGER_CUSTODY_LAYER", word)]).unwrap(),
-                layer,
-                "{word:?}"
-            );
-        }
-        let refused = custody(&[("LEDGER_CUSTODY_LAYER", "maybe")]).unwrap_err();
-        assert!(
-            refused.message.contains("LEDGER_CUSTODY_LAYER"),
-            "{}",
-            refused.message
-        );
     }
 
     #[test]

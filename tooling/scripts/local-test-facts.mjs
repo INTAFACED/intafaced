@@ -36,7 +36,7 @@ const readJsonOr = (file, fallback) => {
   }
 };
 export const stackRecordsFile = (state) => path.join(state, 'run', 'processes.json');
-export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_VENUE_SIM_STRICT']);
+export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_VENUE_SIM_STRICT']);
 
 export const stackRecords = (state) => readJsonOr(stackRecordsFile(state), {}) ?? {};
 

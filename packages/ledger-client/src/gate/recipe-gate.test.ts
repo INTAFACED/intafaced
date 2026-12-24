@@ -42,6 +42,19 @@ describe('recipe-gate', () => {
     ).toThrow(expect.objectContaining({ code: RECIPE_REQUIRED_CODE }));
   });
 
+  it('refuses a reward paid into a customer balance, whatever its reason', () => {
+    expect(() =>
+      assertKnownRecipePost({
+        module: 'token',
+        reason: 'bank.card.cashback',
+        entries: [
+          { account: rewardsEngine('USDT'), direction: 'credit' },
+          { account: userAvailable(USER, 'USDT'), direction: 'debit' },
+        ],
+      }),
+    ).toThrow(expect.objectContaining({ code: RECIPE_REQUIRED_CODE }));
+  });
+
   it('does not treat a house-fees credit as feeCharge', () => {
     expect(() =>
       assertKnownRecipePost({

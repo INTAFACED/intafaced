@@ -89,7 +89,7 @@ fn the_boot_checks_read_the_book() {
         );
     }
 
-    assert!(boot::assert_custody_layer_bootable(&store, false).is_ok());
+    assert!(boot::assert_no_customer_balances(&store).is_ok());
     let mut c = db.client();
     for (owner_type, owner) in [
         ("user", USER),
@@ -102,16 +102,16 @@ fn the_boot_checks_read_the_book() {
         )
         .unwrap();
     }
-    let refused = boot::assert_custody_layer_bootable(&store, false).unwrap_err();
+    let refused = boot::assert_no_customer_balances(&store).unwrap_err();
     assert_eq!(refused.code.as_deref(), Some(CUSTODY_LAYER_OPEN_BALANCES));
     assert!(
         refused
             .message
-            .starts_with("LEDGER_CUSTODY_LAYER is off, but 2 customer account(s)"),
+            .starts_with("2 customer account(s) still hold a balance in this book"),
         "{}",
         refused.message
     );
-    assert!(boot::assert_custody_layer_bootable(&Store::Down("unread".to_owned()), true).is_ok());
+    assert!(boot::assert_no_customer_balances(&Store::Down("unread".to_owned())).is_err());
     store.end();
 }
 
@@ -226,7 +226,6 @@ fn served(db: &TestDb) -> App<LedgerDoor> {
             clock_skew_bound_ms: None,
             now_ms: svc_ledger::clock::system_ms,
             log: service_kit::telemetry::Logger::new("info", Box::new(std::io::sink())),
-            custody: svc_ledger::reconcile::CustodyLayer::On,
             reconcile_statement_timeout_ms: svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
             posting: support::idle_posting(),
             reconciliation_sources: std::sync::Arc::new(svc_ledger::controls::sources::Unset),

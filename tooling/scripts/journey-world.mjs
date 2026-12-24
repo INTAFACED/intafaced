@@ -29,7 +29,6 @@ export { WORLD, declaredWorld };
 
 const PER_ACCOUNT = {
   'local-test-gates.mjs': new Set(['verify', 'status', 'kyc-reject']),
-  'local-test-stack.mjs': new Set(['fund']),
   'local-test-chain.mjs': new Set(['status', 'fund']),
 };
 const RESTARTS = new Set(['restart', 'stop', 'start', 'second-worker']);

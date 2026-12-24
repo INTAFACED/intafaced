@@ -96,7 +96,6 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
     'ci/custody-scan',
     'ci/journey-list-guard',
     'ci/fabricated-money-scan',
-    'scripts/launch-custody',
     'scripts/pre-push-hook',
     'lint/oxlint-plugin-garden/rules',
     'beta/beta-host',

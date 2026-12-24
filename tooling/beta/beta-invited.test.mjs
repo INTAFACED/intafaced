@@ -10,7 +10,6 @@ import {
   MAX_FUNDED_PER_PERSON,
   PARTNER_FUND_ID,
   TOKEN_RE,
-  grantRef,
   invitedOwner,
   invitedPaths,
   markChanged,
@@ -74,8 +73,6 @@ test('TEST funds are capped: once per account, at most MAX_FUNDED_PER_PERSON acc
   );
   assert.deepEqual(planPass({ users: users.slice(0, 1), approved, pending: [], tokens, granted: { u0: { token: alice } } }).fund, []);
   assert.deepEqual(GRANT, { asset: 'USDC', amount: '1000' });
-  assert.equal(grantRef('2f1c7a3e-0000-4000-8000-000000000000'), 'beta-invite-2f1c7a3e-0000-4000-8000-000000000000');
-  assert.match(grantRef('2f1c7a3e-0000-4000-8000-000000000000'), /^[A-Za-z0-9-]{4,64}$/);
 });
 
 test("the agents' own invite is funded past the per-person cap; every other person stays capped (#11104)", () => {

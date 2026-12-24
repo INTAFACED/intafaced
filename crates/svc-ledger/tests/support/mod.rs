@@ -174,13 +174,23 @@ pub fn idle_posting() -> svc_ledger::posting::Posting {
     svc_ledger::posting::Posting::new(
         std::sync::Arc::new(svc_ledger::freeze::MemoryBus::default()),
         "svc-ledger".to_owned(),
-        false,
         svc_ledger::posting::engine::EngineOptions {
             conflict: svc_ledger::posting::engine::Conflict::Refuse,
             clock_skew_bound_ms: None,
             clock_ms: || 0,
         },
-        false,
         None,
     )
+}
+
+/// Books straight in the engine, past the refusal at the door: how a test puts a customer's row on the book, which only a
+/// row from before that refusal can be.
+pub fn engine_post(
+    store: &Store,
+    p: &svc_ledger::posting::Posting,
+    body: &service_kit::json::Json,
+) -> svc_ledger::posting::engine::Posted {
+    let r = svc_ledger::posting::rules::read_post(body).unwrap();
+    svc_ledger::posting::engine::post(store.pool().unwrap(), &r, &p.engine, &mut Vec::new())
+        .unwrap_or_else(|e| panic!("the engine refused {}: {e:?}", body.compact()))
 }

@@ -1,4 +1,3 @@
-import { startCustodyLayer } from '../local-test-state.mjs';
 import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
@@ -50,7 +49,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
     AGENTS_URL: urlOf('agents'),
     CAMPAIGNS_URL: urlOf('campaigns'),
     QUANT_URL: urlOf('quant'),
-    LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     NOTIFY_URL: urlOf('notify'),
     IDENTITY_ADMISSION_SECRET: secrets.tradeAdmission,
     TEST_AGE_DOOR: 'on',

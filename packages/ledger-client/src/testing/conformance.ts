@@ -27,6 +27,8 @@ import {
   rewardOwedAccount,
 } from '../recipes/index.js';
 import type { MemoryLedgerBook } from '../memory-ledger.js';
+import { bookOwnFees } from './own-fees.js';
+import { rawFund, rawHold, rawRelease } from './raw-posts.js';
 
 export interface LedgerHarness {
   readonly ledger: MemoryLedgerBook;
@@ -57,15 +59,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
     });
 
     const fund = (userId: string, assetId: string, amount: string) =>
-      ledger.post(
-        recipes.deposit({
-          userId,
-          assetId,
-          amount: amt(amount),
-          rail: 'test',
-          railRef: `${userId}:${assetId}:${amount}`,
-        }),
-      );
+      ledger.post(rawFund({ userId, assetId, amount: amt(amount), ref: `${userId}:${assetId}:${amount}` }));
 
     const balanceOf = async (userId: string, assetId: string, kind: AccountKind = 'available', purpose = 'test') => {
       const ref = (() => {
@@ -137,12 +131,11 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         await fund(USER_A, 'USDT', '100');
         await expect(
           ledger.post(
-            recipes.withdrawHold({
+            rawHold({
               userId: USER_A,
               assetId: 'USDT',
               amount: amt('100.000000000000000001'),
-              rail: 'test',
-              withdrawalId: 'overdraw-1',
+              orderId: 'overdraw-1',
             }),
           ),
         ).rejects.toThrow(InsufficientFundsError);
@@ -151,20 +144,16 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
       it('allows spending to exactly zero', async () => {
         await fund(USER_A, 'USDT', '100');
-        await ledger.post(
-          recipes.withdrawHold({ userId: USER_A, assetId: 'USDT', amount: amt('100'), rail: 'test', withdrawalId: 'exact-1' }),
-        );
+        await ledger.post(rawHold({ userId: USER_A, assetId: 'USDT', amount: amt('100'), orderId: 'exact-1' }));
         expect(await balanceOf(USER_A, 'USDT')).toBe('0');
         expect(await heldTotal(USER_A, 'USDT')).toBe('100');
       });
 
       it('leaves the book untouched when a post is rejected', async () => {
         await fund(USER_A, 'USDT', '10');
-        await expect(
-          ledger.post(
-            recipes.withdrawHold({ userId: USER_A, assetId: 'USDT', amount: amt('999'), rail: 'test', withdrawalId: 'reject-1' }),
-          ),
-        ).rejects.toThrow(InsufficientFundsError);
+        await expect(ledger.post(rawHold({ userId: USER_A, assetId: 'USDT', amount: amt('999'), orderId: 'reject-1' }))).rejects.toThrow(
+          InsufficientFundsError,
+        );
         expect(await balanceOf(USER_A, 'USDT')).toBe('10');
       });
 
@@ -463,12 +452,12 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
       it('refuses to release more from one purpose than that purpose holds', async () => {
         await fund(USER_A, 'USDT', '200');
-        await ledger.post(recipes.orderHold({ orderId: 'x-one', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
-        await ledger.post(recipes.orderHold({ orderId: 'x-two', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
+        await ledger.post(rawHold({ orderId: 'x-one', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
+        await ledger.post(rawHold({ orderId: 'x-two', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
 
-        await expect(
-          ledger.post(recipes.orderHoldRelease({ orderId: 'x-one', userId: USER_A, assetId: 'USDT', amount: amt('200') })),
-        ).rejects.toThrow(InsufficientFundsError);
+        await expect(ledger.post(rawRelease({ orderId: 'x-one', userId: USER_A, assetId: 'USDT', amount: amt('200') }))).rejects.toThrow(
+          InsufficientFundsError,
+        );
 
         expect(await balanceOf(USER_A, 'USDT', 'hold', 'order:x-one')).toBe('100');
         expect(await balanceOf(USER_A, 'USDT', 'hold', 'order:x-two')).toBe('100');
@@ -477,11 +466,11 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
       it('refuses a second release of a lock already returned', async () => {
         await fund(USER_A, 'USDT', '100');
-        await ledger.post(recipes.orderHold({ orderId: 'twice', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
-        await ledger.post(recipes.orderHoldRelease({ orderId: 'twice', userId: USER_A, assetId: 'USDT', amount: amt('100'), sequence: 0 }));
+        await ledger.post(rawHold({ orderId: 'twice', userId: USER_A, assetId: 'USDT', amount: amt('100') }));
+        await ledger.post(rawRelease({ orderId: 'twice', userId: USER_A, assetId: 'USDT', amount: amt('100'), sequence: 0 }));
 
         await expect(
-          ledger.post(recipes.orderHoldRelease({ orderId: 'twice', userId: USER_A, assetId: 'USDT', amount: amt('100'), sequence: 1 })),
+          ledger.post(rawRelease({ orderId: 'twice', userId: USER_A, assetId: 'USDT', amount: amt('100'), sequence: 1 })),
         ).rejects.toThrow(InsufficientFundsError);
 
         expect(await balanceOf(USER_A, 'USDT')).toBe('100');
@@ -515,12 +504,11 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
     describe('idempotency', () => {
       it('returns the original transaction and does not double the money', async () => {
-        const request = recipes.deposit({
+        const request = rawFund({
           userId: USER_A,
           assetId: 'USDT',
           amount: amt('50'),
-          rail: 'crypto-native',
-          railRef: '0xidem',
+          ref: '0xidem',
         });
 
         const first = await ledger.post(request);
@@ -531,12 +519,11 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       });
 
       it('survives a burst of concurrent retries of the same post', async () => {
-        const request = recipes.deposit({
+        const request = rawFund({
           userId: USER_A,
           assetId: 'USDT',
           amount: amt('50'),
-          rail: 'crypto-native',
-          railRef: '0xburst',
+          ref: '0xburst',
         });
 
         const results = await Promise.all(Array.from({ length: 25 }, () => ledger.post(request)));
@@ -546,21 +533,19 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       });
 
       it('refuses a reused key whose body moves different money, and the book is untouched', async () => {
-        const request = recipes.deposit({
+        const request = rawFund({
           userId: USER_A,
           assetId: 'USDT',
           amount: amt('50'),
-          rail: 'crypto-native',
-          railRef: '0xidem-conflict',
+          ref: '0xidem-conflict',
         });
         const first = await ledger.post(request);
 
-        const bigger = recipes.deposit({
+        const bigger = rawFund({
           userId: USER_A,
           assetId: 'USDT',
           amount: amt('500'),
-          rail: 'crypto-native',
-          railRef: '0xidem-conflict',
+          ref: '0xidem-conflict',
         });
         expect(bigger.idempotencyKey).toBe(request.idempotencyKey);
         await expect(ledger.post(bigger)).rejects.toMatchObject({ code: 'ledger.idempotency_conflict' });
@@ -574,12 +559,11 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
           }),
         ).rejects.toMatchObject({ code: 'ledger.idempotency_conflict' });
 
-        const elsewhere = recipes.deposit({
+        const elsewhere = rawFund({
           userId: USER_B,
           assetId: 'USDT',
           amount: amt('50'),
-          rail: 'crypto-native',
-          railRef: '0xidem-conflict',
+          ref: '0xidem-conflict',
         });
         await expect(ledger.post(elsewhere)).rejects.toMatchObject({ code: 'ledger.idempotency_conflict' });
 
@@ -589,12 +573,11 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       });
 
       it('still returns the original for a retry: same movement, entries in any order, any meta or trace id', async () => {
-        const request = recipes.deposit({
+        const request = rawFund({
           userId: USER_A,
           assetId: 'USDT',
           amount: amt('50'),
-          rail: 'crypto-native',
-          railRef: '0xidem-retry-shape',
+          ref: '0xidem-retry-shape',
         });
         const first = await ledger.post(request);
         const retry = await ledger.post({
@@ -643,84 +626,8 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
     });
 
     describe('recipes', () => {
-      it('trade fill: six entries, fees to house, books closed', async () => {
-        await fund(USER_A, 'USDT', '1000');
-        await fund(USER_B, 'BTC', '2');
-        await ledger.post(recipes.orderHold({ orderId: 'taker-1', userId: USER_A, assetId: 'USDT', amount: amt('900') }));
-        await ledger.post(recipes.orderHold({ orderId: 'maker-1', userId: USER_B, assetId: 'BTC', amount: amt('1') }));
-
-        const tx = await ledger.post(
-          recipes.tradeFill({
-            fillId: 'conformance-f1',
-            makerId: USER_B,
-            takerId: USER_A,
-            makerOrderId: 'maker-1',
-            takerOrderId: 'taker-1',
-            baseAsset: 'BTC',
-            quoteAsset: 'USDT',
-            qty: amt('1'),
-            quoteAmount: amt('900'),
-            takerSide: 'buy',
-            makerFeeBps: 10,
-            takerFeeBps: 20,
-          }),
-        );
-
-        expect(tx.entries).toHaveLength(6);
-        expect(await balanceOf(USER_B, 'USDT')).toBe('899.1');
-        expect(await balanceOf(USER_A, 'BTC')).toBe('0.998');
-        expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('0.9');
-        expect(formatAmount((await ledger.balance(houseFees('trade', 'BTC'))).amount)).toBe('0.002');
-        expect(await heldTotal(USER_A, 'USDT')).toBe('0');
-        expect(await heldTotal(USER_B, 'BTC')).toBe('0');
-      });
-
-      it('maker rebate: its own post after the fill, out of that fill taker fee, once', async () => {
-        await fund(USER_A, 'USDT', '1000');
-        await fund(USER_B, 'BTC', '2');
-        await ledger.post(recipes.orderHold({ orderId: 'taker-r1', userId: USER_A, assetId: 'USDT', amount: amt('900') }));
-        await ledger.post(recipes.orderHold({ orderId: 'maker-r1', userId: USER_B, assetId: 'BTC', amount: amt('1') }));
-        const input = {
-          fillId: 'conformance-r1',
-          makerId: USER_B,
-          takerId: USER_A,
-          makerOrderId: 'maker-r1',
-          takerOrderId: 'taker-r1',
-          baseAsset: 'BTC',
-          quoteAsset: 'USDT',
-          qty: amt('1'),
-          quoteAmount: amt('900'),
-          takerSide: 'buy' as const,
-          makerFeeBps: 0,
-          takerFeeBps: 10,
-          makerRebateBps: 5,
-        };
-
-        await expect(ledger.post(recipes.tradeFillMakerRebate(input))).rejects.toBeInstanceOf(InsufficientFundsError);
-        await ledger.post(recipes.tradeFill(input));
-        const rebate = await ledger.post(recipes.tradeFillMakerRebate(input));
-        const again = await ledger.post(recipes.tradeFillMakerRebate(input));
-
-        expect(again.id).toBe(rebate.id);
-        expect(await balanceOf(USER_B, 'USDT')).toBe('900');
-        expect(await balanceOf(USER_B, 'BTC')).toBe('1.0005');
-        expect(await balanceOf(USER_A, 'BTC')).toBe('0.999');
-        expect(formatAmount((await ledger.balance(houseFees('trade', 'BTC'))).amount)).toBe('0.0005');
-        expect(await heldTotal(USER_B, 'BTC')).toBe('0');
-      });
-
-      it('locked campaign reward: lock from the rewards engine into its own pot, then one outcome', async () => {
-        await fund(USER_B, 'USDT', '500');
-        await ledger.post(
-          recipes.feeCharge({
-            chargeId: 'c-lock-fee',
-            userId: USER_B,
-            module: 'campaigns',
-            mode: 'asset',
-            assetId: 'USDT',
-            amount: amt('500'),
-          }),
-        );
+      it('locked campaign reward: lock from the rewards engine into its own pot, then back once', async () => {
+        await bookOwnFees(ledger, { module: 'campaigns', assetId: 'USDT', amount: '500', ref: 'c-lock-fee' });
         await ledger.post(
           recipes.sweepFeesToRewards({ windowId: 'c-lock-w', sourceModule: 'campaigns', assetId: 'USDT', amount: amt('500') }),
         );
@@ -739,86 +646,14 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(await pot(1)).toBe('100');
         expect(await pot(2)).toBe('100');
 
-        await ledger.post(recipes.campaignRewardUnlock(reward(1)));
-        await expect(ledger.post(recipes.campaignRewardForfeit(reward(1)))).rejects.toBeInstanceOf(InsufficientFundsError);
         await ledger.post(recipes.campaignRewardForfeit(reward(2)));
-        await expect(ledger.post(recipes.campaignRewardUnlock(reward(2)))).rejects.toBeInstanceOf(InsufficientFundsError);
+        await ledger.post(recipes.campaignRewardForfeit(reward(2)));
+        await expect(ledger.post(recipes.campaignRewardForfeit(reward(3)))).rejects.toBeInstanceOf(InsufficientFundsError);
 
-        expect(await balanceOf(USER_A, 'USDT')).toBe('100');
-        expect(await pot(1)).toBe('0');
+        expect(await balanceOf(USER_A, 'USDT')).toBe('0');
+        expect(await pot(1)).toBe('100');
         expect(await pot(2)).toBe('0');
         expect(formatAmount((await ledger.balance(rewardsEngine('USDT'))).amount)).toBe('400');
-      });
-
-      it('p2p escrow: lock → release strands nothing', async () => {
-        await fund(USER_A, 'USDT', '500');
-        await ledger.post(recipes.escrowLock({ tradeId: 'c-t1', sellerId: USER_A, buyerId: USER_B, assetId: 'USDT', amount: amt('500') }));
-        expect(await balanceOf(USER_A, 'USDT', 'escrow', 'trade:c-t1')).toBe('500');
-
-        await ledger.post(
-          recipes.escrowRelease({
-            tradeId: 'c-t1',
-            sellerId: USER_A,
-            buyerId: USER_B,
-            assetId: 'USDT',
-            amount: amt('500'),
-            feeBps: 20,
-          }),
-        );
-
-        expect(await balanceOf(USER_A, 'USDT', 'escrow', 'trade:c-t1')).toBe('0');
-        expect(await balanceOf(USER_B, 'USDT')).toBe('499');
-        expect(formatAmount((await ledger.balance(houseFees('p2p', 'USDT'))).amount)).toBe('1');
-      });
-
-      it('withdrawal: hold → settle removes value only once', async () => {
-        await fund(USER_A, 'BTC', '1');
-        const w = { userId: USER_A, assetId: 'BTC', amount: amt('0.5'), rail: 'crypto-native', withdrawalId: 'c-wd-1' };
-
-        await ledger.post(recipes.withdrawHold(w));
-        await ledger.post(recipes.withdrawSettle(w));
-        await ledger.post(recipes.withdrawSettle(w));
-
-        expect(await balanceOf(USER_A, 'BTC')).toBe('0.5');
-        expect(await heldTotal(USER_A, 'BTC')).toBe('0');
-      });
-
-      it('withdrawal: a settled one that came back credits available once', async () => {
-        await fund(USER_A, 'BTC', '1');
-        const w = { userId: USER_A, assetId: 'BTC', amount: amt('0.5'), rail: 'crypto-native', withdrawalId: 'c-wd-ret:0' };
-
-        await ledger.post(recipes.withdrawHold(w));
-        await ledger.post(recipes.withdrawSettle(w));
-        await ledger.post(recipes.withdrawReturned({ ...w, amount: amt('0.2') }));
-        await ledger.post(recipes.withdrawReturned({ ...w, amount: amt('0.2') }));
-
-        expect(await balanceOf(USER_A, 'BTC')).toBe('0.7');
-        expect(await heldTotal(USER_A, 'BTC')).toBe('0');
-      });
-
-      it('fee charge: the IFC discount branch charges less', async () => {
-        await fund(USER_A, 'IFC', '1000');
-        await ledger.post(
-          recipes.feeCharge({
-            chargeId: 'c-c1',
-            userId: USER_A,
-            module: 'trade',
-            mode: 'token',
-            tokenAssetId: 'IFC',
-            grossTokenAmount: amt('100'),
-            discountBps: 2500,
-          }),
-        );
-        expect(await balanceOf(USER_A, 'IFC')).toBe('925');
-        expect(formatAmount((await ledger.balance(houseFees('trade', 'IFC'))).amount)).toBe('75');
-      });
-
-      it('staking round-trips exactly', async () => {
-        await fund(USER_A, 'IFC', '10000');
-        await ledger.post(recipes.stake({ stakeId: 'c-s1', userId: USER_A, assetId: 'IFC', amount: amt('4000'), tier: 'm12' }));
-        expect(await balanceOf(USER_A, 'IFC', 'stake', 'token:stake:c-s1')).toBe('4000');
-        await ledger.post(recipes.unstake({ stakeId: 'c-s1', userId: USER_A, assetId: 'IFC', amount: amt('4000'), tier: 'm12' }));
-        expect(await balanceOf(USER_A, 'IFC')).toBe('10000');
       });
     });
 
@@ -826,7 +661,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
       it('lists every balance an owner holds', async () => {
         await fund(USER_A, 'USDT', '100');
         await fund(USER_A, 'BTC', '1');
-        await ledger.post(recipes.orderHold({ orderId: 'c-o1', userId: USER_A, assetId: 'USDT', amount: amt('40') }));
+        await ledger.post(rawHold({ orderId: 'c-o1', userId: USER_A, assetId: 'USDT', amount: amt('40') }));
 
         const balances = await ledger.balances('user', USER_A);
         const view = Object.fromEntries(balances.map((b) => [`${b.account.assetId}:${b.account.kind}`, formatAmount(b.amount)]));
@@ -860,8 +695,8 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
       it('two purposes in one asset are two distinct accounts', async () => {
         await fund(USER_A, 'USDT', '100');
-        await ledger.post(recipes.orderHold({ orderId: 'c-id-1', userId: USER_A, assetId: 'USDT', amount: amt('30') }));
-        await ledger.post(recipes.orderHold({ orderId: 'c-id-2', userId: USER_A, assetId: 'USDT', amount: amt('20') }));
+        await ledger.post(rawHold({ orderId: 'c-id-1', userId: USER_A, assetId: 'USDT', amount: amt('30') }));
+        await ledger.post(rawHold({ orderId: 'c-id-2', userId: USER_A, assetId: 'USDT', amount: amt('20') }));
 
         const one = await ledger.balance(userHold(USER_A, 'USDT', 'order:c-id-1'));
         const two = await ledger.balance(userHold(USER_A, 'USDT', 'order:c-id-2'));
@@ -896,8 +731,8 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
         await fund(USER_A, 'USDT', '10000');
         for (let i = 0; i < 25; i++) {
-          await ledger.post(recipes.orderHold({ orderId: `c-r${i}`, userId: USER_A, assetId: 'USDT', amount: amt('10') }));
-          await ledger.post(recipes.orderHoldRelease({ orderId: `c-r${i}`, userId: USER_A, assetId: 'USDT', amount: amt('10') }));
+          await ledger.post(rawHold({ orderId: `c-r${i}`, userId: USER_A, assetId: 'USDT', amount: amt('10') }));
+          await ledger.post(rawRelease({ orderId: `c-r${i}`, userId: USER_A, assetId: 'USDT', amount: amt('10') }));
         }
 
         expect(await harness.reconcile()).toMatchObject({ ok: true });
@@ -909,7 +744,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
         await fund(USER_A, 'USDT', '1000');
         await fund(USER_B, 'BTC', '2');
-        await ledger.post(recipes.orderHold({ orderId: 'c-h1', userId: USER_A, assetId: 'USDT', amount: amt('250') }));
+        await ledger.post(rawHold({ orderId: 'c-h1', userId: USER_A, assetId: 'USDT', amount: amt('250') }));
 
         const totals = await harness.totalsByAsset();
         expect(totals.USDT).toBe('0');
@@ -923,7 +758,7 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
 
         const attempts = Array.from({ length: 20 }, (_, i) =>
           ledger
-            .post(recipes.orderHold({ orderId: `c-race-${i}`, userId: USER_A, assetId: 'USDT', amount: amt('10') }))
+            .post(rawHold({ orderId: `c-race-${i}`, userId: USER_A, assetId: 'USDT', amount: amt('10') }))
             .then(() => 'ok' as const)
             .catch(() => 'rejected' as const),
         );

@@ -132,7 +132,6 @@ const SAVED_ENV = vi.hoisted(() => {
     'INTERNAL_SERVICE_BODY_BIND',
     'INTERNAL_SERVICE_SECRET',
     'LAUNCH_DROP',
-    'LEDGER_CUSTODY_LAYER',
     'LEDGER_URL',
     'LOG_LEVEL',
     'NATS_STREAM_PREFIX',
@@ -211,7 +210,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const perks: ReturnType<typeof createRankPerksClient> = stub('rankPerks');
   const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
   const marketLifecycle = new SqlMarketLifecycleAuthority(sql, {
-    spotEnabled: env.TRADE_SPOT_ENABLED,
     futuresEnabled: env.TRADE_FUTURES_ENABLED,
   });
   const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
@@ -239,7 +237,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     marketLifecycle,
     futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
     optionsSettlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
-    spotEnabled: env.TRADE_SPOT_ENABLED,
     futuresEnabled: env.TRADE_FUTURES_ENABLED,
     bus,
     feeSchedule,

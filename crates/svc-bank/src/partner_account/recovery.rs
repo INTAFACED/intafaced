@@ -12,11 +12,11 @@ use service_kit::schema::Value;
 use sha2::{Digest, Sha256};
 
 use self::identity::{IdentityRecovery, Verdict};
-use super::ledger::{self, AccountRef, BankTransfer, DEFINITE_POST_REFUSALS, Ledger, PostError};
+use super::ledger::{self, AccountRef, Ledger};
 use super::wire::{call_signer, db, env_value, iso, ledger_from_env, refusing_tx};
 use super::{Deps, refuse};
 use crate::db::{Store, StoreError};
-use crate::door::{Ctx, Slice, not_ported};
+use crate::door::Ctx;
 use crate::errors::Refusal;
 
 pub struct Wiring {
@@ -41,6 +41,8 @@ impl Wiring {
         })
     }
 }
+
+const NO_CUSTOMER_MONEY: &str = "ledger.custody_layer_off";
 
 const STAFF_SCOPES: [&str; 7] = [
     "admin:read",
@@ -614,42 +616,16 @@ fn execute(d: &Deps<'_>, heir: &str, input: &Value) -> Result<Json, Refusal> {
     for asset in assets {
         ensure_primary(d.store, heir, asset)?;
     }
+    // The ledger holds no customer money and refuses every posting to a customer's account, so a claim moves nothing here.
     for sweep in &planned.rows {
-        let from = AccountRef::available(
-            &sweep.from_owner_type,
-            &sweep.from_owner_id,
-            &sweep.asset_id,
-        );
-        let posted = w.ledger.bank_transfer(&BankTransfer {
-            transfer_id: format!("{}:{}", opened.id, from.key()),
-            occurrence: i64::from(sweep.round),
-            to: AccountRef::available("user", heir, &sweep.asset_id),
-            from,
-            amount: sweep.amount,
-            key_space: "recovery",
-        });
-        let settle = |status: &str, tx_id: Option<&str>, code: Option<&str>| {
-            db(d.store, |c| {
-                c.execute(
-                    "UPDATE bank.recovery_sweeps SET status = $1, ledger_tx_id = $2, refusal_code = $3, settled_at = now() \
-                     WHERE claim_id = $4::text::uuid AND round = $5 AND account_key = $6 AND status = 'pending'",
-                    &[&status, &tx_id, &code, &opened.id, &sweep.round, &sweep.account_key],
-                )?;
-                Ok(())
-            })
-        };
-        match posted {
-            Ok(tx_id) => settle("posted", Some(&tx_id), None)?,
-            Err(PostError::Ledger { code, .. })
-                if DEFINITE_POST_REFUSALS.contains(&code.as_str()) =>
-            {
-                settle("refused", None, Some(&code))?;
-            }
-            Err(PostError::Ledger { code, message }) => {
-                return Err(Refusal::Other(format!("{message} [{code}]")));
-            }
-            Err(PostError::Other(message)) => return Err(Refusal::Other(message)),
-        }
+        db(d.store, |c| {
+            c.execute(
+                "UPDATE bank.recovery_sweeps SET status = 'refused', refusal_code = $1, settled_at = now() \
+                 WHERE claim_id = $2::text::uuid AND round = $3 AND account_key = $4 AND status = 'pending'",
+                &[&NO_CUSTOMER_MONEY, &opened.id, &sweep.round, &sweep.account_key],
+            )?;
+            Ok(())
+        })?;
     }
 
     let claim = refusing_tx(d.store, |tx| {
@@ -741,12 +717,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                 &heir,
                 ctx.input.get("ownerUserId").as_str().unwrap_or_default(),
             ),
-            _ => {
-                if !d.wiring.recovery.ledger.posts() {
-                    return Err(Refusal::Trpc(not_ported(Slice::PartnerAccount)));
-                }
-                execute(d, &heir, &ctx.input)
-            }
+            _ => execute(d, &heir, &ctx.input),
         }
     })())
 }

@@ -15,58 +15,34 @@ function homeEnv(home, extra = {}) {
 }
 const script = resolve(here, 'local-test-stack.mjs');
 
-function fundWith(home, args = ['someone@example.invalid', 'USDT', '1000']) {
-  return spawnSync(process.execPath, [script, 'fund', ...args], { env: homeEnv(home), encoding: 'utf8' });
+function recordWith(home, args = ['venue', 'test-venue', 'USDT', '5', '--ref', 'test-1']) {
+  return spawnSync(process.execPath, [script, 'seed-own-record', ...args], { env: homeEnv(home), encoding: 'utf8' });
 }
 
 const home = mkdtempSync(join(tmpdir(), 'local-test-stack-test-'));
 const state = join(home, '.intafaced', 'local-test-stack');
 try {
-  let r = fundWith(home);
+  let r = recordWith(home);
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /refusing: marker .* not found/);
 
-  mkdirSync(state, { recursive: true });
-  writeFileSync(join(state, 'secrets.json'), JSON.stringify({ pgService: 'x' }));
   mkdirSync(join(state, 'run'), { recursive: true });
-  writeFileSync(join(state, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer: 'on' } }));
+  writeFileSync(join(state, 'run', 'processes.json'), '{}');
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'something-else', ports: { postgres: 15460 } }));
-  r = fundWith(home);
+  r = recordWith(home);
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /not a local test stack marker/);
 
-  writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'intafaced-local-test-stack', ports: { postgres: 5432 } }));
-  r = fundWith(home);
-  assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /database is not 127\.0\.0\.1 on the local test stack port/);
-
   writeFileSync(join(state, 'LOCAL-TEST-STACK.json'), JSON.stringify({ kind: 'intafaced-local-test-stack', ports: { postgres: 15460 } }));
-  r = fundWith(home);
+  r = recordWith(home);
   assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /local stack Postgres is not running/);
+  assert.match(r.stderr, /local stack ledger is not running/);
 
   for (const bad of ['1e3', '12.5.1', '-5', '0x10']) {
-    r = fundWith(home, ['someone@example.invalid', 'USDT', bad]);
+    r = recordWith(home, ['venue', 'test-venue', 'USDT', bad, '--ref', 'test-1']);
     assert.equal(r.status, 2, `${bad}: ${r.stderr}`);
   }
-
-  // Off, and a stack whose record names no switch, refuse alike.
-  for (const ledger of [{ pid: 1 }, { pid: 1, custodyLayer: 'off' }]) {
-    writeFileSync(join(state, 'run', 'processes.json'), JSON.stringify({ ledger }));
-    r = fundWith(home);
-    assert.equal(r.status, 3, r.stderr);
-    assert.match(r.stderr, /local_test\.custody_layer_off: local:fund USDT to someone@example\.invalid refused/);
-    assert.match(r.stderr, /Nothing was posted/);
-  }
-  r = fundWith(home, ['house', 'BTC', '1']);
-  assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /local stack Postgres is not running/);
-  r = spawnSync(process.execPath, [script, 'custody'], { env: homeEnv(home), encoding: 'utf8' });
-  assert.equal(r.stdout, 'off\n', r.stderr);
-  writeFileSync(join(state, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer: 'on' } }));
-  r = spawnSync(process.execPath, [script, 'custody'], { env: homeEnv(home), encoding: 'utf8' });
-  assert.equal(r.stdout, 'on\n', r.stderr);
-  console.log('local-test-stack: with custody off, local:fund to a person refuses typed before anything is posted');
+  console.log('local-test-stack: a TEST record is refused before anything is posted, unless this is a running TEST stack');
 } finally {
   rmSync(home, { recursive: true, force: true });
 }
@@ -368,20 +344,6 @@ console.log('local-test-stack: 6 refusal checks passed');
 
 {
   const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
-  const envs = localTestServiceEnvs();
-  const ledgerCustody = envs.find((service) => service.name === 'ledger').env.LEDGER_CUSTODY_LAYER;
-  const carriers = envs.filter((service) => 'LEDGER_CUSTODY_LAYER' in service.env).map((service) => service.name);
-  assert.equal(ledgerCustody, 'off', 'a stack nobody asked otherwise runs as launch does');
-  assert.ok(carriers.includes('trade'), 'trade must carry LEDGER_CUSTODY_LAYER');
-  for (const service of envs.filter((s) => 'LEDGER_CUSTODY_LAYER' in s.env)) {
-    assert.equal(service.env.LEDGER_CUSTODY_LAYER, ledgerCustody, `${service.name} carries a custody switch unlike svc-ledger's`);
-  }
-  assert.equal('TRADE_SPOT_ENABLED' in envs.find((s) => s.name === 'trade').env, false, 'trade must leave spot to the custody switch');
-  console.log("local-test-stack: trade carries svc-ledger's custody switch");
-}
-
-{
-  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
   const { LOCAL_TEST_SANCTIONED_ADDRESS } = await import('./local-stack-services/bank.mjs');
   const bank = localTestServiceEnvs().find((service) => service.name === 'bank');
   assert.equal(bank.env.BANK_DESTINATION_SANCTIONS, `*:${LOCAL_TEST_SANCTIONED_ADDRESS}`);
@@ -662,9 +624,9 @@ try {
   const blocked = { 'csp-report': { 'blocked-uri': 'inline', 'document-uri': 'http://127.0.0.1:3210/home?token=x#y' } };
   assert.equal(cspReportRows(JSON.stringify(blocked))[0].page, 'http://127.0.0.1:3210/home', "the log keeps no page's question");
 
-  const rec = { pid: 1, build: 'b1', settings: settingsMark({ LEDGER_CUSTODY_LAYER: 'on' }) };
-  assert.equal(restartReason(rec, 'b1', settingsMark({ LEDGER_CUSTODY_LAYER: 'on' })), null);
-  assert.equal(restartReason(rec, 'b1', settingsMark({ LEDGER_CUSTODY_LAYER: 'off' })), 'new settings');
+  const rec = { pid: 1, build: 'b1', settings: settingsMark({ LEDGER_POSTING_ENABLED: 'true' }) };
+  assert.equal(restartReason(rec, 'b1', settingsMark({ LEDGER_POSTING_ENABLED: 'true' })), null);
+  assert.equal(restartReason(rec, 'b1', settingsMark({ LEDGER_POSTING_ENABLED: 'false' })), 'new settings');
   assert.equal(restartReason(rec, 'b2', rec.settings), 'the new build');
   const stamp = { stampRepo: '/r', stampHead: 'h1', stampEdits: '' };
   assert.equal(
@@ -695,9 +657,8 @@ try {
   for (const state of [down[3], 'HALTED (x)']) assert.equal(healthAllOk([['svc-ledger', 1, 1, state]]), false, state);
   assert.equal(portDecision({ owned: false, healthy: false, portInUse: true }), 'refuse', 'a stranger on the port is never ours');
   assert.equal(bannerSiteDecision({ owned: true, status: 200, text: '<body></body>' }), 'restart', 'a page without the TEST banner');
-  const venue = (layer) =>
-    testVenueEnv({ kind: 'sim', hl: {}, venueId: '', chain: null, env: { LOCAL_STACK_CUSTODY_LAYER: layer } }).TEST_VENUE_STRICT;
-  assert.deepEqual([venue('off'), venue('on')], ['on', 'off'], 'with custody off the TEST venue refuses what the real one refuses');
+  const venue = (env) => testVenueEnv({ kind: 'sim', hl: {}, venueId: '', chain: null, env }).TEST_VENUE_STRICT;
+  assert.equal(venue({}), 'on', 'the TEST venue refuses what the real one refuses');
 }
 
 {

@@ -26,8 +26,8 @@ use svc_ledger::db::{self, Store, StoreError, with_client};
 use svc_ledger::door::LedgerDoor;
 use svc_ledger::freeze::{FreezeRelay, MemoryBus};
 use svc_ledger::reconcile::{
-    self, Balances, Chain, CustodyLayer, CustomerCheck, CustomerHit, DEFAULT_STATEMENT_TIMEOUT_MS,
-    Phase, ProofError, ProofWord, Report, SnapshotOptions, SnapshotRun, Unfinished,
+    self, Balances, Chain, CustomerCheck, CustomerHit, DEFAULT_STATEMENT_TIMEOUT_MS, Phase,
+    ProofError, ProofWord, Report, SnapshotOptions, SnapshotRun, Unfinished,
 };
 use svc_ledger::reconcile::{RECONCILE_IN_PROGRESS, RECONCILE_INCOMPLETE, RECONCILE_LOCK_SQL};
 use svc_ledger::reconciler::DRIFT_SUBJECT;
@@ -35,7 +35,8 @@ use svc_ledger::reconciler::{RUN_FAILED_SUBJECT, Reconciler, TickOptions, TickSt
 use svc_ledger::status::{self, FreezeState, read_freeze};
 
 const USER: &str = "55555555-5555-4555-8555-555555555555";
-const USER_B: &str = "66666666-6666-4666-8666-666666666666";
+const POT: &str = "fees:test-a";
+const POT_B: &str = "fees:test-b";
 const TEN: service_kit::money::Amount = service_kit::money::Amount::whole(10);
 const FITS: &str = "60000000000000000000";
 static RAIL_REF: AtomicUsize = AtomicUsize::new(0);
@@ -75,10 +76,9 @@ fn green() -> Report {
     }
 }
 
-fn opts(timeout_ms: i64, custody: CustodyLayer) -> SnapshotOptions<'static> {
+fn opts(timeout_ms: i64) -> SnapshotOptions<'static> {
     SnapshotOptions {
         statement_timeout_ms: timeout_ms,
-        custody,
         now_ms: system_ms,
         prove: None,
         reserve_failure: None,
@@ -86,11 +86,11 @@ fn opts(timeout_ms: i64, custody: CustodyLayer) -> SnapshotOptions<'static> {
 }
 
 fn on() -> SnapshotOptions<'static> {
-    opts(DEFAULT_STATEMENT_TIMEOUT_MS, CustodyLayer::On)
+    opts(DEFAULT_STATEMENT_TIMEOUT_MS)
 }
 
 impl Book {
-    fn reconciler(&self, custody: CustodyLayer, timeout_ms: i64) -> Reconciler<'_> {
+    fn ledger(&self) -> Reconciler<'_> {
         Reconciler {
             store: &self.store,
             relay: FreezeRelay {
@@ -98,15 +98,10 @@ impl Book {
                 producer: "svc-ledger".to_owned(),
                 now_ms: system_ms,
             },
-            custody,
-            statement_timeout_ms: timeout_ms,
+            statement_timeout_ms: DEFAULT_STATEMENT_TIMEOUT_MS,
             now_ms: system_ms,
             controls: None,
         }
-    }
-
-    fn ledger(&self) -> Reconciler<'_> {
-        self.reconciler(CustodyLayer::On, DEFAULT_STATEMENT_TIMEOUT_MS)
     }
 
     fn session(&self) -> Client {
@@ -165,7 +160,21 @@ impl Book {
         status::status(&self.store).unwrap()
     }
 
-    fn deposit_to(&self, user: &str, amount: service_kit::money::Amount) -> Result<String, String> {
+    fn deposit_to(&self, pot: &str, amount: service_kit::money::Amount) -> Result<String, String> {
+        self.booked("house", pot, amount)
+    }
+
+    /// A row from before the ledger refused customer money: no door books one any more.
+    fn customer_deposit(&self) -> Result<String, String> {
+        self.booked("user", USER, TEN)
+    }
+
+    fn booked(
+        &self,
+        to_type: &str,
+        to: &str,
+        amount: service_kit::money::Amount,
+    ) -> Result<String, String> {
         let rail_ref = format!("rc-{}", RAIL_REF.fetch_add(1, Ordering::SeqCst));
         let mut c = self.session();
         let mut tx = c.transaction().map_err(|e| e.to_string())?;
@@ -190,7 +199,7 @@ impl Book {
         let previous: Option<String> = tip.get(0);
         let mut legs = Vec::new();
         for (owner_type, owner_id, direction) in
-            [("treasury", "rail:test", "credit"), ("user", user, "debit")]
+            [("treasury", "rail:test", "credit"), (to_type, to, "debit")]
         {
             tx.execute(
                 "INSERT INTO ledger.accounts (owner_type, owner_id, asset_id, kind)
@@ -283,7 +292,7 @@ impl Book {
     }
 
     fn deposit(&self) -> Result<String, String> {
-        self.deposit_to(USER, TEN)
+        self.deposit_to(POT, TEN)
     }
 
     fn tamper(&self, statements: &str) {
@@ -470,7 +479,7 @@ fn a_non_finite_persisted_amount_is_corruption_and_freezes() {
         match field {
             "accounts.balance" => {
                 b.sql(
-                    "UPDATE ledger.accounts SET balance = 'NaN'::numeric WHERE owner_type = 'user'",
+                    "UPDATE ledger.accounts SET balance = 'NaN'::numeric WHERE owner_type = 'house'",
                 );
             }
             _ => {
@@ -504,12 +513,9 @@ fn a_non_finite_persisted_amount_is_corruption_and_freezes() {
 fn a_finished_balance_mismatch_survives_a_sibling_chain_timeout_and_still_freezes() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
-    b.sql("UPDATE ledger.accounts SET balance = balance + 1 WHERE owner_type = 'user'");
+    b.sql("UPDATE ledger.accounts SET balance = balance + 1 WHERE owner_type = 'house'");
     let blocker = b.hold("LOCK TABLE ledger.ledger_tx IN ACCESS EXCLUSIVE MODE");
-    let run = b
-        .ledger()
-        .run_scheduled(&opts(1_000, CustodyLayer::On))
-        .unwrap();
+    let run = b.ledger().run_scheduled(&opts(1_000)).unwrap();
     drop(blocker);
     let report = mismatch_report(&run);
     assert!(!report.balances.ok);
@@ -541,7 +547,7 @@ fn last_verified_never_moves_back_to_an_older_prefix() {
 fn a_mismatch_freezes_records_the_run_writes_no_snapshot_and_returns_the_report() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
-    b.sql("UPDATE ledger.accounts SET balance = balance + 1 WHERE owner_type = 'user'");
+    b.sql("UPDATE ledger.accounts SET balance = balance + 1 WHERE owner_type = 'house'");
     let report = b.ledger().reconcile().unwrap();
     assert!(!report.ok);
     assert!(!report.balances.ok);
@@ -560,7 +566,7 @@ fn a_mismatch_freezes_records_the_run_writes_no_snapshot_and_returns_the_report(
 fn a_mismatch_survives_a_failed_run_row_insert_and_the_caller_still_freezes() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
-    b.sql("UPDATE ledger.accounts SET balance = balance + 1 WHERE owner_type = 'user'");
+    b.sql("UPDATE ledger.accounts SET balance = balance + 1 WHERE owner_type = 'house'");
     b.refuse_inserts("reconcile_runs", "refuse_run");
     let run = b.ledger().run_scheduled_default().unwrap();
     assert!(matches!(run, SnapshotRun::Mismatch { run_id: None, .. }));
@@ -595,11 +601,11 @@ fn a_replay_sum_past_the_column_freezes_as_corruption_with_the_chain_intact() {
     b.deposit().unwrap();
     b.tamper(&format!(
         "UPDATE ledger.ledger_entries SET amount = {FITS}::numeric, balance_after = {FITS}::numeric
-          WHERE account_id IN (SELECT id FROM ledger.accounts WHERE owner_type = 'user');
+          WHERE account_id IN (SELECT id FROM ledger.accounts WHERE owner_type = 'house');
          INSERT INTO ledger.ledger_entries (tx_id, account_id, asset_id, direction, amount, balance_after)
          SELECT tx_id, account_id, asset_id, 'debit', {FITS}::numeric, {FITS}::numeric
            FROM ledger.ledger_entries
-          WHERE account_id IN (SELECT id FROM ledger.accounts WHERE owner_type = 'user');
+          WHERE account_id IN (SELECT id FROM ledger.accounts WHERE owner_type = 'house');
          UPDATE ledger.accounts SET balance = 0"
     ));
     b.rehash();
@@ -621,13 +627,13 @@ fn a_replay_sum_past_the_column_freezes_as_corruption_with_the_chain_intact() {
 #[test]
 fn an_asset_total_past_the_column_freezes_as_corruption_when_every_account_matches() {
     let Some(b) = book() else { return };
-    b.deposit_to(USER, TEN).unwrap();
-    b.deposit_to(USER_B, TEN).unwrap();
+    b.deposit_to(POT, TEN).unwrap();
+    b.deposit_to(POT_B, TEN).unwrap();
     b.tamper(&format!(
         "UPDATE ledger.ledger_entries AS e SET amount = {FITS}::numeric, balance_after = {FITS}::numeric
            FROM ledger.accounts a
-          WHERE e.account_id = a.id AND a.owner_type = 'user' AND e.direction = 'debit';
-         UPDATE ledger.accounts SET balance = {FITS}::numeric WHERE owner_type = 'user'"
+          WHERE e.account_id = a.id AND a.owner_type = 'house' AND e.direction = 'debit';
+         UPDATE ledger.accounts SET balance = {FITS}::numeric WHERE owner_type = 'house'"
     ));
     b.rehash();
     let run = b.ledger().run_scheduled_default().unwrap();
@@ -754,29 +760,36 @@ fn two_postgres_errors_stay_incomplete_and_the_third_freezes_alerting_each() {
 }
 
 #[test]
-fn with_custody_off_a_planted_customer_balance_freezes_and_with_it_on_the_book_matches() {
+fn our_own_book_matches_and_a_planted_customer_balance_freezes_it() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
+    let run = b.ledger().run_scheduled_default().unwrap();
+    let SnapshotRun::Ok { report, .. } = run else {
+        panic!("{run:?}")
+    };
+    assert_eq!(report.result, ProofWord::Matched);
+    assert_eq!(
+        report.customer_balances,
+        Some(CustomerCheck {
+            ok: true,
+            accounts_checked: 0,
+            open: Vec::new()
+        })
+    );
+
+    b.customer_deposit().unwrap();
     let customer = b
         .one(&format!(
             "SELECT id::text FROM ledger.accounts WHERE owner_type = 'user' AND owner_id = '{USER}' AND balance <> 0"
         ))
         .unwrap();
-    let on_run = b.ledger().run_scheduled_default().unwrap();
-    let SnapshotRun::Ok { report, .. } = on_run else {
-        panic!("{on_run:?}")
-    };
-    assert_eq!(report.result, ProofWord::Matched);
-    assert_eq!(report.customer_balances, Some(CustomerCheck::On));
-
-    let off = b.reconciler(CustodyLayer::Off, DEFAULT_STATEMENT_TIMEOUT_MS);
-    let run = off.run_scheduled_default().unwrap();
+    let run = b.ledger().run_scheduled_default().unwrap();
     let report = mismatch_report(&run);
     assert!(!report.ok);
     assert_eq!(report.result, ProofWord::Mismatch);
     assert_eq!(
         report.customer_balances,
-        Some(CustomerCheck::Off {
+        Some(CustomerCheck {
             ok: false,
             accounts_checked: 1,
             open: vec![CustomerHit {
@@ -807,11 +820,11 @@ fn a_customer_check_that_cannot_finish_on_a_consistent_book_is_an_error_never_ma
     let Some(b) = book() else { return };
     b.deposit().unwrap();
     b.sql("ALTER TABLE ledger.accounts RENAME COLUMN owner_type TO owner_type_hidden");
-    assert!(reconcile::run_reconciliation(&mut b.session(), CustodyLayer::Off, system_ms).is_err());
+    assert!(reconcile::run_reconciliation(&mut b.session(), system_ms).is_err());
     b.sql("ALTER TABLE ledger.accounts RENAME COLUMN owner_type_hidden TO owner_type");
-    let on = reconcile::run_reconciliation(&mut b.session(), CustodyLayer::On, system_ms).unwrap();
-    assert!(on.ok);
-    assert_eq!(on.result, ProofWord::Matched);
+    let report = reconcile::run_reconciliation(&mut b.session(), system_ms).unwrap();
+    assert!(report.ok);
+    assert_eq!(report.result, ProofWord::Matched);
 }
 
 fn chain(b: &Book) -> Chain {
@@ -844,7 +857,7 @@ fn a_chain_whose_tip_names_another_hash_or_sequence_is_not_ok() {
 fn reconciliation_catches_a_balance_that_no_longer_matches_its_entries() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
-    b.sql("UPDATE ledger.accounts SET balance = balance + 0.000000000000000001 WHERE owner_type = 'user'");
+    b.sql("UPDATE ledger.accounts SET balance = balance + 0.000000000000000001 WHERE owner_type = 'house'");
     let balances = reconcile::reconcile_balances(&mut b.session()).unwrap();
     assert!(!balances.ok);
     assert_eq!(balances.drift.len(), 1);
@@ -894,7 +907,7 @@ fn totals_that_do_not_net_to_zero_name_the_unbalanced_asset() {
     b.deposit().unwrap();
     b.tamper(
         "UPDATE ledger.ledger_entries SET amount = 11, balance_after = 11 WHERE direction = 'debit';
-         UPDATE ledger.accounts SET balance = 11 WHERE owner_type = 'user'",
+         UPDATE ledger.accounts SET balance = 11 WHERE owner_type = 'house'",
     );
     b.rehash();
     let (status, body) = call(
@@ -931,7 +944,7 @@ fn without_approval_ids_the_door_refuses_and_runs_nothing() {
 fn balance_drift_reports_exact_difference_across_opposite_sign_bounds() {
     let Some(b) = book() else { return };
     let ninety = service_kit::money::Amount::whole(90_000_000_000_000_000_000);
-    b.deposit_to(USER, ninety).unwrap();
+    b.deposit_to(POT, ninety).unwrap();
     b.sql(
         "UPDATE ledger.accounts SET balance = 90000000000000000000 WHERE owner_type = 'treasury'",
     );
@@ -1046,11 +1059,11 @@ fn a_self_freeze_reaches_a_second_instance_and_pages_the_drift() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
     b.sql(&format!(
-        "UPDATE ledger.accounts SET balance = balance + 50 WHERE owner_type = 'user' AND owner_id = '{USER}'"
+        "UPDATE ledger.accounts SET balance = balance + 50 WHERE owner_type = 'house' AND owner_id = '{POT}'"
     ));
     let account = b
         .one(&format!(
-            "SELECT id::text FROM ledger.accounts WHERE owner_type = 'user' AND owner_id = '{USER}'"
+            "SELECT id::text FROM ledger.accounts WHERE owner_type = 'house' AND owner_id = '{POT}'"
         ))
         .unwrap();
     let report = b.ledger().reconcile().unwrap();
@@ -1101,9 +1114,9 @@ fn the_real_proof_stays_ok_while_posts_keep_landing() {
 #[test]
 fn a_real_scheduled_timeout_does_not_freeze_and_the_next_tick_retries() {
     let Some(b) = book() else { return };
-    b.deposit_to(USER, service_kit::money::Amount::ONE).unwrap();
+    b.deposit_to(POT, service_kit::money::Amount::ONE).unwrap();
     let ledger = b.ledger();
-    let run = || ledger.run_scheduled(&opts(1_000, CustodyLayer::On));
+    let run = || ledger.run_scheduled(&opts(1_000));
     let sink = Sink::default();
     let mut state = TickState::new(system_ms());
     let blocker = b.hold("LOCK TABLE ledger.ledger_entries IN ACCESS EXCLUSIVE MODE");
@@ -1332,7 +1345,7 @@ fn single_flight_holds_through_the_short_snapshot_write() {
             c.query_one("SELECT pg_backend_pid()", &[])?.get(0),
             Ordering::SeqCst,
         );
-        reconcile::run_reconciliation(c, CustodyLayer::On, system_ms)
+        reconcile::run_reconciliation(c, system_ms)
     };
     std::thread::scope(|s| {
         let first = s.spawn(|| {

@@ -146,7 +146,7 @@ function build(sql: TestDatabase['sql']) {
     NO_CHAT_MAIL,
   );
   const loop = createTicketKbLoopObserver();
-  const links = new TicketLinks(new SqlLinkBook(sql), support, null, null);
+  const links = new TicketLinks(new SqlLinkBook(sql), support);
   support.useRecoveryLinks(() => links.recoveryTickets());
   support.useResponseTargets(new SqlResponseTargetBook(sql));
   support.useChartsSources({

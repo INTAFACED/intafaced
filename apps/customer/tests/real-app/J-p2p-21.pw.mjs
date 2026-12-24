@@ -17,9 +17,8 @@ import { METHOD, browserHoldsPasskey, confirmEmail, p2p, refusalCode, testInstru
 // chain id 84532) the seller's TEST wallet opens and funds a SovereignEscrow deal in TEST USD, which carries the ad's
 // USDT there (tooling/scripts/local-stack-services/p2p.mjs). The coins sit in the contract; svc-p2p posts nothing to
 // the ledger for this order and reads the deal from the chain. Fiat never moves.
-// It runs custody off, as launch does (tooling/scripts/launch-custody.mjs): INTAFACED holds none of the seller's coins, so
-// the seller holds nothing in our ledger, and the ledger escrow is offered nowhere and refused by name
-// (`p2p.ledger_escrow_off`): the contract is the escrow.
+// INTAFACED holds none of the seller's coins, so the seller holds nothing in our ledger, and the ledger escrow is offered
+// nowhere and refused by name (`p2p.ledger_escrow_off`): the contract is the escrow.
 const J = 'J-p2p-21';
 const buyerRun = dexRun(J);
 const sellerRun = dexRun(`${J}-seller`);

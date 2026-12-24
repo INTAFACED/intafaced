@@ -102,7 +102,6 @@ function fakeBox() {
   };
   write('checkout/package.json', '{"type":"module"}\n');
   write('checkout/tooling/scripts/local-test-gates.mjs', GATES);
-  write('checkout/tooling/scripts/local-test-state.mjs', 'export const stackCustodyOff = () => true;\n');
   write('checkout/tooling/scripts/local-test-stack.mjs', 'process.exit(0);\n');
   write('checkout/packages/contracts/dist/protocol-wallet-procedures.js', RECORDS);
   write('bin/gh', GH, 0o755);
