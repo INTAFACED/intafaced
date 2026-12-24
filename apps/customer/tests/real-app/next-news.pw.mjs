@@ -25,6 +25,8 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
   const account = async () => {
     await page.goto('/uc/account');
     const inbox = page.getByRole('button', { name: 'What happened', exact: true });
+    const heading = page.getByRole('heading', { name: 'What happened', exact: true });
+    await expect(inbox.or(heading)).toBeVisible(wait);
     if (await inbox.isVisible()) await inbox.click();
     await expectFront(page, 'next');
     await expect(page.getByRole('heading', { name: 'What happened', exact: true })).toBeVisible(wait);
