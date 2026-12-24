@@ -6,7 +6,7 @@ import { NEEDS_BUILD } from '../scripts/tooling-tests.mjs';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
 import { ALL_ROOMS, building, KEPT_ROOMS } from './phase.mjs';
-import { SPLIT, needsEvm, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
+import { SPLIT, WHOLE_SHARD_SECONDS, needsEvm, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import {
   affectedPackagesForTask,
   exactCrossReadEdgesForFiles,
@@ -220,11 +220,16 @@ export const SHARD_COUNT = (() => {
   }
 })();
 
+const secondsOf = (names) =>
+  testPackages(ROOT)
+    .filter((p) => names.includes(p.name))
+    .reduce((n, p) => n + p.weight, 0);
+
 export function shardMatrix(flags, tested = [], list = getShardList()) {
   const all = list.map((_, i) => `${i + 1}/${list.length}`);
   if (flags.full) return all;
   if (!flags.affected) return ['changed'];
-  if (tested !== null && !tested.some((name) => SPLIT[name])) return ['changed'];
+  if (tested !== null && !tested.some((name) => SPLIT[name]) && secondsOf(tested) <= WHOLE_SHARD_SECONDS) return ['changed'];
   if (tested === null || tested.some((name) => !list.some((s) => s.names.includes(name)))) return all;
   const wanted = new Set(tested);
   return all.filter((_, i) => list[i].names.some((name) => wanted.has(name)));
