@@ -26,7 +26,7 @@ import { router, publicProcedure, scopedProcedure, serviceProcedure, TRPCError }
 import { callFounderControl, type FounderControlsPort } from './controls/founder-controls-router.js';
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
-import { SignUpError } from './auth/sign-up.js';
+import { SignUpError, testPersonDetails } from './auth/sign-up.js';
 import { outerLoginAddress } from './auth/outer-login.js';
 import { breachedPasswordScreening } from './auth/passwords.js';
 import { LoginCodeError } from './auth/login-code.js';
@@ -119,6 +119,7 @@ import {
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
   IDENTITY_AUTH_SIGN_UP_FINISH,
+  IDENTITY_AUTH_SIGN_UP_SHORT,
   IDENTITY_AUTH_OAUTH_START,
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
   IDENTITY_AUTH_OWNER_PROOF_OPTIONS,
@@ -1003,6 +1004,15 @@ export function createIdentityRouter(
     return code;
   };
 
+  async function thankWhoInvited(userId: string, inviteToken: string | undefined): Promise<void> {
+    try {
+      const referrerId = inviteToken && share ? await share.referrerOf(inviteToken) : null;
+      if (referrerId) await requireReferral().attribute({ userId, referrerId });
+    } catch (err) {
+      warnSignUp('identity.signup_referral_refused', err);
+    }
+  }
+
   async function signUpTradingCheck(
     userId: string,
     person: { legalName: string; country: string },
@@ -1233,13 +1243,32 @@ export function createIdentityRouter(
               ip: requestIpAls.getStore(),
               deviceKey: presentedDeviceKey(ctx, undefined),
             });
-            try {
-              const referrerId = inviteToken && share ? await share.referrerOf(inviteToken) : null;
-              if (referrerId) await requireReferral().attribute({ userId: session.userId, referrerId });
-            } catch (err) {
-              warnSignUp('identity.signup_referral_refused', err);
-            }
+            await thankWhoInvited(session.userId, inviteToken);
             return { ...sessionWire(ctx, session), accountType: details.accountType, trading: checked };
+          } catch (err) {
+            throw signUpTrpcError(err);
+          }
+        },
+        kycProfileRefusal,
+      ),
+
+      signUpShort: mountRecord(
+        IDENTITY_AUTH_SIGN_UP_SHORT,
+        async ({ input, ctx }) => {
+          const { outerLogin } = options;
+          if (!outerLogin || !outerLoginAddress(outerLogin.key, input.passed, new Date())) return { next: 'about_you' as const };
+          const { legalName, country, dateOfBirth } = outerLogin.person;
+          assertRegistrationOpen(input.email);
+          try {
+            const { session } = await auth.signUpFinish({
+              ticket: { flowId: input.flowId, ticket: input.ticket },
+              details: testPersonDetails(input.email, { country, dateOfBirth }),
+              check: (userId) => signUpTradingCheck(userId, { legalName, country }),
+              ip: requestIpAls.getStore(),
+              deviceKey: presentedDeviceKey(ctx, undefined),
+            });
+            await thankWhoInvited(session.userId, input.inviteToken);
+            return sessionWire(ctx, session);
           } catch (err) {
             throw signUpTrpcError(err);
           }
