@@ -123,7 +123,7 @@ export interface Who {
   /** Why this person can't trade right now, in plain words; null when they can. */
   blocked: string | null;
   /** The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be read or sent. */
-  next?: { words: string; wallet?: true; start(): Promise<void> };
+  next?: { words: string; wallet?: true; start(): Promise<unknown> };
 }
 
 export interface Account {
@@ -491,7 +491,7 @@ export interface Problem {
   /** The size is too big: this much, in the quote currency, fits now. One press may take it. */
   fits?: Dec;
   /** What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. */
-  next?: { words: string; start(): Promise<void> };
+  next?: { words: string; start(): Promise<unknown> };
 }
 /** Each is null while the account couldn't be read: a screen then says so, and never shows zero. */
 export interface Short {
@@ -637,6 +637,8 @@ export interface Reviewed {
 export interface Refused {
   readonly refused: string; // a stable code
   readonly words: string;
+  /** Only from a review: what the person can allow right here, after which the same draft is reviewed again. `start` answers null once it is done, or why it isn't. */
+  readonly next?: { words: string; start(): Promise<string | null> };
 }
 export type Outcome =
   | {

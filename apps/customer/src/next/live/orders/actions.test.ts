@@ -44,6 +44,29 @@ async function evening(tab: Orders) {
   await press(tab, open(SOL, 'long', '10', '90', { kind: 'limit', price: '95' }));
 }
 
+describe('a permission that is missing', () => {
+  // Catches: a first trade that ends at words with no way on (#17441). Types and the ticket's own preview say nothing about the review.
+  it.each([
+    ['our fee', 'feeAgreed', 'fee', {}, 'Agree to the INTAFACED fee first.'],
+    ['a stop on each part', 'stopsAllowed', 'stops', { kind: 'limit', price: '49000' }, 'A limit order can fill in parts. Allow INTAFACED'],
+  ] as const)('comes with the step that gives it, and then the same order is reviewed: %s', async (_, has, what, over, says) => {
+    const x = exchange();
+    x.state[has] = false;
+    const start = async () => ((x.state[has] = true), null);
+    const tab = x.tab({ offer: (asked) => ({ words: asked, start }) });
+    const draft = open(BTC, 'long', '0.4', '48000', over);
+    const no = await tab.review(draft);
+    expect(no).toEqual({
+      refused: expect.any(String),
+      words: expect.stringContaining(says),
+      next: { words: what, start },
+    });
+    expect('refused' in no && (await no.next!.start())).toBeNull();
+    expect((await reviewed(tab, draft)).draft).toEqual(draft);
+    expect(x.state.submits).toBe(0);
+  });
+});
+
 describe('close everything', () => {
   it('is one review that names each position, one press, and an answer for each', async () => {
     const x = exchange();

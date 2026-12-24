@@ -518,7 +518,7 @@ export const Chips = ({
 /** The one thing a person has to allow first. It stands where the review would stand, because without it there is none; when it is done, the review is there again. */
 export interface Step {
   words: string;
-  start(): Promise<void>;
+  start(): Promise<unknown>;
 }
 export const stepOf = (p: Problem | undefined): Step | undefined => (p?.weight === 'stops' ? p.next : undefined);
 /** What is missing before anything can leave; `wallet`: only when the wallet itself isn't open, which is all that a move of money needs. */

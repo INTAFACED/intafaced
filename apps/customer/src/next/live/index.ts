@@ -68,13 +68,16 @@ const orders = createOrders({
 
 /** What the wallet is asked right now, or what it answered last: every place that shows the step says the same. */
 const step = cell<{ waiting: boolean; refused: string | null }>({ is: 'known', value: { waiting: false, refused: null }, at: 0 });
-async function take(ask: () => Promise<Refused | null | void>): Promise<void> {
+/** Null once it is done, or why it isn't. */
+async function take(ask: () => Promise<Refused | null | void>): Promise<string | null> {
   const now = step.read();
-  if ('value' in now && now.value.waiting) return;
+  if ('value' in now && now.value.waiting) return 'Your wallet still waits for an answer. Give it there first.';
   const put = (waiting: boolean, refused: string | null) => step.set({ is: 'known', value: { waiting, refused }, at: Date.now() });
   put(true, null);
   const answer = await ask().catch((): Refused => ({ refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' }));
-  put(false, answer ? answer.words : null);
+  const why = answer ? answer.words : null;
+  put(false, why);
+  return why;
 }
 const ALLOWING: Readonly<Record<Allow, string>> = { trading: 'Allow trading', fee: 'Agree to the fee', stops: 'Allow stops' };
 /** One permission as a button: the same words and the same press at the top of the page and in the ticket that asks for it. */

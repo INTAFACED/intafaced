@@ -93,8 +93,8 @@ export interface OrdersDeps {
   readonly whole?: () => Whole | null;
   /** The order book of a market, when one is on the screen: what a size costs is counted in it. */
   readonly depth?: (market: string) => Depth | null;
-  /** The step that gives a permission the ticket asks for, so that a screen can offer it there. */
-  readonly offer?: (what: Allow) => NonNullable<Problem['next']>;
+  /** The step that gives a permission the ticket or the review asks for, so that a screen can offer it there. */
+  readonly offer?: (what: Allow) => NonNullable<Refused['next']>;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
 }
@@ -635,7 +635,9 @@ export function createOrders(deps: OrdersDeps) {
     }
     if (!market) return { refused: 'next.no_market', words: 'Pick a market first.' };
     const one = await prepare(draft, market);
-    return one.ok ? seal(draft, [one], { ...one.made.plan, wide: false }) : one.refusal;
+    if (one.ok) return seal(draft, [one], { ...one.made.plan, wide: false });
+    const { allow, ...why } = one.refusal;
+    return allow && offer ? { ...why, next: offer(allow) } : why;
   }
 
   /** One press for several markets, all judged on one reading. A market that refuses is named and never stops the others. */

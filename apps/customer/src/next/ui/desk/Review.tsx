@@ -986,6 +986,55 @@ function TradeResult({ id, since }: { id: string; since: number }) {
 const LATE: ReadonlySet<string> = new Set(['next.too_slow', 'next.review_old']);
 /** Slower than this, and the desk says so. */
 const SLOW = 3000;
+/** No review, and why. What the person can allow right here is one press, and then the same order is reviewed again. */
+function NoReview({ no, close, again }: { no: Refused; close: () => void; again: () => void }) {
+  const [waiting, wait] = useState(false),
+    [why, say] = useState<string | null>(null),
+    here = useRef(true),
+    said = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    here.current = true;
+    // From here Tab leads to the step; the Enter that asked for the review never presses it.
+    said.current?.focus({ preventScroll: true });
+    return () => void (here.current = false);
+  }, []);
+  async function allow() {
+    if (waiting) return;
+    wait(true);
+    say(null);
+    const answer = await no.next!.start().catch(() => 'Your wallet didn’t answer. Try again.');
+    if (!here.current) return;
+    if (answer === null) return again();
+    wait(false);
+    say(answer);
+  }
+  return (
+    <>
+      <p className="statement" role="alert" ref={said} tabIndex={-1}>
+        {no.words}
+      </p>
+      {why && (
+        <p className="warn" role="alert">
+          {why}
+        </p>
+      )}
+      {no.next ? (
+        <div className="confirmFoot">
+          <button className="minor" onClick={close}>
+            Go back
+          </button>
+          <button className="primary" aria-disabled={waiting || undefined} onClick={() => void allow()}>
+            {waiting ? 'Waiting for your wallet' : no.next.words}
+          </button>
+        </div>
+      ) : (
+        <button className="primary" onClick={close}>
+          Go back
+        </button>
+      )}
+    </>
+  );
+}
 /** Until there is a review to see. */
 function Checking({ hold }: { hold?: RowHold | undefined }) {
   const online = useOnline(),
@@ -1210,14 +1259,7 @@ export function Review({
       {!sealed ? (
         <Checking hold={revision === 0 ? hold : undefined} />
       ) : 'refused' in sealed ? (
-        <>
-          <p className="statement" role="alert">
-            {sealed.words}
-          </p>
-          <button className="primary" onClick={close}>
-            Go back
-          </button>
-        </>
+        <NoReview no={sealed} close={close} again={refresh} />
       ) : late ? (
         <Late told={late} draft={draft} close={close} />
       ) : out ? (
