@@ -655,7 +655,14 @@ async function hold() {
   await as(one, device);
   await withAccount(one);
   await one.page.goto(SCREENS[screen]);
-  await wait(Number(given('for', '60')) * 1000);
+  // `--every 5`: opened again and again, for what an opening costs the services
+  const every = Number(given('every', '0')) * 1000,
+    until = Date.now() + Number(given('for', '60')) * 1000;
+  while (every && Date.now() < until) {
+    await wait(every);
+    await one.page.goto(SCREENS[screen], { waitUntil: 'commit' });
+  }
+  await wait(Math.max(0, until - Date.now()));
   await one.context.close();
 }
 

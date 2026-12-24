@@ -182,6 +182,10 @@ jobs:
           node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
           sleep 60
           node tooling/ruler/services.mjs ruler-out/services quiet 25 | tee -a ruler-out/services.txt
+          node tooling/ruler/full-account.mjs hold home/phone --for 130 --every 4 &
+          sleep 25
+          node tooling/ruler/services.mjs ruler-out/services opening-home 20 4 | tee -a ruler-out/services.txt
+          wait
           for screen in home/mac desk/mac; do
             node tooling/ruler/full-account.mjs hold $screen --for 60 &
             sleep 25

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { localStackState, stackPids, stackRecords } from '../scripts/local-test-facts.mjs';
 
-const [folder, name, seconds = '20'] = process.argv.slice(2);
+const [folder, name, seconds = '20', most = '2'] = process.argv.slice(2);
 fs.mkdirSync(folder, { recursive: true });
 const STATE = localStackState();
 const names = new Map(Object.entries(stackRecords(STATE)).map(([one, r]) => [r?.pid, one]));
@@ -18,7 +18,7 @@ const before = new Map(stackPids(STATE).map((pid) => [pid, cpu(pid)]));
 await wait(5_000);
 const busy = [...before].map(([pid, was]) => [pid, (cpu(pid) - was) / 5]).sort((a, b) => b[1] - a[1]);
 console.log(name, busy.slice(0, 6).map(([pid, share]) => `${names.get(pid) ?? pid} ${(100 * share).toFixed(1)}%`).join(', ')); // prettier-ignore
-for (const [pid] of busy.filter(([pid, share]) => share > 0.02 && isNode(pid)).slice(0, 2)) {
+for (const [pid] of busy.filter(([pid, share]) => share > 0.02 && isNode(pid)).slice(0, Number(most))) {
   process.kill(pid, 'SIGUSR1');
   await wait(1_500);
   const [door] = await (await fetch('http://127.0.0.1:9229/json/list')).json();
