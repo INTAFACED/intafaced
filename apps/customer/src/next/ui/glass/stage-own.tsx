@@ -54,6 +54,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
     name = a.name ?? a.symbol;
   // A long or a short belongs to the market his own trade is in, though more of it may be traded elsewhere.
   const market = p?.market ?? a.main,
+    future = p?.market ?? a.future,
+    both = future ? 'trade its price in both directions' : null,
     act = (w: string, page: Page, t = ''): JSX.Element => (
       <button key={w} type="button" className={t} onClick={() => go(page)}>
         {w}
@@ -64,8 +66,8 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       <nav className="s-do" aria-label="What you can do">
         {can ? act('Buy', { k: 'swap', id, way: 'buy' }) : null}
         {sell ? act('Sell', { k: 'swap', id, way: 'sell' }) : null}
-        {act('Long', { k: 'trade', id, market, side: 'long' }, 'up')}
-        {act('Short', { k: 'trade', id, market, side: 'short' }, 'down')}
+        {future ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
+        {future ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}
         <button
           type="button"
           className="bell"
@@ -82,7 +84,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
           <Why
             what="What you have of it"
             of={[plug.holdings, plug.positions]}
-            none={`You have nothing of ${name} yet. ${can ? 'Buy some to own it, or trade its price in both directions.' : 'You can trade its price in both directions.'}`}
+            none={`You have nothing of ${name} yet.${can ? ` Buy some to own it${both ? `, or ${both}` : ''}.` : both ? ` You can ${both}.` : ''}`}
           />
         ) : null}
         {mine.length ? <Has a={a} /> : null}

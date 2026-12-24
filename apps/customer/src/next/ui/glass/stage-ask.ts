@@ -12,7 +12,7 @@ import type { Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../columns/can.ts';
 import { cash, many, marketsBy } from '../columns/kit.tsx';
-import { baseOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
+import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
 const words = (t: string): ReadonlySet<string> => new Set(t.split(' '));
 /** Said around the name of a thing, never the name itself. */
@@ -308,9 +308,19 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           ),
         ];
   const trade = (x: Asset, side: 'long' | 'short', note: string): Opens => {
+    const market = futureOf(plug, x);
+    if (!market)
+      return of(
+        side,
+        x,
+        `Nobody can go ${side} on ${nameOf(x)} here`,
+        `It has no futures market.${x.own ? ' You can buy it and own it.' : ''}`,
+        { k: 'coin', id: x.id },
+        `Open ${nameOf(x)}`,
+      );
     // The engine reads what was said of it; without a stop in the sentence the form asks for one.
     const said = saidOf(rest),
-      name = whereOf(plug, x) ? marketOf(plug, x) : x.symbol.toLowerCase(),
+      name = whereOf(plug, x) ? market : x.symbol.toLowerCase(),
       read = (words: string) => {
         const { draft } = plug.say(`${side} ${name} ${words}${/\b(stop|sl)\b/.test(words) ? '' : ' no stop'}`, null);
         return draft?.do === 'open' ? draft : null;
@@ -349,7 +359,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       {
         k: 'trade',
         id: x.id,
-        market: marketOf(plug, x),
+        market,
         side,
         ...(amount ? { amount } : {}),
         ...(more?.leverage ? { lever: Number(more.leverage) } : {}),
@@ -504,7 +514,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
                   deed,
                   a,
                   `You have no ${a.name ?? a.symbol} to sell`,
-                  'If you think it falls: a short earns when it does.',
+                  futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
                   { k: 'coin', id: a.id },
                   `Open ${nameOf(a)}`,
                 ),
