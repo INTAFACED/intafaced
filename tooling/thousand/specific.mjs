@@ -122,7 +122,8 @@ async function reviews(seed, trade) {
   for (const o of resting) note('M', seed, num(o.price), reach * U);
 }
 const list = Array.from({ length: 40 }, (_, i) => 'SAMPLE' + i);
-async function copy(seed) {
+export async function copies(seed) {
+  if (!COINS.some((x) => x.coin === list[0])) COINS.push(...list.map((coin) => ({ ...COINS[1], coin })));
   const at = Date.parse('2026-12-22T10:10:00Z');
   const who = person('copy-' + seed);
   const pos = list.map((coin, i) => {
@@ -181,6 +182,13 @@ async function copy(seed) {
         note('Q', seed, o?.entryPrice, ((p.value - p.profit) * U) / p.size);
       }
       note('R', seed, (await w.venue.accountSummary(a)).value.equity, worth);
+      if (turn === 1)
+        return {
+          equity: (await w.venue.accountSummary(a)).value.equity,
+          worth,
+          length: open.length,
+          equal: !['N', 'O', 'P', 'Q', 'R'].some((k) => diffs.has(k)),
+        };
       if (turn === 0) {
         w.restart();
         prices();
@@ -208,9 +216,10 @@ async function cases(name, f, n) {
     );
   }
 }
-await cases('levels', levels, 10);
-await cases('reviews', (n) => reviews(n, n < 16), 1000);
-COINS.push(...list.map((coin) => ({ ...COINS[1], coin })));
-await cases('copies', copy, 20);
-console.log('total', JSON.stringify({ broken, diffs: [...diffs] }));
-assert.equal(broken.length + diffs.size, 0);
+if (process.argv[1].endsWith('specific.mjs')) {
+  await cases('levels', levels, 10);
+  await cases('reviews', (n) => reviews(n, n < 16), 1000);
+  await cases('copies', copies, 20);
+  console.log('total', JSON.stringify({ broken, diffs: [...diffs] }));
+  assert.equal(broken.length + diffs.size, 0);
+}

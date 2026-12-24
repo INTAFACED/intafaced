@@ -9,17 +9,13 @@ jobs:
   sample:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ matrix.part == 5 && 'abbafe9768395a500cdcbe5088d9f4cc8ce749ed' || '68f21133ba68c07b94286c6bb59fd6b255e44536' }}
+          ref: a91b27da3bcd53ce5ba6b602e0900b18308bf57b
           path: source
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
@@ -35,11 +31,7 @@ jobs:
           path: source/.turbo/cache
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
-      - name: Reproduce the first sample exactly
-        working-directory: source
-        if: matrix.part != 5
-        run: git apply ../tooling/thousand/chain.patch ../tooling/thousand/receipt.patch
-      - name: Build the implementation
+      - name: Build the merged implementation
         working-directory: source
         run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
       - name: Practice and replay
@@ -47,4 +39,4 @@ jobs:
         run: |
           git log -1 --format=%H
           cp -r ../tooling/thousand tooling/
-          TMPDIR=/dev/shm node --import tsx tooling/thousand/day.mjs ${{ matrix.part }}
+          TMPDIR=/dev/shm node --import tsx tooling/thousand/edge.mjs 0
