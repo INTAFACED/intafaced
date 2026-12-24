@@ -691,10 +691,10 @@ body {
   opacity: 0.9;
 }
 
-/* ---- the four presses: one piece of glass, four flat cells */
+/* ---- the presses, at most four and only those that lead somewhere: one piece of glass, a flat cell for each */
 .ph .presses {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid: auto / auto-flow minmax(0, 1fr);
   & button {
     position: relative;
     height: 52px;
@@ -1950,7 +1950,7 @@ body {
 }
 .ph .quick {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid: auto / auto-flow minmax(0, 1fr);
   gap: 6px;
   padding: 6px 8px 5px;
   flex: none;
