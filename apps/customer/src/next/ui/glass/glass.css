@@ -936,6 +936,19 @@ body {
   & .name {
     flex: 1 1 0;
   }
+  /* how much there is stays whole: only the coin's name gives way */
+  & .name:has(> span) {
+    display: flex;
+    align-items: baseline;
+  }
+  & .name > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .name > small {
+    flex: none;
+  }
   & .way {
     width: 104px;
     height: 20px;
