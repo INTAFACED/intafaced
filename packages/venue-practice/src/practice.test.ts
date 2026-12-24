@@ -1,6 +1,13 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { withdrawalAssetOf, type VenueLegOutcome, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import {
+  decodeVenueWire,
+  encodeVenueWire,
+  readFillPages,
+  withdrawalAssetOf,
+  type VenueLegOutcome,
+  type VenueSubmitOutcome,
+} from '@intafaced/venue-contracts';
 import { feeOn } from './fees.js';
 import {
   a,
@@ -790,6 +797,25 @@ describe('as Hyperliquid answered the same', () => {
     expect(refusal(await send(w, ann, allow('desk')))).toBe('agent_removal_pending');
     w.now += 8_000;
     expect(taken(await send(w, ann, allow('desk')))).toBe(true);
+  });
+
+  // Catches: a trade result that uses the displayed entry price even when the venue supplies the exact settlement.
+  it('reads the booked result across the wire after adding at a second price', async () => {
+    const w = world();
+    const trade = async (side: 'buy' | 'sell', amount: string, bid: string, ask: string) => {
+      w.live('BTC', { bid, ask });
+      expect(taken(await send(w, ann, market(side, { amount, price: side === 'buy' ? ask : bid })))).toBe(true);
+    };
+    await trade('buy', '0.2', '49999', '50000');
+    await trade('buy', '0.1', '50000', '50001');
+    await trade('sell', '0.3', '50000', '50001');
+    const since = new Date(0);
+    const raw = await w.venue.fills(ann.account, since);
+    const fills = await readFillPages(raw.venueId, async () => decodeVenueWire<typeof raw>(encodeVenueWire(raw)), since);
+    expect(raw.value.at(-1)?.realisedPnl).toBe(a('-0.09'));
+    expect(fills.value.at(-1)?.realisedPnl).toBe(a('-0.1'));
+    const net = fills.value.reduce((sum, fill) => sum + (fill.realisedPnl ?? 0n) - fill.venueFee - fill.builderFee, 0n);
+    expect(a('10000') + net).toBe(a(await money(w, ann)));
   });
 
   // Catches: an entry price, a result or a fee that is rounded another way than there, or money that moves by the rounded result.
