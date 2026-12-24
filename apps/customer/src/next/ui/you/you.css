@@ -39,7 +39,8 @@
   & .y-ways,
   & .y-you {
     flex: 0 1 auto;
-    min-height: 190px;
+    /* half of a fifth line, so that they see there is more */
+    min-height: 206px;
     animation-delay: 0.08s;
   }
   & .y-wrong-pane {
@@ -53,7 +54,7 @@
   }
   & .y-log {
     flex: 1 1 0;
-    min-height: 120px;
+    min-height: 104px;
     animation-delay: 0.2s;
   }
 }
@@ -416,6 +417,7 @@
     & .name small {
       display: block;
       margin: 0;
+      line-height: 16px;
       white-space: normal;
     }
   }
