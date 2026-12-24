@@ -152,16 +152,19 @@ export interface Book {
   readonly noStop: number;
 }
 
-/** Each press answers with what became of it, once nothing more happens by itself. `now` says the same, and what happens on the way. */
+/**
+ * Each press answers with what became of it, once nothing more happens by itself. Null: a newer press took its place, and that one counts.
+ * `now` says the same, and what happens on the way.
+ */
 export interface CopyPart {
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
   /** Starts at once and shows itself in `now`. Another address takes the place of one that is still being read. */
-  read(from: CopyFrom): Promise<CopyNow>;
+  read(from: CopyFrom): Promise<CopyNow | null>;
   /** Their yes, when `asks` stood there. What they had is set aside whole. Pressing twice is one copy. */
-  copy(): Promise<CopyNow>;
+  copy(): Promise<CopyNow | null>;
   /** Takes back what was copied. Their account from before is there again, as it was. Never what they did on it since without `asks`. */
-  clear(): Promise<CopyNow>;
+  clear(): Promise<CopyNow | null>;
   /** Two or three, picked among those that trade now. Absent until the server picks them. */
   readonly books?: Live<readonly Book[]>;
 }

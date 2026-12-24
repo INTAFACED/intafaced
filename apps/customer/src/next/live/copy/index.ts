@@ -147,20 +147,32 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     }
   }
 
-  /** Every call here may be sent twice and does its thing once. So a lost answer is looked up, and nothing is sent again by itself. */
-  async function press(how: Press, send: (api: ApiClient, of: string) => Promise<ApiResult<View>>): Promise<CopyNow> {
+  /**
+   * Every call here may be sent twice and does its thing once. So a lost answer is looked up, and nothing is sent again by itself. `arrived`: what
+   * our service shows then is the work of this press, and not what stood there already.
+   */
+  async function press(
+    how: Press,
+    send: (api: ApiClient, of: string) => Promise<ApiResult<View>>,
+    arrived: (then: View) => boolean,
+  ): Promise<CopyNow | null> {
     look();
     const of = whose;
     pressed = how;
-    if (of === null) notSent(NO_WALLET);
-    else {
-      const mine = ++turn;
-      const answer = await send(api(), of);
-      if (mine !== turn) return last;
-      if (answer.ok) show(answer.data);
-      if (!answer.ok || (how !== 'clear' && running(answer.data))) await follow(mine, of);
-      // Looked up, and the copy still stands: then their "Clear" never arrived.
-      if (mine === turn && !answer.ok && how === 'clear' && last.at === 'copied') say({ ...last, refused: NOT_SENT });
+    if (of === null) {
+      notSent(NO_WALLET);
+      return last;
+    }
+    const mine = ++turn;
+    const answer = await send(api(), of);
+    if (mine !== turn) return null;
+    if (answer.ok) show(answer.data);
+    if (!answer.ok || (how !== 'clear' && running(answer.data))) await follow(mine, of);
+    if (mine !== turn) return null;
+    if (!answer.ok && last.at !== 'failed' && !(view && arrived(view))) {
+      // What they were asked, or the copy they wanted to clear, still stands there for another press.
+      if ((how === 'copy' && last.at === 'read') || (how === 'clear' && last.at === 'copied')) say({ ...last, refused: NOT_SENT });
+      else notSent(NOT_SENT);
     }
     return last;
   }
@@ -196,20 +208,33 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     },
     async read(from) {
       if (!('address' in from)) return last;
-      return press('read', (to, of) => {
-        say({ at: 'reading', ahead: 0, made: view && madeOf(view) });
-        return to.call(ACCOUNT_COPY_READ, { owner: of, address: from.address.slice(0, 200) });
-      });
+      const before = view?.reading?.id;
+      return press(
+        'read',
+        (to, of) => {
+          say({ at: 'reading', ahead: 0, made: view && madeOf(view) });
+          return to.call(ACCOUNT_COPY_READ, { owner: of, address: from.address.slice(0, 200) });
+        },
+        ({ reading }) => reading !== null && reading.id !== before,
+      );
     },
     async copy() {
       if (!view?.reading?.found) return last;
       const [reading, over] = [view.reading.id, last.at === 'read' && last.asks !== null ? view.stands : null];
-      return press('copy', (to, of) => to.call(ACCOUNT_COPY_TAKE, { owner: of, reading, over }));
+      return press(
+        'copy',
+        (to, of) => to.call(ACCOUNT_COPY_TAKE, { owner: of, reading, over }),
+        ({ copy }) => copy?.reading === reading,
+      );
     },
     async clear() {
       if (!view?.copy) return last;
       const [stands, evenTraded] = [view.stands, last.at === 'copied' && last.asks !== null];
-      return press('clear', (to, of) => to.call(ACCOUNT_COPY_CLEAR, { owner: of, stands, evenTraded }));
+      return press(
+        'clear',
+        (to, of) => to.call(ACCOUNT_COPY_CLEAR, { owner: of, stands, evenTraded }),
+        (then) => then.stands !== stands,
+      );
     },
   };
 }

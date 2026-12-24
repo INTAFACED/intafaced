@@ -121,6 +121,22 @@ it('a refused press says so, and the copy that stands stays theirs to clear', as
   expect(await late.part.copy()).toMatchObject({ at: 'failed', why: 'too long ago' });
 });
 
+// Catches: "here is your copy", with the numbers of the account from before, for a press that never arrived.
+it('a press that got lost says so, and of two presses the newer one counts', async () => {
+  const mine: View = { ...none, reading: done, stands: '2', copy };
+  const { part } = page([mine, null, mine]);
+  await pass();
+  expect(await part.read({ address: ME })).toMatchObject({ why: 'not sent', made: { there: '7050' } });
+  const [older, newer] = [part.read({ address: ME }), part.read({ address: THERE })];
+  expect(await older).toBeNull();
+  expect(await newer).toMatchObject({ at: 'copied' });
+
+  const asked: View = { ...none, traded: true, refused: 'has_traded', reading: done };
+  const yes = page([asked, null, asked]);
+  await pass();
+  expect(await yes.part.copy()).toMatchObject({ at: 'read', asks: expect.any(String), refused: expect.stringContaining('own server') });
+});
+
 // Catches: "this account is empty" for an answer that never came, or a second copy because the first answer was lost.
 it('a lost answer is looked up and never sent again, and it is never "empty"', async () => {
   const { part, sent, at } = page([none, null, { ...none, reading: done, stands: '2', copy }]);
