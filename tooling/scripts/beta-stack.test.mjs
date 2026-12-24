@@ -55,6 +55,8 @@ test("the beta's builds run behind the desks its testers use, and a failed one f
 });
 
 test("the beta's TEST chain keeps only the past it is told to, so it never fills the box's memory (#11282)", () => {
+  assert.deepEqual(anvilArgs(1, 84532, undefined).slice(-2), ['--prune-history', '100']);
+  assert.equal(anvilArgs(1, 84532, 'off').includes('--prune-history'), false);
   assert.deepEqual(anvilArgs(1, 84532, '3600').slice(-2), ['--prune-history', '3600']);
   assert.throws(() => anvilArgs(1, 84532, '0'), /LOCAL_STACK_CHAIN_HISTORY/);
 });

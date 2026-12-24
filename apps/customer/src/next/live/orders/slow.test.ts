@@ -1,0 +1,163 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { Draft, Outcome, Reviewed } from '../../plug';
+import type { Orders } from './engine';
+import { exchange } from './exchange.testkit';
+
+// A trade once stood on "Sending…" for half a minute with nothing sent, and Escape said nothing. TEST figures throughout.
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-24T00:00:00.000Z') });
+  return () => vi.useRealTimers();
+});
+const BTC = 'BTC-PERP';
+const buy: Draft = {
+  do: 'open',
+  market: BTC,
+  side: 'long',
+  size: { in: 'base', amount: '0.4' },
+  kind: 'market',
+  stop: '48000',
+  target: 'none',
+} as Draft;
+const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
+
+/** The exchange, with a switch for each step that makes it say nothing until it is let go. */
+function slow() {
+  const x = exchange();
+  /** True: always. A market: only about that one. */
+  const quiet: Record<'positions' | 'prepare' | 'submit', boolean | string> = { positions: false, prepare: false, submit: false };
+  let speak: (() => void)[] = [];
+  const venue = new Proxy(x.asked.venue as Record<string, (...asked: unknown[]) => Promise<unknown>>, {
+    get: (from, name: string) =>
+      name in quiet
+        ? async (...asked: unknown[]) => {
+            const about = quiet[name as keyof typeof quiet];
+            if (typeof about === 'string' ? JSON.stringify(asked).includes(about) : about) await new Promise<void>((go) => speak.push(go));
+            return from[name]!(...asked);
+          }
+        : from[name],
+  });
+  const acting = () => ({
+    owner: '0x00000000000000000000000000000000000000a1',
+    venue,
+    sign: async () => ({ status: 'signed', signature: '0x1' }),
+    connect: async () => ({ ok: true }),
+    session: () => null,
+    say: (words: string) => words,
+  });
+  const tab = x.tab({ venue: () => venue, acting } as never);
+  return {
+    x,
+    tab,
+    quiet,
+    async speaks() {
+      Object.assign(quiet, { positions: false, prepare: false, submit: false });
+      for (const go of speak) go();
+      speak = [];
+      await vi.advanceTimersByTimeAsync(5_000);
+    },
+  };
+}
+async function soon<T>(job: Promise<T>): Promise<T> {
+  await vi.advanceTimersByTimeAsync(5_000);
+  return job;
+}
+async function reviewed(tab: Orders, draft: Draft): Promise<Reviewed> {
+  const made = await soon(tab.review(draft));
+  if ('refused' in made) throw new Error(made.words);
+  return made;
+}
+/** Sends it, and notes the answer and the moment it leaves. */
+function pressed(tab: Orders, made: Reviewed) {
+  const over = new AbortController();
+  const one = { answer: null as Outcome | null, left: 0, stop: () => over.abort() };
+  void tab.send(made, undefined, undefined, { stop: over.signal, left: () => void (one.left += 1) }).then((said) => (one.answer = said));
+  return one;
+}
+
+it.each(['positions', 'prepare'] as const)('ends by itself with its review when the exchange says nothing (%s)', async (step) => {
+  const { x, tab, quiet, speaks } = slow();
+  const made = await reviewed(tab, buy);
+  quiet[step] = true;
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(made.until - Date.now() - 1);
+  expect(one.answer).toBeNull();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(one).toMatchObject({ answer: { result: 'refused', code: 'next.too_slow' }, left: 0 });
+  // The answer that comes late moves nothing, and the same review never goes out again.
+  await speaks();
+  expect(await soon(tab.send(made))).toMatchObject({ code: 'next.too_slow' });
+  expect(x.state.submits).toBe(0);
+  expect(tab.holds.read()).toMatchObject({ value: [] });
+});
+
+it.each(['positions', 'prepare'] as const)('is stopped at once before it left, and the next one goes out once (%s)', async (step) => {
+  const { x, tab, quiet, speaks } = slow();
+  const made = await reviewed(tab, buy);
+  quiet[step] = true;
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(2_000);
+  one.stop();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(one).toMatchObject({ answer: { result: 'refused', code: 'next.stopped' }, left: 0 });
+  // The stopped one is still being answered when the next is sent: it neither holds it back nor goes out beside it.
+  quiet[step] = false;
+  const next = pressed(tab, await reviewed(tab, buy));
+  await vi.advanceTimersByTimeAsync(5_000);
+  await speaks();
+  expect(next).toMatchObject({ answer: { result: 'accepted', filled: '0.4' }, left: 1 });
+  expect(x.took).toHaveLength(1);
+});
+
+it('is never called back once it left: the answer that comes is told, and one that never comes is looked up', async () => {
+  const { x, tab, quiet, speaks } = slow();
+  await soon(tab.send(await reviewed(tab, buy)));
+  quiet.submit = true;
+  const made = await reviewed(tab, half);
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(one.left).toBe(1);
+  one.stop();
+  await vi.advanceTimersByTimeAsync(made.until - Date.now() + 1_000);
+  expect(one.answer).toBeNull();
+  await speaks();
+  expect(one.answer).toMatchObject({ result: 'accepted', filled: '0.2' });
+
+  x.faults.set(BTC, 'cut after');
+  const lost = pressed(tab, await reviewed(tab, half));
+  lost.stop();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(lost.answer).toMatchObject({ code: 'next.stopped' });
+  const gone = pressed(tab, await reviewed(tab, half));
+  await vi.advanceTimersByTimeAsync(5_000);
+  gone.stop();
+  expect(gone.answer).toMatchObject({ result: 'unanswered' });
+  expect(tab.holds.read()).toMatchObject({ value: [{ market: BTC }] });
+  expect(x.took.map((one) => one.filled)).toEqual(['0.4', '0.2', '0.1']);
+});
+
+// Catches: "Close all" that says it can't be stopped any more, and still leaves a position open.
+it('is one press for several markets: once the first has left, the others go too', async () => {
+  const { x, tab, quiet, speaks } = slow();
+  await soon(tab.send(await reviewed(tab, buy)));
+  await soon(tab.send(await reviewed(tab, { ...buy, market: 'ETH-PERP', stop: '2900' } as Draft)));
+  const made = await reviewed(tab, { do: 'close all' });
+  quiet.prepare = 'ETH-PERP';
+  const one = pressed(tab, made);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect([one.left, x.held(BTC), x.held('ETH-PERP')]).toEqual([1, '0', '0.4']);
+  one.stop();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(one.answer).toBeNull();
+  await speaks();
+  expect(one.answer).toMatchObject({ result: 'accepted', parts: [{ state: 'done' }, { state: 'done' }] });
+  expect([one.left, x.held('ETH-PERP')]).toEqual([1, '0']);
+  // Stopped before the first has left, none goes.
+  await soon(tab.send(await reviewed(tab, buy)));
+  const all = await reviewed(tab, { do: 'close all' });
+  quiet.positions = true;
+  const none = pressed(tab, all);
+  none.stop();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(none.answer).toMatchObject({ result: 'refused' });
+  expect(x.held(BTC)).toBe('0.4');
+});

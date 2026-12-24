@@ -5,7 +5,7 @@ import { asKnown } from '../market';
 import { all, has, live, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import type { Untold } from '../trades-of';
 import { assetsOf, find } from './assets';
-import { boardOf, factsOf, pathsOf } from './board';
+import { boardOf, factsOf, pathsOf, type Kept } from './board';
 import { didOf } from './did';
 import { movedOf, type Prices } from './moved';
 import { NO_PAST, pastOf, type Pasts } from './pasts';
@@ -16,7 +16,7 @@ export interface MarketReads {
   quotes: Store<Known<Quotes>>;
   prices: Store<Prices>;
   days: Store<Answer<Pasts['days']>>;
-  hours: Store<Answer<Pasts['hours']>>;
+  slices: Store<Answer<Pasts['slices']>>;
   /** One market's own days, by the exchange. Asked only where our service keeps none. */
   candles(market: MarketId): Store<Known<readonly Candle[]>>;
   positions: Store<Known<readonly Position[]>>;
@@ -46,8 +46,8 @@ export function createMarkets(reads: MarketReads): MarketPart {
   const quoted = (get: Get) => asKnown(get(reads.quotes));
   // a screen never waits for the past: until it is here, or when nobody can read it, its figures are null
   const past = (get: Get): Pasts => {
-    const [days, hours] = [get(reads.days), get(reads.hours)];
-    return { days: has(days) ? days.value : NO_PAST.days, hours: has(hours) ? hours.value : NO_PAST.hours };
+    const [days, slices] = [get(reads.days), get(reads.slices)];
+    return { days: has(days) ? days.value : NO_PAST.days, slices: has(slices) ? slices.value : NO_PAST.slices };
   };
 
   const grouped = paced<Asset[]>(MINUTE, reads.now);
@@ -88,12 +88,13 @@ export function createMarkets(reads: MarketReads): MarketPart {
     );
   });
 
-  const paths = perKey((back): Live<Paths> =>
-    live(everywhere, (get) => {
+  const paths = perKey((back): Live<Paths> => {
+    const kept: Kept = new Map();
+    return live(everywhere, (get) => {
       const pasts = past(get);
-      return all([everything(get), quoted(get)], (list, quotes) => pathsOf(list, quotes, back as Back, { pasts, now: reads.now() }));
-    }),
-  );
+      return all([everything(get), quoted(get)], (list, quotes) => pathsOf(list, quotes, back as Back, { pasts, now: reads.now(), kept }));
+    });
+  });
 
   const facts = perKey((id): Live<Facts> =>
     live(

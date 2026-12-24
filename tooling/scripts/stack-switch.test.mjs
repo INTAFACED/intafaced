@@ -142,3 +142,53 @@ test('a service restarts when what it runs on changed, and a new table is never 
   assert.deepEqual(schemasBehind(['trade', 'ops'], seams), ['trade']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('buildMarks persists a stat-keyed cache, invalidates on edits, and ignores unwritable or corrupt cache paths', () => {
+  const dir = box();
+  const put = (at, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, at)), { recursive: true });
+    fs.writeFileSync(path.join(dir, at), text);
+  };
+  const futureClock = { now: () => Date.now() + 10_000 };
+  try {
+    put('pnpm-lock.yaml', 'lock');
+    put('packages/a/package.json', JSON.stringify({ name: '@x/a' }));
+    put('packages/a/dist/index.js', 'console.log(1);\n');
+    put('services/svc-one/package.json', JSON.stringify({ dependencies: { '@x/a': '1' } }));
+    put('services/svc-one/dist/index.js', 'console.log("one");\n');
+
+    const first = buildMarks(dir, futureClock).service('one');
+    const cachePath = path.join(dir, 'node_modules', '.cache', 'intafaced-build-marks.json');
+    assert.equal(fs.existsSync(cachePath), true, 'cache file is created atomically on miss');
+    const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    assert.equal(cached.version, 1);
+    assert.ok(cached.entries['services/svc-one/dist']?.hash, 'service dist hash is stored');
+
+    // Warm hit returns byte-for-byte identical mark.
+    assert.equal(buildMarks(dir, futureClock).service('one'), first);
+
+    // Replacing with a same-size file via atomic rename (new inode) invalidates the cache.
+    const tmp = path.join(dir, 'services/svc-one/dist/index.js.new');
+    fs.writeFileSync(tmp, 'console.log("two");\n');
+    fs.renameSync(tmp, path.join(dir, 'services/svc-one/dist/index.js'));
+    const changedIno = buildMarks(dir, futureClock).service('one');
+    assert.notEqual(changedIno, first);
+
+    // Changing size also invalidates the cache.
+    put('services/svc-one/dist/index.js', 'console.log("three!");\n');
+    const changedSize = buildMarks(dir, futureClock).service('one');
+    assert.notEqual(changedSize, changedIno);
+
+    // Corrupt cache JSON is gracefully ignored and rebuilt.
+    fs.writeFileSync(cachePath, '{not valid json');
+    assert.equal(buildMarks(dir, futureClock).service('one'), changedSize);
+    assert.equal(JSON.parse(fs.readFileSync(cachePath, 'utf8')).version, 1);
+
+    // Unwritable cache path (a file blocking the cache directory) never breaks buildMarks.
+    fs.rmSync(path.join(dir, 'node_modules'), { recursive: true, force: true });
+    fs.writeFileSync(path.join(dir, 'node_modules'), 'not a directory');
+    assert.equal(buildMarks(dir, futureClock).service('one'), changedSize);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

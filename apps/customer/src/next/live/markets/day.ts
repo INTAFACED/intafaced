@@ -10,8 +10,9 @@ import { derive, type Store } from '../store';
 import { trades, untold } from '../trades';
 import { createAway } from './away';
 import { createMarkets, type MarketPart } from './index';
-import { everyDay, everyHour } from './pasts';
+import { everyDay, everySlice } from './pasts';
 import { createTodo, type TodoReads } from './todo';
+import { lastVisit } from './visit';
 
 const rowsOf = <T>(one: Store<Known<readonly T[]>>): readonly T[] => {
   const now = one.read();
@@ -37,7 +38,7 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
   const { positions, fills, past } = account;
   const { markets, quotes, prices } = market;
   const candles = (id: string) => market.candles(id, '1d');
-  const pasts = { days: everyDay, hours: everyHour, candles };
+  const pasts = { days: everyDay, slices: everySlice, candles };
   const part = createMarkets({ markets, quotes, prices, ...pasts, positions, trades, untold, now: Date.now });
   const { away, start } = createAway({
     userId,
@@ -51,6 +52,7 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
     ],
     now: Date.now,
     page,
+    before: lastVisit,
     shelf: { getItem: (key) => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) },
   });
   const todo = createTodo({

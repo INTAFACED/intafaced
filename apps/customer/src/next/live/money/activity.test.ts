@@ -144,7 +144,7 @@ describe('what was earned', () => {
   it('puts every month and every year on paper so that it adds up', () => {
     // the same month twelve days earlier, so that it lies in two
     const moments = past().moments.map((one) => ({ ...one, t: one.t - 12 * 86_400_000 }));
-    const papers = statementsOf({ moments, note: null });
+    const papers = statementsOf({ moments, note: null, stopped: null });
     expect(papers.map((one) => [one.id, one.running])).toEqual([
       ['2026-12', true],
       ['2026-11', false],
