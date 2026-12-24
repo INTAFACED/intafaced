@@ -250,9 +250,10 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
                   ['Free to use', v.before.free, v.after.free],
                   ['Set aside', v.before.marginUsed, v.after.marginUsed],
                 ] as const
-              ).map(([w, a1, z]) => (
-                <BeforeAfter key={w} name={w} a={a1} z={z} />
-              ))}
+              ).map(([w, a1, z]) =>
+                // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
+                m?.kind === 'spot' && z === null ? null : <BeforeAfter key={w} name={w} a={a1} z={z} />,
+              )}
             </>
           )}
         </div>

@@ -277,11 +277,16 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                   <Fact name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Fact>
                 ) : null}
                 <BeforeAfter
-                  rows={[
-                    ['Trading account', v.before.equity, v.after.equity],
-                    ['Free to use', v.before.free, v.after.free],
-                    ['Set aside', v.before.marginUsed, v.after.marginUsed],
-                  ]}
+                  rows={(
+                    [
+                      ['Trading account', v.before.equity, v.after.equity],
+                      ['Free to use', v.before.free, v.after.free],
+                      ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                    ] as const
+                  ).filter(
+                    // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
+                    ([, , z]) => m?.kind !== 'spot' || z !== null,
+                  )}
                 />
               </>
             )}
