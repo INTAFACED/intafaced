@@ -448,9 +448,7 @@ function runHost(stateDir) {
       import('./local-test-stack.mjs'),
       import('./local-test-rail-statements.mjs'),
       import('./local-test-wallet-provider.mjs'),
-      import('./local-test-venue.mjs'),
-      import('./local-test-chain.mjs'),
-    ]).then(([stack, rail, wallet, venue, chain]) => ({ stack, rail, wallet, venue, chain }));
+    ]).then(([stack, rail, wallet]) => ({ stack, rail, wallet }));
     return helperModulesPromise;
   };
 
@@ -555,7 +553,7 @@ function runHost(stateDir) {
         const url = `${pathToFileURL(entry).href}?svc=${encodeURIComponent(name)}&gen=${gen}`;
         await svcAls.run(ctx, () => import(url));
       } else if (kind === 'helper') {
-        const { stack, rail, wallet, venue, chain } = await loadHelperModules();
+        const { stack, rail, wallet } = await loadHelperModules();
         await svcAls.run(ctx, async () => {
           if (name === 'invitation' || name === 'apex') {
             const server = await listening(stack.serveCustomer(helperArgs.port, stack.SITES[name]));
@@ -566,15 +564,6 @@ function runHost(stateDir) {
           } else if (name === 'test-wallet-provider') {
             const started = await wallet.serveTestWalletProvider(helperArgs);
             ctx.customClose = () => closeServer(started.server);
-          } else if (name === 'test-venue' || name === 'test-venue-b') {
-            const started = await venue.serveTestVenue(helperArgs);
-            ctx.customClose = async () => {
-              if (typeof started.close === 'function') await started.close();
-              else if (started.server) await closeServer(started.server);
-            };
-          } else if (name === 'chain') {
-            const started = await chain.serveChain(env);
-            ctx.customClose = () => started.close();
           } else {
             throw new Error(`unknown helper unit: ${name}`);
           }
