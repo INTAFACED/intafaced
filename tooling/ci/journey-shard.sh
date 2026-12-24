@@ -11,7 +11,10 @@
 #   journey-shard.sh start                       starts the stack (LOCAL_STACK_CUSTODY_LAYER, LOCAL_STACK_TEST_MARKETS)
 #   journey-shard.sh markets                     opens the TEST markets
 #   journey-shard.sh content                     loads the TEST content
+#   journey-shard.sh images                      starts building the images a stack of its own is made of, and does not wait
 #   journey-shard.sh journeys                    runs JOURNEY_FILES in the running app
+#   journey-shard.sh shard "<journey files>"     runs them as one machine of the run: a walk that failed is in its report, which
+#                                                the run's verdict reads, so only a machine that broke ends red here
 set -euo pipefail
 
 case "${1:-}" in
@@ -42,6 +45,15 @@ case "${1:-}" in
     LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply --state "$LOCAL_STACK_STATE"
     ;;
 
+  # The walk that brings up a compose stack builds these itself (J-home-ia-11 #1, `up --build`), from this same checkout. Docker
+  # joins a build that is still running and takes the layers of one that ended, so what starts here is minutes less to wait
+  # there, and the walk still fails when an image does not build. One not named here is only built later.
+  images)
+    for file in Dockerfile crates/svc-ledger/Dockerfile crates/svc-bank/Dockerfile; do
+      nohup docker buildx build --output type=cacheonly --file "$file" . > "${RUNNER_TEMP:?}/image-$(tr / - <<<"$file").log" 2>&1 &
+    done
+    ;;
+
   # No traces: they would carry the run's TEST session and password into a public artifact. Pictures stay: every test
   # that opens a page leaves one as it ends, passed or failed (the config's `screenshot: 'on'`, project-state d88).
   journeys)
@@ -49,8 +61,24 @@ case "${1:-}" in
     exec pnpm exec playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off "$@"
     ;;
 
+  shard)
+    export JOURNEY_FILES=${2:?journey files}
+    tr ' ' '\n' <<<"$JOURNEY_FILES"
+    code=0
+    bash "$0" journeys || code=$?
+    if jq -e '[.errors[]?.message // ""] | any(test("Timed out waiting [0-9.]+s for the"))' "$JOURNEY_REPORT" >/dev/null 2>&1; then
+      echo "::error::this shard's journeys reached their time limit ($((JOURNEY_GLOBAL_TIMEOUT_MS / 60000)) minutes); the journeys it did not reach count as not run"
+      exit "$code"
+    fi
+    if [ "$code" -eq 1 ] && jq -e '((.errors // []) | length) == 0 and (.stats.unexpected // 0) > 0' "$JOURNEY_REPORT" >/dev/null 2>&1; then
+      echo "::notice::$(jq '.stats.unexpected' "$JOURNEY_REPORT") journey test(s) failed in this shard; the run's verdict names them"
+      exit 0
+    fi
+    exit "$code"
+    ;;
+
   *)
-    echo "usage: journey-shard.sh stack|custody|start|markets|content|journeys" >&2
+    echo "usage: journey-shard.sh stack|custody|start|markets|content|images|journeys|shard" >&2
     exit 2
     ;;
 esac

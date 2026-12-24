@@ -147,6 +147,23 @@ describe('the agent account on the TEST venue', () => {
   const create200 = (accountId = id()) =>
     accounts.create(principal, { accountId, owner, asset: 'USDC', cap: '200', fund: '150', stepUpApprovalId: 'approval-1' });
 
+  // Catches: a person who confirms an assistant's account on practice money, which has one account for each person, and is refused only at the
+  // signature; and an account made on another exchange that keeps their whole list from being read. The venue itself says neither in a schema.
+  it('makes no account where the venue has one for each person, before the confirmation is spent, and still lists after a change of exchange', async () => {
+    const real = await door.venue();
+    let now = { ...real.venue };
+    vi.spyOn(door, 'venue').mockResolvedValue(new Proxy(real, { get: (t, p, r) => (p === 'venue' ? now : Reflect.get(t, p, r)) }));
+    const made = await create200();
+    now = { ...real.venue, id: 'practice', practice: true };
+    expect(await accounts.terms()).toMatchObject({ onlyOwnAccount: true });
+    const asked = su.calls.length;
+    await expect(create200()).rejects.toMatchObject({ code: 'agents.account_venue_no_sub_accounts' });
+    expect(su.calls).toHaveLength(asked);
+    expect(await accounts.list(principal)).toEqual([]);
+    now = { ...real.venue };
+    expect((await accounts.list(principal)).map((one) => one.accountId)).toEqual([made.accountId]);
+  });
+
   it("#3: a venue that does not declare its agent permission's reach is read as reaching the person's other accounts", async () => {
     const undeclared = () =>
       HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 }).then(
