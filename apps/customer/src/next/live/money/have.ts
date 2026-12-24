@@ -3,7 +3,7 @@
  * way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import type { Dec, Draft, Holding, MarketId } from '../../plug';
+import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
 import type { Gap, Place, Stuck, StuckPart, Where } from '../../plug/money';
 import { has, type Answer } from '../store';
 import { calledHere } from './past';
@@ -79,6 +79,8 @@ export interface Have {
   readonly everything: Dec | null;
   readonly places: readonly Place[];
   readonly gaps: readonly Gap[];
+  /** `everything` is the last whole one, of this time: the places behind these gaps had answered and don't now. In the rows stands what they said. */
+  readonly stands?: { readonly since: Time; readonly without: readonly string[] };
 }
 
 const positive = (value: Dec): boolean => (dec(value) ?? ZERO) !== ZERO;

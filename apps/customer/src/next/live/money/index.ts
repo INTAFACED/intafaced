@@ -14,6 +14,7 @@ import { boughtOf, dayOf } from './coins';
 import { haveOf, type Between, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { listed } from './lists';
 import { depositRoute, spending, wallet } from './reads';
+import { createStands } from './stands';
 
 const asAnswer = <T>(one: Known<T>): Answer<T> => {
   if (one.is === 'known' || one.is === 'old') return { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) };
@@ -138,10 +139,8 @@ function seenNow(get: Get): Answer<Seen> {
   };
 }
 
-export const have: Live<Have> = live(account.whose, (get) => {
-  const seen = seenNow(get);
-  return map(seen, (now) => haveOf(now, has(seen) ? seen.at : Date.now()));
-});
+const standing = createStands();
+export const have: Live<Have> = live(account.whose, (get) => standing(account.whose(get), seenNow(get)));
 const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) => map(asAnswer(get(have)), pick));
 
 /** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */
@@ -203,4 +202,10 @@ export const ownAccount: Live<Account> = derive((get): Known<Account> => {
   const moving = movingNow(get);
   const everything = whole.is === 'known' || whole.is === 'old' ? whole.value.everything : null;
   return { ...now, value: { ...own, ...inTrading(get), ...(everything === null ? {} : { everything }), ...(moving ? { moving } : {}) } };
+});
+/** The same, only to be drawn (`plug.seen`): while its total is the last whole one, it says from when that is. */
+export const drawnAccount: Live<Account> = derive((get): Known<Account> => {
+  const [now, whole] = [get(ownAccount), get(have)];
+  const stands = 'value' in whole ? whole.value.stands : undefined;
+  return stands && 'value' in now ? { is: 'old', value: now.value, at: stands.since } : now;
 });
