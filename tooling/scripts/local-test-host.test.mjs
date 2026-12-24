@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -257,6 +258,39 @@ await new Promise((resolve) => server.listen(${port}, '127.0.0.1', resolve));
   } finally {
     if (child.exitCode === null) child.kill('SIGKILL');
     taken.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a restarted service leaves no idle connection for the next request to be lost on (#17388)', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'local-test-host-idle-'));
+  const stateDir = path.join(tmp, 'state');
+  const identity = http.createServer((req, res) => res.end('ok'));
+  const letGo = new Promise((resolve) => {
+    identity.once('connection', (socket) => {
+      socket.once('end', () => resolve('the caller'));
+      socket.once('close', () => resolve('the server'));
+    });
+  });
+  await new Promise((resolve) => identity.listen(0, '127.0.0.1', resolve));
+  const entry = path.join(tmp, 'edge.mjs');
+  fs.writeFileSync(entry, `await (await fetch('http://127.0.0.1:${identity.address().port}/')).text();\n`);
+  const child = spawn(process.execPath, [HOST_SCRIPT, stateDir], {
+    cwd: REPO,
+    env: { PATH: process.env.PATH, HOME: os.homedir(), LOCAL_STACK_STATE: stateDir },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  try {
+    await new Promise((resolve) => child.stdout.once('data', resolve));
+    const sock = hostSocketPath(stateDir);
+    const started = await hostRequest(sock, 'POST', '/start', { name: 'edge', entry });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    await hostRequest(sock, 'POST', '/stop', { name: 'edge' });
+    assert.equal(await letGo, 'the caller', 'who closed the idle connection first');
+  } finally {
+    child.kill('SIGKILL');
+    identity.closeAllConnections();
+    identity.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
