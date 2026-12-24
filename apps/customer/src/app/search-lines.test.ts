@@ -137,7 +137,12 @@ function doesOf(ask: DeskAsk): Does {
         }),
       };
     case 'close':
-      return { kind: 'close', coins: [coinOf(ask.symbol)], sides: [ask.side!], figures: figures({ percent: `${ask.percent}%` }) };
+      return {
+        kind: 'close',
+        coins: [coinOf(ask.symbol)],
+        sides: [ask.side!],
+        figures: figures(ask.size === undefined ? { percent: `${ask.percent}%` } : { size: ask.size }),
+      };
     case 'stop':
       return { kind: 'stop', coins: [coinOf(ask.symbol)], sides: [ask.side], figures: figures({ stop: ask.price }) };
     case 'breakeven':
