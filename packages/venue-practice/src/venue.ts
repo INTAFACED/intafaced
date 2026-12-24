@@ -65,6 +65,7 @@ import {
   type VenueBuilderTotals,
   type VenueCandle,
   type VenueCandleInterval,
+  type VenueCandleQuery,
   type VenueFeeRates,
   type VenueFeeStatus,
   type VenueFundingRow,
@@ -504,12 +505,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     );
   }
 
-  async candles(
-    symbol: string,
-    interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
-  ): Promise<AsOf<readonly VenueCandle[]>> {
-    const { limit, since, openBefore } = typeof query === 'number' ? { limit: query, since: undefined, openBefore: undefined } : query;
+  async candles(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>> {
+    const { limit, since, openBefore, soFar }: VenueCandleQuery = typeof query === 'number' ? { limit: query } : query;
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`candle limit must be a whole number above 0, not ${limit}`);
     if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval) || interval === '6h')
       this.refuse('not_offered', `the real market publishes no ${interval} candles`);
@@ -519,7 +516,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
     if (startMs >= endMs) return this.asOf([]);
-    const rows = await this.history(() => this.options.history.candles({ coin, interval, startMs, endMs: endMs - 1, turn: turnNow() }));
+    const want = { coin, interval, startMs, endMs: endMs - 1, turn: turnNow() };
+    const { history } = this.options;
+    const { rows, wholeToMs } = await this.history(async () =>
+      soFar ? history.candlesSoFar(want) : { rows: await history.candles(want), wholeToMs: null },
+    );
     return this.asOf(
       rows
         .filter((c) => c.openMs < endMs)
@@ -532,6 +533,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           closePrice: parseAmount(c.close),
           baseVolume: parseAmount(c.volume),
         })),
+      wholeToMs === null ? undefined : new Date(wholeToMs),
     );
   }
 

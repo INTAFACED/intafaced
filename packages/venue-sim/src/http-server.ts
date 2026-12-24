@@ -25,6 +25,7 @@ import {
   type VenueSubmitOutcome,
   type VenueSigner,
   type VenueCandleInterval,
+  type VenueCandleQuery,
   type VenuePrint,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
@@ -100,7 +101,7 @@ function readLimit(body: Record<string, unknown>): number {
   return limit;
 }
 
-function readCandleQuery(body: Record<string, unknown>): { readonly limit: number; readonly since?: Date; readonly openBefore?: Date } {
+function readCandleQuery(body: Record<string, unknown>): VenueCandleQuery {
   const raw = 'query' in body ? body.query : body;
   if (typeof raw === 'number') {
     if (!Number.isInteger(raw) || raw < 1 || raw > 720) throw new VenueWireError('limit is a whole number from 1 to 720');
@@ -119,6 +120,7 @@ function readCandleQuery(body: Record<string, unknown>): { readonly limit: numbe
     limit,
     ...time('since', 'since' in raw ? raw.since : undefined),
     ...time('openBefore', 'openBefore' in raw ? raw.openBefore : undefined),
+    ...('soFar' in raw && raw.soFar === true ? { soFar: true } : {}),
   };
 }
 
