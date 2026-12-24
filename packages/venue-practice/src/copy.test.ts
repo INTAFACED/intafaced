@@ -495,7 +495,7 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   const from = {
     ...reads(there({ dollars: '9600', open: [long('BTC', '0.1', { from: '96000', now: '100000' })] })),
     fills: vi.fn(async () => ({ fromMs: at(0), lines })),
-    funding: async () => ({ fromMs: at(-700), lines: [paid] }),
+    funding: vi.fn(async (_: string, sinceMs: number) => ({ fromMs: sinceMs, lines: [paid] })),
     // It holds 5,000 more in a vault, and was once worth less than that.
     points: async () => [
       { atMs: at(-900), worth: a('4000'), made: a('-900') },
@@ -517,7 +517,11 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   w.venue.tick();
   await vi.waitFor(async () => expect((await view(w, who)).copy?.past).toMatchObject({ state: 'here', trades: 2, left: 1 }));
   expect([await equity(w, who), await coinsOf(w, who)]).toEqual(before);
-  expect(await view(w, who)).toMatchObject({ traded: false, copy: { past: { tradesFrom: new Date(at(0)) } } });
+  // Its funding goes back as far as its trades: without it an older trade would have come to more or less than it did.
+  expect(await view(w, who)).toMatchObject({
+    traded: false,
+    copy: { past: { tradesFrom: new Date(at(0)), fundingFrom: new Date(at(0)) } },
+  });
 
   const all = new Date(0);
   expect(await fillsOf(w, who)).toEqual([]);
