@@ -770,6 +770,28 @@ describe('as Hyperliquid answered the same', () => {
     expect(f(feeOn((a(price) * a(size)) / a('1'), a('4.5')))).toBe(fee);
   });
 
+  // Catches: a new session that is taken at once here and refused there, so whoever ends one and starts another meets it for the first time
+  // with real money.
+  it('refuses every approval for some seconds after a session was ended or replaced, and the refused bytes are used up', async () => {
+    const w = btc();
+    const allow = (agentName: string) => {
+      const agentAddress = person(`${agentName}:${key('session')}`).wallet.address;
+      return { kind: 'approve_agent', agentAddress, agentName, validUntil: new Date(w.now + 86_400_000) } as const;
+    };
+    expect(taken(await send(w, ann, allow('desk')))).toBe(true);
+    expect(taken(await send(w, ann, allow('stops'))), 'nothing was replaced').toBe(true);
+    const desk = allow('desk');
+    expect(taken(await send(w, ann, desk))).toBe(true);
+    const early = await signed(w, ann, allow('stops'));
+    expect(refusal(await w.venue.submit(early.prepared, early.signature))).toBe('agent_removal_pending');
+    w.now += 8_000;
+    expect(await w.venue.submit(early.prepared, early.signature)).toEqual({ definite: false, reason: 'already_submitted' });
+    expect(taken(await send(w, ann, { kind: 'revoke_agent', agentAddress: desk.agentAddress }))).toBe(true);
+    expect(refusal(await send(w, ann, allow('desk')))).toBe('agent_removal_pending');
+    w.now += 8_000;
+    expect(taken(await send(w, ann, allow('desk')))).toBe(true);
+  });
+
   // Catches: an entry price, a result or a fee that is rounded another way than there, or money that moves by the rounded result.
   it('cuts the entry price and the fee, counts a result from the entry it shows, and moves the money by neither', async () => {
     const w = world({ start: '120' });

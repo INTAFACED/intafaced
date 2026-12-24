@@ -2,7 +2,7 @@ import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-
 import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
 import { RETRYABLE_4XX } from '../features/session/session-restore';
 import { createApiClient } from '../shared/api';
-import { couldNotOpen, FOR_EVERYBODY, hadNext, rememberNext } from './front';
+import { couldNotOpen, FOR_EVERYBODY, hadNext, loadPage, rememberNext } from './front';
 import { FROM_A_LINK } from './next-paths';
 import { stopped } from './stopped';
 
@@ -15,6 +15,11 @@ async function toTheOldFront(): Promise<void> {
   rememberNext(false);
   // Where the new front is for everybody the page asks again by itself: after a no it has to rest, or it would load for ever.
   if (document.documentElement.hasAttribute(FOR_EVERYBODY)) couldNotOpen();
+  // Somebody who signed in at this door is in already: the old front's sign-in page would ask them again.
+  if (pageSession.getState().session) {
+    const on = (await import('../next/boot')).pastTheDoor(location);
+    if (on) return loadPage(on, true);
+  }
   location.reload();
 }
 

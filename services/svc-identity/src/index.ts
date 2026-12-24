@@ -187,7 +187,7 @@ import { SubAccountDeleteService } from './sub-accounts/sub-account-delete.js';
 import { SubAccountEditService } from './sub-accounts/sub-account-edit.js';
 import { AntiPhishingService, antiPhishingKey } from './profile/anti-phishing.js';
 import { SubAccountFeatureService, parseFeatureEligibility } from './sub-accounts/sub-account-features.js';
-import { registerClosureFinalize, registerGraceClosureFinalize } from './closure/closure-job.js';
+import { closeDueAccounts, registerClosureFinalize, registerGraceClosureFinalize } from './closure/closure-job.js';
 import { createClosureOpsRouter } from './closure/closure-ops-router.js';
 import { AccountClosureService } from './closure/closure-service.js';
 import { SqlWaitlistStore } from './waitlist/waitlist-store.js';
@@ -659,6 +659,8 @@ const bankClosureCheck = httpClosureChecker({
 const tradeClosureCheck = httpClosureChecker({
   url: env.IDENTITY_CLOSURE_TRADE_URL,
   secret: closureSecret,
+  // It also asks the venues, which answer more slowly than a table of ours.
+  timeoutMs: 10_000,
   ...(outS2s ? { s2s: { ...outS2s, audience: 'svc-trade' } } : {}),
 });
 const p2pClosureCheck = httpClosureChecker({
@@ -1405,6 +1407,7 @@ setInterval(() => {
       staffFreezeRelayRunning = false;
     });
 }, 1_000).unref();
+if (env.IDENTITY_ACCOUNT_CLOSE_ENABLED) setInterval(closeDueAccounts(closure, app.log), 60_000).unref();
 let kycCaseRelayRunning = false;
 setInterval(() => {
   if (kycCaseRelayRunning) return;

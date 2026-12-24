@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hashTypedData, keccak256, toHex } from 'viem';
+import { hashTypedData } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { createApiClient } from '../../../shared/api';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
@@ -196,15 +196,14 @@ describe('TradingSession', () => {
     expect(host.querySelector('[data-session-said]')?.textContent).toContain('Nothing was made, signed or sent');
 
     const endNonce = '1762646400000';
-    const standIn = `0x${keccak256(toHex(`intafaced hyperliquid revoked agent ${liveKey.address} ${endNonce}`)).slice(-40)}`;
     endReply = wrap({
       domain: HL_DOMAIN,
       types: HL_AGENT_TYPES,
       primaryType: 'HyperliquidTransaction:ApproveAgent',
       message: {
         hyperliquidChain: 'Testnet',
-        agentAddress: standIn,
-        agentName: `trading-session valid_until ${Number(endNonce) + 86_400_000}`,
+        agentAddress: `0x${'0'.repeat(40)}`,
+        agentName: 'trading-session',
         nonce: endNonce,
       },
     });

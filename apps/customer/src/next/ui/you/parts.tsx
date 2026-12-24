@@ -1,9 +1,9 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { useNow } from '../../base/use-live.ts';
-import { day, hour, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
@@ -14,6 +14,26 @@ import { midway, nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
 export type Go = (act: Act) => void;
 const ago = (at: number, now: number): string => (at && now - at > 59_000 ? `${age(at, now)} ago` : 'just now');
+
+// ---------------------------------------------------------------- nobody is in
+
+/** Nobody is signed in on this device: they never were, or another device of theirs signed it out. Then there is no account to show, and nothing to press but this. */
+export function useOutside(): { outside: boolean; /** It ended while this page stood here. */ left: boolean } {
+  const as = useKnown(usePlug().who)?.as,
+    was = useRef(false);
+  if (as === 'person') was.current = true;
+  return { outside: as === 'visitor', left: as === 'visitor' && was.current };
+}
+export function Outside(): JSX.Element {
+  const { leave } = useContext(HouseIs);
+  return (
+    <div className="y-safe">
+      <h1>Nobody is signed in here</h1>
+      <p>Sign in, and this page says whether your account is safe, who else is in it and what happened while you were away.</p>
+      {leave ? <Press press={() => leave({ room: 'door', part: 'account' })}>Sign in</Press> : null}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- how safe
 
@@ -244,7 +264,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
-      <Row face="what" name="What is still to come" more="wallet sign-in, fresh recovery codes, closing the account" end="not here yet" />
+      <Row face="what" name="What is still to come" more="wallet sign-in, fresh recovery codes" end="not here yet" />
     </div>
   );
 }
@@ -620,7 +640,17 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
+      {p?.can('close account') ? <Leaving go={go} /> : null}
     </div>
+  );
+}
+/** The way to close it, or the way back while it closes. */
+function Leaving({ go }: { go: Go }): JSX.Element {
+  const closing = useKnown(usePlug().person?.standing)?.closing;
+  return closing ? (
+    <Row face="clock" name="Keep my account" more={`it closes on ${day(closing.on)}`} press={() => go({ do: 'keep account' })} />
+  ) : (
+    <Row face="cross" name="Close my account" press={() => go({ do: 'close account' })} />
   );
 }
 /** The wallet they trade from. What can be done with it stands on a card of its own. */

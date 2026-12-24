@@ -36,20 +36,24 @@ function after(copy: CopyPart, how: How, now: CopyNow | null | 'late', asks: Ask
   return told(`${back}Play money, as it stood at ${clock(at)}: ${what}, $${money(here)} in all.${line ? ` ${line}.` : ''}`);
 }
 
-/** Waits as long as anybody waits here, and says what became of it. */
-const press = (copy: CopyPart, how: How, asks: Asks, send: () => Promise<CopyNow | null>): Do => ({
+/** Waits as long as anybody waits here, and says what became of it. `home`: where a visitor sees it, who has no account that it could go into. */
+const press = (copy: CopyPart, how: How, asks: Asks, send: () => Promise<CopyNow | null>, home?: Do): Do => ({
   to: 'work',
   run: async () => {
     let late: ReturnType<typeof setTimeout> | undefined;
     const over = new Promise<'late'>((take) => {
       late = setTimeout(() => take('late'), LONGEST_MS);
     });
-    return after(copy, how, await Promise.race([send(), over]).finally(() => clearTimeout(late)), asks);
+    const now = await Promise.race([send(), over]).finally(() => clearTimeout(late));
+    return home && now !== 'late' && now?.at === 'read' && now.visiting ? home : after(copy, how, now, asks);
   },
 });
 
 /** What was typed for the last reading that a line sent: a key that only trades is read as the account it trades for, which has another address. */
 const sent = new WeakMap<CopyPart, { readonly typed: string; readonly found: string | null; readonly at: number }>();
+
+/** Somebody without an account: what was read stands on Home, with the way to an account that keeps it. */
+export const readFor = (copy: CopyPart, address: string, home: Do): Do => press(copy, 'read', 'window', () => copy.read({ address }), home);
 
 const useTrades = (copy: CopyPart, address: string, asks: Asks): Do =>
   press(copy, 'read', asks, async () => {

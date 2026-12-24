@@ -61,6 +61,25 @@
   }
 }
 
+/* Nobody is in: one card in the middle, and beside it only what a change ended with. */
+.you.room.out {
+  grid-template: auto / minmax(0, 500px);
+  grid-template-areas: 'hero';
+  place-content: center;
+  &:has(> .y-hand) {
+    grid-template: auto / minmax(0, 500px) 404px;
+    grid-template-areas: 'hero hand';
+  }
+  & .y-hero {
+    padding: 34px 36px 36px;
+  }
+  & .y-safe {
+    flex: 1;
+    max-width: none;
+    padding: 0;
+  }
+}
+
 /* ---- the small things */
 :is(.you, .me) .y-mark {
   flex: none;
@@ -550,6 +569,19 @@
   }
 }
 
+.you .y-doors.y-first {
+  flex: none;
+}
+/* An amount is shown whole: a long one takes the room of the name beside it. */
+.you .y-row .end.exact {
+  flex: 0 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: end;
+  color: var(--w1);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- what happened */
 .you .y-news {
   flex: 1;
@@ -1030,7 +1062,8 @@
 }
 
 /* ---- the quiet sign at the name */
-.y-frozen {
+/* the head sets the margins of what stands in it */
+.y-frozen.y-frozen {
   display: inline-flex;
   align-items: center;
   gap: 5px;

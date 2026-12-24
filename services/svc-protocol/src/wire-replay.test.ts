@@ -336,8 +336,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '6a68a5c547e7c0712429a27f3d8891603ca7c4067cd8c9842d3692b617e5fb53';
-const EXPECTED_INPUTS_SHA256 = 'ee0f6ff45f83848895a641d4de6fee25f8fa66f2c4b2ec1fd58e5150f65afe8a';
+const EXPECTED_CALLERS_SHA256 = 'c12b875a2de4c0067bb71da1648e7ad44ff3a71d50a5ea262a9ce6fb2eee011e';
+const EXPECTED_INPUTS_SHA256 = '388fe4627e17c90ff36d5a930ba38ce9c07eef2a8f8962b5398f57ffca5c9bdb';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'addressBook.addContact': 'f382d24fcfec2f8f5b5b3e7cb652400d6eaab4d80e7ad0b910764ec88dbfa846',
   'addressBook.createGroup': 'ac420956bef2f58f52ebda8896f1b3553bfcf7ceb6fb079c8e1d37be536ed276',
@@ -388,6 +388,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'venueWallet.open': '27e88daf6fed7f2ea6e4ffd10db35f9c340e1b53ab253a55ff48fab96e7b108c',
   'venueWallet.screen': 'cc6f92b3f7770fba0645a7b93da328549c0e17764d9c711fad1b61eb0118e3d2',
   'venueWallet.status': '2403b06f7a192a473224f88e973dd80a1cf36c2da30fcf86370f4832f19ce19d',
+  'venueWallet.walletsOf': '614778dd6e99a5dd50225a031ffdea936919392066d7fc26855ccbc6386ceada',
   'walletSession.challenge': '14fea133105a5f12dd01248f81f7dfda7d1e6f321fb81d3da4e688e2982f9431',
   'walletSession.open': '2aba90dbe8b3c9e978ca91fd0c76f40791a09d23891f7993a7adaa178fc59965',
 };

@@ -107,13 +107,18 @@ export type CopyNow =
       readonly others: Found['others'];
       readonly made: Copied | null;
     }
-  /** Read, and shown before anything is saved. `asks`: they have traded here, so it needs their press. Else it is being copied now. */
+  /**
+   * Read, and shown before anything is saved. `asks`: they have traded here, so it needs their press. Else it is being copied now. `visiting`: read
+   * before they had an account here, so nothing of it is saved anywhere. It stays while they go through the door, and then becomes their copy by
+   * itself. For somebody without an account `copy()` only says that they want it: the screen opens the door.
+   */
   | {
       readonly at: 'read';
       readonly found: Found;
       readonly asks: string | null;
       readonly refused: string | null;
       readonly made: Copied | null;
+      readonly visiting?: true;
     }
   /**
    * Theirs. `found` is what came over, until the page is opened again: from then on the account itself is the answer. `asks`: they pressed
@@ -185,6 +190,11 @@ export interface CopyPart {
   view(plug: Plug, found: Found): Plug;
   /** While it is `loading` nobody knows yet, which is not "none". */
   readonly now: Live<CopyNow>;
+  /**
+   * The dollars and coins of the trading account were read after the copy was made, so they are the copy's. What lies in their own wallet has another
+   * clock, the network's last block, and no copy ever touches it: nothing waits for that.
+   */
+  readonly stands?: Live<boolean>;
   /** Starts at once and shows itself in `now`. Another address takes the place of one that is still being read. */
   read(from: CopyFrom): Promise<CopyNow | null>;
   /** Their yes, when `asks` stood there. What they had is set aside whole. Pressing twice is one copy. */

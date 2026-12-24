@@ -208,7 +208,10 @@
 }
 /* Not now: its own letters say why. */
 :is(.glass, .ph)
-  button:where(.press, .main-do, .m-go, .m-act, .go, .hold, .hold-it, .picks > *, .m-also, .tn-back):is([aria-disabled], :disabled) {
+  button:where(.press, .main-do, .m-go, .m-act, .go, .hold, .hold-it, .picks > *, .m-also, .tn-back):is(
+    [aria-disabled]:not([data-fresh]),
+    :disabled
+  ) {
   &,
   &:hover,
   &:active {

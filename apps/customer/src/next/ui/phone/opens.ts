@@ -149,3 +149,34 @@ export const useTyping = (): boolean =>
     () => keys.types,
     () => false,
   );
+
+const FORM = new Set<Any['k']>([
+  'swap',
+  'trade',
+  'taken',
+  'exit',
+  'margin',
+  'close',
+  'sell',
+  'send',
+  'shift',
+  'people',
+  'suresell',
+  'sure',
+  'suremoney',
+  'markets',
+]);
+/** An order that didn't go out offers itself again. Once the next one has its answer that offer is over: it would send the order a second time. */
+const over = (p: Any): boolean => FORM.has(p.k) || (p.k === 'done' && p.out.result === 'refused');
+/** How many of the sheets stay under a page that is opened from the one at `from`. */
+export function staysUnder(sheets: readonly Any[], from: number, page: Any): number {
+  const opener = sheets[from]?.k,
+    answers =
+      (page.k === 'done' || page.k === 'move' || page.k === 'sold') &&
+      (opener === 'sure' || opener === 'suremoney' || opener === 'suresell');
+  if (!answers) return from + 1;
+  // What was sent is over: its form goes away under it, so that putting the receipt away leads back to where it began.
+  let stays = from;
+  while (stays > 0 && over(sheets[stays - 1]!)) stays--;
+  return stays;
+}

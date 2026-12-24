@@ -47,7 +47,7 @@ export const USER_VENUE_READS = {
   builderTotals: { path: '/builder-totals', args: ['builder'] },
   builderClaims: { path: '/builder-claims', args: ['builder'] },
   builderAccountMode: { path: '/builder-account-mode', args: ['builder'] },
-  agents: { path: '/agents', args: ['account'] },
+  agents: { path: '/agents', args: ['account', 'now'] },
   leverage: { path: '/leverage', args: ['account', 'symbol'] },
   leverageChange: { path: '/leverage-change', args: ['account', 'symbol', 'leverageBps', 'marginMode'] },
   isolatedMargin: { path: '/isolated-margin', args: ['account', 'symbol'] },

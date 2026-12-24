@@ -42,7 +42,10 @@ export async function signOutThere(page) {
   await nameAbove(page).click({ timeout: 30_000 });
   const press = (within) => within.getByRole('button', { name: 'Sign out', exact: true }).click({ timeout: 30_000 });
   await press(page.getByRole('region', { name: 'You', exact: true }));
+  // The page loads itself again once they are out. A step that reloads it at that moment ends with "Not attached to an active page".
+  const again = page.waitForEvent('load', { timeout: 10_000 }).catch(() => null);
   await press(page.getByRole('region', { name: 'Sign out here', exact: true }));
+  await again;
 }
 /** Signs in with the password at the new front's own door, where the page stands now. */
 export async function signInThere(page, { email, password }) {

@@ -1530,6 +1530,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_AUTHORIZE,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_CHECK,
   m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLET_SCREEN,
+  m_protocol_wallet_procedures.PROTOCOL_VENUE_WALLETS_OF,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_STATUS,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_READ,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_CREATE,

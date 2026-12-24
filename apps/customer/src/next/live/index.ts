@@ -18,6 +18,7 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { forVisitors } from './copy/visitor';
 import { createDaily } from './daily';
 import { createDeal } from './deal';
 import { keeper } from './kept';
@@ -46,7 +47,7 @@ import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, LOADING, map, perKey, type Answer } from './store';
+import { derive, has, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -326,7 +327,7 @@ const ownRules = createRules({
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
-const copied = createCopy({
+const ownCopy = createCopy({
   api: () => api.read(),
   owner,
   changed() {
@@ -335,6 +336,22 @@ const copied = createCopy({
     orders.lookAgain();
   },
   coming: pastComes,
+});
+const copied = forVisitors({
+  api: () => api.read(),
+  who: derive((get) => {
+    const now = get(account.who);
+    return 'value' in now ? now.value.as : null;
+  }),
+  theirs: {
+    ...ownCopy,
+    stands: derive((get): Known<boolean> => {
+      const [now, coins] = [get(ownCopy.now), account.balances(get)];
+      const made = 'value' in now && now.value.at === 'copied' ? now.value.made.copied : null;
+      return { is: 'known', value: made !== null && has(coins) && coins.at >= made, at: Date.now() };
+    }),
+  },
+  owner,
 });
 
 /** What stands on the page from the last visit until the newest answers are there. */
@@ -359,10 +376,12 @@ const seenAccount = remembered('account', money.drawnAccount, {
 const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', then.holdings, { stays: true }) };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
 
+/** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
+const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
-    return access.status()?.venue.practice ? 'practice' : 'test';
+    return practice() ? 'practice' : 'test';
   },
   who,
   markets: market.markets,
@@ -387,7 +406,7 @@ const plug: Plug = {
   money: withMoves(moneyWith(sending.money), sending),
   /** Only play money can be a copy. */
   get copy() {
-    return access.status()?.venue.practice ? copied : undefined;
+    return practice() ? copied : undefined;
   },
   positions: account.positions,
   orders: account.orders,
@@ -415,7 +434,7 @@ const plug: Plug = {
   marginFor: orders.marginFor,
   lasts: lasting.lasts,
   usualStop,
-  reading: createReading(() => (access.status()?.venue.practice ? copied.now : undefined)),
+  reading: createReading(() => (access.status()?.venue.practice ? ownCopy.now : undefined)),
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);

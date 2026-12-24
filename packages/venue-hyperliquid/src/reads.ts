@@ -2054,8 +2054,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return { tokens, alone };
   }
 
-  async agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>> {
-    const raw = arr(await this.info({ type: 'extraAgents', user: account.owner.toLowerCase() }), 'extraAgents');
+  async agents(account: UserVenueAccount, now = false): Promise<AsOf<readonly UserVenueAgent[]>> {
+    const raw = arr(await this.info({ type: 'extraAgents', user: account.owner.toLowerCase() }, { fresh: now }), 'extraAgents');
     return this.asOf(
       raw.map((entry) => {
         const a = obj(entry, 'agent');

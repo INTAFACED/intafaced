@@ -8,6 +8,7 @@ import {
   PROTOCOL_VENUE_WALLET_OPEN,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_VENUE_WALLET_STATUS,
+  PROTOCOL_VENUE_WALLETS_OF,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
 import type { EmbeddedWalletStore } from '../embedded-wallet/embedded.js';
@@ -117,6 +118,16 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
       guarded(() => authorizeVenueAction(deps, { userId: ctx.principal.userId, ...input }, now())),
     ),
     check: mountProtocolRecord(PROTOCOL_VENUE_WALLET_CHECK, ({ input }) => guarded(() => checkVenueWalletLive(deps, input, now()))),
+    walletsOf: mountProtocolRecord(PROTOCOL_VENUE_WALLETS_OF, ({ input }) =>
+      guarded(async () => {
+        if (!deps.embedded) throw new Error('nothing here can say which wallet was made for this person');
+        const [made, rows] = await Promise.all([deps.embedded.find(input.userId), deps.store.list(input.userId, deps.chainId())]);
+        return {
+          made: made && { address: made.address, test: made.test, keptAt: made.backedUpAt?.toISOString() ?? null },
+          connected: rows.map((row) => row.address),
+        };
+      }),
+    ),
     screen: mountProtocolRecord(PROTOCOL_VENUE_WALLET_SCREEN, ({ input }) => guarded(() => screenVenueWalletAddress(deps, input))),
   });
 }

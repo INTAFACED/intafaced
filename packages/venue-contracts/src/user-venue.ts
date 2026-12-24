@@ -1756,7 +1756,8 @@ export interface UserVenue {
   builderTotals?(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>>;
   builderClaims?(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>>;
   builderAccountMode?(builder: string): Promise<AsOf<VenueBuilderAccountMode>>;
-  agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>>;
+  /** `now`: asked of the venue itself, never answered from what was read before. */
+  agents(account: UserVenueAccount, now?: boolean): Promise<AsOf<readonly UserVenueAgent[]>>;
   leverage(account: UserVenueAccount, symbol: string, opts?: { readonly fresh?: boolean }): Promise<AsOf<UserVenueLeverage | null>>;
 
   leverageChange?(
