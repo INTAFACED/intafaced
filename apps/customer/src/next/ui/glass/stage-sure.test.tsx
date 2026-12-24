@@ -480,3 +480,36 @@ test('Activity counts all 101 funding payments while the full trade is being rea
   showPayments(true);
   expect(box.querySelector('.s-steps .s-fact')?.textContent).toBe('Fundingnot known');
 });
+
+// Catches: two market prices averaged, then rounded back to a market step that changes what the receipt adds up to.
+test('the filled size and average price explain the cents of the receipt', () => {
+  const market = 'BTC-PERP';
+  const markets = cell([partial<Market>({ id: market, base: 'BTC', kind: 'perp', priceStep: () => '1' })]);
+  const close = (size: string, price: string) => {
+    const record = partial<OrderRecord>({
+      id: 'turn',
+      market,
+      side: 'sell',
+      did: 'turned',
+      size,
+      price,
+      at: SENT,
+      fills: ['a', 'b'],
+      fee: { amount: '0.44995', asset: 'USDC' },
+      brings: '-0.284977',
+      whole: '-0.509981',
+    });
+    show(
+      { do: 'open', side: 'short', market, kind: 'market' } as Draft,
+      { result: 'accepted', filled: size, price, orders: ['turn'], protected: false } as Outcome,
+      { records: cell([record]), markets },
+    );
+  };
+  // 0.01 at 49,995 and 0.01 at 49,994.
+  close('0.02', '49994.5');
+  expect(box.textContent).toContain('Worth$999.89');
+  expect(box.textContent).toContain('Filled0.02 BTC at 49,994.5');
+  close('1234.00001', '50000');
+  expect(box.textContent).toContain('Worth$61,700,000.50');
+  expect(box.textContent).toContain('Filled1,234.00001 BTC at 50,000');
+});
