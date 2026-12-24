@@ -1,6 +1,7 @@
 import { INDEXER_SYMBOL_MAX_CHARS } from '@intafaced/contracts/indexer-procedures';
-import { decodeAbiParameters, hexToString, type Hex, type PublicClient } from 'viem';
+import { BaseError, decodeAbiParameters, hexToString, numberToHex, RpcRequestError, type Hex, type PublicClient } from 'viem';
 import { classifyChainError } from './availability.js';
+import { isRateLimited } from './internal-txs.js';
 import { storableReason } from './revert-reason.js';
 import type { ChainToken } from '../source.js';
 
@@ -29,6 +30,13 @@ export function isCallFailedInEvm(err: unknown): boolean {
   }
   return false;
 }
+
+/**
+ * The node answered, and refused this block. External: a node that prunes, or that began from a snapshot, still has the logs of an old
+ * block and no longer its state, and every client says so in words of its own ("missing trie node", "BlockOutOfRangeError").
+ */
+const refusedBlock = (err: unknown): boolean =>
+  !isRateLimited(err) && err instanceof BaseError && err.walk((cause) => cause instanceof RpcRequestError) !== null;
 
 function cleaned(text: string, max: number): string | null {
   const clean = storableReason(text.replace(/\u0000+$/u, ''));
@@ -95,15 +103,20 @@ export class TokenMetaReader {
     return token;
   }
 
-  async #call(to: string, data: string, height: number): Promise<string | null> {
+  /** Asked at the block it was seen in. A token's name doesn't belong to a block, so where the node no longer knows that one, today's answer is as good. */
+  async #call(to: string, data: string, height: number | 'latest'): Promise<string | null> {
     try {
       const answer = await this.client.request({
         method: 'eth_call',
-        params: [{ to: to as Hex, data: data as Hex, gas: `0x${TOKEN_CALL_GAS.toString(16)}` as Hex }, `0x${height.toString(16)}` as Hex],
+        params: [
+          { to: to as Hex, data: data as Hex, gas: `0x${TOKEN_CALL_GAS.toString(16)}` as Hex },
+          height === 'latest' ? height : numberToHex(height),
+        ],
       });
       return typeof answer === 'string' ? answer : null;
     } catch (err) {
       if (isCallFailedInEvm(err)) return null;
+      if (height !== 'latest' && refusedBlock(err)) return this.#call(to, data, 'latest');
       throw classifyChainError(err, `tokenMeta(${to})`, this.rpcUrl);
     }
   }
