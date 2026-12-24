@@ -62,7 +62,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const panel = bitcoin(tab);
     await expect(button(panel, stop ? 'Move stop' : 'Set stop')).toBeVisible(wait);
     await expect(panel.getByText('Long', { exact: true })).toBeVisible(wait);
-    await expect(panel.getByText("Size and worth",{exact:true}).locator("..")).toContainText(fromUnits(expectedSize)+" BTC",wait);
+    await expect(panel.getByText('Size and worth', { exact: true }).locator('..')).toContainText(fromUnits(expectedSize) + ' BTC', wait);
     for (const [kind, price] of [
       ['Stop', stop],
       ['Target', target],
@@ -138,14 +138,14 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     await expectFront(second, 'next');
     await expect(second.locator('html')).toHaveAttribute('data-phone', '');
     const details = bitcoin(second);
-    const giveAccess = button(details,'Long');
-    await expect(button(details,'Move stop').or(giveAccess)).toBeVisible(wait);
+    const giveAccess = button(details, 'Long');
+    await expect(button(details, 'Move stop').or(giveAccess)).toBeVisible(wait);
     if (await giveAccess.isVisible()) {
       await giveAccess.tap(wait);
-      const form = second.getByRole('dialog',{name:'Long Bitcoin',exact:true});
-      await openWallet(second,'tap');
+      const form = second.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
+      await openWallet(second, 'tap');
       await expect(button(details, 'Move stop')).toBeVisible(wait);
-      await button(form,'Close this page').tap(wait);
+      await button(form, 'Close this page').tap(wait);
     }
     await show(second, '57000', '63000');
     await state(size, '57000', '63000');
@@ -155,10 +155,15 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     await page.unroute(submitted);
   }
   // The second tab can renew sign-in. Wait for a read begun here after it closes before asking for a new permission (#17651).
-  await page.waitForRequest(async request=>{
+  await page.waitForRequest(async (request) => {
     const url = new URL(request.url());
-    return request.method()==='GET' && url.pathname==='/api/v1/venue/session' && url.searchParams.get('owner')===owner && (await request.response())?.ok()===true;
-  },wait);
+    return (
+      request.method() === 'GET' &&
+      url.pathname === '/api/v1/venue/session' &&
+      url.searchParams.get('owner') === owner &&
+      (await request.response())?.ok() === true
+    );
+  }, wait);
   const closeSheets = async () => {
     const close = button(page, 'Close this page');
     for (let i = 0; i < 4 && (await close.count()); i++) {
@@ -218,7 +223,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await state(size / 2n, '58000', null);
   await closeSheets();
   await market(page);
-  await show(page, "58000", null, size / 2n);
+  await show(page, '58000', null, size / 2n);
   await closeSheets();
   await remove('stop');
   await state(size / 2n, null, null);

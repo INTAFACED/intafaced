@@ -1,4 +1,4 @@
-import {expect} from './journey.mjs';
+import { expect } from './journey.mjs';
 import { CHOOSE, chooseWallet, expectFront } from './next-front.mjs';
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const coin = async (page) => {

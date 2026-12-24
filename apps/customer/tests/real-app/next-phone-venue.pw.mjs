@@ -9,7 +9,7 @@ import { signIn } from './desk.mjs';
 import { api, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
-import { button,coin,allow } from "./next-phone.mjs";
+import { button, coin, allow } from './next-phone.mjs';
 import { expectFront, openWallet, signInThere } from './next-front.mjs';
 import { nextVenue, wallet, START, FRONT } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
