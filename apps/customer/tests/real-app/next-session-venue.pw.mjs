@@ -2,7 +2,8 @@
 import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
-import { doorCalls } from './venue-door.mjs';
+import { privateKeyToAccount } from 'viem/accounts';
+import { signedOnVenue, venueNow, doorCalls } from './venue-door.mjs';
 import { fillTicket, openToTrade, theTrade, windowsAway } from './next-front.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 const run = nextVenue('session');
@@ -12,6 +13,12 @@ test('J-derivatives-27 #5 and #8 keep the exchange refusal for a stock outside h
   test.setTimeout(270_000);
   page.setDefaultTimeout(30_000);
   const { owner, privateKey } = await wallet('XSTK-PERP');
+  await signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), {
+    kind: 'update_leverage',
+    symbol: 'XSTD-PERP',
+    leverageBps: 50_000,
+    marginMode: 'isolated',
+  });
   const read = async (path) => (await venueRecord(owner, path)).value;
   const market = async (symbol) => (await read('/markets')).find((m) => m.symbol === symbol);
   const session = async (state) =>
