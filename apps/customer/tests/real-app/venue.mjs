@@ -64,6 +64,11 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     withSettings(hl, () => restartWithSetting('trade', SWITCH, value));
     onSimulator = hl === null;
   });
+  test.afterEach(async () => {
+    if (hl) return;
+    const w = (await testVenue('/test/switches', {})).body.appWeightMinute;
+    console.log(`WEIGHT ${new Date().toISOString()} spent ${w.spent} of ${w.limit}, ${w.endsInMs} ms left, after: ${journeyTest.info().title.slice(0, 60)}`);
+  });
   test.afterAll(async () => {
     test.setTimeout(240_000);
     // A replayed file fails on every request its recording had no answer for, by its key, even one no step checked,
@@ -427,6 +432,7 @@ export async function testVenueMinuteHasRoom() {
   const { status, body } = await testVenue('/test/switches', {});
   expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
   const { spent, limit, endsInMs } = body.appWeightMinute;
+  console.log(`ROOM ${new Date().toISOString()} spent ${spent} of ${limit}, ${endsInMs} ms left`);
   if (limit === null || limit - spent >= TEST_DESK_WEIGHT) return;
   journeyTest.setTimeout(journeyTest.info().timeout + endsInMs);
   const until = Date.now() + endsInMs;
