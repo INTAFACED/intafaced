@@ -62,6 +62,7 @@ function fakeVenue(positions: Position[] = [ETH_LONG]) {
   const fake = {
     positions,
     withdrawable: '500',
+    mode: 'default',
     exchangeBodies: [] as string[],
     exchange: [] as Answer[],
     onApplied: null as null | (() => void),
@@ -80,6 +81,8 @@ function fakeVenue(positions: Position[] = [ETH_LONG]) {
       ],
       universe: [{ name: 'PURR/USDC', tokens: [1, 0], index: 0 }],
     }),
+    userAbstraction: () => fake.mode,
+    spotClearinghouseState: () => ({ balances: [{ coin: 'USDC', token: 0, total: '1000', hold: '150', entryNtl: '0.0' }] }),
     extraAgents: () => [{ name: 'auto-top-up', address: AGENT, validUntil: NOW + 86_400_000 }],
     clearinghouseState: () => ({
       marginSummary: { accountValue: '650' },
@@ -141,6 +144,14 @@ describe('isolatedMargin: the position and how much may be taken out, read from 
     expect(v.side).toBe('short');
     expect(v.minimumMargin).toBe(a('100.000001'));
     expect(v.removable).toBe(a('49.999999'));
+  });
+
+  // Catches: nobody with one balance can add margin, because the futures state says that nothing is free there.
+  it('what may be added comes from the one balance where there is one, and from the futures side where they stand apart', async () => {
+    const { fake, venue } = fakeVenue();
+    expect((await venue.isolatedMargin(account, 'ETH-PERP')).value).toMatchObject({ free: a('500'), asset: 'USDC-PERP' });
+    Object.assign(fake, { mode: 'unifiedAccount', withdrawable: '0.0' });
+    expect((await venue.isolatedMargin(account, 'ETH-PERP')).value).toMatchObject({ free: a('850'), asset: 'USDC' });
   });
 });
 
