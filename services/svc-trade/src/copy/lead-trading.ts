@@ -74,39 +74,7 @@ export interface LeadTradingDeps {
   readonly ownerDay: CopyOwnerDay;
 }
 
-export interface LeadTradeView {
-  readonly orderId: string;
-  readonly symbol: string;
-  readonly side: 'buy' | 'sell';
-  readonly price: string | null;
-  readonly amount: string;
-  readonly filled: string;
-  readonly status: string;
-  readonly at: string;
-}
-
-export interface LeadTradesView {
-  readonly ongoing: readonly LeadTradeView[];
-  readonly history: readonly LeadTradeView[];
-  readonly counts: { readonly ongoing: number; readonly history: number };
-}
-
-export interface LeadCopierView {
-  readonly followRef: string;
-  readonly status: 'Active' | 'Paused' | 'Stopping' | 'Close only' | 'Stopped';
-  readonly since: string;
-}
-
-const LEAD_TRADES_PAGE = 50;
 const ONGOING = ['pending', 'open'] as const;
-
-const STATUS_TEXT: Record<string, LeadCopierView['status']> = {
-  ACTIVE: 'Active',
-  PAUSED: 'Paused',
-  STOPPING: 'Stopping',
-  CLOSE_ONLY: 'Close only',
-  DETACHED: 'Stopped',
-};
 
 export class LeadTrading {
   constructor(private readonly deps: LeadTradingDeps) {}
@@ -191,46 +159,6 @@ export class LeadTrading {
     return row?.lead === false;
   }
 
-  async trades(principal: Principal): Promise<LeadTradesView> {
-    const rows = (status: 'ongoing' | 'history') => this.deps.sql<Array<TradeRow>>`
-      SELECT o.id, m.symbol, o.side, o.price::text AS price, o.qty::text AS qty, o.filled_qty::text AS filled, o.status::text AS status,
-             l.created_at
-        FROM trade.copy_lead_orders l
-        INNER JOIN trade.orders o ON o.id = l.order_id
-        INNER JOIN trade.markets m ON m.id = o.market_id
-       WHERE l.leader_user_id = ${principal.userId} AND l.lead
-         AND ${status === 'ongoing' ? this.deps.sql`o.status::text IN ${this.deps.sql([...ONGOING])}` : this.deps.sql`o.status::text NOT IN ${this.deps.sql([...ONGOING])}`}
-       ORDER BY l.created_at DESC, o.id DESC
-       LIMIT ${LEAD_TRADES_PAGE}`;
-    const [ongoing, history, [counts]] = await Promise.all([
-      rows('ongoing'),
-      rows('history'),
-      this.deps.sql<Array<{ ongoing: string; history: string }>>`
-        SELECT count(*) FILTER (WHERE o.status::text IN ${this.deps.sql([...ONGOING])})::text AS ongoing,
-               count(*) FILTER (WHERE o.status::text NOT IN ${this.deps.sql([...ONGOING])})::text AS history
-          FROM trade.copy_lead_orders l INNER JOIN trade.orders o ON o.id = l.order_id
-         WHERE l.leader_user_id = ${principal.userId} AND l.lead`,
-    ]);
-    return {
-      ongoing: ongoing.map(tradeView),
-      history: history.map(tradeView),
-      counts: { ongoing: Number(counts?.ongoing ?? 0), history: Number(counts?.history ?? 0) },
-    };
-  }
-
-  async copiers(principal: Principal): Promise<LeadCopierView[]> {
-    const rows = await this.deps.sql<Array<{ follow_id: string; relationship_state: string; created_at: Date }>>`
-      SELECT follow_id, relationship_state, created_at FROM trade.copy_follows
-       WHERE leader_id = ${principal.userId}
-       ORDER BY created_at DESC, follow_id DESC
-       LIMIT ${LEAD_TRADES_PAGE}`;
-    return rows.map((r) => ({
-      followRef: r.follow_id.slice(0, 8),
-      status: STATUS_TEXT[r.relationship_state] ?? 'Stopped',
-      since: new Date(r.created_at).toISOString(),
-    }));
-  }
-
   private async refuseUnderEquity(userId: string): Promise<void> {
     const min = this.deps.minVenueUsdc;
     if (min === null) {
@@ -277,28 +205,4 @@ export class LeadTrading {
        WHERE l.leader_user_id = ${userId} AND l.lead AND l.side = 'buy' AND l.created_at >= ${start.toISOString()}`;
     return parseAmount(row?.bought ?? '0');
   }
-}
-
-type TradeRow = {
-  id: string;
-  symbol: string;
-  side: 'buy' | 'sell';
-  price: string | null;
-  qty: string;
-  filled: string;
-  status: string;
-  created_at: Date;
-};
-
-function tradeView(r: TradeRow): LeadTradeView {
-  return {
-    orderId: r.id,
-    symbol: r.symbol,
-    side: r.side,
-    price: r.price === null ? null : formatAmount(parseAmount(r.price)),
-    amount: formatAmount(parseAmount(r.qty)),
-    filled: formatAmount(parseAmount(r.filled)),
-    status: r.status,
-    at: new Date(r.created_at).toISOString(),
-  };
 }

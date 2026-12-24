@@ -90,7 +90,6 @@ import { presentPairRisk } from './spot/pair-rules.js';
 import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-store.js';
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
 import { parseCopyFeeShareLawJson, parseCopyJurisdictionLawJson } from './copy/fee-share-law.js';
-import { parseCopyMetricDefinitionsJson } from './copy/leader-profile.js';
 import { parseCopyMinTier } from './copy/follow-gate.js';
 import { parseCopyMinInvestment, parseCopyOwnerDay } from './copy/follow-rules.js';
 import { CopyService } from './copy/copy-service.js';
@@ -241,7 +240,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   });
   const copyFeeShareLaw = parseCopyFeeShareLawJson(env.TRADE_COPY_FEE_SHARE_LAW);
   const copyJurisdictionLaw = parseCopyJurisdictionLawJson(env.TRADE_COPY_JURISDICTION_LAW);
-  const copyMetricDefinitions = parseCopyMetricDefinitionsJson(env.TRADE_COPY_METRIC_DEFINITIONS);
   const copyMinTier = parseCopyMinTier(env.TRADE_COPY_MIN_TIER);
   const copyMinInvestment = parseCopyMinInvestment(env.TRADE_COPY_MIN_INVESTMENT);
   const copyOwnerDay = parseCopyOwnerDay(env.TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES);
@@ -343,7 +341,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     accountAdmission: tradingControls,
     feeShareLaw: copyFeeShareLaw,
     jurisdictionLaw: copyJurisdictionLaw,
-    metricDefinitions: copyMetricDefinitions,
     minTier: copyMinTier,
     minInvestment: copyMinInvestment,
     ownerDay: copyOwnerDay,
@@ -397,7 +394,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     minVenueUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MIN_VENUE_USDC),
     following: (userId) => leadFollowing({ follows: copyStore, directory: leaderDirectory }, userId),
     venueUsdc: (userId) => leadVenueUsdc({ venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore }, userId),
-    missionMinUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MISSION_MIN_USDC),
     limits: {
       dailyBuyCap: parseLeadDailyBuyCap(env.TRADE_COPY_LEAD_DAILY_BUY_CAP),
       pairHolding: parseLeadPairHolding(env.TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS),

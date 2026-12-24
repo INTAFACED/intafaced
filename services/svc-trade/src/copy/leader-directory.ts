@@ -6,16 +6,7 @@ import { CopyError } from './errors.js';
 import { isPgUniqueViolation, SqlCopyFollowStore, type CopyFollowStore } from './follow-store.js';
 import type { CopyFollow } from './follows.js';
 import type { CopyFeeShareLaw } from './fee-share-law.js';
-import {
-  decodeEventCursor,
-  presentLeaderEvent,
-  stateChangeEvent,
-  type CopyLeaderEventKind,
-  type EventCursor,
-  type LeaderEventDetail,
-  type LeaderEventsPage,
-  type StoredLeaderEvent,
-} from './leader-events.js';
+import { stateChangeEvent, type CopyLeaderEventKind, type LeaderEventDetail, type StoredLeaderEvent } from './leader-events.js';
 import {
   customerStatus,
   decodeListingCursor,
@@ -32,7 +23,6 @@ import {
   type CopyLeaderMarketMode,
   type CopyLeaderRecordKind,
   type LeaderDirectoryPage,
-  type LeaderDirectoryRow,
   type StoredLeaderListing,
   type UpsertLeaderListingInput,
 } from './leader-listing.js';
@@ -99,7 +89,6 @@ interface LeaderBackend {
   countFollowers(leaderUserId: string, now: Date): Promise<number>;
   insertEvent(event: StoredLeaderEvent): Promise<void>;
   insertCapacityFullOnce(listing: StoredLeaderListing, occurredAt: Date): Promise<void>;
-  listEvents(leaderRef: string, since: Date, before: EventCursor, limit: number): Promise<StoredLeaderEvent[]>;
   insertAudit(row: AuditInsert): Promise<void>;
   loadRequest(clientRequestId: string): Promise<StoredRequest | null>;
   insertRequest(clientRequestId: string, kind: string, fingerprint: string, result: OperatorListingResult, at: Date): Promise<void>;
@@ -285,27 +274,6 @@ export class LeaderDirectory {
     const last = page[page.length - 1];
     const nextCursor = rows.length > limit && last?.listedAt ? encodeListingCursor(last.listedAt, last.leaderRef) : null;
     return { leaders, nextCursor };
-  }
-
-  async listedLeader(leaderRef: string): Promise<{ readonly row: LeaderDirectoryRow; readonly leaderUserId: string }> {
-    const ref = leaderRef.trim();
-    const listing = ref ? await this.backend.getByRef(ref, false) : null;
-    if (!listing || listing.state !== 'listed') throw new CopyError('Leader not found', 'trade.copy_leader_not_found');
-    return {
-      row: presentLeaderRow(listing, await this.backend.countFollowers(listing.leaderUserId, this.now()), this.feeShareLaw),
-      leaderUserId: listing.leaderUserId,
-    };
-  }
-
-  async followEvents(input: { leaderUserId: string; since: Date; limit?: number; cursor?: string | null }): Promise<LeaderEventsPage> {
-    const limit = publishedCopyPageLimit(input.limit, 'trade.copy_follow_events_limit_unset', 'followEvents');
-    const listing = await this.backend.getByUser(input.leaderUserId, false);
-    if (!listing) return { events: [], nextCursor: null };
-    const rows = await this.backend.listEvents(listing.leaderRef, input.since, decodeEventCursor(input.cursor), limit + 1);
-    const page = rows.slice(0, limit);
-    const last = page[page.length - 1];
-    const nextCursor = rows.length > limit && last ? encodeListingCursor(last.occurredAt, last.eventId) : null;
-    return { events: page.map(presentLeaderEvent), nextCursor };
   }
 
   async upsertListing(principal: Principal, input: UpsertLeaderListingInput): Promise<OperatorListingResult> {
@@ -514,21 +482,6 @@ class MemoryLeaderBackend implements LeaderBackend {
     });
   }
 
-  async listEvents(leaderRef: string, since: Date, before: EventCursor, limit: number): Promise<StoredLeaderEvent[]> {
-    return this.events
-      .filter((event) => event.leaderRef === leaderRef && event.occurredAt > since)
-      .filter((event) => {
-        if (!before.hasCursor) return true;
-        const at = before.occurredAt;
-        return event.occurredAt < at || (event.occurredAt.getTime() === at.getTime() && event.eventId < before.eventId);
-      })
-      .sort((a, b) => {
-        const byTime = b.occurredAt.getTime() - a.occurredAt.getTime();
-        return byTime !== 0 ? byTime : a.eventId < b.eventId ? 1 : a.eventId > b.eventId ? -1 : 0;
-      })
-      .slice(0, limit);
-  }
-
   async insertAudit(): Promise<void> {
     return undefined;
   }
@@ -676,34 +629,6 @@ class SqlLeaderBackend implements LeaderBackend {
           WHERE leader_ref = ${listing.leaderRef} AND kind = 'capacity_full'
        )
     `;
-  }
-
-  async listEvents(leaderRef: string, since: Date, before: EventCursor, limit: number): Promise<StoredLeaderEvent[]> {
-    const rows = await this.sql<
-      Array<{
-        event_id: string;
-        leader_ref: string;
-        kind: CopyLeaderEventKind;
-        occurred_at: Date | string;
-        published_detail: LeaderEventDetail;
-      }>
-    >`
-      SELECT event_id, leader_ref, kind, occurred_at, published_detail
-        FROM trade.copy_leader_events
-       WHERE leader_ref = ${leaderRef}
-         AND occurred_at > ${since}
-         AND occurred_at <= ${before.occurredAt}
-         AND NOT (occurred_at = ${before.occurredAt} AND event_id >= ${before.eventId}::uuid)
-       ORDER BY occurred_at DESC, event_id DESC
-       LIMIT ${limit}
-    `;
-    return rows.map((row) => ({
-      eventId: row.event_id,
-      leaderRef: row.leader_ref,
-      kind: row.kind,
-      occurredAt: asDate(row.occurred_at) ?? new Date(0),
-      detail: row.published_detail,
-    }));
   }
 
   async insertAudit(row: AuditInsert): Promise<void> {
