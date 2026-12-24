@@ -824,12 +824,14 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
 export function SwapForm({
   id,
   way,
+  amount,
   first,
   at,
   from: place,
 }: {
   id: string;
   way: 'buy' | 'sell';
+  /** What a sentence said of it: dollars to pay, or coins to sell. */ amount?: string;
   /** The price it waits for, when a sentence said one. */ first?: Dec;
   at: number;
   /** Where it is sold from, when he has it in both places. */ from?: ReactNode;
@@ -839,7 +841,7 @@ export function SwapForm({
     open = useOpens(),
     account = useKnown(plug.account),
     buys = way === 'buy',
-    [text, set] = useState(''),
+    [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null);
   const here = (useKnown(plug.holdings) ?? []).find((h) => h.asset === a?.symbol && h.where === 'trading')?.amount ?? '0';
   useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);

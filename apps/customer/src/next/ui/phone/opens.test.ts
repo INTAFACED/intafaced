@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Draft, Outcome } from '../../plug.ts';
-import { inSight, keyboardAt, staysUnder, type Any } from './opens.ts';
+import { fills, inSight, keyboardAt, staysUnder, type Any } from './opens.ts';
 
 /** What the page lifts for the keyboard: `page` tall, `v` in sight, and drawn `drawn` times as large by itself. */
 const lift = (page: number, v: { height: number; scale: number; offsetTop: number }, drawn: number): number =>
@@ -40,4 +40,14 @@ it('measures the page and not the window, also when it was moved up for the keyb
   expect(at(337, -337)).toEqual({ types: true, lift: 0, pan: 337, see: 358 });
   expect(at(120, -120)).toEqual({ types: true, lift: 217, pan: 120, see: 358 });
   expect(at(120, 0)).toEqual({ types: true, lift: 217, pan: 120, see: 358 });
+});
+
+// Catches: "sell all my uni at 6" opening nothing on the phone, and "sell $100 of my sol above 70" opening a form that would have sold 100 SOL.
+it('opens the form of a coin only with an amount that form counts in', () => {
+  const swap = (x: { amount?: string; at?: string }): boolean => fills({ k: 'swap', id: 'UNI', way: 'sell', ...x });
+  expect(swap({ amount: '380.9', at: '6' })).toBe(true);
+  expect(swap({ at: '6' })).toBe(true);
+  expect(swap({ amount: '$100', at: '70' })).toBe(false);
+  expect(swap({ amount: '2 sol' })).toBe(false);
+  expect(swap({})).toBe(false);
 });
