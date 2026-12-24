@@ -210,3 +210,70 @@ describe('the market listing while the venue does not answer', () => {
     expect((await venue.mids()).value.size).toBe(1);
   });
 });
+
+describe('the withdrawals an account signed', () => {
+  const OWNER = `0x${'a1'.repeat(20)}`;
+  const STRANGER = `0x${'b2'.repeat(20)}`;
+  const VENUE_CUTS_AT = 2_000;
+  const START = Date.parse('2026-12-24T05:00:00.000Z');
+  const hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+  const deposit = (time: number) => ({ time, hash: hash(time), delta: { type: 'deposit', usdc: '1.0' } });
+  const paid = (nonce: number) => ({
+    time: nonce + 280_000,
+    hash: hash(nonce),
+    delta: { type: 'withdraw', usdc: '9.0', nonce: nonce * 1000, fee: '1.0' },
+  });
+
+  function account(ledgers: Record<string, { time: number }[]>) {
+    let now = START;
+    const starts: number[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { user, startTime } = JSON.parse(init.body) as { user: string; startTime: number };
+      starts.push(startTime);
+      const listed = (ledgers[user] ?? []).filter((e) => e.time >= startTime).sort((x, y) => x.time - y.time);
+      return { ok: true, status: 200, text: async () => JSON.stringify(listed.slice(0, VENUE_CUTS_AT)) };
+    };
+    const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(now), shareReads: true });
+    const statuses = (nonces: number[], owner = OWNER) =>
+      Promise.all(
+        nonces.map(async (n) => {
+          const { value } = await venue.withdrawal({ venueId: venue.venue.id, owner, subAccount: null }, String(n));
+          return value === null ? null : `${value.status} ${value.txHash}`;
+        }),
+      );
+    return { venue, starts, statuses, tick: (ms: number) => (now += ms) };
+  }
+
+  // Catches: every withdrawal somebody ever signed costing a read of its own at each look (#17292); each answer is right either way, so only the count shows it.
+  it('are read in one go with the deposits, and one the venue has listed is not asked for again', async () => {
+    const old = Array.from({ length: 10 }, (_, i) => START - (i + 1) * 86_400_000);
+    const open = START - 60_000;
+    const ledger = old.map(paid);
+    const s = account({ [OWNER]: ledger });
+    const done = old.map((n) => `done ${hash(n)}`);
+    expect(await s.statuses([...old, open])).toEqual([...done, null]);
+    await s.venue.deposits({ venueId: s.venue.venue.id, owner: OWNER, subAccount: null });
+    expect(s.starts).toEqual([0]);
+
+    s.tick(READ_FRESH_MS.history);
+    expect(await s.statuses(old)).toEqual(done);
+    expect(s.starts).toEqual([0]);
+
+    ledger.push(paid(open));
+    expect(await s.statuses([open])).toEqual([`done ${hash(open)}`]);
+    expect(s.starts).toEqual([0, 0]);
+    expect(await s.statuses([open], STRANGER)).toEqual([null]);
+  });
+
+  // Catches: a paid withdrawal that stays pending for good, because the venue leaves the newest entries out of a long list.
+  it('one that a long list was cut before is still found, and one not paid yet is never shown as arrived', async () => {
+    const [arrived, open] = [START - 600_000, START - 60_000];
+    const busy = Array.from({ length: VENUE_CUTS_AT + 5 }, (_, i) => deposit(START - 90 * 86_400_000 + i));
+    const s = account({ [OWNER]: [...busy, paid(arrived)] });
+    expect(await s.statuses([arrived, open])).toEqual([`done ${hash(arrived)}`, null]);
+    s.tick(READ_FRESH_MS.history);
+    s.starts.length = 0;
+    expect(await s.statuses([arrived])).toEqual([`done ${hash(arrived)}`]);
+    expect(s.starts).toEqual([]);
+  });
+});
