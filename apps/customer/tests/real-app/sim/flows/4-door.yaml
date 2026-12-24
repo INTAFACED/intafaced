@@ -1,20 +1,24 @@
 appId: com.apple.mobilesafari
 ---
-- openLink: ${URL}/login?redirect=/home
-- extendedWaitUntil: { visible: 'Sign in', timeout: 60000 }
-- waitForAnimationToEnd: { timeout: 3000 }
-- takeScreenshot: 01-door
-- tapOn: { text: 'Email, phone or handle' }
-- waitForAnimationToEnd: { timeout: 2500 }
-- takeScreenshot: 02-keyboard
+- openLink: 'http://127.0.0.1:3210/login?redirect=/home'
+- runScript: { file: wait.js, env: { MS: '9000' } }
+- takeScreenshot: 4a-door
+- runScript: { file: at.js, env: { WHAT: 'Email, phone or handle' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '2500' } }
+- takeScreenshot: 4b-keyboard
 - inputText: 'somebody'
-- takeScreenshot: 03-typed
-- hideKeyboard
-- waitForAnimationToEnd: { timeout: 2500 }
-- takeScreenshot: 04-keyboard-gone
-- tapOn: 'Password'
-- waitForAnimationToEnd: { timeout: 2500 }
-- takeScreenshot: 05-password
-- tapOn: { text: 'Password', index: 0, optional: true }
-- waitForAnimationToEnd: { timeout: 2500 }
-- takeScreenshot: 06-password-keyboard
+- runScript: { file: wait.js, env: { MS: '1200' } }
+- takeScreenshot: 4c-typed
+- runScript: { file: at.js, env: { WHAT: 'Sign in$' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '2000' } }
+- takeScreenshot: 4d-keyboard-gone
+- runScript: { file: at.js, env: { WHAT: 'Password$' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '2500' } }
+- takeScreenshot: 4e-password
+- runScript: { file: at.js, env: { WHAT: 'Password$' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '2500' } }
+- takeScreenshot: 4f-password-keyboard

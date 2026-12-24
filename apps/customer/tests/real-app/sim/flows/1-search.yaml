@@ -1,0 +1,23 @@
+appId: com.apple.mobilesafari
+---
+- openLink: 'http://127.0.0.1:3210/home'
+- runScript: { file: wait.js, env: { MS: '9000' } }
+- tapOn: { point: '50%,22%', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '1500' } }
+- takeScreenshot: 1a-home
+- swipe: { start: '50%,60%', end: '50%,25%', duration: 250 }
+- runScript: { file: wait.js, env: { MS: '1500' } }
+- takeScreenshot: 1b-scrolled
+- swipe: { start: '50%,30%', end: '50%,70%', duration: 250 }
+- runScript: { file: wait.js, env: { MS: '1500' } }
+- runScript: { file: at.js, env: { WHAT: 'Search' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '2500' } }
+- takeScreenshot: 1c-search
+- inputText: 'long btc 200 stop 2%'
+- runScript: { file: wait.js, env: { MS: '1200' } }
+- takeScreenshot: 1d-typed
+- runScript: { file: at.js, env: { WHAT: 'Clear' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '1500' } }
+- takeScreenshot: 1e-cleared

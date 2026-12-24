@@ -1,14 +1,26 @@
 appId: com.apple.mobilesafari
 ---
-- openLink: ${URL}/money
-- extendedWaitUntil: { visible: 'Can leave now.*', timeout: 60000 }
-- takeScreenshot: 01-money
-- tapOn: { text: 'Send', index: 0 }
-- waitForAnimationToEnd: { timeout: 3000 }
-- takeScreenshot: 02-send
-- tapOn: { text: 'To', index: 0 }
-- waitForAnimationToEnd: { timeout: 2000 }
-- takeScreenshot: 03-to
-- swipe: { start: '50%, 25%', end: '50%, 10%', duration: 300 }
-- waitForAnimationToEnd: { timeout: 2000 }
-- takeScreenshot: 04-dragged-with-keyboard
+- openLink: 'http://127.0.0.1:3210/money'
+- runScript: { file: wait.js, env: { MS: '9000' } }
+- takeScreenshot: 3a-money
+- runScript: { file: at.js, env: { WHAT: 'Send' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '3500' } }
+- takeScreenshot: 3b-send
+- runScript: { file: at.js, env: { WHAT: 'To$' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '2500' } }
+- takeScreenshot: 3c-to
+- inputText: '0x88df2bc15512b5e15a61c45ac6efcc13c84e5af2'
+- runScript: { file: wait.js, env: { MS: '1200' } }
+- takeScreenshot: 3d-to-typed
+- runScript: { file: at.js, env: { WHAT: 'Amount' } }
+- tapOn: { point: '${output.at}', waitToSettleTimeoutMs: 100, retryTapIfNoChange: false }
+- runScript: { file: wait.js, env: { MS: '2500' } }
+- takeScreenshot: 3e-amount
+- inputText: '4.27'
+- runScript: { file: wait.js, env: { MS: '1200' } }
+- takeScreenshot: 3f-amount-typed
+- swipe: { start: '50%,30%', end: '50%,12%', duration: 250 }
+- runScript: { file: wait.js, env: { MS: '1200' } }
+- takeScreenshot: 3g-pushed-with-keyboard

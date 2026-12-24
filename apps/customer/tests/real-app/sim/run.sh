@@ -20,9 +20,10 @@ lim 40 xcrun simctl io "$d" screenshot out/00-first.png; say "first picture: $?"
 wait $get; say "tool: $?"; export MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED=true MAESTRO_DRIVER_STARTUP_TIMEOUT=240000
 xcrun simctl io "$d" recordVideo --codec h264 --force out/film.mp4 >/dev/null 2>&1 & v=$!
 for f in "$D"/flows/*.yaml; do
-  n=$(basename "$f" .yaml); mkdir -p "out/$n"
-  ( cd "out/$n" && echo "== $n" >>../page.log && lim 420 ../../maestro/bin/maestro --udid "$d" test -e URL="$U" "$f" ) >"out/$n.log" 2>&1; say "$n: $?"
-  tail -25 "out/$n.log" | cut -c1-200
+  n=$(basename "$f" .yaml); echo "== $n" >>out/page.log
+  lim 330 maestro/bin/maestro --udid "$d" test --debug-output "$PWD/dbg/$n" --flatten-debug-output "$f" >"out/$n.log" 2>&1; say "$n: $?"
   lim 30 xcrun simctl io "$d" screenshot "out/$n-end.png" >/dev/null 2>&1
+  find . "$HOME/.maestro" -name "[1-9][a-z]-*.png" -not -path "./out/*" -newer out/server.log -exec cp {} out/ \; 2>/dev/null
+  grep -E "FAILED|not found|rror" "out/$n.log" | head -4 | cut -c1-200
 done
 kill -INT $v; sleep 4; say done; cat out/misses.log 2>/dev/null | head -40
