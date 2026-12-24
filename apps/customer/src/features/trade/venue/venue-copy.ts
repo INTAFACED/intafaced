@@ -33,7 +33,7 @@ export const venueCopy = defineCopy('trade.venue', {
   'Signer not on venue network':
     'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
 
-  'Venue down': '{venue} isn’t answering. Nothing was changed there. Trying again.',
+  'Venue down': '{venue} isn’t answering. Trying again.',
   'Try again': 'Try again',
   'Not read': 'Not read.',
   'Venue unavailable': 'The venue is not answering: {detail}',
