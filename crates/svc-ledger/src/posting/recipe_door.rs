@@ -838,11 +838,6 @@ fn campaign_lock(named: &str, input: &Json) -> Result<Request, String> {
     }
     let (label, key, reason) = match named {
         "campaignRewardLock" => ("locked reward amount", "lock", "campaigns.reward.locked"),
-        "campaignRewardUnlock" => (
-            "locked reward unlock amount",
-            "unlock",
-            "campaigns.reward.unlocked",
-        ),
         _ => (
             "locked reward forfeit amount",
             "forfeit",
@@ -859,10 +854,6 @@ fn campaign_lock(named: &str, input: &Json) -> Result<Request, String> {
         "lock" => vec![
             leg(rewards_engine(asset_id), "credit", amount),
             leg(pot, "debit", amount),
-        ],
-        "unlock" => vec![
-            leg(pot, "credit", amount),
-            leg(available("user", user_id, asset_id), "debit", amount),
         ],
         _ => vec![
             leg(pot, "credit", amount),
