@@ -78,6 +78,7 @@ export const USER_VENUE_READS = {
   borrowedBooks: { path: '/borrowed-books', args: [] },
   copyAccount: { path: '/copy-account', args: ['account', 'wanted'] },
   undoCopy: { path: '/undo-copy', args: ['account', 'undo'] },
+  forgetCopied: { path: '/forget-copied', args: ['account', 'forget'] },
 } as const satisfies { readonly [K in UserVenueReadName]: UserVenueReadSpec<NonNullable<Calls[K]>> };
 
 export type UserVenueReads = { readonly [K in UserVenueReadName]-?: NonNullable<Calls[K]> };

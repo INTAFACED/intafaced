@@ -1,4 +1,4 @@
-import { expect } from './journey.mjs';
+import {expect} from './journey.mjs';
 import { CHOOSE, chooseWallet, expectFront } from './next-front.mjs';
 export const button = (page, name) => page.getByRole('button', { name, exact: true });
 export const coin = async (page) => {
@@ -9,14 +9,17 @@ export const coin = async (page) => {
   await button(page.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap({ timeout: 30_000 });
 };
 
+/**
+ * Whether a button can be pressed, asked in one question. `isEnabled()` waits for its element: when the button changed its words after
+ * `isVisible()` had seen the old ones, the walk stood still for its whole 30 seconds with the new prompt in plain sight (#17574).
+ */
+const ready = (one) => one.and(one.page().getByRole('button', { disabled: false })).isVisible();
+
 export async function allow(sheet, until, asked, browserWallet) {
   const names = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   const next = async () => {
-    if ((await until.isVisible()) && (await until.isEnabled())) return 'ready';
-    for (const name of names) {
-      const step = button(sheet, name);
-      if (!asked.has(name) && (await step.isVisible()) && (await step.isEnabled())) return name;
-    }
+    if (await ready(until)) return 'ready';
+    for (const name of names) if (!asked.has(name) && (await ready(button(sheet, name)))) return name;
     return null;
   };
   for (let i = 0; i <= names.length; i++) {
@@ -24,7 +27,7 @@ export async function allow(sheet, until, asked, browserWallet) {
     await expect
       .poll(async () => (choice = await next()), {
         timeout: 30_000,
-        message: 'Only a new permission or the final action can follow a grant',
+        message: `Only a new permission or the final action can follow a grant. Pressed so far: ${[...asked].join(', ') || 'nothing'}`,
       })
       .not.toBeNull();
     if (choice === 'ready') return;

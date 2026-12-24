@@ -300,6 +300,7 @@ export const Fact = ({
   b,
   c,
   title,
+  open,
 }: {
   name: ReactNode;
   children?: ReactNode;
@@ -307,8 +308,10 @@ export const Fact = ({
   b?: ReactNode;
   c?: ReactNode;
   title?: string;
+  /** It is the market's and nobody's own, so it can be read while amounts are hidden. */
+  open?: boolean;
 }): JSX.Element => (
-  <div className="row bare fact" title={title}>
+  <div className="row bare fact" title={title} data-open={open || undefined}>
     <span className="name">{name}</span>
     {children !== undefined ? <span className="n wide">{children}</span> : null}
     {a !== undefined ? <span className="n a">{a}</span> : null}

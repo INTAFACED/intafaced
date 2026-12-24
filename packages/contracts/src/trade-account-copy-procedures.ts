@@ -251,3 +251,19 @@ export const ACCOUNT_COPY_CLEAR = defineProcedure({
     { verdict: 'refuse', input: { owner: OWNER, stands: '7' } },
   ],
 });
+
+/** Forgets whose account the copy was made of, here and wherever it was written down. The copy stays, with what the person did on it. */
+export const ACCOUNT_COPY_FORGET = defineProcedure({
+  ...base,
+  name: 'trade.accountCopy.forget',
+  kind: 'mutation',
+  path: 'accountCopy.forget',
+  access: WRITE,
+  refusals,
+  input: z.object({ owner, stands: z.string().max(20) }),
+  output: accountCopyViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, stands: '7' } },
+    { verdict: 'refuse', input: { owner: OWNER } },
+  ],
+});

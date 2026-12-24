@@ -3,7 +3,9 @@ import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
+import type { CopyNow } from '../../plug/copy.ts';
 import { cash, day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
+import { countedOf, type Counted } from '../sheet/rows.ts';
 import { useKept } from './kept.ts';
 import { known } from './trail.ts';
 
@@ -43,6 +45,13 @@ export function Why({ what, of, none }: { what: string; of: readonly Source[]; n
   const w = useWhy(what, ...of) ?? none;
   return w ? <p className="words">{w}</p> : null;
 }
+const NO_COPY = { at: 'none' } as const satisfies CopyNow;
+const NO_COPIES: Live<CopyNow> = { read: () => ({ is: 'known', value: NO_COPY, at: 0 }), watch: () => () => undefined };
+/** What stands where the line of everything they have isn't there: the past of a copied account arrives some seconds behind the copy. */
+export function useNoLine(none: string): string {
+  const coming = known(usePart(usePlug().copy?.now ?? NO_COPIES, (c) => 'made' in c && c.made?.past?.state === 'coming'));
+  return coming ? 'What it was worth before is still being read' : none;
+}
 /** What some lines did together. Null as soon as one of them isn't known: a sum without it would be wrong. */
 export function summed(of: readonly { effect: Dec | null }[]): Dec | null {
   let n: Dec = '0';
@@ -55,6 +64,15 @@ export function summed(of: readonly { effect: Dec | null }[]): Dec | null {
 /** What a line did to everything somebody has, or that nobody knows it. */
 export const Did = ({ of }: { of: Dec | null }): JSX.Element =>
   of === null ? <span className="dim">not known</span> : <span className={tone(of)}>{cash(of, true)}</span>;
+/** `countedOf`, for a page that says what a move of every price would make. */
+export function useCounted(): Counted {
+  const plug = usePlug(),
+    watch = useKept([plug], () => (f: () => void) => {
+      const off = [plug.account, plug.positions, plug.holdings, plug.money?.gaps].map((l) => l && whileSeen(l.watch)(f));
+      return () => off.forEach((x) => x?.());
+    });
+  return useSyncExternalStore(watch, () => countedOf(plug));
+}
 /** What stands where a figure isn't there: dots while it is being read, and a dash once it is clear that nobody can say it now. */
 export function useGap(...of: readonly Source[]): '…' | '–' {
   const why = useWhy('It', ...of);

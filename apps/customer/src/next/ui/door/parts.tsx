@@ -3,8 +3,8 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent, type JSX, typ
 import { useNow } from '../../base/use-live.ts';
 import type { DoorOrder, Person } from '../../plug/person.ts';
 
-/** Pages of today's app that the new front doesn't draw yet. */
-export const TODAY = { security: '/uc/safe', gotIn: '/uc/safe/compromised' } as const;
+/** The account's own pages that the door leads to. */
+export const SAFE = { security: '/uc/safe', gotIn: '/uc/safe/compromised' } as const;
 const ICON = {
   passkey:
     'M6.500 9.500a3 3 0 1 1 0-6 3 3 0 0 1 0 6ZM1.800 15.200c0-2.600 2-4.200 4.700-4.200.900 0 1.700.200 2.400.500M13 9.800a2.300 2.300 0 1 0-1.200-4.300M12.300 9.600v5.600l1.300-1.200M12.300 12h1.600',

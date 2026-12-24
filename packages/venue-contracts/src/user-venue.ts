@@ -3,7 +3,14 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { VenueDescriptor } from './adapter.js';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
-import type { AccountCopyFrom, AccountCopyUndo, AccountCopyWanted, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
+import type {
+  AccountCopyForget,
+  AccountCopyFrom,
+  AccountCopyUndo,
+  AccountCopyWanted,
+  BorrowedBook,
+  UserVenueAccountCopy,
+} from './account-copy.js';
 
 export interface UserVenueAccount {
   readonly venueId: string;
@@ -1783,6 +1790,8 @@ export interface UserVenue {
   copyAccount?(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>>;
   /** Takes the copy back: the account from before stands there again, as it was. */
   undoCopy?(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>>;
+  /** Nobody knows any more whose account the copy was made of. The copy stays. */
+  forgetCopied?(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>>;
 }
 
 export interface UserVenueSubAccountReads {

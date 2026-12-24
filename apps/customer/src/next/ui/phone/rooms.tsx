@@ -138,7 +138,7 @@ export function MarketsRoom(): JSX.Element {
         ) : today ? (
           moved?.traded ? (
             <>
-              <span>${short(moved.traded)} traded</span>
+              <span data-open>${short(moved.traded)} traded</span>
               {odd ? <span>{odd} move twice as far as usual</span> : null}
             </>
           ) : (
@@ -361,7 +361,7 @@ const MarketRow = memo(function MarketRow({
       press={() => open(buy ? { k: 'swap', id: a.id, way: 'buy' } : { k: 'coin', id: a.id }, at)}
       face={<Face of={a.symbol} share={a.group === 'stock'} />}
       name={a.name ?? a.symbol}
-      sub={`${a.symbol}${place ? ` ${place}` : ''}${says ? `, ${says}` : ''}`}
+      sub={<span data-open>{`${a.symbol}${place ? ` ${place}` : ''}${says ? `, ${says}` : ''}`}</span>}
       mid={<Small path={path} hand={still} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
       b={<Price id={buy ? (a.own ?? a.main) : a.main} />}
       d={
@@ -434,7 +434,7 @@ export function MoneyRoom(): JSX.Element {
         figure={
           <>
             {main}
-            {cents ? <i>.{cents}</i> : null}
+            {cents ? <i>{`.${cents}`}</i> : null}
           </>
         }
       >

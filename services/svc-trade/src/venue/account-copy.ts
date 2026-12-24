@@ -4,6 +4,7 @@ import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-moun
 import {
   ACCOUNT_COPY_BOOKS,
   ACCOUNT_COPY_CLEAR,
+  ACCOUNT_COPY_FORGET,
   ACCOUNT_COPY_GET,
   ACCOUNT_COPY_READ,
   ACCOUNT_COPY_TAKE,
@@ -153,6 +154,11 @@ export function accountCopyRouter(door: AccountCopyDoor | null | undefined) {
     clear: mountRecord(
       ACCOUNT_COPY_CLEAR,
       ({ input: { owner, stands, evenTraded } }) => told(owner, (venue, account) => venue.undoCopy?.(account, { stands, evenTraded })),
+      guards,
+    ),
+    forget: mountRecord(
+      ACCOUNT_COPY_FORGET,
+      ({ input: { owner, stands } }) => told(owner, (venue, account) => venue.forgetCopied?.(account, { stands })),
       guards,
     ),
   });

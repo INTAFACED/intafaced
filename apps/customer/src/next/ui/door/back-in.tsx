@@ -4,9 +4,10 @@ import type { Door } from '../../plug/person.ts';
 import { hour, when } from '../columns/kit.tsx';
 import type { DoorPart } from './index.tsx';
 import { Digits } from './digits.tsx';
-import { Again, Head, Icon, Main, Refusal, Secret, submit, TODAY, useOrder, type Enter } from './parts.tsx';
+import { Again, Head, Icon, Main, Refusal, Secret, submit, SAFE, useOrder, type Enter } from './parts.tsx';
 
-export type Turn = (part?: DoorPart) => void;
+/** To a page of the door; none is signing in. `going`: where signing in leads from now on. */
+export type Turn = (part?: DoorPart, going?: string) => void;
 type At<K extends Door['at']> = Extract<Door, { at: K }>;
 interface Card {
   enter: Enter;
@@ -126,7 +127,9 @@ function Help({ turn }: Card): JSX.Element {
         ))}
       </ul>
       <footer>
-        <a href={TODAY.gotIn}>Someone else got in?</a>
+        <button type="button" className="dr-text" onClick={() => turn(undefined, SAFE.gotIn)}>
+          Someone else got in?
+        </button>
         <ToSignIn turn={turn} />
       </footer>
     </form>

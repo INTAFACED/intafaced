@@ -9,7 +9,7 @@ import { Add, Everything, MoveIs, NAME, People, PlaceIs, Send, Shift } from './m
 import { Money, Month, Trades } from './mine.tsx';
 import { Sold, SureSell } from './sell.tsx';
 import { Done, Lost, Sure, SureMoney } from './sure.tsx';
-import { known, type Page } from './trail.ts';
+import { baseOf, known, type Page } from './trail.ts';
 
 export function PageOf({ page: p }: { page: Page }): JSX.Element {
   switch (p.k) {
@@ -56,6 +56,7 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'lost':
       return <Lost {...p} />;
     // The Mac and the phone each draw these themselves.
+    case 'deal':
     case 'account':
     case 'taken':
     case 'share':
@@ -129,6 +130,8 @@ export function titleOf(plug: Plug, p: Page): string {
       return 'Done';
     case 'lost':
       return 'Your order';
+    case 'deal':
+      return `${baseOf(plug, p.market)} trade`;
     case 'account':
       return 'Your account';
     case 'add':

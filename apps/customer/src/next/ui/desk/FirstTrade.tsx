@@ -338,7 +338,7 @@ function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: S
       <td>
         {price(q?.mark, m)} <State of={feed} />
       </td>
-      <td>
+      <td data-own>
         {waits ? '' : units(fit ? fit.size : trial?.size)} {note && <small title={'Size step ' + m.sizeStep + ' ' + m.base}>{note}</small>}
       </td>
       <td>{waits ? '' : cash(fit ? fit.value : trial?.value)}</td>

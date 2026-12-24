@@ -7,7 +7,7 @@ import { ahead, C, hair, kept, level, past, pen, upright, type Then } from './dr
 import { brief, dollars, held, pct, placesOf, plain, tone } from './figures.ts';
 import { Histories, type Want } from './histories.ts';
 import { dayWord, moveWord, placeOf, rangeOf, REACH, spanOf, stamp, timeWord, type Line } from './moment.ts';
-import { figuresOf, ifAll, marksOf, markOf, readNow, type If, type Kind, type Now, type Room, type Row } from './rows.ts';
+import { countedOf, figuresOf, ifAll, marksOf, markOf, readNow, type If, type Kind, type Now, type Room, type Row } from './rows.ts';
 
 type Cell = readonly [text: string, tone?: string];
 interface Drawn {
@@ -538,7 +538,7 @@ export class Engine {
       }
     }
     const m = this.line.moment,
-      i = m.is === 'if' ? ifAll(this.plug, this.now, m.move) : null,
+      i = m.is === 'if' && countedOf(this.plug) === 'all' ? ifAll(this.plug, this.now, m.move) : null,
       then = this.time();
     this.fit(then.from);
     for (const d of this.rows.values()) {
@@ -1127,6 +1127,12 @@ export class Engine {
       }
     }
     // the right side: what is left of everything after a fall or a rise
+    if (countedOf(this.plug) !== 'all') {
+      g.fillStyle = C.soft;
+      g.fillText('Your trades aren’t counted yet', X(-REACH), cy - 11 * k);
+      this.axis(h, t, W1, W2);
+      return;
+    }
     const all: [number, number][] = [];
     for (let j = -40; j <= 40; j++) {
       const mv = (j / 40) * REACH;

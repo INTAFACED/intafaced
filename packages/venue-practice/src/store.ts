@@ -139,8 +139,9 @@ export class PracticeStore {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     // One process at a time: two venues on one file would fill the same order twice.
-    this.db.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;');
+    this.db.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
     this.db.exec(SCHEMA);
+    this.atomic(() => this.forgetGone());
     this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'epoch', randomBytes(4).toString('hex'));
     this.epoch = text(this.row('SELECT v FROM venue WHERE k = ?', 'epoch'), 'v');
   }
@@ -252,6 +253,7 @@ export class PracticeStore {
       this.opened(newAccount(state.no, state.owner, state.createdAt));
       this.run('INSERT INTO copies (account, before, body) VALUES (?, ?, ?)', state.no, copy.before, freeze(copy.body));
       this.write(change);
+      this.forgetGone();
     });
     this.versions.delete(no);
     this.versions.set(state.no, 1);
@@ -266,6 +268,7 @@ export class PracticeStore {
       this.setAside(no, state.owner, state.no);
       this.run('UPDATE accounts SET owner = ? WHERE no = ?', state.owner, state.no);
       this.write(change);
+      this.forgetGone();
     });
     this.versions.delete(no);
     this.versions.set(state.no, version + 1);
@@ -286,6 +289,33 @@ export class PracticeStore {
     return r ? { before: whole(r, 'before'), body: thaw<T>(text(r, 'body')) } : null;
   }
 
+  /** Whose accounts these are copies of is written down nowhere any more: neither here nor in a copy that comes back without this one. Every copy stays. */
+  forgetAddress(no: number): void {
+    const mine = `WITH RECURSIVE mine (no) AS (VALUES (?) UNION SELECT before FROM copies JOIN mine ON account = mine.no)
+      SELECT account FROM copies WHERE account IN (SELECT no FROM mine)`;
+    this.atomic(() => this.rows(mine, no).forEach((r) => this.nameless(whole(r, 'account'))));
+  }
+
+  private nameless(no: number): void {
+    const copy = this.copyOf<object>(no);
+    if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null }), no);
+  }
+
+  /** A copy that can't come back any more keeps neither the address nor what happened there: both say whose account it was. */
+  private forgetGone(): void {
+    const gone = `WITH RECURSIVE kept (no) AS (
+        SELECT no FROM accounts WHERE owner NOT LIKE ? UNION SELECT before FROM copies JOIN kept ON account = kept.no
+      ) SELECT account FROM copies WHERE account NOT IN (SELECT no FROM kept)
+        AND (body NOT LIKE '%"address":null%' OR account IN (SELECT account FROM pasts))`;
+    for (const r of this.rows(gone, `%${SET_ASIDE}%`)) {
+      const no = whole(r, 'account');
+      this.nameless(no);
+      for (const table of ['pasts', 'past_fills', 'past_fundings']) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
+      this.pastFillLists.forget(no);
+      this.pastFundingLists.forget(no);
+    }
+  }
+
   /** The copies that stand here now and have no past yet, those made last first. */
   withoutPast<T>(): { readonly no: number; readonly body: T; readonly begins: Omit<PastPoint, 'at'> | null }[] {
     const sql = `SELECT copies.account AS no, copies.body AS body FROM copies JOIN accounts ON no = copies.account
@@ -304,6 +334,8 @@ export class PracticeStore {
       fills.forEach((f, seq) => this.run('INSERT INTO past_fills (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
       fundings.forEach((f, seq) => this.run('INSERT INTO past_fundings (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
       for (const { at, ...point } of points) if (at < first) this.point(no, at, point);
+      // They may have taken the copy back while this was read.
+      this.forgetGone();
     });
     this.pastFillLists.forget(no);
     this.pastFundingLists.forget(no);

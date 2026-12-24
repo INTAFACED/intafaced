@@ -98,7 +98,7 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
               ? `${moved.rose} rose and ${moved.fell} fell in 24 hours`
               : `${all.length} to choose from`
         }
-        figure={buy ? '' : moved?.traded ? `$${short(moved.traded)}` : ''}
+        figure={buy ? '' : moved?.traded ? <span data-open>${short(moved.traded)}</span> : ''}
         more={buy ? '' : 'traded in a day'}
       />
       <Tabs<Sort>
@@ -588,7 +588,9 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         />
         <Fact name="The price has to go">{at ? <Far id={o.market} to={at} /> : '–'}</Fact>
         <Fact name="Filled">
-          {many(o.filled)} of {many(o.size)}
+          <span data-own>
+            {many(o.filled)} of {many(o.size)}
+          </span>
         </Fact>
         <Fact name="Placed">{o.undated ? 'Not known' : `${day(o.at)}, ${hour(o.at)}`}</Fact>
         <Part name="Do" />

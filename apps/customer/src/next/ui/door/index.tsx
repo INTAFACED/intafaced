@@ -12,6 +12,7 @@ import '../glass/glass.css';
 import '../glass/press.css';
 import { MarketToday } from './market.tsx';
 import type { Turn } from './back-in.tsx';
+import { SAFE } from './parts.tsx';
 import { Step } from './steps.tsx';
 import './door.css';
 
@@ -72,7 +73,7 @@ export default function DoorPage({
           </header>
           <main>
             <Pane className="dr-form" label="Your account">
-              {at ? <Step at={at} enter={door.enter} part={part} turn={turn} goOn={goOn} /> : null}
+              {at ? <Step at={at} enter={door.enter} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} /> : null}
             </Pane>
             <Pane className="dr-market" label="The market today">
               <Guard>

@@ -1,14 +1,23 @@
 /** A figure that changes in place: only the digits that are new light up in their own place, a hair from below, or from above when it fell. At any moment it reads as a figure. The cents just change. */
 import { memo, useRef, type JSX } from 'react';
 import { usePart } from '../../base/use-live.ts';
+import { useCovered } from '../../base/veil.ts';
 import type { MarketId } from '../../plug.ts';
 import { priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useOnLayout } from '../columns/kept.ts';
 
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null,
   worth = (t: string): number => Number(t.replace(/[^\d.]/g, ''));
-export const Roll = memo(function Roll({ text }: { text: string }): JSX.Element {
-  const el = useRef<HTMLSpanElement>(null),
+export const Roll = memo(function Roll({
+  text: real,
+  price,
+}: {
+  text: string;
+  /** Not anybody's money: it is never covered. */ price?: boolean;
+}): JSX.Element {
+  const covered = useCovered(real),
+    text = price ? real : covered,
+    el = useRef<HTMLSpanElement>(null),
     was = useRef(text),
     [whole = '', cents] = text.split('.');
   useOnLayout([text], () => {
@@ -40,7 +49,7 @@ export const Roll = memo(function Roll({ text }: { text: string }): JSX.Element 
         );
   });
   return (
-    <span className="roll" ref={el} role="img" aria-label={text}>
+    <span className="roll" ref={el} role="img" aria-label={text} data-open={price}>
       {[...whole].map((c, i) => (
         <b key={whole.length - i} aria-hidden>
           {c}
@@ -55,5 +64,5 @@ export const RollPrice = memo(function RollPrice({ id }: { id: MarketId }): JSX.
   const m = useMarket(id),
     k = usePart(usePlug().quote(id), (q) => q.mark),
     p = 'value' in k ? k.value : null;
-  return <Roll text={p ? `${m?.quote === 'USDC' ? '$' : ''}${priced(m, p)}` : '…'} />;
+  return <Roll price text={p ? `${m?.quote === 'USDC' ? '$' : ''}${priced(m, p)}` : '…'} />;
 });

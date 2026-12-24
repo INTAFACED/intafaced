@@ -6,7 +6,7 @@ import { About } from './about.tsx';
 import { backIn, type Turn } from './back-in.tsx';
 import { Digits } from './digits.tsx';
 import type { DoorPart, In } from './index.tsx';
-import { Again, Head, Icon, Main, Refusal, Secret, submit, TODAY, useOrder, type Enter } from './parts.tsx';
+import { Again, Head, Icon, Main, Refusal, Secret, submit, SAFE, useOrder, type Enter } from './parts.tsx';
 
 /** An address, a phone number or a handle, in one field. */
 function NameField({
@@ -54,7 +54,12 @@ function NameField({
 
 type Help = (to: DoorPart) => void;
 type AtName = { at: Extract<Door, { at: 'name' }>; enter: Enter; turn: Turn };
-function Name({ at, enter, turn }: AtName): JSX.Element {
+function Name({
+  at,
+  enter,
+  turn,
+  gotIn,
+}: AtName & { /** Somebody else is in their account: that is what they sign in for. */ gotIn: boolean }): JSX.Element {
   const [name, setName] = useState(''),
     [password, setPassword] = useState(''),
     [by, choose] = useState<'code' | 'password'>('code'),
@@ -71,8 +76,12 @@ function Name({ at, enter, turn }: AtName): JSX.Element {
         if (!busy) void give(secret ? { do: 'use a password', name, password } : { do: 'send a code', to: name });
       })}
     >
-      <Head title="Sign in" back={secret ? () => choose('code') : undefined}>
-        {secret ? 'With the password of your account.' : 'We send you a code. No password needed.'}
+      <Head title={gotIn ? 'Someone else got in?' : 'Sign in'} back={secret ? () => choose('code') : undefined}>
+        {gotIn
+          ? 'Sign in first. Then you throw everybody out and freeze your account in one go.'
+          : secret
+            ? 'With the password of your account.'
+            : 'We send you a code. No password needed.'}
       </Head>
       <NameField value={name} set={type(setName)} wrong={no?.field === 'name'} busy={busy} first={!secret} />
       {secret ? (
@@ -389,7 +398,7 @@ function Told({ at, goOn }: { at: In; goOn(at: In): void }): JSX.Element {
       )}
       <Main>Go on</Main>
       <footer>
-        <a href={TODAY.security}>{limit ? 'Your security' : 'Make new codes'}</a>
+        <a href={SAFE.security}>{limit ? 'Your security' : 'Make new codes'}</a>
       </footer>
     </form>
   );
@@ -400,12 +409,14 @@ export function Step({
   enter,
   part,
   turn,
+  gotIn,
   goOn,
 }: {
   at: Door;
   enter: Enter;
   part: DoorPart | undefined;
   turn: Turn;
+  gotIn: boolean;
   goOn(at: In): void;
 }): JSX.Element | null {
   const back = backIn(at, part, enter, turn);
@@ -417,7 +428,7 @@ export function Step({
   };
   switch (at.at) {
     case 'name':
-      return part === 'new' ? <Fresh at={at} enter={enter} turn={turn} /> : <Name at={at} enter={enter} turn={turn} />;
+      return part === 'new' ? <Fresh at={at} enter={enter} turn={turn} /> : <Name at={at} enter={enter} turn={turn} gotIn={gotIn} />;
     case 'code':
       return <Code key={at.sentTo} at={at} enter={enter} />;
     case 'second step':

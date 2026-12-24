@@ -246,7 +246,7 @@ export function HeroAmount({ value }: { value?: Dec }) {
   return (
     <strong>
       {whole}
-      {cents && <span>.{cents}</span>}
+      {cents && <span>{`.${cents}`}</span>}
     </strong>
   );
 }

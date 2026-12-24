@@ -116,7 +116,7 @@ function Effect({ draft }: { draft: Draft }) {
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
     stop = stopOf(v);
   return (
-    <div className="effect">
+    <div className="effect" data-open>
       {v.size && 'market' in draft && draft.market && (
         <Pair name="Size">
           {units(v.size)} {base(draft.market)}

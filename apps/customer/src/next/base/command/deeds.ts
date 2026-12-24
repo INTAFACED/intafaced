@@ -13,7 +13,7 @@ import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
-import { askTrades, takeBack } from './copied.ts';
+import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -291,6 +291,18 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   if (plug.copy && !visitor) {
     const now = val(plug.copy.now.read());
     one('use my trades', 'Use my trades', 'copy hyperliquid account address import paste play money practice', askTrades(plug.copy));
+    // Whoever signs in with a wallet of their own has told us an address already.
+    for (const { id, kind, words } of (plug.person && val(plug.person.security.read())?.ways) ?? [])
+      if (kind === 'wallet') {
+        const { asks, go } = lineOf(plug.copy, now, id.slice('wallet:'.length), s.host.owns);
+        one(
+          `use my trades of ${id}`,
+          asks ? `Copy ${words} in place of your account` : `Use the trades of ${words}`,
+          'use the trades of my copy hyperliquid account wallet import play money practice',
+          go,
+          asks ?? 'the wallet you sign in with',
+        );
+      }
     const asked = s.host.owns && now?.at === 'copied' ? now.asks : null;
     if (now && now.at !== 'none' && now.made)
       one(
@@ -299,6 +311,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'undo copy copied account trades hyperliquid back',
         takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked !== null),
         asked ?? '',
+      );
+    if (now && now.at !== 'none' && now.made?.address)
+      one(
+        'forget the address',
+        'Forget the address I copied',
+        'delete remove hyperliquid account private privacy',
+        forgetIt(plug.copy),
+        'your copy stays',
       );
   }
   if (plug.again) {
@@ -911,7 +931,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             }
           : a;
       });
-    const flip = (k: 'hideAmounts' | 'clearColours' | 'sounds' | 'keys', title: string, also: string): void =>
+    const flip = (k: 'hideAmounts' | 'clearColours' | 'sounds' | 'keys', title: string, also: string): void => {
+      if (now[k] === undefined) return;
       one(
         `set:${k}`,
         title,
@@ -919,12 +940,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         set({ [k]: !now[k] }, `${title}: ${now[k] ? 'off' : 'on'}.`, { [k]: now[k] }),
         now[k] ? 'on' : 'off',
       );
+    };
     // A product that covers amounts itself has a place for it.
     if (!s.places().some((x) => x.id === 'hide')) flip('hideAmounts', 'Hide amounts', 'cover privacy private balances show');
     flip('clearColours', 'Colours everyone can tell apart', 'colour blind red green');
     flip('sounds', 'Sounds', 'sound mute quiet');
     flip('keys', 'Trading keys', 'keyboard shortcuts hotkeys');
-    for (const l of now.languages)
+    for (const l of now.languages ?? [])
       if (l.code !== now.language)
         one(
           `language:${l.code}`,
@@ -932,7 +954,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           `language ${l.code} setting`,
           set({ language: l.code }, `Language: ${l.name}.`, { language: now.language }),
         );
-    for (const c of now.currencies)
+    for (const c of now.currencies ?? [])
       if (c !== now.currency)
         one(
           `currency:${c}`,
