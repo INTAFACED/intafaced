@@ -3,12 +3,12 @@
  * what came of it. What is typed in a password or a code field stays in that field: it is read when it is sent and wiped after.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { openAgainAt } from '../../base/open-again.ts';
 import type { Answer, Ask, PersonHere, Proof, Secret } from '../../plug/person.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { useOn } from '../columns/kept.ts';
 import { useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
-import { openAgainAt } from '../../base/open-again.ts';
 import { Hold } from '../glass/hold.tsx';
 import { Mark, Press } from './bits.tsx';
 import { squareCode } from './qr.ts';
