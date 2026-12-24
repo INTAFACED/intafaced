@@ -82,6 +82,41 @@ it('tells each order by itself, and the whole trade where it ended', () => {
   expect(madeBy(all, accepted('1', '0xhalf'))).toMatchObject({ amount: '-0.193', whole: false, alone: null });
 });
 
+// Catches: the second price level left out of the effect of one order. The existing split fill only reduces.
+it('tells a turn across two price levels in either listing order', () => {
+  const first = fill('turn', 1, 2, { positionBefore: '1', amount: '1', price: '60', realisedPnl: '0', venueFee: '0.03', builderFee: '0' });
+  const next = fill('turn', 2, 2, { positionBefore: '0', amount: '1', price: '59', venueFee: '0.03', builderFee: '0' });
+  for (const rows of [
+    [first, next],
+    [next, first],
+  ]) {
+    expect(recordsOf(rows, [], () => null)).toMatchObject([{ did: 'turned', size: '2', price: '59.5' }]);
+  }
+});
+
+// Catches: using the same result twice when two trades end in one millisecond. Both have the same market and time.
+it('matches each order to the fill that ended its own trade', () => {
+  const turn = fill('turn', 1, 2, { positionBefore: '2', amount: '3', price: '61', realisedPnl: '2', venueFee: '0.09', builderFee: '0' });
+  const exit = fill('exit', 1, 2, {
+    side: 'buy',
+    positionBefore: '-1',
+    amount: '1',
+    price: '62',
+    realisedPnl: '-1',
+    venueFee: '0.04',
+    builderFee: '0',
+  });
+  const rows = [fills[0]!, turn, exit];
+  const ended = tradesOf(rows, []);
+  const records = recordsOf(
+    rows,
+    [],
+    (market, when, id) => ended.find((t) => t.market === market && t.closedAt === when && t.closingFillId === id)?.result ?? null,
+  );
+  expect(records.find((one) => one.id === 'turn')?.whole).toBe('1.874');
+  expect(records.find((one) => one.id === 'exit')?.whole).toBe('-1.07');
+});
+
 it('says no figure while the exchange or the trade is not read to its end', () => {
   // Only the first of the two parts is in the list yet.
   expect(madeBy(recordsOf(fills.slice(0, 2), [], wholeOf), accepted('1', '0xhalf'))).toMatchObject({

@@ -69,12 +69,7 @@ export function createTradingSessionApi(api: ApiClient) {
         method: 'POST',
         body: { ...owner(address), agentAddress },
       }),
-    /** Without `sessionId` the one of this sign-in. */
-    end: (address: string, sessionId?: string) =>
-      api.rest('/venue/session/end', tradingSessionPreparedSchema, {
-        method: 'POST',
-        body: { ...owner(address), ...(sessionId === undefined ? {} : { sessionId }) },
-      }),
+    end: (address: string) => api.rest('/venue/session/end', tradingSessionPreparedSchema, { method: 'POST', body: owner(address) }),
     prepare: (body: unknown) => api.rest('/venue/prepare', tradingPreparedSchema, { method: 'POST', body }),
     submit: (actionKey: string, signature: VenueSignature) =>
       api.rest('/venue/submit', tradingSubmitSchema, { method: 'POST', body: { actionKey, signature } }),

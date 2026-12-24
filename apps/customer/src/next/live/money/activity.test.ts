@@ -36,6 +36,15 @@ const sum = (all: readonly string[]) => str(sumOf(all.map((one) => dec(one)!)));
 const ask = (of: Parameters<typeof activityOf>[1], all: readonly Row[] = rows) => activityOf(all, of, 100, [], NOW);
 
 describe('the list of what happened', () => {
+  // Catches: a fill opening the other trade's result when both trades ended together.
+  it('links each closing fill to its own trade', () => {
+    const first = { ...trade, closingFillId: 'first' };
+    const second = { ...trade, id: 'second trade', openedAt: trade.closedAt, closingFillId: 'second' };
+    const exit = { ...fill('BTC-PERP', 'buy', '0.01', '92000', 10, '-2', '0.1'), fillId: 'second' };
+    const [row] = rowsOf(movedOf({ ...none, fills: [exit] }), price, [first, second]);
+    expect(row?.trade).toBe(second.id);
+  });
+
   // Catches: sums above a list that aren't the sums of its lines, and another answer here than in "what changed".
   it('adds up to its lines, and says the same as the change of the total', () => {
     const all = ask({});

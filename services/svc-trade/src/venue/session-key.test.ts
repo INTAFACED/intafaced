@@ -30,7 +30,6 @@ const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111a1';
 const SIGN_IN_A = '44444444-4444-4444-8444-4444444444a1';
 const SIGN_IN_B = '44444444-4444-4444-8444-4444444444b2';
-const OTHER = '22222222-2222-4222-8222-2222222222c3';
 const person = (fam: string | undefined, extra: Partial<Principal> = {}) =>
   ({
     sub: USER,
@@ -323,31 +322,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const fresh = await startSession(w);
     expect(fresh.started.sessionId).toBe(`${SIGN_IN_A}.2`);
     expect((await w.sim.agents(w.account)).value.map((x) => x.address)).toEqual([fresh.key.address.toLowerCase()]);
-  });
-
-  // Catches: a lost phone that may go on trading because only the phone itself could take its key back, the wrong device's key ended, and
-  // somebody else's key named or ended by its id.
-  it('each device sees the keys of the person’s other devices, and ends exactly the one it names', async () => {
-    const w = world();
-    await approveBuilderFee(w);
-    const phone = await startSession(w, SIGN_IN_A);
-    const mac = await startSession(w, SIGN_IN_B);
-    const seen = (await w.sessions.status(mac.p, owner)).elsewhere;
-    expect(seen.map(({ sessionId }) => sessionId)).toEqual([`${SIGN_IN_A}.1`]);
-    expect((await w.sessions.status(phone.p, owner)).elsewhere.map(({ sessionId }) => sessionId)).toEqual([`${SIGN_IN_B}.1`]);
-
-    const stranger = person(SIGN_IN_A, { userId: OTHER, sub: OTHER });
-    expect((await w.sessions.status(stranger, owner)).elsewhere).toEqual([]);
-    expect(await refusal(w.sessions.end(stranger, owner, `${SIGN_IN_A}.1`))).toBe('trade.venue_session_none');
-    expect(await refusal(w.sessions.end(mac.p, owner, `${SIGN_IN_A}.9`))).toBe('trade.venue_session_none');
-
-    const end = await w.sessions.end(mac.p, owner, seen[0]!.sessionId);
-    expect(end.prepared.intent).toEqual({ kind: 'revoke_agent', agentAddress: phone.key.address.toLowerCase() });
-    expect((await w.door.submit(mac.p, end.actionKey, await w.ownerSign(end.prepared))).outcome).toMatchObject({ accepted: true });
-    expect((await w.sessions.status(mac.p, owner)).elsewhere).toEqual([]);
-    expect((await w.sessions.status(phone.p, owner)).current?.state).toBe('ended');
-    expect(await refusal(placeWithSessionKey(w, phone.p, phone.key))).toBe('signer_not_authorised');
-    expect((await placeWithSessionKey(w, mac.p, mac.key)).outcome).toMatchObject({ accepted: true });
   });
 
   it('a sign-out ends the session key: an order it signs is refused on the next sign-in, before any new session, while the venue still lists it', async () => {

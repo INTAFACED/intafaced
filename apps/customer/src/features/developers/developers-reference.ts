@@ -1538,8 +1538,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/venue/session/end',
     product: 'accounts',
 
-    summary:
-      'Your wallet’s revoke of this sign-in’s session key, or with sessionId of the one another sign-in of yours started. A key once used is never approved again',
+    summary: 'Your wallet’s revoke of this sign-in’s session key. A key once used is never approved again',
   },
   {
     name: 'fetchBalance',
