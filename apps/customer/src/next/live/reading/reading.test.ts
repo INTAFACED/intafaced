@@ -12,7 +12,7 @@ import { before, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
 import { beforeOf, inPieces, pastOf, workedOut, fromOf, readingOf, type ReadAccount } from './index';
-import { everythingWords } from './words';
+import { costsWords, everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const NOW = new Date(2026, 11, 24, 18).getTime();
@@ -259,8 +259,8 @@ it('names the start and no ranking where older trades are missing', async () => 
   const ranked = ['coin that carries', 'coin that costs', 'few losses', 'few wins', 'given back'];
   expect(ids(all)).toContain('coin that costs');
   expect(ids(later).filter((id) => ranked.includes(id))).toEqual([]);
-  expect(all.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down, /);
-  expect(later.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down since 1 Dec, /);
+  expect(all.find((one) => one.id === 'costs')?.words).toMatch(/^Your trades lost \$200\.00\. \$\d+\.\d\d of it is fees\.$/);
+  expect(later.find((one) => one.id === 'costs')?.words).toMatch(/^Your trades lost \$200\.00 since 1 Dec\. /);
   expect(later.find((one) => one.id === 'liquidations')?.words).toBe(
     'Nine of your trades since 1 Dec ended in a liquidation. They cost $270.00, 100% of all you lost in that time.',
   );
@@ -281,10 +281,26 @@ it('counts only what was opened once the funding is known, and says from when th
     });
   expect(of({})).toMatchObject({ start: null, left: false, untold: [] });
   const known = of({ funding: on(4, 0) });
-  expect([known.start, known.ended.length, known.untold.length]).toEqual([on(4, 0), 24, 6]);
+  // the first fill after it, so that no sentence names an earlier day than "24 fills since 4 Dec"
+  expect([known.start, known.ended.length, known.untold.length]).toEqual([on(4), 24, 6]);
   const made = await workedOut(known, () => false);
   // 24 trades with 10.50 before a fee of 1.50 each: nothing of the 3,000 lost before that
-  expect(made?.habits.find((one) => one.id === 'costs')?.figures.map((one) => one.amount)).toEqual(['252', '-36', '0', '216']);
+  const costs = made?.habits.find((one) => one.id === 'costs');
+  expect(costs?.figures.map((one) => one.amount)).toEqual(['252', '-36', '0', '216']);
+
+  // funding that came in: "$100.00 of the $50.00 is fees" is no sentence
+  const paid = { made: dec('-10')!, fees: dec('100')!, funding: dec('60')!, left: dec('-50')!, since: null };
+  expect(costsWords(paid)).toBe('Your trades lost $50.00. They paid $100.00 in fees, and funding brought $60.00.');
+
+  // a coin is no trade: what it made isn't always known, so neither that nor its fee is in the sum, and the sentence says so
+  const coin = { ...fill(on(5), '-7'), market: 'HYPE-USDC' };
+  const sold = [partial<Row>({ ...coin, closed: dec('900')!, sold: dec('900')! }), partial<Row>({ ...coin, blind: 'HYPE' })];
+  const beside = await workedOut({ ...known, rows: [...rows, ...sold] }, () => false);
+  expect(beside?.habits.find((one) => one.id === 'costs')).toMatchObject({
+    words: costs?.words,
+    figures: costs?.figures,
+    how: expect.stringContaining('The coins you bought and sold aren’t counted in'),
+  });
   expect(foundLately((await workedOut(of({ left: 2 }), () => false))!.weeks, NOW)).toEqual([]);
 
   const none = await workedOut(of({ funding: NOW }), () => false);
