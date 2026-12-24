@@ -323,6 +323,9 @@ export function TradeCard({
         {quiet || !p.carry ? null : cell('Funding comes', <Left to={p.carry.next} />)}
         {quiet || !p.openedAt ? null : cell('Open since', when(p.openedAt))}
       </dl>
+      {quiet || !plug.deal ? null : (
+        <Line to={{ k: 'deal', market, id: null }} face={<Sign of="chart" />} name="Everything that happened to it" />
+      )}
     </Group>
   );
 }

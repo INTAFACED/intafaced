@@ -11,6 +11,7 @@ import { Times } from '../columns/times.tsx';
 import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
+import { PhoneDeal } from './deal.tsx';
 import { AlertForm, CloseForm, ExitForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { useKeyboard, type Any, type Keyboard } from './opens.ts';
@@ -43,7 +44,7 @@ const FORMS: ReadonlySet<string> = new Set([
   'send',
   'add',
 ]);
-const TALL = new Set(['coin', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
+const TALL = new Set(['coin', 'deal', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
 const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' || p.act.do === 'keys' : TALL.has(p.k));
 
 /** Somebody asked for less movement. */
@@ -495,6 +496,8 @@ function body(p: Any, at: number): JSX.Element {
   switch (p.k) {
     case 'coin':
       return <PhoneCoin id={p.id} at={at} />;
+    case 'deal':
+      return <PhoneDeal {...p} at={at} />;
     case 'sure':
       return (
         <div className="sh-body">

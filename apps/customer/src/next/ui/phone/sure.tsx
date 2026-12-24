@@ -8,6 +8,7 @@ import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { tellPressed } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
@@ -111,6 +112,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     put('checking');
+    tellPressed(r.draft);
     navigator.vibrate?.(12);
     const undo = undoOf(plug, r.draft),
       since = Date.now();
@@ -126,10 +128,12 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
             if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
           }
           put('sent');
+          tellPressed(null);
           afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
         },
         () => {
           put('sent');
+          tellPressed(null);
           afterLift(() =>
             open(
               {
