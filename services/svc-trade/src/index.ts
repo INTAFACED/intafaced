@@ -319,7 +319,7 @@ const venueProtections: VenueProtections | null =
         entryExits: venueEntryExits,
         store: new SqlEngineProtectionStore(sql),
         keys: serverAgentKeys,
-        sharedWith: () => [venueSpotConditionals],
+        sharedWith: () => [venueSpotConditionals, venueAutoTopUp],
         waitingExits: (userId, owner) => venueEntryExits.waitingFor(userId, owner),
         keySeed: env.TRADE_AGENT_KEY_SEED,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
@@ -334,7 +334,7 @@ const venueSpotConditionals: VenueSpotConditionals | null = userVenue
       door: userVenue,
       store: new SqlSpotConditionalStore(sql),
       keys: serverAgentKeys,
-      sharedWith: () => [venueProtections],
+      sharedWith: () => [venueProtections, venueAutoTopUp],
       waitingExits: (userId, owner) => venueEntryExits?.waitingFor(userId, owner) ?? Promise.resolve(0),
       activeAlgoCount: (userId, owner) => venueAlgoRef?.activeCountForOwner(userId, owner) ?? Promise.resolve(0),
       cancelAlgosForOwner: (userId, owner, reason) => venueAlgoRef?.cancelForOwner(userId, owner, reason) ?? Promise.resolve(),
@@ -367,7 +367,7 @@ const venueAlgo =
       })
     : null;
 venueAlgoRef = venueAlgo;
-const venueAutoTopUp = userVenue
+const venueAutoTopUp: VenueAutoTopUp | null = userVenue
   ? new VenueAutoTopUp({
       door: userVenue,
       store: new SqlAutoTopUpStore(sql),
