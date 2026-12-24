@@ -369,13 +369,15 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
   g.font = '500 11px Glass, sans-serif';
   g.textBaseline = 'alphabetic';
   g.fillStyle = tint('t3', 0.46);
-  for (const [m, word, al] of [
-    [-0.2, '−20%', 'left'],
-    [-0.1, '−10%', 'center'],
-    [0, 'as now', 'center'],
-    [0.1, '+10%', 'center'],
-    [0.2, '+20%', 'center'],
+  // The last figure is the width from which a word has room between the others.
+  for (const [m, word, al, from] of [
+    [-0.2, '−20%', 'left', 0],
+    [-0.1, '−10%', 'center', 212],
+    [0, 'as now', 'center', 116],
+    [0.1, '+10%', 'center', 212],
+    [0.2, '+20%', 'center', 0],
   ] as const) {
+    if (x1 - x0 < from) continue;
     g.textAlign = al;
     g.fillText(word, X(m), h - 8);
   }
