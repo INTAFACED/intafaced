@@ -23,6 +23,10 @@ export function endsFirst({ intent, together }: Pick<OrderStep, 'intent' | 'toge
  * exits of a part that filled comes after the order and changes nothing about its answer.
  */
 export function asExchange(plan: Plan, step: OrderStep, its: VenuePreview): Plan | Refusal {
+  if (plan.priced) {
+    const said = plan.priced(its);
+    return 'refused' in said ? said : { ...plan, ...said };
+  }
   const end = its.perpetual?.liquidationPrice;
   const first = plan.steps.every((one) => one === step || one.do === 'keep' || (one.do === 'act' && one.gone.length > 0));
   if (!end || step.intent.reduceOnly || step.onceFlat || !first || (!end.known && !end.none)) return plan;

@@ -566,6 +566,8 @@ export interface Preview {
   inAndOut?: InAndOut | null;
   /** A breakdown of fee when both charges can be identified, in quote. */
   feeParts?: { venue: Dec; platform: Dec };
+  /** Only for a coin that is bought or sold to own: what reaches the person once all of it has gone through, every fee taken off. */
+  arrives?: { asset: string; amount: Dec };
   liquidation: { before: Dec | null; after: Dec | null };
   /** Only true when no price can liquidate the projected position. */
   noLiquidationAfter?: boolean;

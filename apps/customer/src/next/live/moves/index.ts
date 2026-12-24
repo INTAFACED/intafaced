@@ -1,10 +1,8 @@
 /** What moves money, joined to the services behind it. Each part works on what is handed to it and reads nothing by itself. */
-import { marketFeeRate } from '@intafaced/venue-contracts';
-import { dec, decOrNull, ZERO } from '../../../data/decimal';
-import { slippageLimit, venueApi, type VenueApi } from '../../../features/trade/plain';
+import { slippageLimit, venueApi } from '../../../features/trade/plain';
 import { venueConvertApi, type ConvertPair } from '../../../features/trade/venue-convert-api';
 import { reloadAllVenueReads } from '../../../features/trade/venue/venue-reads';
-import type { Problem } from '../../plug';
+import type { Draft, Preview, Problem } from '../../plug';
 import type { Allow, createAccess } from '../access';
 import * as account from '../account';
 import { standing } from '../act';
@@ -13,7 +11,7 @@ import { refusedAs, type Refusal } from '../orders/words';
 import { api, listing, read, userId, type Reading } from '../services';
 import { derive, has, type Answer, type Store } from '../store';
 import { createCoins } from './coins';
-import type { Around, CoinSide, Have } from './coin-figures';
+import { ownRate, sidesOf, type Around, type CoinSide, type Have } from './coin-figures';
 import { joinSending } from './sending';
 
 const PAIRS_MS = 30_000;
@@ -65,7 +63,7 @@ const tier = account.own(
   (from, one, signal) => from.feeTier(one, signal),
   TIER_MS,
 );
-type Balances = Parameters<typeof sidesOf>[0];
+const UNKNOWN = { known: false } as const;
 const own = whileAsked(derive((get) => ({ balances: account.balances(get), mode: mode(get), tier: tier(get) })));
 const bests = new Map<string, () => Reading<{ value: { bid: string | null; ask: string | null } }>>();
 const bestNow = (symbol: string) => {
@@ -73,24 +71,6 @@ const bestNow = (symbol: string) => {
   if (!one) bests.set(symbol, (one = whileAsked(market.best(symbol)) as never));
   return one();
 };
-
-/**
- * Where the exchange keeps two sides apart, only dollars on the side for coins can buy one. What isn't on a list that was read is none.
- */
-export function sidesOf(
-  balances: Extract<Awaited<ReturnType<VenueApi['balances']>>, { ok: true }>['data']['value'],
-  now: Pick<Extract<Awaited<ReturnType<VenueApi['accountMode']>>, { ok: true }>['data']['value'], 'mode' | 'spot' | 'perps'>,
-  { base, quote }: Pick<ConvertPair, 'base' | 'quote'>,
-): Have {
-  const free = (rows: Balances | null, asset: string) => dec(rows?.find((one) => one.asset === asset)?.free) ?? ZERO;
-  if (now.mode !== 'standard') return { dollars: free(balances, quote), coin: free(balances, base), aside: ZERO };
-  const coins = now.spot ?? balances;
-  return {
-    dollars: free(coins, quote),
-    coin: free(coins, base),
-    aside: now.perps ? free(now.perps, quote) : free(balances, `${quote}-PERP`),
-  };
-}
 
 const why = <T>(one: Answer<T>): string => ('why' in one ? one.why : 'Your balance is still being read.');
 
@@ -102,28 +82,14 @@ function around(pair: ConvertPair, side: CoinSide, ownBps: string | null): Aroun
   const row = listing.read().data?.value.find((one) => one.symbol === pair.symbol);
   const mine = own().tier;
   const spot = has(mine) ? mine.value.account?.spot.takerFeeBps : undefined;
-  const terms = row?.feeTerms;
-  const charged =
-    spot?.known && terms?.known
-      ? marketFeeRate(
-          { known: true, value: dec(spot.value)! },
-          { known: true, value: { feeTimes: dec(terms.value.feeTimes)!, rebateTimes: dec(terms.value.rebateTimes)! } },
-        )
-      : null;
-  const rate = row?.takerFeeBps.known
-    ? row.takerFeeBps.value
-    : charged
-      ? decOrNull(charged.known ? charged.value : null)
-      : spot?.known && !terms
-        ? spot.value
-        : null;
+  const rate = ownRate(row?.takerFeeBps ?? UNKNOWN, row?.feeTerms, spot ?? UNKNOWN);
   const cap = best?.slippageCapBps;
   return {
     bid: best?.value.bid ?? null,
     ask: best?.value.ask ?? null,
     limit: best && cap?.known && cap.value ? slippageLimit(side, best.value, cap.value, pair.tickSize) : null,
     depth: market.depth(pair.symbol),
-    venueBps: rate,
+    venueBps: rate.known ? rate.value : null,
     ownBps,
   };
 }
@@ -132,11 +98,13 @@ export function createMoves({
   access,
   offer,
   changed,
+  waiting,
 }: {
   readonly access: ReturnType<typeof createAccess>;
   readonly offer: (what: Allow) => NonNullable<Problem['next']>;
   /** Something may have been written into the memory of what was sent: whoever shows it looks again. */
   readonly changed: () => void;
+  readonly waiting: (draft: Draft) => Preview;
 }) {
   const coins = createCoins({
     convert: () => venueConvertApi(api.read()),
@@ -150,6 +118,7 @@ export function createMoves({
     offer,
     standing,
     noted: changed,
+    waiting,
     moved: reloadAllVenueReads,
     async have(owner, pair): Promise<Have | Refusal> {
       const from = venueApi(api.read());
