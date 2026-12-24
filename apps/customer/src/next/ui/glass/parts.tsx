@@ -7,6 +7,30 @@ import { priced, useMarket, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import type { TradeThen } from './would.ts';
 
+/**
+ * Words with a short form for where the whole ones have no room: a name cut in the middle says neither. The place has a width of its own (`flex: 1`),
+ * and the whole words stay in it unseen, so that they are measured, and read out, all the same.
+ */
+export function Fits({ of, short }: { of: string; short: string }): JSX.Element {
+  const box = useRef<HTMLSpanElement>(null),
+    [tight, put] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current!,
+      read = (): void => put((el.firstElementChild as HTMLElement).offsetWidth > el.clientWidth);
+    read();
+    const o = new ResizeObserver(read);
+    o.observe(el);
+    o.observe(el.firstElementChild!);
+    return () => o.disconnect();
+  }, []);
+  return (
+    <span className={`fits${tight ? ' tight' : ''}`} ref={box} title={tight ? of : undefined}>
+      <span>{of}</span>
+      {tight ? <span aria-hidden>{short}</span> : null}
+    </span>
+  );
+}
+
 /** One of a few. The plate under it slides to what is chosen, to a fraction of a pixel. The mouse chooses as it goes down; a thumb, which may be scrolling, as it lifts. */
 export function Lens<T extends string>({
   of,
