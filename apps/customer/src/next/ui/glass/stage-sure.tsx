@@ -8,6 +8,7 @@ import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
+import { useStands } from '../columns/stands.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
@@ -626,7 +627,9 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     { told, left, clear, title: ofAll } = useParts(draft, out, since),
     rest = useLeftOpen(draft, out, since),
     deal = dealAfter(draft, out),
-    turned = useTurned(draft, since);
+    turned = useTurned(draft, since),
+    [sent] = useState(() => since ?? Date.now()),
+    now = useStands(draft, out, sent, made);
   if (out.result !== 'accepted')
     return (
       <div className="form receipt">
@@ -664,6 +667,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const moved = marginDone(draft, m, p) ?? topUpDone(draft),
     title =
+      now.title ??
       ofAll ??
       moved?.title ??
       (draft.do === 'protect'
@@ -700,7 +704,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
       {coin?.k === 'coin' ? <Beside id={coin.id} market={market!} /> : null}
       <Slip
         title={title}
-        part={!clear}
+        part={!clear || now.warn}
         at={r ? underOf(made, made.at ? clock(made.at) : at) : at}
         figure={
           out.earned ? (
@@ -711,17 +715,23 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             `${many(got.size, 8)} ${b}`
           ) : worth ? (
             cash(worth)
-          ) : set ? (
+          ) : set && !now.title ? (
             priced(m, set.trigger)
           ) : null
         }
         foot={p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
       >
-        {/* What the engine said at the press is only true as long as the order still waits. */}
-        {filled || (r?.state && r.state !== 'waits') ? null : <Say>{moved?.words ?? plain(words)}</Say>}
-        {moved?.now.map(([name, now]) => (
+        {/* What the engine said at the press is only true as long as the order still waits, and what has happened since goes before it. */}
+        <div role="status">
+          {now.words ? (
+            <Say warn={now.warn}>{now.words}</Say>
+          ) : filled || (r?.state && r.state !== 'waits') ? null : (
+            <Say>{moved?.words ?? plain(words)}</Say>
+          )}
+        </div>
+        {moved?.now.map(([name, figure]) => (
           <Tell key={name} name={name}>
-            {now}
+            {figure}
           </Tell>
         ))}
         {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Tell} /> : null}

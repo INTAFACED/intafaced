@@ -203,14 +203,18 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
     });
   const risk = 'how much can i lose';
   expect(title(plug(trade('BTC-PERP', 'long', { trigger: '49000' })), risk)).toBe(
-    'From now, your trades can lose about $1,000.00 down to the stop',
+    'From now, your trades can lose about $1,000.00 at the stop',
+  );
+  // Catches: "down to the stop" about a short, whose stop stands above the price.
+  expect(title(plug(trade('BTC-PERP', 'short', { trigger: '51000' })), risk)).toBe(
+    'From now, your trades can lose about $1,000.00 at the stop',
   );
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop that doesn’t close all of it');
   expect(asked(partly, risk, false)?.lines[0]?.text).toBe('its stop closes only 40%');
   // Catches: "6 of your 7 trades can lose about $2,318.93" over four of them, which come to $1,901.11 (seen on the beta).
   const eight = plug(...Array.from({ length: 8 }, (_, i) => trade(`T${i}-PERP`, 'long', { trigger: String(49000 + i * 100) })));
-  expect(title(eight, risk)).toBe('From now, your trades can lose about $5,200.00 down to their stops');
+  expect(title(eight, risk)).toBe('From now, your trades can lose about $5,200.00 at their stops');
   expect(asked(eight, risk, false)?.lines.map((l) => l.text)).toEqual([
     '−$1,000.00',
     '−$900.00',
@@ -492,6 +496,6 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
     );
   });
   it('what can be lost begins with the stop of the coin', () => {
-    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 down to its stop');
+    expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 at its stop');
   });
 });

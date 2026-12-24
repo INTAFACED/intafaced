@@ -44,6 +44,7 @@ import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn } from './kept.ts';
 import { useHeard } from './left.ts';
 import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
+import { useStands } from './stands.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle } from './record.tsx';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
@@ -499,7 +500,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     rest = useLeftOpen(draft, out, since),
     r = made.record;
   const deal = dealAfter(draft, out),
-    turned = useTurned(draft, since);
+    turned = useTurned(draft, since),
+    now = useStands(draft, out, since ?? at, made);
   if (out.result === 'unanswered')
     return (
       <Lost market={market} words={out.words} since={since ?? Infinity}>
@@ -530,6 +532,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const moved = marginDone(draft, m, p) ?? topUpDone(draft);
   const title =
+    now.title ??
     ofAll ??
     moved?.title ??
     (draft.do === 'protect'
@@ -557,16 +560,22 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   return (
     <>
       <Head
-        face={<Sign of={clear ? 'check' : 'warn'} />}
+        face={<Sign of={clear && !now.warn ? 'check' : 'warn'} />}
         name={title}
         sub={timeWords(made.at ?? at, { hour: '2-digit', minute: '2-digit' })}
       />
       <div className="body">
-        {/* What the engine said at the press is only true as long as the order still waits. */}
-        {filled || (r?.state && r.state !== 'waits') ? null : <p className="lead">{moved?.words ?? plain(words)}</p>}
-        {moved?.now.map(([name, now]) => (
+        {/* What the engine said at the press is only true as long as the order still waits, and what has happened since goes before it. */}
+        <div role="status">
+          {now.words ? (
+            <p className={`lead${now.warn ? ' warn' : ''}`}>{now.words}</p>
+          ) : filled || (r?.state && r.state !== 'waits') ? null : (
+            <p className="lead">{moved?.words ?? plain(words)}</p>
+          )}
+        </div>
+        {moved?.now.map(([name, figure]) => (
           <Fact key={name} name={name}>
-            {now}
+            {figure}
           </Fact>
         ))}
         {out.earned ? (
@@ -617,7 +626,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })
           : null}
         {next('next', 'clock', 'What comes next', { k: 'next' })}
-        {!need && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
+        {!need && now.stands && (market ? clear : every) ? <Words>Nothing else needs you. You can leave it alone.</Words> : null}
         <Soonest most={rows - 14} />
       </div>
     </>
