@@ -15,13 +15,16 @@ import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
+import { betaMayPass, building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
-const selfHash = () => fileHash(SELF);
+const PHASE_FILE = path.join(HERE, '..', 'ci', 'phase.mjs');
+// The switch is read when this file starts, so a change of it brings the new copy up too.
+const selfHash = () => `${fileHash(SELF)} ${fileHash(PHASE_FILE)}`;
 
 export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
@@ -636,34 +639,53 @@ export function decide({ screening, head, target, refused = null }) {
   return 'update';
 }
 
-// What judges a version of main. The beta takes main's newest version that passed all of it, and a version that broke
-// something waits for the one that puts it right (Nino, 22 Dec 2026, project-state#5207).
+// What judges a version of main. From the launch the beta takes main's newest version that passed all of it, and a version
+// that broke something waits for the one that puts it right (Nino, 22 Dec 2026, project-state#5207).
 const JUDGES = ['real-app-journeys.yml', 'ci.yml'];
+
+// Until the launch it waits for less (tooling/ci/phase.mjs, project-state decision PR #5549): both short walks on the very
+// build it takes, and CI but for the checks that only ran after the merge. A red one of the rest opens its own repair.
+export const SHORT_WALKS = ['Short walk (the new front)', 'Short walk (the desk)'];
+export const CI_FIRST = 'Affected tests'; // CI's other jobs exist once this one ended
+export const CI_BUILD = 'Typecheck & build';
+const PASSED = new Set(['success', 'skipped']);
+const passedJob = (jobs, name) => jobs.some((j) => j.name === name && j.conclusion === 'success');
+const ENOUGH = {
+  'real-app-journeys.yml': (jobs) => SHORT_WALKS.every((name) => passedJob(jobs, name)),
+  'ci.yml': (jobs) =>
+    [CI_FIRST, CI_BUILD].every((name) => passedJob(jobs, name)) && jobs.every((j) => betaMayPass(j.name) || PASSED.has(j.conclusion)),
+};
 
 const newestFirst = (runs) => [...runs].sort((a, b) => b.run_number - a.run_number);
 
 /**
  * `runs`: each judge's runs on main, by its file. A judge's newest run on a version speaks for it. A journeys run in which a
- * machine sent no report never ends in success (its step "Red when a shard was red or sent no report").
+ * machine sent no report never ends in success (its step "Red when a shard was red or sent no report"). `jobsOf`: a run's
+ * jobs, asked only until the launch and only of a run that has not ended in success; null when they can't be read.
  */
-export function passedAll(sha, runs) {
+export async function passedAll(sha, runs, { jobsOf = async () => null, early = building } = {}) {
   const short = String(sha).slice(0, 9);
   for (const judge of JUDGES) {
     const run = newestFirst(runs[judge]).find((r) => r.head_sha === sha);
     if (!run) return { ok: false, why: `${judge} has not run on ${short}` };
+    if (run.conclusion === 'success') continue;
+    const jobs = early ? await jobsOf(run) : null;
+    if (jobs && ENOUGH[judge](jobs)) continue;
     if (run.status !== 'completed') return { ok: false, why: `${judge} is still running on ${short}` };
-    if (run.conclusion !== 'success') return { ok: false, why: `${judge} ended ${run.conclusion} on ${short} (run ${run.run_number})` };
+    return { ok: false, why: `${judge} ended ${run.conclusion} on ${short} (run ${run.run_number})` };
   }
-  return { ok: true, why: `${short} passed everything` };
+  return { ok: true, why: `${short} passed ${early ? 'its fast checks and the short walk' : 'everything'}` };
 }
 
 /** Never looks past the version served, so a re-run of its checks can't take the beta back to an older one. */
-export function provenHead(runs, served = null) {
+export async function provenHead(runs, served = null, { jobsOf, early = building } = {}) {
+  const all = early ? 'its fast checks and the short walk' : 'everything';
   for (const { head_sha: sha, run_number: run } of newestFirst(runs[JUDGES[0]])) {
-    if (passedAll(sha, runs).ok) return { sha, run, why: `main's newest version that passed everything (journeys run ${run})` };
-    if (sha === served) return { sha, run, why: 'its version: none after it on main has passed everything yet' };
+    if ((await passedAll(sha, runs, { jobsOf, early })).ok)
+      return { sha, run, why: `main's newest version that passed ${all} (journeys run ${run})` };
+    if (sha === served) return { sha, run, why: `its version: none after it on main has passed ${all} yet` };
   }
-  return { sha: null, why: 'no version of main that passed everything was found, so the beta stays' };
+  return { sha: null, why: `no version of main that passed ${all} was found, so the beta stays` };
 }
 
 function ghApi(...args) {
@@ -679,21 +701,29 @@ function ghApi(...args) {
 const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
 
 // Which runs count as main's is the merge check's own rule.
-const ofMain = (answer) => JSON.parse(answer).workflow_runs.filter((r) => isMainRun(r, REPORT_REPO));
+const ofMain = (answer) => answer.workflow_runs.filter((r) => isMainRun(r, REPORT_REPO));
 const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
-const judgesNow = (more) => Object.fromEntries(JUDGES.map((judge) => [judge, ofMain(ghApi(mainRuns(judge, more)))]));
+const judgesNow = (more) => Object.fromEntries(JUDGES.map((judge) => [judge, ofMain(JSON.parse(ghApi(mainRuns(judge, more))))]));
+const jobsAt = (run, page) => actionsAt(`runs/${run.id}/jobs?per_page=100&page=${page}`);
+/** A run's jobs, of which GitHub gives a hundred at a time. `ask` answers one page, or null. */
+async function allJobs(run, ask) {
+  const first = await ask(jobsAt(run, 1));
+  const more = first?.total_count > 100 ? await ask(jobsAt(run, 2)) : { jobs: [] };
+  return first && more && [...first.jobs, ...more.jobs];
+}
+const jobsNow = (run) => allJobs(run, async (p) => JSON.parse(ghApi(p)));
 
-function passedNow(sha) {
+async function passedNow(sha) {
   try {
-    return passedAll(sha, judgesNow(`head_sha=${sha}&per_page=20`));
+    return await passedAll(sha, judgesNow(`head_sha=${sha}&per_page=20`), { jobsOf: jobsNow });
   } catch (e) {
     return { ok: false, why: `what judged ${String(sha).slice(0, 9)} is unread (${e.message})` };
   }
 }
 
-function provenNow(served = null) {
+async function provenNow(served = null) {
   try {
-    return provenHead(judgesNow('per_page=50'), served);
+    return await provenHead(judgesNow('per_page=50'), served, { jobsOf: jobsNow });
   } catch (e) {
     return { sha: null, why: `main's runs are unread (${e.message}), so the beta stays` };
   }
@@ -775,12 +805,14 @@ export function servesTheSame(gitWith, checkout, from, to) {
   return diff.status === 0 && files.length > 0 && files.every((file) => NOT_SERVED.test(file));
 }
 
-const walksNow = (sha) => ofMain(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`)));
+/** The run of main whose build the beta takes. Until the launch its other walks may still be going, or one of them red. */
+const builtBy = (runs, early) => newestFirst(runs).find((r) => r.event === 'push' && (early || r.conclusion === 'success'));
+const walksNow = (sha) => ofMain(JSON.parse(ghApi(mainRuns(JUDGES[0], `head_sha=${sha}&per_page=20`))));
 const BUILT_PARTS = ['packages', 'services', 'crates'];
 const BUILT_FROM = [...BUILT_PARTS, 'pnpm-lock.yaml', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'];
 
 // The walks passed on this very build, so the beta runs those files instead of compiling them again.
-export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = walksNow, gitWith = git } = {}) {
+export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = walksNow, gitWith = git, early = building } = {}) {
   const short = sha.slice(0, 9);
   const noteFile = path.join(paths.state, 'build-stamp.json');
   const note = readJson(noteFile, {}) ?? {};
@@ -792,8 +824,8 @@ export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = wal
   };
   try {
     fs.rmSync(from, { recursive: true, force: true });
-    const passed = newestFirst(walksOf(sha)).find((r) => r.event === 'push' && r.conclusion === 'success');
-    if (!passed) throw new Error('no passed walks of main hold one');
+    const passed = builtBy(walksOf(sha), early);
+    if (!passed) throw new Error('no walks of main hold one');
     const get = ['run', 'download', String(passed.id), '-n', 'real-app-journeys-build', '-R', REPORT_REPO, '-D', from];
     await step('its download', 'timeout', '300', 'gh', ...get);
     if (readJson(path.join(from, 'build-stamp.json'), {})?.head !== sha) throw new Error('it is of another version');
@@ -824,13 +856,13 @@ export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = wal
 }
 
 /** The two pages GitHub built on the beta's own settings beside the walks (`fronts` below): the stack takes them, or builds its own. */
-export async function takeTestedFronts(paths, sha, { runWith = run, walksOf = walksNow } = {}) {
+export async function takeTestedFronts(paths, sha, { runWith = run, walksOf = walksNow, early = building } = {}) {
   if (readJson(path.join(paths.state, 'build-stamp.json'), {})?.head === sha) return null;
   const from = path.join(paths.root, 'tested-fronts');
   try {
     fs.rmSync(from, { recursive: true, force: true });
-    const passed = newestFirst(walksOf(sha)).find((r) => r.event === 'push' && r.conclusion === 'success');
-    if (!passed) throw new Error('no passed walks of main hold them');
+    const passed = builtBy(walksOf(sha), early);
+    if (!passed) throw new Error('no walks of main hold them');
     const get = ['300', 'gh', 'run', 'download', String(passed.id), '-n', 'beta-fronts', '-R', REPORT_REPO, '-D', from];
     if ((await runWith(paths, 'timeout', get, { cwd: paths.root, env: process.env })) !== 0)
       throw new Error('their download failed (round.log)');
@@ -911,7 +943,7 @@ export async function round(paths = betaPaths(), io = {}) {
   if (fetched.status !== 0) log(paths, `fetch failed (${fetched.stderr.trim()}); the round goes on with the last main it has`);
   const mainAt = git(paths.checkout, 'rev-parse', 'origin/main').stdout.trim();
   const head = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
-  const proven = provenWith(head);
+  const proven = await provenWith(head);
   const judged = proven.sha ?? head;
   const prev = readJson(paths.status, {});
   const screening = fs.existsSync(paths.screening);
@@ -928,7 +960,7 @@ export async function round(paths = betaPaths(), io = {}) {
   if (hold.line) log(paths, hold.line);
   let held = hold.held;
   const askedTo = held?.sha ?? null;
-  const askGate = askedTo && askedTo !== head ? gateWith(askedTo) : null;
+  const askGate = askedTo && askedTo !== head ? await gateWith(askedTo) : null;
   const stayWhy = askGate && !askGate.ok ? `back to ${askedTo.slice(0, 9)} is refused: ${askGate.why}` : null;
   if (stayWhy) {
     log(paths, stayWhy);
@@ -1302,8 +1334,6 @@ async function backupIfDue(paths, now = Date.now()) {
 
 const ASK_POLL_MS = 15_000;
 
-const RUNS_LOOK_MS = 60_000;
-
 function ghConditional(p, tag) {
   return new Promise((resolve) => {
     const args = ['api', '-i', ...(tag ? ['-H', `If-None-Match: ${tag}`] : []), p];
@@ -1320,20 +1350,28 @@ function ghConditional(p, tag) {
 
 // External: GitHub answers an unchanged list with 304 when it is asked with If-None-Match, and a 304 spends none of the hourly API budget.
 export function provenLook(ask = ghConditional) {
-  const lists = Object.fromEntries(JUDGES.map((judge) => [judge, { tag: null, runs: [] }]));
+  let kept = new Map();
   let marked = null;
   let refused = false;
   const look = async () => {
-    for (const judge of JUDGES) {
-      if (refused) break;
-      const r = await ask(mainRuns(judge, 'per_page=30'), lists[judge].tag);
+    const now = new Map();
+    // An answer that didn't come leaves the last one standing: at worst a version that passed is seen at the next look.
+    const read = async (p) => {
+      const had = kept.get(p) ?? null;
+      if (had) now.set(p, had);
+      if (refused) return had?.answer ?? null;
+      const r = await ask(p, had?.tag ?? null);
       refused = r.status === 403 || r.status === 429;
-      if (r.status !== 200) continue;
       try {
-        lists[judge] = { tag: r.tag, runs: ofMain(r.body) };
+        if (r.status === 200) now.set(p, { tag: r.tag, answer: JSON.parse(r.body) });
       } catch {}
-    }
-    return provenHead(Object.fromEntries(JUDGES.map((judge) => [judge, lists[judge].runs]))).sha;
+      return now.get(p)?.answer ?? null;
+    };
+    const runs = {};
+    for (const judge of JUDGES) runs[judge] = ofMain((await read(mainRuns(judge, 'per_page=30'))) ?? { workflow_runs: [] });
+    const { sha } = await provenHead(runs, null, { jobsOf: (run) => allJobs(run, read) });
+    kept = now;
+    return sha;
   };
   return {
     mark: async () => {
@@ -1354,12 +1392,8 @@ async function waitForRound(
   { ms, finished = async () => false, clock = Date.now, sleep = (t) => new Promise((r) => setTimeout(r, t)) },
 ) {
   const until = clock() + ms;
-  let lookAt = clock();
   while (clock() < until && !askWaiting(paths)) {
-    if (clock() >= lookAt) {
-      if (await finished()) return;
-      lookAt = clock() + RUNS_LOOK_MS;
-    }
+    if (await finished()) return;
     await sleep(ASK_POLL_MS);
   }
 }
