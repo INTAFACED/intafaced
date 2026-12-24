@@ -99,6 +99,16 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'feeTimes',
   'rebateTimes',
   'value',
+  // the copy of a public account
+  'there',
+  'here',
+  'elsewhere',
+  'worth',
+  'dollars',
+  'entry',
+  'trigger',
+  'result',
+  'liquidation',
 ]);
 
 const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
@@ -119,6 +129,9 @@ const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
   'balance',
   'volume',
   'value',
+  // an order's own trigger, and the entry that exits hang on, are objects
+  'trigger',
+  'entry',
 ]);
 
 const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
@@ -140,6 +153,9 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'totalStake',
   'markPrice',
   'settled',
+  'elsewhere',
+  'worth',
+  'liquidation',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([
@@ -185,7 +201,10 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'arrivesAt',
   'rewardedAt',
   'openingWindowEndsAt',
+  'copiedAt',
 ]);
+/** `at` is a time only where the copy of an account says when it was read. */
+const READ_AT_PARENTS: ReadonlySet<string> = new Set(['found', 'copy']);
 
 const OPAQUE_FIELDS: ReadonlySet<string> = new Set([
   'typedData',
@@ -279,7 +298,8 @@ function decode(value: unknown, key: string | null, parent: string | null): unkn
     }
     return value;
   }
-  if (DATE_FIELDS.has(key) && typeof value === 'string') {
+  const isDate = DATE_FIELDS.has(key) || (key === 'at' && parent !== null && READ_AT_PARENTS.has(parent));
+  if (isDate && typeof value === 'string') {
     const at = new Date(value);
     if (Number.isNaN(at.getTime())) throw new VenueWireError(`${key} "${value}" is not a time`);
     return at;
