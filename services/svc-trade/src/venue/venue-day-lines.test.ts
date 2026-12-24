@@ -64,12 +64,11 @@ describe('the last three months of every market', () => {
     const market = exchange(Date.parse('2023-03-01T00:00:00Z'), [Date.parse('2026-12-20T00:00:00Z')], Date.parse('2020-08-19T00:00:00Z'));
     const store = memory();
     const lines = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now) });
-    // The hours and two pages of days, one read each. The days say nothing until the third page finds the market's first one.
+    // One read each turn: the hours, then every day at once, and nothing after that.
+    await ticks(lines, 1);
+    expect(market.asked.map((one) => one.interval)).toEqual(['1h']);
     await ticks(lines, 3);
-    expect(market.asked.map((one) => one.interval)).toEqual(['1h', '1d', '1d']);
-    expect(await daysOf(lines)).toBeUndefined();
-    await ticks(lines, 3);
-    expect(market.asked).toHaveLength(4);
+    expect(market.asked.map((one) => one.interval)).toEqual(['1h', '1d']);
     const now = (await daysOf(lines))!;
     expect(now.since).toBe('2023-03-01T00:00:00.000Z');
     expect(now.close).toHaveLength(92);
@@ -107,18 +106,5 @@ describe('the last three months of every market', () => {
     market.now += 30 * HOUR;
     await expect(lines.tick()).rejects.toThrow('no answer');
     expect(await daysOf(lines)).toEqual({ ...before, weekAgo: null });
-  });
-
-  // Catches: a day that wasn't over when its page was read, kept with the price of that moment as its close.
-  it('begins a market again when midnight passes between two of its pages', async () => {
-    const market = exchange(Date.parse('2025-03-01T00:00:00Z'));
-    market.now = Date.parse('2026-12-24T23:59:00Z');
-    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now) });
-    await ticks(lines, 2);
-    market.now += 2 * 60_000;
-    market.asked.length = 0;
-    await ticks(lines, 2);
-    expect(market.asked.map((one) => one.openBefore?.toISOString() ?? null)).toEqual([null, '2025-11-21T00:00:00.000Z']);
-    expect((await daysOf(lines))!.close.at(-1)).toBe(String(day('2026-12-24T00:00:00Z')));
   });
 });
