@@ -286,6 +286,26 @@ describe('an account', () => {
     expect([await waits(), await held()]).toEqual([[], ['9624.43 + 0 = 9624.43 USDC', '0.004992 + 0 = 0.004992 BTC']]);
   });
 
+  // Catches: a small rest of a coin that nobody can sell here although the exchange takes it, or a small part that is taken here only.
+  it('sells the last of a coin however little it is worth, and a small part of more than that never', async () => {
+    const w = btc();
+    const coin = { symbol: 'BTC-USDC' };
+    const says = async (asked: ReturnType<typeof market>) => refusal(await send(w, ann, asked)) ?? 'taken';
+    const small = 'order_below_venue_min';
+    expect(await says(market('buy', { amount: '0.0002', price: '101000', ...coin }))).toBe('taken');
+    // 0.00019986 is left after the fee, so 0.00019 of it can be sold: 19 dollars, and 9.50 at half the price.
+    w.live('BTC', { bid: '50000', ask: '50010' });
+    const last = (price: string, amount = '0.00019') => order('sell', { amount, price, ...coin });
+    expect(await says(market('sell', { amount: '0.00018', price: '49000', ...coin }))).toBe(small);
+    const waits = last('51000');
+    expect(await says(waits)).toBe('taken');
+    expect(await says(last('51000', '0.00001')), 'what another order holds is still had').not.toBe('taken');
+    expect(taken(await send(w, ann, { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: waits.clientOrderKey }))).toBe(true);
+    expect(await says(market('sell', { amount: '0.00019', price: '49000', ...coin }))).toBe('taken');
+    const left = (await w.venue.balances(ann.account)).value.find((b) => b.asset === 'BTC')!;
+    expect(f(left.total)).toBe('0.00000986');
+  });
+
   // Catches: a coin bought with dollars that an open position had come to stand on, or a sale taken away with them.
   it('takes a coin that waits to be bought off when a future is liquidated, and leaves one that waits to be sold', async () => {
     const w = btc();

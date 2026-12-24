@@ -37,10 +37,10 @@ const owner = key.address.toLowerCase();
 const BUILDER: BuilderFeeValue = { address: '0x00000000000000000000000000000000000000e1', feeBps: a('1') };
 const WINDOW_MS = 15_000;
 
-async function sign(prepared: PreparedVenueAction) {
+async function sign(prepared: PreparedVenueAction, by = key) {
   const t = prepared.typedData as TestVenueTypedData;
-  const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-  return { digest: prepared.digest, signature, signedBy: owner };
+  const signature = await by.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+  return { digest: prepared.digest, signature, signedBy: by.address.toLowerCase() };
 }
 
 let server: http.Server;
@@ -129,5 +129,50 @@ describe('venue Convert: an order whose answer was lost', () => {
     expect(await converts.resolveUnanswered(door, principal, limit.actionKey)).toMatchObject({ state: 'accepted' });
     const other = { ...principal, userId: '22222222-2222-4222-8222-2222222222e2' } as Principal;
     await expect(converts.resolveUnanswered(door, other, limit.actionKey)).rejects.toMatchObject({ code: 'trade.venue_action_unknown' });
+  });
+});
+
+// Catches: a coin worth less than the smallest order that can never be sold here although the exchange takes it, and a small part of a
+// bigger holding that is sent out only to be refused there.
+describe('venue Convert: the last of a coin', () => {
+  it('sells all the whole steps somebody has at any worth, and a small part of more never', async () => {
+    const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade the last of a coin')));
+    const few = wallet.address.toLowerCase();
+    const its = { ...account, owner: few };
+    sim.deposit(its, 'BTC', a('0.0002345678'), 'deposit:test:last-of-a-coin');
+    sim.setMarketLimits('BTC-USDC', { minOrderNotional: a('100') });
+    try {
+      const { door, converts } = desk();
+      const ask = (amount: string) => ({ owner: few, from: 'BTC', to: 'USDC', amount: a(amount), quoteKey: nextKey() });
+      const sells = (amount: string) =>
+        converts.quote(door, principal, ask(amount)).then(
+          (quote) => quote.size,
+          (e: { code?: string }) => e.code ?? String(e),
+        );
+      expect(await sells('0.0001')).toBe('trade.convert_amount_too_small');
+      expect(await sells('0.0002')).toBe(a('0.0002'));
+      // The exchange behind it says the same, or the walks would meet another rule than people do.
+      const sent = async (amount: string) => {
+        const { limitPrice: price } = await converts.quote(door, principal, {
+          ...ask(amount),
+          owner,
+          quoteKey: nextKey(),
+          amount: a('0.01'),
+        });
+        const intent = { kind: 'place_order', symbol: 'BTC-USDC', side: 'sell', type: 'limit', timeInForce: 'IOC' } as const;
+        const more = { amount: a(amount), price, reduceOnly: false, clientOrderKey: `last:${nextKey()}`, builderFee: null };
+        try {
+          const prepared = await sim.prepare(its, { role: 'owner', address: few }, { ...intent, ...more });
+          const outcome = await sim.submit(prepared, await sign(prepared, wallet));
+          return outcome.definite && outcome.accepted ? 'taken' : 'refused';
+        } catch (e) {
+          return (e as { refusal?: { code: string } }).refusal?.code ?? String(e);
+        }
+      };
+      expect(await sent('0.0001')).toBe('order_below_venue_min');
+      expect(await sent('0.0002')).toBe('taken');
+    } finally {
+      sim.setMarketLimits('BTC-USDC', { minOrderNotional: a('1') });
+    }
   });
 });

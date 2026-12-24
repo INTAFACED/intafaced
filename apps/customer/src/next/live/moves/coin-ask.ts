@@ -12,6 +12,7 @@ import {
   getsCents,
   paysCents,
   refusal,
+  sellsAll,
   upTo,
   type Around,
   type CoinDraft,
@@ -215,7 +216,7 @@ function sell({ give, amount, pair, best, limit }: Typed, facts: AskFacts): Swap
   if (wants > coin) problems.push(stop('size', `You have ${shown(str(coin))} ${base} free to sell.`));
   else {
     if (size > all) size = all;
-    if (size < least)
+    if (size < least && !sellsAll(facts.have, size, lotSize))
       problems.push(
         stop('size', `The smallest sale is ${shown(str(least))} ${base} now, about ${paysCents(mul(least, best, 'ceil'))} ${quote}.`),
       );

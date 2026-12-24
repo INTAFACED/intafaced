@@ -476,7 +476,7 @@ export class VenueConverts {
         'trade.convert_no_price',
         422,
       );
-    const size = this.sizeOf({ side, amount: coinSpend ?? ask.amount, price: limitPrice, market });
+    const size = await this.sizeOf(door, owner, { side, amount: coinSpend ?? ask.amount, price: limitPrice, market });
     const intent = orderOf({
       symbol: market.symbol,
       side,
@@ -589,7 +589,7 @@ export class VenueConverts {
         'trade.convert_price_not_on_tick',
         422,
       );
-    const size = this.sizeOf({ side, amount: ask.amount, price: ask.price, market });
+    const size = await this.sizeOf(door, owner, { side, amount: ask.amount, price: ask.price, market });
     return door.prepare(
       principal,
       {
@@ -791,7 +791,11 @@ export class VenueConverts {
     return q;
   }
 
-  private sizeOf({ side, amount, price, market }: { side: ConvertSide; amount: Amount; price: Amount; market: ListedVenueMarket }): Amount {
+  private async sizeOf(
+    door: UserVenueDoor,
+    owner: string,
+    { side, amount, price, market }: { side: ConvertSide; amount: Amount; price: Amount; market: ListedVenueMarket },
+  ): Promise<Amount> {
     const lot = market.lotSize;
     let size = amount;
     if (side === 'buy') {
@@ -801,13 +805,25 @@ export class VenueConverts {
       refuse(`sell in steps of ${formatAmount(lot)} ${market.baseAsset}`, 'trade.convert_amount_not_on_lot', 422);
     }
     const min = market.minOrderNotional ?? null;
-    if (size <= 0n || (min !== null && mul(size, price, 'ceil') < min))
+    const small = min !== null && mul(size, price, 'ceil') < min;
+    if (size <= 0n || (small && !(side === 'sell' && (await this.sellsAll(door, owner, { size, market })))))
       refuse(
         `too small: the venue's smallest order on ${market.symbol} is ${min === null ? 'one lot' : `${formatAmount(min)} ${market.quoteAsset}`}`,
         'trade.convert_amount_too_small',
         422,
       );
     return size;
+  }
+
+  /** External: Hyperliquid takes a sale of all the whole steps of a coin at any worth, and what another order holds counts (its test network, 25 Dec 2026). */
+  private async sellsAll(
+    door: UserVenueDoor,
+    owner: string,
+    { size, market }: { size: Amount; market: ListedVenueMarket },
+  ): Promise<boolean> {
+    const held =
+      (await (await door.venue()).balances(await door.account(owner))).value.find((b) => b.asset === market.baseAsset)?.total ?? 0n;
+    return held > 0n && size >= (market.lotSize > 0n ? held - (held % market.lotSize) : held);
   }
 }
 
