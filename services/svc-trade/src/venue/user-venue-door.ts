@@ -513,8 +513,11 @@ function refusedApproval(row: StoredVenueAction): boolean {
 }
 const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
-const cancelNotTaken = (row: StoredVenueAction): boolean =>
-  row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
+/** The next press of this cancel needs a key of its own: this one went out and wasn't taken, or it can't go out any more. */
+const cancelNotTaken = (row: StoredVenueAction, at: number): boolean =>
+  row.signature === null
+    ? withdrawnOutcome(row) !== null || expired(row.prepared, at)
+    : !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
 const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
 const personPresses = (caller: DoorCaller): boolean =>
   !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
@@ -527,6 +530,8 @@ const ORDER_KEYS_PAGE = 500;
 const EXITS_SETTLE_MS = 60_000;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
+/** A cancel with no answer keeps its market shut until it can't land any more, and cancelling again changes nothing: so its time is short. */
+const CANCEL_LANDS_WITHIN_MS: typeof LANDS_WITHIN_MS = { ...LANDS_WITHIN_MS, agent: 20_000 };
 /**
  * External: How long after a signed expiry we wait before an order the venue has no record of is read as refused, on our clock
  * and on the one the venue reports with the account's positions. Hyperliquid's HyperCore overview gives an end-to-end
@@ -542,6 +547,7 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_trigger',
   'move_position',
 ]);
+const CANCEL_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders']);
 const UNSIGNED_HOLD_MS = 15_000;
 /** An action can be given up while it is still being made ready: it is looked for this often, and this long in between. */
 const RELEASE_LOOKS = 5;
@@ -2866,7 +2872,9 @@ export class UserVenueDoor {
         : req.retryRefused === true && intent.kind === 'place_order'
           ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
           : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
-            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
+            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), (row) =>
+                cancelNotTaken(row, this.deps.now().getTime()),
+              )
             : intent.kind === 'move_trigger' && personPresses(caller)
               ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
               : this.businessKey(intent, req.actionKey);
@@ -3062,7 +3070,7 @@ export class UserVenueDoor {
           : eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps)),
         caller.protectionEngine ? Promise.resolve() : eachOrder(finalIntent, (order) => this.assertWithinReach(venue, order)),
         this.assertWithdrawalRouteStands(venue, account, finalIntent),
-        this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt }).then((by) => {
+        this.landBy(venue, { principal, intent: finalIntent, signer, caller, deadlineAt }).then((by) => {
           landBy = by;
         }),
       ]);
@@ -3343,10 +3351,22 @@ export class UserVenueDoor {
 
   private async landBy(
     venue: UserVenue,
-    of: { readonly intent: VenueIntent; readonly signer: VenueSigner; readonly caller: DoorCaller; readonly deadlineAt: number | null },
+    of: {
+      readonly principal: Principal;
+      readonly intent: VenueIntent;
+      readonly signer: VenueSigner;
+      readonly caller: DoorCaller;
+      readonly deadlineAt: number | null;
+    },
   ): Promise<Date | undefined> {
-    const { intent, signer, caller, deadlineAt } = of;
-    if (!venue.venue.signsExpiry || caller.protectionEngine || !ORDER_INTENTS.has(intent.kind)) return undefined;
+    const { principal, intent, signer, caller, deadlineAt } = of;
+    if (!venue.venue.signsExpiry || caller.protectionEngine) return undefined;
+    if (CANCEL_INTENTS.has(intent.kind)) {
+      // Our engines send the same signed cancel again until it is answered, so theirs keeps the venue's full window.
+      if (!personPresses(caller) || !(await this.signedByThePerson(principal, { signer }))) return undefined;
+      return new Date(earliest(this.deps.now().getTime() + CANCEL_LANDS_WITHIN_MS[signer.role], deadlineAt)!);
+    }
+    if (!ORDER_INTENTS.has(intent.kind)) return undefined;
     const symbols = intent.kind === 'place_orders' ? intent.orders.map((o) => o.symbol) : 'symbol' in intent ? [intent.symbol] : [];
     const kinds = await Promise.all([...new Set(symbols)].map((symbol) => this.marketKind(venue, symbol)));
     const ours = kinds.includes('perpetual') ? this.deps.now().getTime() + LANDS_WITHIN_MS[signer.role] : null;
@@ -3551,7 +3571,7 @@ export class UserVenueDoor {
   }
 
   /** Signed by the person's own wallet or trading session. Our engines sign with keys of their own. */
-  private async signedByThePerson(principal: Principal, { signer }: PreparedVenueAction): Promise<boolean> {
+  private async signedByThePerson(principal: Principal, { signer }: Pick<PreparedVenueAction, 'signer'>): Promise<boolean> {
     if (signer.role === 'owner') return true;
     const approvals = await this.deps.store.agentApprovals(principal.userId, signer.address.toLowerCase());
     return approvals.some((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX));
