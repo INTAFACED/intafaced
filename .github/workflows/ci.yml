@@ -199,7 +199,11 @@ jobs:
         env:
           RUST_CRATES: ${{ steps.cls.outputs.rust_crates }}
           RUSTUP_TOOLCHAIN: stable # the runner's own: it only lists the crates
-        run: echo "parts=$(node tooling/ci/rust-scope.mjs --parts $RUST_CRATES)" | tee -a "$GITHUB_OUTPUT"
+        run: |
+          # On a line of its own, so a list that can't be made stops the run instead of leaving the ledger's tests out.
+          parts=$(node tooling/ci/rust-scope.mjs --parts $RUST_CRATES)
+          [[ $parts == '["'*'"]' ]] || { echo "::error::no Rust part holds a test of this change (got '$parts')"; exit 1; }
+          echo "parts=$parts" | tee -a "$GITHUB_OUTPUT"
       - name: Which money models this change reaches
         id: models
         env:
@@ -218,7 +222,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(needs.changes.outputs.rust_parts || '["rest"]') }}
+        part: ${{ fromJSON(needs.changes.outputs.rust_parts) }} # never a fallback: an empty list is a run that must stop
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # one part, one after another all took about 21 min on 22 Nov; sharded parts finish in ~2 min
     services:
