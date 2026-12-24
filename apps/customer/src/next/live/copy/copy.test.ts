@@ -1,0 +1,126 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { CopyNow } from '../../plug/copy';
+import { createCopy } from './index';
+import type { Reading, View } from './words';
+
+/** Made up, like every account here. */
+const ME = `0x${'a1'.repeat(20)}`;
+const THERE = `0x${'c0'.repeat(20)}`;
+const source = {
+  address: THERE,
+  at: '2026-12-24T12:00:00.000Z',
+  steady: true,
+  there: '7050',
+  here: '7050',
+  elsewhere: null,
+  left: [
+    { what: 'position', name: 'km:US500', side: 'long', size: '2', worth: '1400', why: 'not_here' },
+    { what: 'order', name: '@999', side: 'buy', size: '3', worth: null, why: 'not_here' },
+    { what: 'coin', name: 'PURR', side: null, size: '1200.5', worth: '4.105', why: 'not_here' },
+  ],
+  leftInAll: 3,
+  turned: [
+    { coin: 'USDH', amount: '3200', dollars: '3195.84', why: 'other_dollar' },
+    { coin: 'BTC', amount: '-0.5', dollars: '-50000', why: 'loan' },
+  ],
+} satisfies Partial<NonNullable<View['copy']>>;
+const found: Reading['found'] = { ...source, dollars: '7000', positions: [], orders: [], coins: [] };
+const reading: Reading = { id: '1-1', state: 'reading', ahead: 0, failure: null, byKey: false, others: [], found: null };
+const done: Reading = { ...reading, state: 'done', found };
+const none: View = { reading: null, stands: '1', traded: false, copy: null, refused: null };
+const copy = { ...source, reading: '1-1', copiedAt: '2026-12-24T12:00:01.000Z', positions: 0, orders: 0, coins: 0 };
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+/** `says`: what our service answers one after the other, the last one again and again. Null: the answer is lost. */
+function page(says: (View | null)[], address: string | null = ME) {
+  const sent: { path: string; input: Record<string, unknown> }[] = [];
+  const changed = vi.fn();
+  const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
+    sent.push({ path, input });
+    const data = says.length > 1 ? says.shift() : says[0];
+    return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
+  };
+  const part = createCopy({
+    api: () => ({ call }) as never,
+    owner: { read: () => ({ address, unknown: false }), watch: () => () => undefined },
+    changed,
+  });
+  const seen: CopyNow[] = [];
+  part.now.watch(() => {
+    const one = part.now.read();
+    if ('value' in one) seen.push(one.value);
+  });
+  return { part, sent, seen, changed, at: () => seen.map(({ at }) => at) };
+}
+const pass = (ms = 3_000) => vi.advanceTimersByTimeAsync(ms);
+
+// Catches: a person pressing once and looking at a reading that never ends, or at trades that belong to the account from before.
+it('one press reads, shows what was found, and the copy comes behind it', async () => {
+  const made = { ...none, reading: done, stands: '2', copy };
+  const { part, sent, seen, changed, at } = page([none, { ...none, reading }, { ...none, reading: done }, made]);
+  await pass();
+  part.read({ address: THERE });
+  await pass();
+  expect(at()).toEqual(['none', 'reading', 'read', 'copied']);
+  expect(seen[2]).toMatchObject({ asks: null, refused: null, found: { dollars: '7000' } });
+  expect(changed).toHaveBeenCalledTimes(1);
+  const last = seen.at(-1);
+  if (last?.at !== 'copied') throw new Error('nothing was copied');
+  expect(last.made).toMatchObject({ touched: false, line: '1 trade, 1 order and 1 coin left out; USDH, BTC counted as dollars' });
+  expect([...last.made.left, ...last.made.turned].map(({ words }) => words)).toEqual([
+    'Your US500 long isn’t here: we don’t have that market yet. $1,400.00 in size. Its result so far is in the dollars.',
+    'Your order to buy a coin isn’t here: we don’t have that market yet.',
+    '1,200.5 PURR aren’t here: we don’t have that coin yet. Worth $4.10.',
+    '3,200 USDH became $3,195.84.',
+    'The 0.5 BTC you owe there were paid back: $50,000.00 less in dollars.',
+  ]);
+  const calls = sent.length;
+  await pass();
+  expect(sent).toHaveLength(calls);
+});
+
+// Catches: somebody's own practice trades gone because they pressed once.
+it('who has traded is asked, and only their yes and their "Clear" name the account that goes', async () => {
+  const asked: View = { ...none, traded: true, refused: 'has_traded', reading: done };
+  const mine: View = { ...asked, refused: null, stands: '2', copy };
+  const { part, sent, seen, at } = page([none, asked, mine, none]);
+  await pass();
+  part.read({ address: THERE });
+  await pass();
+  expect(at()).toEqual(['none', 'reading', 'read']);
+  expect(seen.at(-1)).toMatchObject({ asks: expect.stringContaining('already traded here') });
+  part.copy();
+  await pass();
+  part.clear();
+  await pass();
+  expect(sent.slice(-2)).toEqual([
+    { path: 'accountCopy.take', input: { owner: ME, reading: '1-1', over: '1' } },
+    { path: 'accountCopy.clear', input: { owner: ME, stands: '2', evenTraded: true } },
+  ]);
+  expect(at().slice(-2)).toEqual(['copied', 'none']);
+});
+
+// Catches: "this account is empty" for an answer that never came, or a second copy because the first answer was lost.
+it('a lost answer is looked up and never sent again, and it is never "empty"', async () => {
+  const { part, sent, at } = page([none, null, { ...none, reading: done, stands: '2', copy }]);
+  await pass();
+  part.read({ address: THERE });
+  await pass();
+  expect(at()).toEqual(['none', 'reading', 'copied']);
+  expect(sent.map(({ path }) => path)).toEqual(['accountCopy.get', 'accountCopy.read', 'accountCopy.get']);
+
+  const away = page([none, null]);
+  await pass();
+  away.part.read({ address: THERE });
+  await pass(5_000);
+  expect(away.seen.at(-1)).toMatchObject({ at: 'failed', why: 'not sent' });
+
+  const empty: Reading = { ...reading, state: 'failed', failure: 'nothing_there', others: [{ name: 'second', address: ME }] };
+  const said = page([none, { ...none, reading: empty }]);
+  await pass();
+  said.part.read({ address: THERE });
+  await pass();
+  expect(said.seen.at(-1)).toMatchObject({ why: 'nothing there', words: expect.stringContaining('1 other account') });
+});

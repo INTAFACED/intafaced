@@ -1,0 +1,144 @@
+/**
+ * THE COPY: a public account of the real exchange as play money. The plug's part for it: `plug.copy`, one optional field. Absent where
+ * nothing can be copied.
+ *
+ * One press does it: `read` reads the account (about a second), `now` shows everything it found, and for somebody who has never traded here the
+ * copy is made at once, behind what they are looking at. Only somebody who has traded here is asked first (`asks`), because their account is set
+ * aside for it. `clear` takes the copy back, and what stood here before is there again.
+ *
+ * It is a copy of one moment. From then on it is theirs, nothing they do reaches the real account, and nothing that happens there comes here. Our
+ * server reads the address and keeps it with the copy, for this person alone: a screen with the field says so.
+ */
+import type { Dec, Live, MarketId, Side, Time } from '../plug.ts';
+
+/** `book`: one the app picked itself (`books`). Whose it is, nobody is told. */
+export type CopyFrom = { readonly address: string } | { readonly book: string };
+
+export interface FoundTrade {
+  readonly market: MarketId;
+  readonly side: Side;
+  readonly size: Dec;
+  readonly entry: Dec;
+  readonly leverage: Dec;
+  readonly isolated: boolean;
+  readonly margin: Dec;
+  readonly value: Dec;
+  readonly result: Dec;
+  /** By the rules here. The exchange's own can differ a little for a book with several trades: call it "about". Null: at no price. */
+  readonly liquidation: Dec | null;
+}
+
+export interface FoundOrder {
+  readonly id: string;
+  readonly market: MarketId;
+  readonly side: 'buy' | 'sell';
+  readonly kind: 'limit' | 'stop' | 'target';
+  /** The price it wakes up at. Null: it stands in the book already. */
+  readonly trigger: Dec | null;
+  /** Its limit. Null: it trades at the market. */
+  readonly price: Dec | null;
+  readonly size: Dec;
+  readonly closesOnly: boolean;
+  readonly placed: Time;
+  /** The `id` of the entry it waits behind. */
+  readonly behind: string | null;
+}
+
+export interface FoundCoin {
+  readonly coin: string;
+  readonly size: Dec;
+  readonly worth: Dec;
+}
+
+/** Something that is there and not here, or that became dollars. `words` is the whole sentence: "Your 12 PURR aren't here yet, worth $4.10." */
+export interface NotTheSame {
+  readonly what: 'trade' | 'order' | 'coin';
+  readonly name: string;
+  readonly worth: Dec | null;
+  readonly words: string;
+}
+
+export interface Found {
+  /** Null for a borrowed book. */
+  readonly address: string | null;
+  /** The moment it was read, by the exchange's own clock. */
+  readonly at: Time;
+  /** Null, or that what they pasted is a key that only trades, and this is the account it trades for. */
+  readonly byKey: string | null;
+  /** Their other accounts there, with money and trades of their own that aren't in this one. A press reads one: `read({ address })`. */
+  readonly others: readonly { readonly name: string; readonly address: string }[];
+  /** Null, or that it was trading while it was read, so something of that second may be missing. */
+  readonly restless: string | null;
+  /** What the account is worth there, and what the copy is worth here, at the same prices. */
+  readonly there: Dec;
+  readonly here: Dec;
+  /** About what the address holds in vaults and staking, which is never copied. Null: not known, or not yet. */
+  readonly elsewhere: Dec | null;
+  /** Without the open results. */
+  readonly dollars: Dec;
+  /** The largest first, like the coins. */
+  readonly trades: readonly FoundTrade[];
+  readonly orders: readonly FoundOrder[];
+  readonly coins: readonly FoundCoin[];
+  /** What isn't here, those worth most first. Never empty when something is missing: `leftInAll` counts those beyond the first hundred too. */
+  readonly left: readonly NotTheSame[];
+  readonly leftInAll: number;
+  /** Coins that became dollars: other dollars, and coins that a loan stood on. */
+  readonly turned: readonly NotTheSame[];
+  /** One quiet line for all of it: "2 orders and 1 coin left out, 3,200 USDH counted as dollars". Null: everything is here. */
+  readonly line: string | null;
+}
+
+export type CopyNow =
+  | { readonly at: 'none' }
+  /** `ahead`: how many people are read first. */
+  | { readonly at: 'reading'; readonly ahead: number }
+  /** Never says that an account is empty unless the exchange itself said so (`nothing there`). `words` is the whole sentence. */
+  | { readonly at: 'failed'; readonly why: CopyFailed; readonly words: string; readonly others: Found['others'] }
+  /** Read, and shown before anything is saved. `asks`: they have traded here, so it needs their press. Else it is being copied now. */
+  | { readonly at: 'read'; readonly found: Found; readonly asks: string | null; readonly refused: string | null }
+  /** Theirs. `found` is what came over, until the page is opened again: from then on the account itself is the answer. */
+  | { readonly at: 'copied'; readonly made: Copied; readonly found: Found | null };
+
+export type CopyFailed =
+  | 'not an address'
+  | 'nothing there'
+  | 'nothing to copy'
+  | 'no answer'
+  | 'unreadable'
+  | 'too many people'
+  /** We couldn't ask our own server. */
+  | 'not sent';
+
+export type Copied = Omit<Found, 'dollars' | 'trades' | 'orders' | 'coins'> & {
+  readonly copied: Time;
+  readonly trades: number;
+  readonly orders: number;
+  readonly coins: number;
+  /** They have traded on it since, so "Clear" says first that this goes too. */
+  readonly touched: boolean;
+};
+
+/** A real, live book from the public chain, for whoever has no address at hand. */
+export interface Book {
+  readonly id: string;
+  /** "5 open: BTC, HYPE, NVDA". Whether one has no stop stands in `noStop`. */
+  readonly words: string;
+  readonly worth: Dec;
+  readonly trades: number;
+  readonly markets: readonly MarketId[];
+  readonly noStop: number;
+}
+
+export interface CopyPart {
+  /** While it is `loading` nobody knows yet, which is not "none". */
+  readonly now: Live<CopyNow>;
+  /** Starts at once and shows itself in `now`. Another address takes the place of one that is still being read. */
+  read(from: CopyFrom): void;
+  /** Their yes, when `asks` stood there. What they had is set aside whole. Pressing twice is one copy. */
+  copy(): void;
+  /** Takes back what was copied. Their account from before is there again, as it was. */
+  clear(): void;
+  /** Two or three, picked among those that trade now. Absent until the server picks them. */
+  readonly books?: Live<readonly Book[]>;
+}
