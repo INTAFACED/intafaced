@@ -886,6 +886,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         ]);
     if (keys?.list.some((k) => !k.over)) o('end keys', 'End all API keys', 'program bot stop emergency', { do: 'end all keys' }, '', true);
     // Being told
+    if (tell)
+      one(
+        'telling',
+        'What we tell you',
+        'notifications notify messages mail push telegram text alerts tell me',
+        room(s, 'account', 'telling'),
+      );
     for (const w of tell?.ways ?? [])
       if (w.way !== 'app' && w.state !== 'off') {
         const way = w.way,

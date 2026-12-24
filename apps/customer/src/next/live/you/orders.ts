@@ -59,6 +59,7 @@ import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
 import { approval, badCode, done, failed, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
+import { tellAbout } from './telling';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };
@@ -107,6 +108,7 @@ const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'tell of stolen money',
   'end key',
   'end all keys',
+  'tell me about',
 ]);
 const PASSWORD = {
   tooShort: 'Take 12 letters or more.',
@@ -460,6 +462,11 @@ export function createOrders({
       const answer = await api().call(IDENTITY_HANDLE_SET_DISCOVERABLE, { discoverable: on });
       again('handle');
       return told(answer, on ? 'Others can find you by your name.' : 'Nobody finds you by your name now.');
+    },
+    'tell me about': async ({ id: what, way, on }) => {
+      const answer = await tellAbout(api(), now('told'), what, way, on);
+      reads.told.again();
+      return answer;
     },
     'change password': async ({ now: current, next }) => {
       const wrong = passwordIssue(next, next);
