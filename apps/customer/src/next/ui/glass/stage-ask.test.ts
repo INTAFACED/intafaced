@@ -4,6 +4,8 @@ import type { Account, Holding, Live, Market, Plug, Position, Quote } from '../.
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
+import type { Row } from '../../base/command/index.ts';
+import { understood } from './asked.tsx';
 import { formsOf } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -222,4 +224,13 @@ it('takes the price a coin has to come to out of the sentence, and never for how
     expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
   }
   expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin of yours has no stop or target here yet: this leaves them out.');
+});
+
+// Catches: "long doge risk 200 stop 0.047 target 2r" turned into a form that asked "Say how much" while its market was still being read (#17636).
+it('keeps a whole line standing while only the market is being read', () => {
+  const line = (...problems: object[]): Row => partial<Row>({ id: 'line', off: 'No.', thing: { is: 'line', said: { problems } } as never });
+  const reading = { field: 'target', words: 'Reading the market.', weight: 'stops', reading: true };
+  expect(understood([line(reading)])).toBe(true);
+  expect(understood([line(reading, { field: 'size', words: 'Say how much.', weight: 'stops' })])).toBe(false);
+  expect(understood([line({ field: 'size', words: 'Say how much.', weight: 'stops' })])).toBe(false);
 });
