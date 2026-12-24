@@ -793,6 +793,19 @@ async function openings() {
     fs.writeFileSync(path.join(folder, `${screen}-${device}-opening.json.gz`), zlib.gzipSync(JSON.stringify(events)));
     const words = overTime(events);
     fs.writeFileSync(path.join(folder, `${screen}-${device}-opening.txt`), words);
+    // which letters stand there that aren't plain ones, and which fonts gave them
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument', { depth: 1 });
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'body' });
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    const signs = await page.evaluate(() => [...new Set(document.body.innerText)].filter((c) => c.codePointAt(0) > 126).join(' '));
+    await cdp.send('CSS.disable');
+    await cdp.send('DOM.disable');
+    fs.writeFileSync(
+      path.join(folder, `${screen}-${device}-fonts.txt`),
+      `${signs}\n${fonts.map((f) => `${f.familyName} ${f.postScriptName} ${f.glyphCount}`).join('\n')}\n`,
+    );
     console.log(`--- ${what}\n${words.slice(0, 3000)}`);
     // three more, with the names of our own functions: one alone says too little on a machine that isn't alone
     for (const time of [1, 2, 3]) {
