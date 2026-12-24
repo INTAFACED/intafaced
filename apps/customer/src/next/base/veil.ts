@@ -21,7 +21,7 @@ const FIGURE = String.raw`\d(?:[\d,]*\d)?(?:\.\d+)?`;
 /** The short name of a coin. Hours, measures, countries and the zones of a clock are written alike and are none. */
 const COIN = String.raw`(?!(?:UTC|GMT|AM|PM|TP|SL|PNL|ROE|APR|APY|MAX|MIN|TOP|OF|US|USA|EU|UK|AI|ETF)\b)(?:[a-z]{0,3}[A-Z][A-Z0-9]{1,11}e?|1INCH|0G|[SWFG])\b`;
 /** Names with a figure of their own: "S&P 500". */
-const NAMED = String.raw`(?<!\b(?:S&P|Tech|Russell|Nikkei|Dow|DAX|Stoxx|Nasdaq|Hang Seng)\s)`;
+const NAMED = String.raw`(?<!\b(?:S&P|Tech|Russell|Nikkei|Dow|DAX|Stoxx|Nasdaq|Hang Seng|Hong Kong|Japan|Korea|China|Germany|France|Europe|UK|US)\s)`;
 const ALONE = String.raw`(?<![\d.,:$/A-Za-z])`;
 const MONEY = new RegExp(String.raw`(\$\s?)${FIGURE}[KMBT]?`, 'g');
 const COINS = new RegExp(String.raw`${ALONE}${NAMED}${FIGURE}[KMB]?(?=\s?${COIN})`, 'g');

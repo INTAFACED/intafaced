@@ -93,6 +93,7 @@ describe('hidden amounts', () => {
       '48,415.5 now, +2.50% since 14:05 UTC, 40x, 3 trades',
       'Long 3×, bought at 48,260',
       'S&P 500 SP500',
+      'Japan 225 JP225',
       '0 of 1 won',
       'a fee of 0.045%',
       uncovered('Volume $637M'),
