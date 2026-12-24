@@ -4,12 +4,15 @@ import { dirname } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { add, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type {
+  UserVenueArrival,
+  UserVenueDeposit,
   UserVenueFill,
   UserVenueFundingPayment,
   UserVenueHistoryPoint,
   UserVenueLiquidation,
   UserVenueMarginChange,
   UserVenueOrderRecord,
+  UserVenueWithdrawal,
   VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { moneyIn, newAccount, type AccountState, type PlacedOrder } from './account.js';
@@ -21,6 +24,14 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS venue (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS accounts (no INTEGER PRIMARY KEY, owner TEXT NOT NULL UNIQUE, version INTEGER NOT NULL, state TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
+CREATE TABLE IF NOT EXISTS coin_entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, coin TEXT NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
+CREATE TABLE IF NOT EXISTS arrivals (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
+CREATE TABLE IF NOT EXISTS withdrawals (account INTEGER NOT NULL, nonce TEXT NOT NULL, pending INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
+CREATE INDEX IF NOT EXISTS withdrawals_pending ON withdrawals (pending);
+CREATE TABLE IF NOT EXISTS payments (k TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS chain_deposits (ref TEXT PRIMARY KEY, account INTEGER NOT NULL, at INTEGER NOT NULL, due INTEGER, body TEXT NOT NULL) STRICT;
+CREATE INDEX IF NOT EXISTS chain_deposits_of ON chain_deposits (account, at);
+CREATE INDEX IF NOT EXISTS chain_deposits_due ON chain_deposits (due);
 CREATE TABLE IF NOT EXISTS orders (account INTEGER NOT NULL, cloid TEXT NOT NULL, live INTEGER NOT NULL, placed_at INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, cloid)) STRICT;
 CREATE INDEX IF NOT EXISTS orders_live ON orders (live, account);
 CREATE INDEX IF NOT EXISTS orders_placed ON orders (account, placed_at);
@@ -35,15 +46,27 @@ CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT N
 `;
 
 export interface Entry {
-  readonly kind: 'start' | 'fill' | 'funding' | 'covered' | 'forfeit';
+  readonly kind: 'start' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned';
   /** The business key of this movement. The same key on the same account is refused, so nothing is ever booked twice. */
   readonly ref: string;
   readonly amount: Amount;
 }
 
+/** What one movement did to a coin. The dollars it cost or brought are an `Entry` under the same key. */
+export interface CoinEntry {
+  readonly coin: string;
+  readonly ref: string;
+  readonly amount: Amount;
+}
+
+export type Withdrawn = UserVenueWithdrawal & { readonly requestedAt: Date; readonly destination: string };
+
 export interface Change {
   readonly state: AccountState;
   readonly entries: readonly Entry[];
+  readonly coinEntries: readonly CoinEntry[];
+  readonly arrivals: readonly UserVenueArrival[];
+  readonly withdrawals: readonly Withdrawn[];
   readonly orders: readonly PlacedOrder[];
   readonly fills: readonly UserVenueFill[];
   readonly fundings: readonly UserVenueFundingPayment[];
@@ -54,6 +77,25 @@ export interface Change {
   readonly point: { readonly value: Amount; readonly pnl: Amount } | null;
   readonly at: Date;
 }
+
+/** Coins by name. A coin that came and went whole is not there. */
+function coinSums(
+  rows: Iterable<{ readonly coin: string; readonly amount: Amount }>,
+  from: Iterable<[string, Amount]> = [],
+): Map<string, Amount> {
+  const sums = new Map(from);
+  for (const { coin, amount } of rows) sums.set(coin, add(sums.get(coin) ?? ZERO, amount));
+  for (const [coin, amount] of sums) if (amount === ZERO) sums.delete(coin);
+  return sums;
+}
+const sameCoins = (a: ReadonlyMap<string, Amount>, b: ReadonlyMap<string, Amount>): boolean =>
+  a.size === b.size && [...a].every(([coin, amount]) => b.get(coin) === amount);
+/** An account written before a person could own coins here has none, and nothing was put into it. */
+const stateOf = (body: string): Omit<AccountState, 'orders'> => ({
+  coins: new Map(),
+  putIn: ZERO,
+  ...thaw<Omit<AccountState, 'orders' | 'coins' | 'putIn'>>(body),
+});
 
 const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order.status === 'partially_filled';
 
@@ -142,13 +184,22 @@ export class PracticeStore {
       const account = whole(r, 'account');
       booked.set(account, add(booked.get(account) ?? ZERO, BigInt(text(r, 'amount'))));
     }
+    const coins = new Map<number, { coin: string; amount: Amount }[]>();
+    for (const r of this.rows('SELECT account, coin, amount FROM coin_entries')) {
+      const account = whole(r, 'account');
+      const own = coins.get(account) ?? [];
+      own.push({ coin: text(r, 'coin'), amount: BigInt(text(r, 'amount')) });
+      coins.set(account, own);
+    }
     return this.rows('SELECT no, version, state FROM accounts ORDER BY no').map((r) => {
       const no = whole(r, 'no');
-      const state: AccountState = { ...thaw<Omit<AccountState, 'orders'>>(text(r, 'state')), orders: new Map() };
+      const state: AccountState = { ...stateOf(text(r, 'state')), orders: new Map() };
       for (const o of orders.get(no) ?? []) state.orders.set(orderKey(o), o);
       const entries = booked.get(no) ?? ZERO;
       if (entries !== state.booked || moneyIn(state) !== state.booked)
         throw new Error(`practice account ${no} does not add up: its entries and its money differ`);
+      if (!sameCoins(coinSums(coins.get(no) ?? []), state.coins))
+        throw new Error(`practice account ${no} does not add up: its entries and its coins differ`);
       this.versions.set(no, whole(r, 'version'));
       return state;
     });
@@ -177,8 +228,12 @@ export class PracticeStore {
     if (version === undefined) throw new Error(`practice account ${no} was never opened`);
     const added = change.entries.reduce((sum, e) => add(sum, e.amount), ZERO);
     this.atomic(() => {
-      const before = thaw<Omit<AccountState, 'orders'>>(text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state'));
-      if (add(before.booked, added) !== state.booked || moneyIn(state) !== state.booked)
+      const before = stateOf(text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state'));
+      if (
+        add(before.booked, added) !== state.booked ||
+        moneyIn(state) !== state.booked ||
+        !sameCoins(coinSums(change.coinEntries, before.coins), state.coins)
+      )
         throw new Error(`practice account ${no} does not add up: the change was not written`);
       if (
         this.run('UPDATE accounts SET version = version + 1, state = ? WHERE no = ? AND version = ?', this.bodyOf(state), no, version) !== 1
@@ -194,6 +249,28 @@ export class PracticeStore {
           e.ref,
           e.amount.toString(),
           at,
+        );
+      let coinSeq = whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM coin_entries WHERE account = ?', no), 'seq');
+      for (const e of change.coinEntries)
+        this.run(
+          'INSERT INTO coin_entries (account, seq, coin, ref, amount, at) VALUES (?, ?, ?, ?, ?, ?)',
+          no,
+          ++coinSeq,
+          e.coin,
+          e.ref,
+          e.amount.toString(),
+          at,
+        );
+      for (const a of change.arrivals)
+        this.run('INSERT INTO arrivals (account, id, at, body) VALUES (?, ?, ?, ?)', no, a.arrivalId, a.arrivedAt.getTime(), freeze(a));
+      for (const w of change.withdrawals)
+        this.run(
+          'INSERT INTO withdrawals (account, nonce, pending, at, body) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, nonce) DO UPDATE SET pending = excluded.pending, body = excluded.body',
+          no,
+          w.nonce,
+          w.status === 'pending' ? 1 : 0,
+          w.requestedAt.getTime(),
+          freeze(w),
         );
       for (const o of change.orders)
         this.run(
@@ -277,6 +354,67 @@ export class PracticeStore {
     return this.rows('SELECT body FROM liquidations WHERE account = ? AND at >= ? ORDER BY at, id', no, since).map((r) =>
       thaw(text(r, 'body')),
     );
+  }
+
+  arrivals(no: number): UserVenueArrival[] {
+    return this.rows('SELECT body FROM arrivals WHERE account = ? ORDER BY at, id', no).map((r) => thaw(text(r, 'body')));
+  }
+
+  arrived(no: number, id: string): boolean {
+    return this.row('SELECT id FROM arrivals WHERE account = ? AND id = ?', no, id) !== undefined;
+  }
+
+  withdrawals(no: number): Withdrawn[] {
+    return this.rows('SELECT body FROM withdrawals WHERE account = ? ORDER BY at, nonce', no).map((r) => thaw(text(r, 'body')));
+  }
+
+  withdrawal(no: number, nonce: string): Withdrawn | null {
+    const r = this.row('SELECT body FROM withdrawals WHERE account = ? AND nonce = ?', no, nonce);
+    return r ? thaw(text(r, 'body')) : null;
+  }
+
+  /** Those of every account that were taken out and not paid yet, the oldest first. */
+  pendingWithdrawals(): { readonly no: number; readonly withdrawal: Withdrawn }[] {
+    return this.rows('SELECT account, body FROM withdrawals WHERE pending = 1 ORDER BY at, account').map((r) => ({
+      no: whole(r, 'account'),
+      withdrawal: thaw(text(r, 'body')),
+    }));
+  }
+
+  /** A payment on the chain is on disk before it is sent, so a stop between the two never pays it twice. */
+  readonly payments = {
+    get: <T>(key: string): T | undefined => {
+      const r = this.row('SELECT body FROM payments WHERE k = ?', key);
+      return r ? thaw<T>(text(r, 'body')) : undefined;
+    },
+    set: (key: string, payment: unknown): void => {
+      this.run('INSERT INTO payments (k, body) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET body = excluded.body', key, freeze(payment));
+    },
+    values: <T>(): T[] => this.rows('SELECT body FROM payments').map((r) => thaw<T>(text(r, 'body'))),
+  };
+
+  chainDeposit(ref: string): UserVenueDeposit | null {
+    const r = this.row('SELECT body FROM chain_deposits WHERE ref = ?', ref);
+    return r ? thaw(text(r, 'body')) : null;
+  }
+
+  /** `due`: when one that takes days arrives. Null: the chain itself says when. */
+  keepChainDeposit(no: number, d: UserVenueDeposit, due: number | null = null): void {
+    this.statement(
+      'INSERT INTO chain_deposits (ref, account, at, due, body) VALUES (?, ?, ?, ?, ?) ON CONFLICT (ref) DO UPDATE SET due = excluded.due, body = excluded.body',
+    ).run(d.depositRef, no, d.seenAt.getTime(), due, freeze(d));
+  }
+
+  depositsDue(at: number): { readonly no: number; readonly deposit: UserVenueDeposit }[] {
+    return this.rows('SELECT account, body FROM chain_deposits WHERE due <= ? ORDER BY due, ref', at).map((r) => ({
+      no: whole(r, 'account'),
+      deposit: thaw(text(r, 'body')),
+    }));
+  }
+
+  /** The newest first. */
+  chainDeposits(no: number): UserVenueDeposit[] {
+    return this.rows('SELECT body FROM chain_deposits WHERE account = ? ORDER BY at DESC, ref', no).map((r) => thaw(text(r, 'body')));
   }
 
   marginChange(no: number, nonce: string): UserVenueMarginChange | null {

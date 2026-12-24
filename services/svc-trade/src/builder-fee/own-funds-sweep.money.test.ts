@@ -50,7 +50,7 @@ const deps = (over: Partial<OwnFundsSweepDeps> = {}): OwnFundsSweepDeps => ({
 
 const pay = (txHash: string) => {
   const [pending] = sim.pendingWithdrawals();
-  expect(sim.settleWithdrawal(pending!.account, pending!.nonce, 'done', txHash)).toBe(true);
+  expect(sim.settleWithdrawal(pending!.account, pending!.nonce, { outcome: 'done', txHash })).toBe(true);
 };
 
 beforeEach(() => {

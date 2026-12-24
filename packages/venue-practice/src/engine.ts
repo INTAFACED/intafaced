@@ -22,6 +22,7 @@ import {
   hourOf,
   HOUR_MS,
   isWaiting,
+  madeOf,
   riskOf,
   settingOf,
   takenKey,
@@ -34,6 +35,7 @@ import {
   type Risk,
 } from './account.js';
 import { AccountChange, orderKey } from './change.js';
+import { bookCoin, coinOf, COIN_UNIT, heldOf } from './coins.js';
 import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
 import { practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
 import type { PracticeStore } from './store.js';
@@ -245,6 +247,13 @@ export class PracticeEngine {
     return this.traded.get(symbol) ?? this.refuse('unknown_market', `${symbol} is not in practice trading`);
   }
 
+  /** Where the book and the price of a symbol are read: a coin has those of its own future. */
+  protected shownBy(symbol: string): Market {
+    const coin = coinOf(symbol);
+    const m = this.traded.get(coin === null ? symbol : symbolOf(coin));
+    return m ?? this.refuse('unknown_market', `${symbol} is not in practice trading`);
+  }
+
   protected readonly marketOf = (symbol: string): Market => this.market(symbol);
   private readonly markOf = (symbol: string): Amount | null => this.traded.get(symbol)?.prices?.mark ?? null;
 
@@ -294,6 +303,10 @@ export class PracticeEngine {
     return this.loaded(state.no);
   }
 
+  protected ownerOf(no: number): string {
+    return this.loaded(no).owner;
+  }
+
   private loaded(no: number): AccountState {
     const state = this.accounts.get(no);
     if (!state) throw new Error(`practice account ${no} is not loaded`);
@@ -307,7 +320,7 @@ export class PracticeEngine {
     const out = work(tx);
     if (!tx.changed) return out;
     const moved = tx.entries.length > 0 ? riskOf(tx.state, this.markOf, this.marketOf) : null;
-    this.store.commit(tx.written(moved ? { value: moved.equity, pnl: sub(moved.equity, tx.state.granted) } : null));
+    this.store.commit(tx.written(moved ? { value: moved.equity, pnl: madeOf(tx.state, moved.equity) } : null));
     this.keep(tx.state);
     for (const { symbol, key, size } of tx.taken) {
       const had = this.takenBy(symbol, no);
@@ -529,11 +542,7 @@ export class PracticeEngine {
     for (const old of [...s.volume.keys()].sort().slice(0, -VOLUME_DAYS)) s.volume.delete(old);
     if (o.builderFee) tx.builderEarned.set(o.builderFee.builder, add(tx.builderEarned.get(o.builderFee.builder) ?? ZERO, builderFee));
 
-    const filled = add(o.order.filled, size);
-    const remaining = sub(o.order.amount, filled);
-    const spent = add(mul(o.order.averagePrice ?? ZERO, o.order.filled), notional);
-    tx.update(o, { filled, remaining, averagePrice: div(spent, filled), status: remaining === ZERO ? 'filled' : 'partially_filled' });
-    if (remaining === ZERO) {
+    if (this.filledBy(tx, o, deal) === ZERO) {
       this.finish(tx, o);
       if (o.parent) this.cancelExits(tx, (exit) => exit.parent?.cloid === o.parent?.cloid, 'linked');
     }
@@ -543,6 +552,83 @@ export class PracticeEngine {
       'position_closed',
     );
     return filledNow;
+  }
+
+  /** Writes a fill on its order, and says how much of it is left. */
+  private filledBy(tx: AccountChange, o: PlacedOrder, { price, size }: Level): Amount {
+    const filled = add(o.order.filled, size);
+    const remaining = sub(o.order.amount, filled);
+    const spent = add(mul(o.order.averagePrice ?? ZERO, o.order.filled), mul(price, size));
+    tx.update(o, { filled, remaining, averagePrice: div(spent, filled), status: remaining === ZERO ? 'filled' : 'partially_filled' });
+    return remaining;
+  }
+
+  /** A coin for dollars or dollars for a coin, at once, on the book of the coin's own future. Nothing of it ever waits. */
+  private placeCoin(
+    tx: AccountChange,
+    intent: PlaceUserOrderIntent,
+    { coin, cloid }: { readonly coin: string; readonly cloid: string },
+  ): { order: UserVenueOrder; short: VenueRefusal | null } {
+    const m = this.shownBy(intent.symbol);
+    const s = tx.state;
+    const { side, price, amount } = intent;
+    const takes = walkBook(this.against(m, side), { side, limit: price, size: amount }, this.takenIn(tx, m.symbol));
+    if (takes.length === 0) this.nobodyThere(side, price);
+    const has = heldOf(s.coins, coin);
+    if (side === 'sell' && compare(has, amount) < 0)
+      throw new VenueRefusalError(this.shortOf(`you have ${formatAmount(has)} ${coin} here, and this sells ${formatAmount(amount)}`));
+    const o = this.place(tx, intent, { cloid, origin: 'user', amount });
+    const tier = tierAt(volumeOf(s.volume, tx.now));
+    for (const take of takes) {
+      const fillId = `${this.store.epoch}:${s.no}:${tx.next()}`;
+      const worth = mul(take.price, take.size);
+      const venueFee = side === 'buy' ? feeOn(take.size, tier.coinTaker, COIN_UNIT) : feeOn(worth, tier.coinTaker);
+      const builderFee = o.builderFee ? feeOn(worth, o.builderFee.feeBps) : ZERO;
+      bookCoin(tx, { coin, fillId, side, ...take, venueFee, builderFee });
+      tx.fills.push({
+        fillId,
+        venueClientOrderId: cloid,
+        symbol: intent.symbol,
+        side,
+        price: take.price,
+        amount: take.size,
+        role: 'taker',
+        venueFee,
+        builderFee,
+        feeAsset: side === 'buy' ? coin : ASSET,
+        realisedPnl: null,
+        filledAt: tx.now,
+      });
+      tx.taken.push({ symbol: m.symbol, key: takenKey(side, take.price), size: take.size });
+      if (o.builderFee) tx.builderEarned.set(o.builderFee.builder, add(tx.builderEarned.get(o.builderFee.builder) ?? ZERO, builderFee));
+      this.filledBy(tx, o, take);
+    }
+    if (o.order.remaining === ZERO) this.finish(tx, o);
+    else this.cancel(tx, o, null);
+    const free = side === 'buy' ? this.freeNow(s) : ZERO;
+    if (free >= ZERO) return { order: o.order, short: null };
+    return { order: o.order, short: this.shortOf(`this needs ${this.missing(free)} ${ASSET} more than the practice money you have free`) };
+  }
+
+  /** The dollars nothing stands on. They are known only while every open position has its live price. */
+  protected freeNow(s: AccountState): Amount {
+    for (const symbol of s.positions.keys()) this.openFor(this.market(symbol));
+    return this.risk(s).free;
+  }
+
+  private missing(free: Amount): string {
+    return formatAmount(toMoney(-free) + MONEY_UNIT);
+  }
+
+  private shortOf(detail: string): VenueRefusal {
+    return { venueId: this.options.id, code: 'insufficient_balance', detail };
+  }
+
+  private nobodyThere(side: 'buy' | 'sell', price: Amount): never {
+    return this.refuse(
+      'venue_rejected',
+      `nobody on the real market is ${side === 'buy' ? 'selling at or below' : 'buying at or above'} ${formatAmount(price)} right now`,
+    );
   }
 
   private cancelExits(tx: AccountChange, which: (o: PlacedOrder) => boolean, reason: 'linked' | 'position_closed'): void {
@@ -590,12 +676,13 @@ export class PracticeEngine {
       this.refuse('not_offered', `${String(intent.type)} orders are not offered in practice`);
     if (intent.type === 'market' && intent.timeInForce !== 'IOC')
       this.refuse('venue_rejected', 'a market order fills at once or not at all');
+    if (coinOf(intent.symbol) !== null) this.checkCoinOrder(intent);
     if (compare(intent.amount, ZERO) <= 0) this.refuse('venue_rejected', 'the size must be above zero');
     if (intent.amount % m.lot !== ZERO)
-      this.refuse('venue_rejected', `the size is finer than ${m.symbol} takes: its step is ${formatAmount(m.lot)}`);
+      this.refuse('venue_rejected', `the size is finer than ${intent.symbol} takes: its step is ${formatAmount(m.lot)}`);
     this.checkPrice(m, intent.price, 'the price');
     if (compare(abs(sub(intent.price, mark)), mul(mark, FARTHEST_PRICE)) > 0)
-      this.refuse('price_outside_venue_band', `the price is more than 95% away from ${m.symbol}'s price now, ${formatAmount(mark)}`);
+      this.refuse('price_outside_venue_band', `the price is more than 95% away from ${intent.symbol}'s price now, ${formatAmount(mark)}`);
     if (!intent.reduceOnly && compare(mul(intent.amount, intent.price), MIN_ORDER_NOTIONAL) < 0)
       this.refuse('order_below_venue_min', `an order is worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}`);
     const trigger = intent.trigger;
@@ -611,6 +698,14 @@ export class PracticeEngine {
     if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
       this.refuse('not_offered', 'a limit that waits for its trigger rests until it fills');
     this.checkPrice(m, trigger.price, 'the trigger price');
+  }
+
+  private checkCoinOrder(intent: PlaceUserOrderIntent): void {
+    if (intent.timeInForce !== 'IOC' || intent.trigger || intent.parentClientOrderKey)
+      this.refuse('not_offered', 'a coin is bought or sold at once here: an order that waits is not offered for it');
+    if (intent.reduceOnly) this.refuse('venue_rejected', 'an order that only closes needs a position, and a coin is none');
+    // External: "Builder codes do not apply to the buying side of spot trades" (Hyperliquid's builder-codes page).
+    if (intent.side === 'buy' && intent.builderFee) this.refuse('venue_rejected', 'a coin is bought without a builder fee');
   }
 
   protected known(tx: AccountChange, cloid: string): PlacedOrder | null {
@@ -664,12 +759,18 @@ export class PracticeEngine {
     short: 'refuse' | 'tell' = 'refuse',
   ): { order: UserVenueOrder; short: VenueRefusal | null } {
     return tx.attempt(() => {
-      const m = this.market(intent.symbol);
+      const m = this.shownBy(intent.symbol);
       const cloid = venueClientOrderId(this.options.id, intent.clientOrderKey);
       const before = this.known(tx, cloid);
       if (before) return { order: before.order, short: null };
       this.checkOrder(m, intent);
       this.checkBuilder(tx.state, intent);
+      const coin = coinOf(intent.symbol);
+      if (coin !== null) {
+        const placed = this.placeCoin(tx, intent, { coin, cloid });
+        if (placed.short && short === 'refuse') throw new VenueRefusalError(placed.short);
+        return placed;
+      }
       const { trigger } = intent;
       if (trigger) return { order: this.placeWaiting(tx, { ...intent, trigger }, cloid), short: null };
       const s = tx.state;
@@ -684,11 +785,7 @@ export class PracticeEngine {
         this.refuse('venue_rejected', 'this order would fill at once, and it asked only to rest');
       const immediate = intent.type === 'market' || intent.timeInForce === 'IOC';
       const takes = intent.timeInForce === 'ALO' ? [] : walkBook(levels, { side, limit: price, size: amount }, this.takenIn(tx, m.symbol));
-      if (immediate && takes.length === 0)
-        this.refuse(
-          'venue_rejected',
-          `nobody on the real market is ${side === 'buy' ? 'selling at or below' : 'buying at or above'} ${formatAmount(price)} right now`,
-        );
+      if (immediate && takes.length === 0) this.nobodyThere(side, price);
       this.leaveOwn(tx, { ...intent, amount }, takes);
       const o = this.place(tx, intent, { cloid, origin: 'user', amount });
       this.takeAll(tx, o, takes);
@@ -697,12 +794,11 @@ export class PracticeEngine {
         else tx.joined.set(cloid, this.shownAt(m, side, price));
       }
       if (intent.reduceOnly || compare(amount, closable) <= 0) return { order: o.order, short: null };
-      for (const symbol of s.positions.keys()) this.openFor(this.market(symbol));
-      const after = this.risk(s);
-      if (after.free >= ZERO) return { order: o.order, short: null };
-      const detail = `this order needs ${formatAmount(toMoney(-after.free) + MONEY_UNIT)} ${ASSET} more than the practice money you have free`;
-      if (short === 'refuse') this.refuse('insufficient_balance', detail);
-      return { order: o.order, short: { venueId: this.options.id, code: 'insufficient_balance', detail } };
+      const free = this.freeNow(s);
+      if (free >= ZERO) return { order: o.order, short: null };
+      const lacks = this.shortOf(`this order needs ${this.missing(free)} ${ASSET} more than the practice money you have free`);
+      if (short === 'refuse') throw new VenueRefusalError(lacks);
+      return { order: o.order, short: lacks };
     });
   }
 
@@ -1251,7 +1347,7 @@ export class PracticeEngine {
   private keepPoint(no: number): void {
     const s = this.accounts.get(no);
     const now = s ? riskOf(s, this.markOf, this.marketOf) : null;
-    if (s && now) this.store.point(no, this.clock().getTime(), { value: now.equity, pnl: sub(now.equity, s.granted) });
+    if (s && now) this.store.point(no, this.clock().getTime(), { value: now.equity, pnl: madeOf(s, now.equity) });
   }
 
   private fireScheduledCancel(tx: AccountChange): void {

@@ -1,5 +1,6 @@
 import { add, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type {
+  UserVenueArrival,
   UserVenueFill,
   UserVenueFundingPayment,
   UserVenueLiquidation,
@@ -7,7 +8,7 @@ import type {
   UserVenueOrder,
 } from '@intafaced/venue-contracts';
 import type { AccountState, PlacedOrder } from './account.js';
-import type { Change, Entry } from './store.js';
+import type { Change, CoinEntry, Entry, Withdrawn } from './store.js';
 
 export const orderKey = (o: PlacedOrder): string => String(o.order.venueClientOrderId ?? o.order.venueOrderId);
 
@@ -21,6 +22,9 @@ export interface Taken {
 export class AccountChange {
   state: AccountState;
   entries: Entry[] = [];
+  coinEntries: CoinEntry[] = [];
+  arrivals: UserVenueArrival[] = [];
+  withdrawals: Withdrawn[] = [];
   fills: UserVenueFill[] = [];
   fundings: UserVenueFundingPayment[] = [];
   marginChanges: UserVenueMarginChange[] = [];
@@ -47,6 +51,22 @@ export class AccountChange {
     this.entries.push({ kind, ref, amount });
   }
 
+  /** Dollars that come in or go out without a futures trade: from outside, to outside, for a coin or from one. */
+  put(kind: Entry['kind'], ref: string, amount: Amount): void {
+    this.book(kind, ref, amount);
+    this.state.cash = add(this.state.cash, amount);
+    this.state.putIn = add(this.state.putIn, amount);
+  }
+
+  /** The coin's side of the same movement, under the same key. */
+  hold(coin: string, ref: string, amount: Amount): void {
+    const left = add(this.state.coins.get(coin) ?? ZERO, amount);
+    if (left < ZERO) throw new Error(`practice account ${this.state.no} would owe ${coin}`);
+    if (left === ZERO) this.state.coins.delete(coin);
+    else this.state.coins.set(coin, left);
+    this.coinEntries.push({ coin, ref, amount });
+  }
+
   next(): number {
     this.state.seq += 1;
     return this.state.seq;
@@ -64,8 +84,9 @@ export class AccountChange {
 
   /** Does all of `work`, or none of it. */
   attempt<T>(work: () => T): T {
-    const { entries, fills, fundings, marginChanges, taken } = this;
-    const lengths = [entries.length, fills.length, fundings.length, marginChanges.length, taken.length] as const;
+    const { entries, coinEntries, arrivals, withdrawals, fills, fundings, marginChanges, taken } = this;
+    const lists: unknown[][] = [entries, coinEntries, arrivals, withdrawals, fills, fundings, marginChanges, taken];
+    const lengths = lists.map((list) => list.length);
     const kept = {
       state: structuredClone(this.state),
       liquidations: new Map(this.liquidations),
@@ -79,11 +100,7 @@ export class AccountChange {
       return work();
     } catch (error) {
       Object.assign(this, kept);
-      entries.length = lengths[0];
-      fills.length = lengths[1];
-      fundings.length = lengths[2];
-      marginChanges.length = lengths[3];
-      taken.length = lengths[4];
+      lists.forEach((list, i) => list.splice(lengths[i] ?? 0));
       throw error;
     }
   }
@@ -101,6 +118,9 @@ export class AccountChange {
     return {
       state: this.state,
       entries: this.entries,
+      coinEntries: this.coinEntries,
+      arrivals: this.arrivals,
+      withdrawals: this.withdrawals,
       orders,
       fills: this.fills,
       fundings: this.fundings,
