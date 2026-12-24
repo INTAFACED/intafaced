@@ -4,7 +4,19 @@ import { DESK_PATHS } from './desk-paths';
  * The addresses the new front draws, for whoever the server lets into it. Everything else still opens in today's app, for them too. The head
  * script in `boot.ts` holds the same list, because it decides before any module runs.
  */
-export const NEXT_PATHS: readonly string[] = ['/', '/login', '/home', '/trade', '/money', '/money/move', '/money/activity', ...DESK_PATHS];
+export const NEXT_PATHS: readonly string[] = [
+  '/',
+  '/login',
+  '/register',
+  '/reg',
+  '/invite',
+  '/home',
+  '/trade',
+  '/money',
+  '/money/move',
+  '/money/activity',
+  ...DESK_PATHS,
+];
 /** A coin's page: `/coin/BTC`. */
 export const NEXT_COIN = '/coin/';
 

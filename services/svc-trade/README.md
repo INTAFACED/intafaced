@@ -39,6 +39,7 @@ The ledger lets this service post our own money only (project-state decision PR 
 
 - `TRADE_FUTURES_ENABLED` opens the practice options and nothing else; the venue's markets don't read it.
 - `trade.markets` is the only authority on what we list, and which markets list or delist is the owner's decision. A delisting or halt stops new risk.
+- A stop on a coin (`src/venue/spot-conditionals.ts`) runs on our engine, because the exchange has none: while it waits it holds nothing. When it fires it sells at most what the person still has of the coin, and first takes down their own sales that hold it. It ends by itself (`nothing_left`) when the coin was sold another way.
 - An algo parent is a schedule: it never holds a balance, hold or fill. Its children are ordinary venue orders. A staff pause of TWAP refuses a new one; a paused market also holds the slices of a running one, and the schedule goes on where it stopped. An algo fee or a default participation rate is the owner's.
 - `IDENTITY_ADMISSION_SECRET` must match identity's `IDENTITY_TRADE_ADMISSION_SECRET` and differ from every other key.
 - Standing-instruction convert stays OFF until svc-identity decides the `standing_instruction` authority.
