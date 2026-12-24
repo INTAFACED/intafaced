@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { assetIdSchema } from './asset-id.js';
 import { venueGridSchema } from './trade-grid-procedures.js';
 
 export const deskQuarantine = z.object({ operatorId: z.string(), reason: z.string(), at: z.string(), requestId: z.string() });
@@ -80,29 +79,6 @@ export const myLeadAnswer = z
     instruments: z.array(z.string()).readonly(),
   })
   .nullable();
-
-export const copyLeaderTradesAnswer = z.object({
-  trades: z
-    .array(
-      z.object({
-        tradeId: z.string(),
-        symbol: z.string(),
-        state: z.enum(['open', 'closed']),
-        openedAt: z.string().nullable(),
-        closedAt: z.string().nullable(),
-        entryPrice: z.string().nullable(),
-        qty: z.string(),
-        margin: z.string().nullable(),
-        takeProfit: z.string().nullable(),
-        stopLoss: z.string().nullable(),
-        closePrice: z.string().nullable(),
-        closedQty: z.string(),
-        roiPercent: z.string().nullable(),
-      }),
-    )
-    .readonly(),
-  nextCursor: z.string().nullable(),
-});
 
 export const decimal = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18 decimal places');
 
@@ -211,40 +187,6 @@ export const copySkipLogAnswer = z.object({
   ),
 });
 
-export const leadEarningsAnswer = z.object({
-  profitShare: z.string(),
-  leaderShareBps: z.string().nullable(),
-  totals: z.array(z.object({ assetId: assetIdSchema, amount: z.string() })),
-  items: z.array(
-    z.object({
-      fillId: z.string(),
-      followId: z.string(),
-      assetId: assetIdSchema,
-      feeOnFill: z.string(),
-      appliedShareBps: z.number(),
-      amount: z.string(),
-      at: z.string(),
-      venueFillId: z.string().nullable(),
-      ledgerKey: z.string(),
-      owedBy: z.literal('intafaced'),
-    }),
-  ),
-});
-
-export const leadLevelAnswer = z.object({
-  leaderRef: z.string().nullable(),
-  listingState: z.string().nullable(),
-  level: z.null(),
-  levelReason: z.literal('thresholds_unset'),
-  maxRatio: z.null(),
-});
-
-export const leadMissionsAnswer = z.object({
-  missions: z.array(z.object({ id: z.enum(['apply', 'fund', 'listed']), done: z.boolean(), detail: z.string() })).readonly(),
-  done: z.number(),
-  total: z.number(),
-});
-
 export const leadTradeShape = z.object({
   orderId: z.string(),
   symbol: z.string(),
@@ -255,20 +197,6 @@ export const leadTradeShape = z.object({
   status: z.string(),
   at: z.string(),
 });
-
-export const leadTradesAnswer = z.object({
-  ongoing: z.array(leadTradeShape).readonly(),
-  history: z.array(leadTradeShape).readonly(),
-  counts: z.object({ ongoing: z.number(), history: z.number() }),
-});
-
-export const leadCopiersAnswer = z.array(
-  z.object({
-    followRef: z.string(),
-    status: z.enum(['Active', 'Paused', 'Stopping', 'Close only', 'Stopped']),
-    since: z.string(),
-  }),
-);
 
 export const platformPausesAnswer = z.object({
   leads: z.array(z.string()).readonly(),
@@ -493,22 +421,6 @@ export const copyListLeadersAnswer = z.object({
   nextCursor: z.string().nullable(),
 });
 
-export const copyLeaderProfileAnswer = z.object({
-  leader: leaderDirectoryRowAnswer,
-  status: z.enum(['listed', 'suspended', 'delisted', 'unknown']),
-  definitionsVersion: z.string().nullable(),
-  metrics: z
-    .array(
-      z.object({
-        key: z.enum(['publishedReturn', 'maximumDrawdown', 'winRate', 'sharpeRatio']),
-        value: z.string().nullable(),
-        reason: z.enum(['no_published_record', 'definition_unpublished', 'not_held']).nullable(),
-        definition: z.string().nullable(),
-      }),
-    )
-    .readonly(),
-});
-
 export const copyFollowPositionsAnswer = z.object({
   positions: z.array(
     z.object({
@@ -685,5 +597,3 @@ export const optionsPolicyAnswer = z.object({
   liveOrdersStillRefuse: z.literal(true),
   paperEngine: z.literal(true),
 });
-
-export const refusedAlwaysAnswer = z.never();

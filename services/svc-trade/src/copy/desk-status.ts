@@ -1,11 +1,8 @@
-import { z } from 'zod';
 import { formatAmount } from '@intafaced/ledger-client';
 import type { CopyMinInvestment } from './follow-rules.js';
-import { autoMirrorPlaceStatus, COPY_AUTO_MIRROR_PLACE_SOCKET, COPY_PLACE_DISABLED_RESIDUAL } from './auto-mirror-place.js';
+import { COPY_AUTO_MIRROR_PLACE_SOCKET } from './auto-mirror-place.js';
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, type CopyDeskBlocker } from './errors.js';
 import {
-  copyLawResidual,
-  copyLawStatusLine,
   UNPUBLISHED_COPY_FEE_SHARE_LAW,
   UNPUBLISHED_COPY_JURISDICTION_LAW,
   type CopyFeeShareLaw,
@@ -13,7 +10,6 @@ import {
 } from './fee-share-law.js';
 import { logRefusalSpec } from '../refusal-spec-log.js';
 import { logCopyResidual } from './residual-log.js';
-import { copyDeskStatusOutput } from '@intafaced/contracts/trade-call-schemas';
 
 const SOVEREIGN = {
   shape: 'sovereign',
@@ -74,39 +70,3 @@ export function presentCustomerCopyDesk(facts: CopyDeskFacts) {
     minInvestment: facts.mounted && facts.minInvestment?.published ? formatAmount(facts.minInvestment.amount) : null,
   };
 }
-
-export function presentCopyOpsStatus(facts: CopyDeskFacts) {
-  const fee = facts.mounted ? facts.fee : UNPUBLISHED_COPY_FEE_SHARE_LAW;
-  const jurisdiction = facts.mounted ? facts.jurisdiction : UNPUBLISHED_COPY_JURISDICTION_LAW;
-  const placeEnabled = facts.mounted && facts.placeEnabled;
-  const customer = presentCustomerCopyDesk(facts);
-  if (fee.published !== true) logCopyResidual('trade.copy_fee_share_blank', COPY_FEE_SHARE_RESIDUAL);
-  if (jurisdiction.published !== true) logCopyResidual('trade.copy_jurisdiction_blank', COPY_JURISDICTION_RESIDUAL);
-  if (!placeEnabled) logCopyResidual('trade.copy_place_disabled', COPY_PLACE_DISABLED_RESIDUAL);
-  return {
-    ...customer,
-    autoMirrorPlace: autoMirrorPlaceStatus(placeEnabled),
-    statusLine: copyLawStatusLine(fee, jurisdiction),
-    residual: copyLawResidual(fee, jurisdiction),
-    residuals: {
-      rates: fee.published === true ? null : COPY_FEE_SHARE_RESIDUAL,
-      jurisdiction: jurisdiction.published === true ? null : COPY_JURISDICTION_RESIDUAL,
-      autoMirrorPlace: placeEnabled ? null : COPY_PLACE_DISABLED_RESIDUAL,
-    },
-  };
-}
-
-export const copyOpsStatusOutput = copyDeskStatusOutput.extend({
-  autoMirrorPlace: z.object({
-    published: z.boolean(),
-    socket: z.string(),
-    residual: z.string().nullable(),
-  }),
-  statusLine: z.string(),
-  residual: z.string().nullable(),
-  residuals: z.object({
-    rates: z.string().nullable(),
-    jurisdiction: z.string().nullable(),
-    autoMirrorPlace: z.string().nullable(),
-  }),
-});

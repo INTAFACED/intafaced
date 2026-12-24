@@ -1,6 +1,6 @@
 import { parseAmount, type Amount } from '@intafaced/ledger-client';
 import { logRefusalSpec } from '../refusal-spec-log.js';
-import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, COPY_LAW_RESIDUAL, CopyError } from './errors.js';
+import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, CopyError } from './errors.js';
 
 export type CopyFeeShareLaw =
   | { readonly published: false }
@@ -124,22 +124,4 @@ export function requirePublishedCopyJurisdictionLaw(
     throw new CopyError(COPY_JURISDICTION_RESIDUAL, 'trade.copy_jurisdiction_blank', COPY_JURISDICTION_RESIDUAL);
   }
   return law;
-}
-
-export function copyLawStatusLine(fee: CopyFeeShareLaw, jurisdiction: CopyJurisdictionLaw): string {
-  if (fee.published !== true) logRefusalSpec('trade.copy_fee_share_blank');
-  if (jurisdiction.published !== true) logRefusalSpec('trade.copy_jurisdiction_blank');
-  const feePart = fee.published === true ? `feeShare=1 leaderShareBps=${fee.leaderShareBps}` : 'feeShare=0 residual=leader_fee_share_unset';
-  const jurPart =
-    jurisdiction.published === true
-      ? `jurisdiction=1 regions=${jurisdiction.allowedRegions.length}`
-      : 'jurisdiction=0 residual=served_regions_unset';
-  return `${feePart} ${jurPart}`;
-}
-
-export function copyLawResidual(fee: CopyFeeShareLaw, jurisdiction: CopyJurisdictionLaw): string | null {
-  if (fee.published !== true && jurisdiction.published !== true) return COPY_LAW_RESIDUAL;
-  if (fee.published !== true) return COPY_FEE_SHARE_RESIDUAL;
-  if (jurisdiction.published !== true) return COPY_JURISDICTION_RESIDUAL;
-  return null;
 }

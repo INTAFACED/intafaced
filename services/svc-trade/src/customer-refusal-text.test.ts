@@ -3,8 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CCXT_CAPABILITY_MATRIX, CCXT_REFUSE_ARMS } from './ccxt-capability-matrix.js';
-import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, COPY_LAW_RESIDUAL } from './copy/errors.js';
-import { copyLawStatusLine } from './copy/fee-share-law.js';
+import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL } from './copy/errors.js';
 import { logRefusalSpec, REFUSAL_SPEC_NOTES, resetRefusalSpecLogForTests } from './refusal-spec-log.js';
 import { FEE_SCHEDULE_RESIDUAL } from './spot/fee-schedule.js';
 import { describeOptionsPolicy, OPTIONS_SETTLEMENT_RESIDUAL } from './spot/options-policy.js';
@@ -44,10 +43,8 @@ function customerTexts(): string[] {
     [
       COPY_FEE_SHARE_RESIDUAL,
       COPY_JURISDICTION_RESIDUAL,
-      COPY_LAW_RESIDUAL,
       FEE_SCHEDULE_RESIDUAL,
       OPTIONS_SETTLEMENT_RESIDUAL,
-      copyLawStatusLine({ published: false }, { published: false }),
       describeOptionsPolicy(),
       CCXT_REFUSE_ARMS,
       CCXT_CAPABILITY_MATRIX,

@@ -63,7 +63,7 @@ import {
   OrderHistoryLimitUnsetError,
   type TradeService,
 } from './spot/trade-service.js';
-import { copyOpsStatusOutput, presentCopyOpsStatus, presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
+import { presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
 import { COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
 import type { LeadDesk } from './copy/lead-applications.js';
 import './desk/answers.js';
@@ -74,7 +74,6 @@ import { TradeOpsError } from './admin/common.js';
 import { logRefusalSpec } from './refusal-spec-log.js';
 import { ListMyFollowsLimitUnsetError, publishedListMyFollowsLimit, type CopyService } from './copy/copy-service.js';
 import { publishedCopyPageLimit, refuseLeaderDirectoryRanking } from './copy/leader-listing.js';
-import { refusePnlLinkedCopyFee } from './copy/fee-share.js';
 import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
 import { deskTrpcError } from './desk/errors.js';
@@ -92,7 +91,6 @@ import {
   TRADE_COPY_LEAD_ELIGIBILITY,
   TRADE_COPY_APPLY_TO_LEAD,
   TRADE_COPY_MY_LEAD,
-  TRADE_COPY_LEADER_TRADES,
   TRADE_COPY_FOLLOW,
   TRADE_COPY_CHECK_VENUE_FOLLOW,
   TRADE_COPY_AMEND_FOLLOW,
@@ -100,11 +98,6 @@ import {
   TRADE_COPY_KILL_SESSION_KEY,
   TRADE_COPY_CLOSE_COPIED_POSITION,
   TRADE_COPY_SKIP_LOG,
-  TRADE_COPY_LEAD_EARNINGS,
-  TRADE_COPY_LEAD_LEVEL,
-  TRADE_COPY_LEAD_MISSIONS,
-  TRADE_COPY_LEAD_TRADES,
-  TRADE_COPY_LEAD_COPIERS,
   TRADE_COPY_PLATFORM_PAUSES,
   TRADE_COPY_DESK_STATUS,
   TRADE_COPY_LIST_MY_FOLLOWS,
@@ -113,12 +106,9 @@ import {
   TRADE_COPY_DETACH,
   TRADE_COPY_RESUME,
   TRADE_COPY_LIST_LEADERS,
-  TRADE_COPY_LEADER_PROFILE,
   TRADE_COPY_FOLLOW_POSITIONS,
   TRADE_COPY_COPIED_POSITIONS,
   TRADE_COPY_FLATTEN,
-  TRADE_COPY_SET_PROFIT_SHARE,
-  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
 import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
@@ -383,11 +373,6 @@ const inlineSchema3 = z.object({ limit: z.number().int().min(1).max(500) });
 const inlineSchema4 = z.array(marketOutput);
 const inlineSchema27 = z.object({ followId: z.string().min(1).max(64) });
 const inlineSchema28 = z.object({ followId: z.string().min(1).max(64) });
-const inlineSchema29 = z.object({
-  followId: z.string().min(1).max(64),
-  limit: z.number().optional(),
-  cursor: z.string().max(500).optional(),
-});
 const inlineSchema30 = z.object({ requestId: z.string().uuid() }).strict();
 const inlineSchema31 = z.object({ requestId: z.string().uuid(), operationId: z.string().trim().min(1).max(128) }).strict();
 const inlineSchema32 = z
@@ -616,10 +601,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      opsStatus: scopedProcedure('admin:read')
-        .output(copyOpsStatusOutput)
-        .query(() => (copy ? copy.opsStatus() : presentCopyOpsStatus(unmountedCopyDeskFacts()))),
-
       follow: mountRecord(
         TRADE_COPY_FOLLOW,
         ({ ctx, input }) =>
@@ -778,26 +759,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      leaderProfile: mountRecord(
-        TRADE_COPY_LEADER_PROFILE,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Leader not found', 'trade.copy_leader_not_found');
-            return copy.leaderProfile(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      leaderTrades: mountRecord(
-        TRADE_COPY_LEADER_TRADES,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Leader not found', 'trade.copy_leader_not_found');
-            return copy.leaderTrades(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
       followPositions: mountRecord(
         TRADE_COPY_FOLLOW_POSITIONS,
         ({ ctx, input }) =>
@@ -818,16 +779,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      leadEarnings: mountRecord(
-        TRADE_COPY_LEAD_EARNINGS,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('lead earnings are not mounted', 'trade.copy_unavailable');
-            return copy.leadEarnings(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
       myCopyFees: mountRecord(
         COPY_MY_COPY_FEES,
         ({ ctx, input }) =>
@@ -837,20 +788,6 @@ export function createTradeRouter(
           }),
         tradeRefusal,
       ),
-
-      leadLevel: mountRecord(
-        TRADE_COPY_LEAD_LEVEL,
-        ({ ctx }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('lead level is not mounted', 'trade.copy_unavailable');
-            return copy.leadLevel(ctx.principal);
-          }),
-        tradeRefusal,
-      ),
-
-      setProfitShare: mountRecord(TRADE_COPY_SET_PROFIT_SHARE, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
-
-      setMaxRatio: mountRecord(TRADE_COPY_SET_MAX_RATIO, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
       closeCopiedPosition: mountRecord(
         TRADE_COPY_CLOSE_COPIED_POSITION,
@@ -872,15 +809,6 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      followEvents: scopedProcedure('trade:read', { module: 'trade' })
-        .input(inlineSchema29)
-        .query(({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
-            return copy.followEvents(ctx.principal, input);
-          }),
-        ),
-
       applyToLead: mountRecord(
         TRADE_COPY_APPLY_TO_LEAD,
         ({ ctx, input }) => lead((desk) => desk.apply(ctx.principal, input)),
@@ -892,12 +820,6 @@ export function createTradeRouter(
       myLeadApplication: mountRecord(TRADE_COPY_MY_LEAD_APPLICATION, ({ ctx }) => lead((desk) => desk.mine(ctx.principal)), tradeRefusal),
 
       myLead: mountRecord(TRADE_COPY_MY_LEAD, ({ ctx }) => lead((desk) => desk.myLead(ctx.principal)), tradeRefusal),
-
-      leadMissions: mountRecord(TRADE_COPY_LEAD_MISSIONS, ({ ctx }) => lead((desk) => desk.missions(ctx.principal)), tradeRefusal),
-
-      leadTrades: mountRecord(TRADE_COPY_LEAD_TRADES, ({ ctx }) => lead((desk) => desk.trading.trades(ctx.principal)), tradeRefusal),
-
-      leadCopiers: mountRecord(TRADE_COPY_LEAD_COPIERS, ({ ctx }) => lead((desk) => desk.trading.copiers(ctx.principal)), tradeRefusal),
 
       platformPauses: mountRecord(TRADE_COPY_PLATFORM_PAUSES, () => pauses((desk) => desk.publicPauses()), tradeRefusal),
 

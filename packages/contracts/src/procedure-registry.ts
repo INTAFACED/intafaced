@@ -1907,7 +1907,6 @@ const part_trade_copy_records: readonly ProcedureRecord[] = [
   m_trade_copy_records.TRADE_COPY_LEAD_ELIGIBILITY,
   m_trade_copy_records.TRADE_COPY_APPLY_TO_LEAD,
   m_trade_copy_records.TRADE_COPY_MY_LEAD,
-  m_trade_copy_records.TRADE_COPY_LEADER_TRADES,
   m_trade_copy_records.TRADE_COPY_FOLLOW,
   m_trade_copy_records.TRADE_COPY_CHECK_VENUE_FOLLOW,
   m_trade_copy_records.TRADE_COPY_AMEND_FOLLOW,
@@ -1915,11 +1914,6 @@ const part_trade_copy_records: readonly ProcedureRecord[] = [
   m_trade_copy_records.TRADE_COPY_KILL_SESSION_KEY,
   m_trade_copy_records.TRADE_COPY_CLOSE_COPIED_POSITION,
   m_trade_copy_records.TRADE_COPY_SKIP_LOG,
-  m_trade_copy_records.TRADE_COPY_LEAD_EARNINGS,
-  m_trade_copy_records.TRADE_COPY_LEAD_LEVEL,
-  m_trade_copy_records.TRADE_COPY_LEAD_MISSIONS,
-  m_trade_copy_records.TRADE_COPY_LEAD_TRADES,
-  m_trade_copy_records.TRADE_COPY_LEAD_COPIERS,
   m_trade_copy_records.TRADE_COPY_PLATFORM_PAUSES,
   m_trade_copy_records.TRADE_COPY_DESK_STATUS,
   m_trade_copy_records.TRADE_COPY_LIST_MY_FOLLOWS,
@@ -1928,12 +1922,9 @@ const part_trade_copy_records: readonly ProcedureRecord[] = [
   m_trade_copy_records.TRADE_COPY_DETACH,
   m_trade_copy_records.TRADE_COPY_RESUME,
   m_trade_copy_records.TRADE_COPY_LIST_LEADERS,
-  m_trade_copy_records.TRADE_COPY_LEADER_PROFILE,
   m_trade_copy_records.TRADE_COPY_FOLLOW_POSITIONS,
   m_trade_copy_records.TRADE_COPY_COPIED_POSITIONS,
   m_trade_copy_records.TRADE_COPY_FLATTEN,
-  m_trade_copy_records.TRADE_COPY_SET_PROFIT_SHARE,
-  m_trade_copy_records.TRADE_COPY_SET_MAX_RATIO,
 ];
 
 const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [

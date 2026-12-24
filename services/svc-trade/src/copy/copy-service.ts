@@ -17,7 +17,7 @@ import {
   type InspectCopyMarket,
   type PlaceFollowerOrderPort,
 } from './auto-mirror-place.js';
-import { presentCopyOpsStatus, presentCustomerCopyDesk, type CopyDeskFacts } from './desk-status.js';
+import { presentCustomerCopyDesk, type CopyDeskFacts } from './desk-status.js';
 import { CopyError } from './errors.js';
 import { NO_COPY_NOTICES, type CopyNotices } from './copy-notices.js';
 import {
@@ -119,19 +119,6 @@ import {
   type SetLeaderStateInput,
 } from './leader-directory.js';
 import type { LeaderDirectoryPage } from './leader-listing.js';
-import {
-  decodeLeaderTradesCursor,
-  leaderTradesLimit,
-  pageLeaderTrades,
-  pairLeaderTrades,
-  UNPUBLISHED_COPY_METRIC_DEFINITIONS,
-  presentLeaderProfile,
-  readLeaderOrderFills,
-  type CopyMetricDefinitions,
-  type LeaderProfile,
-  type LeaderTradesPage,
-} from './leader-profile.js';
-import type { LeaderEventsPage } from './leader-events.js';
 import type { UpsertLeaderListingInput } from './leader-listing.js';
 import { riskPass } from '../controls/risk-pass.js';
 import { CopyCloseError } from './copy-close-errors.js';
@@ -143,15 +130,6 @@ import {
   sqlCopiedPositions,
   type ReadCopiedPositions,
 } from './copied-positions.js';
-import {
-  LEAD_EARNINGS_PAGE_MAX,
-  presentLeadEarnings,
-  presentLeadLevel,
-  refuseLeadMaxRatio,
-  refuseLeadProfitShare,
-  sqlLeadFeeShares,
-  type ReadLeadFeeShares,
-} from './lead-desk.js';
 import { readMyCopyFees, type MyCopyFees, type MyCopyFeesDeps } from './my-copy-fees.js';
 import { COPY_SKIP_LOG_LIMIT, asCopySkipReason, copySkipReasonFor, isCopySkipRefusal, recordCopySkip } from './skip-log.js';
 
@@ -252,10 +230,8 @@ export interface CopyServiceOptions {
   mirrorEvents?: MirrorEventLog;
   sql?: Sql;
   lookupMark?: (marketId: string) => Promise<AlgoQuotedMark | null>;
-  leadFeeShares?: ReadLeadFeeShares;
   myCopyFees?: MyCopyFeesDeps;
   directory?: LeaderDirectory;
-  metricDefinitions?: CopyMetricDefinitions;
   readResultFigure?: (follow: CopyFollow) => Promise<{ figure: Amount | null; missing: string | null }>;
   copiedPositions?: ReadCopiedPositions;
   copyClose?: CopyClosePort;
@@ -323,14 +299,12 @@ export class CopyService {
   private readonly sql: Sql | null;
   private readonly lookupMark: ((marketId: string) => Promise<AlgoQuotedMark | null>) | null;
   private readonly directory: LeaderDirectory;
-  private readonly metricDefinitions: CopyMetricDefinitions;
   private readonly minTier: CopyTier | null;
   private readonly minInvestment: CopyMinInvestment;
   private readonly ownerDay: CopyOwnerDay;
   private readonly readResultFigure: ((follow: CopyFollow) => Promise<{ figure: Amount | null; missing: string | null }>) | null;
   private readonly gridUnusedReserves: (userId: string, asset: string) => Promise<Amount>;
   private readonly copiedPositionsPort: ReadCopiedPositions | null;
-  private readonly leadFeeShares: ReadLeadFeeShares | null;
   private readonly myCopyFeesDeps: MyCopyFeesDeps | null;
   private readonly copyClose: CopyClosePort | null;
   private readonly stepUp: StepUpCheck | null;
@@ -360,13 +334,11 @@ export class CopyService {
     this.readResultFigure = options.readResultFigure ?? null;
     this.gridUnusedReserves = options.gridUnusedReserves ?? (async () => 0n);
     this.copiedPositionsPort = options.copiedPositions ?? (options.sql ? sqlCopiedPositions(options.sql) : null);
-    this.leadFeeShares = options.leadFeeShares ?? (options.sql ? sqlLeadFeeShares(options.sql) : null);
     this.myCopyFeesDeps = options.myCopyFees ?? null;
     this.copyClose = options.copyClose ?? null;
     this.stepUp = options.stepUp ?? null;
     this.notices = options.notices ?? NO_COPY_NOTICES;
     this.venueFollows = options.venueFollows ?? null;
-    this.metricDefinitions = options.metricDefinitions ?? UNPUBLISHED_COPY_METRIC_DEFINITIONS;
     this.minTier = options.minTier ?? null;
     this.minInvestment = options.minInvestment ?? { published: false };
     this.ownerDay = options.ownerDay ?? { published: false };
@@ -395,10 +367,6 @@ export class CopyService {
 
   deskStatus() {
     return presentCustomerCopyDesk(this.deskFacts());
-  }
-
-  opsStatus() {
-    return presentCopyOpsStatus(this.deskFacts());
   }
 
   private allowedRegion(region: string): string {
@@ -1065,34 +1033,6 @@ export class CopyService {
     return this.directory.listLeaders(input);
   }
 
-  async followEvents(principal: Principal, input: { followId: string; limit?: number; cursor?: string | null }): Promise<LeaderEventsPage> {
-    const follow = await this.requireOwnedFollow(this.store, principal, input.followId);
-    return this.directory.followEvents({
-      leaderUserId: follow.leaderId,
-      since: follow.createdAt,
-      limit: input.limit,
-      cursor: input.cursor,
-    });
-  }
-
-  async leaderProfile(principal: Principal, input: { leaderRef: string }): Promise<LeaderProfile> {
-    void principal;
-    const { row } = await this.directory.listedLeader(input.leaderRef);
-    return presentLeaderProfile(row, 'listed', this.metricDefinitions);
-  }
-
-  async leaderTrades(
-    principal: Principal,
-    input: { leaderRef: string; limit?: number; cursor?: string | null },
-  ): Promise<LeaderTradesPage> {
-    void principal;
-    const limit = leaderTradesLimit(input.limit);
-    const after = decodeLeaderTradesCursor(input.cursor);
-    const { leaderUserId } = await this.directory.listedLeader(input.leaderRef);
-    if (!this.sql) throw new CopyError('Leader trades need the spot tables', 'trade.copy_unavailable');
-    return pageLeaderTrades(pairLeaderTrades(await readLeaderOrderFills(this.sql, leaderUserId)), after, limit);
-  }
-
   upsertListing(principal: Principal, input: UpsertLeaderListingInput): Promise<OperatorListingResult> {
     return this.directory.upsertListing(principal, input);
   }
@@ -1552,33 +1492,10 @@ export class CopyService {
     await observeCopyMirrorFill(this.sql, this.mirrorEvents, notice, this.now());
   }
 
-  async leadEarnings(principal: Principal, input: { limit: number }) {
-    requireScope(principal, 'trade:read');
-    if (!this.leadFeeShares) throw new CopyError('lead earnings are not mounted', 'trade.copy_unavailable');
-    const limit = input.limit;
-    if (!Number.isInteger(limit) || limit < 1 || limit > LEAD_EARNINGS_PAGE_MAX) {
-      throw new CopyError(`limit must be a whole number from 1 to ${LEAD_EARNINGS_PAGE_MAX}`, 'trade.copy_limit_missing');
-    }
-    return presentLeadEarnings(this.feeShareLaw, await this.leadFeeShares(principal.userId, limit));
-  }
-
   async myCopyFees(principal: Principal, input: { limit: number }): Promise<MyCopyFees> {
     requireScope(principal, 'trade:read');
     if (!this.myCopyFeesDeps) throw new CopyError('Copy trading on the venue is not connected here', 'trade.copy_unavailable');
     return readMyCopyFees(this.myCopyFeesDeps, principal.userId, input.limit);
-  }
-
-  async leadLevel(principal: Principal) {
-    requireScope(principal, 'trade:read');
-    return presentLeadLevel(await this.directory.listingIdentity(principal.userId));
-  }
-
-  setProfitShare(): never {
-    return refuseLeadProfitShare();
-  }
-
-  setMaxRatio(): never {
-    return refuseLeadMaxRatio();
   }
 
   rankLeadersByReturns(): never {

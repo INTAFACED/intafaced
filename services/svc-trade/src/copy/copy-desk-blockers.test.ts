@@ -5,7 +5,6 @@ import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { CopyService } from '../controls/test-admission.js';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
-import { COPY_PLACE_DISABLED_RESIDUAL } from './auto-mirror-place.js';
 import { COPY_FLATTEN_DISPOSITION } from './copy-flatten.js';
 import { COPY_CONTROL_DISPOSITIONS } from './copy-lifecycle.js';
 import {
@@ -158,31 +157,6 @@ describe('copy.deskStatus blockers', () => {
     expect(unmounted).not.toHaveProperty('residuals');
   });
 
-  it('opsStatus returns the sentences to an operator and refuses a customer', async () => {
-    const copy = new CopyService(new GateOpenLedger(), {
-      stepUp: approveStepUp,
-      ...OPEN_FOLLOW_GATE,
-      store: new MemoryCopyFollowStore(),
-      feeShareLaw: { published: false },
-      jurisdictionLaw: { published: false },
-    });
-    const router = createTradeRouter({} as TradeService, copy);
-    await expect(router.createCaller(signed(['trade:read', 'trade:write'])).copy.opsStatus()).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    const ops = await router.createCaller(signed(['admin:read'])).copy.opsStatus();
-    expect(ops.residual).toContain('leader fee share');
-    expect(ops.residual).toContain('served regions');
-    expect(ops.residuals.rates).toContain('leader fee share');
-    expect(ops.residuals.jurisdiction).toContain('served regions');
-    expect(ops.statusLine).toContain('feeShare=0');
-    expect(ops.blockers.map((b) => b.code)).toEqual([
-      'trade.copy_fee_share_blank',
-      'trade.copy_jurisdiction_blank',
-      'trade.copy_place_disabled',
-    ]);
-  });
-
   it('follow with a blank served list refuses jurisdiction_blank with blockers and no internal id', async () => {
     const copy = new CopyService(new GateOpenLedger(), {
       stepUp: approveStepUp,
@@ -209,7 +183,7 @@ describe('copy.deskStatus blockers', () => {
     }
   });
 
-  it('customer desks omit residual at every depth while ops keeps the place sentence', async () => {
+  it('customer desks omit residual at every depth', async () => {
     const blankLaws = createTradeRouter(
       {} as TradeService,
       new CopyService(new GateOpenLedger(), {
@@ -240,8 +214,6 @@ describe('copy.deskStatus blockers', () => {
       expect(keys).not.toContain('residuals');
       expect(keys).not.toContain('statusLine');
       expect(JSON.stringify(desk)).not.toMatch(FORBIDDEN_WIRE);
-      const ops = await router.createCaller(signed(['admin:read'])).copy.opsStatus();
-      expect(ops.residuals.autoMirrorPlace).toBe(COPY_PLACE_DISABLED_RESIDUAL);
     }
     for (const router of placeOff) {
       const desk = await router.createCaller(signed()).copy.deskStatus();

@@ -80,7 +80,6 @@ export interface LeadDeskDeps {
   readonly minVenueUsdc?: Amount | null;
   readonly following: (userId: string) => Promise<LeadFollowing | null>;
   readonly venueUsdc: (userId: string) => Promise<LeadVenueRead>;
-  readonly missionMinUsdc?: Amount | null;
   readonly limits?: LeadLimits;
   readonly ownerDay?: CopyOwnerDay;
 }
@@ -91,18 +90,6 @@ export interface MyLeadAccount {
   readonly displayName: string;
   readonly state: string;
   readonly instruments: readonly string[];
-}
-
-export interface LeadMission {
-  readonly id: 'apply' | 'fund' | 'listed';
-  readonly done: boolean;
-  readonly detail: string;
-}
-
-export interface LeadMissionsView {
-  readonly missions: readonly LeadMission[];
-  readonly done: number;
-  readonly total: number;
 }
 
 export type LeadVenueRead =
@@ -270,49 +257,6 @@ export class LeadDesk {
       state: listing?.state ?? 'unlisted',
       instruments: listing ? [...listing.assets] : [],
     };
-  }
-
-  async missions(principal: Principal): Promise<LeadMissionsView> {
-    const application = await this.mine(principal);
-    const min = this.deps.missionMinUsdc ?? null;
-    let fund: LeadMission = { id: 'fund', done: false, detail: 'Not set by the platform' };
-    if (min !== null) {
-      let read: LeadVenueRead | null;
-      try {
-        read = await this.deps.venueUsdc(principal.userId);
-      } catch {
-        read = null;
-      }
-      fund =
-        read?.state === 'read'
-          ? {
-              id: 'fund',
-              done: compare(read.usdc, min) >= 0,
-              detail: `${formatAmount(read.usdc)} of ${formatAmount(min)} USDC on your venue account${read.test ? ' (TEST)' : ''}`,
-            }
-          : {
-              id: 'fund',
-              done: false,
-              detail:
-                read === null
-                  ? 'Your venue account could not be read'
-                  : `No venue account of your own yet; ${formatAmount(min)} USDC needed`,
-            };
-    }
-    const missions: LeadMission[] = [
-      {
-        id: 'apply',
-        done: application !== null,
-        detail: application ? `Application ${application.state.replace('_', ' ')}` : 'Not applied yet',
-      },
-      fund,
-      {
-        id: 'listed',
-        done: application?.state === 'approved',
-        detail: application?.state === 'approved' ? 'Approved by the founders' : 'Waiting for the founders',
-      },
-    ];
-    return { missions, done: missions.filter((m) => m.done).length, total: missions.length };
   }
 
   async mine(principal: Principal): Promise<MyLeadApplication | null> {
