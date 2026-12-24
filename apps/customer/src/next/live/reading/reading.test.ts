@@ -227,7 +227,12 @@ it('never says that nobody traded while the past of a copy is still coming, or n
     beforeOf({ is: 'known', at: NOW, value: copied({ state, trades: 0, from: null, funding: null, left: 0, words: 'It gave none.' }) });
   expect(pastOf(nothing, past('coming')).state).toBe('reading');
   expect(pastOf(nothing, beforeOf({ is: 'loading' })).state).toBe('reading');
-  expect(pastOf(nothing, { state: 'here', trades: 1612, from: null, funding: null, left: 0, words: '' }).state).toBe('reading');
+  const [here, days] = [
+    { state: 'here' as const, trades: 3, from: null, funding: null, left: 0, words: '' },
+    [fill(on(22), '-1'), fill(on(23), '-1')],
+  ];
+  const listed = (rows: Row[]) => ({ at: NOW, value: { ...nothing.value, from: { rows } as never } });
+  expect([[], days, [fill(on(3), '-1'), ...days]].map((rows) => pastOf(listed(rows), here).state)).toEqual(['reading', 'reading', 'few']);
   expect(pastOf(nothing, past('missing'))).toMatchObject({ state: 'unread', words: 'It gave none.' });
   for (const none of [past('here'), beforeOf({ is: 'known', at: NOW, value: copied(null) }), beforeOf(null)])
     expect(pastOf(nothing, none)).toMatchObject({ state: 'few', words: expect.stringMatching(/^No closed trade yet\./) });
