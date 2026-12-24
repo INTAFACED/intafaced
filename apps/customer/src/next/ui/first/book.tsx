@@ -5,7 +5,7 @@ import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
 import { dateWords } from '../columns/locale.ts';
-import { Face, HouseIs, cash, hour, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { Face, HouseIs, cash, hour, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
 import { Opens } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
@@ -542,11 +542,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     end,
     ready,
     empty,
-    editing,
-    edit,
     snapshot,
     first,
-    original,
     every,
   } = useReading()!;
   const plug = usePlug(),
@@ -624,23 +621,111 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
           ) : null}
           {answer?.unsure ? <p>Margin data is incomplete. These figures assume no further liquidations.</p> : null}
-          {!snapshot && exposed ? (
-            <>
-              <button type="button" className="ft-query" aria-expanded={editing} onClick={() => edit(!editing)}>
-                <span>{editing ? 'Stop preview' : 'Try a stop on ' + symbol}</span>
-                <b>{editing ? 'Hide' : '↗'}</b>
-              </button>
-              {editing ? <Stop key={focus.market} source={plug} trade={focus} snapshot={snapshot} phone={phone} /> : null}
-            </>
-          ) : null}
-          {!snapshot && focus && !editing ? (
-            <button type="button" className="ft-link" onClick={() => showLine(original, 'Can I walk away?')}>
-              Can I walk away? ↗
-            </button>
-          ) : null}
+          {!snapshot && focus ? <Follow phone={phone} /> : null}
         </>
       )}
       <Acceptance />
+    </div>
+  );
+}
+
+/** One useful action on the practice account. Remember only which tools were opened for this copy. */
+function Follow({ phone }: { phone: boolean }) {
+  const { original, made, focus, symbol, editing, edit, bare } = useReading()!;
+  const house = useContext(HouseIs);
+  const open = useOpen();
+  const market = useMarket(focus?.market);
+  const reading = useKnown(original.reading);
+  const positions = useKnown(original.positions);
+  const saved = useMemo(() => original.kept?.('first-look-tools', { copy: 0, stop: false, half: false, opened: false }), [original]);
+  const previous = useKnown(saved);
+  if (!focus || !symbol || !made) return null;
+  const done = previous?.copy === made.copied ? previous : { copy: made.copied, stop: false, half: false, opened: false };
+  const used = (what: 'stop' | 'half' | 'opened') => saved?.set({ ...done, [what]: true });
+  if (bare.includes(focus) && (editing || !done.stop)) {
+    return (
+      <>
+        <button
+          type="button"
+          className="ft-query"
+          aria-expanded={editing}
+          onClick={() => {
+            if (!editing) used('stop');
+            edit(!editing);
+          }}
+        >
+          <span>{editing ? 'Stop preview' : 'Try a stop on ' + symbol}</span>
+          <b>{editing ? 'Hide' : '↗'}</b>
+        </button>
+        {editing ? <Stop key={focus.market} source={original} trade={focus} snapshot={false} phone={phone} /> : null}
+      </>
+    );
+  }
+  const query = 'close half of ' + symbol.toLowerCase();
+  if (!done.half && positions?.filter((p) => baseOf(original, p.market) === symbol).length === 1) {
+    const draft = { do: 'close' as const, market: focus.market, share: '0.5', kind: 'market' as const };
+    const preview = original.preview(draft);
+    if (
+      preview.size &&
+      cmp(preview.size, '0') > 0 &&
+      cmp(preview.size, focus.size) < 0 &&
+      !preview.problems.some((p) => p.weight === 'stops')
+    ) {
+      return (
+        <div className="ft-follow">
+          <p>
+            Closing half would leave you {focus.side}{' '}
+            <b>
+              {many(sub(focus.size, preview.size), 12)} {symbol}
+            </b>
+            .
+          </p>
+          <button
+            className="ft-query"
+            type="button"
+            onClick={() => {
+              showLine(original, query);
+              used('half');
+            }}
+          >
+            <span>{query}</span>
+            <b>Preview ↗</b>
+          </button>
+        </div>
+      );
+    }
+  }
+  if (done.opened) return null;
+  const detail = reading?.all.find((f) => f.market === focus.market && f.opens.to === 'break even');
+  const unsure = positions?.some((p) => p.guardsRead === 'old' || p.guardsRead === 'unknown');
+  const walk = !unsure && bare.length > 0 && phone;
+  return (
+    <div className="ft-follow">
+      <p>
+        {walk
+          ? bare.length === 1
+            ? 'One open trade has no stop.'
+            : bare.length + ' open trades have no stop.'
+          : (detail?.words ?? (
+              <>
+                You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}
+                <b className={tone(focus.profit)}>{cash(focus.profit, true)}</b>.
+              </>
+            ))}
+      </p>
+      <button
+        className="ft-query"
+        type="button"
+        onClick={() => {
+          used('opened');
+          if (walk) showLine(original, 'Can I walk away?');
+          else if (phone) open('', coinOf(original, focus.market));
+          else house.desk(focus.market);
+        }}
+      >
+        <span>{walk ? 'Can I walk away?' : phone ? 'Open the ' + symbol + ' chart' : 'Open the desk on ' + symbol}</span>
+        <b>↗</b>
+      </button>
     </div>
   );
 }

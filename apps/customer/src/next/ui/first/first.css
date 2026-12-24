@@ -966,3 +966,14 @@
     }
   }
 }
+
+:is(.glass, .ph) .ft-finding .ft-follow {
+  display: grid;
+  gap: 8px;
+  padding-block-start: 10px;
+  border-block-start: var(--hl) solid var(--hair);
+  & p {
+    color: var(--w2);
+    font-size: 13px;
+  }
+}
