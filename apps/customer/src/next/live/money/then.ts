@@ -21,6 +21,7 @@ import {
   isDollar,
   madeOf,
   pastOf,
+  readable,
   unread,
   within,
   type Made,
@@ -224,20 +225,6 @@ const darkOf = (get: Get, out: ReadonlySet<string>): string =>
           : [],
     ),
   );
-/** What lies where nobody can read isn't in the total, so what came there or left it is in no change of the total either. */
-const seenOnly = ({ moved, dark }: { readonly moved: readonly Moved[]; readonly dark: string }): readonly Moved[] => {
-  const by = new Map(JSON.parse(dark) as [string, readonly string[] | null][]);
-  const hidden = (on: string | undefined, leg: Leg) => {
-    const coins = on === undefined || leg.where !== 'wallet' ? undefined : by.get(on);
-    return coins === null || coins?.includes(leg.asset) === true;
-  };
-  return by.size === 0
-    ? moved
-    : moved.map((one) =>
-        one.legs.some((leg) => hidden(one.on, leg)) ? { ...one, legs: one.legs.filter((leg) => !hidden(one.on, leg)) } : one,
-      );
-};
-
 const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** Nobody keeps what lay in it before, so on paper it is a place outside, and the sums have to say so. */
@@ -284,7 +271,7 @@ interface Ground {
 const ground = perKey((key) => {
   const [range, of] = key.split(' ') as [Range, Of];
   const recorded = kept(madeOf);
-  const readable = kept(seenOnly);
+  const seenOnly = kept(readable);
   const dollarsOf = perObject((moved: readonly Moved[]) =>
     moved.map((one) => ({ ...one, legs: one.legs.filter((leg) => isDollar(leg.asset)) })),
   );
@@ -329,7 +316,7 @@ const ground = perKey((key) => {
     const without = silent && of === 'recorded';
     const only: Pick<PastIn, 'only'> = atExchange(of) ? { only: ['trading'] } : without ? { only: ['trading', 'wallet'] } : {};
     const dark = atExchange(of) ? '[]' : darkOf(get, new Set(hidden.map((one) => one.id)));
-    const counted = of === 'trading' ? dollarsOf(moved) : readable({ moved, dark });
+    const counted = of === 'trading' ? dollarsOf(moved) : seenOnly({ moved, dark });
     const lying = of === 'place' ? here : without ? holdings.filter((one) => one.where !== 'spending') : holdings;
     const aside = without ? sumOf(holdings.map((one) => (one.where === 'spending' ? (dec(one.value) ?? ZERO) : ZERO))) : ZERO;
     const counts: PastIn['has'] =

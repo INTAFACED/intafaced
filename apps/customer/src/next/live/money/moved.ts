@@ -181,7 +181,7 @@ const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: nul
  */
 const EXIT = /^0x(20{31}[0-9a-f]{8}|2{40})$/;
 /** Dollars that come out of an exit are made anew on the network, and come from nobody. A bigger gap than this isn't its fee. */
-const [MADE_ANEW, EXIT_COSTS] = [`0x${'0'.repeat(40)}`, dec('5')!];
+const [MADE_ANEW, EXIT_COSTS] = [`0x${'0'.repeat(40)}`, dec('2')!];
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
 
