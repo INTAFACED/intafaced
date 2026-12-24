@@ -484,6 +484,8 @@ export function exchange() {
       });
     },
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
+    // As Hyperliquid: it doesn't say beforehand what another leverage changes.
+    leverageChange: async () => ({ ok: false as const, code: 'trade.venue.not_offered', message: 'not offered' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
     builderFeeApproval: async () => as(state.feeAgreed),
     preview: async (_owner: string, intent: Intent) => {
