@@ -189,7 +189,7 @@ if (!e2e) {
     ['admin:treasury', 'that the money-plane freeze needs its own authority'],
     ['previous:', 'that the audit trail records the prior state'],
     ['money modules — same kill surface (D26-P2-10)', 'that every live money module is armed from /admin/kill-switches'],
-    ['REFUSES each money module sample door once killed', 'that pay/bank/p2p/token/market/trade refuse under kill'],
+    ['REFUSES each money module sample door once killed', 'that pay/bank/p2p/trade refuse under kill'],
     ['/api/trade/trpc/convert.accept', 'that convert is proved under the shared kill surface'],
     ['/api/agents/trpc/run.complete', 'that agents metering is killable from the same surface'],
   ];

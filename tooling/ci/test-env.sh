@@ -12,7 +12,7 @@ set -euo pipefail
 echo 'CI=true'
 echo 'REQUIRE_POSTGRES=1'
 echo 'TEST_DATABASE_URL=postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test'
-for pair in PAY:svc_pay IDENTITY:svc_identity TOKEN:svc_token TRADE:svc_trade P2P:svc_p2p BANK:svc_bank \
+for pair in PAY:svc_pay IDENTITY:svc_identity TRADE:svc_trade P2P:svc_p2p BANK:svc_bank \
             AGENTS:svc_agents NOTIFY:svc_notify SUPPORT:svc_support; do
   echo "TEST_DATABASE_URL_${pair%%:*}=postgres://${pair##*:}:${pair##*:}@127.0.0.1:5432/intafaced_test"
 done

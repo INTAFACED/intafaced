@@ -4,7 +4,6 @@ import { MONEY_KILL_RESIDUAL_DOOR_IDS, assertMoneyKillResidualsPresent, assertMo
 const LIVE_MONEY_UPSTREAMS = [
   { prefix: '/api/trade', module: 'trade' },
   { prefix: '/api/v1', module: 'trade' },
-  { prefix: '/api/token', module: 'token' },
   { prefix: '/api/agents', module: 'agents' },
   { prefix: '/api/bank', module: 'bank' },
   { prefix: '/api/p2p', module: 'p2p' },

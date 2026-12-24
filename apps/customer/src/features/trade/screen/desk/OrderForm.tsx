@@ -204,7 +204,6 @@ function SideForm({
   const openOrders = useOpenOrders();
   const myFees = useMyFees();
   const feeToken = useFeeToken();
-  const [payInToken, setPayInToken] = useState(false);
   const [review, setReview] = useState<{ draft: Draft; preview: Preview; changed: boolean } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -354,7 +353,6 @@ function SideForm({
   if (recheck) retry();
   const receiveAsset = (live.state === 'ok' ? live.preview.feeAsset : null) ?? (side === 'buy' ? market.base : market.quote);
   const tokenChoice = feeTokenChoice(feeToken, receiveAsset, type, signedIn);
-  const feeCurrency = payInToken && tokenChoice.kind === 'offered' ? tokenChoice.token : null;
 
   const marketBuy = side === 'buy' && serviceType(type, price) === 'market';
   const [protection, setProtection] = useState<{ price: string; ask: string } | null>(null);
@@ -451,7 +449,6 @@ function SideForm({
       tif,
       expireAt,
       tag,
-      feeCurrency,
       checked,
       clientOrderId: '',
     });
@@ -845,7 +842,7 @@ function SideForm({
           </span>
         ) : null}
       </p>
-      <FeeCurrencyRow side={side} receiveAsset={receiveAsset} choice={tokenChoice} chosen={feeCurrency !== null} onChoose={setPayInToken} />
+      <FeeCurrencyRow side={side} receiveAsset={receiveAsset} choice={tokenChoice} />
       {signedIn ? (
         <Button
           type="submit"
@@ -949,67 +946,16 @@ function SideForm({
               })}
             </p>
           ) : null}
-          <ReviewRows market={market} review={review} side={side} tokenChoice={tokenChoice} />
+          <ReviewRows market={market} review={review} side={side} />
         </Sheet>
       ) : null}
     </form>
   );
 }
 
-function FeeCurrencyRow({
-  side,
-  receiveAsset,
-  choice,
-  chosen,
-  onChoose,
-}: {
-  side: Side;
-  receiveAsset: string;
-  choice: FeeTokenChoice;
-  chosen: boolean;
-  onChoose: (on: boolean) => void;
-}) {
+function FeeCurrencyRow({ side, receiveAsset, choice }: { side: Side; receiveAsset: string; choice: FeeTokenChoice }) {
   const { t } = deskCopy.useCopy();
   const why = `dk-fee-asset-why-${side}`;
-  if (choice.kind === 'offered') {
-    const discount = fmtPct(bpsToRatio(choice.discountBps), { signed: false });
-    return (
-      <div className="lt-row lt-small" data-fee-currency={chosen ? choice.token : receiveAsset} data-fee-token="offered">
-        <span>{t('Fees in', { asset: chosen ? choice.token : receiveAsset })}</span>
-        <Button
-          tone="bare"
-          type="button"
-          className="lt-link"
-          aria-pressed={chosen}
-          aria-describedby={why}
-          onClick={() => onChoose(!chosen)}
-        >
-          {t('Pay fees in token', { token: choice.token })}
-        </Button>
-        <span id={why} className="lt-note">
-          {chosen
-            ? t('Fee token on', { token: choice.token, discount, staked: fmtAmount(choice.staked, { places: 8 }), asset: receiveAsset })
-            : t('Fee token offer', { token: choice.token, discount })}
-          {choice.ladder && choice.ladder.length > 0 ? (
-            <span className="lt-quiet" data-fee-ladder>
-              {' '}
-              {t('Fee token ladder', {
-                steps: choice.ladder
-                  .map((step) =>
-                    t('Fee token step', {
-                      stake: fmtAmount(step.minStake, { places: 8 }),
-                      token: choice.token,
-                      discount: fmtPct(bpsToRatio(step.discountBps), { signed: false }),
-                    }),
-                  )
-                  .join(', '),
-              })}
-            </span>
-          ) : null}
-        </span>
-      </div>
-    );
-  }
   const reason =
     choice.reason === 'no_terms'
       ? t('Fee currency reason', { asset: receiveAsset })
@@ -1042,17 +988,7 @@ function FeeCurrencyRow({
   );
 }
 
-function ReviewRows({
-  market,
-  review,
-  side,
-  tokenChoice,
-}: {
-  market: DeskMarket;
-  review: { draft: Draft; preview: Preview };
-  side: Side;
-  tokenChoice: FeeTokenChoice;
-}) {
+function ReviewRows({ market, review, side }: { market: DeskMarket; review: { draft: Draft; preview: Preview }; side: Side }) {
   const { timeZone } = usePreferences();
   const { t } = deskCopy.useCopy();
   const { draft, preview } = review;
@@ -1194,18 +1130,6 @@ function ReviewRows({
           {rate ? ` (${t('Review fee rate', { rate })})` : ''}
         </dd>
       </div>
-      {draft.feeCurrency ? (
-        <div data-review-fee-currency={draft.feeCurrency}>
-          <dt>{t('Review fee currency')}</dt>
-          <dd>
-            {t('Review fee token', {
-              token: draft.feeCurrency,
-              discount: tokenChoice.kind === 'offered' ? fmtPct(bpsToRatio(tokenChoice.discountBps), { signed: false }) : '—',
-              asset: preview.feeAsset ?? '',
-            })}
-          </dd>
-        </div>
-      ) : null}
       {preview.feeRole ? (
         <div>
           <dt>{t('Review fee role')}</dt>

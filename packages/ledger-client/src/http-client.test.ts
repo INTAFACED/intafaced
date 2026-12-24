@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { verifyServiceHeaders } from '@intafaced/contracts';
+import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
+import { rewardsEngine } from './accounts.js';
 import { LEDGER_ACK_INVALID_MESSAGE, createHttpLedgerClient, createLedgerTransport } from './http-client.js';
 import { postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
 import { LedgerError } from './types.js';
@@ -149,5 +152,29 @@ describe('statuses that are still not retried', () => {
     await expect(h.client.postRecipe(recipeCall)).rejects.toBeInstanceOf(LedgerError);
     expect(h.calls).toHaveLength(1);
     expect(h.sleeps).toEqual([]);
+  });
+});
+
+describe('a balance read', () => {
+  const POT = rewardsEngine('IFC');
+
+  it('gives the exact amount, and refuses one that is not a plain decimal', async () => {
+    const read = (amount: unknown) => harness([json({ accountId: 'a-1', amount })]).client.balance(POT);
+    expect((await read('0.000000000000000001')).amount).toBe(1n);
+    for (const amount of ['97.5e2', 'abc', 97.5, null, undefined]) await expect(read(amount), String(amount)).rejects.toThrow();
+  });
+
+  it('is signed again for its retry, and never carries the raw secret', async () => {
+    const secret = 'test-internal-service-secret-32-chars';
+    const sign = serviceCallSigner({ service: 'svc-trade', audience: 'svc-ledger', legacySecret: secret, s2s: undefined });
+    const h = harness([json('busy', 503), json('busy', 503)], { sign, retries: 1 });
+    const failure = await h.client.balance(POT).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(Error);
+    expect(h.calls).toHaveLength(2);
+    for (const { headers, body } of h.calls) {
+      const rawBody = { retained: true as const, bytes: Buffer.from(body, 'utf8') };
+      expect(verifyServiceHeaders(headers, secret, { rawBody, mode: 'require' })).toMatchObject({ service: 'svc-trade', rejected: null });
+      expect(JSON.stringify(headers) + body + String(failure)).not.toContain(secret);
+    }
   });
 });

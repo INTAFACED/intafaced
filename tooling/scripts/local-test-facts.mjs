@@ -139,7 +139,6 @@ const BASE_PORTS = {
   trade: 14504,
   pay: 14506,
   bank: 14509,
-  token: 14503,
   agents: 14507,
   p2p: 14508,
   notify: 14510,
