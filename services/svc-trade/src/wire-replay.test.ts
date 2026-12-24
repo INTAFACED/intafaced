@@ -209,7 +209,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
   });
   retainRawBody(app);
-  registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   const trade = new TradeService(sql, {
     accountAdmission: tradingControls,
     marketLifecycle,
@@ -221,6 +220,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   });
   const stepUp = createStepUpCheck({ service: 'svc-trade', approvals: stub('identityStepUpApprovals') });
   const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
+  registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined, venueLeft: userVenueWiring.venueLeft });
   const { userVenueDoors, userVenue, userVenueRouter, userVenueStore, venueListings, venueDelistingNotices, venueSellQuotes } =
     userVenueWiring;
   const { agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } = wireVenueAgents({

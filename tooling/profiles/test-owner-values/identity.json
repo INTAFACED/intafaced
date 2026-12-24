@@ -1,6 +1,11 @@
 {
   "label": "TEST: CX-8 rig and local test stack only. Not an owner decision and not a product default.",
   "values": {
+    "IDENTITY_ACCOUNT_CLOSE_COOLING_OFF_DAYS": {
+      "service": "identity",
+      "value": "7",
+      "note": "TEST: seven days between asking to close an account and its close, so a tester can ask for it and take it back. The owner sets the real number; until then closing refuses."
+    },
     "IDENTITY_SUB_ACCOUNT_FEATURES": {
       "service": "identity",
       "value": "standard:spot+convert+algo+copy,managed:spot,spot:spot",

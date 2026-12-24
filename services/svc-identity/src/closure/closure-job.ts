@@ -17,6 +17,29 @@ function bodyLimit(body: unknown): unknown {
   return (body as { limit?: unknown }).limit;
 }
 
+const CLOSED_PER_LOOK = 20;
+
+/** The day a person was told is the day it happens: whoever's waiting time is over is looked at once more, and then closed or told why not. */
+export function closeDueAccounts(
+  closure: Pick<AccountClosureService, 'finalize'>,
+  log: Pick<FastifyInstance['log'], 'info' | 'warn'>,
+): () => void {
+  let looking = false;
+  return () => {
+    if (looking) return;
+    looking = true;
+    void closure
+      .finalize(CLOSED_PER_LOOK)
+      .then(({ closed, blocked }) => {
+        if (closed + blocked > 0) log.info({ closed, blocked }, 'identity.accounts_closed');
+      })
+      .catch((err: unknown) => log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.account_close_failed'))
+      .finally(() => {
+        looking = false;
+      });
+  };
+}
+
 export function registerClosureFinalize(
   app: FastifyInstance,
   deps: { secret: string; s2s?: IdentityS2s; closure: AccountClosureService },

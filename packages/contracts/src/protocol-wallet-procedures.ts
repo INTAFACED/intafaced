@@ -44,6 +44,8 @@ import {
   protocolVenueWalletOpenInputSchema,
   protocolVenueWalletScreenInputSchema,
   protocolVenueWalletScreenOutputSchema,
+  protocolVenueWalletsOfInputSchema,
+  protocolVenueWalletsOfOutputSchema,
   protocolVenueWalletStatusOutputSchema,
 } from './protocol-venue-wallet.js';
 
@@ -336,6 +338,21 @@ export const PROTOCOL_VENUE_WALLET_SCREEN = defineProcedure({
   ],
 });
 
+export const PROTOCOL_VENUE_WALLETS_OF = defineProcedure({
+  ...serviceBase,
+  name: 'protocol.venueWallet.walletsOf',
+  kind: 'mutation',
+  path: 'venueWallet.walletsOf',
+  access: SIGNATURE_PREPARE_SERVICES,
+  refusals: join(),
+  input: protocolVenueWalletsOfInputSchema,
+  output: protocolVenueWalletsOfOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: ID } },
+    { verdict: 'refuse', input: { userId: 'not-a-uuid' } },
+  ],
+});
+
 export const PROTOCOL_EMBEDDED_WALLET_STATUS = defineProcedure({
   ...base,
   name: 'protocol.embeddedWallet.status',
@@ -464,6 +481,7 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
+  PROTOCOL_VENUE_WALLETS_OF,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
