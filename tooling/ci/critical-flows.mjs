@@ -1,7 +1,7 @@
 // The browser walks a pull request waits for (Nino, 19 Dec 2026, project-state#5091): a change to these paths runs every
-// walk of the journeys beside them. A very wide change runs every launch walk (journey-pick.mjs), and any other change runs none.
-// Main runs every walk right after the merge and tells the pull request that broke one, and the beta takes only a version that
-// passed. This is the only such list: the run and the merge seal both pick from it (journey-pick.mjs).
+// walk of the journeys beside them, or the walk file named there. A very wide change runs every launch walk (journey-pick.mjs),
+// and any other change runs none. Main runs every walk right after the merge and tells the pull request that broke one, and the
+// beta takes only a version that passed. This is the only such list: the run and the merge seal both pick from it (journey-pick.mjs).
 const app = (p) => `apps/customer/src/${p}`;
 const money = (p) => app(`features/money/${p}`);
 const trade = (p) => app(`features/trade/${p}`);
@@ -10,6 +10,8 @@ const wallet = (p) => app(`features/protocol/${p}`);
 const service = (name, rooms) => `services/${name}/(src/(?!(${rooms})/)|drizzle/)`;
 const contracts = (p) => `packages/contracts/src/${p}`;
 export const STACK = 'the stack every walk runs on';
+// The new front's own walks, for sign-in, permissions and orders there. They belong to no journey, so their file stands for them.
+const NEXT = 'next-front-venue.pw.mjs';
 
 export const CRITICAL = [
   {
@@ -19,7 +21,6 @@ export const CRITICAL = [
       app('features/public/(way-in|[^/]*(auth|sign-?(in|up)|second-?step|device-?approval|password|mfa))'),
       app('features/account/[^/]*(auth|passkey|sign-?in|session|step-?up|mfa)'),
       app('app/(way-in|SignInPanel|SessionNotice)'),
-      app('next/(boot|live/)'),
       service('svc-identity', 'affiliates|agents|membership|ops|orgs|preferences|profile|rank|waitlist'),
       app('shared/(device-(session|signing)-key|passkey|step-up)'),
       'packages/ui/src/lit/components/auth-parts',
@@ -29,7 +30,7 @@ export const CRITICAL = [
         '(auth|oauth|service-auth|step-up|customer-(account-security|session|step-up)|identity-(?!(affiliates|learner|membership|preferences|profile|rank|wait|watch)))',
       ),
     ],
-    journeys: ['J-identity-01', 'J-identity-02'],
+    journeys: ['J-identity-01', 'J-identity-02', NEXT],
   },
   {
     flow: 'deposit and withdraw with my own wallet',
@@ -69,7 +70,6 @@ export const CRITICAL = [
       trade('screen/(buy|convert|desk|futures|venue-trade)/'),
       trade('screen/perps/[^/]*(order|ticket|flatten|position|trading-keys)'),
       trade('[^/]*(ticket|draft|trade-|venue)'),
-      app('next/'), // the whole new front: every room of it can prepare or send an order
       service(
         'svc-trade',
         'admin|agents|algo|closure|copy|greeks|grid|market-facts|mm|otc|outcomes|quant|recurring|signals|statements|support',
@@ -87,7 +87,14 @@ export const CRITICAL = [
       'J-derivatives-04',
       'J-derivatives-33',
       'J-derivatives-35',
+      NEXT,
     ],
+  },
+  {
+    // Every room of it can prepare or send an order, and none of the walks above opens it. What both fronts use is in their rows.
+    flow: 'the new front',
+    paths: [app('next/'), app('app/(front|next-door)\\.ts$'), 'apps/customer/tests/real-app/next-front\\.mjs$'],
+    journeys: [NEXT],
   },
   {
     flow: 'what I hold',
@@ -110,7 +117,7 @@ export const CRITICAL = [
     paths: [
       'tooling/scripts/(local-stack-|local-test-|journey-(world|shards|market-past))',
       'tooling/ci/journey-shard\\.sh$',
-      'apps/customer/tests/real-app/(?!.*\\.pw\\.mjs$)',
+      'apps/customer/tests/real-app/(?!next-front\\.mjs$|.*\\.pw\\.mjs$)', // its hands are in the row of the new front
       '\\.github/(workflows/real-app-journeys\\.yml$|actions/)',
       'packages/(config|db|events|service-kit)/src/',
       'crates/service-kit/',

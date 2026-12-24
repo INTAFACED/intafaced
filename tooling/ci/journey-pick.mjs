@@ -13,7 +13,8 @@ export const JOURNEY_TEST = /^apps\/customer\/tests\/real-app\/(J-[a-z][a-z0-9]*
 const RECORDING = /^packages\/venue-hyperliquid\/recordings\/(J-[a-z-]+-\d+)-[a-z0-9-]+\.json$/;
 const FILES_MAX = 3000; // GitHub lists no more of a pull request's files
 export const journeyOf = (step) => String(step).split('#')[0];
-const journeyOfFile = (name) => JOURNEY_TEST.exec(JOURNEY_DIR + String(name).split('/').pop())?.[1] ?? null;
+// The journey a walk file belongs to; a walk of no journey stands for itself.
+const standsFor = (name) => JOURNEY_TEST.exec(JOURNEY_DIR + String(name).split('/').pop())?.[1] ?? name;
 export const everyWalk = () => process.env.PR_JOURNEYS === 'all';
 
 // Documents, unit tests and tools: no walk runs them, except the scripts that start a walk's stack and the brand scan.
@@ -51,13 +52,12 @@ export function pickWalks({ files, title = '', body = '', here, every = everyWal
   const journeys = new Set((whole ? flowsOf(files) : CRITICAL).flatMap((flow) => flow.journeys));
   for (const step of claimedSteps({ title, body })) journeys.add(journeyOf(step));
   for (const f of files ?? []) journeys.add((JOURNEY_TEST.exec(f) ?? RECORDING.exec(f))?.[1]);
-  return here.filter((name) => launch.has(name) || journeys.has(journeyOfFile(name)) || files?.includes(JOURNEY_DIR + name));
+  return here.filter((name) => launch.has(name) || journeys.has(standsFor(name)) || files?.includes(JOURNEY_DIR + name));
 }
 
 export const walksIn = (names) => names.filter((name) => name.endsWith('.pw.mjs')).sort();
 
-// The journeys these walk files belong to; a walk of no journey stands for itself.
-export const journeysRun = (names) => new Set([...names].map((name) => journeyOfFile(name) ?? name));
+export const journeysRun = (names) => new Set([...names].map(standsFor));
 
 // `journey-pick.mjs <pull request as JSON> <changed files>`: the walk files to run, on one line.
 if (isEntry(import.meta.url)) {
