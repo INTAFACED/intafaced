@@ -28,6 +28,7 @@ import {
   usePlug,
   useStep,
 } from './kit.tsx';
+import { costs, makes } from './cents.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
@@ -191,13 +192,13 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {v.worst && draft.do !== 'protect' ? <Fact name="Never worse than">{priced(m, v.worst)}</Fact> : null}
             {v.earns ? (
               <Fact name="It brings">
-                <b className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</b>
+                <b className={tone(v.earns.amount)}>{makes(v.earns.amount)}</b>
               </Fact>
             ) : null}
-            {v.fee ? <Fact name="Fee">{cash(v.fee)}</Fact> : null}
+            {v.fee ? <Fact name="Fee">{costs(v.fee)}</Fact> : null}
             {v.exits?.stop ? (
               <Fact name={`Stop at ${priced(m, v.exits.stop)}`}>
-                <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+                <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
               </Fact>
             ) : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
               <Fact name="Stop">
@@ -206,7 +207,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             ) : null}
             {v.exits?.target ? (
               <Fact name={`Target at ${priced(m, v.exits.target)}`}>
-                <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>
+                <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
               </Fact>
             ) : null}
             {v.liquidation.after || v.noLiquidationAfter ? (
