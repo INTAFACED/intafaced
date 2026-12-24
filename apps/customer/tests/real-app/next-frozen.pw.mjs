@@ -48,7 +48,7 @@ test('J-identity-13 #5 report missing money on the same case once and leave ever
   };
   await account();
   await button(page, /^Somebody got in/).click(wait);
-  await page.getByLabel('Your password', { exact: true }).fill(who.password);
+  await page.getByLabel(/^Your password/).fill(who.password);
   const started = page.waitForResponse((r) => r.url().includes('account.compromised.start'));
   await button(page, /^Hold to throw them out/).click({ delay: 1500 });
   expect((await started).ok()).toBe(true);
@@ -73,7 +73,7 @@ test('J-identity-13 #5 report missing money on the same case once and leave ever
   await expect(page.getByRole('region', { name: 'One thing after another' })).toBeVisible(wait);
   await button(page, /Something is missing/).click();
   const text = 'TEST report for ' + handle;
-  await page.getByLabel('What happened', { exact: true }).fill(text);
+  await page.getByLabel(/^What happened/).fill(text);
   const saved = page.waitForResponse((r) => r.url().includes('account.compromised.reportStolenFunds'));
   await button(page, 'Send it to us').click();
   const answer = await saved;
