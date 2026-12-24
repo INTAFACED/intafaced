@@ -205,6 +205,9 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
                   {Number(sums.in) ? <b className="up">{cash(sums.in, true)}</b> : null}
                   {Number(sums.out) ? <b>{cash(sums.out, true)}</b> : null}
                 </>
+              ) : text && !look.span && !look.market && !Number(sums.closed) && !Number(sums.funding) && Number(sums.net) ? (
+                // only money that came or went fits: what the lines come to together, and not what their fees took
+                <b className={Number(sums.net) > 0 ? 'up' : undefined}>{cash(sums.net, true)}</b>
               ) : (look.span || (text && !look.market)) && Number(sums.earned) ? (
                 <b className={tone(sums.earned)}>{cash(sums.earned, true)}</b>
               ) : null}
