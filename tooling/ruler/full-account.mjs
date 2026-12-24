@@ -93,6 +93,8 @@ function servicesCpu() {
 }
 const less = (after, before) => Object.fromEntries(Object.entries(after).map(([k, v]) => [k, Number((v - (before[k] ?? 0)).toFixed(2))]).filter(([, v]) => v > 0)); // prettier-ignore
 
+const trusted = () =>
+  ORIGIN.startsWith('https:') ? [`--ignore-certificate-errors-spki-list=${execFileSync('node', [path.join(HERE, 'h2.mjs'), '--key'], { encoding: 'utf8' }).trim()}`] : []; // prettier-ignore
 async function open({ wallet }) {
   const { chromium } = await import('@playwright/test');
   const context = await chromium.launchPersistentContext(PROFILE, {
@@ -100,8 +102,7 @@ async function open({ wallet }) {
     headless: true,
     viewport: null,
     baseURL: ORIGIN,
-    ignoreHTTPSErrors: true,
-    args: ['--disable-best-effort-tasks', '--window-size=1710,1067'],
+    args: ['--disable-best-effort-tasks', '--window-size=1710,1067', ...trusted()],
   });
   const page = context.pages()[0] ?? (await context.newPage());
   // What the browser remembers of this person lies under the address of before; the sign-in is a cookie, which doesn't know a port.

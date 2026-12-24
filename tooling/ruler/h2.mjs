@@ -3,6 +3,7 @@
  * RULER (branch only, never merged). The test stack's page over HTTP/2 and TLS, as the beta gives it: every request of an opening goes out at once, not six at a time.
  *   h2.mjs        serves until it is stopped, at the address `h2.mjs --where` prints
  */
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import http2 from 'node:http2';
 import net from 'node:net';
@@ -23,6 +24,12 @@ const [key, cert] = ['key.pem', 'cert.pem'].map((name) => path.join(folder, name
 if (!fs.existsSync(cert)) {
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost'], { stdio: 'ignore' }); // prettier-ignore
+}
+// With this the browser trusts it. A page it doesn't trust keeps no files, and every opening would be a first one.
+if (process.argv.includes('--key')) {
+  const der = execFileSync('openssl', ['pkey', '-pubin', '-outform', 'der'], { input: execFileSync('openssl', ['x509', '-in', cert, '-pubkey', '-noout']) }); // prettier-ignore
+  console.log(createHash('sha256').update(der).digest('base64'));
+  process.exit(0);
 }
 const back = (value) => value?.replace(own.origin, to.origin);
 const asked = (headers) => {

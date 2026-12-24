@@ -118,7 +118,7 @@ jobs:
       - name: Build each front
         env:
           REFS: ${{ inputs.journeys }}
-          NAMED: ${{ matrix.part == 'profile' && 'named' || '' }}
+          NAMED: ${{ (matrix.part == 'profile' || startsWith(inputs.journeys, 'press:')) && 'named' || '' }}
         run: bash tooling/ruler/fronts.sh "$REFS" $NAMED
       - name: Fill the account
         env:
@@ -139,8 +139,10 @@ jobs:
         env:
           PART: ${{ matrix.part }}
           REST_ONLY: ${{ startsWith(inputs.journeys, 'rest:') && '1' || '' }}
+          ONLY: ${{ startsWith(inputs.journeys, 'press:') && 'press' || startsWith(inputs.journeys, 'open:') && 'open' || '' }}
         run: |
           read -r first second device <<<"$PART"
+          if [ -n "$ONLY" ]; then exec bash tooling/ruler/only.sh "$ONLY" "$first" "$second" "$device"; fi
           if [ -n "$REST_ONLY" ]; then
             fronts=("$HOME"/ruler-fronts/*/)
             back=()
@@ -187,7 +189,7 @@ jobs:
             wait
           done
       - name: Where the time goes
-        if: matrix.part == 'profile'
+        if: matrix.part == 'profile' && !startsWith(inputs.journeys, 'press:') && !startsWith(inputs.journeys, 'open:')
         env:
           REST_ONLY: ${{ startsWith(inputs.journeys, 'rest:') && '1' || '' }}
         run: |
@@ -289,7 +291,8 @@ jobs:
       - name: Build each front
         env:
           REFS: ${{ inputs.journeys }}
-        run: bash tooling/ruler/fronts.sh "$REFS"
+          NAMED: ${{ startsWith(inputs.journeys, 'press:') && 'named' || '' }}
+        run: bash tooling/ruler/fronts.sh "$REFS" $NAMED
       - name: Fill the account
         env:
           LOCAL_STACK_USER_VENUE: 'off'
@@ -306,8 +309,10 @@ jobs:
       - name: Measure
         env:
           PART: ${{ matrix.part }}
+          ONLY: ${{ startsWith(inputs.journeys, 'press:') && 'press' || startsWith(inputs.journeys, 'open:') && 'open' || '' }}
         run: |
           read -r first second device <<<"$PART"
+          if [ -n "$ONLY" ]; then exec bash tooling/ruler/only.sh "$ONLY" "$first" "$second" "$device"; fi
           # there and back again, so what the machine does meanwhile hits each version alike
           fronts=("$HOME"/ruler-fronts/*/)
           back=()
