@@ -12,9 +12,7 @@ import {
   consoleStep,
   createReconDesk,
   evidence,
-  ledgerOutside,
   openAlert,
-  openAlerts,
   openLedger,
   ownReportRecord,
   putOutsideBack,
@@ -24,14 +22,13 @@ import {
   runId,
   seedOwnRecord,
   setPolicy,
-  storedRun,
 } from './recon-controls.mjs';
 
 // J-ops-console-07 part 2 (OPS-reconciliation-04): steps #9 and #10 run in their own part file with their own founder
 // sign-in so the journey stays well inside the founder console's 15-minute session window and balanced across CI shards.
 // Step #9 resolves as fixed with a corrective reversal booked on J-ops-console-05's reversal desk and accepts a discrepancy
-// with two founders; step #10 verifies repeat failure reopens, a passing run resolves, an ERROR run raises a platform alert,
-// a run-failed event delivered twice is stored once, and svc-notify applies an alert transition received twice once.
+// with two founders; step #10 verifies repeat failure reopens, a passing run resolves, and svc-notify applies an alert
+// transition received twice once. #10's ERROR run and its run-failed event are in J-ops-console-07-error.pw.mjs.
 
 const tag = randomUUID().slice(0, 8);
 // #9 opens the fix control's alert and #10's repeat run must reopen that same alert. A daily control's alerts are one per
@@ -108,47 +105,6 @@ async function proposeAccept(page, alertId, evidenceHash, reason) {
     },
     { alertId, evidenceHash, reason, confirm: `ACCEPT ALERT ${alertId.slice(0, 8)}` },
   );
-}
-
-/**
- * Delivers one `ledger.reconciliation_run.failed` envelope to the stack's bus twice, under two message ids so the stream keeps
- * both, as a redelivery after a lost acknowledgement reaches svc-ops. The stack's ledger raises this only when its platform
- * reconcile run cannot finish, which no TEST step can cause, so the journey sends a LOCAL TEST one (its run id says so).
- * Then it waits until svc-ops' durable consumer has acknowledged both messages, and returns the stream sequences and the
- * consumer's state, so the journey can show the second delivery was read and handled, not still in flight.
- */
-function deliverRunFailedTwice(key) {
-  const code = `
-    import { connect } from 'nats';
-    import { buildEnvelope, encodeEnvelope } from './dist/index.js';
-    const env = buildEnvelope(
-      'ledgerReconciliationRunFailed',
-      { errorCode: 'ledger.reconcile_source_unavailable', phase: 'snapshot', consecutiveIncomplete: 1, runId: 'LOCAL TEST ' + process.env.EVENT_KEY },
-      'ledger',
-      { idempotencyKey: process.env.EVENT_KEY },
-    );
-    const nc = await connect({ servers: process.env.NATS_URL });
-    const js = nc.jetstream();
-    const acks = [];
-    for (const n of [1, 2]) acks.push(await js.publish(env.subject, encodeEnvelope(env), { msgID: env.idempotencyKey + ':delivery:' + n }));
-    const jsm = await nc.jetstreamManager();
-    const seqs = acks.map((a) => a.seq);
-    let info;
-    for (let i = 0; i < 60; i++) {
-      info = await jsm.consumers.info(acks[0].stream, 'ops-recon-run-failed');
-      if (info.ack_floor.stream_seq >= Math.max(...seqs) && info.num_ack_pending === 0) break;
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-    console.log(JSON.stringify({ seqs, duplicate: acks.some((a) => a.duplicate), ackFloor: info.ack_floor.stream_seq, ackPending: info.num_ack_pending }));
-    await nc.drain();`;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
-    cwd: path.join(ROOT, 'packages', 'events'),
-    env: { ...process.env, NATS_URL: `nats://127.0.0.1:${STACK_PORTS.nats}`, EVENT_KEY: key },
-    encoding: 'utf8',
-    timeout: 60_000,
-  });
-  if (r.status !== 0) throw new Error(`delivering the run-failed event twice failed: ${(r.stderr || r.stdout).slice(0, 500)}`);
-  return JSON.parse(r.stdout.trim().split('\n').pop());
 }
 
 /**
@@ -403,10 +359,7 @@ test.describe.serial('J-ops-console-07 resolve and lifecycle transitions', () =>
     }
   });
 
-  test('J-ops-console-07 #10 a repeat failure reopens, a passing run resolves, an ERROR run is a platform alert, and a run-failed event received twice is stored once', async ({
-    browser,
-    stepPicture,
-  }) => {
+  test('J-ops-console-07 #10 a repeat failure reopens the alert, and a passing run resolves it', async ({ browser, stepPicture }) => {
     test.setTimeout(900_000);
     if (
       !state.fixId ||
@@ -419,7 +372,6 @@ test.describe.serial('J-ops-console-07 resolve and lifecycle transitions', () =>
     )
       throw new Error('#10 starts from #9’s resolved and accepted alerts, and #9 did not finish, so #10 cannot run');
     const { a } = await founders(browser);
-    let errorId;
     try {
       // The same venue break remains after #9's 2 USDT reversal (ledger -8 vs TEST venue report -5): the resolved alert
       // reopens (no second alert), its count rises and the resolution is cleared on the alert while the timeline keeps it.
@@ -510,67 +462,10 @@ test.describe.serial('J-ops-console-07 resolve and lifecycle transitions', () =>
       await expect(auto).toHaveAttribute('data-by', 'auto');
       await expect(auto).toHaveAttribute('data-passing-run-id', runId(pass));
       await expect(auto.getByTestId('alert-resolved-tx')).toHaveCount(0);
-
-      // A run that cannot finish: an outside-balance control read from an address nothing answers is ERROR. svc-ops raises
-      // one platform alert for it, never a finance alert, and it offers no resolve or accept.
-      const section = await openLedger(a);
-      errorId = await define(section, {
-        template: 'outside_balance',
-        explanation: `LOCAL TEST outside balance ERROR ${tag}`,
-        fill: (f) => setPolicy(f, { tolerance: '0' }),
-      });
-      try {
-        ledgerOutside(true);
-        const errorRun = await twoFounderRun(errorId);
-        expect(errorRun).toMatch(/Run [0-9a-f-]{36}: ERROR\./);
-        expect(await storedRun(a, errorId, errorRun, 'ERROR')).toContain('ledger.reconcile_source_unavailable');
-      } finally {
-        ledgerOutside(false);
-      }
-      const [platform] = await awaitAlerts(a, errorId, (rows) => rows.length > 0, 'svc-ops raises the ERROR run’s alert');
-      const errorRows = await alertsOf(a, errorId);
-      expect(errorRows, 'one alert for the ERROR run, and no finance alert').toHaveLength(1);
-      expect(platform).toMatchObject({ state: 'open', cause: 'error', team: 'platform', asset: '' });
-      const errorDetail = await openAlert(a, platform.id);
-      await expect(errorDetail).toHaveAttribute('data-team', 'platform');
-      await expect(errorDetail.getByTestId('alert-team')).toHaveText('Platform team: the run could not finish');
-      await expect(errorDetail.getByTestId('alert-error')).toHaveAttribute('data-code', 'ledger.reconcile_source_unavailable');
-      await expect(errorDetail.getByTestId('alert-error')).toHaveAttribute('data-phase', 'outside');
-      await expect(errorDetail.getByTestId('alert-resolve-submit')).toBeDisabled();
-      const noAccept = errorDetail.getByTestId('alert-accept');
-      await expect(noAccept.getByRole('button', { name: 'Ask a second founder to approve the acceptance' })).toBeDisabled();
-      await expect(noAccept).toContainText('There is no discrepancy to fix or accept');
-
-      // The ledger's own run-failed event, delivered twice: svc-ops, attached to the bus, stores it once.
-      const eventKey = `ledger:reconciliation-run-failed:local-test-${tag}`;
-      const delivered = deliverRunFailedTwice(eventKey);
-      expect(delivered.seqs, 'the stream kept both deliveries').toHaveLength(2);
-      expect(delivered.duplicate, 'neither delivery was dropped by the stream as a duplicate').toBe(false);
-      // svc-ops' durable consumer acknowledged both: the second delivery was read and handled, not left in flight.
-      expect(delivered.ackPending, JSON.stringify(delivered)).toBe(0);
-      expect(delivered.ackFloor, JSON.stringify(delivered)).toBeGreaterThanOrEqual(Math.max(...delivered.seqs));
-      let incidents;
-      await expect
-        .poll(
-          async () => {
-            const room = await openAlerts(a);
-            incidents = room.getByTestId('platform-incidents');
-            return incidents.locator(`[data-testid="platform-incident"][data-event-key="${eventKey}"]`).count();
-          },
-          { message: 'svc-ops stores the delivered run-failed event', timeout: 60_000, intervals: [3_000] },
-        )
-        .toBe(1);
-      await expect(incidents).toHaveAttribute('data-bus', 'attached');
-      // Both deliveries were handled, and the room shows one incident: the second was applied as the same incident.
-      const later = (await openAlerts(a)).locator(`[data-testid="platform-incident"][data-event-key="${eventKey}"]`);
-      await expect(later).toHaveCount(1);
-      await expect(later).toHaveAttribute('data-error-code', 'ledger.reconcile_source_unavailable');
-      await expect(later).toHaveAttribute('data-phase', 'snapshot');
       await stepPicture(a);
     } finally {
       // Retire every TEST control this step and #9 made, so scheduled runs do not keep failing on them.
-      for (const id of [state.fixId, state.acceptId, errorId].filter(Boolean))
-        await lifecycle(id, 'retire', 'Retired').catch(() => undefined);
+      for (const id of [state.fixId, state.acceptId].filter(Boolean)) await lifecycle(id, 'retire', 'Retired').catch(() => undefined);
     }
   });
 
