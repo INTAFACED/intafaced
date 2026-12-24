@@ -1092,7 +1092,7 @@ body {
       justify-self: end;
     }
   }
-  .home .offer .name small {
+  .home :is(.offer .name small, .have .far) {
     display: none;
   }
 }
