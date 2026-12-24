@@ -742,16 +742,6 @@
       "type": "query"
     },
     {
-      "path": "beginEnrollPasskey",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "beginVerifyPasskey",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "changeFeeTier",
       "type": "mutation",
       "caller": "scope"
@@ -907,11 +897,6 @@
     {
       "path": "disableUser",
       "type": "mutation"
-    },
-    {
-      "path": "enrollPasskey",
-      "type": "mutation",
-      "caller": "scope"
     },
     {
       "path": "exchangeApiKeyForAccount",
@@ -1664,11 +1649,6 @@
       "caller": "scope"
     },
     {
-      "path": "unenrollPasskey",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "unlinkSigninMethod",
       "type": "mutation",
       "caller": "scope"
@@ -1691,11 +1671,6 @@
     {
       "path": "users.setPayeeSearchConsent",
       "type": "mutation"
-    },
-    {
-      "path": "verifyPasskey",
-      "type": "mutation",
-      "caller": "scope"
     },
     {
       "path": "waitlist.enroll",

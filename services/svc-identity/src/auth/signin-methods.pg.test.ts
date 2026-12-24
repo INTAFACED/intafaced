@@ -15,7 +15,6 @@ import { SocialSignin } from '../social/social-signin.js';
 import { AuthService } from './auth-service.js';
 import { SecurityStepUpError, type SecurityStepUp } from './security-step-up.js';
 import { listSigninMethods, startWalletChallenge, WALLET_CHALLENGE_TTL_MS } from './signin-methods.js';
-import { unenrollPasskey } from './unenroll-passkey.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
@@ -349,18 +348,18 @@ if (!available) {
       await expect(auth.login({ identifier: who.email, password: PASSWORD })).rejects.toMatchObject({ code: 'auth.invalid_credentials' });
     });
 
-    it('keeps the last passkey when nothing else remains, by either remover', async () => {
+    it('keeps the last passkey when nothing else remains', async () => {
       const who = await person();
       await db.sql`
         UPDATE users SET password_set = false, email_code_signin = false,
           webauthn_creds = ${db.sql.json([{ credentialId: 'Y3JlZC1h', publicKey: 'AQID', counter: 0 }])}
         WHERE id = ${who.userId}`;
-      await expect(unenrollPasskey(db.sql, who.userId, 'Y3JlZC1h')).rejects.toMatchObject({ code: 'identity.last_signin_method' });
-      await expect(
-        auth.removeWebauthnCredential(who.userId, { delegated: false, privileged: false, mfa: true, stepUpVerified: true }, 'Y3JlZC1h'),
-      ).rejects.toMatchObject({ code: 'identity.last_signin_method' });
+      const actor = { delegated: false, privileged: false, mfa: true, stepUpVerified: true };
+      await expect(auth.removeWebauthnCredential(who.userId, actor, 'Y3JlZC1h')).rejects.toMatchObject({
+        code: 'identity.last_signin_method',
+      });
       await linkWallet(who);
-      await expect(unenrollPasskey(db.sql, who.userId, 'Y3JlZC1h')).resolves.toMatchObject({ remaining: 0 });
+      await expect(auth.removeWebauthnCredential(who.userId, actor, 'Y3JlZC1h')).resolves.toBe(true);
     });
   });
 

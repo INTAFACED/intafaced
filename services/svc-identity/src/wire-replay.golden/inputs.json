@@ -644,14 +644,6 @@
       "sample": "null",
       "sample-nulls": "null"
     },
-    "beginEnrollPasskey": {
-      "sample": "{}",
-      "sample-nulls": "{}"
-    },
-    "beginVerifyPasskey": {
-      "sample": "null",
-      "sample-nulls": "null"
-    },
     "changeFeeTier": {
       "sample": "{\"rank\":0,\"feeDiscountBps\":0}",
       "sample-nulls": "{\"rank\":null,\"feeDiscountBps\":null}"
@@ -779,10 +771,6 @@
     "disableUser": {
       "sample": "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"target\":{\"area\":\"identity\",\"userId\":\"22222222-2222-4222-8222-222222222222\"},\"action\":\"restrict\",\"reason\":\"placeholder\",\"expectedVersion\":\"1\"}",
       "sample-nulls": "{\"requestId\":null,\"target\":null,\"action\":null,\"reason\":null,\"expectedVersion\":null}"
-    },
-    "enrollPasskey": {
-      "sample": "{\"id\":\"placeholder\",\"rawId\":\"placeholder\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"placeholder\",\"attestationObject\":\"placeholder\"}}",
-      "sample-nulls": "{\"id\":null,\"rawId\":null,\"type\":null,\"response\":null}"
     },
     "exchangeApiKeyForAccount": {
       "sample": "{\"key\":\"placeholder\",\"accountId\":\"22222222-2222-4222-8222-222222222222\"}",
@@ -1480,10 +1468,6 @@
       "sample": "{\"deviceId\":\"22222222-2222-4222-8222-222222222222\",\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"deviceId\":null,\"clientRequestId\":null}"
     },
-    "unenrollPasskey": {
-      "sample": "{\"credentialId\":\"placeholder\"}",
-      "sample-nulls": "{\"credentialId\":null}"
-    },
     "unlinkSigninMethod": {
       "sample": "{\"method\":\"placeholder\",\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"method\":null,\"clientRequestId\":null}"
@@ -1503,10 +1487,6 @@
     "users.setPayeeSearchConsent": {
       "sample": "{}",
       "sample-nulls": "{}"
-    },
-    "verifyPasskey": {
-      "sample": "{\"id\":\"placeholder\",\"rawId\":\"placeholder\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"placeholder\",\"authenticatorData\":\"placeholder\",\"signature\":\"placeholder\"}}",
-      "sample-nulls": "{\"id\":null,\"rawId\":null,\"type\":null,\"response\":null}"
     },
     "waitlist.enroll": {
       "sample": "{\"email\":\"a@example.com\"}",

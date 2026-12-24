@@ -65,8 +65,6 @@ import { createPayQrRouter } from './profile/pay-qr-router.js';
 import { PayQrService, payQrKeyFromEnv } from './profile/pay-qr.js';
 import { HandleSettingsService } from './profile/handle-settings.js';
 import { createOrgRouter } from './org-router.js';
-import { createEnrollPasskeyRouter } from './enroll-passkey-router.js';
-import { createVerifyPasskeyRouter } from './verify-passkey-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createSecurityLogRouter } from './security-log-router.js';
@@ -97,7 +95,6 @@ import {
 } from './auth/support-withdrawal-freeze.js';
 import { TotpLifecycle } from './auth/totp-lifecycle.js';
 import { SqlPendingTotpEnrolmentStore } from './auth/pending-totp-store.js';
-import { createUnenrollPasskeyRouter } from './unenroll-passkey-router.js';
 import { requestMetaAls } from './auth/request-meta.js';
 import { requestIpAls } from './auth/auth-service-ip.js';
 import { requestProductAls } from './auth/auth-service-product.js';
@@ -346,15 +343,6 @@ export function createReplayIdentityRouter() {
     ),
     createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, APP_ENV))),
     createOrgRouter(sql, dmaHierarchyLaw),
-    createEnrollPasskeyRouter(
-      sql,
-      { rpId: env.WEBAUTHN_RP_ID, rpName: env.WEBAUTHN_RP_NAME, origin: env.WEBAUTHN_ORIGIN },
-      founderPair ?? [],
-      { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT },
-      securityStepUp,
-    ),
-    createVerifyPasskeyRouter(sql, { rpId: env.WEBAUTHN_RP_ID, rpName: env.WEBAUTHN_RP_NAME, origin: env.WEBAUTHN_ORIGIN }),
-    createUnenrollPasskeyRouter(sql, securityStepUp),
     createTotpLifecycleRouter(
       new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
       securityStepUp,
@@ -790,8 +778,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'c3d06235be63edf25bcf79b12e55b1f1c076f96a7a6c1a1609fc71a161f96d44';
-const EXPECTED_INPUTS_SHA256 = '49006c6f38db5175a88dd35fb5876c2a593fadc8bcf59f082461adc19dbb5f5d';
+const EXPECTED_CALLERS_SHA256 = '125cd0ab8cde2229c1271cca0a55cfdfdc05bdeb21b4df163a59dc29a176c58e';
+const EXPECTED_INPUTS_SHA256 = 'deb9c721d06ba04e7a622c549264e132b319b51918187d84e9e3e4a27d8a1f2d';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -977,8 +965,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'authKeys.removeOld': 'd2a636efa829660acd6f4edd4d004fc88bd2c1965f9e9849d2c401399228d22d',
   'authKeys.rotate': '0091d7aded7f78052840c8d399c8a1526b34266095bda29c35de09999e426535',
   'authKeys.state': '31bda13e8fe68debbc066396b28728390fcd2ce3b6307774bdf64f478a1d354b',
-  beginEnrollPasskey: '8cd663175b5b5e279cf26def584717fb4eaaac5b572fd95cb314fe726417324e',
-  beginVerifyPasskey: '822087f6c0473bbeb70f8402a0adcb9681cf992927cb4e729c9ad96bd539738a',
   changeFeeTier: 'a34c93a83a87a7704f692e3dee00a93af70ed8724fa60c8298164fdb5b52fec2',
   changeLimit: '314f02a4e93172090d4dcbc959b3061bc515f7eff0d8615737c376f0a6792112',
   'compliance.freezeIdentity': '64be2097258b4ef9cfe5f95041057cb544a280f309e6ce09c438460846978263',
@@ -1011,7 +997,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'deviceKey.challenge': 'd2aff74d7a09eb2439e31407207549b1be76d32c631dd3e57bf3a82c368c120f',
   'deviceKey.view': 'bfabc4593df8ecf408478247574ab65e3cf29586fb9513729c770583e89e8e40',
   disableUser: '1c4c4951bab83e087badfef19f834540634c0de6f8689d5e10f4ac42abd3a7c8',
-  enrollPasskey: '93022470cfe388b4993548ce50a433a6546c53c675c8e69b6f5177c6ed1d5c46',
   exchangeApiKeyForAccount: 'b87d2c28a2f03362aaf52ff8981b66b91997340ad80b7851463a3fef4c62a5cd',
   exchangeApiKeyForProduct: 'ece4ac650ba8d32c17536a8f92fa807bd6b2bb27187e6e9340bd770061dca1d7',
   factorStatus: 'e07c0b8c9e8a518ab995a317edf20c65acff14a3f580e9a750d225ca103a136e',
@@ -1168,13 +1153,11 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'trustedDevices.confirmSignIn': 'abf61c50ac3ce520cd5ba4753f1c4d042cb274571ad5bd4aa00316201433ee79',
   'trustedDevices.list': '2bbfba933575c86a3d17800253d4ee394776d7d5fce38305300d60b90c75c0fe',
   'trustedDevices.remove': '9890371de110a5f620ee4a2a9fd83d35126e89b718808f726f83b2b7f8bc56a8',
-  unenrollPasskey: '2b50a56b3a54ac036fd9411d4eb8aef70432cddce156af6212d206298d2ab412',
   unlinkSigninMethod: 'bcd584c638a3dffe7354f5798d3bdcb51e2ccb028eb079b68999cde3d9267cc2',
   'users.payeeCard': '6b19b8e6ce0567dc28bdbab183a9e97aa5fd95e332e15439dfa4a63062862669',
   'users.resolveHandle': '5ba00230e4ebf57ada92f042a4fe15f484383caa1daf404ea1078042fc30ab42',
   'users.searchPayees': '96e7f49b44ff638da296f0a9279eddaebea0e097aa5fa57f126af9ef26d8f7ed',
   'users.setPayeeSearchConsent': '1f8d1d091f509e4afc45eda237d172c48c98deaf8e3f108e9b4d92b5b4be4ed6',
-  verifyPasskey: 'cd49ec50d652be1d1b17e443a5068daa3451410c9a44d35813322c277f695412',
   'waitlist.enroll': 'bd6180ef09055b0567515bdddfa9201590c464592aaab074639f87dae29d6a7b',
   'waitlist.list': 'cdc321a87cefa2bbe487e58a75875d79fae554258b539b35fbd0d6b6db833500',
   'waitlist.mine': '6c73e2c1c2e773f0db5a8cc508cb79c5c96503db280fff90ffb0df97da30ff8c',

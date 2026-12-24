@@ -17,8 +17,6 @@ import { SqlCustomerStepUpStore } from './customer-step-up-store.js';
 import { SecurityStepUp } from './security-step-up.js';
 import { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
-import { createEnrollPasskeyRouter } from '../enroll-passkey-router.js';
-import { createUnenrollPasskeyRouter } from '../unenroll-passkey-router.js';
 import { totp } from './totp.js';
 import { encodeCbor } from './cbor.js';
 import { b64urlEncode, buildAuthenticatorData, buildClientDataJSON, coseKeyFromJwk, type RegistrationResponseJSON } from './webauthn.js';
@@ -210,42 +208,6 @@ if (!available) {
       await expect(auth.refresh(otherAccount.refreshToken)).resolves.toBeDefined();
     });
 
-    it('adding a first passkey through enrollPasskey revokes every other session and keeps the enrolling one', async () => {
-      const session = await register();
-      const [user] = EmailRow.array().parse(await db.sql`SELECT email FROM users WHERE id = ${session.userId}`);
-      const stolen = await auth.login({ identifier: user!.email, password: 'correct horse battery staple' });
-      const otherAccount = await register();
-      await syncNavigatorSessionOpen(db.sql, stolen.sessionId, session.userId);
-      await syncNavigatorSessionOpen(db.sql, session.sessionId, session.userId);
-
-      const enrollRouter = createEnrollPasskeyRouter(
-        db.sql,
-        { rpId: 'localhost', rpName: 'INTAFACED', origin: webauthnConfig.origin },
-        [],
-        {},
-        securityStepUp,
-      );
-      const api = enrollRouter.createCaller(await ctx(session.userId, { mfa: false, sessionId: session.sessionId }));
-      const options = await api.beginEnrollPasskey();
-      await api.enrollPasskey(softAuthenticator().registrationResponse(options.challenge));
-
-      const projections = ProjectionRow.array().parse(
-        await db.sql`
-          SELECT session_id, status FROM navigator_session_projections
-           WHERE session_id IN (${stolen.sessionId}, ${session.sessionId})
-        `,
-      );
-      expect(new Map(projections.map((r) => [r.session_id, r.status]))).toEqual(
-        new Map([
-          [stolen.sessionId, 'closed'],
-          [session.sessionId, 'open'],
-        ]),
-      );
-      await expect(auth.refresh(stolen.refreshToken)).rejects.toBeInstanceOf(AuthError);
-      await expect(auth.refresh(session.refreshToken)).resolves.toBeDefined();
-      await expect(auth.refresh(otherAccount.refreshToken)).resolves.toBeDefined();
-    });
-
     it('cannot be doubled up: two parallel first-factor enrolments under one password session add only one', async () => {
       const { userId } = await register();
       const api = await asPassword(userId);
@@ -295,15 +257,11 @@ if (!available) {
     for (const [name, delegate] of delegates) {
       it(`refuse ${name} adding even a first factor, with or without an mfa claim`, async () => {
         const { userId } = await register();
-        const rp = { rpId: 'localhost', rpName: 'INTAFACED', origin: webauthnConfig.origin };
         for (const mfa of [false, true]) {
           const c = await ctx(userId, { mfa, ...delegate });
           const api = identity().createCaller(c);
           await expect(api.totp.enrol()).rejects.toMatchObject(forbiddenWith('auth.mfa_required'));
           await expect(api.webauthn.registerOptions()).rejects.toMatchObject(forbiddenWith('auth.mfa_required'));
-          await expect(
-            createEnrollPasskeyRouter(db.sql, rp, [], {}, securityStepUp).createCaller(c).beginEnrollPasskey(),
-          ).rejects.toMatchObject(forbiddenWith('auth.mfa_required'));
         }
         const { secret } = await auth.startTotpEnrolment(userId, PASSWORD_SESSION);
         const api = identity().createCaller(await ctx(userId, { mfa: false, ...delegate }));
@@ -324,9 +282,6 @@ if (!available) {
         await expect(identity().createCaller(c).webauthn.remove({ credentialId })).rejects.toMatchObject(
           forbiddenWith('auth.mfa_required'),
         );
-        await expect(
-          createUnenrollPasskeyRouter(db.sql, securityStepUp).createCaller(c).unenrollPasskey({ credentialId }),
-        ).rejects.toMatchObject(forbiddenWith('auth.mfa_required'));
         expect(await factors(userId)).toEqual({ totp: false, passkeys: 1 });
       });
     }
