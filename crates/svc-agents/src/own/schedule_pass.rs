@@ -35,20 +35,12 @@ impl SchedulePass {
     }
 
     pub fn tick(&self, door: &AgentsDoor) -> Result<(), String> {
-        crate::timers::mark_backoff_eligible();
         let _held = match self.gate.try_lock() {
             Ok(g) => g,
-            Err(TryLockError::WouldBlock) => {
-                crate::timers::note_work();
-                return Ok(());
-            }
+            Err(TryLockError::WouldBlock) => return Ok(()),
             Err(TryLockError::Poisoned(p)) => p.into_inner(),
         };
-        let tick = self.run(door, self.workers.unwrap_or(1))?;
-        if !tick.runs.is_empty() || tick.resumed > 0 {
-            crate::timers::note_work();
-        }
-        Ok(())
+        self.run(door, self.workers.unwrap_or(1)).map(|_| ())
     }
 
     pub fn pass(&self, door: &AgentsDoor) -> Result<Tick, String> {

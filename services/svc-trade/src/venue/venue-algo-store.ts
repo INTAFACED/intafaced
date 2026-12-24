@@ -159,15 +159,10 @@ function fromRow(r: Row): VenueAlgoOrder {
   };
 }
 
-const EMPTY_CACHE_MS = 30_000;
-
 export class SqlVenueAlgoStore implements VenueAlgoStore {
-  private liveEmptyUntil = 0;
-
   constructor(private readonly sql: Sql) {}
 
   async createOnce(p: VenueAlgoOrder) {
-    this.liveEmptyUntil = 0;
     await this.sql`
       INSERT INTO trade.user_venue_algo_orders
         (id, user_id, venue_id, owner, client_key, kind, symbol, side, total_qty, duration_ms, slice_interval_ms, lot_size,
@@ -177,7 +172,6 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
         ${this.sql.json(p.plan.map((q) => formatAmount(q)))}, ${p.nextSlice}, ${fmt(p.limitPrice)}, ${fmt(p.triggerPrice)},
         ${p.triggerAbove}, ${p.triggeredAt}, ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.updatedAt})
       ON CONFLICT DO NOTHING`;
-    this.liveEmptyUntil = 0;
     const rows = rowsOf(
       await this
         .sql`SELECT * FROM trade.user_venue_algo_orders WHERE user_id = ${p.userId} AND owner = ${p.owner} AND client_key = ${p.clientKey}`,
@@ -206,18 +200,14 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
   }
 
   async live() {
-    if (Date.now() < this.liveEmptyUntil) return [];
-    const rows = rowsOf(
+    return rowsOf(
       await this
         .sql`SELECT * FROM trade.user_venue_algo_orders WHERE status IN ('active', 'sending', 'cancelling') ORDER BY created_at, id`,
     );
-    if (rows.length === 0) this.liveEmptyUntil = Date.now() + EMPTY_CACHE_MS;
-    return rows;
   }
 
   async update(seen: VenueAlgoOrder, change: VenueAlgoChange, at: Date) {
     const next = applied(seen, change, at);
-    if (next.status === 'active' || next.status === 'sending' || next.status === 'cancelling') this.liveEmptyUntil = 0;
     const rows = rowsOf(
       await this.sql`
       UPDATE trade.user_venue_algo_orders

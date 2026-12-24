@@ -281,7 +281,6 @@ impl RunWebhooks {
     }
 
     pub fn drain(&self, pool: &Pool, limit: i64) -> Result<i64, StoreError> {
-        crate::timers::mark_backoff_eligible();
         let _one = self
             .draining
             .lock()
@@ -318,9 +317,6 @@ impl RunWebhooks {
                 self.post(pool, &d)?;
                 posted += 1;
             }
-        }
-        if posted > 0 {
-            crate::timers::note_work();
         }
         Ok(posted)
     }

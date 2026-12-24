@@ -82,35 +82,14 @@ const WarnedRow = z.object({
 
 const HeldRow = z.object({ user_id: z.string(), owner: z.string(), held_until: z.date() });
 
-const EMPTY_CACHE_MS = 30_000;
-const coolDownEpoch = new WeakMap<Sql, number>();
-
-function bumpCoolDownEpoch(sql: Sql): void {
-  coolDownEpoch.set(sql, (coolDownEpoch.get(sql) ?? 0) + 1);
-}
-
 export class SqlCoolDownStore implements CoolDownStore {
-  private readonly emptyHolding = new Map<string, { until: number; atMs: number; epoch: number }>();
-
   constructor(private readonly sql: Sql) {}
 
   async holding(venueId: string, now: Date) {
-    const epoch = coolDownEpoch.get(this.sql) ?? 0;
-    const wall = Date.now();
-    const nowMs = now.getTime();
-    const cached = this.emptyHolding.get(venueId);
-    if (cached && cached.epoch === epoch && wall < cached.until && nowMs >= cached.atMs && nowMs - cached.atMs < EMPTY_CACHE_MS) {
-      return [];
-    }
     const rows = HeldRow.array().parse(
       await this.sql`
       SELECT user_id, owner, held_until FROM trade.user_venue_cool_downs WHERE venue_id = ${venueId} AND held_until > ${now}`,
     );
-    if (rows.length === 0 && (coolDownEpoch.get(this.sql) ?? 0) === epoch) {
-      this.emptyHolding.set(venueId, { until: Date.now() + EMPTY_CACHE_MS, atMs: nowMs, epoch });
-    } else {
-      this.emptyHolding.delete(venueId);
-    }
     return rows.map((r) => ({ userId: r.user_id, owner: r.owner, until: r.held_until }));
   }
 
@@ -123,9 +102,7 @@ export class SqlCoolDownStore implements CoolDownStore {
   }
 
   async update(key: CoolDownKey, fn: (current: CoolDownRecord | null) => CoolDownRecord) {
-    this.emptyHolding.delete(key.venueId);
-    bumpCoolDownEpoch(this.sql);
-    const saved = await this.sql.begin(async (tx) => {
+    return this.sql.begin(async (tx) => {
       const locked = Row.array().parse(
         await tx`
         SELECT * FROM trade.user_venue_cool_downs
@@ -158,9 +135,6 @@ export class SqlCoolDownStore implements CoolDownStore {
       if (!row) throw new Error('trade.user_venue_cool_downs: the save returned no row');
       return recordOf(row);
     });
-    this.emptyHolding.delete(key.venueId);
-    bumpCoolDownEpoch(this.sql);
-    return saved;
   }
 
   async noteWarned({ userId, venueId, owner }: CoolDownKey, orders: readonly CoolDownWarnedOrder[]) {
@@ -203,7 +177,6 @@ export function ageCoolDown(sql: Sql) {
           RETURNING pending_effective_at`,
     );
     const row = rows[0];
-    if (row) bumpCoolDownEpoch(sql);
     return row ? { pendingEffectiveAt: row.pending_effective_at.toISOString() } : null;
   };
 }

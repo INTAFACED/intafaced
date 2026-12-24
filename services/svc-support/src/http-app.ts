@@ -16,7 +16,6 @@ export type SupportHttpAppDeps = {
   loop: { snapshot(): TicketKbLoopSnapshot };
   logLevel?: string;
   testAge?: Omit<TestAgeDoorDeps, 'installRawBody'>;
-  onMutationResponse?: () => void;
 };
 
 const BODY_LIMIT_BYTES = 14 * 1024 * 1024;
@@ -72,14 +71,6 @@ export async function createSupportHttpApp(deps: SupportHttpAppDeps): Promise<Fa
       createContext: ({ req }) => deps.edgeContext(req),
     } satisfies FastifyTRPCPluginOptions<SupportRouter>['trpcOptions'],
   });
-
-  if (deps.onMutationResponse) {
-    const onMutation = deps.onMutationResponse;
-    app.addHook('onResponse', (req, _reply, done) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') onMutation();
-      done();
-    });
-  }
 
   await app.ready();
   return app;

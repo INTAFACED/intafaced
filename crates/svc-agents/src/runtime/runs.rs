@@ -189,7 +189,7 @@ pub fn move_run(
     to: &str,
     outcome: &Outcome,
 ) -> Result<StoredRun, RunError> {
-    let run = db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 1, |tx| {
+    db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 1, |tx| {
         let current = tx.query(
             "SELECT state FROM agents.agent_runs WHERE id = $1::text::uuid FOR UPDATE",
             &[&run_id],
@@ -265,11 +265,7 @@ pub fn move_run(
             )?;
         }
         Ok(run)
-    })?;
-    if ENDINGS.contains(&to) {
-        crate::timers::wake();
-    }
-    Ok(run)
+    })
 }
 
 pub fn take_over(
