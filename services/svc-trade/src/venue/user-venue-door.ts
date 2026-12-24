@@ -729,11 +729,6 @@ export interface UserVenueDoorDeps {
   readonly walletConnection?: VenueWalletConnectionGate;
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
   readonly guards?: ActionGuards;
-  readonly readCacheMs?: {
-    readonly markets?: number;
-    readonly tickers?: number;
-    readonly candles?: number;
-  };
 }
 
 export interface BuilderFeeDiscounts {
@@ -1635,56 +1630,12 @@ export class UserVenueDoor {
     });
   }
 
-  private venueMarketsCache: { readonly at: number; readonly read: AsOf<readonly UserVenueMarket[]> } | null = null;
-  private venueMarketsInFlight: Promise<AsOf<readonly UserVenueMarket[]>> | null = null;
-  private publicTickersCache: {
-    readonly at: number;
-    readonly answer: {
-      readonly venueId: string;
-      readonly value: Record<string, VenueTickerRow>;
-      readonly asOf: Date;
-      readonly test: boolean;
-    };
-  } | null = null;
-  private publicTickersInFlight: Promise<{
-    readonly venueId: string;
-    readonly value: Record<string, VenueTickerRow>;
-    readonly asOf: Date;
-    readonly test: boolean;
-  }> | null = null;
-  private readonly candlesCache = new Map<
-    string,
-    { readonly at: number; readonly answer: AsOf<readonly import('@intafaced/venue-contracts').VenueCandle[]> & { readonly test: boolean } }
-  >();
-  private readonly candlesInFlight = new Map<
-    string,
-    Promise<AsOf<readonly import('@intafaced/venue-contracts').VenueCandle[]> & { readonly test: boolean }>
-  >();
-
-  private async readVenueMarkets(venue: UserVenue, nowMs: number): Promise<AsOf<readonly UserVenueMarket[]>> {
-    const ttlMs = this.deps.readCacheMs?.markets ?? 0;
-    if (ttlMs > 0 && this.venueMarketsCache && nowMs >= this.venueMarketsCache.at && nowMs - this.venueMarketsCache.at < ttlMs) {
-      return this.venueMarketsCache.read;
-    }
-    if (this.venueMarketsInFlight) return this.venueMarketsInFlight;
-    const p = venue
-      .markets(null)
-      .then((read) => {
-        if (ttlMs > 0) this.venueMarketsCache = { at: this.deps.now().getTime(), read };
-        return read;
-      })
-      .finally(() => {
-        if (this.venueMarketsInFlight === p) this.venueMarketsInFlight = null;
-      });
-    this.venueMarketsInFlight = p;
-    return p;
-  }
-
+  /** Read anew every time: it carries each market's mark and state, and from a 2-second copy the desk refused good orders (#17359). */
   async markets() {
     const venue = await this.venue();
     const now = this.deps.now();
     const [read, shown, board] = await Promise.all([
-      this.readVenueMarkets(venue, now.getTime()),
+      venue.markets(null),
       this.deps.listings.shown(venue.venue.id, now),
       this.deps.maintenanceBoard ? this.deps.maintenanceBoard() : Promise.resolve(null),
     ]);
@@ -1950,34 +1901,9 @@ export class UserVenueDoor {
     const venue = await this.listedVenue(read.symbol);
     if (!venue.candles)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no candles' });
-    const ttlMs = this.deps.readCacheMs?.candles ?? 0;
-    const key = `${venue.venue.id}|${read.symbol}|${read.interval}|${read.limit}|${read.since?.getTime() ?? ''}|${read.openBefore?.getTime() ?? ''}`;
-    const nowMs = this.deps.now().getTime();
-    if (ttlMs > 0) {
-      const cached = this.candlesCache.get(key);
-      if (cached && nowMs >= cached.at && nowMs - cached.at < ttlMs) return cached.answer;
-    }
-    const pending = this.candlesInFlight.get(key);
-    if (pending) return pending;
     const { limit, since, openBefore } = read;
     const query = since || openBefore ? { limit, ...(since ? { since } : {}), ...(openBefore ? { openBefore } : {}) } : limit;
-    const p = venue
-      .candles(read.symbol, read.interval, query)
-      .then((res) => {
-        const answer = { ...res, test: isTestVenue(venue.venue) };
-        if (ttlMs > 0) {
-          this.candlesCache.delete(key);
-          this.candlesCache.set(key, { at: this.deps.now().getTime(), answer });
-          const oldest = this.candlesCache.keys().next().value;
-          if (this.candlesCache.size > ORDER_HISTORY_CACHE_MAX && oldest !== undefined) this.candlesCache.delete(oldest);
-        }
-        return answer;
-      })
-      .finally(() => {
-        if (this.candlesInFlight.get(key) === p) this.candlesInFlight.delete(key);
-      });
-    this.candlesInFlight.set(key, p);
-    return p;
+    return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
   }
 
   async chartMarkets() {
@@ -2122,25 +2048,6 @@ export class UserVenueDoor {
    * perpetuals out, and their rows show no price.
    */
   async publicTickers() {
-    const ttlMs = this.deps.readCacheMs?.tickers ?? 0;
-    const nowMs = this.deps.now().getTime();
-    if (ttlMs > 0 && this.publicTickersCache && nowMs >= this.publicTickersCache.at && nowMs - this.publicTickersCache.at < ttlMs) {
-      return this.publicTickersCache.answer;
-    }
-    if (this.publicTickersInFlight) return this.publicTickersInFlight;
-    const p = this.readPublicTickers()
-      .then((answer) => {
-        if (ttlMs > 0) this.publicTickersCache = { at: this.deps.now().getTime(), answer };
-        return answer;
-      })
-      .finally(() => {
-        if (this.publicTickersInFlight === p) this.publicTickersInFlight = null;
-      });
-    this.publicTickersInFlight = p;
-    return p;
-  }
-
-  private async readPublicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
