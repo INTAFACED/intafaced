@@ -1679,6 +1679,7 @@ export class UserVenueDoor {
           baseAsset: m.baseAsset,
           quoteAsset: m.quoteAsset,
           tickSize: m.tickSize,
+          priceSignificantFigures: m.priceSignificantFigures ?? null,
           lotSize: m.lotSize,
           status: m.status,
           session: m.session,
