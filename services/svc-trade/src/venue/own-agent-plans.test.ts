@@ -200,6 +200,7 @@ describe('what a trading agent does by itself (TEST venue)', () => {
           renewBefore: null,
           needsRenewal: false,
           activeUses: 1,
+          otherUses: 0,
           revokePending: false,
         }),
         create: async (_, input) => {
