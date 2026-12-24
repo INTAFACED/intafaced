@@ -49,9 +49,16 @@ async function allow(sheet, until, asked) {
       await grant.tap({ timeout: 5000 });
       asked.add(choice);
     } catch (e) {
-      if (await grant.isVisible()) throw e;
-      // On a slow machine the tap can work and its answer still come late: the prompt is gone and the page reads on. That tap
-      // counts, and what follows it still has to come within the wait above.
+      // On a slow machine what follows a prompt that is gone comes after more than one look: the page still reads. It has to come, or
+      // this is the failure of the tap.
+      const follows = async () => !(await grant.isVisible()) && (await next()) !== null;
+      await expect
+        .poll(follows, { timeout: 30_000 })
+        .toBe(true)
+        .catch(() => {
+          throw e;
+        });
+      // It was tapped, so a second prompt for the same permission fails.
       if (/performing tap action/.test(e.message)) asked.add(choice);
     }
   }
