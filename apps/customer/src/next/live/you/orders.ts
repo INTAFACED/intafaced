@@ -433,7 +433,7 @@ export function createOrders({
         return done(
           frozen.reason === 'compromise'
             ? 'Your account is open again. Every device was signed out once more, so sign in with your new password.'
-            : 'Your account is open again. What you gave to programs and agents stays ended.',
+            : 'Your account is open again. The keys that ended stay ended.',
         );
       },
     );
@@ -703,7 +703,7 @@ export function createOrders({
         case 'freeze':
         case 'someone got in':
           takes.push('Every device is signed out, this one too.');
-          takes.push('Every key and every permission you gave ends.');
+          takes.push('Every key ends, and we take no order from any device. What your wallet allowed stands until you end it.');
           takes.push('INTAFACED places no order for you. Your money stays in your own wallet and in your trading account.');
           if (f && f.passkeys.count === 0 && !f.authenticator.on)
             takes.push('You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.');

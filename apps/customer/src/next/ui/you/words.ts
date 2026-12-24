@@ -255,7 +255,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
     case 'unfreeze':
     case 'ask to unfreeze':
       return one('Open it again', 'Open it', () => ({ do: 'unfreeze' }), {
-        lead: 'Trading, moving money and changes work again. The keys and permissions that ended stay ended.',
+        lead: 'Trading, moving money and changes work again. The keys that ended stay ended.',
       });
     case 'looked over':
       return one(id === 'addresses' ? 'I looked over my addresses' : 'I looked over my devices', 'Yes, all of them are mine', () => ({
