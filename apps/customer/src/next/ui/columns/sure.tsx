@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { aheadAt, atStop, STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
+import { aheadAt, atStop, endsAt, STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -217,6 +217,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
+    ends = endsAt(v, (x) => priced(m, x)),
     title = TITLE(draft, b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
@@ -303,9 +304,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
               <BeforeAfter said rows={own} />
             ) : (
               <>
-                {v.liquidation.after || v.noLiquidationAfter ? (
-                  <Fact name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Fact>
-                ) : null}
+                {ends ? <Fact name="Liquidation">{ends}</Fact> : null}
                 <BeforeAfter
                   rows={(
                     [

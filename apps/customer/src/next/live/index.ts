@@ -26,6 +26,7 @@ import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
+import { asksWhich } from './money/copied';
 import { moneyWith } from './money/rooms';
 import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
@@ -382,7 +383,7 @@ const ownRules = createRules({
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
-const ownCopy = createCopy({
+const { which, ...ownCopy } = createCopy({
   api: () => api.read(),
   owner,
   changed() {
@@ -392,6 +393,7 @@ const ownCopy = createCopy({
   },
   coming: pastComes,
 });
+asksWhich(which);
 const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
