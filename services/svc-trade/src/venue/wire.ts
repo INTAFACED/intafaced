@@ -291,6 +291,7 @@ export function wireUserVenue(deps: {
     userVenueDoors,
     ownWallets: new OwnWallets({
       doors: userVenueDoors,
+      signed: userVenueStore,
       connection: walletConnection,
       appEnv: process.env.APP_ENV,
       now: () => new Date(),

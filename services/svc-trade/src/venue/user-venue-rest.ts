@@ -31,6 +31,7 @@ import type { PartsCover } from './entry-exits.js';
 import type { UserVenueRouter } from './venue-router.js';
 import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
+import { takesBack } from './wallet-connection.js';
 import { watchPublicMarks } from './public-marks.js';
 import { presentVenueSellQuote, type VenueSellQuotes } from './venue-sell-quotes.js';
 import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigner, type VenueConverts } from './venue-convert.js';
@@ -1289,7 +1290,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   });
 
-  app.post('/api/v1/venue/prepare', orderWrite, async (req, reply) => {
+  app.post('/api/v1/venue/prepare', { config: { ...orderWrite.config, takesBack } }, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     if (!checkNoRpi(req, reply)) return;
@@ -1346,7 +1347,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   const sessions = door ? new SessionKeys({ door, ...door.sessionDeps }) : null;
   const session = (run: (s: SessionKeys) => Promise<unknown>) => () => run(sessions!);
 
-  app.get<{ Querystring: Query }>('/api/v1/venue/session', privateRead, async (req, reply) => {
+  const sessionRead = { config: { ...privateRead.config, beforeConnecting: async (owner: string) => sessions?.unconnected(owner) } };
+  app.get<{ Querystring: Query }>('/api/v1/venue/session', sessionRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
     return answer(
@@ -1367,7 +1369,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  app.post('/api/v1/venue/session/end', privateWrite, async (req, reply) => {
+  app.post('/api/v1/venue/session/end', { config: { ...privateWrite.config, takesBack: () => true } }, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(

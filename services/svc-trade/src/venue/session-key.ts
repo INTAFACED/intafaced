@@ -306,6 +306,20 @@ export class SessionKeys {
     };
   }
 
+  /** The answer about a wallet that isn't connected yet: no session, and nothing about its account. Starting one asks to connect first. */
+  async unconnected(owner: string): Promise<Omit<SessionStatus, 'places'>> {
+    const { venue } = await this.deps.door.venue();
+    return {
+      venueId: venue.id,
+      owner,
+      current: null,
+      next: { replaces: null },
+      lastsSeconds: this.ttlMs / 1000,
+      keptInBrowser: this.remembered !== null,
+      asOf: this.deps.now(),
+    };
+  }
+
   async start(principal: Principal, owner: string, agentAddress: string): Promise<PreparedAnswer & { sessionId: string }> {
     const sid = this.sid(principal);
     const address = (agentAddress ?? '').trim().toLowerCase();

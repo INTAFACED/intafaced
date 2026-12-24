@@ -1,8 +1,9 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
+import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
 import { publicProcedure, router } from '@intafaced/contracts/trpc';
 import { installOwnWalletGuard, OwnWallets, walletsNamed } from './own-wallets.js';
 import { TestVenueDoor } from './test-venue-door.testkit.js';
@@ -12,7 +13,8 @@ import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 
 const NONE = 'trade.wallet_connection_none';
 const B_WALLET = `0x${'b0'.repeat(20)}`;
-const CANCEL = { kind: 'cancel_order', symbol: 'ETH-PERP', venueClientOrderId: `0x${'1'.repeat(32)}` };
+const CANCEL = { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: 'own-wallets:none' };
+const SESSION = '/api/v1/venue/session';
 
 let kit: TestVenueDoor;
 let connections: MemoryWalletConnectionGate;
@@ -36,7 +38,7 @@ async function start(publicAccounts?: true) {
   });
   const personOf = (word: unknown) => (typeof word === 'string' ? (people[word] ?? null) : null);
   installOwnWalletGuard(app, {
-    wallets: new OwnWallets({ doors: [door], connection: connections, appEnv: 'test', now: () => new Date(kit.clock) }),
+    wallets: new OwnWallets({ doors: [door], signed: kit.store, connection: connections, appEnv: 'test', now: () => new Date(kit.clock) }),
     principalOf: (req) => personOf(req.headers.person),
   });
   attachUserVenueRoutes(app, new UserVenueRouter({ doors: [door], store: kit.store, now: () => new Date(kit.clock) }), {
@@ -70,6 +72,15 @@ const post = async (person: string, url: string, payload: object) => {
   return { status: res.statusCode, code: res.json().intafacedCode, body: res.body };
 };
 const balances = (owner: string) => `/api/v1/venue/balances?owner=${owner}`;
+/** Sends what `person` signs with the wallet itself, the way the app does. */
+const signedBy = async (person: string, intent: object) => {
+  const signer = { role: 'owner', address: kit.owner };
+  const asked = await post(person, '/api/v1/venue/prepare', { owner: kit.owner, signer, intent });
+  if (asked.status !== 200) return asked;
+  const { actionKey, prepared } = JSON.parse(asked.body);
+  return post(person, '/api/v1/venue/submit', { actionKey, signature: await kit.sign(prepared, kit.wallet) });
+};
+const resting = async () => (await kit.sim.openOrders(kit.account)).value.length;
 
 beforeAll(async () => {
   kit = await TestVenueDoor.start();
@@ -96,7 +107,8 @@ describe('an account belongs to the person whose wallet it is', () => {
 
   it('every route that reads for a signed-in person asks whose wallet it is', async () => {
     expect(reads.length).toBeGreaterThan(50);
-    for (const path of reads)
+    expect(reads).toContain(SESSION);
+    for (const path of reads.filter((one) => one !== SESSION))
       expect({ path, ...(await get('B', `${path}?owner=${kit.owner}`)) }).toMatchObject({ path, status: 412, code: NONE });
     expect((await get('B', balances(B_WALLET))).status).toBe(200);
     expect((await get('nobody', balances(kit.owner))).status).toBe(401);
@@ -109,7 +121,9 @@ describe('an account belongs to the person whose wallet it is', () => {
       ['preview', { owner, intent: { kind: 'place_order' } }],
       ['route-preview', { owner, intent: { kind: 'place_order' } }],
       ['prepare', { owner, signer, intent: CANCEL }],
+      ['prepare', { owner, signer, intent: { kind: 'revoke_agent', agentAddress: B_WALLET } }],
       ['session/start', { owner, agentAddress: B_WALLET }],
+      ['session/end', { owner }],
       ['statements', { owner }],
     ] as const)
       expect({ path, ...(await post('B', `/api/v1/venue/${path}`, body)) }).toMatchObject({ path, status: 412, code: NONE });
@@ -122,7 +136,7 @@ describe('an account belongs to the person whose wallet it is', () => {
       balances(loud),
       balances(`%20${kit.owner}%20`),
       `${balances(B_WALLET)}&owner=${kit.owner}`,
-      `/api/v1/venue/session?owner=${kit.owner}&venueId=elsewhere`,
+      `/api/v1/venue/positions?owner=${kit.owner}&venueId=elsewhere`,
       input('plain'),
       input('%FF'),
     ])
@@ -134,6 +148,51 @@ describe('an account belongs to the person whose wallet it is', () => {
   it('a venue with public accounts is read as before', async () => {
     await start(true);
     expect((await get('B', balances(kit.owner))).status).toBe(200);
+  });
+});
+
+describe('before a wallet is connected', () => {
+  const session = async (person: string, owner: string) => JSON.parse((await get(person, `${SESSION}?owner=${owner}`)).body);
+
+  it('the trading session reads as not started, so that the app can offer to connect the wallet', async () => {
+    const unused = `0x${'c0'.repeat(20)}`;
+    const answer = await session('B', kit.owner);
+    expect(tradingSessionStatusSchema.parse(answer)).toMatchObject({ owner: kit.owner, current: null, next: { replaces: null } });
+    expect(answer).toEqual({ ...(await session('B', unused)), owner: kit.owner });
+    expect(answer).not.toHaveProperty('places');
+    connections.sanctioned.add(kit.owner);
+    expect(await session('B', kit.owner)).toEqual(answer);
+    connections.down = true;
+    expect(await get('B', `${SESSION}?owner=${unused}`)).toMatchObject({ status: 503, code: 'trade.wallet_connection_unavailable' });
+    expect(await get('B', `${SESSION}?owner=${unused}&owner=${kit.owner}`)).toMatchObject({ status: 503 });
+  });
+
+  it('two wallets in one request get no such answer', async () => {
+    expect(await get('B', `${SESSION}?owner=${kit.owner}&owner=0x${'c0'.repeat(20)}`)).toMatchObject({ status: 412, code: NONE });
+  });
+});
+
+describe('an order can still be taken back', () => {
+  it.each([
+    ['after the wallet is disconnected', NONE, () => connections.disconnect(people.A!.userId, kit.owner)],
+    ['after the wallet is refused by the sanctions list', 'trade.wallet_sanctioned', () => void connections.sanctioned.add(kit.owner)],
+    ['while nobody can say whose wallet it is', 'trade.wallet_connection_unavailable', () => void (connections.down = true)],
+  ])('%s', async (when, code, happens) => {
+    const clientOrderKey = `own-wallets:${when}`;
+    const standing = { type: 'limit', timeInForce: 'GTC', reduceOnly: false, builderFee: null };
+    const order = { kind: 'place_order', symbol: 'BTC-USDC', side: 'buy', amount: '0.001', price: '20000', ...standing };
+    const placed = await signedBy('A', { ...order, clientOrderKey });
+    expect(placed).toMatchObject({ status: 200, body: expect.stringContaining('"accepted":true') });
+    const before = await resting();
+    happens();
+    kit.setClock(kit.clock + 2 * 60 * 60_000);
+    const taken = { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey };
+    expect(await signedBy('B', taken)).toMatchObject({ code });
+    expect(await signedBy('A', { ...order, clientOrderKey: `${clientOrderKey}:2` })).toMatchObject({ code });
+    expect(await signedBy('A', taken)).toMatchObject({ status: 200, body: expect.stringContaining('"accepted":true') });
+    // the exchange may still list a cancelled order in its first answer
+    await vi.waitFor(async () => expect(await resting()).toBe(before - 1));
+    expect((await post('A', '/api/v1/venue/session/end', { owner: kit.owner })).code).toBe('trade.venue_session_none');
   });
 });
 
@@ -149,14 +208,6 @@ describe('when nobody can say whose wallet it is', () => {
     expect(await get('B', balances(kit.owner))).toMatchObject({ status: 503, code: 'trade.wallet_connection_unavailable' });
     kit.setClock(kit.clock + 60 * 60_000);
     expect((await get('A', balances(kit.owner))).status).toBe(503);
-  });
-
-  it('an order can still be taken back', async () => {
-    kit.setClock(kit.clock + 60 * 60_000);
-    const signer = { role: 'agent', address: kit.agent.address.toLowerCase() };
-    expect((await post('A', '/api/v1/venue/prepare', { owner: kit.owner, signer, intent: CANCEL })).code).not.toBe(
-      'trade.wallet_connection_unavailable',
-    );
   });
 });
 
