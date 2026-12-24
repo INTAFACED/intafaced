@@ -406,6 +406,10 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
 });
 
 // Catches: a lost acknowledgement leading to another short, or a changed exit protecting the wrong side. The happy path only buys.
+const minute = async (at) => {
+  const { body } = await testVenue('/test/switches', {});
+  console.log('MINUTE', at, new Date().toISOString(), JSON.stringify(body.appWeightMinute));
+};
 test('a short survives a lost answer, reload and second tab with one entry, and both exits can move and leave', async ({
   page,
   context,
@@ -414,6 +418,7 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   const trade = { market: 'BTC-PERP', side: 'short', size: '0.01', stop: '62000', target: '57000' };
   const { privateKey, owner } = await wallet(trade.market);
   await openToTrade(page, run.read().listed, privateKey);
+  await minute('desk open');
   await fillTicket(page, trade);
   await reviewed(page, theTrade(page), [trade.size, trade.stop, trade.target]);
   let sent = 0;
@@ -451,9 +456,11 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   };
   await protectedAt(trade.stop, trade.target);
   await expect(page.getByRole('dialog', { name: /^(Unconfirmed|Receipt|Exchange answered)$/ })).toBeVisible({ timeout: 30_000 });
+  await minute('before the reload');
   await page.reload();
   await expectFront(page, 'next');
   await shown(page, trade.stop, trade.target);
+  await minute('before the second tab');
   const second = await context.newPage();
   try {
     await secondDesk(second, privateKey);
@@ -465,6 +472,7 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   } finally {
     await second.close();
   }
+  await minute('second tab closed');
   await page.unroute(submitted);
   // Opening the second tab renews the sign-in. The first can still show its old ticket while it catches up (#17651).
   // Require a successful read begun here, in this tab, before the one press that asks the wallet.
@@ -478,6 +486,7 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   );
   // Reload discarded this document’s signing key. The wallet must authorise its replacement.
   await readyToTrade(page);
+  await minute('ready again');
 
   for (const [stop, target] of [
     ['61000', '58000'],
@@ -492,8 +501,10 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
     await windowsAway(page);
     await shown(page, stop, target);
   }
+  await minute('before the close');
   const close = closeAll(page, trade.market);
   await reviewed(page, close, [trade.size]);
+  await minute('close reviewed');
   await send(close);
   await stands(owner, { positions: [], stops: [], orders: [] }, 'the short closed once');
   expect(await entries(owner)).toBe(1);
