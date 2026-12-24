@@ -20,17 +20,23 @@ export type In = Extract<Door, { at: 'in' }>;
 export default function DoorPage({
   plug,
   door,
+  making,
+  swap,
   back,
+  invite,
   goOn,
   leave,
 }: Pick<ProductProps, 'plug'> & {
   door: AtDoor;
+  /** They came to make an account. */ making: boolean;
+  /** To the door for the other kind of person. */ swap(): void;
   /** Where they were: signed in, they land there again. */ back: string | null;
+  /** The invitation they came with. */ invite: string | null;
   /** They are in, and have read what there was to read. */ goOn(at: In): void;
   /** Looks around without signing in. */ leave(): void;
 }): JSX.Element {
   const at = known(useLive(door.door));
-  useEffect(() => void door.enter({ do: 'open', ...(back ? { back } : {}) }), [door, back]);
+  useEffect(() => void door.enter({ do: 'open', ...(back ? { back } : {}), ...(invite ? { invite } : {}) }), [door, back, invite]);
   // Whoever has nothing to read is on their way at once.
   const through = at?.at === 'in' && at.codesLeft === undefined && !at.limits?.length ? at : null;
   useEffect(() => {
@@ -51,7 +57,7 @@ export default function DoorPage({
           </header>
           <main>
             <Pane className="dr-form" label="Your account">
-              {at ? <Step at={at} enter={door.enter} goOn={goOn} /> : null}
+              {at ? <Step at={at} enter={door.enter} making={making} swap={swap} goOn={goOn} /> : null}
             </Pane>
             <Pane className="dr-market" label="The market today">
               <Guard>
