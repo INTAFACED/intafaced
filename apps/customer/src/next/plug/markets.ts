@@ -230,6 +230,11 @@ export interface Message {
   market: MarketId | null;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
+  /**
+   * A fill that closed something. `net` is what it made with its own fee paid; what the whole trade made says its order in `Plug.records`. `open` is
+   * what was left of the trade, and `said` the part of `words` that stands before all this.
+   */
+  closes?: { side: 'buy' | 'sell'; size: Dec; net: Dec; open: Dec; said: string };
   /** `act`: the person has to do something. `urgent`: now. */
   weight: 'calm' | 'act' | 'urgent';
   read: boolean;
