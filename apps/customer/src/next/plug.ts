@@ -341,6 +341,8 @@ export type Range = '1D' | '1W' | '1M' | '3M' | '1Y' | 'ALL';
 export interface Point {
   t: Time;
   v: number; // for drawing only
+  /** Some prices since the point before are missing, so nobody knows the way from there to here. Leave it open: a line across would be a guess. */
+  gap?: true;
 }
 /** Why the account is worth more or less than at the start of the range. The parts carry their sign (fees and withdrawals are negative) and add up to `to - from`. */
 export interface Change {
@@ -731,10 +733,14 @@ export interface Plug {
   glass?(market: MarketId | null): void;
 
   account: Live<Account>;
-  /** Of the trading account, so that it ends at `equity`. With `of: 'everything'` it ends at `everything`. */
+  /**
+   * Of the trading account, so that it ends at `equity`. With `of: 'everything'` it ends at `everything`. A day by the quarter of an hour, a week by
+   * the half hour, a month by two hours, and never a moment that was guessed.
+   */
   worth(range: Range, of?: 'trading' | 'everything'): Live<readonly Point[]>;
+  /** `unknown` when the prices of the time in which the range begins are missing: a sum from another moment would be called "today" and be another day's. */
   change(range: Range, of?: 'trading' | 'everything'): Live<Change>;
-  /** The same from the start of the range until a moment in it, from the nearest moment that was recorded. Null: nothing was recorded yet. */
+  /** The same from the start of the range until a moment in it: the one at which `daily.away` begins, or the nearest that is known. Null: none is. */
   changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** What the trading account made or lost since a moment, fees and funding included and money moved in or out left aside. Null: nothing was
    * recorded near that moment, so nobody knows. */
