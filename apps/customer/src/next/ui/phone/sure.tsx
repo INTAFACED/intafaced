@@ -1,5 +1,5 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
@@ -252,6 +252,19 @@ function BeforeAfter({ name, a, z }: { name: string; a: Dec | null; z: Dec | nul
   );
 }
 
+/** The sentence word for word, with the address in it as one piece that stands in one line. */
+const named = (words: string, to: string): ReactNode => {
+  const at = to ? words.indexOf(to) : -1;
+  return at < 0 ? (
+    words
+  ) : (
+    <>
+      {words.slice(0, at)}
+      <span className="to">{to}</span>
+      {words.slice(at + to.length)}
+    </>
+  );
+};
 /**
  * The review of a move of money. The same rules as an order: read once, the last four of a new address typed and every named risk accepted
  * where the engine asks for them, then held until it fills. The six-digit code comes after, on the move's own page, as before.
@@ -357,7 +370,11 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           </small>
         </span>
       </div>
-      {no || bad ? <p className="lead warn">{bad ?? no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
+      {no || bad ? (
+        <p className="lead warn">{bad ?? no}</p>
+      ) : (
+        <p className="lead">{r ? named(plain(r.words), draft.do === 'send' ? draft.to : '') : 'Reading the rules…'}</p>
+      )}
       {r?.changed?.map((x) => (
         <p key={x} className="note warn">
           {x}

@@ -3,7 +3,7 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
@@ -354,7 +354,10 @@ export function End({
         spellCheck={false}
         enterKeyHint="done"
         aria-label={`${name}, a price`}
-        onFocus={pick}
+        onFocus={(e) => {
+          pick();
+          whole.onFocus(e);
+        }}
         onChange={n.onChange}
         onBlur={() => {
           n.left();
@@ -367,6 +370,30 @@ export function End({
     </label>
   );
 }
+/**
+ * A price that already stands there is replaced by what is typed. Without this the finger lands somewhere in it, and 57,000 becomes 5,700,058.
+ * An iPhone puts its cursor a moment after the click, so all of it stays chosen until something is typed or touched again; the second touch puts
+ * the cursor where it is wanted.
+ */
+const whole = {
+  onFocus: (e: FocusEvent<HTMLInputElement>): void => {
+    const el = e.currentTarget,
+      all = (): void => {
+        if (el.value && document.activeElement === el && el.selectionStart === el.selectionEnd) el.select();
+      },
+      done = (): void => {
+        clearTimeout(late);
+        document.removeEventListener('selectionchange', all, true);
+        el.removeEventListener('beforeinput', done);
+        el.removeEventListener('pointerdown', done);
+      },
+      late = setTimeout(done, 700);
+    document.addEventListener('selectionchange', all, true);
+    el.addEventListener('beforeinput', done);
+    el.addEventListener('pointerdown', done);
+    all();
+  },
+};
 /** Now, or once the price is there. The price that is offered is a little better than the one of now. */
 type When = 'now' | 'at';
 function Whens({
@@ -1099,6 +1126,7 @@ export function ExitForm({
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="done"
+            {...whole}
             onChange={typed.onChange}
             onBlur={typed.left}
             onKeyDown={(e) => {
@@ -1286,6 +1314,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
             autoComplete="off"
             spellCheck={false}
             enterKeyHint="done"
+            {...whole}
             onChange={typed.onChange}
             onBlur={typed.left}
             onKeyDown={(e) => {
