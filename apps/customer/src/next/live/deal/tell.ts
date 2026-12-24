@@ -326,6 +326,7 @@ const openedBy = (one: Asked, asked: readonly Asked[], changes: readonly DealSte
     target: of('target'),
     leverage: set?.what === 'leverage' ? set.leverage : null,
     at: one.at,
+    ...(one.key === null ? { partly: true as const } : {}),
   };
 };
 

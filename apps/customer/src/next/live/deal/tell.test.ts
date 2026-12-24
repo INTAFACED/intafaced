@@ -173,3 +173,12 @@ it('says when a stop was taken away or moved in its place', () => {
     'margin',
   ]);
 });
+
+// Catches: "Stop none" for a trade that was opened with one, while what was signed can't be read and only the exchange's list tells of the order (seen on the beta).
+it('says that a stop isn’t known, and not that there was none, where nobody lists what went with the order', () => {
+  const listed = [
+    { order: { id: '0xopen', at: ms(1), side: 'buy', size: '2', price: null, closesOnly: false, market: M }, state: 'filled' },
+  ] as Partial<Known['listed'][number]>[] as Known['listed'];
+  expect(dealOf(known([opened], [], { listed }), null)!.asked).toMatchObject({ size: '2', stop: null, partly: true });
+  expect(dealOf(known([opened], [act('a', 1, order('0xopen', 'buy', '2'))]), null)!.asked).not.toHaveProperty('partly');
+});

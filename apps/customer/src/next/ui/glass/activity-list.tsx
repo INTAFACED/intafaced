@@ -1,10 +1,10 @@
 /** What happened, line by line and day by day. A press opens a line where it stands, with everything that led to it. */
 import { numberWords } from '../columns/locale.ts';
-import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Line } from '../../plug/money.ts';
-import { Face, Sign, cash, hour, inCoin, many, plain, tone, useKnown, usePlug, useRest, when } from '../columns/kit.tsx';
+import { Face, Sign, cash, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, summed } from '../columns/state.tsx';
 import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
@@ -70,7 +70,8 @@ const wordsOf = (l: Line): ReactNode => {
 export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades: readonly Trade[] }): JSX.Element {
   const plug = usePlug(),
     { look, put } = useRoom(),
-    text = useRest(look.text.trim()),
+    // The letter stands first, and what fits it comes right after: a full account is looked through in two or three ms.
+    text = useDeferredValue(look.text.trim()),
     box = useRef<HTMLDivElement>(null),
     [far, setFar] = useState(false);
   const ask = useMemo<ActivityAsk>(
@@ -294,17 +295,17 @@ function OneRow({
   trade: Trade | undefined;
 }): JSX.Element {
   const plug = usePlug(),
-    { put, light } = useRoom(),
+    { put, lamp } = useRoom(),
     l = r.line,
     b = l?.market ? baseOf(plug, l.market) : null,
     ends = trade && l && !part && !starts(l) ? trade : undefined,
     c = l ? coinIn(l) : null,
     paid = !!l && !c && onlyFee(l, trade, part);
-  const lit = (): void => {
-      if (ends) light({ key: ends.id, ids: new Set([ends.id]) });
+  const lit = (now?: boolean): void => {
+      if (ends) lamp.light({ key: ends.id, ids: new Set([ends.id]) }, now);
     },
     dim = (): void => {
-      if (ends) light(null);
+      if (ends) lamp.light(null);
     },
     sum: Dec | null = l ? madeBy(l, trade, part) : summed(r.all!);
   const dollars = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l && l.what === 'transfer' ? cash(sum) : cash(sum, true),
@@ -317,9 +318,9 @@ function OneRow({
         className="item"
         data-line=""
         aria-expanded={on}
-        onPointerEnter={lit}
+        onPointerEnter={() => lit()}
         onPointerLeave={dim}
-        onFocus={lit}
+        onFocus={() => lit(true)}
         onBlur={dim}
         onClick={() => put({ open: on ? null : r.key })}
       >

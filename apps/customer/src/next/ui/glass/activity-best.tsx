@@ -1,17 +1,18 @@
 /** What the shown weeks made: the one figure with its way there, what it came from, and the best and the worst of it. */
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import type { Dec, Plug, Trade } from '../../plug.ts';
+import { add } from '../../base/dec.ts';
 import type { Day, Sums } from '../../plug/money.ts';
 import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
-import { ENDED, daySpan, keyDay, longDay, together, useRoom } from './activity-look.ts';
+import { ENDED, daySpan, keyDay, longDay, together, useLamp, useRoom } from './activity-look.ts';
 import { Lens, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 
 /** The sum on its way through the days. The line runs level where nothing was booked, and the hand reads it day by day. */
 function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<string, readonly Trade[]> }): JSX.Element {
-  const { look, put, light } = useRoom(),
+  const { look, put, lamp } = useRoom(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     [at, stand] = useState<number | null>(null),
     start = days[0] ? Number(days[0].soFar) - Number(days[0].booked) : 0,
@@ -61,12 +62,12 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
         const n = find(e);
         if (n !== at) {
           stand(n);
-          light({ key: 'day', ids: new Set((trades.get(keyDay(days[n]!.at)) ?? []).map((t) => t.id)) });
+          lamp.light({ key: 'day', ids: new Set((trades.get(keyDay(days[n]!.at)) ?? []).map((t) => t.id)) });
         }
       }}
       onPointerLeave={() => {
         stand(null);
-        light(null);
+        lamp.light(null);
       }}
       onClick={(e) => put({ span: daySpan(days[find(e)]!.at), open: null })}
     >
@@ -171,12 +172,13 @@ interface Group {
   key: string;
   name: string;
   face: ReactNode;
+  /** Empty for a coin that was bought and sold itself: that is no trade that was won or lost. */
   all: readonly Trade[];
   sum: Dec;
 }
-export function Sources({ trades, left }: { trades: readonly Trade[]; left: LeftOut }): JSX.Element {
+export function Sources({ trades, days, left }: { trades: readonly Trade[]; days: readonly Day[]; left: LeftOut }): JSX.Element {
   const plug = usePlug(),
-    { look, put, light, lit } = useRoom(),
+    { look, put, lamp } = useRoom(),
     [by, turn] = useState<By>('coin'),
     [pin, hold] = useState<string | null>(null);
   const groups = useMemo<Group[]>(() => {
@@ -185,11 +187,15 @@ export function Sources({ trades, left }: { trades: readonly Trade[]; left: Left
       const k = by === 'coin' ? t.market : by === 'end' ? t.ended : t.side;
       m.set(k, [...(m.get(k) ?? []), t]);
     }
-    return [...m]
+    // coins that were sold in these weeks, with the fees of buying and selling them, so that nothing large is missing from the list
+    const sold = by === 'coin' ? [...new Set(days.flatMap((d) => (d.markets ?? []).flatMap((x) => (x.sold ? x.market : []))))] : [],
+      brought = (market: string): Dec =>
+        days.flatMap((d) => (d.markets ?? []).filter((x) => x.market === market)).reduce<Dec>((n, x) => add(n, x.booked), '0');
+    return [...m, ...sold.map((key): [string, Trade[]] => [key, []])]
       .map(([key, all]) => ({
         key,
         all,
-        sum: together(all),
+        sum: all.length ? together(all) : brought(key),
         name:
           by === 'coin'
             ? baseOf(plug, key)
@@ -216,12 +222,13 @@ export function Sources({ trades, left }: { trades: readonly Trade[]; left: Left
           ),
       }))
       .sort((a, b) => Number(b.sum) - Number(a.sum));
-  }, [trades, by, plug]);
+  }, [trades, days, by, plug]);
   const vs = groups.map((g) => Number(g.sum)),
     lo = Math.min(0, ...vs),
     hi = Math.max(0, ...vs),
     X = (v: number): number => ((v - lo) / (hi - lo || 1)) * 100,
-    show = (g: Group | null): void => light(g ? { key: g.key, ids: new Set(g.all.map((t) => t.id)) } : null);
+    shines = useLamp((lit) => (groups.some((g) => g.key === lit?.key) ? lit!.key : null)),
+    show = (g: Group | null, now?: boolean): void => lamp.light(g ? { key: g.key, ids: new Set(g.all.map((t) => t.id)) } : null, now);
   const press = (g: Group): void => {
       if (by === 'coin') {
         const on = look.market === g.key;
@@ -251,7 +258,7 @@ export function Sources({ trades, left }: { trades: readonly Trade[]; left: Left
           set={(v) => {
             turn(v);
             hold(null);
-            light(null);
+            lamp.light(null);
           }}
           label="Where it came from"
         />
@@ -264,10 +271,10 @@ export function Sources({ trades, left }: { trades: readonly Trade[]; left: Left
             <button
               key={g.key}
               type="button"
-              className={`item a-src${lit?.key === g.key ? ' on' : ''}`}
+              className={`item a-src${shines === g.key ? ' on' : ''}`}
               aria-pressed={by === 'coin' ? look.market === g.key : pin === g.key}
               onPointerEnter={() => show(g)}
-              onFocus={() => show(g)}
+              onFocus={() => show(g, true)}
               onBlur={back}
               onClick={() => press(g)}
             >
@@ -281,8 +288,14 @@ export function Sources({ trades, left }: { trades: readonly Trade[]; left: Left
                 />
               </i>
               <span className="n won">
-                {won}
-                <small> of {g.all.length}</small>
+                {g.all.length ? (
+                  <>
+                    {won}
+                    <small> of {g.all.length}</small>
+                  </>
+                ) : (
+                  <small>sold</small>
+                )}
               </span>
               <span className={`n fig ${tone(g.sum)}`}>{cash(g.sum, true)}</span>
             </button>
@@ -338,18 +351,18 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
 /** A press shows its day in the calendar and opens it in the list. */
 function One({ t, top }: { t: Trade; top: number }): JSX.Element {
   const plug = usePlug(),
-    { look, put, light } = useRoom(),
+    { look, put, lamp } = useRoom(),
     b = baseOf(plug, t.market),
-    lit = (): void => light({ key: t.id, ids: new Set([t.id]) }),
+    lit = (now?: boolean): void => lamp.light({ key: t.id, ids: new Set([t.id]) }, now),
     v = Number(t.result);
   return (
     <button
       type="button"
       className={`item a-one${look.open === t.id ? ' on' : ''}`}
-      onPointerEnter={lit}
-      onPointerLeave={() => light(null)}
-      onFocus={lit}
-      onBlur={() => light(null)}
+      onPointerEnter={() => lit()}
+      onPointerLeave={() => lamp.light(null)}
+      onFocus={() => lit(true)}
+      onBlur={() => lamp.light(null)}
       onClick={() => put({ span: daySpan(t.closedAt), market: null, kind: 'all', text: '', open: t.id })}
     >
       <i className={`a-wash ${v > 0 ? 'up' : 'down'}`} style={{ width: `${(Math.abs(v) / top) * 100}%` }} />

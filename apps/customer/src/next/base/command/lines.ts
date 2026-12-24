@@ -113,6 +113,11 @@ export function wordProblem(word: string, taken: (w: string) => boolean): string
 }
 
 export const ADDRESS = /^0x[0-9a-f]{40}$/i;
+/** The line that waits for an address, on a page without a window that could ask for it. */
+export const USING = 'use the trades of ';
+/** "Use the trades of 0x…", "copy my account 0x…": the address in it. */
+export const usedIn = (text: string): string | null =>
+  /^(?:use|copy|import|bring)\b(?:.*\s)?\s*(0x[0-9a-f]{40})$/i.exec(text.trim())?.[1] ?? null;
 /**
  * An idea as people post it, "🚀 LONG $BTC/USDT entry: 88,000 SL 86,500 TP1 92,000 TP2 95,000 (10x)", as one line that can be read and
  * corrected. It comes from outside, so it only ever fills the line. What it leaves out it says.

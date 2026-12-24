@@ -148,6 +148,14 @@ it('never answers something to do with a figure', () => {
     for (const known of [true, false]) expect(asked(plug, does, known)?.title ?? null, does).toBeNull();
 });
 
+// Catches: "use my trades" answered with "You have no open trade", so that nothing ever asks for the account it should bring.
+it('leaves bringing an account to the line that does it', () => {
+  const here = { ...plugWith('5000', {}), positions: live<readonly Position[]>([]), copy: partial<NonNullable<Plug['copy']>>({}) };
+  for (const brings of ['use my trades', 'copy my trades', 'use the trades of ', 'import my account'])
+    expect(asked(here, brings, false)?.title ?? null, brings).toBeNull();
+  expect(title(here, 'my trades')).not.toBe('no answer');
+});
+
 // Catches: a risk told too small. A stop that closes a part of a trade was counted as if it closed all of it, and of two trades in one coin only the first counted.
 it('counts every trade in a coin, and no stop as safe that closes only a part', () => {
   const trade = (market: string, side: 'long' | 'short', stop: Partial<Exit> | null) =>

@@ -9,7 +9,7 @@ import * as account from '../account';
 import { soonOf } from '../moves/sending/pace';
 import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
-import { all, derive, has, kept, live, LOADING, map, perKey, type Answer, type Get } from '../store';
+import { all, derive, has, kept, live, LOADING, map, perKey, perKeyLately, type Answer, type Get } from '../store';
 import { walked, type Ended, type Untold } from '../trades-of';
 import {
   activityFile,
@@ -113,7 +113,7 @@ export const everySold = everyOne(({ rows }) => sold({ rows }));
 export const everyEnded = everyOne(({ ended, untold, rows, fills }) => ({ ended, untold, rows, cut: fills >= MOST_FILLS }));
 
 const PAGE = 100;
-const asked = perKey((key): Live<Activity> & { older(): Promise<boolean> } => {
+const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> } => {
   const ask = JSON.parse(key) as ActivityAsk;
   let many = PAGE;
   const watchers = new Set<() => void>();

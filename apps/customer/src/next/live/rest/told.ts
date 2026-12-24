@@ -71,8 +71,9 @@ export const valueOf = <T>(one: Pick<Live<T>, 'read'>): T | null => {
 };
 const scaled = (amount: Dec | null | undefined) => dec(amount) ?? ZERO;
 export const isAbove = (amount: Dec | null | undefined): boolean => scaled(amount) > ZERO;
-/** What is over is told to the nearest cent, as every other screen writes the same sum. */
-const was = (amount: Dec): string => usd(str(roundScaled(scaled(amount), 2)));
+/** What was paid or made is told to the nearest cent, in a title and in its lines, as every other screen writes the same sum. */
+const cent = (amount: Dec): Dec => str(roundScaled(scaled(amount), 2));
+const was = (amount: Dec): string => usd(cent(amount));
 const usd = (amount: Dec): string => (scaled(amount) < ZERO ? `−$${cents(amount).slice(1)}` : `$${cents(amount)}`);
 const total = (amounts: readonly Dec[]): Dec => str(sumOf(amounts.map(scaled)));
 const share = (amount: Dec): string => `${toFixedString(roundScaled(times(scaled(amount), 100n * SCALE), 1), 1)}%`;
@@ -271,8 +272,8 @@ function costs(reads: ToldReads, topic: Topic | null, kind: 'fees' | 'funding', 
       ? `${was(fees)} in fees ${span.words}`
       : `${was(funding)} in funding ${span.words}`;
   const lines = [
-    { words: 'Fees', amount: fees },
-    { words: 'Funding', amount: funding },
+    { words: 'Fees', amount: cent(fees) },
+    { words: 'Funding', amount: cent(funding) },
   ];
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
@@ -294,7 +295,7 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
   }
   if (mine.length === 0) {
     const open = (valueOf(reads.positions) ?? []).slice(0, 3);
-    const lines = open.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, still open`, amount: one.profit }));
+    const lines = open.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, still open`, amount: cent(one.profit) }));
     return { title: `No trade of yours closed ${span.words}`, lines, go: DESK, topic: null, about: NOTHING };
   }
   const days: { words: string; amount: Dec | null }[] = [];
@@ -319,7 +320,7 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
     ...(days.length > 1 ? { days } : {}),
     lines: [
       ...notKnown,
-      ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: one.result })),
+      ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: cent(one.result) })),
     ],
     go: DESK,
     topic: null,
@@ -331,7 +332,7 @@ function today(reads: ToldReads): Told | null {
   const [now, open] = [valueOf(reads.account)?.today, valueOf(reads.positions)];
   if (!now || !open) return null;
   const worst = [...open].sort((a, b) => compare(scaled(a.profit), scaled(b.profit))).slice(0, 4);
-  const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: one.profit }));
+  const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) }));
   return { title: `${was(now.change)} in 24 hours`, lines: laid(lines), go: DESK, topic: null, about: NOTHING };
 }
 

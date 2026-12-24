@@ -593,15 +593,6 @@ export function amountSaid(t: string, symbol: string | undefined): { n: Dec | nu
   if (word && !coins && !/^(\$|usdc?|dollars?)$/.test(word)) return { n: null, in: null };
   return { n, in: m?.[1] || (word && !coins) ? 'dollars' : coins ? 'coins' : null };
 }
-/** The latest value, but only once the hand rests: for what is asked of the engine. */
-export function useRest<T>(value: T, ms = 160): T {
-  const [v, set] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => set(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 export function useSize<E extends HTMLElement>(): [React.RefObject<E | null>, { w: number; h: number }] {
   const ref = useRef<E>(null),
     [s, set] = useState({ w: 0, h: 0 });

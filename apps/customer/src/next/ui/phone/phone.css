@@ -423,7 +423,7 @@ body {
 .ph .scrub {
   position: relative;
   margin-top: 2px;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   & canvas {
     display: block;
   }
@@ -1119,7 +1119,7 @@ body {
 /* a line pushed aside for its quick actions */
 .ph .swipe {
   overflow: hidden;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   position: relative;
 }
 .ph .sw-in {
@@ -1297,7 +1297,7 @@ body {
 }
 .ph .bars {
   margin: 0 calc(-1 * var(--side));
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   & .b-in {
     position: relative;
     display: flex;
@@ -2484,7 +2484,7 @@ body {
     inset: 0;
     width: 100%;
     height: 100%;
-    touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
   }
   & .chart canvas[style*='ns-resize'] {
     touch-action: none;

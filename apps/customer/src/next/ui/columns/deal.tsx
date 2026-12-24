@@ -3,8 +3,8 @@ import { useContext, useEffect, useMemo } from 'react';
 import { add, cmp, mul, round, sub } from '../../base/dec.ts';
 import type { Dec, Live, Market, MarketId, Position } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
-import { askedOf, saidOf, standsOf, sumOf, type Said } from './deal-words.ts';
-import { HouseIs, cash, many, priced, useCol, useKnown, useMarket, usePlug } from './kit.tsx';
+import { askedOf, at as priceAt, saidOf, standsOf, sumOf, type Said } from './deal-words.ts';
+import { HouseIs, cash, many, useCol, useKnown, useMarket, usePlug } from './kit.tsx';
 import { baseOf } from './trail.ts';
 import { useTyped } from './typed.ts';
 
@@ -71,8 +71,8 @@ export function useDeal(market: MarketId, id: string | null): Told {
       ? [
           ...(typed(d!.id) ? [{ name: 'You typed', value: `“${typed(d!.id)}”` }] : []),
           { name: d!.side === 'short' ? 'Short' : 'Long', value: askedOf(a, b, m) },
-          { name: 'Stop', value: a.stop ? priced(m, a.stop) : 'none' },
-          { name: 'Target', value: a.target ? priced(m, a.target) : 'none' },
+          { name: 'Stop', value: a.stop ? priceAt(m, a.stop) : a.partly ? 'not known' : 'none' },
+          { name: 'Target', value: a.target ? priceAt(m, a.target) : a.partly ? 'not known' : 'none' },
           ...(a.leverage ? [{ name: 'Leverage', value: `${many(a.leverage)}×` }] : []),
         ]
       : [],

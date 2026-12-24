@@ -164,6 +164,10 @@ export async function tradingWalk(page, { exchange, owner, keysBefore, start }) 
   await exchangeSays(() => statusOf(changed.cloid), 'the exchange cancelled the order').toBe('canceled');
   expect(await orders()).toEqual([]);
 
+  // Opening the desk and the order's three steps spend almost all of what the box may ask the exchange in a minute. Without this
+  // wait the next Review sometimes gets no answer to open on. A run on the simulator has no such minute.
+  if (exchange.live) await venueMinutePassed(Date.now());
+
   // An entry with its stop and its target, sent together: the exchange holds the position and both exits, each for all of it.
   const entry = sizeAt(bid);
   const target = at(ask, 12_000, true);
