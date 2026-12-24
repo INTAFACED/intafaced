@@ -17,7 +17,7 @@ import {
 import type { Draft, Preview } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { positionIn, type Facts } from './facts';
-import { isExit, kindOf } from './guards';
+import { exitsOf, isExit, kindOf } from './guards';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
 import { coinOf, shown, type Refusal } from './words';
@@ -27,10 +27,6 @@ const GONE: Refusal = { refused: 'next.no_such_order', words: 'That order is no 
 
 export const orderIn = (f: Pick<Facts, 'orders'>, id: string): VenueOrder | null =>
   f.orders.find((o) => o.venueClientOrderId === id || o.venueOrderId === id) ?? null;
-
-/** The stop and the target that wait for this order to fill. */
-const exitsOf = (f: Facts, id: string): VenueOrder[] =>
-  f.orders.filter((o) => o.waitsForEntry && o.trigger && o.parentClientOrderId?.toLowerCase() === id.toLowerCase());
 
 /** The account as if this order had never been placed: the margin the exchange keeps for it is free. */
 function withoutIt(f: Facts, order: VenueOrder): Facts {
