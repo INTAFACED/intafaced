@@ -376,11 +376,11 @@ export interface Keys {
 }
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
-  /** `app`: this app, for the orders they press. `stops`: the exits INTAFACED sets for them. */
+  /** `app`: this device, for the orders they press; another device's own permission isn't in this list. `stops`: the exits INTAFACED sets for them. */
   id: 'app' | 'stops';
   /** Null: it doesn't end by itself. */
   ends: Time | null;
-  /** False: it was allowed in another browser, and works there. */
+  /** False: allowed, but the key it needs is not in this browser any more. */
   here: boolean;
   /** How many exits stand on it. Null: nobody could say. */
   uses: number | null;

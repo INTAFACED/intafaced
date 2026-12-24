@@ -1,5 +1,6 @@
 /**
- * What may place orders for this person without asking them each time, because their wallet allowed it: this app, and the stops we set for them.
+ * What may place orders for this person without asking them each time, because their wallet allowed it: this device, and the stops we set for them.
+ * Every device gets a permission of its own, and the service names only the one of the device that asks.
  * Neither can take money out. The exchange keeps both, so it is asked, and what it hasn't answered is never told as "nobody".
  */
 import type { Known, Live, Refused } from '../../plug';
@@ -66,7 +67,11 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
       if (!isEnd(order)) return null;
       return trading
         .end(order.id === 'app' ? 'trading' : 'stops')
-        .then((no): Answer => (no ? { result: 'refused', code: no.refused, words: no.words } : done('It can’t trade for you any more.')));
+        .then((no): Answer =>
+          no
+            ? { result: 'refused', code: no.refused, words: no.words }
+            : done(order.id === 'app' ? 'This device can’t send orders any more.' : 'The stops’ permission has ended.'),
+        );
     },
   };
 }

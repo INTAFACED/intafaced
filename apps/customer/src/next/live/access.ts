@@ -47,7 +47,7 @@ export interface Given {
   readonly what: Exclude<Allow, 'fee'>;
   /** Null: it doesn't end by itself. */
   readonly until: number | null;
-  /** False: it was given in another browser, and works there. */
+  /** False: given to this sign-in, but its key is not in this browser any more. */
   readonly here: boolean;
   /** How many exits stand on it right now. Null: nobody could say. */
   readonly uses: number | null;

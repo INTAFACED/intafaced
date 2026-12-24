@@ -307,7 +307,7 @@ const useKeys = (): { list: readonly Key[] | null } => {
   return { list: k ? k.list.filter((x) => !x.over) : null };
 };
 const TRADER: Readonly<Record<Trader['id'], readonly [name: string, does: string]>> = {
-  app: ['This app', 'sends the orders you confirm'],
+  app: ['This device', 'sends the orders you confirm'],
   stops: ['Your stops and targets', 'INTAFACED sets them on each part of an order that fills in parts'],
 };
 /** How many there are, for the line that leads here. Null: something isn't read yet, and then no number is said. */
@@ -333,7 +333,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
               className="two"
               face={t.id === 'app' ? 'laptop' : 'lock'}
               name={TRADER[t.id][0]}
-              more={`${TRADER[t.id][1]}${t.here ? '' : ', allowed in another browser'}${t.ends ? `, until ${day(t.ends)}, ${hour(t.ends)}` : ''}`}
+              more={`${t.here ? TRADER[t.id][1] : 'still allowed, though this browser lost its key'}${t.ends ? `, until ${day(t.ends)}, ${hour(t.ends)}` : ''}`}
               end="End it"
               press={() => go({ do: 'stop trading for me', id: t.id })}
             />
@@ -359,8 +359,13 @@ export function Keys({ go }: { go: Go }): JSX.Element {
       ) : (
         <Why what="Your keys" of={[p?.keys]} />
       )}
-      {traders && list && !traders.length && !list.length ? <p className="y-say">Nobody. Your wallet asks you for every order.</p> : null}
-      {traders && list && traders.length && !list.length ? <p className="y-say">No program has a key.</p> : null}
+      {traders && !traders.some((t) => t.id === 'app') ? (
+        <p className="y-say">This device sends nothing by itself: your wallet is asked before its first order.</p>
+      ) : null}
+      {list && !list.length ? <p className="y-say">No program has a key.</p> : null}
+      {traders ? (
+        <p className="y-say">Another device that you allowed has a permission of its own. You see it, and end it, there.</p>
+      ) : null}
       {list && list.length > 1 ? (
         <Press quiet press={() => go({ do: 'end all keys' })}>
           End all keys
@@ -555,8 +560,8 @@ export function You({ go }: { go: Go }): JSX.Element {
         <Row
           face="key"
           name="Who may act for you"
-          more="this app, your stops, programs with a key"
-          end={acting === null ? '…' : acting || 'nobody'}
+          more="this device, your stops, programs with a key"
+          end={acting === null ? '…' : `${acting || 'none'} here`}
           press={() => go({ do: 'keys' })}
         />
       ) : null}

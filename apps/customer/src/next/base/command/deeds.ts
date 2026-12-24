@@ -899,7 +899,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       if (can('stop trading for me'))
         o(
           `trader:${t.id}`,
-          t.id === 'app' ? 'Take this app’s permission to trade back' : 'Take the stops’ permission back',
+          t.id === 'app' ? 'Take this device’s permission to trade back' : 'Take the stops’ permission back',
           'revoke end agent session stop trading for me',
           { do: 'stop trading for me', id: t.id },
           '',
