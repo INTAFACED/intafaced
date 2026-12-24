@@ -10,6 +10,8 @@ const QUARTER = 4n;
 
 export type Offer =
   | { readonly is: 'too_late' }
+  /** Their stop stands at their entry or past it: there is no loss left to size an order by. */
+  | { readonly is: 'stop_at_entry' }
   | { readonly is: 'no_price' }
   /** Still their trade: `limit` is the worst price at which it is. */
   | { readonly is: 'open'; readonly limit: string };
@@ -79,6 +81,12 @@ export interface TakeTerms {
 export function termsOf(trade: SharedTrade, ownStop: string, market: VenueMarket, best: BestRead | null): TakeTerms {
   const stop = trade.stop?.price ?? ownStop.trim();
   const { side, entry, target } = trade;
+  const from = dec(entry);
+  const theirStop = dec(trade.stop?.price ?? null);
+  if (from !== null && theirStop !== null && (side === 'long' ? theirStop >= from : theirStop <= from)) {
+    const offer: Offer = { is: 'stop_at_entry' };
+    return { offer, own: offer, limit: null, stop };
+  }
   // Without a stop on their side only the way to their target can say that it is too late.
   const theirs = trade.stop?.price ?? (target === null ? null : str(dec(entry)! * 2n - dec(target)!));
   const offer = theirs === null ? null : offerOf({ side, entry, stop: theirs, target, best, market });

@@ -101,6 +101,7 @@ import {
   testVenueId,
   testVenueKind,
   userVenueCount,
+  startedVenueKind,
   userVenueKind,
   liveTestNetworkRefusal,
   LIVE_TEST_NETWORK_SWITCH,
@@ -1950,7 +1951,7 @@ export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.e
 }
 
 function testVenuePart(name = 'test-venue') {
-  const kind = userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '';
+  const kind = userVenueOn() ? startedVenueKind(process.env.LOCAL_STACK_USER_VENUE) : '';
   let strict = false;
   try {
     strict = name === 'test-venue' && venueSimStrictOn(process.env.LOCAL_STACK_VENUE_SIM_STRICT, true);
@@ -2000,7 +2001,8 @@ function venueAnswersFor(healthText, kind, hl, strict = false) {
     parsed = null;
   }
   const source = parsed?.source ?? null;
-  if (kind === 'practice') return source?.kind === 'practice';
+  // A stack never changes between live and TEST prices while it runs: its own start names one of them.
+  if (kind === 'practice' || kind === 'practice-test') return source?.kind === 'practice';
   if (kind !== 'hl-recorded' && kind !== 'hl-testnet') return source === null && (parsed?.strict === true) === strict;
   return source !== null && source.kind === kind && source.recording === hl.recording && source.trader === hl.trader;
 }
