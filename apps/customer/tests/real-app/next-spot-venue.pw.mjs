@@ -64,7 +64,7 @@ test('dollars that lie with the futures become one balance where the purchase st
   await page.getByRole('navigation', { name: 'What you can do' }).getByRole('button', { name: 'Buy', exact: true }).click();
   const pays = page.getByRole('textbox', { name: /^You pay/ });
   await pays.fill('200');
-  await expect(page.getByText(/1,000\.00 USDC lies on the futures side.* stand behind your trades/).first()).toBeVisible();
+  await expect(page.getByText(/\$1,000\.00 lies on the futures side.* stand behind your trades/).first()).toBeVisible();
   await stepPicture();
   expect((await read('/account-mode')).mode).toBe('standard');
   const before = signed();
