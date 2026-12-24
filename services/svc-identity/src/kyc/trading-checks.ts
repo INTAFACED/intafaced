@@ -144,6 +144,9 @@ export interface TradingChecksDeps {
 
 type Row = { outcome: 'cleared' | 'held'; record_id: string };
 
+/** People who sign up in the same moment collide here, and the database lets one through at a time. Who gives up can't trade. */
+const inTurn = <T>(sql: Sql, step: Parameters<typeof transaction<T>>[1]): Promise<T> => transaction(sql, step, { maxAttempts: 12 });
+
 export class TradingChecksDesk {
   constructor(
     private readonly sql: Sql,
@@ -169,7 +172,7 @@ export class TradingChecksDesk {
     if (!input.confirmed) throw new TradingCheckError('Confirm the country you live in.', 'kyc.country_unconfirmed');
     const now = this.deps.now?.() ?? new Date();
 
-    const outcome = await transaction(this.sql, async (tx): Promise<TradingChecksResult & { jurisdiction?: string }> => {
+    const outcome = await inTurn(this.sql, async (tx): Promise<TradingChecksResult & { jurisdiction?: string }> => {
       await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       const [prior] = await tx<Row[]>`SELECT outcome, record_id FROM trading_checks WHERE business_key = ${tradingCheckKey(userId)}`;
       if (prior) return { outcome: prior.outcome, recordId: prior.record_id, fresh: false };
