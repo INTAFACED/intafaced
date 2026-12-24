@@ -20,7 +20,7 @@ import * as recent from '../trades';
 import type { Ended, Untold } from '../trades-of';
 import { bestOf, ordered, plain } from './choose';
 import { factsOf } from './facts';
-import { BOOKED_KINDS, ENOUGH, KINDS, type Booked, type Found, type Past } from './habits';
+import { BOOKED_KINDS, ENOUGH, KINDS, LATER_KINDS, type Booked, type Found, type Past } from './habits';
 import { foundLately, lastTrade, type Weeks } from './lately';
 import { foundOpen, type Open } from './open';
 import * as say from './words';
@@ -64,13 +64,14 @@ export const firstFill = (rows: readonly Row[]): number | null => {
 };
 /** Null: nothing more is needed of it, because somebody else is here or a newer list came. */
 export async function workedOut(from: From, stop: () => boolean): Promise<Made | null> {
-  const past: Past = { facts: factsOf(from.ended), booked: bookedOf(from.rows) };
+  const start = from.cut ? firstFill(from.rows) : null;
+  const past: Past = { facts: factsOf(from.ended), booked: bookedOf(from.rows), since: start };
   const found: Found[] = [];
   let since = performance.now();
   // "your largest losses" isn't true of a list in which every tenth trade is missing
   const whole = from.untold.length * 10 <= from.ended.length;
   if (past.facts.length > 0)
-    for (const kind of whole ? KINDS : BOOKED_KINDS) {
+    for (const kind of !whole ? BOOKED_KINDS : from.cut ? LATER_KINDS : KINDS) {
       if (performance.now() - since > PIECE_MS) {
         await pause();
         since = performance.now();
@@ -79,7 +80,7 @@ export async function workedOut(from: From, stop: () => boolean): Promise<Made |
       const one = kind(past);
       if (one) found.push(one);
     }
-  const weeks: Weeks = { facts: past.facts, untold: from.untold, rows: from.rows, from: from.cut ? (firstFill(from.rows) ?? Infinity) : 0 };
+  const weeks: Weeks = { facts: past.facts, untold: from.untold, rows: from.rows, from: from.cut ? (start ?? Infinity) : 0 };
   return { from, weeks, habits: ordered(found, past) };
 }
 /** Beside everything else. What was made last stays until the new one is there, and only for the same person. */

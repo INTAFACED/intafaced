@@ -11,7 +11,7 @@ import { factsOf } from './facts';
 import { before, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
-import { beforeOf, inPieces, pastOf } from './index';
+import { beforeOf, inPieces, pastOf, workedOut } from './index';
 import { everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -230,4 +230,21 @@ it('never says that nobody traded while the past of a copy is still coming, or n
   expect(pastOf(nothing, past('missing'))).toMatchObject({ state: 'unread', words: 'It gave none.' });
   for (const none of [past('here'), beforeOf({ is: 'known', at: NOW, value: copied(null) }), beforeOf(null)])
     expect(pastOf(nothing, none)).toMatchObject({ state: 'few', words: expect.stringMatching(/^No closed trade yet\./) });
+});
+
+// Catches: "BTC cost you $300" and "your five largest losses" from the newest part of a history, while an older trade could make both untrue.
+it('names the start and no ranking where older trades are missing', async () => {
+  const trades = Array.from({ length: 60 }, (_, i) => {
+    const one = ended(`t${i}`, on(1) + i * 3_600_000 * 6, i % 6 === 0 ? '-30' : '2');
+    return { ...one, trade: { ...one.trade, market: i % 6 === 0 ? 'BTC-PERP' : i % 2 ? 'XRP-PERP' : 'SOL-PERP' } };
+  });
+  const rows = trades.map((one) => partial<Row>({ ...fill(one.trade.closedAt, '-1.5'), closed: one.closed, market: one.trade.market }));
+  const read = async (cut: boolean) => (await workedOut({ whose: 'me', ended: trades, untold: [], rows, cut }, () => false))?.habits ?? [];
+  const [all, later] = [await read(false), await read(true)];
+  const ids = (found: readonly Found[]) => found.map((one) => one.id);
+  const ranked = ['coin that carries', 'coin that costs', 'few losses', 'few wins', 'given back'];
+  expect(ids(all)).toContain('coin that costs');
+  expect(ids(later).filter((id) => ranked.includes(id))).toEqual([]);
+  expect(all.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down, /);
+  expect(later.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down since 1 Dec, /);
 });

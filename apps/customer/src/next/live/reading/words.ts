@@ -153,15 +153,22 @@ export const feesWords = (one: { fees: Scaled }) => `You paid ${money(one.fees)}
 
 // ---------------------------------------------------------------- how somebody trades
 
-export const costsWords = (one: { made: Scaled; fees: Scaled; funding: Scaled; left: Scaled }): string => {
+/** `since`: where older trades are missing, a sum of all of them says from when on. */
+const reaching = (since: number | null, words: string) =>
+  since === null ? words : `Since ${dayDate(since)} ${words.replace(/^./, (one) => one.toLowerCase())}`;
+export const costsWords = (one: { made: Scaled; fees: Scaled; funding: Scaled; left: Scaled; since: number | null }): string => {
   const both = one.funding < ZERO;
   const cost = both ? one.fees - one.funding : one.fees;
   const took = `${both ? 'Fees and funding' : 'Fees'} took ${money(cost)}`;
   const more = one.funding > ZERO ? `, funding brought ${money(one.funding)}` : '';
   if (one.made > ZERO && one.left >= ZERO)
-    return `Your trades made ${money(one.made)} before costs. ${took} of it, ${share((cost * SCALE) / one.made)}${more}.`;
-  if (one.made > ZERO) return `Your trades made ${money(one.made)} before costs. ${took}${more}, so you are down ${money(one.left)}.`;
-  return `Of the ${money(one.left)} you are down, ${money(cost)} is ${both ? 'fees and funding' : 'fees'}.`;
+    return reaching(
+      one.since,
+      `Your trades made ${money(one.made)} before costs. ${took} of it, ${share((cost * SCALE) / one.made)}${more}.`,
+    );
+  if (one.made > ZERO)
+    return reaching(one.since, `Your trades made ${money(one.made)} before costs. ${took}${more}, so you are down ${money(one.left)}.`);
+  return `Of the ${money(one.left)} you are down${one.since === null ? '' : ` ${sinceWords(one.since)}`}, ${money(cost)} is ${both ? 'fees and funding' : 'fees'}.`;
 };
 export const quickWords = (one: { minutes: number; before: Scaled; after: Scaled }) =>
   `Trades you closed within ${one.minutes} minutes made ${money(one.before)} before fees, and lost ${money(one.after)} after them.`;
@@ -179,8 +186,11 @@ export const eatsWords = (one: { coin: string; lost: Scaled; rest: Scaled; whole
     ? `${one.coin} cost you ${money(one.lost)} over ${some(one.trades, 'trade')}. Everything else together made ${money(one.rest)}.`
     : `${one.coin} is ${money(one.lost)} of the ${money(one.whole)} you are down.`;
 const SIDES: Record<Side, string> = { long: 'longs', short: 'shorts' };
-export const sideWords = (one: { made: Side; plus: Scaled; minus: Scaled }) =>
-  `Your ${SIDES[one.made]} made ${money(one.plus)}. Your ${SIDES[one.made === 'long' ? 'short' : 'long']} lost ${money(one.minus)}.`;
+export const sideWords = (one: { made: Side; plus: Scaled; minus: Scaled; since: number | null }) =>
+  reaching(
+    one.since,
+    `Your ${SIDES[one.made]} made ${money(one.plus)}. Your ${SIDES[one.made === 'long' ? 'short' : 'long']} lost ${money(one.minus)}.`,
+  );
 export const heldWords = (one: { than: string; long: Scaled; short: Scaled }) =>
   one.long < ZERO
     ? `Trades you held longer than ${one.than} lost ${money(one.long)}. ${beside(one.short, 'The shorter ones')}`
@@ -220,8 +230,11 @@ export const fewWinsWords = (one: { many: number; won: Scaled; without: Scaled }
   `${Count(one.many)} ${one.many === 1 ? 'trade' : 'trades'} made ${money(one.won)}. Everything else together lost ${money(one.without)}.`;
 export const backWords = (one: { top: Scaled; at: number; gone: Scaled; by: number }) =>
   `By ${dayDate(one.at)} your trades were up ${money(one.top)}. By ${dayDate(one.by)} ${money(one.gone)} of it was gone.`;
-export const liquidatedWords = (one: { trades: number; lost: Scaled; part: Scaled }) =>
-  `${Count(one.trades)} of your trades ended in a liquidation. ${one.trades === 1 ? 'It' : 'They'} cost ${money(one.lost)}, ${share(one.part)} of all you lost.`;
+export const liquidatedWords = (one: { trades: number; lost: Scaled; part: Scaled; since: number | null }) =>
+  reaching(
+    one.since,
+    `${Count(one.trades)} of your trades ended in a liquidation. ${one.trades === 1 ? 'It' : 'They'} cost ${money(one.lost)}, ${share(one.part)} of all you lost.`,
+  );
 
 // ---------------------------------------------------------------- how far the past reaches
 
