@@ -364,4 +364,55 @@ describe('wallet provider', () => {
       window.removeEventListener('eip6963:requestProvider', announce);
     }
   });
+
+  it('WalletConnectionHost keeps a browser wallet when the same user moves between sub-accounts, and disconnects when user A switches directly to user B', async () => {
+    const extA = wallet([ADDR]);
+    const announce = () =>
+      window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: { info: extA.info, provider: extA.provider } }));
+    window.addEventListener('eip6963:requestProvider', announce);
+    try {
+      await act(async () =>
+        root.render(
+          <WalletConnectionHost ownerKey="user-a">
+            <WalletProvider key="user-a:main" scope="/wallet">
+              <Probe />
+            </WalletProvider>
+          </WalletConnectionHost>,
+        ),
+      );
+      await act(async () => api.connect(extA));
+      expect(api).toMatchObject({ status: 'connected', address: ADDR });
+      expect(sessionStorage.getItem('if.web3.wallet')).toBe(extA.info.rdns);
+      const callsBefore = calls.length;
+
+      // Same user enters a sub-account (Shell remounts under user-a:sub-1, host ownerKey stays user-a).
+      await act(async () =>
+        root.render(
+          <WalletConnectionHost ownerKey="user-a">
+            <WalletProvider key="user-a:sub-1" scope="/wallet">
+              <Probe />
+            </WalletProvider>
+          </WalletConnectionHost>,
+        ),
+      );
+      expect(api).toMatchObject({ status: 'connected', address: ADDR });
+      expect(sessionStorage.getItem('if.web3.wallet')).toBe(extA.info.rdns);
+      expect(calls.length).toBe(callsBefore);
+
+      // Switching directly from user-a to user-b disconnects the browser wallet and clears storage.
+      await act(async () =>
+        root.render(
+          <WalletConnectionHost ownerKey="user-b">
+            <WalletProvider key="user-b:main" scope="/wallet">
+              <Probe />
+            </WalletProvider>
+          </WalletConnectionHost>,
+        ),
+      );
+      expect(api).toMatchObject({ status: 'disconnected', address: null });
+      expect(sessionStorage.getItem('if.web3.wallet')).toBeNull();
+    } finally {
+      window.removeEventListener('eip6963:requestProvider', announce);
+    }
+  });
 });

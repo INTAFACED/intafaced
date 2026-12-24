@@ -154,7 +154,6 @@ export function askVenueModeAgain(api: ApiClient, userId: string | null): void {
   entry.retrying = false;
   entry.misses = 0;
   publish(entry);
-  if (entry.listeners.size > 0) runRead(entry);
 }
 
 const subscribeOff = () => () => undefined;

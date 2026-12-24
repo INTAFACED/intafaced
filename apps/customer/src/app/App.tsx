@@ -389,7 +389,7 @@ export function App() {
   );
   const coveredByModal = wayIn ? true : undefined;
   return (
-    <WalletConnectionHost ownerKey={shellOwner}>
+    <WalletConnectionHost ownerKey={session?.userId ?? null}>
       <div
         onClick={followLink}
         onPointerOver={preloadLinkTarget}
