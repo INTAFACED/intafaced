@@ -53,11 +53,12 @@ function parseScaled(input: AmountString): Amount {
   if (!isDigits(whole) || (dot >= 0 && !isDigits(frac))) {
     throw new MoneyError(`Malformed amount "${input}" — expected an optionally signed decimal string`);
   }
-  if (frac.length > DECIMALS) {
+  const one = ONE_AT[frac.length];
+  if (one === undefined) {
     throw new MoneyError(`Amount "${input}" has ${frac.length} decimal places; the ledger carries ${DECIMALS}`);
   }
 
-  const value = BigInt(whole + frac) * ONE_AT[frac.length]!;
+  const value = BigInt(whole + frac) * one;
   return negative ? -value : value;
 }
 
