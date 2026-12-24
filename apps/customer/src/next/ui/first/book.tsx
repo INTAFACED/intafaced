@@ -519,6 +519,13 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   );
 }
 
+function resultWords(amount: string, borrowed: boolean) {
+  const direction = cmp(amount, '0');
+  if (direction < 0) return borrowed ? 'the account loses' : 'you lose';
+  if (direction > 0) return borrowed ? 'the account gains' : 'you gain';
+  return borrowed ? 'the change is' : 'your change is';
+}
+
 export function Finding({ phone = false }: { phone?: boolean }) {
   const {
     symbol,
@@ -530,6 +537,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
     bare,
     says,
     held,
+    state,
     answer,
     end,
     ready,
@@ -545,6 +553,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const sign = distance > 0 || (!distance && focus?.side === 'short') ? 1 : -1;
   const urgent = focus && focus === near;
   const amount = answer?.change;
+  const borrowed = state?.at === 'read' && !state.found.address;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
   return (
     <div className="ft-first ft-finding">
@@ -581,7 +590,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
               says + ' '
             ) : focus ? (
               <>
-                Your {symbol} {focus.side}
+                {borrowed ? 'The' : 'Your'} {symbol} {focus.side}
                 {urgent
                   ? ' is about ' + pct(focus.room, 1, false) + ' from liquidation. '
                   : exposed
@@ -599,9 +608,8 @@ export function Finding({ phone = false }: { phone?: boolean }) {
             />{' '}
             {amount != null ? (
               <>
-                {cmp(amount, '0') < 0 ? 'you lose ' : cmp(amount, '0') > 0 ? 'you gain ' : 'your change is '}
-                <b className={tone(amount)}>{cash(abs(amount))}</b>
-                {held ? ', including the ' + symbol + ' you own' : ''}.
+                {resultWords(amount, borrowed)} <b className={tone(amount)}>{cash(abs(amount))}</b>
+                {held ? ', including the ' + symbol + (borrowed ? ' held here' : ' you own') : ''}.
               </>
             ) : (
               'the result is unknown.'
