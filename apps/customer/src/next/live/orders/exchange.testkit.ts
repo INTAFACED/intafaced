@@ -92,6 +92,8 @@ export function exchange() {
     submits: 0,
     /** Whether INTAFACED may set a stop on each part that fills. */
     stopsAllowed: true,
+    /** The most this wallet agreed to as our fee, in hundredths of a percent. */
+    feeAgreed: '1',
     /** What our own engine says it still has to set on the parts of an entry that filled. */
     owed: [] as OwedExit[],
     /** Where the exchange says it would close the position by force after an order. Undefined: it doesn't say. */
@@ -479,7 +481,7 @@ export function exchange() {
     },
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
-    builderFeeApproval: async () => as('1'),
+    builderFeeApproval: async () => as(state.feeAgreed),
     preview: async (_owner: string, intent: Intent) => {
       const value = typeof state.ends === 'function' ? state.ends(intent) : state.ends;
       return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});
