@@ -155,7 +155,7 @@ describe('whose money it is', () => {
     expect(change('1W', 'trading').read()).toMatchObject({ value: { from: '0', deposits: '1000', trading: '20.5' } });
     expect(change('1W', 'trading').read()).not.toHaveProperty('value.note');
     expect(change('1W', 'everything').read()).toMatchObject({
-      value: { note: expect.stringMatching(/couldn’t be read, so it isn’t counted here\.$/) },
+      value: { note: expect.stringMatching(/^Your wallet on .+ couldn’t be read, so it isn’t counted here\.$/) },
     });
   });
   it('says that it doesn’t know what changed when a list is silent', async () => {

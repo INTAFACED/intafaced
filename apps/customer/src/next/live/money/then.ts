@@ -123,9 +123,10 @@ export const pastFor = perKey((key) => {
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
     const { everything, holdings } = seen.value;
-    const unread = seen.value.gaps.flatMap((one) =>
-      one.asset === null && one.where !== null ? [`${one.words}, so it isn’t counted here.`] : [],
-    );
+    // what may leave a place is another question than what lies there
+    const unread = seen.value.gaps
+      .filter((one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-'))
+      .map((one) => `${one.words}, so it isn’t counted here.`);
     const equity = dec(account.worthNow(now.value));
     if (equity === null || (of === 'everything' && everything === null))
       return { missing: 'unread', why: 'What you have now isn’t known, so what changed it isn’t either.' };
