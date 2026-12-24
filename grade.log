@@ -1,0 +1,52 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/auth, @intafaced/config, @intafaced/contracts, @intafaced/ledger-client, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 7 packages
+   • Remote caching disabled
+
+
+ Tasks:    7 successful, 7 total
+Cached:    6 cached, 7 total
+  Time:    467ms 
+
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue account: margin on the perp DEX xyz left not known: hyperliquid-testnet: venue_down: info clearinghouseState failed: xyz down
+perpetual prices: xyz dex left out: hyperliquid-testnet: venue_down: info metaAndAssetCtxs failed: xyz down
+perpetual prices: main dex left out: hyperliquid-testnet: venue_down: info metaAndAssetCtxs failed: all down
+perpetual prices: xyz dex left out: hyperliquid-testnet: venue_down: info metaAndAssetCtxs failed: all down
+venue listing: open interest cap for xyz:TSLA left not known: Malformed amount "NaN" — expected an optionally signed decimal string
+venue listing: funding for xyz:TSLA left not known: Malformed amount "1e-5" — expected an optionally signed decimal string
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+ ❯ src/venue.test.ts (255 tests | 1 failed) 1078ms
+     × passes on why the venue ended an order as canceled (J-derivatives-04 #7) 10ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as canceled (J-derivatives-04 #7)
+AssertionError: expected 'user' to be null
+
+- Expected:
+null
+
++ Received:
+"user"
+
+ ❯ src/venue.test.ts:1793:307
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 254 passed (255)
+   Start at  04:17:36
+   Duration  1.65s (transform 259ms, setup 0ms, import 470ms, tests 1.08s, environment 0ms)
+
+hidden tests exit 1
