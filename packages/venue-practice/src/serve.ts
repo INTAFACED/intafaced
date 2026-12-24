@@ -87,6 +87,7 @@ export async function startPracticeServer(
     noStart: options.noStart ?? [],
     addresses,
     warn,
+    took: (what, line) => log({ msg: `practice.${what}`, ...line }),
   });
 
   let again: NodeJS.Timeout | null = null;
@@ -118,7 +119,7 @@ export async function startPracticeServer(
     : null;
   const ticker = setInterval(() => venue.tick(), TICK_MS);
   const reporter = setInterval(
-    () => log({ msg: 'practice.minute', ...reader.status(), away: reader.status().away.length }),
+    () => log({ msg: 'practice.minute', ...reader.status(), away: reader.status().away.length, line: reader.line() }),
     REPORT_EVERY_MS,
   );
   const keepCopy = () => {
