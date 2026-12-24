@@ -286,6 +286,8 @@ const edgeContext = createEdgeContext({
   serviceName: env.SERVICE_NAME,
 });
 
+let wakeSupportTimers: () => void = () => undefined;
+
 const app = await createSupportHttpApp({
   router: appRouter,
   edgeContext,
@@ -293,18 +295,13 @@ const app = await createSupportHttpApp({
   identitySecret: env.INTERNAL_SERVICE_SECRET,
   loop,
   logLevel: env.LOG_LEVEL,
+  onMutationResponse: () => wakeSupportTimers(),
   testAge: {
     open: testAgeDoor,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
     subjects: { guest_link: ageGuestLink(sql) },
   },
-});
-
-let wakeSupportTimers: () => void = () => undefined;
-app.addHook('onResponse', (req, _reply, done) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') wakeSupportTimers();
-  done();
 });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
