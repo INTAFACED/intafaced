@@ -244,7 +244,7 @@ export function createOrders(deps: OrdersDeps) {
     acting,
     planMemory({
       holds: (market) => [...plans.values()].some((one) => one.market === market),
-      wroteDown: (key) => [...plans.values()].some(({ sent }) => sent.some((proof) => proof.key === key)),
+      wroteDown: (key) => key !== '' || [...plans.values()].some(({ sent }) => sent.some((proof) => proof.key === key)),
       words: 'Review this first. Nothing was sent.',
     }),
   );
