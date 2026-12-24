@@ -1,12 +1,13 @@
 // World: book, restart
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
-import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
-import { chainUsd, mineBlocks } from './chain-node.mjs';
+import { privateKeyToAccount } from 'viem/accounts';
+import { CHAIN_ID, TOKEN_USD, TOKEN_USDC, chainBalance, fundOnTestChain, testChain } from './dex.mjs';
+import { chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { api, restartWithSetting, toUnits } from './stack.mjs';
-import { installTestWallet } from './test-wallet.mjs';
+import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
 import { expectFront } from './next-front.mjs';
 import { nextVenue, wallet, START, FRONT } from './next-venue.mjs';
@@ -192,4 +193,70 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
   await money('$1,014.00');
   expect(browserWallet.sends).toHaveLength(1);
   expect(await read('/deposits')).toHaveLength(1);
+});
+
+// Catches a reviewed recipient or a fractional dollar changing between the address check and the signed transfer.
+test('on the phone send dollars to the checked address once and reconcile both wallets on the chain', async ({ page }) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(30_000);
+  const { listed: sender } = run.read();
+  restartWithSetting('identity', FRONT, sender.userId);
+  const wait = { timeout: 30_000 };
+  const privateKey = testWalletKey();
+  const owner = privateKeyToAccount(privateKey).address.toLowerCase();
+  const friend = privateKeyToAccount(testWalletKey()).address.toLowerCase();
+  // Hold a second TEST contract with the same symbol. Its units can neither fund this transfer nor leave with it.
+  fundOnTestChain(owner, 'usdc');
+  const other = (address) => chainBalance(TOKEN_USDC.address, address);
+  expect(await other(owner)).toBe(25_000_000n);
+  fundOnTestChain(owner, 'venue');
+  const browserWallet = await installTestWallet(page, { privateKey, chainId: CHAIN_ID, rpcUrl: testChain().gateUrl });
+  const balance = chainUsd;
+  const before = await balance(owner);
+  expect(await balance(friend)).toBe(0n);
+  await signIn(page, sender, '/verification');
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await page.getByRole('button', { name: /^Open your wallet/ }).tap(wait);
+  await expect(
+    page
+      .getByRole('region', { name: 'What you own' })
+      .getByRole('button', { name: /^Dollars in your wallet/ })
+      .getByText(/^\$/),
+  ).toHaveText('$100.00', wait);
+  await button(page, 'Send').tap(wait);
+  const to = page.getByRole('textbox', { name: 'To', exact: true });
+  await to.fill(friend);
+  await to.press('Enter');
+  const amount = page.getByRole('textbox', { name: /^Amount/ });
+  await amount.fill('4.27');
+  await amount.blur();
+  await expect(page.getByText(/^\$100\.00 can go, from your wallet/)).toBeVisible(wait);
+  await button(page, 'Review').tap(wait);
+  const hold = button(page, /^Hold to send \$4\.27$/);
+  const sheet = page.getByRole('dialog').filter({ has: hold });
+  await expect(sheet.getByText(new RegExp('^' + friend + '$', 'i'))).toBeVisible(wait);
+  await expect(sheet.getByText('Dollars in your wallet', { exact: true }).locator('..').locator('b')).toHaveText('$100.00 → $95.73');
+  const four = sheet.getByRole('textbox', { name: /last four|last 4/i });
+  await expect(four).toBeVisible(wait);
+  for (const risk of await sheet.getByRole('checkbox').all()) await risk.check();
+  await four.fill(friend.endsWith('0000') ? 'ffff' : '0000');
+  await expect(hold).toBeDisabled();
+  await four.fill(friend.slice(-4));
+  await four.blur();
+  await expect(hold).toBeEnabled(wait);
+  expect(browserWallet.sends).toHaveLength(0);
+  await hold.click({ delay: 1200 });
+  await expect.poll(() => browserWallet.sends[0]?.hash, wait).toBeTruthy();
+  await mineBlocks(2);
+  expect(await chainTransfers(browserWallet.sends[0].hash)).toEqual([{ token: TOKEN_USD.address, to: friend, value: 4_270_000n }]);
+  const receipt = page.getByRole('dialog').filter({ has: page.getByText('It arrived', { exact: true }) });
+  await expect(receipt.getByText('Arrived', { exact: true }).locator('..')).toContainText('$4.27', { timeout: 60_000 });
+  await page.reload();
+  await expectFront(page, 'next');
+  expect(await balance(owner)).toBe(before - 4_270_000n);
+  expect(await balance(friend)).toBe(4_270_000n);
+  expect(await other(owner)).toBe(25_000_000n);
+  expect(await other(friend)).toBe(0n);
+  expect(browserWallet.sends).toHaveLength(1);
 });
