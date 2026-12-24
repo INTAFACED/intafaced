@@ -68,8 +68,8 @@ function headline(d: Draft) {
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
   if (d.do === 'open') return (d.side === 'long' ? 'Buy ' : 'Sell ') + base(d.market);
-  if (d.do === 'cancel' && d.orders === 'all') return 'Cancel all orders';
   // The button never says "all" when some stay open.
+  if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
   if (d.do === 'close all' && d.only) return 'Close ' + (d.only.length > 4 ? d.only.length + ' positions' : d.only.map(base).join(', '));
   if (d.do === 'close all' && d.except?.length) return 'Close all except ' + d.except.map(base).join(', ');
   return names[d.do];
