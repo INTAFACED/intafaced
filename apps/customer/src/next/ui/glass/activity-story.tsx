@@ -22,6 +22,8 @@ import {
   usePlug,
   useSize,
 } from '../columns/kit.tsx';
+import { useRecordOf } from '../columns/made.ts';
+import { GuardedNow, OrderRows } from '../columns/record.tsx';
 import { baseOf, coinOf } from '../columns/trail.ts';
 import { ENDED, keyDay } from './activity-look.ts';
 
@@ -249,7 +251,18 @@ function Steps({
     </div>
   );
 }
-function OfTrade({ t }: { t: Trade }): JSX.Element {
+/** The order that was pressed, as its receipt tells it. Its size, price and fee stand in the steps of the trade as well. */
+function OfOrder({ line }: { line: string }): JSX.Element | null {
+  const made = useRecordOf(line);
+  return made ? (
+    <div className="s-steps s-order">
+      <OrderRows market={made.record!.market} made={made} as={Told} />
+      <GuardedNow market={made.record!.market} since={made.record!.at} as={Told} />
+    </div>
+  ) : null;
+}
+const Told = ({ name, children }: { name: ReactNode; children: ReactNode }): JSX.Element => <Fact n={name} v={children} />;
+function OfTrade({ t, children }: { t: Trade; children: ReactNode }): JSX.Element {
   const m = useMarket(t.market),
     s = t.said,
     parts: string[] = [];
@@ -274,6 +287,7 @@ function OfTrade({ t }: { t: Trade }): JSX.Element {
       ) : s === null ? (
         <p className="s-said">It had no stop.</p>
       ) : null}
+      {children}
       <Foot
         market={t.market}
         more={`Open for ${long(t.closedAt - t.openedAt)}, ${t.ended === 'unknown' ? '' : 'ended '}${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
@@ -281,7 +295,7 @@ function OfTrade({ t }: { t: Trade }): JSX.Element {
     </>
   );
 }
-function OfOpen({ p }: { p: Position }): JSX.Element {
+function OfOpen({ p, children }: { p: Position; children: ReactNode }): JSX.Element {
   const m = useMarket(p.market),
     [now] = useState(() => Date.now()),
     from = p.openedAt ?? now;
@@ -291,6 +305,7 @@ function OfOpen({ p }: { p: Position }): JSX.Element {
         c={{ market: p.market, side: p.side, entry: p.entry, exit: p.mark, from, to: now, stop: p.stop?.trigger ?? null, running: true }}
       />
       <Steps market={p.market} from={from} to={now} m={m} sum={p.profit} last="The price since then" open />
+      {children}
       <Foot market={p.market} more={`Open for ${long(now - from)}${p.stop ? '' : p.guardsRead === 'unknown' ? '' : ', without a stop'}`} />
     </>
   );
@@ -347,9 +362,10 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
       );
     const t =
       trade ?? (l.market ? trades.find((x) => x.market === l.market && x.openedAt - 1000 <= l.at && l.at <= x.closedAt + 1000) : undefined);
-    if (t) return <OfTrade t={t} />;
+    const order = <OfOrder line={l.id} />;
+    if (t) return <OfTrade t={t}>{order}</OfTrade>;
     const p = l.market ? positions.find((x) => x.market === l.market && x.openedAt && l.at >= x.openedAt - 1000) : undefined;
-    if (p) return <OfOpen p={p} />;
+    if (p) return <OfOpen p={p}>{order}</OfOpen>;
     const move = l.move ? moves.find((x) => x.id === l.move) : undefined;
     return (
       <div className="s-steps">
