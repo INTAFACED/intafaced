@@ -97,7 +97,7 @@ import { requireMarketSlippageCapBps } from '../spot/risk.js';
 import { TradeError, type PublicTapePrint } from '../spot/types.js';
 import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '../spot/market-analytics.js';
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
-import type { OwnOrderNotes, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
+import type { OwnOrderNotes, PlacingKind, PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, type VenueRoutingGate } from './venue-listing.js';
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps, stopWorstPrice } from './close-slippage.js';
@@ -3886,10 +3886,16 @@ export class UserVenueDoor {
       for (const { clientOrderKey } of prepared.intent.orders)
         out.push({ venueClientOrderId: venueClientOrderId(prepared.venueId, clientOrderKey), clientOrderKey });
     }
+    // A changed order rests under the key of its change, not under the one that it was placed with.
+    for await (const { prepared } of this.signedOrders(principal, account, 'replace_order')) {
+      if (prepared.intent.kind !== 'replace_order') continue;
+      const { clientOrderKey } = prepared.intent.order;
+      out.push({ venueClientOrderId: venueClientOrderId(prepared.venueId, clientOrderKey), clientOrderKey });
+    }
     return out;
   }
 
-  private async *signedOrders(principal: Principal, account: UserVenueAccount, kind: 'place_order' | 'place_orders') {
+  private async *signedOrders(principal: Principal, account: UserVenueAccount, kind: PlacingKind) {
     let after: StoredVenueAction | null = null;
     for (;;) {
       const rows: readonly StoredVenueAction[] = await this.deps.store.listSignedOrders(

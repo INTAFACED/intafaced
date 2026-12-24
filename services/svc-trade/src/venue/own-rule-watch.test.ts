@@ -117,6 +117,29 @@ describe('the own rules of somebody whose desk is closed', { timeout: 60_000 }, 
     expect((await limits.get(who()))?.reachedAt).toBeInstanceOf(Date);
   });
 
+  // Catches: an order whose price somebody changed, which then looks like one that was not placed here and stays.
+  it('knows an order again after its price was changed', async () => {
+    await allow();
+    await place('order:watch:bid', { amount: a('0.5'), price: a('2000') });
+    const [bid] = (await kit.sim.openOrders(kit.account)).value;
+    const { actionKey, prepared } = await door.prepare(kit.principal, {
+      owner: kit.owner,
+      signer: { role: 'agent', address: kit.agent.address.toLowerCase() },
+      actionKey: 'replace:watch:bid-up',
+      intent: {
+        kind: 'replace_order',
+        symbol: ETH,
+        venueClientOrderId: bid!.venueClientOrderId!,
+        order: ethPerp('order:watch:bid-up', { amount: a('0.5'), price: a('2100') }),
+      },
+    });
+    await door.submit(kit.principal, actionKey, await kit.sign(prepared));
+    expect(await waits()).toEqual(['buy 0.5 at 2100']);
+    holds = [{ userId: kit.principal.userId, owner: kit.owner, until: new Date(kit.clock + 3_600_000) }];
+    await later();
+    expect(await waits()).toEqual([]);
+  });
+
   it('cancels nothing for a limit that only warns, and nothing that our door did not place', async () => {
     await allow();
     await trading();
