@@ -39,6 +39,9 @@ interface Read {
   closes: boolean;
   price: Amount | null;
   far: boolean;
+  /** Where the number starts, and how it was said: "drops by 25" is an amount, "drops to 25" a price, "drops 25" could be both. */
+  at: number;
+  said: 'by' | 'to' | 'bare' | null;
   strange: string[];
   other: string | null;
   not: boolean;
@@ -49,6 +52,8 @@ interface Read {
 
 const DOWN = /^(?:below|under|beneath|down|falls?|falling|drops?|dropping|dips?|sinks?|loses?|lower|<)$/,
   UP = /^(?:above|over|up|rises?|rising|climbs?|reclaims?|gains?|jumps?|higher|>)$/;
+/** Words of a move. A number right behind one says how far it moves, or where to. */
+const MOVES = /^(?:down|falls?|falling|drops?|dropping|dips?|sinks?|loses?|lower|up|rises?|rising|climbs?|gains?|jumps?|higher|moves)$/;
 const CLOSES = /^(?:close|closes|closed|closing|ends|finishes|settles)$/;
 const SMALL =
   /^(?:the|a|an|price|mark|candle|bar|close|chart|at|to|on|in|for|by|of|through|past|is|it|its|goes|gets|moves|trades|reaches|reach|hits?|touch|touches|crosses|cross|crossing|breaks?|back|than|its|’s|'s|and|stays|as|soon|again|with|from|here|ever|=|@)$/;
@@ -87,6 +92,8 @@ function condition(line: string, from: number, all: readonly Market[], pick: (ms
       closes: false,
       price: null,
       far: false,
+      at: 0,
+      said: null,
       strange: [],
       other: null,
       not: false,
@@ -136,6 +143,7 @@ function condition(line: string, from: number, all: readonly Market[], pick: (ms
     if (p) {
       r.price = parse(p[1]!.replace(/,/g, '').replace(/^\./, '0.')) * (p[2] ? 1000n : 1n);
       r.far = !!p[3];
+      r.at = i;
       i += p[0].length;
       continue;
     }
@@ -147,6 +155,10 @@ function condition(line: string, from: number, all: readonly Market[], pick: (ms
       r.not = true;
       continue;
     }
+    if (low === 'by') r.said = 'by';
+    else if (MOVES.test(low)) r.said = 'bare';
+    else if (/^(?:to|at|below|under|beneath|above|over|through|past|hits?|reach|reaches|touch|touches|cross|crosses|<|>|=|@)$/.test(low))
+      r.said = 'to';
     if (CLOSES.test(low)) {
       r.closes = true;
       continue;
@@ -306,7 +318,17 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
   }
   if (r.far && r.way === null) return stop('Up or down?');
   if (r.far && r.price >= 100n * ONE && r.way === 'down') return stop('That far the price can’t fall.');
-  const price = toStep(m, r.far ? mark + (r.way === 'up' ? 1n : -1n) * mul(mark, r.price / 100n) : r.price);
+  // "drops 1000" with a price of 46,000 is an amount, "drops 44000" a price. Between the two nobody can tell, so the person says it.
+  const loose = r.said === 'bare' && !r.far && !r.closes && !r.step;
+  if (loose && r.price * 4n > mark && r.price * 4n < mark * 3n) {
+    const [head, tail] = [line.slice(0, r.at), line.slice(r.at)];
+    return stop(`To ${num(r.price)}, or by ${num(r.price)}?`, `${head}by ${tail}`, `${head}to ${tail}`);
+  }
+  const by = !r.far && (r.said === 'by' || (loose && r.price * 4n <= mark));
+  if (by && r.way === null) return stop('Up or down?');
+  if (by && r.way === 'down' && r.price >= mark) return stop('That far the price can’t fall.');
+  const away = r.far ? mul(mark, r.price / 100n) : by ? r.price : null;
+  const price = toStep(m, away === null ? r.price : mark + (r.way === 'up' ? away : -away));
   if (price <= 0n) return stop('Zero is no price.');
   if (price * 3n < mark || price > mark * 3n) return stop(`${num(price)} is far from the price of ${num(mark)}. Check it.`);
   const closes = r.closes || r.step !== null;
