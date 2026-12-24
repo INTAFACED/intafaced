@@ -5,7 +5,7 @@ import type { Leaving } from '../../plug/waits';
 import { account, leaveBps, positions, readFills, risked, whose } from '../account';
 import type { After } from '../act';
 import { markets, quotes } from '../market';
-import { derive, has, lingering, live, map, type Get } from '../store';
+import { has, lingering, live, map, type Get } from '../store';
 import { dangersAfter, dangersOf, leavingOf, type Around } from './dangers';
 import { supposed } from './suppose';
 import { reading as readingOf } from './own';
