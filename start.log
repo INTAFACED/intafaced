@@ -1,0 +1,12 @@
+2026-12-24T05:58:31.384Z
+CREATE ROLE
+CREATE DATABASE
+intafaced-services: postgres up (intafaced_test schemas 14/14), redis PONG, nats up, chains 8545 up, 8546 up
+remote up after 2
+2026-12-24T05:58:37.333Z
+d8bf43d6 main
+acd94138 feat(desk): open Summit on fresh perpetuals layouts with native order review (#16294)
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+2026-12-24T05:58:38.751Z
