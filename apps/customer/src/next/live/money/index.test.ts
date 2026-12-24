@@ -143,4 +143,51 @@ describe('whose money it is', () => {
     const { change } = await import('./then');
     expect(change('1W', 'everything').read()).toEqual({ is: 'unknown', why: 'Your deposits at the exchange couldn’t be read.' });
   });
+
+  // Catches: the list, the days or the people of the last person who used this browser on the screen of the next one.
+  it('opens the money rooms only to the person they belong to, and names the list that is silent', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    const list = money.activity({ what: 'money' });
+    expect(money.activity({ what: 'money' })).toBe(list);
+    expect(list.read()).toMatchObject({ is: 'known', value: { lines: [{ amount: '1000' }], sums: { in: '1000', net: '1000' }, gaps: [] } });
+    expect(money.moves.read()).toMatchObject({ value: [{ kind: 'receive', state: 'arrived' }] });
+
+    w.userId.set('ben');
+    w.owner.set({ address: '0xben', unknown: false });
+    const rooms = [
+      list,
+      money.moves,
+      money.people,
+      money.ways,
+      money.statements,
+      money.years!,
+      money.days!('1M'),
+      money.results('1M'),
+      money.fees,
+    ];
+    for (const one of rooms) expect(one.read().is).toBe('loading');
+    expect(await money.file({ activity: {} })).toMatchObject({ refused: 'money.unread' });
+  });
+  it('shows the lines it has and names what is missing, but books no day from half a list', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set('next-fills-all:0xann', no);
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    const why = 'Your trades at the exchange couldn’t be read';
+    expect(money.activity().read()).toMatchObject({ is: 'known', value: { lines: [{ amount: '1000' }], gaps: [why] } });
+    for (const one of [money.days!('1M'), money.years!, money.results('1M'), money.statements])
+      expect(one.read()).toEqual({ is: 'unknown', why: `${why}.` });
+  });
+  it('sends nothing', async () => {
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    const draft = { do: 'move', asset: 'USDC', amount: '1', from: 'wallet', to: 'trading' } as const;
+    expect(money.preview(draft).problems).toMatchObject([{ weight: 'stops' }]);
+    expect(await money.review(draft)).toMatchObject({ refused: 'money.closed' });
+    expect(await money.reply('one', 'go on')).toMatchObject({ refused: 'money.closed' });
+  });
 });

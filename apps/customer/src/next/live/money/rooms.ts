@@ -1,0 +1,289 @@
+/** `plug.money`: everything the money rooms read. What sends money is built apart and handed in, so that nothing here can move any. */
+import { coinName } from '@intafaced/contracts/coin-name';
+import { dec, str, times, ZERO } from '../../../data/decimal';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import type { Dec, Live, Range, Refused, Trade } from '../../plug';
+import type { Activity, ActivityAsk, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
+import { dayDate } from '../../../shared/time';
+import * as account from '../account';
+import { owner, venueStatus } from '../services';
+import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from '../store';
+import { tradesOf } from '../trades-of';
+import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementFile, statementsOf, yearFile, yearsOf, type Row } from './activity';
+import { gaps, mayLeave, places } from './index';
+import { listed, type Listed } from './lists';
+import { movesOf, peopleOf } from './moves';
+import { within } from './past';
+import { depositRoute, spending, wallet } from './reads';
+import { answer, holdsOn, paidAt, pastFor } from './then';
+import { waysOf } from './ways';
+
+const part = <T>(work: (get: Get) => Answer<T>): Live<T> => live(account.whose, work);
+
+// ---------------------------------------------------------------- what happened
+
+interface Told {
+  readonly rows: readonly Row[];
+  readonly trades: readonly Trade[];
+  readonly gaps: readonly string[];
+  /** The list of the exchange that didn't answer: without it nobody knows what was booked. */
+  readonly silent: string | null;
+  readonly fills: number;
+}
+/** What no list here tells, by name: a list that didn't answer, a network nobody reads, and what lies before the first line. */
+function missing(get: Get, lists: Listed): string[] {
+  const main = get(venueStatus).up?.chainId;
+  return [
+    ...lists.gaps.map((one) => one.words),
+    ...lists.passages.flatMap(({ network, chainId, from, coins }) => [
+      ...(from === null && (chainId === main || holdsOn(get, chainId)) ? [`What moves in your wallet on ${network} isn’t listed`] : []),
+      ...(from !== null && from > 0 ? [`Your wallet on ${network} is listed from ${dayDate(from)} on`] : []),
+      ...(from !== null && coins ? [`On ${network} only ${coins.join(', ')} is listed`] : []),
+    ]),
+  ];
+}
+const told = derive((get): Answer<Told> => {
+  const lists = get(listed);
+  if (!has(lists)) return lists;
+  const price = paidAt(get, lists.value.moved);
+  if (price === 'loading') return LOADING;
+  const trades = tradesOf(lists.value.fills, lists.value.funding, account.endings(get));
+  return {
+    ...lists,
+    value: {
+      rows: rowsOf(lists.value.moved, price, trades),
+      trades,
+      gaps: missing(get, lists.value),
+      silent: lists.value.gaps.find((one) => one.of === 'trading')?.words ?? null,
+      fills: lists.value.fills.length,
+    },
+  };
+});
+
+const PAGE = 100;
+const asked = perKey((key): Live<Activity> & { older(): Promise<boolean> } => {
+  const ask = JSON.parse(key) as ActivityAsk;
+  let many = PAGE;
+  const watchers = new Set<() => void>();
+  const shown = {
+    read: () => many,
+    watch(onChange: () => void) {
+      watchers.add(onChange);
+      return () => void watchers.delete(onChange);
+    },
+  };
+  const lines = part((get) => {
+    const count = get(shown);
+    return map(get(told), (now) => activityOf(now.rows, ask, count, now.gaps, Date.now()));
+  });
+  return {
+    ...lines,
+    // every list is read whole, so older lines are here already and only have to be shown
+    older() {
+      const now = lines.read();
+      if (!('value' in now) || !now.value.more) return Promise.resolve(false);
+      many += PAGE;
+      for (const watcher of watchers) watcher();
+      return Promise.resolve(true);
+    },
+  };
+});
+const activity = ({ from, to, what, market, text }: ActivityAsk = {}) => asked(JSON.stringify({ from, to, what, market, text }));
+
+const everything = (range: Range) => pastFor(`${range} everything`);
+const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
+
+const resultsFor = perKey((range) =>
+  part((get) =>
+    all([answer(get(everything(range as Range))), get(told), account.heldPositions(get)], (past, now, held) => {
+      const moments = within(past, range as Range);
+      const open = held.map((one) => ({ market: one.symbol, profit: one.unrealisedPnl }));
+      return resultsOf(moments[0]!, moments.at(-1)!, now.rows, now.trades, open);
+    }),
+  ),
+);
+const daysFor = perKey((key) => {
+  const [range, by] = key.split(' ') as [Range, 'day' | 'week' | 'month'];
+  return part((get) => {
+    const [now, past] = [get(told), answer(get(everything(range)))];
+    if (!has(now)) return now;
+    if (!has(past) && past.missing === 'loading') return LOADING;
+    if (now.value.silent !== null) return { missing: 'unread', why: `${now.value.silent}.` };
+    const time = Date.now();
+    // what was booked stands in the lists also when nobody knows what everything was worth then
+    const first = Math.min(time, ...now.value.rows.map((one) => one.at)) - 1;
+    const since = has(past) ? within(past.value, range)[0]!.t : Math.max(first, time - LONG[range] * 86_400_000);
+    return { ...now, value: daysOf(now.value.rows, now.value.trades, since, time, by) };
+  });
+});
+
+const statements = part((get) => map(answer(get(everything('ALL'))), statementsOf));
+/** External: Hyperliquid lists the newest 10,000 fills of an account and no older one. */
+const MOST_FILLS = 10_000;
+const years = part((get): Answer<readonly Year[]> => {
+  const now = get(told);
+  if (!has(now)) return now;
+  const { rows, trades, silent, fills } = now.value;
+  if (silent !== null) return { missing: 'unread', why: `${silent}.` };
+  if (fills >= MOST_FILLS)
+    return { missing: 'unread', why: 'The exchange no longer lists your oldest trades, so a year can’t be added up.' };
+  const booked = rows.filter((one) => one.group !== 'money');
+  return { ...now, value: booked.length === 0 ? [] : yearsOf(rows, trades, booked.at(-1)!.at, Date.now()) };
+});
+
+// ---------------------------------------------------------------- moving
+
+const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }) => movesOf(moved, Date.now())));
+const moveOn = perKey((id): Live<Move | null> =>
+  part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
+);
+const people = part((get): Answer<readonly Somebody[]> => map(get(listed), ({ moved }) => peopleOf(moved)));
+
+const ways = part((get): Answer<readonly Way[]> => {
+  const { address } = get(owner);
+  const now = account.summary(get);
+  if (address === null) return has(now) ? LOADING : now;
+  if (!has(now) && now.missing === 'loading') return LOADING;
+  const { up } = get(venueStatus);
+  const [networks, route, bank] = [wallet(get), depositRoute(get), spending(get)];
+  const terms = has(now) ? account.terms(now.value.asset)(get) : now;
+  const parts: readonly Answer<unknown>[] = [route, terms, ...networks.map((one) => one.coins), ...(bank ? [bank] : [])];
+  if (parts.some((one) => !has(one) && one.missing === 'loading')) return LOADING;
+  const read = parts.flatMap((one) => (has(one) ? [one] : []));
+  return {
+    value: waysOf({
+      address,
+      exchange: up?.venue.displayName ?? 'the exchange',
+      route,
+      networks,
+      leaves: has(now) ? account.withdrawable(get, now.value) : null,
+      practice: up?.venue.practice === true,
+      dollar: has(now) ? coinName(now.value.asset) : 'USDC',
+      terms,
+      spending: bank && has(bank) ? { label: bank.value.label, leaves: bank.value.leaves } : null,
+    }),
+    at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
+  };
+});
+
+// ---------------------------------------------------------------- what it costs
+
+const HUNDREDTH = dec('0.0001')!;
+const share = (bps: string | null | undefined): Dec | null => {
+  const value = dec(bps);
+  return value === null ? null : str(times(value, HUNDREDTH));
+};
+type Bps = { known: true; value: string } | { known: false };
+const said = (one: Bps | undefined) => (one?.known ? share(one.value) : null);
+
+const agreed = account.own(
+  (one) => `next-builder-fee:${one}`,
+  (from, one, signal) => from.builderFeeApproval(one, signal),
+  60_000,
+);
+/** The markets by what they cost, the largest group first. One whose rate the exchange doesn't say is in none. */
+export function ratesOf(
+  markets: readonly Pick<VenueMarket, 'symbol' | 'kind' | 'makerFeeBps' | 'takerFeeBps'>[],
+  ours: Dec,
+): Fees['trading'] {
+  const groups = new Map<string, { name: string; markets: string[]; now: Rate; waits: Rate }>();
+  for (const one of markets) {
+    const [now, waits] = [said(one.takerFeeBps), said(one.makerFeeBps)];
+    if (now === null || waits === null) continue;
+    const key = `${one.kind} ${now} ${waits}`;
+    const group = groups.get(key) ?? {
+      name: one.kind === 'spot' ? 'Coins' : 'Futures',
+      markets: [],
+      now: { exchange: now, ours },
+      waits: { exchange: waits, ours },
+    };
+    group.markets.push(one.symbol);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => b.markets.length - a.markets.length);
+}
+const fees = part((get): Answer<Fees> => {
+  const { up } = get(venueStatus);
+  return all([account.tier(get), get(account.ownListing), agreed(get)], (tier, markets, most) => {
+    const ours = share(up?.builder?.feeBps) ?? '0';
+    const volume = tier.account?.volume.known ? tier.account.volume.value : null;
+    const next = (tier.schedule.tiers ?? []).find((one) => volume !== null && (dec(one.fromVolume) ?? ZERO) > (dec(volume) ?? ZERO));
+    const [now, waits] = [said(next?.perpetual.takerFeeBps), said(next?.perpetual.makerFeeBps)];
+    const limit = dec(most);
+    return {
+      trading: ratesOf(markets, ours),
+      volume,
+      next:
+        next && now !== null && waits !== null
+          ? { volume: next.fromVolume, now: { exchange: now, ours }, waits: { exchange: waits, ours } }
+          : null,
+      agreed: limit === null || limit === ZERO ? null : share(most),
+    };
+  });
+});
+
+// ---------------------------------------------------------------- on paper
+
+type Paper = { name: string; type: string; text: string };
+const CSV = 'text/csv;charset=utf-8';
+const NOT_YET: Refused = { refused: 'money.unread', words: 'It can’t be read right now. Try again in a moment.' };
+const ready = <T>(one: Live<T>): T | null => {
+  const now = one.read();
+  return 'value' in now ? now.value : null;
+};
+function file(of: Parameters<Money['file']>[0]): Promise<Paper | Refused> {
+  const paper = (name: string, text: string): Paper => ({ name: `intafaced-${name}.csv`, type: CSV, text });
+  const now = told.read();
+  if ('statement' in of) {
+    const one = ready(statements)?.find((row) => row.id === of.statement);
+    return Promise.resolve(one ? paper(one.id, statementFile(one)) : NOT_YET);
+  }
+  if ('year' in of) {
+    const one = ready(years)?.find((row) => row.id === of.year);
+    return Promise.resolve(one && has(now) ? paper(one.id, yearFile(one, now.value.trades)) : NOT_YET);
+  }
+  if (!has(now)) return Promise.resolve(NOT_YET);
+  const { rows, gaps: left } = now.value;
+  return Promise.resolve(paper('activity', activityFile(activityOf(rows, of.activity, rows.length, left, Date.now()))));
+}
+
+// ---------------------------------------------------------------- all of it
+
+export type Sending = Pick<Money, 'preview' | 'review' | 'send' | 'reply'>;
+/** While nothing here can send money, it says so and does nothing. */
+const CLOSED = 'Money can’t be moved from this page.';
+const no: Refused = { refused: 'money.closed', words: CLOSED };
+const nothing: MoneyPreview = {
+  problems: [{ field: 'account', words: CLOSED, weight: 'stops' }],
+  way: null,
+  amount: null,
+  fee: null,
+  arrives: null,
+  takes: null,
+  from: null,
+  to: null,
+  risk: null,
+};
+const closed: Sending = {
+  preview: () => nothing,
+  review: () => Promise.resolve(no),
+  send: () => Promise.resolve({ result: 'refused', code: no.refused, words: no.words }),
+  reply: () => Promise.resolve(no),
+};
+export const moneyWith = (sending: Sending = closed): Money => ({
+  places,
+  mayLeave,
+  gaps,
+  ways,
+  moves,
+  move: moveOn,
+  people,
+  results: resultsFor,
+  days: (range, by = 'day') => daysFor(`${range} ${by}`),
+  activity,
+  statements,
+  years,
+  file,
+  fees,
+  ...sending,
+});

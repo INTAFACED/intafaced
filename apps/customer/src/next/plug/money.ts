@@ -334,6 +334,8 @@ export interface Line extends Event {
   asset: string;
   /** What it did to everything the person has, in dollars, fee included. "0" for a move between their own places. */
   effect: Dec;
+  /** What it was worth that day isn't known: `effect` then holds no answer, and it is in no sum. */
+  unread?: true;
   /** The fee inside it, positive. */
   fee: Dec;
   where: Where | null;

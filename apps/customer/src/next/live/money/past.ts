@@ -27,11 +27,13 @@ export interface PastIn {
   readonly known: readonly { readonly from: Time; readonly words: string }[];
   /** What a coin was worth then. Dollars are never asked. */
   readonly price: (asset: string, at: Time) => Scaled | null;
+  /** The same for a coin that moved, from the source every list of moves uses: then a deposit has one worth everywhere. */
+  readonly paid?: PastIn['price'];
   /** Only the places named here. The whole of `has` and `worth` lies in them. */
   readonly only?: Leg['where'];
   readonly notes?: readonly string[];
 }
-interface Parts {
+export interface Parts {
   readonly deposits: Scaled;
   readonly withdrawals: Scaled;
   readonly trading: Scaled;
@@ -112,7 +114,7 @@ export function pastOf(all: PastIn): Past | { readonly why: string } {
     }
     for (; next < rows.length && rows[next]!.at > at && stopped === null; next++) {
       const one = rows[next]!;
-      const parts = partsOf(one, all.price, all.only);
+      const parts = partsOf(one, all.paid ?? all.price, all.only);
       if (parts === null) {
         stopped = `What ${one.asset} was worth when it moved isn’t known.`;
         break;

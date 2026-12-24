@@ -6,7 +6,7 @@ import { candles, quotes } from '../market';
 import { derive, has, live, LOADING, perKey, type Answer, type Get } from '../store';
 import { have } from './index';
 import { listed, type Listed } from './lists';
-import type { Leg } from './moved';
+import type { Leg, Moved } from './moved';
 import { changeOf, driftOf, isDollar, madeOf, pastOf, within, type Past, type PastIn } from './past';
 import { spending, wallet } from './reads';
 
@@ -29,7 +29,7 @@ const STEPS: Record<Range, readonly [Step, number]> = {
   '1Y': ['1d', 86_400_000],
   ALL: ['1d', 86_400_000],
 };
-const answer = <T>(one: Known<T>): Answer<T> =>
+export const answer = <T>(one: Known<T>): Answer<T> =>
   one.is === 'known' || one.is === 'old'
     ? { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) }
     : one.is === 'loading'
@@ -69,6 +69,22 @@ export function pricesAt(
   return (asset, at) => priceIn(rows.get(asset) ?? [], ms, at);
 }
 
+/** What a coin was worth on the day it moved: the one answer for every list of moves. */
+export const paidAt = (get: Get, moved: readonly Moved[]) => {
+  const coins = new Set(moved.flatMap((one) => [...one.legs, ...(one.fee ? [one.fee] : [])]).map((one) => one.asset));
+  return pricesAt(
+    get,
+    [...coins].filter((one) => !isDollar(one)),
+    STEPS.ALL,
+  );
+};
+
+/** Whether any coin lies on that network now. What can't be read isn't in the total either. */
+export const holdsOn = (get: Get, chainId: number): boolean => {
+  const net = wallet(get).find((one) => one.chainId === chainId);
+  return !!net && has(net.coins) && net.coins.value.some((one) => one.sure && (dec(one.amount) ?? ZERO) !== ZERO);
+};
+
 const positive = (one: Scaled) => (one < ZERO ? -one : one);
 /** Where the wallet and Spending can't be followed back, and what to say about it. */
 function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
@@ -77,12 +93,6 @@ function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
   const known: { from: Time; words: string }[] = [];
   const lies = (where: Leg['where']) =>
     seen.value.holdings.filter((one) => one.where === where && !one.onItsWay && positive(dec(one.value) ?? ZERO) > dec('1')!);
-  const nets = wallet(get);
-  /** Whether any coin lies on that network now. What can't be read isn't in the total either. */
-  const holds = (name: string) => {
-    const net = nets.find((one) => one.name === name);
-    return !!net && has(net.coins) && net.coins.value.some((one) => one.sure && (dec(one.amount) ?? ZERO) !== ZERO);
-  };
   for (const one of lists.passages) {
     const words = `What moved in your wallet on ${one.network} before then isn’t listed.`;
     if (one.from !== null) {
@@ -90,14 +100,14 @@ function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
       // only some coins are looked for there: the past of another one isn't known
       const other = one.coins && lies('wallet').find((coin) => !isDollar(coin.asset) && !one.coins!.includes(coin.asset));
       if (other) known.push({ from: now, words: `What moved of ${other.asset} in your wallet isn’t listed.` });
-    } else if (holds(one.network)) known.push({ from: now, words });
+    } else if (holdsOn(get, one.chainId)) known.push({ from: now, words });
   }
   if (spending(get) !== null && lies('spending').length > 0)
     known.push({ from: now, words: 'What was in Spending before now isn’t recorded.' });
   return known;
 }
 
-const pastFor = perKey((key) => {
+export const pastFor = perKey((key) => {
   const [range, of] = key.split(' ') as [Range, Of];
   return live<Past>(account.whose, (get): Answer<Past> => {
     const [lists, seen, now, held] = [get(listed), answer(get(have)), account.summary(get), account.heldPositions(get)];
@@ -140,7 +150,8 @@ const pastFor = perKey((key) => {
       [...coins].filter((one) => !isDollar(one)),
       STEPS[range],
     );
-    if (price === 'loading') return LOADING;
+    const paid = paidAt(get, moved);
+    if (price === 'loading' || paid === 'loading') return LOADING;
     const known = records.flatMap((one) => (has(one) && one.value.pnl.known ? [one.value.pnl.value] : []));
     const past = pastOf({
       now: time,
@@ -151,6 +162,7 @@ const pastFor = perKey((key) => {
       drift,
       known: of === 'trading' ? [] : reaches(get, lists.value, time),
       price,
+      paid,
       ...only,
     });
     if ('why' in past) return { missing: 'unread', why: past.why };
