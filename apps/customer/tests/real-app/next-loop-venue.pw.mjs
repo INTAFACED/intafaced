@@ -61,12 +61,19 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
     await expect(ready).toBeVisible(wait);
   };
   const cash = (n) => '$' + (n / toUnits('1')).toLocaleString('en-US') + '.' + String((n / toUnits('0.01')) % 100n).padStart(2, '0');
-  const sum = free + initial * 10n ** 12n;
+  // Wallet includes the native coin. Read its balance again after gas has been paid.
+  const walletValue = async () => {
+    const wei = BigInt(await chainRpc('eth_getBalance', [owner, 'latest']));
+    const eth = (await read('/markets')).find((m) => m.symbol === 'ETH-PERP');
+    expect(eth.mark.known).toBe(true);
+    return initial * 10n ** 12n + (wei * toUnits(eth.mark.value)) / toUnits('1');
+  };
   const money = page.getByRole('region', { name: 'All your money', exact: true });
   const parts = async () => {
-    await expect(money.locator('strong')).toHaveText(cash(sum), wait);
+    const value = await walletValue();
+    await expect(money.locator('strong')).toHaveText(cash(free + value), wait);
     await expect(money.getByRole('button', { name: /^Spending/ })).toContainText(cash(toUnits(await partner())), wait);
-    await expect(money.getByRole('button', { name: /^Your wallet/ })).toContainText(cash(initial * 10n ** 12n), wait);
+    await expect(money.getByRole('button', { name: /^Your wallet/ })).toContainText(cash(value), wait);
   };
   await connect();
   await parts();
