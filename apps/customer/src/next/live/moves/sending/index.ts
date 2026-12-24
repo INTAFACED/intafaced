@@ -118,6 +118,7 @@ function tokensOf({ up }: { up: VenueUp | null }): Token[] {
     ];
   });
 }
+const coins = derive((get): readonly string[] => [...new Set(tokensOf(get(venueStatus)).map((one) => one.coin))]);
 /** What the networks say of those coins this second. A network that nobody here can read leaves its coins unread. */
 async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
   const { up } = venueStatus.read();
@@ -291,5 +292,5 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     moved: reloadAllVenueReads,
     book: (address) => books(address.toLowerCase()),
   });
-  return { money: { preview, review, send, reply }, rows, verified: level, start };
+  return { money: { preview, review, send, reply }, rows, verified: level, coins, start };
 }

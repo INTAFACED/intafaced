@@ -10,7 +10,7 @@ import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Refused, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Preview, Refused, Who } from '../plug';
 import { createAccess, type Allow } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -95,7 +95,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
       value: {
         ...now.value,
         blocked: 'Your wallet is not open in this tab yet.',
-        next: { words: 'Open your wallet', start: () => take(connect) },
+        next: { words: 'Open your wallet', wallet: true, start: () => take(connect) },
       },
     };
   }
@@ -116,6 +116,15 @@ const who: Live<Who> = derive((get): Known<Who> => {
     },
   };
 });
+
+/** Until their wallet is open nothing of theirs can be read or sent, so what stops a form is that, and its button opens the wallet. */
+const opensFirst = (said: Preview): Preview => {
+  const now = who.read();
+  const next = 'value' in now && now.value.next?.wallet ? now.value.next : null;
+  if (!next || !said.problems.some((one) => one.weight === 'stops')) return said;
+  const words = 'Your wallet is not open in this tab yet.';
+  return { ...said, problems: [{ field: 'account', words, weight: 'stops', next }] };
+};
 
 // ---------------------------------------------------------------- the contract
 
@@ -311,9 +320,9 @@ const plug: Plug = {
   watchlist,
   kept,
   preview(draft) {
-    if (coins.isMine(draft)) return coins.preview(draft);
+    if (coins.isMine(draft)) return opensFirst(coins.preview(draft));
     lasting.shown(draft);
-    return orders.preview(draft);
+    return opensFirst(orders.preview(draft));
   },
   lasts: lasting.lasts,
   usualStop,
