@@ -208,6 +208,38 @@
     /* each stands over its own point of the line */
     translate: 0 0;
   }
+  /* What the marks on the lines say, in words. */
+  & .y-key {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+    color: var(--w3);
+    & i {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      border: 1.3px solid rgba(var(--t3), 0.45);
+      &:not(:first-child) {
+        margin-inline-start: 5px;
+      }
+      &.got {
+        border-color: transparent;
+        background: var(--down);
+      }
+      &.held {
+        width: 3px;
+        height: 11px;
+        border: 0;
+        border-radius: 1.5px;
+        background: linear-gradient(var(--w1), var(--up));
+      }
+    }
+  }
 }
 .you .y-run {
   display: grid;
@@ -531,6 +563,23 @@
     line-height: 15px;
     font-weight: 540;
     color: var(--w3);
+  }
+  & .y-day {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    & button {
+      padding: 6px 10px 4px;
+      font-size: 11.5px;
+      line-height: 15px;
+      color: var(--w2);
+      border-radius: calc(5px * var(--k, 1));
+      @media (hover: hover) {
+        &:hover {
+          color: var(--w1);
+        }
+      }
+    }
   }
   & .y-say {
     padding: 8px 10px;

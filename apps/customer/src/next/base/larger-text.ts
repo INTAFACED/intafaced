@@ -5,8 +5,10 @@
  * normal setting, and in every browser that has no such setting, nothing is touched.
  */
 const NORMAL = 17,
-  MOST = 1.2,
-  NARROWEST = 320;
+  /** The largest of the ordinary steps of an iPhone. Whoever needs more enlarges the page with two fingers. */
+  MOST = 1.36,
+  /** Every page of the phone was looked at in this width: nothing is cut off. */
+  NARROWEST = 280;
 
 /** How much larger: 1 at the normal setting and below it. */
 export function largerBy(): number {
@@ -37,7 +39,7 @@ export function holdViewport(normal: string): () => void {
       scale = (screen.width / width).toFixed(4),
       larger = by > 1 && width < screen.width;
     const next = larger
-      ? normal.replace('width=device-width', `width=${width}`).replace(/(initial|maximum)-scale=1\b/g, `$1-scale=${scale}`)
+      ? normal.replace('width=device-width', `width=${width}`).replace(/initial-scale=1\b/, `initial-scale=${scale}`)
       : normal;
     root.toggleAttribute('data-larger-text', larger);
     if (meta.content !== next) meta.content = next;

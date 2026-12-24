@@ -75,14 +75,16 @@ let keys = NONE,
 const hear = new Set<() => void>();
 if (typeof window !== 'undefined') {
   const v = window.visualViewport,
+    larger = (): boolean => (v?.scale ?? 1) > 1.01,
     look = (): void => {
       tallest = Math.max(tallest, innerHeight);
       const next = keyboardAt(
         !!document.activeElement?.matches('input:not([type=checkbox]),textarea'),
         innerHeight,
         tallest,
-        v?.height ?? innerHeight,
-        v?.offsetTop ?? 0,
+        // Enlarged by two fingers, less of the page is in sight, and that is no keyboard.
+        (v?.height ?? innerHeight) * (v?.scale ?? 1),
+        larger() ? 0 : (v?.offsetTop ?? 0),
       );
       if (next.types === keys.types && next.lift === keys.lift && next.pan === keys.pan && next.see === keys.see) return;
       keys = next;
@@ -94,7 +96,7 @@ if (typeof window !== 'undefined') {
     // What an iPhone moved up for the keyboard it doesn't always move back.
     clearTimeout(after);
     after = setTimeout(() => {
-      if (!keys.types && (v?.offsetTop || scrollY)) scrollTo(0, 0);
+      if (!keys.types && !larger() && (v?.offsetTop || scrollY)) scrollTo(0, 0);
     }, 360);
   };
   tallest = innerHeight;
