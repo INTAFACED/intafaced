@@ -289,7 +289,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     fresh.current = true;
     if (span === 'week' && first.t > Date.now() - 1.6 * 86_400_000) times.line.reach('day');
   });
-  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, counted, turn, l, marks, gut], () => {
+  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, counted, turn, l, marks, gut, note], () => {
     const cv = ink.current;
     if (!cv || !w || h < 60 || total === null) return;
     const k = devicePixelRatio || 1,
@@ -301,10 +301,13 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, w, h);
     (g as { fontVariantNumeric?: string }).fontVariantNumeric = 'tabular-nums';
+    // The highest value is written over the line, and the sentence above it has one row or two.
+    g.font = '500 11px Glass, sans-serif';
+    const down = note && past.length > 1 ? wrapped(g, note, then - gut - 20).length * 14 - 8 : 0;
     const flat = right?.flat ?? [],
       bent = flat.map((x) => ({ move: x.move, change: x.change + leans(x.move) })),
       leaning = bent.some((x, i) => Math.abs(x.change - flat[i]!.change) > 0.5),
-      s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...flat] : flat, h)),
+      s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...flat] : flat, h, down)),
       p = pen(g, k, h),
       now = Date.now();
     step.current = Math.max(0.01, ((s.hi - s.lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
