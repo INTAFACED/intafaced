@@ -260,6 +260,22 @@ describe('an order that left here, or was asked for, on a connection that broke'
     expect(asked).toEqual(after === null ? [] : [[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'not_sent', by: 'try-1' }]]);
   });
 
+  // Catches: good news that stays over the chart until somebody closes it, or a warning that leaves before it was read.
+  it.each([
+    ['good news leaves by itself', { shows: { status: 'filled', filled: '1' } }, 'did go out', false],
+    ['one that never went out stays', { settles: 'never_sent' }, 'never went out', true],
+  ])('%s', async (_name, truth, words, stays) => {
+    vi.useFakeTimers({ now: NOW });
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    Object.assign(exchange, truth);
+    kept({ is: 'lost', proof });
+    await show([TAKEN]);
+    await pass(1_000);
+    expect(toast()).toContain(words);
+    await pass(60_000);
+    expect(toast()?.includes(words) ?? false).toBe(stays);
+  });
+
   it('says so and opens nothing while it isn’t known whether it went out', async () => {
     exchange.reads = false;
     window.history.replaceState(null, '', '/trade/futures?symbol=BTC-PERP&wait=w1');

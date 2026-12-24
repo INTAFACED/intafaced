@@ -25,6 +25,7 @@ const held = { orders: [] as VenueOrder[] };
 const triggerApi = {
   positions: () => Promise.resolve({ ok: true, data: { asOf, value: [position] } }),
   openOrders: () => Promise.resolve({ ok: true, data: { asOf, value: held.orders } }),
+  protections: () => Promise.resolve({ ok: true, data: { protections: [] } }),
   moveTrigger: (input: TriggerMoveRequest) => {
     moves.push(input);
     if (notCancelled && moves.length > 1)
@@ -148,6 +149,31 @@ describe('a stop-loss resting on the venue', () => {
     expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`, `trigger-move:cancel:${OWNER}:${STOP}:96`]);
     expect(sent).toEqual([]);
     expect(document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent).toBe('The venue holds your stop at 96.');
+  });
+
+  // Catches: the review of a stop for a part that says nothing of the rest, while the same move on the chart does.
+  it('the review of a stop that covers a part says that the rest has none', async () => {
+    held.orders = [{ ...stop, amount: '0.04', remaining: '0.04' }];
+    await act(async () =>
+      root.render(
+        <TestVenueProvider api={triggerApi}>
+          <VenueEditOrder
+            order={held.orders[0]!}
+            market={market}
+            status={status}
+            owner={OWNER}
+            run={run}
+            onDone={() => {}}
+            onClose={() => {}}
+          />
+        </TestVenueProvider>,
+      ),
+    );
+    await type('Trigger price', '96');
+    await act(async () => button('Move trigger')!.click());
+    await pass(10);
+    const said = document.body.querySelector('[data-testid="stops-cover-after"]')?.textContent;
+    expect(said).toBe('The stops cover 0.04 of 0.1. The rest has no stop.');
   });
 
   // Catches: Edit saying the order stays where it was while the venue holds both the new stop and the old one.

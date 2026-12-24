@@ -9,18 +9,35 @@ import { TypedLine } from '../../venue/keyboard-start';
 import { useVenueAccount, useVenueActions } from '../../venue/VenueKit';
 import { CancelAsked, type CancelAsk } from '../desk/CancelAsked';
 import type { DeskParts } from '../futures/desk-parts';
+import { useMovesUnderWay } from '../futures/moves-under-way';
 import type { PositionAsk } from '../futures/position-asked';
 import { openDeskAlert } from './alerts-open';
 import type { WaitInReview } from '../../venue/waited-order';
 import { useWaitInAddress, useWaitInReview, useWaitsFoundOut } from './waits';
 
 const PositionAsked = lazyPart(() => import('../futures/position-asked').then((m) => ({ default: m.PositionAsked })));
+const MovesLeft = lazyPart(() => import('../futures/MovesLeft').then((m) => ({ default: m.MovesLeft })));
 const CloseManyTyped = lazyPart(() => import('../futures/typed-exits').then((m) => ({ default: m.CloseManyTyped })));
 type CloseManyAsk = Extract<DeskAsk, { kind: 'close-many' }>;
 
 type Parts = Pick<DeskParts, 'perps' | 'owner' | 'toTicketOn' | 'reviewTicket' | 'status' | 'market'>;
 
 export function DeskAsks({ parts }: { parts: Parts }) {
+  const { owner } = parts;
+  const left = useMovesUnderWay(owner ?? '');
+  return (
+    <>
+      {owner && left ? (
+        <Suspense fallback={null}>
+          <MovesLeft key={owner} owner={owner} underWay={left} />
+        </Suspense>
+      ) : null}
+      <Asked parts={parts} />
+    </>
+  );
+}
+
+function Asked({ parts }: { parts: Parts }) {
   useCommandValue('trader', parts.owner);
   useCommandValue('market', parts.market.symbol);
   useWaitInAddress(parts.owner);

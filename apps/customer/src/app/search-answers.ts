@@ -163,7 +163,7 @@ export function answerAsk(typed: ActAsk | ConvertAsk, world: AnswerWorld): Answe
     return answer(examples(ask, world), t('No such coin', { words: said }));
   if (said && ask.verb === 'close') {
     const at = AT_A_PRICE.exec(said)?.[1];
-    if (at) return answer(closesThen(ask, at, world), t('Close at price', { price: num.price(at) }));
+    if (at) return answer(closesThen(ask, at, world), t(ask.amount ? 'Wait takes part' : 'Close at price', { price: num.price(at) }));
     if (ORDERS_SAID.test(said) && ask.percent === 100 && !ask.side) return ordersOrPosition(ask, coinName, world);
   }
   if (said) return answer(examples(ask, world), t(/^[\d.,]*[.,][\d.,]*$/.test(said) ? 'Number not read' : 'Not read', { words: said }));
@@ -242,7 +242,7 @@ const TURNS = /\b(?:not|never|no|don't|dont|except|but|besides|without|excluding
 /** What a close at a price can be here: one that waits for the price, and asks then. */
 function closesThen(ask: Extract<ActAsk, { verb: 'close' }>, price: string, { here, t }: AnswerWorld): AnswerRow[] {
   const coin = (ask.coin ?? here)?.toLowerCase();
-  if (!coin) return [];
+  if (!coin || ask.percent === null) return [];
   const part = ask.percent === 100 ? '' : ask.percent === 50 ? 'half my ' : `${ask.percent}% of my `;
   const text = `close ${part}${coin}${ask.side ? ` ${ask.side}` : ''} when it hits ${price}`;
   return [typeRow(text, text, t)];
@@ -508,20 +508,32 @@ function sellsPart(ask: TradeAsk, percent: number, coinName: string, world: Answ
   );
 }
 
-export function closeRow(position: VenuePosition, percent: number, { markets, account, t }: AnswerWorld): AnswerRow | null {
+/** `part`: a percent, or an amount in coins. */
+export function closeRow(
+  position: VenuePosition,
+  part: number | { coins: string },
+  { markets, account, t }: AnswerWorld,
+): AnswerRow | null {
   const market = coinOfMarket(markets, position.symbol);
   if (!market) return null;
-  const size = percent === 100 ? position.size : partOf(position.size, percent, market.lot);
+  const coins = typeof part === 'number' ? null : part.coins;
+  const percent = typeof part === 'number' ? part : null;
+  const whole = percent === 100 || (coins !== null && parseAmount(coins) === parseAmount(position.size));
+  const size = whole ? position.size : percent !== null ? partOf(position.size, percent, market.lot) : partOf(coins!, 100, market.lot);
   if (parseAmount(size) <= 0n) return null;
   const words = { coin: market.coinName, side: t(position.side) };
   const amount = account.hidden ? HIDDEN : num.exact(size);
   return {
-    key: `close:${position.symbol}:${percent}`,
-    label: percent === 100 ? t('Close whole', words) : t('Close part', { ...words, part: partWord(percent, t) }),
+    key: `close:${position.symbol}:${percent ?? coins}`,
+    label: whole ? t('Close whole', words) : t('Close part', { ...words, part: percent === null ? num.exact(size) : partWord(percent, t) }),
     hint: line(t(position.side === 'long' ? 'Close hint sell' : 'Close hint buy', { amount, symbol: market.coin })),
     tag: t('Position'),
     icon: 'scale',
-    act: { do: 'desk', desk: market.desk, ask: { kind: 'close', symbol: position.symbol, side: position.side, percent } },
+    act: {
+      do: 'desk',
+      desk: market.desk,
+      ask: { kind: 'close', symbol: position.symbol, side: position.side, ...(percent === null ? { size: coins! } : { percent }) },
+    },
   };
 }
 
@@ -648,11 +660,18 @@ function heldIn(
 }
 
 function closes(ask: Extract<SearchAsk, { verb: 'close' }>, coinName: string | null, world: AnswerWorld): Answer {
-  const { t } = world;
-  const { percent } = ask;
-  const wanted = heldIn(ask, coinName, world);
-  if ('note' in wanted) return wanted;
-  const rows = wanted.flatMap((p) => closeRow(p, percent, world) ?? []);
+  const { t, account } = world;
+  const { percent, amount } = ask;
+  if (amount && world.waitsFor) return answer([], t('Wait takes part'));
+  const mine = heldIn(ask, coinName, world);
+  if ('note' in mine) return mine;
+  const wanted = amount ? mine.filter((p) => parseAmount(p.size) >= parseAmount(amount)) : mine;
+  if (amount && !wanted.length) {
+    const most = mine.reduce((a, b) => (parseAmount(b.size) > parseAmount(a.size) ? b : a));
+    const words = { coin: coinName ?? '', side: t(most.side), held: account.hidden ? HIDDEN : num.exact(most.size) };
+    return answer(examples(ask, world), t('Close too much', words));
+  }
+  const rows = wanted.flatMap((p) => closeRow(p, percent ?? { coins: amount }, world) ?? []);
   if (!rows.length) return answer([], t('Too small', { coin: coinName ?? '' }));
   return rows.length > 1 ? answer(rows, t('Each review'), true) : answer(rows);
 }
