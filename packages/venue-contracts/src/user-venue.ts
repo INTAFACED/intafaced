@@ -1022,6 +1022,8 @@ export interface UserVenueDeposit {
   readonly required: number;
   readonly reason: 'below_minimum' | null;
   readonly seenAt: Date;
+  /** When it is credited. Absent: the venue doesn't know. */
+  readonly arrivesAt?: Date;
   readonly explorerUrl: string | null;
 }
 

@@ -181,9 +181,12 @@ describe('an account', () => {
     const due = { ref: 'slow:1', amount: a('2500'), due: new Date(w.now + 3 * 86_400_000) };
     w.venue.expectDeposit(ann.wallet.address, due);
     w.venue.expectDeposit(ann.wallet.address, due);
-    const seen = async () => (await w.venue.deposits(ann.account)).value.map((d) => `${f(d.amount)} ${d.status}`);
+    const seen = async () =>
+      (await w.venue.deposits(ann.account)).value.map(
+        (d) => `${f(d.amount)} ${d.status}${d.arrivesAt ? ` until ${d.arrivesAt.getTime() - due.due.getTime()}` : ''}`,
+      );
     w.venue.tick();
-    expect([await money(w, ann), await seen()]).toEqual(['10000', ['2500 confirming']]);
+    expect([await money(w, ann), await seen()]).toEqual(['10000', ['2500 confirming until 0']]);
     w.now += 3 * 86_400_000;
     w.restart();
     w.venue.tick();
