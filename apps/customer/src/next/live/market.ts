@@ -297,10 +297,12 @@ function candleRead(symbol: string, step: string) {
 /** External: Hyperliquid weighs a read of these at 26, and our service answers it from then on for everybody without asking again. */
 const PAST_CANDLES = 372;
 const PAST_MS = 300_000;
-/** A market's candles for a sum or a line about the past: further back than a chart asks, and after all that a person looks at. */
+/** One sum needs the past of every coin somebody holds: asked for a few at a time, thirteen coins were four answers in a row. */
+const beside = queue(16);
+/** A market's candles for a sum or a line about the past: further back than a chart asks, and in a line of their own beside the charts. */
 export const pastCandles = perKey((key) => {
   const [symbol = '', step = ''] = key.split(' ');
-  return read(`next-past:${key}`, (signal) => inTurn(() => venue.read().candles(symbol, step, PAST_CANDLES, signal), false), PAST_MS);
+  return read(`next-past:${key}`, (signal) => beside(() => venue.read().candles(symbol, step, PAST_CANDLES, signal)), PAST_MS);
 });
 /** The newest candle with the price of now in it. */
 function upToNow(rows: readonly Candle[], price: Dec | null | undefined): readonly Candle[] {

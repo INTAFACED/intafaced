@@ -5,6 +5,7 @@ import './boot.css';
 import { Waiting } from './enter/waiting';
 import { begin, comeAlong, Front, takeDown } from './front';
 import { openPlug } from './live';
+import { visitAt } from './places';
 
 /**
  * Every figure of the plug in plain words, at `/home?plain`: the browser walk reads there what no room shows yet, such as what the
@@ -36,7 +37,7 @@ export function standBy(askNow: () => void): () => void {
 export function open(): () => void {
   const root = emptyPage();
   begin();
-  const { plug, door, stop } = openPlug();
+  const { plug, door, stop } = openPlug(visitAt(location).room !== 'desk');
   root.render(
     plain() ? (
       <Suspense>

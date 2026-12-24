@@ -82,6 +82,12 @@ export function createRemembered(whose: Whose) {
     });
   }
 
+  /** Whose wallet it was at the last visit and what stood there, only to ask for the newest of it early. Null: nothing kept. */
+  function last(user: string): { readonly wallet: string; readonly value: (name: string) => unknown } | null {
+    const kept = keptOf(user);
+    return kept && { wallet: kept.wallet, value: (name) => kept.all[name]?.value };
+  }
+
   const get: Get = (one) => one.read();
   function write(): void {
     const user = whose.userId.read();
@@ -126,5 +132,5 @@ export function createRemembered(whose: Whose) {
       write();
     };
   }
-  return { remembered, start };
+  return { remembered, last, start };
 }
