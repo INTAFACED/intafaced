@@ -71,6 +71,8 @@ describe('what a person calls somebody', () => {
     await w.call(ANNA, 'Anna');
     for (const [address, name, why] of [
       [BEN, 'anna', 'twice'],
+      [BEN, 'Anna.', 'twice'],
+      [BEN, '❤️', 'odd'],
       [BEN, 'Spending', 'place'],
       [BEN, `0x${'c3'.repeat(20)}`, 'odd'],
       [BEN, 'x'.repeat(41), 'long'],
@@ -87,7 +89,7 @@ describe('what a person calls somebody', () => {
       [BEN, 'Ben'],
     ]);
     const moved = namedIn(movedOf({ ...none, left: [left] }), names);
-    expect(moved).toMatchObject([{ more: 'To Anna', other: ANNA }]);
+    expect(moved).toMatchObject([{ words: 'USDC sent to Anna', more: `To ${ANNA.slice(0, 6)}…${ANNA.slice(-4)}`, other: ANNA }]);
     expect(movesOf(moved, NOW)).toMatchObject([
       { to: { address: ANNA, name: 'Anna' }, now: { words: 'It arrived at Anna’s address.' }, steps: [{}, { words: 'Reached Anna' }] },
     ]);

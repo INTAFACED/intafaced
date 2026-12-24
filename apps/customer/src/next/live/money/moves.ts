@@ -18,7 +18,7 @@ export const isLate = (due: Time | null, usual: number | null, since: Time, now:
 export const LATE = 'It takes longer than usual. Don’t send it again.';
 export const lands = (due: Time, now: Time): string => {
   const day = dayDate(due);
-  return `It lands ${day === dayDate(now) ? 'at' : `on ${day},`} ${clockTime(due)}.`;
+  return `Lands in trading ${day === dayDate(now) ? 'at' : `on ${day},`} ${clockTime(due)}.`;
 };
 
 function ends(one: Moved): { from: End; to: End } {

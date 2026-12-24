@@ -4,6 +4,7 @@
  */
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
+import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -801,13 +802,8 @@ function person(plug: Plug, t: string): Asked | null {
     );
   }
   if (!/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
-  const p = (known(plug.money?.people.read()) ?? []).find((x) => {
-    const name = (x.name ?? '')
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N} ]/gu, '')
-      .trim();
-    return name !== '' && new RegExp(`\\b${name}\\b`, 'u').test(t);
-  });
+  const meant = whoIn(known(plug.money?.people.read()) ?? [], t),
+    p = meant.length === 1 ? meant[0] : undefined;
   if (!p?.name) return null;
   const sent = (known(plug.money?.moves.read()) ?? []).filter(
     (m) => m.to.where === 'somebody' && m.to.address === p.address && m.state !== 'stopped' && m.state !== 'came back',

@@ -17,6 +17,7 @@ import {
 import { z } from 'zod';
 import { CONFLICT, rebaseAndWrite, type RecordIo } from '../../../features/watchlists/rebase';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
+import { plain } from '../../base/command/match';
 import type { Refused } from '../../plug';
 import { has, type Answer, type Get, type Store } from '../store';
 
@@ -43,13 +44,15 @@ const ADDRESS = /^0x[0-9a-f]{40}$/;
 const A_PLACE = /^(my |your )?(wallet|trading|trading account|spending|card|exchange)$/i;
 const no = (what: string, words: string): Refused => ({ refused: `next.name_${what}`, words });
 const NOT_SAVED = no('kept', 'That name wasn’t saved. Try again.');
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Two names that a search reads as one are one. */
+const same = (a: string, b: string) => plain(a) === plain(b);
 
 /** Why somebody can't be called that. */
 function wrong(name: string, address: string, list: AddressWatchesValue): Refused | null {
   // a name that looks like an address could be read as where the money goes
   if (/\p{Cc}/u.test(name) || /^0x/i.test(name)) return no('odd', 'Type a name, not an address.');
   if ([...name].length > WATCH_TAG_MAX) return no('long', `A name has at most ${WATCH_TAG_MAX} letters.`);
+  if (plain(name) === '') return no('odd', 'A name needs a letter or a number.');
   if (A_PLACE.test(name)) return no('place', 'That is one of your own places. Take another name.');
   if (list.some((one) => one.address !== address && same(one.tag, name))) return no('twice', `You already call somebody else ${name}.`);
   if (list.length >= PROTOCOL_WATCH_MAX && !list.some((one) => one.address === address))

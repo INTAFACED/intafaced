@@ -65,7 +65,7 @@ describe('where money is that moves', () => {
     expect(first(coming)).toMatchObject({
       late: false,
       expected: due,
-      now: { words: expect.stringMatching(/^It lands on .+, \d\d:\d\d\.$/) },
+      now: { words: expect.stringMatching(/^Lands in trading on .+, \d\d:\d\d\.$/) },
     });
     expect(first(coming, due + 3_600_000)).toMatchObject({ late: true, now: { words: expect.stringContaining('longer than usual') } });
   });

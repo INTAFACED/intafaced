@@ -694,7 +694,7 @@ export function moneyLine(s: Seen, text: string): Row | null {
   let draft: MoneyDraft, where: string;
   if (who && !to) {
     const people = val(money.people.read()) ?? [],
-      alike = people.filter((p) => p.name && plain(p.name).startsWith(plain(who))),
+      alike = plain(who) ? people.filter((p) => p.name && plain(p.name).startsWith(plain(who))) : [],
       same = alike.filter((p) => plain(p.name!) === plain(who)),
       known = same.length ? same : alike,
       address = /^0x[0-9a-f]{40}$/i.test(who) ? who : known.length === 1 ? known[0]!.address : null;
