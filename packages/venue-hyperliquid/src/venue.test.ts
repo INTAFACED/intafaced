@@ -1560,9 +1560,51 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       return { equity, whole };
     };
     const unified = recorded.accounts[4]!;
-    expect(await wholeOf(unified)).toEqual({ equity: a('128.665817'), whole: { known: true, value: a('1083.860182') } });
-    expect((await wholeOf(unified, 'portfolioMargin')).whole).toEqual({ known: false });
+    expect(await wholeOf(unified)).toEqual({ equity: a('1083.860182'), whole: { known: true, value: a('1083.860182') } });
+    expect(await wholeOf(unified, 'portfolioMargin')).toEqual({ equity: a('128.665817'), whole: { known: false } });
     expect(await wholeOf(recorded.accounts[3]!)).toEqual({ equity: a('6187.520981'), whole: undefined });
+  });
+
+  // Catches: an account with one balance told that it can use and take out nothing, and that all of its margin is in use, because the futures
+  // state holds only the part its positions use.
+  it('accountSummary: one balance says itself what may leave and what a trade may use, not the futures state', async () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/liquidation-positions.json', import.meta.url), 'utf8')) as {
+      accounts: { clearinghouseState: unknown; spotClearinghouseState: unknown }[];
+    };
+    const read = async (state: unknown, spot: unknown) => {
+      const fake = fakeVenue();
+      fake.info.clearinghouseState = () => state as never;
+      fake.info.spotClearinghouseState = () => spot as never;
+      fake.info.userAbstraction = () => 'unifiedAccount';
+      const { free, withdrawable, marginRatio, asset } = (await venueWith(fake).accountSummary(account)).value;
+      return { free, withdrawable, marginRatio, asset };
+    };
+    // The test network, 2026-12-24, 0.3 ETH open at 25x: it took a withdrawal of the rest, refused one above it, and named 94.04106 as
+    // what the next buy may use.
+    const cross = { accountValue: '46.35', totalNtlPos: '463.5', totalRawUsd: '-417.15', totalMarginUsed: '18.54' };
+    const open = { marginSummary: cross, crossMarginSummary: cross, crossMaintenanceMarginUsed: '9.27', withdrawable: '0.0', time: NOW };
+    const usdc = (total: string, hold: string) => ({ balances: [{ coin: 'USDC', token: 0, total, hold, entryNtl: '0.0' }] });
+    expect(await read(open, usdc('112.58520562', '46.35'))).toEqual({
+      asset: 'USDC',
+      free: a('94.04520562'),
+      withdrawable: a('66.23520562'),
+      marginRatio: { known: true, value: expect.any(BigInt) },
+    });
+    // Nothing open: all of it. No dollars at all: nothing, and nobody guesses a ratio.
+    const flat = { accountValue: '0.0', totalNtlPos: '0.0', totalMarginUsed: '0.0' };
+    const none = { marginSummary: flat, crossMarginSummary: flat, crossMaintenanceMarginUsed: '0.0', withdrawable: '0.0', time: NOW };
+    expect(await read(none, usdc('112.94', '0.0'))).toMatchObject({ free: a('112.94'), withdrawable: a('112.94') });
+    expect(await read(none, { balances: [] })).toMatchObject({ free: a('0'), withdrawable: a('0'), marginRatio: { known: false } });
+    // Recorded on the exchange: a tenth of the positions held back above their margin, and margin of their own beside shared margin.
+    const [, , , , tenth, apart] = recorded.accounts;
+    expect(await read(tenth!.clearinghouseState, tenth!.spotClearinghouseState)).toMatchObject({
+      free: a('1017.806815'),
+      withdrawable: a('953.469055'),
+    });
+    expect(await read(apart!.clearinghouseState, apart!.spotClearinghouseState)).toMatchObject({
+      free: a('960.970795'),
+      withdrawable: a('960.970795'),
+    });
   });
 
   // Catches: a lock with no word of the position that holds it (#16668).
