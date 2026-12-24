@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
+import { transaction } from '@intafaced/db';
 import type {
   AccountControlResult,
   Appeal,
@@ -61,7 +62,7 @@ interface AppealRow {
 }
 
 export interface AppealControls {
-  change(context: Context, input: IdentityAccountControlInput): Promise<AccountControlResult>;
+  change(context: Context, input: IdentityAccountControlInput, held: TransactionSql): Promise<AccountControlResult>;
 }
 
 export interface AppealOptions {
@@ -205,46 +206,58 @@ export class AccountAppeals {
     if (this.options.decisionReasons.size === 0) throw new AppealError('identity.appeal_reasons_unset');
     if (!this.options.decisionReasons.has(input.reasonCode)) throw new AppealError('identity.appeal_reason_unlisted');
     const outcome = input.decision === 'lift' ? 'lifted' : 'upheld';
-    return this.sql.begin(async (tx) => {
-      const row = await this.read(tx, input.appealId, true);
-      const again = this.settledRepeat(row, deciderId, outcome, input.reasonCode);
-      if (again) return again;
-      this.assertDecidable(row, deciderId, input);
-      if (input.decision === 'lift') {
-        if (input.restrictionVersion !== refVersion(row.restriction_ref)) throw new AppealError('identity.appeal_restriction_changed');
-        if (!(await liftedByAppeal(tx, row))) {
-          const controls = this.options.controls;
-          if (!controls) throw new AppealError('identity.appeal_lift_unconfigured');
-          const result = await controls.change(context, {
-            requestId: appealLiftRequestId(row.id, input.approvalId!),
-            target: { area: AREA[row.restriction], userId: row.user_id },
-            action: 'restore',
-            reason: appealLiftReason(row.id),
-            expectedVersion: input.restrictionVersion,
-            approvalId: input.approvalId!,
-          });
-          const released = (result.outcome === 'changed' || result.outcome === 'noop') && result.after?.restricted === false;
-          if (!released)
-            throw new AppealError(
-              'identity.appeal_lift_refused',
-              result.outcome === 'refused' || result.outcome === 'conflict' ? result.code : result.outcome,
+    // The lift, its audit row and the decision commit together, on the one connection this holds.
+    const decided = await transaction(
+      this.sql,
+      async (tx) => {
+        const row = await this.read(tx, input.appealId, true);
+        const again = this.settledRepeat(row, deciderId, outcome, input.reasonCode);
+        if (again) return again;
+        this.assertDecidable(row, deciderId, input);
+        if (input.decision === 'lift') {
+          if (input.restrictionVersion !== refVersion(row.restriction_ref)) throw new AppealError('identity.appeal_restriction_changed');
+          if (!(await liftedByAppeal(tx, row))) {
+            const controls = this.options.controls;
+            if (!controls) throw new AppealError('identity.appeal_lift_unconfigured');
+            const result = await controls.change(
+              context,
+              {
+                requestId: appealLiftRequestId(row.id, input.approvalId!),
+                target: { area: AREA[row.restriction], userId: row.user_id },
+                action: 'restore',
+                reason: appealLiftReason(row.id),
+                expectedVersion: input.restrictionVersion,
+                approvalId: input.approvalId!,
+              },
+              tx,
             );
+            const released = (result.outcome === 'changed' || result.outcome === 'noop') && result.after?.restricted === false;
+            // Returned, not thrown: a throw would roll back the audit row of the refused attempt.
+            if (!released)
+              return new AppealError(
+                'identity.appeal_lift_refused',
+                result.outcome === 'refused' || result.outcome === 'conflict' ? result.code : result.outcome,
+              );
+          }
+        } else {
+          const held = await heldNow(tx, row.user_id, row.restriction, 'share');
+          if (!held.restricted || held.version !== refVersion(row.restriction_ref))
+            throw new AppealError('identity.appeal_restriction_changed');
         }
-      } else {
-        const held = await heldNow(tx, row.user_id, row.restriction, 'share');
-        if (!held.restricted || held.version !== refVersion(row.restriction_ref))
-          throw new AppealError('identity.appeal_restriction_changed');
-      }
-      const [done] = await tx<AppealRow[]>`
-        UPDATE account_appeals SET status = ${outcome}, decision_reason_code = ${input.reasonCode}, decided_by = ${deciderId},
-          decided_at = clock_timestamp(), version = version + 1
-        WHERE id = ${row.id} AND version = ${row.version}::bigint
-        RETURNING ${tx.unsafe(COLUMNS)}`;
-      if (!done) throw new AppealError('identity.appeal_version_conflict');
-      await tx`INSERT INTO account_appeal_events (appeal_id, status, actor_id, reason_code) VALUES (${done.id}, ${outcome}, ${deciderId}, ${input.reasonCode})`;
-      await queueAppealDecidedNotice(tx, { userId: done.user_id, appealId: done.id, outcome, now: done.decided_at! });
-      return this.presentForStaff(done);
-    });
+        const [done] = await tx<AppealRow[]>`
+          UPDATE account_appeals SET status = ${outcome}, decision_reason_code = ${input.reasonCode}, decided_by = ${deciderId},
+            decided_at = clock_timestamp(), version = version + 1
+          WHERE id = ${row.id} AND version = ${row.version}::bigint
+          RETURNING ${tx.unsafe(COLUMNS)}`;
+        if (!done) throw new AppealError('identity.appeal_version_conflict');
+        await tx`INSERT INTO account_appeal_events (appeal_id, status, actor_id, reason_code) VALUES (${done.id}, ${outcome}, ${deciderId}, ${input.reasonCode})`;
+        await queueAppealDecidedNotice(tx, { userId: done.user_id, appealId: done.id, outcome, now: done.decided_at! });
+        return this.presentForStaff(done);
+      },
+      { isolation: 'read committed' },
+    );
+    if (decided instanceof AppealError) throw decided;
+    return decided;
   }
 
   private async read(tx: Sql | TransactionSql, appealId: string, lock = false): Promise<AppealRow> {
