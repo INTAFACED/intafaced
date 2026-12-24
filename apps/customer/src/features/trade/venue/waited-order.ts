@@ -4,7 +4,7 @@ import { surelyNotSent, type ActionResult } from './send-action';
 import type { Proof } from './unanswered';
 import type { WaitProof } from './wait-proof';
 
-export type WaitedWords = 'Answered before' | 'Not taken';
+export type WaitedWords = 'Answered before' | 'Other exchange' | 'Not taken';
 type Refusal = Extract<ActionResult, { kind: 'refused' }>;
 
 /** What became of an order that left. Unknown: no answer came, so nobody here can say. */
@@ -46,8 +46,10 @@ export function waitedOrder({ api, userId, owner, say }: WaitedBy, id: string): 
   const no = (words: WaitedWords, code: string): Refusal => ({ kind: 'refused', code, message: say(words), beforeWallet: true });
   const tries = waitTries(userId);
   let out: { readonly name: string; readonly by: string } | null = null;
-  /** Answered somewhere else, and that doesn't change any more. */
-  let over = false;
+  /** Answered somewhere else, or ended with the exchange it was written on, and that doesn't change any more. */
+  let over: 'answered' | 'moved' | null = null;
+  const ended = (how: 'answered' | 'moved'): Refusal =>
+    how === 'moved' ? no('Other exchange', 'trade.wait_moved') : no('Answered before', 'trade.wait_answered');
   let leaving = false;
   /** One that left and was found to have arrived nowhere is back on the list of what sent nothing. */
   const went = () => out !== null && tries.of(out.by)?.is !== 'unsent';
@@ -62,9 +64,9 @@ export function waitedOrder({ api, userId, owner, say }: WaitedBy, id: string): 
     }
     const taken = await takeWaitHere(api, userId, id);
     if (taken === 'unread') return no('Not taken', 'trade.wait_not_taken');
-    if (taken === 'answered') {
-      over = true;
-      return no('Answered before', 'trade.wait_answered');
+    if (taken === 'answered' || taken === 'moved') {
+      over = taken;
+      return ended(taken);
     }
     out = { name, by: taken.by };
     // Written down first: if this page is gone the next moment, the next one finds out.
@@ -84,7 +86,7 @@ export function waitedOrder({ api, userId, owner, say }: WaitedBy, id: string): 
     asks: () => !leaving && !over && !went(),
     went,
     async send(name, send, became, proof) {
-      if (over) return no('Answered before', 'trade.wait_answered');
+      if (over) return ended(over);
       if (leaving) return no('Not taken', 'trade.wait_not_taken');
       leaving = true;
       try {

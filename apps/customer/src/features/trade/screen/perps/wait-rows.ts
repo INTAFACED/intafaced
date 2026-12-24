@@ -12,6 +12,8 @@ const LATE_MS = 2 * 60_000;
 /** `unsure`: the person said yes here and no answer came, so nobody knows yet whether it went out. */
 export type WaitState = 'waiting' | 'stopped' | 'asks' | 'unsure';
 export function waitState({ status, wait }: WaitRow, now: number): WaitState | null {
+  // It ended when we changed exchange, and the person got a message that says so.
+  if (wait.moved) return null;
   if (wait.fired) return !wait.answer && now - Date.parse(wait.fired.at) < ASKS_FOR_MS ? 'asks' : null;
   return status === 'active' ? 'waiting' : status === 'stopped' ? 'stopped' : null;
 }

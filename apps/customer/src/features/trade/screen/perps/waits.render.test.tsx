@@ -218,6 +218,14 @@ it.each([
   expect(asked).toEqual([[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'passed' }]]);
 });
 
+// Catches: an order that ended with a change of exchange and still asks on the desk, where a no is announced and changes nothing.
+it('doesn’t list an order that ended because we changed exchange, whether it had happened or not', async () => {
+  const moved = at(-0.5);
+  const over = [row('w1', { status: 'fired' }, { fired, moved }), row('w2', { status: 'expired' }, { moved })];
+  await show([...over, row('w3', { status: 'fired' }, { fired })]);
+  expect(host.querySelectorAll('[data-testid="waiting-order"]')).toHaveLength(1);
+});
+
 describe('an order that left here, or was asked for, on a connection that broke', () => {
   const TAKEN = row('w1', { status: 'fired' }, { fired, answer: 'opened', by: 'try-1' });
   const proof = { owner: OWNER, name: 'TEST-order', proof: { by: 'order', id: '0xabc', key: 'TEST-order' } };

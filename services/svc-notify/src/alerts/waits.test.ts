@@ -7,7 +7,7 @@ import { AlertService } from './service.js';
 import { MemoryAlertStore } from './store.js';
 import { TEST_ALERT_LIMITS } from './test-limits.js';
 import type { VenueMarkSource } from './venue-http-mark.js';
-import type { HeldPosition, VenueCandleRead } from './waits.js';
+import type { Exchange, HeldPosition, VenueCandleRead } from './waits.js';
 
 const START = Date.parse('2026-12-13T10:20:00.000Z');
 const HOUR = 3_600;
@@ -40,17 +40,28 @@ function rig(store = new MemoryAlertStore(), inbox = new MemoryNotifyStore()) {
     minutes: [] as VenueCandleRead[],
     held: { side: 'long', size: '0.25' } as HeldPosition | null | 'unknown',
     now: at(0),
+    exchange: { id: 'before', practice: false } as Exchange | null,
+    /** Whose prices come out. */
+    prices: 'before',
   };
   const venue: VenueMarkSource = {
     kind: 'live',
     listing: async () => 'listed',
+    exchange: async () => world.exchange,
     quote: async () =>
-      world.price === null ? { kind: 'unavailable', reason: 'refused' } : { kind: 'ok', price: world.price, at: world.now },
+      world.price === null
+        ? { kind: 'unavailable', reason: 'refused' }
+        : { kind: 'ok', price: world.price, at: world.now, venueId: world.prices },
     candles: async (_symbol, interval, { since, before }) => {
       if (world.hours === null) return { kind: 'unavailable', detail: 'down' };
       const all =
         interval === '1m' ? world.minutes : [...world.hours].map(([open, close]) => ({ openAt: at(open), high: '99999', low: '1', close }));
-      return { kind: 'ok', asOf: world.now, candles: all.filter((one) => one.openAt >= since && one.openAt < before) };
+      return {
+        kind: 'ok',
+        venueId: world.prices,
+        asOf: world.now,
+        candles: all.filter((one) => one.openAt >= since && one.openAt < before),
+      };
     },
   };
   const alerts = new AlertService(
@@ -242,6 +253,60 @@ describe('the position when it happens', () => {
     await says();
     await expect(takes('third')).rejects.toThrow('alert.wait_answered');
     expect(await answer()).toBe('passed');
+  });
+});
+
+describe('an order that waited when we changed exchange', () => {
+  const PRACTICE: Exchange = { id: 'practice', practice: true };
+
+  // Catches: an order written on one exchange that is set off by another one's price or candle, that keeps asking there, or that somebody can
+  // still send there. A wrong price here opens or closes a trade nobody asked for.
+  it('ends, says so once, is never judged on the new prices and is nobody’s to send', async () => {
+    const { alerts, world, make, look, messages, store } = rig();
+    const [asks, sent] = [await make(REACHED), await make({ ...REACHED, sentence: 'sent before' })];
+    world.price = '43999';
+    expect(await look(3)).toBe(2);
+    await alerts.answerWait(USER, sent.id, { answer: 'opened', by: 'sent' });
+    world.price = '45000';
+    const [waits, stopped] = [await make({ ...REACHED, sentence: 'still waits' }), await make({ ...HALF, sentence: 'stopped before' })];
+    await alerts.setActive(USER, stopped.id, false, at(4));
+    // Written before our service kept the exchange.
+    const older = await store.create({
+      userId: USER,
+      marketId: 'BTC-PERP',
+      marketKind: 'venue',
+      direction: 'below',
+      condition: 'less_than',
+      targetPrice: '44000',
+      expiresAt: at(HOUR),
+      wait: { ...REACHED, sentence: 'an older one' },
+    });
+
+    // The prices change before anybody can say which exchange it is.
+    Object.assign(world, { price: '40000', prices: 'practice', exchange: null });
+    expect(await look(6)).toBe(0);
+    await expect(alerts.answerWait(USER, asks.id, { answer: 'opened', by: 'a' })).rejects.toThrow('notify.venue_markets_unavailable');
+    world.exchange = PRACTICE;
+    await expect(alerts.answerWait(USER, asks.id, { answer: 'opened', by: 'a' })).rejects.toThrow('alert.wait_moved');
+    expect(await look(9)).toBe(0);
+    expect(await look(12)).toBe(0);
+
+    for (const { id } of [asks, waits, stopped, older]) {
+      expect(await alerts.get(USER, id)).toMatchObject({ status: 'expired', wait: { moved: at(9).toISOString() } });
+      await expect(alerts.answerWait(USER, id, { answer: 'opened', by: 'a' })).rejects.toThrow('alert.wait_moved');
+    }
+    // It went out on the old exchange, so nobody is told that nothing was sent.
+    await expect(alerts.answerWait(USER, sent.id, { answer: 'opened', by: 'an old review' })).rejects.toThrow('alert.wait_answered');
+    await expect(alerts.answerWait(USER, sent.id, { answer: 'opened', by: 'sent' })).rejects.toThrow('alert.wait_moved');
+    const said = (await messages()).filter((one) => one.title === 'An order that waited has ended').map((one) => one.body);
+    expect(said).toHaveLength(4);
+    expect(said).toContainEqual(expect.stringMatching(/^You asked: “still waits”\. .*Nothing was sent\./));
+
+    // One written on the new exchange goes on as ever.
+    world.price = '45000';
+    await make({ ...REACHED, sentence: 'a new one' });
+    world.price = '43999';
+    expect(await look(15)).toBe(1);
   });
 });
 
