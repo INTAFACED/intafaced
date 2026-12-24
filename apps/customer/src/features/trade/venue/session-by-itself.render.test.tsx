@@ -103,9 +103,24 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
     await desk({ byItself: true });
     await started(1);
     await settled();
-    expect(starts, 'a refusal is not tried again by itself').toHaveLength(1);
+    expect(starts, 'not again at once').toHaveLength(1);
     await comeBack();
     await started(2);
+  });
+
+  // Catches: one slow answer leaves the person with "Start trading session" to press, or a start that never works is asked for ever.
+  it('tries three times in one visit while nothing was sent, then waits for the next visit', async () => {
+    const real = globalThis.setTimeout;
+    const pauses = vi
+      .spyOn(globalThis, 'setTimeout')
+      .mockImplementation(((run: () => void, ms?: number) => real(run, ms === 5_000 ? 0 : ms)) as typeof setTimeout);
+    await desk({ byItself: true });
+    await started(3);
+    for (let i = 0; i < 20; i += 1) await act(async () => new Promise<void>((next) => void setImmediate(next)));
+    expect(starts).toHaveLength(3);
+    await comeBack();
+    await started(6);
+    pauses.mockRestore();
   });
 
   it('waits for the test money, which the exchange wants to see first', async () => {
