@@ -39,7 +39,7 @@ const simulator = onSimulator(test, venue);
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   // The wallet's connection to the account lasts the whole walk, as it does for a person on the beta.
-  await restartService('protocol', { LOCAL_STACK_USER_VENUE: venue.kind, LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' });
+  await restartService('protocol', { ...venue.settings, LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS: '3600' });
   if (process.env.JOURNEY_RUN_ID && run.read().account) return;
   const page = await browser.newPage();
   try {
