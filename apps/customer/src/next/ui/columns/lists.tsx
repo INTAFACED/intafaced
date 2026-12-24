@@ -30,6 +30,7 @@ import {
   everyTrade,
   good,
   hour,
+  inCoin,
   long,
   many,
   pct,
@@ -272,7 +273,7 @@ export function Activity(): JSX.Element {
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
                 name={x ?? plain(brief(l.words))}
-                b={x ? '' : <Made what={l.what} words={l.words} amount={l.amount} />}
+                b={x ? '' : <Made what={l.what} words={l.words} amount={l.amount} coin={inCoin(l)} />}
                 c={<span className="old">{hour(l.at)}</span>}
               />
             </div>

@@ -40,7 +40,8 @@ export const sendable = (plug: Plug): readonly string[] =>
 export function staysHome(plug: Plug): string | null {
   const go = sendable(plug),
     stay = (known(plug.holdings.read()) ?? []).filter(
-      (h) => h.where === 'wallet' && h.asset !== 'USDC' && !go.includes(h.asset) && cmp(h.amount, '0') > 0,
+      // another coin with a dollar's name has a sentence of its own, where dollars are sent
+      (h) => h.where === 'wallet' && !['USDC', 'Other USDC'].includes(h.asset) && !go.includes(h.asset) && cmp(h.amount, '0') > 0,
     );
   return go.length && stay.length
     ? `Only ${go.map((x) => (x === 'USDC' ? 'dollars' : x)).join(' and ')} can be sent from here yet. ${stay.length > 3 ? 'Your other coins stay' : `${stay.map((h) => h.name ?? h.asset).join(' and ')} ${stay.length > 1 ? 'stay' : 'stays'}`} in your wallet.`

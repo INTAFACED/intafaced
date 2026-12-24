@@ -19,6 +19,7 @@ import {
   day,
   everyTrade,
   hour,
+  inCoin,
   many,
   pct,
   plain,
@@ -785,7 +786,7 @@ const OneLine = memo(function OneLine({
         ) : l.what === 'trade' ? (
           <Did of={madeBy(l, trade, part)} />
         ) : (
-          <Made what={l.what} words={l.words} amount={l.amount} />
+          <Made what={l.what} words={l.words} amount={l.amount} coin={inCoin(l)} />
         )
       }
       d={<span className="dim">{hour(l.at)}</span>}

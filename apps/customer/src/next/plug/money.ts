@@ -330,6 +330,8 @@ export interface Line extends Event {
   /** Second line: "Filled at 64,210", "To 0x12ab…9f". */
   more: string | null;
   asset: string;
+  /** How much of `asset` moved, signed, where that isn't dollars. `amount` is then null: a screen writes that one in dollars. */
+  coin?: Dec;
   /**
    * What it did to everything the person has, in dollars, fee included. "0" for a move between their own places. Null: nobody knows what it
    * was worth that day or what it cost. Say so, never $0. It is then in no sum, and `gaps` says that too.
