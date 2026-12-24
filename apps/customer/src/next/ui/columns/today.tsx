@@ -2,7 +2,7 @@
  * The market of today as one picture, for somebody the app knows nothing about yet: each market is one bar, from the one that rose most to the one
  * that fell most. It stands where a person's own line stands once they are in. The Mac and the phone draw the same one.
  */
-import { useMemo, useState, type CSSProperties, type JSX } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { pct, tone, useKnown, useOpen, usePlug } from './kit.tsx';
 import { useWhy } from './state.tsx';
 import './today.css';
@@ -15,6 +15,14 @@ interface Bar {
 }
 /** A side with little in it keeps so much of the height that its bars can still be seen. */
 const LEAST = 0.12;
+
+/** Nobody is signed in: Home holds what anybody may see. `under`: they are at the door over it, and until they are through, what they saw stays. */
+export function useVisits(under: boolean): boolean {
+  const visitor = useKnown(usePlug().who)?.as === 'visitor',
+    was = useRef(visitor);
+  was.current = visitor || (was.current && under);
+  return was.current;
+}
 
 export function Today(): JSX.Element {
   const plug = usePlug(),

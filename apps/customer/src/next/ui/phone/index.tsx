@@ -328,7 +328,15 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
                 {[room, ...ALL.filter((r) => r !== room)].map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
                     <Guard>
-                      {r === 'home' ? <PhoneHome /> : r === 'markets' ? <MarketsRoom /> : r === 'money' ? <MoneyRoom /> : <ActivityRoom />}
+                      {r === 'home' ? (
+                        <PhoneHome under={under} />
+                      ) : r === 'markets' ? (
+                        <MarketsRoom />
+                      ) : r === 'money' ? (
+                        <MoneyRoom />
+                      ) : (
+                        <ActivityRoom />
+                      )}
                     </Guard>
                   </Activity>
                 ))}
