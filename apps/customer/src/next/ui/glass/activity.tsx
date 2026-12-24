@@ -31,7 +31,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const days = useKnown(plug.money?.days?.('ALL')),
     byWeek = useKnown(plug.money?.days?.('ALL', 'week')),
     trades = useKnown(everyTrade(plug)),
-    untold = useKnown(plug.untold),
+    untold = useKnown(plug.money?.untold),
     today = keyDay(Date.now()),
     last = trail.at(-1),
     over = !!last && !OWN.has(last.k);

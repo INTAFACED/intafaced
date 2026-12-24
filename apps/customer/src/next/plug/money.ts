@@ -509,6 +509,8 @@ export interface Money {
   days?(range: Range, by?: 'day' | 'week' | 'month'): Live<readonly Day[]>;
   /** Every trade that is over, newest first, as far back as the exchange lists them. `Plug.trades` has only those that began in the last seven days. */
   trades?: Live<readonly Trade[]>;
+  /** Trades that ended in the same time and aren't in `trades`: the exchange no longer lists all of them, so nobody knows what they came to. The sums hold the part that is listed. */
+  untold?: Live<readonly { market: MarketId; at: Time }[]>;
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first

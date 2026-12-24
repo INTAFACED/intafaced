@@ -896,8 +896,6 @@ export interface Plug {
   orders: Live<readonly Order[]>;
   fills: Live<readonly Fill[]>;
   trades?: Live<readonly Trade[]>; // newest first
-  /** Trades that ended and aren't in `trades`: the exchange no longer lists all of them, so nobody knows what they came to. The sums know the part that is listed. */
-  untold?: Live<readonly { market: MarketId; at: Time }[]>;
   /** Every order of the last seven days that filled something, and every other one that the exchange still lists. The newest first. */
   records?: Live<readonly OrderRecord[]>;
   /**

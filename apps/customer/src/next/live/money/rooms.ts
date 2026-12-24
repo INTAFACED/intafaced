@@ -355,6 +355,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   results: resultsFor,
   days: (range, by = 'day') => daysFor(`${range} ${by}`),
   trades: everyTrade,
+  untold: everyUntold,
   activity,
   statements,
   years,
