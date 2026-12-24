@@ -112,7 +112,6 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     account,
     coins: async () => COINS,
     volume: async () => new Map([['2026-12-20', a('6000000')]]),
-    total: async () => ({ worth: total, futures: ZERO }),
     role: async (address: string) => (address === KEY ? { is: 'trading key' as const, of: PUBLIC } : { is: 'never used' as const }),
     others: async () => [{ name: 'second', address: OTHER }],
     hold: () => void (held.until = new Promise((go) => (held.go = go))),
@@ -120,7 +119,7 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     traders: async (): Promise<readonly string[]> => [],
     fills: async () => ({ fromMs: null, lines: [] }),
     funding: async () => ({ fromMs: null, lines: [] }),
-    record: async () => ({ now: NOTHING, points: [], futures: [] }),
+    record: async () => ({ now: { worth: total, futures: ZERO }, points: [], futures: [] }),
     moves: async () => ({ fromMs: null, lines: [] }),
   } satisfies PublicReads & Record<string, unknown>;
 }
@@ -496,6 +495,7 @@ it('a borrowed book comes over whole, says whose it is to nobody, and is never o
   await vi.waitFor(async () => expect((await view(w, who)).copy).not.toBeNull());
   const now = await view(w, who);
   expect(now.copy).toMatchObject({ address: null, elsewhere: null, positions: 3, orders: 1 });
+  expect(now.reading?.found).toMatchObject({ address: null, elsewhere: null, history: null });
   const told = JSON.stringify([one, now], (_, value: unknown) => (typeof value === 'bigint' ? String(value) : value));
   expect(told).not.toContain(good.slice(2));
   expect((await positionOf(w, who))?.size).toBe(a('0.1'));
@@ -703,31 +703,32 @@ it.each([
   } as const;
   const from = {
     ...reads(there({ dollars: '9600', open: [long('BTC', '0.1', { from: '96000', now: '100000' })] })),
-    total: async () => {
-      if (known === null) throw new Error('busy');
-      return { worth: a('10000'), futures: a(known) };
-    },
     // They traded there since, so the copy made something else than they did.
     fills: vi.fn(async () => ({
       fromMs: null,
       lines: [{ ...later, taker: true, fee: a('4.4'), feeCoin: 'USDC', liquidates: false, atMs: read + hour / 2 }],
     })),
-    record: async () => ({
-      now: { worth: a('10000'), futures: a('2000') },
-      points: [
-        { atMs: read - 2 * hour, worth: a('8900'), made: a('-1100') },
-        { atMs: read + hour, worth: a('10000'), made: ZERO },
-      ],
-      futures: [
-        { atMs: read - 2 * hour, made: a('-1100') },
-        { atMs: read + hour, made: ZERO },
-      ],
-    }),
+    record: async (_: string, turn?: 'person' | 'past') => {
+      if (turn !== 'past' && known === null) throw new Error('busy');
+      return {
+        now: { worth: a('10000'), futures: a(turn === 'past' ? '2000' : known!) },
+        points: [
+          { atMs: read - 2 * hour, worth: a('8900'), made: a('-1100') },
+          { atMs: read + hour, worth: a('10000'), made: ZERO },
+        ],
+        futures: [
+          { atMs: read - 2 * hour, made: a('-1100') },
+          { atMs: read + hour, made: ZERO },
+        ],
+      };
+    },
   };
   from.fills.mockRejectedValueOnce(new Error('no answer'));
   const w = start(from);
   const who = person('read late');
-  await pasted(w, who);
+  const { reading } = await pasted(w, who);
+  // What it was worth before comes with the same answer, and everything else is told without it too.
+  expect(reading?.found?.history?.map(({ worth }) => f(worth)) ?? null).toEqual(known && ['8900', '10000']);
   await vi.waitFor(() => expect(w.warnings.join()).toContain('the past of a copy was not read'));
   w.now += hour;
   w.live('BTC', { bid: '109990', ask: '110010', mark: '110000' });

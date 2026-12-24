@@ -205,8 +205,8 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   'tradesFrom',
   'fundingFrom',
 ]);
-/** `at` is a time only where the copy of an account says when it was read. */
-const READ_AT_PARENTS: ReadonlySet<string> = new Set(['found', 'copy']);
+/** `at` is a time only where the copy of an account says when it was read, and what it was worth before. */
+const READ_AT_PARENTS: ReadonlySet<string> = new Set(['found', 'copy', 'history']);
 
 const OPAQUE_FIELDS: ReadonlySet<string> = new Set([
   'typedData',

@@ -1,5 +1,5 @@
 import { abs, add, compare, div, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { RealAccount, RealCoins, RealOrder, RealPosition, RealTotal } from '@intafaced/address-reader';
+import type { RealAccount, RealCoins, RealOrder, RealPosition, RealRecord } from '@intafaced/address-reader';
 import type { AccountCopyLeft, AccountCopyMade, AccountCopyOrder, AccountCopyTurned, AccountFound } from '@intafaced/venue-contracts';
 import { entryPriceOf, freeCoin, hourOf, riskOf, type PlacedOrder } from './account.js';
 import type { AccountChange } from './change.js';
@@ -38,8 +38,8 @@ export interface CopySource {
   readonly coins: RealCoins;
   /** What it traded on each of the last days. Null: not known, and then its fees begin at the first tier. */
   readonly volume: ReadonlyMap<string, Amount> | null;
-  /** What the exchange counts for the address in all. Null: not known. */
-  readonly total: RealTotal | null;
+  /** What the exchange counts for the address in all, now and before. Null: not known. */
+  readonly record: RealRecord | null;
 }
 
 export interface CopyInto {
@@ -63,7 +63,7 @@ const downTo = (amount: Amount, unit: Amount): Amount => {
  */
 export function writeCopy(
   tx: AccountChange,
-  { address, shown, real, coins, volume, total }: CopySource,
+  { address, shown, real, coins, volume, record }: CopySource,
   into: CopyInto,
 ): AccountFound | null {
   const s = tx.state;
@@ -173,7 +173,7 @@ export function writeCopy(
     steady: real.steady,
     there,
     here,
-    elsewhere: total === null || !shown ? null : besides(total.worth, there),
+    ...besideOf({ record, shown }, there),
     dollars,
     positions: (risk?.positions ?? [])
       .map(({ symbol, position, mode, x, value, unrealised, initial, liquidation }) => ({
@@ -208,21 +208,28 @@ export const toldOf = ({ futures: _ours, ...made }: KeptCopy): Omit<AccountCopyM
 
 /** What is kept of it with the account: what was copied and what wasn't. */
 export const keptOf = (
-  { dollars: _now, ...found }: AccountFound,
-  { total, shown }: Pick<CopySource, 'total' | 'shown'>,
+  { dollars: _now, history: _before, ...found }: AccountFound,
+  { record, shown }: Beside,
   made: Pick<KeptCopy, 'reading' | 'copiedAt'>,
 ): KeptCopy => ({
   ...found,
   // of a borrowed book it would say whose it is
-  futures: shown && total ? total.futures : null,
+  futures: shown && record ? record.now.futures : null,
   ...made,
   positions: found.positions.length,
   orders: found.orders.length,
   coins: found.coins.length,
 });
 
+type Beside = Pick<CopySource, 'record' | 'shown'>;
+/** What the exchange tells beside the account itself. Of a borrowed book it would say whose it is. */
+export const besideOf = ({ record, shown }: Beside, there: Amount): Pick<AccountFound, 'elsewhere' | 'history'> =>
+  record && shown
+    ? { elsewhere: besides(record.now.worth, there), history: record.points.map(({ atMs, worth }) => ({ at: new Date(atMs), worth })) }
+    : { elsewhere: null, history: null };
+
 /** The exchange counts its total at another second, so a difference that a price can make is none. */
-export function besides(total: Amount, there: Amount): Amount {
+function besides(total: Amount, there: Amount): Amount {
   const more = sub(total, there);
   return more > MONEY_UNIT * 1_000_000n && more * 100n > abs(total) ? downTo(more, CENT) : ZERO;
 }

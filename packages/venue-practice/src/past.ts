@@ -143,7 +143,7 @@ export class AccountPasts {
   }
 
   private async read({ no, address, at, futures, begins }: Unread): Promise<Past> {
-    const record = await this.reads.record(address);
+    const record = await this.reads.record(address, 'past');
     // The record ends with the moment it was asked, so what the copy has made by then is taken before anything else is waited for.
     const [made, soon] = [this.deps.madeNow(no), this.deps.now() - at.getTime() < SAME_MS];
     const [fills, coins, moves] = await Promise.all([
