@@ -794,17 +794,19 @@ async function openings() {
     const words = overTime(events);
     fs.writeFileSync(path.join(folder, `${screen}-${device}-opening.txt`), words);
     console.log(`--- ${what}\n${words.slice(0, 3000)}`);
-    // once more, with the names of our own functions
-    await page.goto('about:blank');
-    await wait(500);
-    await cdp.send('Profiler.enable');
-    await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
-    await cdp.send('Profiler.start');
-    await page.goto(SCREENS[screen], { waitUntil: 'commit' });
-    await wait(4_500);
-    const { profile: got } = await cdp.send('Profiler.stop');
-    await cdp.send('Profiler.disable');
-    fs.writeFileSync(path.join(folder, `${screen}-${device}-open.cpuprofile`), JSON.stringify(got));
+    // three more, with the names of our own functions: one alone says too little on a machine that isn't alone
+    for (const time of [1, 2, 3]) {
+      await page.goto('about:blank');
+      await wait(500);
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+      await cdp.send('Profiler.start');
+      await page.goto(SCREENS[screen], { waitUntil: 'commit' });
+      await wait(4_500);
+      const { profile: got } = await cdp.send('Profiler.stop');
+      await cdp.send('Profiler.disable');
+      fs.writeFileSync(path.join(folder, `${screen}-${device}-open-${time}.cpuprofile`), JSON.stringify(got));
+    }
   }
   await context.close();
 }
