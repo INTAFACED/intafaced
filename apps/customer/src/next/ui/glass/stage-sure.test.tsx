@@ -430,7 +430,7 @@ test('Activity shows just the selected trade and its own share of a reversal', (
     );
   const rows = [partial<Line>({ id: 'turn', at: SENT, words: 'BTC sold', more: '2 at 102', effect: '1.8', market })];
   const trades = cell([long, short]);
-  const activity = Object.assign(cell(partial<Activity>({ lines: rows })), { older: async () => false });
+  const activity = Object.assign(cell(partial<Activity>({ lines: rows, more: false, gaps: [] })), { older: async () => false });
   const candles = Object.assign(cell([]), { older: async () => false });
   const deals = [selected(long), selected(short)];
   const showTrade = (trade: Trade) => {
@@ -444,4 +444,39 @@ test('Activity shows just the selected trade and its own share of a reversal', (
   };
   expect(showTrade(long)).toEqual(['−$0.10', '+$1.90', '+$1.80']);
   expect(showTrade(short)).toEqual(['−$0.10', '−$3.10', '−$3.20']);
+});
+
+// Catches: a trade paying funding more than a hundred times whose first payments disappear from its detail.
+test('Activity counts all 101 funding payments while the full trade is being read', () => {
+  const market = 'BTC-PERP';
+  const paid = Array.from({ length: 101 }, (_, i) =>
+    partial<Line>({ id: String(i), market, what: 'funding', at: SENT + (i + 1) * 3600000, effect: '-0.01' }),
+  ).reverse();
+  const trade = partial<Trade>({
+    id: 'long',
+    market,
+    side: 'long',
+    openedAt: SENT,
+    closedAt: paid[0]!.at,
+    entry: '100',
+    exit: '100',
+    result: '-1.01',
+  });
+  const read = (more: boolean) =>
+    Object.assign(cell(partial<Activity>({ lines: more ? paid.slice(0, 100) : paid, more, gaps: [] })), { older: async () => false });
+  const page = read(true),
+    all = read(false);
+  const candles = Object.assign(cell([]), { older: async () => false });
+  const pending: Live<Deal> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
+  const showPayments = (partialPage: boolean) =>
+    draw(<Story of={[paid[0]!]} trade={trade} />, {
+      trades: cell([trade]),
+      candles: () => candles,
+      deal: () => pending,
+      money: partial<Money>({ activity: (ask) => (partialPage || ask?.what === 'funding' ? page : all) }),
+    });
+  showPayments(false);
+  expect(box.querySelector('.s-steps .s-fact')?.textContent).toContain('Funding101 times−$1.01');
+  showPayments(true);
+  expect(box.querySelector('.s-steps .s-fact')?.textContent).toBe('Fundingnot known');
 });

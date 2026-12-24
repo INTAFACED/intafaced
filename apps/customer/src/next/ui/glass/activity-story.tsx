@@ -198,7 +198,10 @@ function Steps({
   const plug = usePlug(),
     deal = useKnown(plug.deal?.(market, id ?? null)),
     own = deal?.is === (open ? 'open' : 'closed') ? deal : null,
-    all = useKnown(plug.money?.activity({ what: plug.deal ? 'funding' : 'all', market, from, to: to + 1 }))?.lines ?? [],
+    // The all-activity read carries the funding between orders. A funding-only page ends after 100 payments.
+    activity = useKnown(plug.money?.activity({ what: 'all', market, from, to: to + 1 })),
+    complete = activity && !activity.more && !activity.gaps.length,
+    all = activity?.lines ?? [],
     funding = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to);
   // A reversal belongs to both trades. Only the trade itself knows how much of its size, result and fee belongs here.
   const rest = plug.deal
@@ -254,10 +257,10 @@ function Steps({
       {funding.length || (own && !isZero(own.funding)) ? (
         <Fact
           n="Funding"
-          more={funding.length > 1 ? `${funding.length} times` : undefined}
+          more={complete && funding.length > 1 ? `${funding.length} times` : undefined}
           v={
             <>
-              <Did of={own?.funding ?? summed(funding)} />
+              <Did of={own?.funding ?? (complete ? summed(funding) : null)} />
               <em />
             </>
           }
