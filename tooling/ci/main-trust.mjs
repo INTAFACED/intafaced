@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // When one of main's runs ends red, opens the repair, once for each cause, and tells the pull request that broke it what fails.
-// The issue's label is what the builders look for. Nothing takes a change back by itself (Nino, 22 Dec 2026,
+// The issue's label is what the builders look for. Nothing takes a change back by itself (the owner, 22 Dec 2026,
 // project-state#5207), and until the launch a red walk doesn't stop the beta (phase.mjs). project-state's
 // machine/run/lost-watch.py wakes the chat behind the pull request.
 //

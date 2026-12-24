@@ -1,6 +1,6 @@
 # Which tests a change keeps
 
-**A passing test stays only if it guards money, sign-in, permissions, a launch journey or a fault a real person met** (Nino, 22 Dec 2026, project-state decision PR #5314). Any other test may go whole, with nothing in its place. Never remove a failing test to get green.
+**A passing test stays only if it guards money, sign-in, permissions, a launch journey or a fault a real person met** (the owner, 22 Dec 2026, project-state decision PR #5314). Any other test may go whole, with nothing in its place. Never remove a failing test to get green.
 
 - Judge a test by the code it runs, not by its name or folder. Rounding, queues, retries and order messages that a balance depends on are money.
 - Each money path keeps a test of its failures and an invariant test.
