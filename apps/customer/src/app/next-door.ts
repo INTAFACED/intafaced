@@ -61,8 +61,8 @@ async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<v
  */
 export async function askForNext(): Promise<void> {
   const files = import('../next/boot');
-  // a failed fetch is told below, where it is waited for
-  files.catch(() => undefined);
+  // The page that this address opens comes with them. A failed fetch is told below, where it is waited for.
+  files.then((next) => next.comeAlong()).catch(() => undefined);
   await pageSession.start();
   const asked = askForVisitors();
   let stop: () => void = () => undefined;

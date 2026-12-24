@@ -4,6 +4,7 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { NARROW, type NextPage } from '../app/next-paths';
 import { pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
@@ -14,7 +15,6 @@ import { backFrom, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, sign
 import type { Live, Plug } from './plug';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
-type Product = 'desk' | 'home' | 'phone' | 'door';
 const LOADS = {
   desk: () => import('./ui/desk'),
   home: () => import('./ui/glass'),
@@ -29,19 +29,20 @@ const Desk = lazy(LOADS.desk),
 
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
 const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
-const NARROW = 600;
 /** How long the page that stands has the line and the processor for itself. */
 const NEXT_MS = 4_000;
 const PHONE_PAGE = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
 /** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
 const small = (): boolean => Math.min(screen.width, screen.height) < NARROW || innerWidth < NARROW;
-const productOf = (at: Visit): Product => (at.room === 'door' ? 'door' : small() ? 'phone' : at.room === 'desk' ? 'desk' : 'home');
+const standsAt = (at: Visit): NextPage => (at.room === 'door' ? 'door' : small() ? 'phone' : at.room === 'desk' ? 'desk' : 'home');
+/** The files of the page this address opens. Whoever draws them waits for the same ones, and tells a failure there. */
+export const comeAlong = (): void => void LOADS[standsAt(visitAt(location))]().catch(() => undefined);
 
 /** On Home a digit belongs to the amount that is open, never to the size of the page. */
 const typing = (): boolean => document.querySelector('.glass [data-main]') !== null;
-let standing: { is: Product; end(): void } | null = null;
+let standing: { is: NextPage; end(): void } | null = null;
 /** Sets the page up for a product before its first draw, so that nothing jumps. */
-function setUp(is: Product): void {
+function setUp(is: NextPage): void {
   if (standing?.is === is) return;
   standing?.end();
   const phone = is === 'phone' || (is === 'door' && small()),
@@ -76,7 +77,7 @@ const elsewhere = (at: Visit): boolean => !drawn(at);
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const [now, stand] = useState(() => {
     const at = visitAt(location);
-    return { at, is: productOf(at) };
+    return { at, is: standsAt(at) };
   });
   const between = useRef<Way | null>(null);
   useEffect(() => {
@@ -94,7 +95,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     return () => clearTimeout(soon);
   }, [now.is, ahead]);
   const go = useCallback((at: Visit, step: () => void) => {
-    const is = productOf(at);
+    const is = standsAt(at);
     // The next product is there before the page changes, so nobody looks at an empty one.
     void LOADS[is]().then(() => {
       const change = (): void => {
@@ -144,7 +145,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     // Home and the phone walk their own steps; this hears a step from one product to another, and one between the pages of the door.
     const back = (): void => {
       const at = visitAt(location),
-        is = productOf(at);
+        is = standsAt(at);
       if (is !== standing?.is || is === 'door') go(at, () => undefined);
     };
     let wide = innerWidth;
@@ -190,7 +191,6 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 export function begin(): void {
   const door = doorBefore(location, pageSession.getState().session !== null);
   if (door) history.replaceState(null, '', door);
-  const is = productOf(visitAt(location));
-  setUp(is);
-  void LOADS[is]().catch(() => undefined);
+  setUp(standsAt(visitAt(location)));
+  comeAlong();
 }

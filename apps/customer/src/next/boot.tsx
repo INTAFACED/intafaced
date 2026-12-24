@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
 import { Waiting } from './enter/waiting';
-import { begin, Front, takeDown } from './front';
+import { begin, comeAlong, Front, takeDown } from './front';
 import { openPlug } from './live';
 
 /**
@@ -21,6 +21,9 @@ function emptyPage() {
   if (!element) throw new Error('Customer root element is missing');
   return createRoot(element);
 }
+
+/** The door calls it while it still asks who this is, so that the page this address opens is there when the answer is. It draws nothing. */
+export { comeAlong };
 
 /** What stands there while nobody answers who this is. `askNow`: without waiting for the next time. What it returns takes it away. */
 export function standBy(askNow: () => void): () => void {
