@@ -57,11 +57,12 @@ function crowded(): { over(): void } {
   return { over: () => void (full = false) };
 }
 
-// Catches: the new front opening on what the browser says (its memory is set in every case here), or without a sign-in.
+// Catches: somebody's account opening in the new front on what the browser says, and a visitor who never had it here getting it.
 it.each([
-  ['an account that is not on the list', () => session({})],
-  ['nobody signed in', refused],
-])('opens nothing for %s, and goes back to the old front', async (_who, answer) => {
+  ['an account that is not on the list', () => session({}), true],
+  ['a visitor in a browser that never had it', refused, false],
+])('opens nothing for %s, and goes back to the old front', async (_who, answer, had) => {
+  if (!had) localStorage.clear();
   server(answer);
   await (await import('./next-door')).askForNext();
   expect(opened).not.toHaveBeenCalled();
@@ -80,12 +81,26 @@ it('does not ask again by itself right after a no', async () => {
   expect(remembersNext()).toBe(false);
 });
 
-// Catches: a sign-out that the page's own reload cuts off, so that the person is still signed in afterwards.
-it('opens for an account on the list, and after a sign-out leaves only when the server has heard of it', async () => {
+// Catches: somebody who signs out of the new front, or whose sign-in ended, meeting today's sign-in page the next time.
+it('stays after a sign-out, and is there for whoever comes back to this browser', async () => {
   server(() => session({ front: 'next' }));
   await (await import('./next-door')).askForNext();
-  expect(opened).toHaveBeenCalledOnce();
+  await (await import('../features/session/page-session')).signOut();
+  expect([opened.mock.calls.length, closed.mock.calls.length, reload.mock.calls.length]).toEqual([1, 0, 0]);
+  vi.resetModules();
+  server(refused);
+  await (await import('./next-door')).askForNext();
+  expect(opened).toHaveBeenCalledTimes(2);
   expect(reload).not.toHaveBeenCalled();
+  expect(localStorage.getItem(FRONT_MEMORY)).toBe('next');
+});
+
+// Catches: a sign-out that the page's own reload cuts off, so that the person is still signed in afterwards.
+it('leaves after a sign-out only when the server has heard of it, where this browser may not keep it', async () => {
+  server(() => session({ front: 'next' }));
+  await (await import('./next-door')).askForNext();
+  localStorage.clear();
+  await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
   reload.mockImplementation(() => void calls.push('reload'));
   const { signOut } = await import('../features/session/page-session');
   const done = signOut();
@@ -93,12 +108,12 @@ it('opens for an account on the list, and after a sign-out leaves only when the 
   await done;
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(calls).toEqual(['refresh', 'logout', 'reload']);
-  expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
 });
 
 // Catches: a sign-out that puts today's app there for a minute, because nobody had said yet what a visitor gets.
 it('asks again after a sign-out when nobody has said yet what a visitor gets', async () => {
   document.documentElement.setAttribute(FOR_EVERYBODY, '');
+  localStorage.clear();
   server(() => session({ front: 'next' }), 'next');
   crowded();
   await (await import('./next-door')).askForNext();
@@ -155,7 +170,7 @@ it.each([
 // new front with it. Nobody answering is not a no.
 it.each([
   ['a signed-in person', () => session({ front: 'next' }), null, true],
-  ['somebody whose sign-in is gone, and visitors may not see it', refused, null, false],
+  ['somebody whose sign-in is gone, and visitors may not see it', refused, null, true],
   ['somebody whose sign-in is gone, and visitors may see it', refused, 'next' as const, true],
 ])('waits while nobody answers, and then opens what is right for %s', async (_who, answer, visitors, next) => {
   let down = true;
@@ -177,6 +192,7 @@ it.each([
 
 // Catches: a visitor who gets today's app because too many people behind the same address asked in that minute.
 it('takes "too many requests" for no answer yet, not for a no', async () => {
+  localStorage.clear();
   server(refused, 'next');
   const crowd = crowded();
   const done = (await import('./next-door')).askForNext();
