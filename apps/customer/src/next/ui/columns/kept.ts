@@ -1,5 +1,6 @@
 /** Things that are made, or happen, only when something named becomes another one. Whatever else they read is taken as it is at that moment. */
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react';
+import type { Refused } from '../../plug.ts';
 
 /** Made once and kept until one of `by` is another one: an order of lines has to stand still under a hand, though the prices in it move all the time. */
 export function useKept<T>(by: readonly unknown[], make: () => T): T {
@@ -20,4 +21,33 @@ export function useOnLayout(by: readonly unknown[], run: Run): void {
   const time = useKept(by, () => ({})),
     go = useEffectEvent(run);
   useLayoutEffect(() => go(), [time]);
+}
+
+const AGAIN_MS = 4000;
+/**
+ * Asks for a review, and after a refusal once more, 4 seconds after that answer came. Counted from the question instead, an answer that took longer was thrown
+ * away for the next one each time, and on a slow day the review never came back.
+ */
+export function askReview<R extends object>(
+  ask: () => Promise<R | Refused>,
+  wait: number,
+  heard: { got(r: R): void; not(words: string): void; again(): void },
+): () => void {
+  let on = true,
+    t: ReturnType<typeof setTimeout>;
+  const not = (words: string): void => {
+    if (!on) return;
+    heard.not(words);
+    t = setTimeout(heard.again, AGAIN_MS);
+  };
+  t = setTimeout(() => {
+    ask().then(
+      (x) => ('refused' in x ? not(x.words) : on && heard.got(x)),
+      () => not('No answer. Try again.'),
+    );
+  }, wait);
+  return () => {
+    on = false;
+    clearTimeout(t);
+  };
 }
