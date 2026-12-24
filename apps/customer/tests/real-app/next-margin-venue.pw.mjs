@@ -53,6 +53,11 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
   const confirmButton = reviewBox.getByRole('button', { name: /^Confirm / });
   const label = (name) => reviewBox.getByText(name, { exact: true }).locator('..').locator('span').last();
   const initial = await own();
+  const listing = (await read('/markets')).find((m) => m.symbol === market);
+  const digits = (listing.tickSize.split('.')[1] ?? '').replace(/0+$/, '').length;
+  const step = 10n ** BigInt(18 - digits);
+  // The exchange keeps the unrounded liquidation level. The desk shows it to the market's price digits, half up.
+  const displayed = (px) => ((px + step / 2n) / step) * step;
   const start = await held();
   expect(start.marginMode).toBe('isolated');
   const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Edit ETH exits' }) });
@@ -94,7 +99,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
     expect(adding ? at < was : at > was).toBe(true);
     expect(toUnits(p.liquidationPrice.value)).toBe(at);
     await expect(level).toBeVisible(wait);
-    await expect.poll(async () => toUnits(numbersIn(await level.innerText())[0]), wait).toBe(at);
+    await expect.poll(async () => toUnits(numbersIn(await level.innerText())[0]), wait).toBe(displayed(at));
     if (!adding) expect(toUnits(now.removable)).toBe(0n);
   }
   expect(toUnits((await own()).margin)).toBe(toUnits(initial.minimumMargin));
