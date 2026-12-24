@@ -1,3 +1,6 @@
+import { useFirst } from '../first/entry.ts';
+import { AccountView } from '../first/book.tsx';
+import { Balance, Welcome } from '../first/welcome.tsx';
 /**
  * Home on the phone: in three seconds what you have, what needs you and how your trades stand; then what is yours, the world, and what comes
  * and came by itself. The total leads and lies straight on the liquid. Everything else is quiet glass under it.
@@ -287,6 +290,7 @@ export function PhoneHome(): JSX.Element {
   const plug = usePlug(),
     [all, show] = useState(false),
     fresh = useFresh();
+  const first = useFirst();
   useLines(plug);
   useLeft();
   const need = needs(plug),
@@ -309,18 +313,43 @@ export function PhoneHome(): JSX.Element {
   );
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
-    holdings && !coins.length && !trades.length
+    holdings && positions && !coins.length && !trades.length
       ? biggest(known(plug.daily?.assets.read()) ?? [], (a) => toPixel(known(plug.daily?.board?.read())?.rows[a.id]?.volume ?? '0')).slice(
           0,
           6,
         )
       : [];
+  if (first.active)
+    return (
+      <div className="home">
+        <Top plug={plug} visitor={false} />
+        <AccountView first={first} Pane={Pane} phone />
+      </div>
+    );
   return (
     <div className="home">
       <Top plug={plug} visitor={who?.as === 'visitor'} />
-      <Scrub />
-      <Presses />
-      <Needs all={need} trades={trades.length > 0} />
+      {first.visible ? (
+        <>
+          <Pane label="Your trades" className="ft-entry">
+            <Welcome first={first} phone />
+          </Pane>
+          <Pane label="Play money">
+            <Balance />
+          </Pane>
+        </>
+      ) : (
+        <>
+          <Scrub />
+          <Presses />
+          {first.available ? (
+            <button type="button" className="press quiet ft-reopen" onClick={first.open}>
+              Use my trades
+            </button>
+          ) : null}
+          <Needs all={need} trades={trades.length > 0} />
+        </>
+      )}
       {noTrades ? (
         <Pane label="Open trades">
           <Title>Open trades</Title>
@@ -491,7 +520,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
         ))}
       </Pane>
     );
-  if (why && (trades || !todo.length || /^Reading|right now\.$/.test(why)))
+  if (why && (!who?.next || trades || !todo.length || /^Reading|right now\.$/.test(why)))
     return (
       <Pane className="needs" label="Your account">
         <Title>Your account</Title>

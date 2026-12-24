@@ -1,0 +1,121 @@
+/** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
+import { useEffect, useMemo, useState } from 'react';
+import { usePart } from '../../base/use-live.ts';
+import { isZero } from '../../base/dec.ts';
+import type { Known, Plug, Position } from '../../plug.ts';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import type { CopyPart } from './copy.ts';
+import { useWould } from '../glass/would.ts';
+
+export const example = (live: Known<readonly Position[]>): string => {
+  if (live.is !== 'known') return 'Find a market';
+  const p = live.value[0];
+  return p ? 'what if everything falls 10%' : 'long ETH risk 1% stop 2%';
+};
+
+export function useExample(plug: Plug) {
+  usePart(plug.positions, (p) => p.map((x) => x.market).join());
+  return example(plug.positions.read());
+}
+
+/** Open the ordinary line at either edge of the page. No command is run. */
+const lines = new WeakMap<Plug, (text: string) => void>();
+export function useFirstLine(plug: Plug, show: (text: string) => void) {
+  useEffect(() => {
+    lines.set(plug, show);
+    return () => {
+      lines.delete(plug);
+    };
+  }, [plug, show]);
+}
+export function showLine(plug: Plug, text: string) {
+  lines.get(plug)?.(text);
+}
+
+export type Look = {
+  plug: Plug;
+  origin: 'sample';
+  time: number;
+};
+export function useFirst() {
+  const plug = usePlug(),
+    who = useKnown(plug.who);
+  const account = usePart(plug.account, (a) => a.everything !== undefined && a.inTrading !== null);
+  const holdings = usePart(plug.holdings, (h) => h.every((x) => x.asset === 'USDC' && !x.onItsWay));
+  const trades = usePart(plug.positions, (ps) => ps.length);
+  const orders = usePart(plug.orders, (os) => os.length);
+  const fills = usePart(plug.fills, (fs) => fs.length);
+  const todo = useKnown(plug.daily?.todo);
+  const gaps = useKnown(plug.money?.gaps);
+  const saved = useMemo(() => plug.kept?.('first-look-dismissed', false), [plug]);
+  const dismissed = useKnown(saved);
+  const copy = (plug as Plug & { copy?: CopyPart }).copy;
+  const now = useKnown(copy?.now);
+  const [page, set] = useState<'begin' | 'show' | 'no'>('begin');
+  const [book, read] = useState<Look | null>(null);
+  const asking = useWould((w) => w.key);
+  const available = plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet && !!document.getElementById('beta-try');
+  const newAccount =
+    account.is === 'known' &&
+    account.value &&
+    holdings.is === 'known' &&
+    holdings.value &&
+    trades.is === 'known' &&
+    !trades.value &&
+    orders.is === 'known' &&
+    !orders.value &&
+    fills.is === 'known' &&
+    !fills.value &&
+    !gaps?.some((g) => g.id === 'trading') &&
+    todo?.some((t) => t.id === 'trade' && t.state === 'open');
+  const ready =
+    trades.is === 'known' &&
+    holdings.is === 'known' &&
+    orders.is === 'known' &&
+    account.is === 'known' &&
+    account.value &&
+    !gaps?.some((g) => g.id === 'trading');
+  const visible = available && (page === 'show' || (page === 'begin' && !dismissed && newAccount && (!copy || now?.at === 'none')));
+  const copied = visible && now?.at === 'copied' && !!ready;
+  const active = visible && (now?.at === 'read' || now?.at === 'copied' || !!book);
+  const leave = () => {
+    read(null);
+    set('no');
+    saved?.set(true);
+  };
+  const back = () => {
+    read(null);
+    set('show');
+  };
+  useEffect(() => {
+    read(null);
+    set('begin');
+  }, [who?.name, plug]);
+  useEffect(() => {
+    if (!visible) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.palette.open,.dock.typing,.stage,.sh')) return;
+      if (book) back();
+      else leave();
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [visible, book, saved]);
+  return {
+    visible: !!visible && !asking,
+    active: !!active && !asking,
+    copy,
+    now,
+    copied,
+    ready,
+    available,
+    book: visible && !asking ? book : null,
+    leave,
+    back,
+    read,
+    open: () => set('show'),
+  };
+}
+export type First = ReturnType<typeof useFirst>;
+
+export const amount = (value: string): boolean => /^\d{1,14}(?:\.\d{1,12})?$/.test(value) && !isZero(value);

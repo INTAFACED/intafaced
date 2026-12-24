@@ -1,3 +1,6 @@
+import { useFirst } from '../first/entry.ts';
+import { AccountView } from '../first/book.tsx';
+import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
 import { memo, useMemo, type CSSProperties, type JSX, type ReactNode } from 'react';
@@ -90,6 +93,7 @@ export const Item = ({
 export const GlassHome = memo(function GlassHome(): JSX.Element {
   const plug = usePlug(),
     open = useOpen();
+  const first = useFirst();
   useLines(plug);
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
@@ -110,30 +114,48 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
     vast = size.w > 2900,
     few = holdings !== null && coins.length < 5,
     quiet = positions !== null && next.length < 5;
+  if (first.active) return <AccountView first={first} Pane={Pane} />;
   return (
     <div className={`home${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
-      <Pane className="hero" label="Everything you have" edge={20}>
-        <Hero>
-          <nav className="do" aria-label="Your money">
-            {(
-              [
-                ['Add', 'in', { k: 'add' }],
-                ['Send', 'person', { k: 'people' }],
-                ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
-                ['Buy', 'wallet', { k: 'markets', buy: true }],
-              ] as [string, string, Page][]
-            ).map(([w, s, p]) => (
-              <button key={w} type="button" onClick={() => open('', p)}>
-                <Sign of={s} />
-                {w}
-              </button>
-            ))}
-          </nav>
-        </Hero>
-        <Vial />
-      </Pane>
+      {first.visible ? (
+        <Pane className="hero ft-entry" label="Your trades" edge={20}>
+          <Welcome first={first} />
+        </Pane>
+      ) : (
+        <Pane className="hero" label="Everything you have" edge={20}>
+          <Hero>
+            <nav className="do" aria-label="Your money">
+              {first.available ? (
+                <button type="button" onClick={first.open}>
+                  Use my trades
+                </button>
+              ) : null}
+              {(
+                [
+                  ['Add', 'in', { k: 'add' }],
+                  ['Send', 'person', { k: 'people' }],
+                  ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
+                  ['Buy', 'wallet', { k: 'markets', buy: true }],
+                ] as [string, string, Page][]
+              ).map(([w, s, p]) => (
+                <button key={w} type="button" onClick={() => open('', p)}>
+                  <Sign of={s} />
+                  {w}
+                </button>
+              ))}
+            </nav>
+          </Hero>
+          <Vial />
+        </Pane>
+      )}
       <div className="aside">
-        <Needs all={need} />
+        {first.visible && !need.length ? (
+          <Pane label="Play money">
+            <Balance />
+          </Pane>
+        ) : (
+          <Needs all={need} />
+        )}
         <While />
         <Coming all={next} short={quiet} />
         {quiet ? <Movers busy={vast} /> : null}
@@ -153,7 +175,7 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
         ) : null}
         <Tiles
           many={!trades.length ? 9 : tall ? (vast ? 15 : 12) : 8}
-          begins={holdings !== null && !coins.length && !trades.length}
+          begins={!first.visible && positions !== null && holdings !== null && !coins.length && !trades.length}
           mine={new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))])}
         />
       </div>
@@ -284,7 +306,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
       </Pane>
     );
   const trades = (known(plug.positions.read()) ?? []).length > 0,
-    starts = !trades && todo.length > 0 && !why?.startsWith('Reading');
+    starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
   return (
     <Pane className="needs calm" label="What needs you">
       <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? 'You can leave it alone' : 'Where to begin'}</Title>

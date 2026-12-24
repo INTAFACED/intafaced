@@ -1,3 +1,4 @@
+import { useExample, useFirstLine } from '../first/entry.ts';
 /**
  * The one line. It lies at the top of every room: type a coin, a person or what should happen. Under it stands what it found, and beside
  * that what the chosen one is or would do, before anything is pressed. Enter goes there; whatever moves money goes to its review first.
@@ -264,8 +265,10 @@ function starts(plug: Plug): Entry[] {
   for (const [say, words] of [
     ...(first
       ? [[`close half of ${first}`, 'Sells half of your trade. You see the review before anything is sent.']]
-      : [['buy btc 25', 'Buys Bitcoin for 25 dollars. You see the review first.']]),
-    ['tell me when eth hits 1600', 'It rings while this page is open.'],
+      : [['long eth risk 1% stop 2%', 'See the size and estimated cost at the stop.']]),
+    ...(first
+      ? [['can I walk away?', 'Check your exits for the next 24 hours.']]
+      : [['tell me when eth hits 1600', 'It rings while this page is open.']]),
     ['what if everything falls 10%', 'What your trades would make or lose.'],
   ] as [string, string][])
     out.push({
@@ -567,6 +570,12 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     blank = !s.text.trim(),
     would = useContext(WouldIs),
     times = useContext(HouseIs).times;
+  const suggestion = useExample(plug);
+  useFirstLine(plug, (text) => {
+    if (!cmd.c.read().open) cmd.c.open();
+    cmd.c.type(text);
+    field.current?.focus();
+  });
   const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd], () =>
     !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
   );
@@ -740,7 +749,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <input
                 ref={field}
                 value={s.text}
-                placeholder="Search, or say it: “close half of btc”"
+                placeholder={`Search, or say it: “${suggestion}”`}
                 aria-label="Search or say what to do"
                 autoComplete="off"
                 spellCheck={false}
@@ -813,7 +822,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <div className="a-none">
                 <p>{s.loading ? 'Reading…' : 'I don’t understand that yet. Say it like one of these:'}</p>
                 <div>
-                  {['close half of btc', 'send 200 to mara', 'tell me when eth hits 1600'].map((w) => (
+                  {[suggestion, 'what if everything falls 10%', 'tell me when eth hits 1600'].map((w) => (
                     <button
                       key={w}
                       type="button"
