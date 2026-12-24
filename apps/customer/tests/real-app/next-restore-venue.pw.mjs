@@ -12,6 +12,7 @@ const symbol = 'ETH-PERP';
 test('J-charts-desk-07 #2 drag the order book across the chart, resize and restore the trading desk', async ({ page }) => {
   test.setTimeout(210000);
   page.setDefaultTimeout(30000);
+  await page.setViewportSize({ width: 1700, height: 1000 });
   const { owner, privateKey } = await wallet(symbol);
   await openToTrade(page, run.read().listed, privateKey);
   await fillTicket(page, { market: symbol, side: 'long', size: '0.1', stop: '2800' });
@@ -45,10 +46,23 @@ test('J-charts-desk-07 #2 drag the order book across the chart, resize and resto
   await live();
   const shifted = await bounds();
   expect(shifted[0]).toBeLessThan((await chart.boundingBox()).x);
-  await handle.click();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Order book box' })).toBeHidden(wait);
-  await page.keyboard.press('Alt+BracketRight');
+  // Pull the divider between the book and chart. Other separators can cross its x-coordinate.
+  const [left, top, width, height] = shifted;
+  const edges = page.getByRole('separator', { name: 'Resize panels' });
+  const split = await edges.evaluateAll(
+    (all, { x, y }) =>
+      all
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.height > r.width && r.top < y && r.bottom > y)
+        .map((r) => r.left + r.width / 2)
+        .sort((a, b) => Math.abs(a - x) - Math.abs(b - x))[0],
+    { x: left + width, y: top + height / 2 },
+  );
+  expect(Math.abs(split - left - width)).toBeLessThan(12);
+  await page.mouse.move(split, top + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(split + 28, top + height / 2, { steps: 8 });
+  await page.mouse.up();
   await expect.poll(async () => (await bounds())?.[2], wait).toBeGreaterThan(shifted[2]);
   await live();
   await button('Desks').click();
