@@ -10,8 +10,11 @@ type Markets = Awaited<ReturnType<Door['markets']>>;
 type Candles = Awaited<ReturnType<Door['marketCandles']>>;
 type Asked = Parameters<Door['marketCandles']>[0];
 
-/** One market that began `began`, whose price is the number of its hour or day since 1970. `quiet`: days in which nobody traded. */
-function exchange(began: number, quiet: readonly number[] = []) {
+/**
+ * One market that began `began`, whose price is the number of its hour or day since 1970. `quiet`: days in which nobody traded. `filled`:
+ * from when the exchange shows higher prices that nobody traded at there.
+ */
+function exchange(began: number, quiet: readonly number[] = [], filled = began) {
   const asked: Asked[] = [];
   const it = { now: Date.parse('2026-12-24T10:20:00Z'), down: false, asked };
   const listed = partial<Markets['value'][number]>({
@@ -28,16 +31,16 @@ function exchange(began: number, quiet: readonly number[] = []) {
       const step = read.interval === '1h' ? HOUR : DAY;
       const end = Math.min(read.openBefore?.getTime() ?? Infinity, (Math.floor(it.now / step) + 1) * step);
       const value: Candles['value'][number][] = [];
-      for (let at = Math.max(began, end - read.limit * step); at < end; at += step) {
+      for (let at = Math.max(filled, end - read.limit * step); at < end; at += step) {
         if (step === DAY && quiet.includes(at)) continue;
         const price = parseAmount(String(at / step));
         value.push({
           openAt: new Date(at),
           openPrice: price,
-          highPrice: price + parseAmount('0.5'),
+          highPrice: price + parseAmount(at < began ? '1000000' : '0.5'),
           lowPrice: price,
           closePrice: price,
-          baseVolume: 1n,
+          baseVolume: at < began ? 0n : 1n,
         });
       }
       return partial<Candles>({ value });
@@ -53,9 +56,9 @@ const daysOf = async (lines: VenueDayLines) => (await lines.days()).markets['BTC
 const day = (iso: string) => Date.parse(iso) / DAY;
 
 describe('the last three months of every market', () => {
-  // Catches: a week, a month or a highest price worked out from the wrong day, which types can't see.
+  // Catches: a week, a month or a highest price worked out from the wrong day, or from before the market traded here, which types can't see.
   it('reads every day once, then only the day that ended, and leaves a day without a trade empty', async () => {
-    const market = exchange(Date.parse('2023-03-01T00:00:00Z'), [Date.parse('2026-12-20T00:00:00Z')]);
+    const market = exchange(Date.parse('2023-03-01T00:00:00Z'), [Date.parse('2026-12-20T00:00:00Z')], Date.parse('2020-08-19T00:00:00Z'));
     const store = memory();
     const lines = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now) });
     await lines.tick();
