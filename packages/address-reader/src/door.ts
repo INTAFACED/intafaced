@@ -19,12 +19,15 @@ const ABOUT_ACCOUNT = {
   fills: 'userFills',
   slices: 'userTwapSliceFills',
   funding: 'userFunding',
+  moves: 'userNonFundingLedgerUpdates',
 } as const;
+/** A list that is asked from a moment on. */
+export type Since = 'funding' | 'moves';
 const ABOUT_ALL = { coins: 'spotMetaAndAssetCtxs', lists: 'allPerpMetas' } as const;
 
 export type Question =
-  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, 'funding'>; readonly address: string }
-  | { readonly of: 'funding'; readonly address: string; readonly sinceMs: number }
+  | { readonly of: Exclude<keyof typeof ABOUT_ACCOUNT, Since>; readonly address: string }
+  | { readonly of: Since; readonly address: string; readonly sinceMs: number }
   | { readonly of: keyof typeof ABOUT_ALL };
 
 export type Stream =
@@ -79,8 +82,7 @@ function timeOf(value: unknown): number {
 export function questionBody(question: Question): string {
   if ('address' in question && Object.hasOwn(ABOUT_ACCOUNT, question.of)) {
     // One order that was filled by many others at the same moment is one line, so the same answer reaches much further back.
-    const more =
-      question.of === 'fills' ? { aggregateByTime: true } : question.of === 'funding' ? { startTime: timeOf(question.sinceMs) } : {};
+    const more = question.of === 'fills' ? { aggregateByTime: true } : 'sinceMs' in question ? { startTime: timeOf(question.sinceMs) } : {};
     return JSON.stringify({ type: ABOUT_ACCOUNT[question.of], user: addressOf(question.address), ...more });
   }
   if (question.of === 'coins' || question.of === 'lists') return JSON.stringify({ type: ABOUT_ALL[question.of] });
@@ -90,7 +92,7 @@ export function questionBody(question: Question): string {
 /** External: one internet address may spend 1,200 of these a minute. */
 export const weightOf = ({ of }: Question): number => (of === 'role' ? 60 : 20);
 /** External: how many lines one answer of these holds at most. A full one says that there is more. */
-export const LINES_MOST = { fills: 2_000, slices: 2_000, funding: 500 } as const;
+export const LINES_MOST = { fills: 2_000, slices: 2_000, funding: 500, moves: 500 } as const;
 /** External: such an answer costs one more for every twenty lines, which is known only once it is there. */
 export const LINES_FOR_ONE = 20;
 
