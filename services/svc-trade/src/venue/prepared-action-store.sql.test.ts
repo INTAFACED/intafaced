@@ -116,6 +116,7 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
       account: { venueId: base.venueId, owner: OWNER.toUpperCase().replace('0X', '0x'), subAccount: null },
       symbol: 'SOL-PERP',
       since: new Date('2026-12-24T12:00:00.000Z'),
+      until: null,
       kinds: ['place_order', 'place_orders'],
       limit: 10,
     } as const;
@@ -123,6 +124,8 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     expect(read.map((row) => row.businessKey.split(':').at(-1))).toEqual(['alone', 'together']);
     expect(read[0]!.sentAt).toEqual(new Date('2026-12-24T12:02:00.000Z'));
     expect(await store.signedInMarket({ ...ask, limit: 1 })).toHaveLength(1);
+    const early = await store.signedInMarket({ ...ask, until: new Date('2026-12-24T12:01:30.000Z') });
+    expect(early.map((row) => row.businessKey.split(':').at(-1))).toEqual(['together']);
     expect(await store.signedInMarket({ ...ask, kinds: ['place_order'] })).toHaveLength(1);
   });
 
