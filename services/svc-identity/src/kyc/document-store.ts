@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
+import type { Queryable } from '@intafaced/db';
 import { decryptDocument, encryptDocument, parseKycDocKey } from './document-crypto.js';
 
 export class KycDocumentError extends Error {
@@ -67,7 +68,8 @@ export type KycDocumentVault = {
   getFor(id: string, reader: DocReader): Promise<{ meta: StoredDocumentMeta; bytes: Buffer }>;
   listMetaForUser(userId: string, limit: number): Promise<StoredDocumentMeta[]>;
   deleteFor(id: string, reader: DocReader): Promise<boolean>;
-  assertDocumentForUser(documentId: string, userId: string): Promise<StoredDocumentMeta>;
+  /** Inside a transaction pass its `tx`: a second connection from the pool, asked for while holding one, hangs the service. */
+  assertDocumentForUser(documentId: string, userId: string, db?: Queryable): Promise<StoredDocumentMeta>;
 };
 
 function assertReader(reader: DocReader | null | undefined): DocReader {
@@ -232,8 +234,8 @@ export class KycDocumentStore implements KycDocumentVault {
     return deleted.length > 0;
   }
 
-  async assertDocumentForUser(documentId: string, userId: string): Promise<StoredDocumentMeta> {
-    const rows = await this.sql<
+  async assertDocumentForUser(documentId: string, userId: string, db: Queryable = this.sql): Promise<StoredDocumentMeta> {
+    const rows = await db<
       Array<{
         id: string;
         user_id: string;

@@ -4366,6 +4366,9 @@ export class P2pService {
       }
     }
 
+    // Read before the transaction: it takes a connection of its own, and asking for one while holding another hangs the service.
+    const standing = input.maxAmt !== undefined && this.merchantStatusOf ? await this.merchantStatusOf(input.makerId) : null;
+
     try {
       const written = await transaction(this.sql, async (tx) => {
         if (input.methods && previewForLock.side === 'sell') {
@@ -4417,7 +4420,6 @@ export class P2pService {
           });
         }
         if (input.maxAmt !== undefined) {
-          const standing = this.merchantStatusOf ? await this.merchantStatusOf(input.makerId) : null;
           const verdict = checkOfferLimit({ status: standing, maxAmt, asset: offer.asset, policy: this.offerLimits });
           if (!verdict.withinLimit) throw new P2pError(verdict.reason, 'p2p.offer_limit_exceeded');
         }

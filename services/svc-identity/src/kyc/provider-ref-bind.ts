@@ -55,7 +55,7 @@ export async function bindProviderRefToDocument(
 
     let document: StoredDocumentMeta;
     try {
-      document = await vault.assertDocumentForUser(input.documentId, record.user_id);
+      document = await vault.assertDocumentForUser(input.documentId, record.user_id, tx);
     } catch (err) {
       if (err instanceof KycDocumentError && err.code === 'kyc_doc.not_found') {
         throw new ProviderRefBindError('Document does not belong to this KYC subject (or does not exist)', 'kyc_bind.doc_mismatch');
