@@ -1207,12 +1207,13 @@ body {
     }
   }
 }
-/* Low as well: of the side column only what needs the person stays, two of them at a time. */
+/* Low as well: of the side column only what needs the person stays, two of them at a time, and open trades come before the small charts. */
 @media (max-width: 1020px) and (max-height: 899px) {
   .home {
-    grid-template-rows: minmax(0, 36%) minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 42%) minmax(0, 1fr) auto;
   }
-  .home .aside > :is(.coming, .movers) {
+  .home .aside > :is(.coming, .movers),
+  .home .trades ~ .watch {
     display: none;
   }
   .home .needs .list {
