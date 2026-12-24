@@ -145,13 +145,15 @@ function Name({
 }
 
 /** Making an account begins like signing in, with an address and a code: only the right code says whether the address is new. */
-function Fresh({ at, enter, turn }: AtName): JSX.Element {
+function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.Element {
   const [email, setEmail] = useState(() => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? ''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
   return (
     <form onSubmit={submit(() => void (busy || give({ do: 'send a code', to: email })))}>
-      <Head title="Create your account">{at.invite ? at.invite.words : 'A minute, and you are in.'}</Head>
+      <Head title="Create your account">
+        {at.invite ? at.invite.words : brings ? 'What you just read is yours to trade then, in play money.' : 'A minute, and you are in.'}
+      </Head>
       <NameField
         label="Email"
         value={email}
@@ -411,6 +413,7 @@ export function Step({
   turn,
   gotIn,
   goOn,
+  brings,
 }: {
   at: Door;
   door: AtDoor;
@@ -418,6 +421,7 @@ export function Step({
   turn: Turn;
   gotIn: boolean;
   goOn(at: In): void;
+  brings: boolean;
 }): JSX.Element | null {
   const { enter } = door,
     back = backIn(at, part, door, turn);
@@ -429,7 +433,11 @@ export function Step({
   };
   switch (at.at) {
     case 'name':
-      return part === 'new' ? <Fresh at={at} enter={enter} turn={turn} /> : <Name at={at} enter={enter} turn={turn} gotIn={gotIn} />;
+      return part === 'new' ? (
+        <Fresh at={at} enter={enter} turn={turn} brings={brings} />
+      ) : (
+        <Name at={at} enter={enter} turn={turn} gotIn={gotIn} />
+      );
     case 'code':
       return <Code key={at.sentTo} at={at} enter={enter} />;
     case 'second step':

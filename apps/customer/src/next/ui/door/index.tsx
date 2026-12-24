@@ -29,6 +29,7 @@ export default function DoorSheet({
   goOn,
   leave,
   alone,
+  brings,
 }: {
   door: AtDoor;
   /** The page they came for. None: signing in. */ part?: DoorPart | undefined;
@@ -38,6 +39,7 @@ export default function DoorSheet({
   /** They are in, and have read what there was to read. */ goOn(at: In): void;
   /** Looks around without signing in. */ leave(): void;
   /** The room behind it isn't there yet. */ alone: boolean;
+  /** They have read an account before they had one here, and it becomes theirs once they are in. */ brings: boolean;
 }): JSX.Element {
   const at = known(useLive(door.door)),
     help = part !== undefined && part !== 'new';
@@ -88,7 +90,7 @@ export default function DoorSheet({
             <Sign of="shut" />
           </button>
         ) : null}
-        {at ? <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} /> : null}
+        {at ? <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} brings={brings} /> : null}
       </Over>
     </div>
   );
