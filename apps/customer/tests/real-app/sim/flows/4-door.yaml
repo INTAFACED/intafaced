@@ -1,0 +1,20 @@
+appId: com.apple.mobilesafari
+---
+- openLink: ${URL}/login?redirect=/home
+- extendedWaitUntil: { visible: 'Sign in', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: 01-door
+- tapOn: { text: 'Email, phone or handle' }
+- waitForAnimationToEnd: { timeout: 2500 }
+- takeScreenshot: 02-keyboard
+- inputText: 'somebody'
+- takeScreenshot: 03-typed
+- hideKeyboard
+- waitForAnimationToEnd: { timeout: 2500 }
+- takeScreenshot: 04-keyboard-gone
+- tapOn: 'Password'
+- waitForAnimationToEnd: { timeout: 2500 }
+- takeScreenshot: 05-password
+- tapOn: { text: 'Password', index: 0, optional: true }
+- waitForAnimationToEnd: { timeout: 2500 }
+- takeScreenshot: 06-password-keyboard

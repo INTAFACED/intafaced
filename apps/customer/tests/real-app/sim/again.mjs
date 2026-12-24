@@ -9,6 +9,9 @@ const all = JSON.parse(gunzipSync(readFileSync(process.argv[2])).toString('utf8'
   start = Date.now(),
   keys = Object.keys(all.http),
   misses = new Set();
+let asked = null,
+  told = null,
+  id = 0;
 const owner = keys.map((k) => k.match(/owner=(0x[0-9a-f]{40})/)?.[1]).find(Boolean);
 /** A wallet that shows whose it is and signs nothing. */
 const holds = `const w={request:async({method:m})=>{if(/accounts$/i.test(m))return['${owner}'];if(m==='eth_chainId')return'0x14a34';if(m==='net_version')return'84532';if(m==='eth_getBalance')return'0x8ac7230489e80000';if(m==='eth_call')return'0x'+'0'.repeat(56)+'05f5e100';if(m==='wallet_switchEthereumChain')return null;throw Object.assign(new Error('It signs nothing.'),{code:4001})},on(){},removeListener(){}};const tell=()=>dispatchEvent(new CustomEvent('eip6963:announceProvider',{detail:Object.freeze({info:{uuid:'7e570000-0000-4000-8000-000000000001',name:'TEST Wallet',rdns:'test.intafaced.wallet',icon:'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E'},provider:w})}));addEventListener('eip6963:requestProvider',tell);window.ethereum=w;tell();`;
@@ -22,7 +25,12 @@ const x=[location.pathname+location.hash.slice(0,8),'inner '+innerWidth+'x'+inne
 'pushed '+[...document.querySelectorAll('.ph,.ph .scene,.ph .sh,.ph .sh-in')].filter((e)=>e.scrollTop||e.scrollLeft).map((e)=>e.className+':'+e.scrollLeft+','+e.scrollTop).join(';'),
 a&&a.matches('input,textarea')?'field '+(a.getAttribute('aria-label')||a.name||'')+' ['+r(a)+'] says '+a.value+' picked '+a.selectionStart+'-'+a.selectionEnd:'no field',
 s?'sheet '+(s.dataset.page||'')+' ['+r(s)+'] '+(hold?'button '+hold.innerText.slice(0,24)+' ['+r(hold)+']':''):'no sheet',getSelection().toString()?'SELECTED '+getSelection().toString().slice(0,30):'',matchMedia('(display-mode: standalone)').matches?'standalone':''].join(' | ');
-if(x!==last){last=x;say(x)}},200)})()</script>`;
+if(x!==last){last=x;say(x)}},200);
+const nm=(e)=>e?((e.closest('button,a,input,label,[role=button]')||e).getAttribute('aria-label')||(e.closest('button,a,label,[role=button]')||e).innerText||e.tagName).replace(/\\s+/g,' ').slice(0,40):'nothing';
+for(const t of ['touchstart','touchend','touchcancel','click','contextmenu','selectstart','gesturestart'])document.addEventListener(t,(e)=>{const p=e.changedTouches?e.changedTouches[0]:e;say(t+' '+Math.round(p.clientX||0)+','+Math.round(p.clientY||0)+' on '+nm(e.target)+(e.defaultPrevented?' stopped':''))},true);
+let n=0,far=0,was=performance.now();const beat=(t)=>{n++;far=Math.max(far,t-was);was=t;requestAnimationFrame(beat)};requestAnimationFrame(beat);setInterval(()=>{say('pace '+(n/6).toFixed(1)+' pictures a second, longest wait '+Math.round(far)+' ms');n=0;far=0},6000);
+const find=(w)=>{const re=new RegExp('^(?:'+w+')','i'),v=visualViewport,top=screen.height-innerHeight-98;for(const e of [...document.querySelectorAll('input,textarea,button,a,[role=button],b,p,small,strong,h1,h2,span,.f-chart,canvas')].reverse()){const t=(e.getAttribute('aria-label')||e.placeholder||e.innerText||'').trim();if(!re.test(t)&&!(w[0]==='.'&&e.matches(w)))continue;const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;if(!b.width||y<v.offsetTop||y>v.offsetTop+v.height||x<0||x>innerWidth)continue;const h=document.elementFromPoint(x,y);if(!h||!(e.contains(h)||h.contains(e)||h.closest('label')?.contains(e)))continue;return{x:Math.round(x),y:Math.round(y-v.offsetTop+Math.max(top,0))}}return null};
+setInterval(async()=>{try{const q=await(await fetch('/__ask')).json();if(q.find)await fetch('/__told',{method:'POST',body:JSON.stringify({id:q.id,at:find(q.find)})})}catch{}},300)})()</script>`;
 const html = Object.entries(all.http).find(([k, v]) => k.startsWith(`GET ${main.port}/`) && /html/.test(v.type) && v.status === 200)?.[1];
 const answer = (port, q, body) => {
   // Whoever opened the door is signed in nowhere, until he opens Home.
@@ -45,6 +53,27 @@ for (const port of ports) {
   const s = createServer(async (q, a) => {
     let body = '';
     for await (const c of q) body += c;
+    if (q.url === '/__ask')
+      return a.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(asked ?? {}));
+    if (q.url === '/__told') {
+      const t = JSON.parse(body);
+      if (t.at && asked?.id === t.id) ((told = t), (asked = null));
+      return a.writeHead(204).end();
+    }
+    if (q.url.startsWith('/__wait')) {
+      await new Promise((f) => setTimeout(f, Number(new URL(q.url, 'http://x').searchParams.get('ms') ?? 1000)));
+      return a.writeHead(200).end('{}');
+    }
+    // Where something stands on the glass, as the page itself says it.
+    if (q.url.startsWith('/__at')) {
+      const mine = ++id,
+        w = new URL(q.url, 'http://x').searchParams.get('find');
+      asked = { id: mine, find: w };
+      for (let i = 0; i < 120 && told?.id !== mine; i++) await new Promise((f) => setTimeout(f, 200));
+      const at = told?.id === mine ? told.at : { x: 1, y: 1, gone: true };
+      appendFileSync('out/page.log', `${((Date.now() - start) / 1000).toFixed(1)} -- tap ${w}: ${JSON.stringify(at)}\n`);
+      return a.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(at));
+    }
     if (q.url === '/__say') {
       appendFileSync('out/page.log', `${((Date.now() - start) / 1000).toFixed(1)} ${body}\n`);
       return a.writeHead(204).end();
