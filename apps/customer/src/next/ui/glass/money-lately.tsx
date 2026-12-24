@@ -65,7 +65,10 @@ export function Lately(): JSX.Element {
                     <small>at {c.at}</small>
                   </>
                 ) : (
-                  plain(l.words)
+                  <>
+                    {plain(l.words)}
+                    {l.state === 'on its way' ? <small>on its way</small> : null}
+                  </>
                 )}
               </span>
               <span className={`n ${l.what === 'deposit' && l.state === 'done' ? 'up' : ''}`}>

@@ -129,7 +129,15 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     [box, { w, h }] = useSize<HTMLDivElement>(),
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
-    note = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
+    out = useLeftOut(),
+    said = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
+    // what couldn't be read stands under the sum already
+    note = out
+      ? said
+          ?.split(/(?<=\.) /)
+          .filter((x) => !x.endsWith('so it isn’t counted here.'))
+          .join(' ')
+      : said,
     news = usePart(worth, (p) => `${p.length}|${p[0]?.t}|${p.at(-2)?.t}|${p.at(-2)?.v}`),
     points = useKept([worth, 'value' in news && news.value], () => known(worth.read())),
     [hot, setHot] = useState(false);
