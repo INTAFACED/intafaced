@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, restartWithSetting, toUnits } from './stack.mjs';
 import { testDeposit, venueInfo, venueRecord } from './venue.mjs';
-import { expectFront, openToTrade } from './next-front.mjs';
+import { expectFront, expectSignedIn, openToTrade, signOutThere } from './next-front.mjs';
 import { nextVenue, wallet, FRONT } from './next-venue.mjs';
 
 const run = nextVenue('shared-device');
@@ -20,7 +20,6 @@ test('after sign-out the next person on the same browser sees only their own nam
     const summary = (await venueRecord(owner, '/account-summary')).value;
     expect(toUnits(summary.equity)).toBe(toUnits(amount.replace(/[$,]/g, '')));
     await openToTrade(tab, who, privateKey);
-    const name = tab.getByRole('button', { name: who.handle, exact: true });
     for (const path of ['/money', '/home']) {
       await tab.goto(path);
       const total =
@@ -33,12 +32,11 @@ test('after sign-out the next person on the same browser sees only their own nam
       for (const reload of [false, true]) {
         if (reload) await tab.reload();
         await expectFront(tab, 'next');
-        await expect(name).toBeVisible(wait);
+        await expectSignedIn(tab, who);
         await expect(total).toHaveText(amount, { ...wait, useInnerText: true });
       }
     }
-    await name.click();
-    await tab.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await signOutThere(tab);
     await expectFront(tab, 'today');
   };
   const first = '$1,042.67';
