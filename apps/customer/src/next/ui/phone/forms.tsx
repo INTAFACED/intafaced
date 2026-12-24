@@ -11,7 +11,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
 import type { Mark } from '../columns/chart.tsx';
-import { COIN_NOW, buysWith, coinWaits } from '../columns/can.ts';
+import { buysWith } from '../columns/can.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -122,7 +122,7 @@ function Top({ face, name, sub, market }: { face: ReactNode; name: string; sub: 
             <Price live id={market} />
           </b>
           <small>
-            <Moved live id={market} /> today
+            <Moved live id={market} /> in 24h
           </small>
         </span>
       ) : null}
@@ -709,11 +709,13 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
 export function SwapForm({
   id,
   way,
+  first,
   at,
   from: place,
 }: {
   id: string;
   way: 'buy' | 'sell';
+  /** The price it waits for, when a sentence said one. */ first?: Dec;
   at: number;
   /** Where it is sold from, when he has it in both places. */ from?: ReactNode;
 }): JSX.Element {
@@ -732,8 +734,8 @@ export function SwapForm({
     share === '1' ? 'all' : share && base ? (buys ? round(mul(base, share, 'floor'), 2, 'floor') : mul(base, share, 'floor')) : n;
   const m = useMarket(a?.own),
     mark = known(useLive(a?.own ? plug.quote(a.own) : NEVER))?.mark,
-    [kind, when] = useState<When>('now'),
-    [wanted, wait] = useState(''),
+    [kind, when] = useState<When>(first ? 'at' : 'now'),
+    [wanted, wait] = useState(first ?? ''),
     limit = kind === 'at' ? good(wanted) : null,
     better = (): string => away(mark, m, 0.02, buys);
   const ask =
@@ -776,27 +778,23 @@ export function SwapForm({
           wrong={trouble?.weight === 'stops' ? plain(trouble.words) : null}
           have={buys ? null : here}
         />
-        {coinWaits(plug) ? (
-          <Whens
-            on={kind}
-            turn={(k) => {
-              when(k);
-              if (k === 'at' && kind !== 'at') wait(better());
-            }}
-            down={buys}
-            price={wanted}
-            set={(t) => wait(t ?? better())}
-            mark={mark}
-          />
-        ) : (
-          <p className="f-say">{COIN_NOW}</p>
-        )}
+        <Whens
+          on={kind}
+          turn={(k) => {
+            when(k);
+            if (k === 'at' && kind !== 'at') wait(better());
+          }}
+          down={buys}
+          price={wanted}
+          set={(t) => wait(t ?? better())}
+          mark={mark}
+        />
         {kind === 'at' ? <Chips of={betters(mark, m, buys)} on={wanted} set={wait} near /> : null}
         <div className="facts">
-          <Fact name="You get about">
+          <Fact name={limit ? 'You get' : 'You get about'}>
             <b>{sum(s?.gets)}</b>
           </Fact>
-          <Fact name="Price of one, on average">{s?.price ? cash(s.price) : '–'}</Fact>
+          <Fact name={limit ? 'Price of one' : 'Price of one, on average'}>{s?.price ? priced(m, s.price) : '–'}</Fact>
           <Fact name={buys ? 'You pay at most' : 'You get at least'}>{s?.worst ? (buys ? costs(s.worst) : gets(s.worst)) : '–'}</Fact>
           <Fact name="All it costs, fees included">{s?.cost ? costs(s.cost) : '–'}</Fact>
         </div>
@@ -817,7 +815,9 @@ export function SwapForm({
             </>
           )
         }
-        answer={trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>You get about {sum(s.gets)}</> : null}
+        answer={
+          trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>{`You get ${limit ? '' : 'about '}${sum(s.gets)}`}</> : null
+        }
       >
         Review
       </GoBar>

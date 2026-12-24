@@ -190,7 +190,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     first = list[0];
   if (!first) return null;
   const name = (a: { name: string | null; symbol: string }): string => a.name ?? a.symbol,
-    when = span === 'day' ? 'today' : `in a ${span}`;
+    when = span === 'day' ? 'in 24 hours' : `in a ${span}`;
   return {
     ...NOTHING,
     title: none

@@ -569,7 +569,7 @@ function Words({
     </>
   );
 }
-/** Today stands there always; what the longer span brought comes after it, and steps back whole when there is no room for it. */
+/** The last 24 hours stand there always; what the longer span brought comes after it, and steps back whole when there is no room for it. */
 function Gains({ span }: { span: Span }): JSX.Element {
   const today = useGain('day'),
     of = useGain(span),
