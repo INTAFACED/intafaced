@@ -258,6 +258,12 @@ export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(pl
 export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];
   for (const d of known(plug.dangers.read()) ?? []) {
+    if (d.kind === 'stop fired' && d.market && !d.draft) {
+      // nothing one presses makes that sale surer: the trade itself shows how far it is
+      const own = { market: d.market, words: d.title ?? d.words, cost: d.cost, ...(d.cost && d.when ? { when: d.when } : {}) };
+      out.push({ id: `need:${d.kind}:${d.market}`, ...own, act: 'Look at it', page: { k: 'deal', market: d.market, id: null } });
+      continue;
+    }
     if (!d.fix || !d.market || isLeft(d)) continue;
     const b = baseOf(plug, d.market),
       fix = d.fix;

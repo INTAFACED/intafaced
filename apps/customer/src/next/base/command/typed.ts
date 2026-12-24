@@ -188,7 +188,9 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
             : 'No liquidation price known'
           : p.guardsRead === 'unknown'
             ? `Your ${what} can’t be read right now`
-            : `No ${what} on your ${m.base} ${p.side}`,
+            : what === 'stop' && p.fired
+              ? `The stop on your ${m.base} ${p.side} fired and isn’t done`
+              : `No ${what} on your ${m.base} ${p.side}`,
       note: a[2] || what !== 'liquidation' ? '' : 'Try “what if” to see what a fall does',
       of,
       more: [go(s, m)],

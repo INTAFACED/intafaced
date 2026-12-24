@@ -3,6 +3,7 @@
  * follow it: they say what was then, or what would be.
  */
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { isWithout } from '../../base/fired.ts';
 import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
@@ -479,7 +480,7 @@ function Told({
         },
         hit = i.ends.filter((e) => e.ends).sort((a, b) => far(a.market, a.ends) - far(b.market, b.ends)),
         bare = [...n.positions.values()]
-          .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === at.move < 0 && Math.abs(at.move) > 0.0005)
+          .filter((q) => isWithout(q) && (q.side === 'long') === at.move < 0 && Math.abs(at.move) > 0.0005)
           .map((q) => name(q.market));
       return [
         [`${pct(at.move.toFixed(4), 1)}`, `${dollars(i.change, 0, true)}`, '', tone(String(i.change))].join('~'),

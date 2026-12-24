@@ -51,7 +51,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     row = useKnown(plug.daily?.board)?.rows[a?.id ?? id];
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
-      return x ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.guardsRead ?? ''}|${x.marginMode}` : null;
+      return x ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.marginMode}` : null;
     }),
     p = known(mine),
     blind = mine.is === 'unknown',
@@ -105,7 +105,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         [
           stop ? 'Move stop' : 'Set stop',
           { k: 'exit', id: a.id, market, what: 'stop' },
-          /* bright only when it is certain that there is none */ stop || guards === 'unknown' ? '' : 'main',
+          /* bright only when it is certain that there is none */ stop || guards === 'unknown' || guards === 'fired' ? '' : 'main',
         ],
         // how much is said already: straight to the review, as from a row on Home and from what is typed
         ['Close half', sure({ do: 'close', market, share: '0.5', kind: 'market' })],
@@ -270,7 +270,7 @@ function Picture({ a, market, span, spot }: { a: Asset; market: string | null; s
   );
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
-const ELSEWHERE = new Set(['no stop', 'stop', 'one way', 'slip', 'away']);
+const ELSEWHERE = new Set(['no stop', 'stop fired', 'stop', 'one way', 'slip', 'away']);
 function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
   useLeft();
   const plug = usePlug(),
@@ -361,6 +361,8 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
         </>
       ) : p.guardsRead === 'unknown' ? (
         `${name} not read`
+      ) : what === 'stop' && p.fired ? (
+        <b className="warn">Stop fired</b>
       ) : (
         `Set a ${what}`
       )}

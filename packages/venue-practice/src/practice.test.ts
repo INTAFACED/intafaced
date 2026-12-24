@@ -648,6 +648,28 @@ describe('an entry with its stop and target', () => {
     expect(await positionOf(w, ann)).toBeNull();
   });
 
+  // Catches: a stop that fired into a thin book and dropped its rest, or an answer that no longer says that the rest is still being sold.
+  it('goes on with a stop that only half filled, and lists it as fired with what is left', async () => {
+    const w = btc();
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, exit('stop_loss', 'sell', { amount: '0.1', at: '99000' }));
+    w.book('BTC', { bid: '98900', ask: '98910', size: '0.05' });
+    w.prices('BTC', '98900');
+    expect(await openOf(w, ann)).toMatchObject([
+      {
+        trigger: { role: 'stop_loss', state: 'triggered' },
+        status: 'partially_filled',
+        reduceOnly: true,
+        filled: a('0.05'),
+        remaining: a('0.05'),
+      },
+    ]);
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.05');
+    w.live('BTC', { bid: '98500', ask: '98510' });
+    expect(await openOf(w, ann)).toHaveLength(0);
+    expect(await positionOf(w, ann)).toBeNull();
+  });
+
   // Catches: a position turned round by the first half only, or by a pair a trading session may not sign.
   it('turns a position round in one signature of the trading session', async () => {
     const w = btc();

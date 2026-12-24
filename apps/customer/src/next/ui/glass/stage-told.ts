@@ -2,6 +2,7 @@
  * What people ask about their own money and about one coin, each answered with the figure that stands on its own page. A question that nobody can answer
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
+import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, fromPixel, mul, sub, toPixel } from '../../base/dec.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
@@ -809,8 +810,11 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       all.filter((p) => p.stop && p.stop.covers === undefined),
     partly = all.filter((p) => p.stop?.covers !== undefined),
     /** No stop, and that was read. `dark`: its stop couldn't be read, so nobody says it has none. */
-    bare = all.filter((p) => !p.stop && p.guardsRead === 'known'),
-    dark = all.filter((p) => !p.stop && p.guardsRead !== 'known'),
+    bare = all.filter(isWithout),
+    dark = all.filter((p) => !p.stop && !p.fired && p.guardsRead !== 'known'),
+    /** Its stop fired and still has a part to go, at no sure price. */ firing = all.flatMap((p) =>
+      !p.stop && p.fired ? [{ p, goes: stillGoes({ side: p.side, fired: p.fired }, baseOf(plug, p.market), many) }] : [],
+    ),
     v = sum(held.map((p) => at(p))),
     lying = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && (!a || h.asset === a.symbol)),
     /** The coins in trading whose stop sells all of them. What lies elsewhere has none. */ guarded = (
@@ -831,12 +835,15 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(Math.abs(v), false)} down to ${held.length === 1 ? 'the stop' : 'their stops'}`
         : dark.length
           ? `${mine.replace(/ trades?$/, '')} stop${dark.length === 1 ? '' : 's'} can’t be read right now`
-          : all.length === 1
-            ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? 'a stop that doesn’t close all of it' : 'no stop'}`
-            : `None of your trades has a stop${partly.length ? ' that closes all of it' : ''}`;
+          : all.length === 1 && firing[0]
+            ? `Your ${baseOf(plug, all[0]!.market)} stop fired, ${firing[0].goes}`
+            : all.length === 1
+              ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? 'a stop that doesn’t close all of it' : 'no stop'}`
+              : `None of your trades has a stop${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
   const lose = [...held].sort((x, y) => at(x)! - at(y)!),
     /** What nobody can count on: each by itself, or, where there is no room, how many they are. */ loose: readonly Line[] = [
       ...dark.map((p) => says(`${baseOf(plug, p.market)} ${p.side}`, 'its stop can’t be read')),
+      ...firing.map(({ p, goes }): Line => ({ words: `${baseOf(plug, p.market)} ${p.side}, its stop fired`, text: goes, good: false })),
       ...partly.map((p): Line => ({
         words: `${baseOf(plug, p.market)} ${p.side}`,
         text: cmp(p.stop!.covers!, '0') > 0 ? `its stop closes only ${pct(p.stop!.covers!, 0, false)}` : 'closed by force before its stop',

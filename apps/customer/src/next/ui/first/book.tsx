@@ -55,7 +55,9 @@ function useAccount(first: First, source: Plug) {
   const markets = useKnown(source.markets);
   const trades = positions ?? [],
     coins = holdings ?? [];
-  const bare = trades.filter((p) => !p.stop && p.guardsRead !== 'unknown' && p.guardsRead !== 'old').sort((a, b) => cmp(b.value, a.value));
+  const bare = trades
+    .filter((p) => !p.stop && !p.fired && p.guardsRead !== 'unknown' && p.guardsRead !== 'old')
+    .sort((a, b) => cmp(b.value, a.value));
   const near = trades.filter((p) => p.room !== null && cmp(p.room, '0.10') <= 0).sort((a, b) => cmp(a.room!, b.room!))[0];
   // What the account says first, from the same sums as "read my trading". It stays about the trade it names.
   const told = useKnown(source.reading)?.first ?? null;

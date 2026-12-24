@@ -208,6 +208,17 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop that doesn’t close all of it');
   expect(asked(partly, risk, false)?.lines[0]?.text).toBe('its stop closes only 40%');
+  // Catches: "Your BTC long has no stop" while the exchange still sells the rest of the stop that fired.
+  const fired: Position = {
+    ...trade('BTC-PERP', 'long', null),
+    size: '0.0094',
+    fired: { trigger: '98000', done: '0.0094', left: '0.0094' },
+  };
+  expect(title(plug(fired), risk)).toBe('Your BTC stop fired, 0.0094 BTC still being sold');
+  expect(asked(plug(fired, trade('ETH-PERP', 'long', null)), risk, false)).toMatchObject({
+    title: 'None of your trades has a stop to count on',
+    lines: expect.arrayContaining([expect.objectContaining({ words: 'BTC long, its stop fired', text: '0.0094 BTC still being sold' })]),
+  });
   // Catches: "6 of your 7 trades can lose about $2,318.93" over four of them, which come to $1,901.11 (seen on the beta).
   const eight = plug(...Array.from({ length: 8 }, (_, i) => trade(`T${i}-PERP`, 'long', { trigger: String(49000 + i * 100) })));
   expect(title(eight, risk)).toBe('From now, your trades can lose about $5,200.00 down to their stops');
