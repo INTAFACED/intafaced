@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useEventListener, useMounted, useWhenSet } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';
+import { carriedFor, carry, dropCarried, spentCodeIn, type AfterSignIn } from './after-sign-in';
 import { held, useResource } from '../../shared/resource';
 import { keyOf } from '../../shared/resource-key';
 import { BrandBar, ChooseField, Icon, Key, TextField, useAppProduct } from '@intafaced/ui/app';
@@ -108,8 +109,9 @@ export function AuthForm({ register }: { register: boolean }) {
   const [passkeyStopped, setPasskeyStopped] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState(false);
   const [lostAuthenticator, setLostAuthenticator] = useState(false);
-  const [recoveryUsed, setRecoveryUsed] = useState<{ left: number; next: string; url: string } | null>(null);
-  const [landing, setLanding] = useState<{ next: string; url: string } | null>(null);
+  const carried = carriedFor(userId);
+  const [recoveryUsed, setRecoveryUsed] = useState(spentCodeIn(carried));
+  const [landing, setLanding] = useState(carried?.left === undefined ? carried : null);
   const [frozenByYou, setFrozenByYou] = useState<{ freeze: AccountRestriction; next: string; url: string } | null>(null);
   const [walletStopped, setWalletStopped] = useState<'none' | 'rejected' | 'failed' | null>(null);
   const [firstFactor, setFirstFactor] = useState<'password' | 'wallet'>('password');
@@ -204,6 +206,7 @@ export function AuthForm({ register }: { register: boolean }) {
     abort.current = null;
     running.current = null;
     clearInputs();
+    dropCarried();
   });
   const [discardedFor, setDiscardedFor] = useState(renderedContext);
   if (discardedFor !== renderedContext) {
@@ -440,18 +443,11 @@ export function AuthForm({ register }: { register: boolean }) {
         if (answer.ok) {
           const { recoveryCodesLeft, ...session } = answer.data;
           const next = original.destination;
-          if (recoveryCodesLeft === undefined) {
-            running.current = null;
-            abort.current = null;
-            commit(session);
-            if (kind === 'register') navigate(next, true);
-            else setLanding({ next, url: original.url });
-          } else {
-            running.current = null;
-            abort.current = null;
-            commit(session);
-            setRecoveryUsed({ left: recoveryCodesLeft, next, url: original.url });
-          }
+          running.current = null;
+          abort.current = null;
+          commit(session);
+          if (recoveryCodesLeft === undefined && kind === 'register') navigate(next, true);
+          else goOn(session, { next, url: original.url, left: recoveryCodesLeft });
         } else {
           setResult(stage.record && !knownAuthRefusal(stage.record.kind, answer) ? { ...answer, reason: 'uncertain' } : answer);
           if (stage.record && !knownAuthRefusal(stage.record.kind, answer)) setProblem('cleared');
@@ -472,6 +468,11 @@ export function AuthForm({ register }: { register: boolean }) {
         setActiveRecord(null);
       }
     }
+  }
+  function goOn(session: Session, after: AfterSignIn) {
+    carry(session.userId, after);
+    if (after.left === undefined) setLanding(after);
+    else setRecoveryUsed(spentCodeIn(after));
   }
   async function walletSignIn(): Promise<boolean> {
     const wallet = await findBrowserWallet();
@@ -681,12 +682,10 @@ export function AuthForm({ register }: { register: boolean }) {
       ) : waitingDevice ? (
         <DeviceApproval
           waiting={waitingDevice}
-          onSignedIn={() => {
-            const next = destination;
-            if (waitingDevice.recoveryCodesLeft !== undefined)
-              setRecoveryUsed({ left: waitingDevice.recoveryCodesLeft, next, url: location.href });
-            else if (register) navigate(next, true);
-            else setLanding({ next, url: location.href });
+          onSignedIn={(session) => {
+            const left = waitingDevice.recoveryCodesLeft;
+            if (left === undefined && register) navigate(destination, true);
+            else goOn(session, { next: destination, url: location.href, left });
           }}
           onCancel={() => setResult(null)}
         />

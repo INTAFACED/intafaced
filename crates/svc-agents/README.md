@@ -2,9 +2,9 @@
 
 The agent fleet runtime and model gateway, with exact per-user metering billed through the ledger. It replaced the TypeScript service (deleted in #9811, in git history); its recorders went with it, and the files they wrote are the reference.
 
-Every backticked path here must exist (`tests/readme_paths.rs`) and no migration count is stated (`tests/readme_counts.rs`); `src/migrate.rs` lists the migrations.
+`src/migrate.rs` lists the migrations.
 
-- Checks run in the TypeScript's middleware order (`src/door/mod.rs`); `tests/wire_replay.rs` replays the recorded requests byte for byte. A scoped call needs a signed-in principal (401); `usage.settle` and `usage.settleSession` accept only svc-agents itself, `own.policy.forService` only svc-trade; keys and sub-accounts are refused by the call's own code (`agents.*_person_only`).
+- Checks run in the TypeScript's middleware order (`src/door/mod.rs`). A scoped call needs a signed-in principal (401); `usage.settle` and `usage.settleSession` accept only svc-agents itself, `own.policy.forService` only svc-trade; keys and sub-accounts are refused by the call's own code (`agents.*_person_only`).
 - Metering posts through svc-ledger's `postRecipe` once per window, the window's business key as idempotency key (`chargeEarn`, svc-bank's partner collect, `chargeCollect`; accepted from svc-agents, #9468). It holds no balance and takes nothing from one: usage that only a customer balance could pay refuses `ledger.custody_layer_off` and stays owed (project-state decision PR #5488).
 - A person's own agent gets its first limits (which let it spend) or a higher one (`own.save`, `own.limits.set`, `own.usageLimits.set`), or loses its hard limit, only with their confirmation, bound to the old and new values and counted once (`src/own/confirm.rs`).
 - A blank owner value stays blank and its call refuses with its own code (`agents.*_unset`, `owner.decision`). `AGENTS_TIER_LAWS` gates the scanner, navigator and support doors. No vendor is named in code or answers (`pnpm scan:brand`).

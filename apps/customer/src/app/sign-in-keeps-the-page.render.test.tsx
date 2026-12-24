@@ -2,7 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { TestSessionProvider } from '../features/session';
+import { Storage } from 'happy-dom';
+import { SessionProvider, TestSessionProvider } from '../features/session';
+import { AuthForm } from '../features/public/AuthForm';
 import { Shell } from './Shell';
 import { useToast } from '@intafaced/ui/lit';
 
@@ -22,6 +24,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
 const as = (
@@ -45,6 +48,55 @@ it('keeps the sign-in page while somebody signs in, so it can go on to the next 
   const field = await vi.waitFor(() => host.querySelector('input[name=password]') ?? Promise.reject(new Error('no sign-in page yet')));
   await as(A, <App />);
   expect(field.isConnected || location.pathname !== '/login').toBe(true);
+});
+
+// Catches: somebody who signs in while another person is still signed in left standing at an empty sign-in page (#17293): the frame is
+// made anew for them, and what the sign-in still had to do or say went with the old one. The case above has nobody to take over from.
+it.each([
+  { spent: 'nothing', codes: {}, goesOn: () => expect(location.pathname).toBe('/verification') },
+  {
+    spent: 'a recovery code',
+    codes: { recoveryCodesLeft: 3 },
+    goesOn: () => expect(host.textContent).toContain('Recovery codes left: 3'),
+  },
+])('goes on when somebody signs in over another person, having spent $spent', { timeout: 60_000 }, async ({ codes, goesOn }) => {
+  const signedIn = (userId: string, more = {}) =>
+    Response.json({ result: { data: { userId, accessToken: `TEST-${userId}`, expiresAt: '2099-01-01T00:00:00.000Z', ...more } } });
+  const answers = { 'auth.refresh': () => signedIn(A), 'auth.login': () => signedIn(B, codes) };
+  vi.stubGlobal('localStorage', new Storage());
+  vi.stubGlobal('fetch', async (url: string) => {
+    const answer = Object.entries(answers).find(([name]) => new URL(url, location.href).pathname.endsWith(`/${name}`))?.[1];
+    return answer?.() ?? Response.json({ error: { message: 'TEST: not answered' } }, { status: 503 });
+  });
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: { request: (_name: string, ...rest: unknown[]) => (rest.at(-1) as (lock: object) => unknown)({}) },
+  });
+  history.replaceState(null, '', '/login?redirect=%2Fverification');
+  await act(async () =>
+    root.render(
+      <SessionProvider>
+        <Shell path="/login">
+          <AuthForm register={false} />
+        </Shell>
+      </SessionProvider>,
+    ),
+  );
+  const button = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Sign in' && !b.disabled);
+  const settled = (check: () => void) =>
+    vi.waitFor(async () => {
+      await act(async () => undefined);
+      check();
+    }, 20_000);
+  await settled(() => expect(button()).toBeDefined());
+  for (const [name, value] of Object.entries({ identifier: 'other@example.invalid', password: 'TEST-password' }))
+    await act(async () => {
+      const input = host.querySelector<HTMLInputElement>(`input[name=${name}]`)!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await act(async () => button()!.click());
+  await settled(goesOn);
 });
 
 // Catches: a message that waits to be closed, such as a stop that fired, still standing there for the next person on this browser.

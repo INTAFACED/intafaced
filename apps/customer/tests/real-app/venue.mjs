@@ -22,7 +22,9 @@ export const TEST_VENUE = stackUrl('test-venue');
 const SWITCH = 'LOCAL_STACK_USER_VENUE';
 /** Whether the TEST venue refuses what Hyperliquid does not offer; on unless a file says otherwise. */
 const STRICT = 'LOCAL_STACK_VENUE_SIM_STRICT';
-/** Whether this file runs against the simulator, which says how much of its minute is spent; Hyperliquid's server has no such address. */
+/** The settings that start the simulator, which says how much of its minute is spent; no other venue server has that address. */
+const SIMULATED = new Set(['on', 'two']);
+/** Whether this file runs against the simulator. */
 let onSimulator = false;
 
 /**
@@ -62,7 +64,7 @@ export function venueForThisFile(test, value = 'on', { recording = null, trader 
     // `hl-recorded` and `hl-testnet` are Hyperliquid's test network, replayed from this file's recording or live and
     // recorded into it, for the address the file's wallet signs as.
     withSettings(hl, () => restartWithSetting('trade', SWITCH, value));
-    onSimulator = hl === null;
+    onSimulator = SIMULATED.has(value);
   });
   test.afterAll(async () => {
     test.setTimeout(240_000);
