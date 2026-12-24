@@ -44,7 +44,7 @@ const MUTANTS = [
   {
     name: 'formatAmount: trailing zeros left on the wire',
     guards: 'canonical output — a second format changes nothing',
-    find: ".replace(/0+$/, '')",
+    find: 'while (end > point && digits.charCodeAt(end - 1) === 48) end -= 1;',
     replace: '',
   },
   {
