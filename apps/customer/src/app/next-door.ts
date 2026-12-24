@@ -2,7 +2,8 @@ import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-
 import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
 import { RETRYABLE_4XX } from '../features/session/session-restore';
 import { createApiClient } from '../shared/api';
-import { couldNotOpen, FOR_EVERYBODY, FROM_A_LINK, rememberNext } from './front';
+import { couldNotOpen, FOR_EVERYBODY, rememberNext } from './front';
+import { FROM_A_LINK } from './next-paths';
 
 async function toTheOldFront(): Promise<void> {
   // `signOut` tells the page before it has its own promise: one turn later it has

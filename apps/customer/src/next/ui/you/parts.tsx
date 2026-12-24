@@ -246,10 +246,9 @@ export function Ways({ go }: { go: Go }): JSX.Element {
       />
       <Row
         face="what"
-        name="Everything else"
-        more="signing in with a wallet, new recovery codes, closing the account"
-        end="Open"
-        press={() => location.assign('/uc/safe/all')}
+        name="What is still to come"
+        more="signing in with a wallet, new recovery codes by themselves, closing the account"
+        end="not here yet"
       />
     </div>
   );
@@ -576,7 +575,7 @@ export function You({ go }: { go: Go }): JSX.Element {
       ) : null}
       {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
-      <Row face="under" name="Sub-accounts" end="Open" press={() => location.assign('/uc/sub-accounts#subaccount-list-heading')} />
+      <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
     </div>
   );
