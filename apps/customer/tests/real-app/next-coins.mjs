@@ -1,0 +1,59 @@
+import { expect } from './journey.mjs';
+import { toUnits, fromUnits } from './stack.mjs';
+import { venueRecord } from './venue.mjs';
+import { START } from './next-venue.mjs';
+import { expectFront } from './next-front.mjs';
+
+export async function coinsOnRecord(page, owner, review, home) {
+  const read = async (path, extra) => (await venueRecord(owner, path, extra)).value;
+  const history = async () => (await read('/order-history')).map(({ order }) => order);
+  const balances = async () => {
+    const all = await read('/balances');
+    return Object.fromEntries(all.filter((b) => ['BTC', 'USDC'].includes(b.asset)).map((b) => [b.asset, toUnits(b.free)]));
+  };
+  let prior = 0;
+  let coins = 0n;
+  let dollars = toUnits(START);
+  for (const side of ['buy', 'sell']) {
+    const buy = side === 'buy';
+
+    const typed = buy ? '200' : '0.001';
+    const { hold, size } = await review(buy, typed);
+    await expect(hold).toBeEnabled({ timeout: 30_000 });
+
+    await expect(size).toHaveText(/^[0-9.]+ BTC$/);
+    const reviewed = toUnits((await size.innerText()).split(' ')[0]);
+    if (!buy) expect(reviewed).toBe(toUnits(typed));
+    expect(await history()).toHaveLength(prior);
+    await hold.click({ delay: 1200 });
+    prior++;
+    await expect.poll(history, { timeout: 30_000 }).toHaveLength(prior);
+    const orders = (await history()).filter((o) => o.side === side);
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toMatchObject({ symbol: 'BTC-USDC', status: 'filled' });
+    const fills = (await read('/fills', { since: new Date(0).toISOString() })).filter((f) => f.side === side);
+    expect(fills.reduce((n, f) => n + toUnits(f.amount), 0n)).toBe(reviewed);
+    const before = dollars;
+    for (const f of fills) {
+      expect(f.symbol).toBe('BTC-USDC');
+      expect(['BTC', 'USDC']).toContain(f.feeAsset);
+      const delta = toUnits(f.amount) * (buy ? 1n : -1n);
+      const fee = toUnits(f.venueFee) + toUnits(f.builderFee);
+      coins += delta - (f.feeAsset === 'BTC' ? fee : 0n);
+      dollars -= (delta * toUnits(f.price)) / toUnits('1') + (f.feeAsset === 'USDC' ? fee : 0n);
+    }
+    if (buy) expect(before - dollars).toBeLessThanOrEqual(toUnits(typed));
+    expect(await balances()).toEqual({ BTC: coins, USDC: dollars });
+    expect(await read('/positions')).toEqual([]);
+    expect(await read('/open-orders')).toEqual([]);
+
+    const locate = await home();
+    await expectFront(page, 'next');
+    // Home truncates a small coin to five decimal places. The two balances above stay exact.
+    const step = toUnits('0.00001');
+    const shown = fromUnits((coins / step) * step);
+    const owned = page.getByRole('region', { name: 'What you own', exact: true });
+
+    await expect(locate(owned, shown)).toBeVisible({ timeout: 30_000 });
+  }
+}
