@@ -47,11 +47,9 @@ describe('scopes', () => {
     expect(hasScope(['admin:write'], 'admin:read')).toBe(false);
     expect(hasScope(['pay:refund'], 'pay:read')).toBe(false);
     expect(hasScope(['pay:payout'], 'pay:read')).toBe(false);
-    expect(hasScope(['token:stake'], 'token:read')).toBe(false);
     expect(expandScopes(['trade:write', 'ledger:read'])).toEqual(new Set(['trade:write', 'ledger:read']));
     expect(expandScopes(['pay:refund'])).toEqual(new Set(['pay:refund']));
     expect(expandScopes(['pay:payout'])).toEqual(new Set(['pay:payout']));
-    expect(expandScopes(['token:stake'])).toEqual(new Set(['token:stake']));
   });
 
   it('does not let bank:card, market:ops, agents:execute, or support:ops grant an unlisted :read', () => {

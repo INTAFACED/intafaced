@@ -93,7 +93,6 @@ const messages = {
   scopeArea_ledger: 'Your balances and history',
   scopeArea_trade: 'Trading',
   scopeArea_pay: 'Payments',
-  scopeArea_token: 'Token',
   scopeArea_bank: 'Bank',
   scopeArea_market: 'Market',
   scopeArea_agents: 'Agents',

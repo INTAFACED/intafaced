@@ -916,7 +916,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'developerKeys.revoke': '16246bebef91791d140a60c3fd821296c3574ae6b57c8e2aa2c241a760fbac3e',
   'developerKeys.rotate': '60b2779eaa9f2b3a8930ea7706277058b310881995ddba7fc80e5550b9959ee4',
   'developerKeys.rotationRequest': 'f7c785bacfb17ae30b010723f68d421f425f9b7bccde61bc5ebe07131cbae9bd',
-  'developerKeys.scopes': 'c80877a79cffc287dc0a097fd5b6bb6a241d27a89bb005e88f65b5c784e008ff',
+  'developerKeys.scopes': 'd4a105455f3600c2dc5ce12cdd6ca92139504787300526ec75fba8a0388cc6ac',
   'developerKeys.setExpiry': '435938171d3d15f243642fad536f47a944c2cb3d1fe9514583df7a2b666011b9',
   'developerKeys.setTeamRole': '07f7f9fa9a6afcb20f77c371fa6f543e1d39ed404898feb81b9815a2b78eb809',
   'developerKeys.team': '4e28972060b35162053dcb0800ea05ac9078496a21a64fbb49092f0e9260b89b',

@@ -17,9 +17,6 @@ export const SCOPES = [
   'p2p:read',
   'p2p:write',
 
-  'token:read',
-  'token:stake',
-
   'bank:read',
   'bank:write',
   'bank:card',
@@ -132,8 +129,6 @@ const SESSION_SCOPE_LIST = [
   'trade:write',
   'p2p:read',
   'p2p:write',
-  'token:read',
-  'token:stake',
   'agents:read',
   'agents:execute',
   'bank:read',
