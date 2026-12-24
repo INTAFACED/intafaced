@@ -38,26 +38,29 @@ jobs:
       - name: Build the merged implementation
         working-directory: source
         run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
-      - name: Reconcile an order that both opens and closes
+      - name: Check the browser sample
+        if: matrix.part == 0
+        working-directory: source
+        run: |
+          git config user.name 'Practice checks'
+          git config user.email 'test@example.invalid'
+          cp ../tooling/thousand/replayed.mjs apps/customer/tests/real-app/next-replayed-venue.pw.mjs
+          pnpm check
+          cmp ../tooling/thousand/replayed.mjs apps/customer/tests/real-app/next-replayed-venue.pw.mjs
+      - name: Check the arithmetic changes
         working-directory: source
         run: |
           git log -1 --format=%H
-          cp -r ../tooling/thousand tooling/
-          export TMPDIR=/dev/shm
-          git apply --include='apps/customer/src/next/live/orders/record.test.ts' ../tooling/thousand/apportion.patch
-          if (cd apps/customer && node_modules/.bin/vitest run src/next/live/orders/record.test.ts -t 'two price levels|reversal fee once') > "$RUNNER_TEMP/story" 2>&1; then
+          git apply --include='apps/customer/src/next/ui/glass/stage-sure.test.tsx' ../tooling/thousand/paid.patch
+          if (cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass/stage-sure.test.tsx -t 'filled size and average price') > "$RUNNER_TEMP/story" 2>&1; then
             echo 'Already passes on main'
             exit 1
           fi
           cat "$RUNNER_TEMP/story"
           grep -q 'AssertionError: expected' "$RUNNER_TEMP/story"
-          if node --import tsx tooling/thousand/day.mjs 0 > "$RUNNER_TEMP/book" 2>&1; then exit 1; fi
-          cat "$RUNNER_TEMP/book"
-          grep -q "'receipt close'" "$RUNNER_TEMP/book"
-          git apply --exclude='apps/customer/src/next/live/orders/record.test.ts' ../tooling/thousand/apportion.patch
+          git apply --exclude='apps/customer/src/next/ui/glass/stage-sure.test.tsx' ../tooling/thousand/paid.patch
           git diff > "$RUNNER_TEMP/before"
           pnpm check
           git diff > "$RUNNER_TEMP/after"
           cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" || { diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"; exit 1; }
-          (cd apps/customer && node_modules/.bin/vitest run src/next/live/orders/record.test.ts)
-          node --import tsx tooling/thousand/day.mjs 0
+          (cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass/stage-sure.test.tsx)

@@ -1,0 +1,124 @@
+--- a/apps/customer/src/next/ui/glass/stage-sure.test.tsx
++++ b/apps/customer/src/next/ui/glass/stage-sure.test.tsx
+@@ -480,3 +480,36 @@
+   showPayments(true);
+   expect(box.querySelector('.s-steps .s-fact')?.textContent).toBe('Fundingnot known');
+ });
++
++// Catches: two market prices averaged, then rounded back to a market step that changes what the receipt adds up to.
++test('the filled size and average price explain the cents of the receipt', () => {
++  const market = 'BTC-PERP';
++  const markets = cell([partial<Market>({ id: market, base: 'BTC', kind: 'perp', priceStep: () => '1' })]);
++  const close = (size: string, price: string) => {
++    const record = partial<OrderRecord>({
++      id: 'turn',
++      market,
++      side: 'sell',
++      did: 'turned',
++      size,
++      price,
++      at: SENT,
++      fills: ['a', 'b'],
++      fee: { amount: '0.44995', asset: 'USDC' },
++      brings: '-0.284977',
++      whole: '-0.509981',
++    });
++    show(
++      { do: 'open', side: 'short', market, kind: 'market' } as Draft,
++      { result: 'accepted', filled: size, price, orders: ['turn'], protected: false } as Outcome,
++      { records: cell([record]), markets },
++    );
++  };
++  // 0.01 at 49,995 and 0.01 at 49,994.
++  close('0.02', '49994.5');
++  expect(box.textContent).toContain('Worth$999.89');
++  expect(box.textContent).toContain('Filled0.02 BTC at 49,994.5');
++  close('1234.00001', '50000');
++  expect(box.textContent).toContain('Worth$61,700,000.50');
++  expect(box.textContent).toContain('Filled1,234.00001 BTC at 50,000');
++});
+--- a/apps/customer/src/next/ui/columns/record.tsx
++++ b/apps/customer/src/next/ui/columns/record.tsx
+@@ -3,7 +3,8 @@
+  * stop covers now. The receipt, a line of what happened and the phone say exactly this; only `as`, how a line is drawn, differs.
+  */
+ import type { ComponentType, JSX, ReactNode } from 'react';
+-import { cmp, mul, round, sub } from '../../base/dec.ts';
++import { cmp, mul, places, round, sub } from '../../base/dec.ts';
++import { money } from '../../base/format.ts';
+ import type { Dec, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
+ import { cash, many, priced, tone, useKnown, useMarket, usePlug } from './kit.tsx';
+ import { booked, gets } from './cents.ts';
+@@ -13,9 +14,22 @@
+
+ type As = ComponentType<{ name: ReactNode; children: ReactNode }>;
+
++const quantity = (size: Dec): string => money(size, { places: places(size) });
++
++/** A fill average can fall between market steps. Keep enough places to reproduce the receipt's worth to the cent. */
++function filledAt(m: Market | null, price: Dec, size: Dec): string {
++  if (!m) return priced(m, price);
++  const worth = (p: Dec) => round(mul(p, size, 'half-up'), 2, 'half-up');
++  const paid = worth(price),
++    last = places(price);
++  let digits = places(m.priceStep(price));
++  while (digits < last && worth(round(price, digits, 'half-up')) !== paid) digits++;
++  return money(price, { places: digits });
++}
++
+ const askedWords = (a: NonNullable<OrderRecord['asked']>, b: string, m: Market | null): string => {
+   // The exchange writes an exit on the whole trade, whatever its size becomes, with size 0.
+-  const much = cmp(a.size, '0') > 0 ? `${many(a.size, 8)} ${b}` : 'all of it';
++  const much = cmp(a.size, '0') > 0 ? `${quantity(a.size)} ${b}` : 'all of it';
+   if (a.trigger) return `${much} once it reaches ${priced(m, a.trigger)}`;
+   return a.price ? `${much} at ${priced(m, a.price)} or better` : `${much} at market`;
+ };
+@@ -31,7 +45,7 @@
+   const r = made.record!;
+   if (closed(r)) return made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : null;
+   if (r.arrives?.asset === 'USDC') return <>{gets(r.arrives.amount)}</>;
+-  if (owned(r)) return <>{`${many(r.size, 8)} ${r.arrives!.asset}`}</>;
++  if (owned(r)) return <>{`${quantity(r.size)} ${r.arrives!.asset}`}</>;
+   const worth = worthOf(r.size, r.price);
+   return worth ? <>{cash(worth)}</> : null;
+ }
+@@ -73,11 +87,11 @@
+         <One name="You asked for">{reading}</One>
+       ) : null}
+       {own && price ? (
+-        <One name="Price">{priced(m, price)}</One>
++        <One name="Price">{filledAt(m, price, size)}</One>
+       ) : (
+         <One name="Filled">
+           {some
+-            ? `${many(size, 8)} ${part ? `of ${many(all, 8)} ` : ''}${b}${price ? ` at ${priced(m, price)}` : ''}`
++            ? `${quantity(size)} ${part ? `of ${quantity(all)} ` : ''}${b}${price ? ` at ${filledAt(m, price, size)}` : ''}`
+             : rests
+               ? 'nothing yet'
+               : 'nothing'}
+@@ -87,7 +101,7 @@
+         <One name={`In ${r.fills.length} parts`}>{`${timeWords(r.from)} to ${timeWords(r.at)}`}</One>
+       ) : null}
+       {part && r?.state && r.state !== 'filled' ? (
+-        <One name={`The other ${many(sub(all, size), 8)} ${b}`}>{r.state === 'waits' ? 'still waits' : OVER[r.state]}</One>
++        <One name={`The other ${quantity(sub(all, size))} ${b}`}>{r.state === 'waits' ? 'still waits' : OVER[r.state]}</One>
+       ) : null}
+       {r?.why ? <One name="Why">{r.why}</One> : null}
+       {worth && closes ? <One name="Worth">{cash(worth)}</One> : null}
+@@ -96,14 +110,14 @@
+         <One name={r.fee.asset === r.arrives?.asset && market.endsWith('-USDC') ? 'You paid' : 'Worth'}>{cash(worth)}</One>
+       ) : null}
+       {r?.did ? (
+-        <One name="Fee">{r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${many(r.fee.amount, 8)} ${r.fee.asset}`}</One>
++        <One name="Fee">{r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${quantity(r.fee.amount)} ${r.fee.asset}`}</One>
+       ) : some && made.reads ? (
+         <One name="Fee">{reading}</One>
+       ) : null}
+       {r?.arrives && r.arrives.asset !== 'USDC' ? (
+         <One
+           name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}
+-        >{`${many(r.arrives.amount, 8)} ${r.arrives.asset}`}</One>
++        >{`${quantity(r.arrives.amount)} ${r.arrives.asset}`}</One>
+       ) : null}
+       {made.alone ? <One name="This close alone">{cash(made.alone, true)}</One> : null}
+       {closes && !made.amount ? <One name="What it made">{reading}</One> : null}
