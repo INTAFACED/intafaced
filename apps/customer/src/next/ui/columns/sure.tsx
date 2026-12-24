@@ -130,10 +130,11 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     turn('sending');
+    const since = Date.now();
     plug.send(r).then(
       (out) => {
         turn('sent');
-        open('done', { k: 'done', draft: r.draft, out, words: r.words }, true);
+        open('done', { k: 'done', draft: r.draft, out, words: r.words, since }, true);
       },
       () => {
         turn('sent');
@@ -144,6 +145,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             draft: r.draft,
             out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
             words: r.words,
+            since,
           },
           true,
         );
@@ -282,7 +284,39 @@ function BeforeAfter({ rows }: { rows: readonly (readonly [string, Dec | null, D
   );
 }
 
-export function Done({ draft, out, words }: { draft: Draft; out: Outcome; words: string }): JSX.Element {
+/**
+ * A lost answer. The engine asks until it knows, and this page says it as soon as it does: watching it here also counts as having heard it.
+ * What came back may be about a step before the order, or about one market of several, so only the engine's own sentence says what happened:
+ * the heading says whether an answer is there, and never that something went through.
+ */
+function Lost({ market, b, words, since }: { market: MarketId | null; b: string; words: string; since: number }): JSX.Element {
+  const plug = usePlug(),
+    holds = useKnown(plug.holds),
+    told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since),
+    waits = !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
+    all = !waits && told.some((x) => !market || x.market === market);
+  return (
+    <>
+      <Head
+        face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />}
+        name={all ? 'There is an answer now' : told.length && !market ? 'Not every answer is here yet' : 'No answer yet'}
+        sub={all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'We are finding out'}
+      />
+      <div className="body">
+        <div role="status">
+          {all ? null : <Words warn>{plain(words)}</Words>}
+          {told.map((x) => (
+            <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
+              {plain(x.words)}
+            </Words>
+          ))}
+        </div>
+        {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${b}`} /> : null}
+      </div>
+    </>
+  );
+}
+export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome; words: string; since?: number }): JSX.Element {
   const plug = usePlug(),
     { rows } = useCol(),
     market = 'market' in draft && draft.market ? draft.market : null,
@@ -291,17 +325,14 @@ export function Done({ draft, out, words }: { draft: Draft; out: Outcome; words:
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  if (out.result !== 'accepted')
+  if (out.result === 'unanswered') return <Lost market={market} b={b} words={out.words} since={since ?? Infinity} />;
+  if (out.result === 'refused')
     return (
       <>
-        <Head
-          face={<Sign of="warn" />}
-          name={out.result === 'refused' ? 'It didn’t go out' : 'No answer yet'}
-          sub={out.result === 'refused' ? 'Nothing changed' : 'We are finding out'}
-        />
+        <Head face={<Sign of="warn" />} name="It didn’t go out" sub="Nothing changed" />
         <div className="body">
           <Words warn>{plain(out.words)}</Words>
-          {out.result === 'refused' ? <Row id="again" to={{ k: 'sure', draft }} face={<Sign of="check" />} name="Review it again" /> : null}
+          <Row id="again" to={{ k: 'sure', draft }} face={<Sign of="check" />} name="Review it again" />
           {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${b}`} /> : null}
         </div>
       </>
