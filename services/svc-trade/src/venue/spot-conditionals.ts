@@ -626,7 +626,7 @@ export class VenueSpotConditionals {
         409,
       );
     }
-    if (!existing) await this.assertFree(principal.userId, account, market, p);
+    if (!existing) await this.assertFree(principal, { account, market }, p);
     const now = this.deps.now();
     const stored = await this.deps.store.createOnce({
       id: randomUUID(),
@@ -679,7 +679,12 @@ export class VenueSpotConditionals {
     return { restsOn: 'engine', conditional: await this.view(now2, new Map()), reused, entry };
   }
 
-  private async assertFree(userId: string, account: UserVenueAccount, market: UserVenueMarket, p: Parsed): Promise<void> {
+  private async assertFree(
+    { userId }: Principal,
+    on: { readonly account: UserVenueAccount; readonly market: UserVenueMarket },
+    p: Parsed,
+  ): Promise<void> {
+    const { account, market } = on;
     if (ENTRY_KINDS.has(p.kind)) return;
     const venue = await this.deps.door.venue();
     const balances = (await venue.balances(account)).value;
