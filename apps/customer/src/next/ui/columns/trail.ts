@@ -9,7 +9,13 @@ import type { Visit } from '../../base/house.ts';
 import type { Dec, Draft, Known, MarketId, Outcome, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
+import type { PersonOrder } from '../../plug/person.ts';
 
+/** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
+export interface Act {
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys';
+  id?: string;
+}
 export type Page =
   | { k: 'home' }
   | { k: 'worth' }
@@ -37,12 +43,15 @@ export type Page =
       at?: Dec;
       stop?: Dec;
       target?: Dec;
+      /** In dollars, instead of an amount: what it may lose at its stop, which gives its size. Empty: as a share of what they trade with. */ risk?:
+        Dec | '';
     }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
   | { k: 'told'; words: string; good: boolean }
   /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
   | { k: 'lost'; market: MarketId; since: number; words: string }
+  | { k: 'account'; act?: Act }
   | { k: 'add' }
   | { k: 'people'; asset?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
@@ -135,7 +144,15 @@ export function whereOf(plug: Plug, a: Asset): string | null {
 }
 
 /** What an address of the house opens in a room of ours, the other way round: a link to "send" stands at once in the form that sends. */
+const ACTS: Readonly<Record<string, Act>> = {
+  password: { do: 'change password' },
+  passkey: { do: 'add passkey' },
+  authenticator: { do: 'add authenticator' },
+  keys: { do: 'keys' },
+  compromised: { do: 'someone got in' },
+};
 export function pageAt(at: Visit | undefined): Page | null {
+  if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
   if (at?.room !== 'money') return null;
   return at.part === 'add'

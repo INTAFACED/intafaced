@@ -7,7 +7,7 @@ const NAMED_BY_STEPS: Record<string, string> = {
   'risk.approvals_source_unset': 'J-home-ia-12 #6: Approvals says the inbox is not connected "with the code"',
   'risk.incident_feed_unset': 'J-home-ia-12 #6: a feed that cannot be read says so "with code"',
 };
-const OWN_UID = { value: '00000000-0000-4000-8000-000000000001', rooms: new Set(['/uc', '/account', '/uc/account']) };
+const OWN_UID = { value: '00000000-0000-4000-8000-000000000001', rooms: new Set(['/uc', '/account', '/uc/account', '/uc/sub-accounts']) };
 
 export function visibleText(html: string): string {
   return html

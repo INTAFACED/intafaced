@@ -55,6 +55,8 @@ export interface OutFacts {
   /** What may leave, less what went out and has no answer yet. */
   readonly may: Scaled;
   readonly way: WithdrawWay;
+  /** Every way out that the exchange offers. */
+  readonly ways: readonly WithdrawWay[];
   /** It is the first of the ways out that the exchange offers: that one carries the plain name. */
   readonly first: boolean;
   /** Their wallet shows what lies on that network. */
@@ -84,10 +86,32 @@ export interface InFacts {
   readonly may: Scaled;
   readonly gas: { readonly coin: string; readonly has: Scaled };
 }
+/** What is known about Spending. */
+export interface TillFacts {
+  /** The dollars that go in and out of it. */
+  readonly coin: string;
+  /** What may leave, less what went out and has no answer yet. Null: nobody says. */
+  readonly may: Scaled | null;
+  /** What is kept of a payment, in or out. Null: nobody says. */
+  readonly fee: Scaled | null;
+  /** Where it takes dollars in, and how many blocks later they can be spent. */
+  readonly door: {
+    readonly chainId: number;
+    readonly network: string;
+    readonly token: string;
+    readonly decimals: number;
+    readonly address: string;
+    readonly blocks: number;
+  };
+  /** How long those blocks take, in seconds. Null: nobody here can say. */
+  readonly takes: number | null;
+}
 type Off = NonNullable<Way['off']>;
 
 export const wayId = (from: 'trading' | 'wallet', coin: string): string =>
   from === 'trading' ? `trading-wallet-${coin}` : `wallet-trading-${coin}`;
+const plus = (a: number | null, b: number | null): number | null => (a === null || b === null ? null : a + b);
+const UNSAID_FEE: Off = { words: 'What Spending takes for it isn’t known right now, so nothing can move.', until: null };
 
 export const wayToSomebody = (coin: string): string => `trading-somebody-${coin}`;
 export function wayOut({ coin, exchange, may, way, first, hidden }: OutFacts, somebody = false): Way {
@@ -159,6 +183,59 @@ export function wayIn({ coin, exchange, route, network, may, gas }: InFacts): Wa
   };
 }
 
+/** Out of trading straight into Spending: a withdrawal to the address where Spending takes dollars in. */
+export function outToSpending(out: OutFacts, till: TillFacts): Way | null {
+  const way = out.ways.find((one) => one.chainId === till.door.chainId);
+  if (!way) return null;
+  const one = wayOut({ ...out, way, first: true, hidden: false });
+  const fee = one.fee === null || till.fee === null ? null : str(add(dec(one.fee)!, till.fee));
+  return {
+    ...one,
+    id: `trading-spending-${out.coin}`,
+    to: 'spending',
+    least: fee && str(add(dec(fee)!, CENT)),
+    fee,
+    takes: plus(one.takes, till.takes),
+    off: one.off ?? (till.fee === null ? UNSAID_FEE : null),
+  };
+}
+/** Out of the wallet into Spending. */
+export function toSpending(facts: PayFacts, till: TillFacts): Way {
+  const one = wayTo(facts);
+  return {
+    ...one,
+    id: `wallet-spending-${facts.coin}`,
+    to: 'spending',
+    fee: till.fee === null ? null : str(till.fee),
+    takes: till.takes,
+    off: one.off ?? (till.fee === null ? UNSAID_FEE : null),
+    dangers: [],
+  };
+}
+/** Out of Spending: into the wallet, and from there on to trading if that is where it goes. */
+export function fromSpending(till: TillFacts, onward: InFacts | null): Way {
+  const { coin } = till;
+  const least = onward?.route.minimum ?? null;
+  const dry = onward && wayIn(onward).off;
+  return {
+    id: `spending-${onward ? 'trading' : 'wallet'}-${coin}`,
+    from: 'spending',
+    to: onward ? 'trading' : 'wallet',
+    asset: coin,
+    most: till.may === null ? null : str(cut(till.may)),
+    least,
+    // the bank pays out all of it
+    fee: till.fee === null ? null : '0',
+    feeWords: onward ? `The network’s own fee is paid in ${onward.gas.coin}, from your wallet` : 'Spending takes nothing for it',
+    takes: onward ? (onward.route.arrivalSeconds ?? null) : null,
+    needs: ['signature'],
+    legs: onward ? 2 : 1,
+    off: till.fee === null ? UNSAID_FEE : dry,
+    network: till.door.network,
+    dangers: onward ? wayIn(onward).dangers : [],
+  };
+}
+
 const empty = { amount: null, fee: null, arrives: null, takes: null, from: null, to: null, risk: null } as const;
 export const stopped = (field: MoneyProblem['field'], words: string, way: Way | null = null): MoneyPreview => ({
   ...empty,
@@ -166,16 +243,11 @@ export const stopped = (field: MoneyProblem['field'], words: string, way: Way | 
   problems: [{ field, words, weight: 'stops' }],
 });
 
-/** Whether anything leads out of a place from here. The headline "can leave now" asks this too, so it never promises what the form refuses. */
-export const leadsOut = (from: Where): boolean => from !== 'spending';
-
 /** A move this road doesn't take, in one sentence. */
 export function notHere(draft: MoneyDraft): MoneyPreview | null {
-  if (draft.do === 'send') return !leadsOut(draft.from) ? stopped('from', 'Money in Spending can’t be sent to somebody from here.') : null;
-  if (draft.from === draft.to) return stopped('to', 'Choose a different destination.');
-  if (!leadsOut(draft.from) || draft.to === 'spending')
-    return stopped(!leadsOut(draft.from) ? 'from' : 'to', 'Spending can’t be filled or emptied from here.');
-  return null;
+  if (draft.do === 'send')
+    return draft.from === 'spending' ? stopped('from', 'Money in Spending can’t be sent to somebody from here.') : null;
+  return draft.from === draft.to ? stopped('to', 'Choose a different destination.') : null;
 }
 
 /** What a draft would do on a way that is known now. */
@@ -211,7 +283,7 @@ export function previewOf(
   const say = (words: string, weight: MoneyProblem['weight']) => problems.push({ field: 'amount', words, weight });
   if (compare(amount, most) > 0) say(`${many(str(most), way.asset)} may leave ${PLACE[draft.from]} now.`, 'stops');
   else if (amount <= fee) say(`It has to be more than the fee of ${many(str(fee), way.asset)}.`, 'stops');
-  else if (draft.from === 'wallet' && least !== null && amount < least)
+  else if ((draft.from === 'wallet' || (way.legs === 2 && way.to === 'trading')) && least !== null && amount < least)
     say(`The least is ${many(str(least), way.asset)}. Less than that is never credited and doesn’t come back.`, 'stops');
   else {
     if (held) say('Your open positions keep less money behind them, so the exchange may close them sooner.', 'warns');

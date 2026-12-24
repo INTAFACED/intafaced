@@ -1,0 +1,112 @@
+import { expect, it, vi } from 'vitest';
+import { formatAmount } from '@intafaced/ledger-client/money';
+import { ADDRESS, FakeExchange, order, position, usdc, type Moment } from './fake-exchange.testkit.js';
+import { AddressReader } from './index.js';
+
+const free = () => ({ room: vi.fn(async () => undefined), held: vi.fn() });
+const reading = (...moments: Moment[]) => {
+  const exchange = new FakeExchange(moments);
+  const allowance = free();
+  return { exchange, allowance, reader: new AddressReader({ ...exchange, allowance }) };
+};
+
+it('reads until two readings agree: the first one mixed two prices, and its dollars would have been wrong', async () => {
+  const later = [position({ positionValue: '10100.0', unrealizedPnl: '1100.0' })];
+  const { exchange, reader } = reading(
+    // the price moved after the positions were sent and before the coins were
+    { open: [position()], coins: [usdc('6100.0')] },
+    { open: later, coins: [usdc('6100.0')] },
+    { open: later, coins: [usdc('6100.0')] },
+  );
+  const account = await reader.account(ADDRESS);
+  expect(account.steady).toBe(true);
+  expect(account.money).toBe('together');
+  expect(account.atMs).toBe(5_002);
+  expect(formatAmount(account.lists[0]!.positions[0]!.profit)).toBe('1100');
+  expect(exchange.said.filter(({ method }) => method === 'subscribe')).toHaveLength(15);
+  // all that was subscribed is given back, and the connection ends with the last reading
+  expect(exchange.said.filter(({ method }) => method === 'unsubscribe')).toHaveLength(15);
+  expect(exchange.open).toBe(0);
+  // Nothing about the account itself was asked for, so it cost the prices nothing.
+  expect(exchange.asked.map(({ body }) => body.type)).toEqual(['allPerpMetas']);
+});
+
+it('asks how an account keeps its money only when the live line does not say it', async () => {
+  const { exchange, reader } = reading({ coins: [usdc('5.0')] });
+  exchange.money = null;
+  expect((await reader.account(ADDRESS)).money).toBe('by list');
+  expect(exchange.asked.map(({ body }) => body.type)).toContain('userAbstraction');
+});
+
+it('of an account that never stands still the last reading counts, and it says so', async () => {
+  let size = 1;
+  const exchange = new FakeExchange(Array.from({ length: 50 }, () => ({ coins: [usdc(String(size++))] })));
+  let now = 0;
+  const reader = new AddressReader({ ...exchange, allowance: free(), clock: () => (now += 500) });
+  const { steady, coins } = await reader.account(ADDRESS);
+  expect(steady).toBe(false);
+  expect(coins).toHaveLength(1);
+});
+
+it('says that the exchange does not answer, waits when it was asked too often, and names no address', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const silent = reading().reader.account(ADDRESS);
+    const said = expect(silent).rejects.toMatchObject({ code: 'down', message: expect.not.stringContaining(ADDRESS) });
+    await vi.advanceTimersByTimeAsync(10_000);
+    await said;
+  } finally {
+    vi.useRealTimers();
+  }
+  const busy = reading({});
+  busy.exchange.refusals.push(429, 429, 429, 429);
+  await expect(busy.reader.account(ADDRESS)).rejects.toMatchObject({ code: 'down', message: expect.not.stringContaining(ADDRESS) });
+  expect(busy.allowance.held).toHaveBeenCalled();
+  const strange = reading({ open: [position({ szi: 'much' })] });
+  await expect(strange.reader.account(ADDRESS)).rejects.toMatchObject({ code: 'unreadable' });
+});
+
+it('two people who paste the same address get one reading', async () => {
+  const { exchange, reader } = reading({ coins: [usdc('5.0')] });
+  const [one, two] = await Promise.all([reader.account(ADDRESS), reader.account(ADDRESS)]);
+  expect(one).toBe(two);
+  expect(exchange.urls).toHaveLength(1);
+});
+
+it('tells every kind of order apart, and an exit from the entry it hangs on', async () => {
+  const stop = { orderType: 'Stop Market', isTrigger: true, triggerPx: '90000.0', side: 'A' };
+  const { reader } = reading({
+    orders: [
+      order({ children: [order({ ...stop, oid: 8, reduceOnly: true })] }),
+      order({ ...stop, oid: 8, reduceOnly: true }),
+      order({ ...stop, oid: 9, sz: '0.0', isPositionTpsl: true, reduceOnly: true }),
+      order({ oid: 10, orderType: 'Take Profit Limit', isTrigger: true, triggerPx: '99000.0' }),
+      order({ oid: 11, orderType: 'Something New', isTrigger: true, triggerPx: '1.0' }),
+      order({ oid: 12, coin: 'ETH' }),
+    ],
+    sliced: [[4, { coin: 'BTC', side: 'B', sz: '3.0', executedSz: '1.0' }]],
+  });
+  const { orders, sliced, leverage } = await reader.account(ADDRESS);
+  expect(orders.map(({ id, kind, limit, behind, wholePosition }) => [id, kind, limit, behind, wholePosition])).toEqual([
+    ['7', 'limit', true, null, false],
+    ['8', 'stop', false, '7', false],
+    ['9', 'stop', false, null, true],
+    ['10', 'target', true, null, false],
+    ['11', 'unknown', false, null, false],
+    ['12', 'limit', true, null, false],
+  ]);
+  expect(sliced.map(({ coin, left }) => [coin, formatAmount(left)])).toEqual([['BTC', '2']]);
+  expect(leverage.get('ETH')).toEqual({ leverage: 3, isolated: true });
+});
+
+it('says whose account a trading key trades for, and which other accounts somebody has', async () => {
+  const { exchange, reader } = reading({});
+  exchange.answers['userRole'] = { role: 'agent', data: { user: ADDRESS } };
+  exchange.answers['subAccounts'] = [{ name: 'second', subAccountUser: ADDRESS, master: ADDRESS }];
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'trading key', of: ADDRESS });
+  expect(await reader.others(ADDRESS)).toEqual([{ name: 'second', address: ADDRESS }]);
+  exchange.answers['userRole'] = { role: 'missing' };
+  exchange.answers['subAccounts'] = null;
+  expect(await reader.role(ADDRESS)).toEqual({ is: 'never used' });
+  expect(await reader.others(ADDRESS)).toEqual([]);
+});

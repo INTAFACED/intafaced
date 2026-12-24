@@ -18,6 +18,8 @@ import type { StepUpCheck } from '@intafaced/contracts';
 import { isRecord } from '@intafaced/contracts/guards';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
+import type { VenueOwnActions } from '@intafaced/contracts/trade-venue-own-actions-procedures';
+import { readOwnActions } from './own-actions.js';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import type { DayLinesReader } from './venue-day-lines.js';
 import { venueBoundPrice } from './venue-price.js';
@@ -4043,6 +4045,16 @@ export class UserVenueDoor {
       labels: [...notes.labels].map(([venueClientOrderId, label]) => ({ venueClientOrderId, label })),
       types: [...notes.types].map(([venueClientOrderId, type]) => ({ venueClientOrderId, type })),
     };
+  }
+
+  /** What this person signed in one market, whichever device or session of theirs sent it. Rows of anybody else are never read. */
+  async ownActionsOf(principal: Principal, ask: { owner: string; symbol: string; since: string }): Promise<VenueOwnActions> {
+    const account = await this.account(ask.owner);
+    return readOwnActions(
+      this.deps.store,
+      { userId: principal.userId, account, symbol: ask.symbol, since: new Date(ask.since) },
+      this.deps.now(),
+    );
   }
 
   async orderByClientId(principal: Principal, account: UserVenueAccount, cloid: string) {

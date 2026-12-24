@@ -1,0 +1,97 @@
+/**
+ * The account on the Mac. First the sentence that says who gets in, with the picture of how far a stranger would come; under it the ways in, the devices
+ * and the way out of trouble. Beside it stands what happened while they were away; a change to the account takes that place while it is made.
+ */
+import { useContext, type JSX } from 'react';
+import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
+import { Guard } from '../columns/guard.tsx';
+import type { Act } from '../columns/trail.ts';
+import { Title } from '../glass/parts.tsx';
+import { Pane } from '../glass/pool.tsx';
+import { Stage, type RoomProps } from '../glass/stage.tsx';
+import { Mark } from './bits.tsx';
+import { AccountForm } from './form.tsx';
+import { News } from './news.tsx';
+import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { titleOfAct } from './words.ts';
+import './you.css';
+
+export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
+  const house = useContext(HouseIs),
+    person = usePlug().person,
+    me = useKnown(person?.me),
+    broken = !!useKnown(person?.standing)?.brokenInto,
+    last = trail.at(-1),
+    act = last?.k === 'account' ? last.act : undefined,
+    go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to });
+  return (
+    <>
+      <div className="you room">
+        <Pane className="y-hero" edge={20} label="How safe your account is">
+          <Safe go={go} />
+          <Stranger />
+        </Pane>
+        <div className="y-side">
+          <Pane className="y-ways" label="How you get in">
+            <Title>How you get in</Title>
+            <div className="list">
+              <Ways go={go} />
+            </div>
+          </Pane>
+          <Pane className="y-wrong-pane" label={broken ? 'One thing after another' : 'If something is wrong'}>
+            <Title>{broken ? 'One thing after another' : 'If something is wrong'}</Title>
+            <Trouble go={go} />
+          </Pane>
+        </div>
+        <div className="y-side">
+          <Pane className="y-in" label="Who is signed in">
+            <Title more={<Others go={go} />}>Signed in now</Title>
+            <div className="list">
+              <In go={go} />
+            </div>
+          </Pane>
+          <Pane className="y-you" label="You">
+            <Title>You</Title>
+            <div className="list">
+              <You go={go} />
+            </div>
+          </Pane>
+          <Pane className="y-log" label="Sign-ins and changes">
+            <Title more={me ? <span className="dim">{me.handle}</span> : null}>Sign-ins and changes</Title>
+            <div className="list">
+              <Log />
+            </div>
+          </Pane>
+        </div>
+        <Pane className="y-hand" edge={20} label={act ? titleOfAct(act) : 'What happened'}>
+          {act ? (
+            <div className="y-act" key={JSON.stringify(act)}>
+              <button type="button" className="y-back" onClick={shut}>
+                <Mark of="go" />
+                What happened
+              </button>
+              <h2>{titleOfAct(act)}</h2>
+              <Guard>
+                {act.do === 'way' ? (
+                  <Way id={act.id ?? ''} go={go} back={shut} />
+                ) : act.do === 'keys' ? (
+                  <Keys go={go} />
+                ) : (
+                  <AccountForm act={act} back={shut} go={go} />
+                )}
+              </Guard>
+            </div>
+          ) : (
+            <>
+              <Title>What happened</Title>
+              <Guard>
+                <News open={(page) => house.open('home', 0, '', page)} />
+              </Guard>
+            </>
+          )}
+        </Pane>
+      </div>
+      {last && last.k !== 'account' ? <Stage trail={trail} back={back} shut={shut} /> : null}
+    </>
+  );
+}

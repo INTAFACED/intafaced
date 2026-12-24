@@ -1,99 +1,23 @@
 /** What stands at the door, one step at a time. Each step has one thing to do, in white; the other ways stand beside it, and a refusal stands at the field it is about. */
-import { useLayoutEffect, useRef, useState, type FormEvent, type JSX, type ReactNode } from 'react';
-import { useNow } from '../../base/use-live.ts';
-import type { Door, DoorOrder, Person, Proof } from '../../plug/person.ts';
+import { useLayoutEffect, useRef, useState, type JSX } from 'react';
+import type { Door, Proof } from '../../plug/person.ts';
 import { hour } from '../columns/kit.tsx';
+import { About } from './about.tsx';
+import { backIn, type Turn } from './back-in.tsx';
 import { Digits } from './digits.tsx';
-import type { In } from './index.tsx';
-
-/** Pages of today's app that the new front doesn't draw yet. */
-const TODAY = { create: '/register', cantGetIn: '/cannot-sign-in', forgot: '/findPwd', appeal: '/appeal', security: '/uc/safe' } as const;
-const ICON = {
-  passkey:
-    'M6.500 9.500a3 3 0 1 1 0-6 3 3 0 0 1 0 6ZM1.800 15.200c0-2.600 2-4.200 4.700-4.200.900 0 1.700.200 2.400.500M13 9.800a2.300 2.300 0 1 0-1.200-4.300M12.300 9.600v5.600l1.300-1.200M12.300 12h1.600',
-  wallet: 'M2.800 5.500h12.400v9H2.800zM2.800 5.500 12 2.800v2.700M11.900 10h.2',
-  password: 'M4 8.200h10v6.600H4zM6 8.200V6a3 3 0 0 1 6 0v2.200',
-  back: 'M10.800 4.200 6 9l4.800 4.800',
-} as const;
-const Icon = ({ of }: { of: keyof typeof ICON }): JSX.Element => (
-  <svg viewBox="0 0 18 18" aria-hidden>
-    <path d={ICON[of]} />
-  </svg>
-);
-
-type Enter = Person['enter'];
-type No = { field: string | null; words: string };
-/** Gives an order, keeps what was refused beside the field it is about, and knows which press is waiting. */
-function useOrder(enter: Enter): {
-  no: No | null;
-  waits: DoorOrder['do'] | null;
-  give(order: DoorOrder): Promise<boolean>;
-  clear(): void;
-} {
-  const [no, say] = useState<No | null>(null),
-    [waits, wait] = useState<DoorOrder['do'] | null>(null),
-    here = useRef(true);
-  useLayoutEffect(() => {
-    here.current = true;
-    return () => void (here.current = false);
-  }, []);
-  return {
-    no,
-    waits,
-    clear: () => say(null),
-    async give(order) {
-      say(null);
-      wait(order.do);
-      const answer = await enter(order);
-      if (!here.current) return answer.result === 'done';
-      wait(null);
-      if (answer.result === 'refused') say({ field: answer.field ?? null, words: answer.words });
-      else if (answer.result === 'unanswered') say({ field: null, words: answer.words });
-      return answer.result === 'done';
-    },
-  };
-}
-
-function Head({ title, back, children }: { title: string; back?: (() => void) | undefined; children?: ReactNode }): JSX.Element {
-  return (
-    <header className="dr-head">
-      <h1>
-        {back ? (
-          <button type="button" className="back-to dr-back" aria-label="Back" onClick={back}>
-            <Icon of="back" />
-          </button>
-        ) : null}
-        {title}
-      </h1>
-      {children ? <p>{children}</p> : null}
-    </header>
-  );
-}
-const Refusal = ({ no }: { no: No | string | null }): JSX.Element => (
-  <p className="dr-no" role="alert">
-    {typeof no === 'string' ? no : no?.words}
-  </p>
-);
-const Main = ({ children, off, busy }: { children: ReactNode; off?: boolean; busy?: boolean }): JSX.Element => (
-  <button type="submit" className="press dr-main" disabled={off} aria-busy={busy}>
-    {children}
-  </button>
-);
-const submit =
-  (run: () => void) =>
-  (e: FormEvent): void => {
-    e.preventDefault();
-    run();
-  };
+import type { DoorPart, In } from './index.tsx';
+import { Again, Head, Icon, Main, Refusal, Secret, submit, TODAY, useOrder, type Enter } from './parts.tsx';
 
 /** An address, a phone number or a handle, in one field. */
 function NameField({
+  label = 'Email, phone or handle',
   value,
   set,
   wrong,
   busy,
   first,
 }: {
+  label?: string;
   value: string;
   set(v: string): void;
   wrong: boolean;
@@ -107,7 +31,7 @@ function NameField({
   }, [first]);
   return (
     <label className={`field dr-field${wrong ? ' wrong' : ''}`}>
-      <span>Email, phone or handle</span>
+      <span>{label}</span>
       <input
         ref={el}
         name="username"
@@ -128,11 +52,12 @@ function NameField({
   );
 }
 
-function Name({ at, enter }: { at: Extract<Door, { at: 'name' }>; enter: Enter }): JSX.Element {
+type Help = (to: DoorPart) => void;
+type AtName = { at: Extract<Door, { at: 'name' }>; enter: Enter; turn: Turn };
+function Name({ at, enter, turn }: AtName): JSX.Element {
   const [name, setName] = useState(''),
     [password, setPassword] = useState(''),
     [by, choose] = useState<'code' | 'password'>('code'),
-    [shown, show] = useState(false),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
   const type = (set: (v: string) => void) => (v: string) => {
@@ -151,28 +76,17 @@ function Name({ at, enter }: { at: Extract<Door, { at: 'name' }>; enter: Enter }
       </Head>
       <NameField value={name} set={type(setName)} wrong={no?.field === 'name'} busy={busy} first={!secret} />
       {secret ? (
-        <div className={`field dr-field${no?.field === 'password' ? ' wrong' : ''}`}>
-          <label htmlFor="dr-password">Password</label>
-          <input
-            id="dr-password"
-            name="password"
-            placeholder=" "
-            type={shown ? 'text' : 'password'}
-            value={password}
-            onChange={(e) => type(setPassword)(e.currentTarget.value)}
-            autoComplete="current-password"
-            enterKeyHint="go"
-            maxLength={1024}
-            readOnly={busy}
-            autoFocus={name.trim() !== ''}
-            aria-invalid={no?.field === 'password'}
-          />
-          <button type="button" aria-label={shown ? 'Hide the password' : 'Show the password'} onClick={() => show(!shown)}>
-            {shown ? 'Hide' : 'Show'}
-          </button>
-        </div>
+        <Secret
+          label="Password"
+          value={password}
+          set={type(setPassword)}
+          wrong={no?.field === 'password'}
+          busy={busy}
+          most={1024}
+          first={name.trim() !== ''}
+        />
       ) : null}
-      <Refusal no={no ?? at.said ?? null} />
+      <Refusal no={no ?? at.said ?? null} good={!no && at.good} />
       <Main busy={busy}>
         {waits === 'send a code' ? 'Sending…' : waits === 'use a password' ? 'Checking…' : secret ? 'Sign in' : 'Send me a code'}
       </Main>
@@ -210,20 +124,59 @@ function Name({ at, enter }: { at: Extract<Door, { at: 'name' }>; enter: Enter }
         )}
       </div>
       <footer>
-        <a href={secret ? TODAY.forgot : TODAY.cantGetIn}>{secret ? 'Forgot your password?' : 'Can’t get in?'}</a>
-        <a href={TODAY.create + location.search}>Create an account</a>
+        <button type="button" className="dr-text" onClick={() => turn(secret ? 'password' : 'help')}>
+          {secret ? 'Forgot your password?' : 'Can’t get in?'}
+        </button>
+        <button type="button" className="dr-text" onClick={() => turn('new')}>
+          Create an account
+        </button>
       </footer>
     </form>
   );
 }
 
-/** When a new code may be asked for, and the press for it. */
-function Again({ from, give, waits }: { from: number; give(): void; waits: boolean }): JSX.Element {
-  const left = Math.ceil((from - useNow(1000)) / 1000);
+/** Making an account begins like signing in, with an address and a code: only the right code says whether the address is new. */
+function Fresh({ at, enter, turn }: AtName): JSX.Element {
+  const [email, setEmail] = useState(() => new URLSearchParams(location.search).get('email')?.slice(0, 320) ?? ''),
+    { no, waits, give, clear } = useOrder(enter),
+    busy = waits !== null;
   return (
-    <button type="button" className="dr-text" disabled={left > 0 || waits} onClick={give}>
-      {left > 0 ? `Send it again in ${left} s` : 'Send it again'}
-    </button>
+    <form onSubmit={submit(() => void (busy || give({ do: 'send a code', to: email })))}>
+      <Head title="Create your account">{at.invite ? at.invite.words : 'Three short steps, and you are in.'}</Head>
+      <NameField
+        label="Email"
+        value={email}
+        set={(v) => {
+          clear();
+          setEmail(v);
+        }}
+        wrong={no?.field === 'name'}
+        busy={busy}
+        first
+      />
+      <Refusal no={no ?? at.said ?? null} />
+      <Main busy={busy}>{busy ? 'Sending…' : 'Send me a code'}</Main>
+      <ol className="dr-path">
+        <li>
+          <Icon of="mail" />
+          <b>Your address</b> a code by mail shows it is yours
+        </li>
+        <li>
+          <Icon of="person" />
+          <b>About you</b> name, birth date and country
+        </li>
+        <li>
+          <Icon of="wallet" />
+          <b>Your wallet</b> your own: we can’t open it
+        </li>
+      </ol>
+      <footer>
+        <span>Have an account?</span>
+        <button type="button" className="dr-text" onClick={() => turn()}>
+          Sign in
+        </button>
+      </footer>
+    </form>
   );
 }
 
@@ -274,7 +227,7 @@ function Code({ at, enter }: { at: Extract<Door, { at: 'code' }>; enter: Enter }
 }
 
 const PROOF: Partial<Record<Proof, string>> = { passkey: 'Passkey', authenticator: 'Authenticator', 'recovery code': 'Recovery code' };
-function Second({ at, enter }: { at: Extract<Door, { at: 'second step' }>; enter: Enter }): JSX.Element {
+function Second({ at, enter, help }: { at: Extract<Door, { at: 'second step' }>; enter: Enter; help: Help }): JSX.Element {
   const [by, choose] = useState<Proof>(at.good[0] ?? 'authenticator'),
     [code, set] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
@@ -347,13 +300,15 @@ function Second({ at, enter }: { at: Extract<Door, { at: 'second step' }>; enter
         </div>
       ) : null}
       <footer>
-        <a href={TODAY.cantGetIn}>None of them at hand?</a>
+        <button type="button" className="dr-text" onClick={() => help('second step')}>
+          None of them at hand?
+        </button>
       </footer>
     </form>
   );
 }
 
-function NewDevice({ at, enter }: { at: Extract<Door, { at: 'new device' }>; enter: Enter }): JSX.Element {
+function NewDevice({ at, enter, help }: { at: Extract<Door, { at: 'new device' }>; enter: Enter; help: Help }): JSX.Element {
   const [code, set] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
     busy = waits !== null;
@@ -392,32 +347,17 @@ function NewDevice({ at, enter }: { at: Extract<Door, { at: 'new device' }>; ent
       ) : null}
       <footer>
         <span>Open until {hour(at.until)}</span>
-        <a href={TODAY.cantGetIn}>Can’t get in?</a>
-      </footer>
-    </form>
-  );
-}
-
-/** The door knows this only after the right code from that very mailbox, so it tells no stranger anything. */
-function NewHere({ at, enter }: { at: Extract<Door, { at: 'about you' }>; enter: Enter }): JSX.Element {
-  return (
-    <form onSubmit={submit(() => location.assign(TODAY.create + location.search))}>
-      <Head title="You are new here" back={() => void enter({ do: 'step back' })}>
-        No account signs in with <b>{at.email}</b> yet.
-      </Head>
-      <Main>Create an account</Main>
-      <footer>
-        <button type="button" className="dr-text" onClick={() => void enter({ do: 'step back' })}>
-          Another address
+        <button type="button" className="dr-text" onClick={() => help('help')}>
+          Can’t get in?
         </button>
       </footer>
     </form>
   );
 }
 
-function Stopped({ at, enter }: { at: Extract<Door, { at: 'stopped' }>; enter: Enter }): JSX.Element {
+function Stopped({ at, enter, help }: { at: Extract<Door, { at: 'stopped' }>; enter: Enter; help: Help }): JSX.Element {
   return (
-    <form onSubmit={submit(() => location.assign(TODAY.appeal))}>
+    <form onSubmit={submit(() => help('frozen'))}>
       <Head title="This account can’t open" back={() => void enter({ do: 'step back' })}>
         {at.words}
       </Head>
@@ -455,20 +395,39 @@ function Told({ at, goOn }: { at: In; goOn(at: In): void }): JSX.Element {
   );
 }
 
-export function Step({ at, enter, goOn }: { at: Door; enter: Enter; goOn(at: In): void }): JSX.Element | null {
+export function Step({
+  at,
+  enter,
+  part,
+  turn,
+  goOn,
+}: {
+  at: Door;
+  enter: Enter;
+  part: DoorPart | undefined;
+  turn: Turn;
+  goOn(at: In): void;
+}): JSX.Element | null {
+  const back = backIn(at, part, enter, turn);
+  if (back) return back;
+  /** From the middle of signing in to a page that helps. */
+  const help = (to: DoorPart): void => {
+    void enter({ do: 'step back', out: true });
+    turn(to);
+  };
   switch (at.at) {
     case 'name':
-      return <Name at={at} enter={enter} />;
+      return part === 'new' ? <Fresh at={at} enter={enter} turn={turn} /> : <Name at={at} enter={enter} turn={turn} />;
     case 'code':
       return <Code key={at.sentTo} at={at} enter={enter} />;
     case 'second step':
-      return <Second at={at} enter={enter} />;
+      return <Second at={at} enter={enter} help={help} />;
     case 'new device':
-      return <NewDevice at={at} enter={enter} />;
+      return <NewDevice at={at} enter={enter} help={help} />;
     case 'about you':
-      return <NewHere at={at} enter={enter} />;
+      return <About at={at} enter={enter} />;
     case 'stopped':
-      return <Stopped at={at} enter={enter} />;
+      return <Stopped at={at} enter={enter} help={help} />;
     case 'in':
       if (at.codesLeft !== undefined || at.limits?.length) return <Told at={at} goOn={goOn} />;
       return (

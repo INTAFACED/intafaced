@@ -3,13 +3,16 @@ import type { JSX } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import { add } from '../../base/dec.ts';
 import { cash, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { usePartOnly } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { ROOMS, type Room } from './dock.tsx';
 
 export function Pin({ room, up }: { room: Room; up(): void }): JSX.Element {
   const plug = usePlug(),
     a = known(useLive(plug.account)),
-    all = a?.everything ?? a?.equity ?? null,
+    part = usePartOnly(),
+    // a part of it would stand here without a word that it is one
+    all = part ? null : a?.everything,
     c = useKnown(plug.change('1D', 'everything')),
     did = c ? [c.trading, c.coins, c.funding, c.fees].reduce((x, y) => add(x, y), '0') : null,
     share = did && c && Number(c.from) ? (Number(did) / Number(c.from)).toFixed(6) : null;

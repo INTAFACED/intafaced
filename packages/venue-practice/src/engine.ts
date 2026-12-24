@@ -25,6 +25,7 @@ import {
   isForCoin,
   isWaiting,
   madeOf,
+  newAccount,
   riskOf,
   settingOf,
   takenKey,
@@ -148,7 +149,7 @@ const PRICES_SILENT_MS = 60_000;
 const ORACLE_AT_HOUR_MS = 60_000;
 const POINT_EVERY_MS = 300_000;
 const FUNDING_EVERY_MS = 20_000;
-const MONEY_UNIT = parseAmount('0.000001');
+export const MONEY_UNIT = parseAmount('0.000001');
 export const MAX_OPEN_ORDERS = 1_000;
 export const MIN_ORDER_NOTIONAL = parseAmount('10');
 export const BUILDER_FEE_CAP_BPS = parseAmount('10');
@@ -259,7 +260,7 @@ export class PracticeEngine {
   }
 
   protected readonly marketOf = (symbol: string): Market => this.market(symbol);
-  private readonly markOf = (symbol: string): Amount | null => this.traded.get(symbol)?.prices?.mark ?? null;
+  protected readonly markOf = (symbol: string): Amount | null => this.traded.get(symbol)?.prices?.mark ?? null;
 
   protected risk(state: AccountState): Risk {
     return (
@@ -333,6 +334,50 @@ export class PracticeEngine {
     for (const key of tx.ended.keys()) this.ahead.delete(`${no}/${key}`);
     for (const [key, size] of tx.joined) if (tx.state.orders.has(key)) this.ahead.set(`${no}/${key}`, size);
     return out;
+  }
+
+  /** An account that could take the place of this one, for the same person and their trading keys. Nothing is written yet. */
+  protected successor(no: number): AccountChange {
+    const { owner, builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
+    const now = this.clock();
+    const { start } = this.options;
+    const state = {
+      ...newAccount(this.store.nextNo(), owner, now),
+      granted: start,
+      putIn: -start,
+      builderApprovals,
+      agents,
+      retiredAgents,
+    };
+    return new AccountChange(state, now);
+  }
+
+  /** It takes that place, whole and at once. The one before is set aside as it is: nothing of it is lost, and nothing happens on it any more. */
+  protected succeed(no: number, tx: AccountChange, copy: { readonly before: number; readonly body: unknown }): void {
+    this.store.replace(no, this.writtenWhole(tx), copy);
+    this.takesPlace(no, tx.state);
+  }
+
+  /** The one that was set aside stands there again as it was, with the trading keys the person has now. Then it meets the prices of now. */
+  protected goBack(no: number, before: number): void {
+    const { builderApprovals, agents, retiredAgents } = structuredClone(this.loaded(no));
+    const tx = new AccountChange(
+      { ...this.store.aside(before), owner: this.ownerOf(no), builderApprovals, agents, retiredAgents },
+      this.clock(),
+    );
+    this.store.bringBack(no, this.writtenWhole(tx));
+    this.takesPlace(no, tx.state);
+  }
+
+  private writtenWhole(tx: AccountChange): ReturnType<AccountChange['written']> {
+    const moved = riskOf(tx.state, this.markOf, this.marketOf);
+    return tx.written(moved ? { value: moved.equity, pnl: madeOf(tx.state, moved.equity) } : null);
+  }
+
+  private takesPlace(no: number, state: AccountState): void {
+    for (const accounts of this.bySymbol.values()) accounts.delete(no);
+    this.accounts.delete(no);
+    this.keep(state);
   }
 
   /** What would happen, with nothing written. */

@@ -130,6 +130,7 @@
   }
 }
 .dr .dr-no {
+  flex: none;
   min-height: 18px;
   margin: 0 0 8px;
   color: var(--down);
@@ -185,6 +186,187 @@
       color: var(--w3);
     }
   }
+}
+
+/* ---- a new account: what comes, and one card about the person */
+.dr .dr-path {
+  margin: var(--gap) 0;
+  display: grid;
+  gap: 9px;
+  color: var(--w3);
+  & li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w2);
+  }
+}
+.dr main:has(.dr-tall) {
+  grid-template-rows: min(516px, 100%);
+}
+.dr-tall {
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.dr .dr-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.dr .dr-field:has(select) {
+  padding: 0;
+  &:is(:focus-within, :has(select:valid)) > label {
+    transform: translateY(-10px) scale(0.84);
+  }
+  & select {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 13px 30px 0 14px;
+    border: 0;
+    border-radius: inherit;
+    appearance: none;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 540;
+    color: var(--w1);
+    color-scheme: dark;
+    text-overflow: ellipsis;
+    outline: none;
+  }
+  & svg {
+    position: absolute;
+    right: 9px;
+    color: var(--w3);
+    pointer-events: none;
+  }
+}
+.dr .dr-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--field);
+  margin-bottom: 8px;
+  flex: none;
+  color: var(--w2);
+  & > span {
+    flex: 1;
+    text-wrap: pretty;
+  }
+  & label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 32px;
+    border-radius: var(--r);
+    background: rgba(var(--g0), 0.34);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.17);
+    font-weight: 540;
+    &:hover {
+      color: var(--w1);
+    }
+    &:has(:checked) {
+      background: var(--plate);
+      box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+      color: var(--w1);
+    }
+    &:has(:focus-visible) {
+      outline: 1.5px solid rgba(var(--t1), 0.8);
+      outline-offset: 2px;
+    }
+  }
+  & input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+  &.wrong label {
+    box-shadow: 0 0 0 1.2px var(--warn);
+  }
+}
+.dr .dr-rule {
+  color: var(--w3);
+}
+.dr .dr-good {
+  color: var(--w1);
+}
+
+/* ---- getting back in */
+.dr .dr-lost {
+  margin: 0 -10px 10px;
+  list-style: none;
+  & button {
+    display: grid;
+    grid-template-columns: 16px auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 44px;
+    padding: 0 10px;
+    text-align: start;
+    border-radius: var(--r);
+  }
+  & svg {
+    color: var(--w2);
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & span {
+    overflow: hidden;
+    text-align: end;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--w3);
+  }
+}
+.dr .dr-said {
+  margin-bottom: 18px;
+  line-height: 18px;
+  color: var(--w2);
+  text-wrap: pretty;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.dr .dr-words {
+  height: 96px;
+  align-items: stretch;
+  & > label {
+    top: 13px;
+  }
+  & textarea {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 20px 0 8px;
+    border: 0;
+    outline: none;
+    resize: none;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    line-height: 19px;
+    color: var(--w1);
+    user-select: text;
+    scrollbar-width: none;
+  }
+  &:is(:focus-within, :has(textarea:not(:placeholder-shown))) > label {
+    transform: translateY(-9px) scale(0.84);
+  }
+}
+.dr .dr-who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dr .dr-text {
+  flex: none;
 }
 
 /* ---- six digits, one field */
@@ -305,7 +487,7 @@
     }
     & main {
       inset: calc(56px + env(safe-area-inset-top, 0px)) 0 0;
-      grid-template: auto minmax(214px, 1fr) / minmax(0, 480px);
+      grid-template: max-content minmax(214px, 1fr) / minmax(0, 480px);
       gap: 10px;
       place-content: stretch center;
       padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px));
@@ -328,6 +510,38 @@
     }
     & .dr-field:is(:focus-within, :has(input:not(:placeholder-shown))) > :is(span, label) {
       transform: translateY(-12px) scale(0.84);
+    }
+    & main:has(.dr-tall) {
+      grid-template-rows: max-content minmax(214px, 1fr);
+    }
+    & .dr-tall {
+      overflow: visible;
+    }
+    & .dr-field:has(select) {
+      &:is(:focus-within, :has(select:valid)) > label {
+        transform: translateY(-12px) scale(0.84);
+      }
+      & select {
+        font-size: 16px;
+        padding-top: 15px;
+      }
+    }
+    & .dr-words {
+      height: 124px;
+      & textarea {
+        font-size: 16px;
+        line-height: 21px;
+      }
+    }
+    & .dr-lost button {
+      height: 52px;
+    }
+    & form .dr-main:has(+ footer) {
+      margin-bottom: 14px;
+    }
+    & .dr-pick label {
+      width: 56px;
+      height: 44px;
     }
     & .dr-main {
       --bf: 14px;

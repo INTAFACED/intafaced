@@ -3,7 +3,7 @@
  * way between those. A part that couldn't be read, or a coin without a price, is left out of the total by name (`gaps`), never as a zero.
  */
 import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
-import type { Dec, Draft, Holding, MarketId } from '../../plug';
+import type { Dec, Draft, Holding, MarketId, Time } from '../../plug';
 import type { Gap, Place, Stuck, StuckPart, Where } from '../../plug/money';
 import { has, type Answer } from '../store';
 import { calledHere } from './past';
@@ -43,6 +43,8 @@ export interface Network {
   readonly unread: readonly string[];
   /** Its own coin, which pays for every move there. */
   readonly gas: string | null;
+  /** Play money lies on a test network, whose name tells nobody anything. */
+  readonly play?: boolean;
 }
 export interface Spending {
   readonly label: string;
@@ -73,10 +75,15 @@ export interface Seen {
 }
 export interface Have {
   readonly holdings: readonly Holding[];
-  /** The sum of every holding that has a value. Null: nothing could be read, so nobody knows. */
+  /** The sum of every holding that has a value. Null: nobody knows, because nothing could be read, or a place couldn't be and the others hold nothing. */
   readonly everything: Dec | null;
   readonly places: readonly Place[];
   readonly gaps: readonly Gap[];
+  /**
+   * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
+   * whole one, of this time.
+   */
+  readonly stands?: { readonly since: Time; readonly everything: Dec | null; readonly without: readonly string[] };
 }
 
 const positive = (value: Dec): boolean => (dec(value) ?? ZERO) !== ZERO;
@@ -112,7 +119,8 @@ export function haveOf(seen: Seen, now: number): Have {
   const gaps: Gap[] = [];
   const holdings: Holding[] = [];
   const gap = (id: string, where: Where | null, words: string, asset: string | null = null, amount: Dec | null = null) =>
-    gaps.push({ id, where, words, asset, amount, since: now });
+    // two networks without a name are one sentence
+    void (gaps.some((one) => one.where === where && one.words === words) || gaps.push({ id, where, words, asset, amount, since: now }));
 
   const worth = (where: Where, { asset, amount, sure }: Coin): { price: Dec | null; value: Scaled | null } => {
     const price = sure ? seen.price(asset, where) : null;
@@ -213,9 +221,10 @@ export function haveOf(seen: Seen, now: number): Have {
   // ---- the wallet, on every network it uses
   const read = seen.wallet.filter((one) => has(one.coins));
   for (const one of seen.wallet) {
-    if (!has(one.coins)) gap(`wallet-${one.name}`, 'wallet', `Your wallet on ${one.name} couldn’t be read`);
-    if (one.unread.length > 2) gap(`wallet-${one.name}-coins`, 'wallet', `${one.unread.length} coins on ${one.name} couldn’t be read`);
-    else for (const coin of one.unread) gap(`wallet-${one.name}-${coin}`, 'wallet', `${coin} on ${one.name} couldn’t be read`, coin);
+    const [on, there] = one.play ? ['', 'in your wallet'] : [` on ${one.name}`, `on ${one.name}`];
+    if (!has(one.coins)) gap(`wallet-${one.name}`, 'wallet', `Your wallet${on} couldn’t be read`);
+    if (one.unread.length > 2) gap(`wallet-${one.name}-coins`, 'wallet', `${one.unread.length} coins ${there} couldn’t be read`);
+    else for (const coin of one.unread) gap(`wallet-${one.name}-${coin}`, 'wallet', `${coin} ${there} couldn’t be read`, coin);
   }
   const lying = read.flatMap((one) => (has(one.coins) ? one.coins.value : []));
   const inWallet = total(lies('wallet', lying));
@@ -283,6 +292,8 @@ export function haveOf(seen: Seen, now: number): Have {
   else if (seen.between.missing === 'unread') gap('between', null, 'What is on its way between your places couldn’t be read');
 
   const values = holdings.flatMap((one) => dec(one.value) ?? []);
-  const nothing = places.every((one) => one.read === 'unknown');
-  return { holdings, places, gaps, everything: nothing ? null : str(sumOf(values)) };
+  const sum = sumOf(values);
+  // "$0.00" beside a place that nobody could read looks like money that is gone
+  const nobody = places.every((one) => one.read === 'unknown') || (sum === ZERO && places.some((one) => one.read === 'unknown'));
+  return { holdings, places, gaps, everything: nobody ? null : str(sum) };
 }

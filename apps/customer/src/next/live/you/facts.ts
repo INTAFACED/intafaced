@@ -35,7 +35,7 @@ export const secondStep = (f: Pick<Facts, 'factors' | 'passkeys'>): 'authenticat
   f.factors.authenticator.on ? 'authenticator' : f.passkeys.secondStep && f.passkeys.passkeys.length > 0 ? 'passkey' : null;
 
 type InSecurity = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted'>;
-export function security(f: InSecurity): Security {
+export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
   const second = secondStep(f),
     ways: WayIn[] = [];
   if (f.methods.password) ways.push({ id: 'password', kind: 'password', words: 'Password', added: null, for: ['sign in'] });
@@ -91,7 +91,7 @@ export function security(f: InSecurity): Security {
     knowsDevices: f.trusted.check === 'on',
     lock: { on: false, until: null },
     idle: { seconds: f.idle.own.idleSeconds, range: { from: f.idle.range.minSeconds, to: f.idle.range.maxSeconds } },
-    reset: null,
+    reset: f.reset.waiting ? { until: Date.parse(f.reset.waiting.completesAt) } : null,
     open,
   };
 }
@@ -104,7 +104,8 @@ export const hiddenMail = (address: string): string => {
 
 const LOCK = { authenticator: 'Your authenticator', passkey: 'Your passkey' } as const;
 /** The worst first. A second step stops both the password and the mail. Without it whoever has either is in, and may add a way in of their own. */
-export function reach(f: InSecurity): readonly Reach[] {
+/** `frozen`: then whoever got in can look and do nothing else. */
+export function reach(f: InSecurity, frozen = false): readonly Reach[] {
   const second = secondStep(f),
     stops = second ? LOCK[second] : null,
     close: Reach['close'] = second
@@ -136,6 +137,9 @@ export function reach(f: InSecurity): readonly Reach[] {
     stops: factor,
     close: null,
   });
+  // A freeze stops every trade and every new lock. A new password still goes over the mail, or with the old one: that is how its owner gets back in.
+  if (frozen)
+    return all.map((one) => ({ ...one, close: null, ...(one.of === 'device' ? { gets: ['see'] as const, stops: 'The freeze' } : {}) }));
   return all;
 }
 
@@ -257,3 +261,31 @@ export const happened = ({ events }: Facts['log']): readonly Happened[] =>
     by: 'you',
     device: one.userAgent ? nameOf(one.userAgent) : null,
   }));
+
+// ---------------------------------------------------------------- keys for programs and agents
+
+type OneKey = Facts['keys']['keys'][number];
+/** When a key stopped working, and why. Null: it works. */
+export function endedAt(key: Pick<OneKey, 'revoked' | 'revokedAt' | 'expiresAt'>, now: number): { at: number; words: string } | null {
+  if (key.revoked) return { at: time(key.revokedAt) ?? 0, words: 'Ended' };
+  const ends = time(key.expiresAt);
+  return ends !== null && ends <= now ? { at: ends, words: 'Ran out' } : null;
+}
+const AREA: Readonly<Record<string, string>> = {
+  identity: 'your profile',
+  bank: 'your bank',
+  notify: 'your notices',
+  support: 'your letters to us',
+  tax: 'your taxes',
+  campaigns: 'your rewards',
+  ops: 'operations',
+  quant: 'your strategies',
+  p2p: 'your P2P offers',
+};
+/** What a key may do, in words, from the permissions the service wrote on it. */
+export function allowed(scopes: readonly string[]): readonly string[] {
+  const more = scopes.filter((one) => !one.endsWith(':read'));
+  if (!more.length) return ['only reads'];
+  const others = [...new Set(more.filter((one) => one !== 'trade:write').map((one) => one.split(':')[0]!))];
+  return [...(more.includes('trade:write') ? ['places orders'] : []), ...others.map((area) => `changes ${AREA[area] ?? area}`)];
+}

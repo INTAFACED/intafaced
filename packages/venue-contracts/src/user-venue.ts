@@ -3,6 +3,7 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { VenueDescriptor } from './adapter.js';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
+import type { AccountCopyFrom, AccountCopyUndo, AccountCopyWanted, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
 
 export interface UserVenueAccount {
   readonly venueId: string;
@@ -1769,6 +1770,17 @@ export interface UserVenue {
   adlRules?(): Promise<AsOf<UserVenueAdlRules | null>>;
   deleverages?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueDeleverage[]>>;
   liquidationAlerts?(symbol: string | null, limit: number): Promise<AsOf<readonly VenueLiquidationAlert[]>>;
+
+  /** What was read of a public account of the real exchange, and what this account is a copy of. */
+  accountCopy?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy>>;
+  /** Starts to read a public account and answers at once. Somebody who has never traded here gets the copy by itself, right behind it. */
+  readForCopy?(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>>;
+  /** Books anybody may borrow. Empty: they are being picked, or none was found. */
+  borrowedBooks?(): Promise<AsOf<readonly BorrowedBook[]>>;
+  /** Puts what was read in the place of this account. The same reading is never copied twice. */
+  copyAccount?(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>>;
+  /** Takes the copy back: the account from before stands there again, as it was. */
+  undoCopy?(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>>;
 }
 
 export interface UserVenueSubAccountReads {

@@ -18,17 +18,15 @@ async function askForVisitors(): Promise<void> {
   if (answer.ok) visitorsMay = answer.data.front === 'next';
   else if (answer.reason !== 'unreachable' && answer.reason !== 'uncertain') visitorsMay = false;
 }
-/** The ways into an account that the new front has no page for yet, so today's one opens for whoever isn't signed in. */
-const WAY_IN = /^\/(register|reg|invite|findPwd|cannot-sign-in|appeal)(\/|$)/;
 function may(): boolean {
   if (FROM_A_LINK.test(location.pathname)) return false;
-  return pageSession.getState().session === null ? visitorsMay === true && !WAY_IN.test(location.pathname) : mayOpenNext();
+  return pageSession.getState().session === null ? visitorsMay === true : mayOpenNext();
 }
 
 const ASK_AGAIN_MS = 2_000;
 /** Nobody has answered yet: neither who this is, nor what somebody without a sign-in may see. */
 function unsaid(): boolean {
-  if (FROM_A_LINK.test(location.pathname) || WAY_IN.test(location.pathname)) return false;
+  if (FROM_A_LINK.test(location.pathname)) return false;
   const { session, restoreFailed } = pageSession.getState();
   return session === null && (restoreFailed || visitorsMay === null);
 }

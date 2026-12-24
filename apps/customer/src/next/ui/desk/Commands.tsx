@@ -1,5 +1,5 @@
 import { useChange } from './change';
-import { atStop } from '../../base/exits.ts';
+import { stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft, Plug } from '../../plug';
 import { type Box, type Place, useCommand } from '../../base/command';
@@ -113,7 +113,8 @@ function Effect({ draft }: { draft: Draft }) {
     q = useQuote(('market' in draft && draft.market) || market);
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
   const v = p.preview(asMeant(draft)),
-    problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0];
+    problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
+    stop = stopOf(v);
   return (
     <div className="effect">
       {v.size && 'market' in draft && draft.market && (
@@ -121,14 +122,19 @@ function Effect({ draft }: { draft: Draft }) {
           {units(v.size)} {base(draft.market)}
         </Pair>
       )}
-      {v.ownIfStop != null && (
-        <Pair name="At stop">
-          <span className={tone(v.ownIfStop)}>{cash(v.ownIfStop, true)}</span>
+      {stop.most != null && (
+        <Pair name={stop.near ? 'At stop, at most' : v.ownIfStop != null ? 'At stop' : 'If stop fills'}>
+          <span className={tone(stop.most)}>{cash(stop.most, true)}</span>
         </Pair>
       )}
-      {atStop(v) != null && (
-        <Pair name={v.ownIfStop != null ? 'Whole position' : 'If stop fills'}>
-          <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+      {stop.near && (
+        <Pair name={'Filled at ' + price(v.price)}>
+          <span className={tone(stop.near)}>{cash(stop.near, true)}</span>
+        </Pair>
+      )}
+      {stop.whole && (
+        <Pair name="Whole position">
+          <span className={tone(stop.whole)}>{cash(stop.whole, true)}</span>
         </Pair>
       )}
       {v.fee != null && <Pair name="Fee">{cash(v.fee)}</Pair>}

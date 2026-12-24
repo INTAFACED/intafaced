@@ -1,4 +1,5 @@
 /** Home. The first column answers: what you have, whether you can leave it alone, what happened, what comes next. */
+import { leads } from './can.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, cmp, mul, toPixel } from '../../base/dec.ts';
@@ -33,6 +34,7 @@ import {
 } from './kit.tsx';
 import { At, Back, Word, coinWas, money, tradeMade, tradeShare, useAt, useHead, went } from './times.tsx';
 import { baseOf, coinOf, idOf, known, needs, type Page } from './trail.ts';
+import { brought } from './trade-line.ts';
 import { useContext, useSyncExternalStore } from 'react';
 import { useKept } from './kept.ts';
 
@@ -572,26 +574,30 @@ function Acts({ visitor }: { visitor: boolean }): JSX.Element {
       ['out', 'Withdraw', { k: 'shift', from: 'trading', to: 'wallet' }],
       ['buy', 'Buy a coin', { k: 'markets', buy: true }],
     ];
+  const plug = usePlug();
+  useKnown(plug.money?.ways);
   void visitor;
   return (
     <div className="acts">
-      {all.map(([id, w, page]) => (
-        <button
-          key={id}
-          type="button"
-          className={col.pick === `act:${id}` ? 'on' : ''}
-          data-row="to"
-          data-id={`act:${id}`}
-          {...(page.k === 'shift' ? { 'data-act': '' } : {})}
-          aria-current={col.pick === `act:${id}` || undefined}
-          onClick={(e) => {
-            e.currentTarget.focus({ preventScroll: true });
-            open(`act:${id}`, page, page.k === 'shift');
-          }}
-        >
-          {w}
-        </button>
-      ))}
+      {all
+        .filter(([, , page]) => leads(plug, page))
+        .map(([id, w, page]) => (
+          <button
+            key={id}
+            type="button"
+            className={col.pick === `act:${id}` ? 'on' : ''}
+            data-row="to"
+            data-id={`act:${id}`}
+            {...(page.k === 'shift' ? { 'data-act': '' } : {})}
+            aria-current={col.pick === `act:${id}` || undefined}
+            onClick={(e) => {
+              e.currentTarget.focus({ preventScroll: true });
+              open(`act:${id}`, page, page.k === 'shift');
+            }}
+          >
+            {w}
+          </button>
+        ))}
       <button type="button" data-row="press" onClick={() => h.desk()}>
         Desk
       </button>
@@ -709,7 +715,7 @@ function useSince(since: number): JSX.Element[] {
         to={{ k: 'line', id: e.id }}
         face={<Face of={baseOf(plug, e.market!)} />}
         name={x ?? e.words}
-        b={x ? '' : <Made what={e.what} words={e.words} amount={e.amount} />}
+        b={x ? '' : <Made what={e.what} words={e.words} amount={brought(e)} />}
         c={<span className="old">{when(e.at)}</span>}
       />,
     );

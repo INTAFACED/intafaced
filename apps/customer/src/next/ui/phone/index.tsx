@@ -44,13 +44,15 @@ const FORM = new Set<Any['k']>([
 const roomOf = (p: Any): Room | null =>
   p.k === 'home' || p.k === 'money' || p.k === 'activity' ? p.k : p.k === 'markets' && !p.buy ? 'markets' : null;
 
-/** One step of the browser's history: how many steps it lies over the first, the room that stands there, and the coin laid over it. */
+/** One step of the browser's history: how many steps it lies over the first, the room that stands there, and the coin or the account laid over it. */
 interface Step {
   phone: number;
   first: Room;
   room: Room;
-  coin: string | null;
+  over: Over | null;
 }
+/** What is laid over a room and has an address of its own. */
+type Over = Extract<Page, { k: 'coin' | 'account' }>;
 const stepAt = (state: unknown): Step | null => {
   const s = state as Step | null;
   return typeof s?.phone === 'number' && s.first ? s : null;
@@ -58,7 +60,7 @@ const stepAt = (state: unknown): Step | null => {
 /** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
 function begin(at: Visit | undefined): { room: Room; page: Page | null; first: Room; have: number } {
   const kept = stepAt(history.state);
-  if (kept) return { room: kept.room, page: kept.coin ? { k: 'coin', id: kept.coin } : null, first: kept.first, have: kept.phone };
+  if (kept) return { room: kept.room, page: kept.over ?? null, first: kept.first, have: kept.phone };
   const room = at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' ? at.room : 'home';
   return { room, page: pageAt(at), first: room, have: 0 };
 }
@@ -95,13 +97,14 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
   }, []);
   // ---- the way back: one step in the browser's history for every sheet, and one for a room that isn't the one it opened with. The phone's own back, a button or a swipe, goes one step.
   // Each step says in the address what stands there, so that a reload and a link open the same.
-  const top = live.findLast((x) => x.page.k === 'coin')?.page,
-    coin = top?.k === 'coin' ? top.id : null,
+  const top = live.findLast((x) => x.page.k === 'coin' || x.page.k === 'account')?.page,
+    laid = top?.k === 'coin' || top?.k === 'account' ? top : null,
+    which = JSON.stringify(laid),
     first = begun.first,
     deep = live.length + (room === first ? 0 : 1),
     steps = useRef({ have: begun.have, want: deep, busy: false }),
-    stands = useRef({ room, coin });
-  stands.current = { room, coin };
+    stands = useRef({ room, over: laid });
+  stands.current = { room, over: laid };
   const even = useCallback((): void => {
     const h = steps.current;
     if (h.busy) return;
@@ -110,24 +113,24 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
       history.go(h.want - h.have);
       return;
     }
-    const put = (phone: number, room: Room, coin: string | null, on: boolean): void => {
-      const step: Step = { phone, first, room, coin },
-        url = href?.(coin ? { room: 'coin', part: coin } : { room });
+    const put = (phone: number, room: Room, over: Over | null, on: boolean): void => {
+      const step: Step = { phone, first, room, over },
+        url = href?.(over?.k === 'coin' ? { room: 'coin', part: over.id } : { room: over ? 'account' : room });
       if (on) history.pushState(step, '', url);
       else history.replaceState(step, '', url);
     };
-    const { room, coin } = stands.current;
+    const { room, over } = stands.current;
     if (!h.have && h.want) put(0, first, null, false);
     while (h.have < h.want) {
       h.have++;
-      put(h.have, room, h.have === h.want ? coin : null, true);
+      put(h.have, room, h.have === h.want ? over : null, true);
     }
-    put(h.have, room, coin, false);
+    put(h.have, room, over, false);
   }, [first, href]);
   useEffect(() => {
     steps.current.want = deep;
     even();
-  }, [deep, room, coin, even]);
+  }, [deep, room, which, even]);
   useEffect(() => {
     const pop = (e: PopStateEvent): void => {
       const to = stepAt(e.state);
@@ -236,9 +239,10 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
       desk: () => {},
       ...(leave ? { leave } : {}),
       ...(out ? { out } : {}),
+      ...(href ? { href } : {}),
       finds: { use: () => ({}) as never, pick: () => {}, say: () => {} },
     }),
-    [plug, open, times, leave, out],
+    [plug, open, times, leave, out, href],
   );
 
   // ---- the dock draws together when the page is pushed up, and opens when it comes down. No page is drawn again for it.
@@ -256,7 +260,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
     if (y > 118) b.dataset['pin'] = '';
     else delete b.dataset['pin'];
   }, []);
-  const [tuner, tune] = useTuner(false);
+  const [tuner, tune] = useTuner();
   /** What stands behind a sheet: the sheet below it that stays, or the page. Null while another sheet above it still holds that back. */
   const behind = (id: number): HTMLElement | null => {
     const s = all.current,

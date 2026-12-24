@@ -7,6 +7,7 @@ import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
+import { KEEPS, useTrades } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, wordProblem, blanksOf } from './lines.ts';
@@ -626,6 +627,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
             { is: 'look', address: text.trim() },
             `look|${text.trim()}`,
           ),
+          ...(s.plug.copy
+            ? [step(s, `use ${text.trim()}`, 'Use its trades as play money', KEEPS, useTrades(s.plug.copy, text.trim()))]
+            : []),
         ],
       },
     ];
@@ -1156,6 +1160,8 @@ export function again(s: Seen, r: Row, raw: string): Row | null {
   if (r.id === 'step:none') return r;
   if (r.id.startsWith('step:watched:')) return actRows(s, marketsOf(s.plug), text.trim().toLowerCase())[0] ?? null;
   if (r.thing.is === 'more' || r.thing.is === 'look' || r.id.startsWith('topic:')) return r;
+  // it stands under a typed address and nowhere else, so no list has it
+  if (r.id.startsWith('step:use 0x')) return s.plug.copy ? r : null;
   return byId(s, marketsOf(s.plug), r.id);
 }
 

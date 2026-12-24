@@ -7,6 +7,7 @@ import type { Dec, Known, Market, MarketId, Plug, Position, Quote } from '../../
 import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
+import { whileAway } from '../waits.ts';
 import { sendMoney } from './deeds.ts';
 import { doneLine, limitLine, moveLine } from './limits.ts';
 import type { Shelf } from './markets.ts';
@@ -306,13 +307,18 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     of = Object.keys(prices);
   if (!now) return { title: 'Your account can’t be read right now', note: '', of };
   const w = s.plug.whatIf(prices),
-    ends = w.positions.filter((p) => p.ends);
+    ends = w.positions.filter((p) => p.ends),
+    // Another order fills on the way, so its stop or target closes only a part of it.
+    parts = w.positions.flatMap((p) =>
+      p.ends ? [] : (p.met ?? []).filter((x) => x.what === 'stop' || x.what === 'target').map((x) => [p, x.what] as const),
+    );
   if (w.equity === null) return { title: 'Your account can’t be read right now', note: words, of };
   const moved = sub(w.equity, now.equity);
   const how = [
     ...ends.map(
       (p) => `${names.by.get(p.market)?.base ?? p.market} ${p.ends === 'liquidation' ? 'is liquidated' : `ends at its ${p.ends}`}`,
     ),
+    ...parts.map(([p, what]) => `a part of ${names.by.get(p.market)?.base ?? p.market} ends at its ${what}`),
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
   ].join(', ');
   return {
@@ -430,10 +436,8 @@ const MINE: readonly [RegExp, (p: Plug) => Dec | null | undefined, string, boole
   [/^(equity|futures account)$/, (p) => val(p.account.read())?.equity, 'Your trading account'],
   [
     /^(balance|worth|total|net worth|everything i have)$/,
-    (p) => {
-      const a = val(p.account.read());
-      return a?.everything ?? a?.equity;
-    },
+    // the trading account alone would be another sum under this name
+    (p) => val(p.account.read())?.everything,
     'Everything you have',
   ],
   [/^(margin|margin used)$/, (p) => val(p.account.read())?.marginUsed, 'Held behind your positions'],
@@ -919,7 +923,7 @@ export function waitLine(s: Seen, names: Shelf, text: string): Row | null {
   return {
     id: 'wait',
     title: w.when ? `When ${w.words}${w.ask || w.act ? `, ${w.act}` : ''}` : text.trim(),
-    note: w.ask ? [w.effect, w.warns].filter(Boolean).join(' ') : w.when ? '' : 'An order that waits',
+    note: w.ask ? [w.effect, w.warns, whileAway(w)].filter(Boolean).join(' ') : w.when ? '' : 'An order that waits',
     word: null,
     thing: { is: 'step' },
     off: w.problem,

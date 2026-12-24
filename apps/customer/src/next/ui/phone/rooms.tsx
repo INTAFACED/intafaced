@@ -1,5 +1,5 @@
 /** The other three rooms. Each begins with one figure that lies on the liquid, as Home does, and has quiet glass under it. */
-import { dateWords } from '../columns/locale.ts';
+import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, round, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
@@ -793,10 +793,8 @@ const OneLine = memo(function OneLine({
     />
   );
 });
-const plainPrice = (p: string): string => {
-  const [w = '0', d = ''] = p.replace(/,/g, '').split('.');
-  return `${w.replace(/\B(?=(\d{3})+$)/g, ',')}${d.replace(/0+$/, '') ? `.${d.replace(/0+$/, '')}` : ''}`;
-};
+/** The exchange takes at most six digits, and the average of several parts has no end. */
+const plainPrice = (p: string): string => numberWords(Number(p.replace(/,/g, '')), { maximumSignificantDigits: 6 });
 function Funding({ of, press }: { of: readonly Told[]; press(): void }): JSX.Element {
   const plug = usePlug(),
     sum = summed(of),

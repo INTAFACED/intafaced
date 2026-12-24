@@ -5,6 +5,7 @@ import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import { cash, day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { useKept } from './kept.ts';
+import { known } from './trail.ts';
 
 type Source = Live<unknown> | undefined;
 const LONG = 9000;
@@ -60,15 +61,27 @@ export function useGap(...of: readonly Source[]): '…' | '–' {
   return why === null || why.startsWith('Reading') ? '…' : '–';
 }
 
+/**
+ * Whether trading has answered and the other places are still being read. What lies in trading never stands as the sum of all until then: on an
+ * account whose dollars lie beside its futures that part is zero, and a new person would see "$0.00" where their money is.
+ */
+export function usePartOnly(): boolean {
+  const plug = usePlug(),
+    whole = known(usePart(seenOf(plug).account, (a) => a.everything !== undefined));
+  return usePart(plug.holdings, () => true).is === 'loading' && whole === false;
+}
 /** A read that comes a little late is no visit ago. */
 const VISIT_MS = 60_000;
 /** The sum's name while it is the one from the last visit: "What you had at 14:30". Null once it is of now. Beside it stands `useWhy`: that the newest is being read, or why it can't be. */
 export function useHad(): string | null {
-  const now = usePart(seenOf(usePlug()).account, () => true);
-  if (now.is !== 'old' || Date.now() - now.at < VISIT_MS) return null;
-  const today = new Date(now.at).toDateString() === new Date().toDateString();
-  return `What you had ${today ? `at ${hour(now.at)}` : `on ${day(now.at)}`}`;
+  const now = usePart(seenOf(usePlug()).account, () => true),
+    out = useLeftOut();
+  // with a place that doesn't answer the sum is of an earlier moment, however short ago
+  if (now.is !== 'old' || (out === null && Date.now() - now.at < VISIT_MS)) return null;
+  return hadWords(now.at);
 }
+export const hadWords = (at: number): string =>
+  `What you had ${new Date(at).toDateString() === new Date().toDateString() ? `at ${hour(at)}` : `on ${day(at)}`}`;
 /** The total's name while a part of it couldn't be read. */
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';

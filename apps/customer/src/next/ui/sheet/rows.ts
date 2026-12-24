@@ -1,6 +1,7 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { toPixel } from '../../base/dec.ts';
 import { ifMoved } from '../../base/if-moved.ts';
+import { totalOf } from '../../base/total.ts';
 import type { Asset, Board, Figures } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Holding, Market, MarketId, Order, Plug, Position, Quote, Trade, WhatIf } from '../../plug.ts';
@@ -86,7 +87,7 @@ export function readNow(plug: Plug): Now {
     markets: new Map((held(plug.markets.read()) ?? []).map((m) => [m.id, m])),
     over: new Map((held(plug.trades?.read()) ?? []).slice(0, 80).map((t) => [t.id, t])),
     board: held(plug.daily?.board?.read()),
-    all: toPixel(a?.everything ?? a?.equity ?? '0'),
+    all: toPixel((a && totalOf(a)) ?? '0'),
   };
 }
 

@@ -6,7 +6,7 @@ import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { ToReview } from './act.tsx';
 import { Between, Moves } from './below.tsx';
-import { PASTE, looksUpNames, staysHome } from './can.ts';
+import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
 import { sentTo } from './called.tsx';
@@ -387,7 +387,9 @@ export function Add(): JSX.Element {
 /** Why there is nothing to send. A wallet that couldn’t be read is never called empty. */
 function NothingToSend(): JSX.Element {
   const money = usePlug().money,
-    unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-'));
+    unread = useKnown(money?.gaps)?.find((g) => g.id.startsWith('wallet-')),
+    trading = useKnown(money?.ways)?.find((w) => w.from === 'trading' && w.to === 'somebody');
+  if (trading) return <Words>{trading.off?.words ?? `You can send up to ${cash(trading.most)} from your trading account.`}</Words>;
   return unread ? (
     <Words warn>{`${unread.words}. What lies there can’t be sent until it answers.`}</Words>
   ) : (
@@ -415,7 +417,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
             id={p.id}
             to={{ k: 'send', to: p.address, name: p.name, ...what }}
             face={<Sign of="person" />}
-            name={p.name ?? p.address}
+            name={p.name ?? ends(p.address)}
             more={sentTo(p)}
             c={p.lastSent ? when(p.lastSent) : ''}
           />

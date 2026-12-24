@@ -17,3 +17,5 @@ the mark and oracle price, the funding rate and the candles. It can only read.
 - **All reads share one budget** of 1,200 a minute, and the reader stops well below it (`src/info.ts`). Money and the list of
   markets go first, then the chart somebody asked for last. What is left reads ahead: a year of days of every market, and every
   timeframe of the 100 most traded. A chart that has to wait says `busy` and when to ask again, and its read goes on.
+- **The reader of public accounts asks through this line too** (`room`), a third of the budget at most, so many copies at once never hold up a
+  chart.

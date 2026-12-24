@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { add, dec, ZERO } from '../../../data/decimal';
 import type { Holding, Position, Trade, WhatIf } from '../../plug';
+import type { Finding } from '../../plug/reading';
 import type { Row } from '../money/activity';
 import type { Answer } from '../store';
 import type { Ended } from '../trades-of';
+import { bestOf } from './choose';
 import { factsOf } from './facts';
+import type { Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
 import { inPieces } from './index';
+import { everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const NOW = new Date(2026, 11, 24, 18).getTime();
@@ -42,6 +46,7 @@ describe('what stands open', () => {
   const open = (part: Partial<Open>): Open => ({
     trades: [short],
     coins,
+    opening: [],
     whatIf: whatIf('6000'),
     weak: () => null,
     atEntry: () => dec('-70')!,
@@ -77,18 +82,69 @@ describe('what stands open', () => {
     expect(second?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
     expect(asked[0]).toBe('{"BTC-PERP":"47250"}');
   });
-  // Catches: a loss of all trades together that leaves out a liquidation, because each was held against its own price alone.
-  it('says nothing about everything falling while trades share their margin', () => {
-    const two = [short, { ...short, market: 'ETH-PERP' }].map((one) => ({ ...one, marginMode: 'cross' }) as Position);
-    const ids = (trades: Position[]) => foundOpen(open({ trades, whatIf: whatIf('-900') })).map((one) => one.id);
-    expect(ids(two)).not.toContain('if everything moves');
-    expect(ids(two.map((one) => ({ ...one, marginMode: 'isolated' })))).toContain('if everything moves');
+  // Catches: "a 5% rise costs about $4,500" twice, once for the trade without a stop and once for the same trade alone.
+  it('says what a move costs once', () => {
+    const ids = (more: Partial<Position>) =>
+      foundOpen(open({ coins: [], whatIf: whatIf('-4500'), atEntry: () => null, trades: [{ ...short, ...more }] })).map((one) => one.id);
+    expect(ids({})).toEqual(['no stop']);
+    expect(ids({ stop: partial<NonNullable<Position['stop']>>({}) })).toEqual(['if it moves']);
+  });
+  // Catches: the ending of another open trade told as this one's, and a cost where the exchange may close it on the way.
+  it('looks at the ending of the trade it speaks of, and says no cost where a forced close can’t be ruled out', () => {
+    const long = { ...short, market: 'ETH-PERP', side: 'long', value: '900' } as Position;
+    const ends = [
+      { market: 'ETH-PERP', profit: '0', ends: 'liquidation' as const },
+      { market: 'BTC-PERP', profit: '-4500', ends: null, fills: 1 },
+    ];
+    const first = (more: Partial<WhatIf>) =>
+      foundOpen(
+        open({ coins: [], trades: [long, short], whatIf: () => partial<WhatIf>({ change: '-4500', positions: ends, ...more }) }),
+      )[0];
+    expect(first({})?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
+    expect(first({})?.figures[0]?.name).toBe('If BTC rises 5%, after an order on the way');
+    expect(first({ unsure: true })?.words).toBe('Your BTC short has no stop.');
+  });
+  // Catches: "you'd lose $900" about trades that share their margin, without that they are closed by force together or that it may happen.
+  it('says who is liquidated when everything moves, what is gone at worst, and where it can’t be ruled out', () => {
+    const two = [short, { ...short, market: 'ETH-PERP' }] as Position[];
+    const asked: string[][] = [];
+    const all = (more: Partial<WhatIf>) =>
+      foundOpen(
+        open({
+          trades: two,
+          coins: [],
+          opening: [{ market: 'SOL-PERP', mark: '100' }],
+          whatIf(prices) {
+            asked.push(Object.keys(prices));
+            return partial<WhatIf>({
+              change: '-900',
+              positions: two.map(({ market }) => ({ market, profit: '-450', ends: null })),
+              ...more,
+            });
+          },
+        }),
+      ).find((one) => one.id === 'if everything moves');
+    expect(all({})?.words).toBe('If everything falls 10%, you’d lose about $900.');
+    expect(asked).toContainEqual(['SOL-PERP', 'BTC-PERP', 'ETH-PERP']);
+    expect(all({ unsure: true })?.words).toBe(
+      'If everything falls 10%, you’d lose about $900. That the exchange closes a trade by force on the way can’t be ruled out.',
+    );
+    const gone = all({ worst: '-1000', positions: two.map(({ market }) => ({ market, profit: '-450', ends: 'liquidation' })) });
+    expect(gone?.words).toBe('If everything falls 10%, you’d lose about $900. Of your trades, two would be liquidated.');
+    const some = { way: 'falls', percent: 10, lost: dec('-900')!, unsure: false } as const;
+    expect(everythingWords({ ...some, gone: 1, stops: 2, targets: 1 })).toMatch(
+      / Of your trades, one would be liquidated, two would end at their stop and one at its target\.$/,
+    );
+    expect(everythingWords({ ...some, gone: 1, stops: 0, targets: 2 })).toMatch(
+      /one would be liquidated and two would end at their target\.$/,
+    );
+    expect(gone?.figures.at(-1)).toMatchObject({ name: 'If the exchange keeps the rest of the margin', amount: '-1000' });
   });
 });
 
 describe('the last weeks', () => {
   const facts = factsOf([ended('a', on(3), '20'), ended('b', on(9), '1576.19'), ended('c', on(15), '-40'), ended('d', on(22), '12')]);
-  const rows = [fill(on(20), '-100'), fill(on(21, 0), '-4.51'), fill(on(23), '-3'), fill(on(24), '0.25')];
+  const rows = [fill(on(20), '-100'), fill(on(21, 0), '-4.501'), fill(on(23), '-3'), fill(on(24), '0.25')];
   const weeks = { facts, untold: [], rows, from: 0 };
   it('tells the best trade of the month with its costs, and what the days since Monday cost', () => {
     const [best, fees] = foundLately(weeks, NOW);
@@ -136,4 +192,14 @@ it('never shows one person what another one’s trades say', async () => {
   await vi.waitFor(() => expect(seen).toContain('two sees two'));
   stop();
   expect([...new Set(seen)]).toEqual(['one sees one', 'two sees two']);
+});
+
+// Catches: the sentence somebody is reading, or is about to press, sliding away when their past has been read.
+it('leaves the first sentence where it is when the past comes in', () => {
+  const [stop, even, last] = (['no stop', 'break even', 'last trade'] as const).map((id) => partial<Finding>({ id }));
+  const habits = (['costs', 'held'] as const).map((id) => partial<Found>({ id, theme: id as Found['theme'], good: false }));
+  const ids = (...of: Parameters<typeof bestOf>) => bestOf(...of).map((one) => one.id);
+  expect(ids({ open: [stop!, even!], lately: [], habits: [] }, true)).toEqual(['no stop']);
+  expect(ids({ open: [stop!, even!], lately: [], habits }, false)).toEqual(['no stop', 'costs', 'held', 'break even']);
+  expect(ids({ open: [], lately: [last!], habits }, false)).toEqual(['last trade', 'costs', 'held']);
 });

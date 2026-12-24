@@ -1,5 +1,6 @@
 /** A stop keeps the size it was placed with, so what an order adds to a position has none unless the order brings it along. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { stopOf, targetOf } from '../../base/exits';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import { compare, dec, sumOf } from '../../../data/decimal';
 import type { Orders } from './engine';
@@ -52,6 +53,24 @@ async function holding(x: Exchange, covers = '0.4'): Promise<Orders> {
 }
 
 describe('an order that adds to a position with a stop', () => {
+  // Catches: "risk $50" on a coin that is held already told as what the whole trade loses at all of its stops.
+  it('speaks for the order first, and names the whole trade beside it', async () => {
+    const tab = await holding(exchange());
+    const { preview } = await reviewed(tab, open('', '49500', { size: { in: 'risk', amount: '50' } }));
+    const { at, most, near, whole } = stopOf(preview);
+    expect(at).toBe('49500');
+    expect(preview.effect).toBe('adds');
+    expect(-Number(most)).toBeGreaterThan(49);
+    expect(-Number(most)).toBeLessThanOrEqual(50);
+    expect(-Number(near)).toBeLessThan(38);
+    expect(-Number(whole)).toBeGreaterThan(700);
+    // Held with a stop at 48,000, which is met first: it never stands beside what an order with a farther one makes at its own.
+    const wide = (await reviewed(tab, open('0.1', '47000', { target: '56000' }))).preview;
+    expect(wide.exits).toMatchObject({ stop: '48000' });
+    expect(stopOf(wide)).toMatchObject({ at: '47000', most: wide.ownIfStop });
+    expect(targetOf(wide)).toEqual({ at: '56000', makes: wide.ownIfTarget });
+  });
+
   // Catches: a part that is open without a stop although the person never chose that.
   it('takes the stop along where it was for all of it, signed as one action, and says what the exchange holds', async () => {
     const x = exchange();
@@ -63,7 +82,7 @@ describe('an order that adds to a position with a stop', () => {
       problems: [],
     });
     // 0.2 from 50,250 at worst to 48,000 and 5.5 in 10,000 each way
-    expect(made.words).toContain('The added 0.2 BTC gets your stop at 48,000 too: if it fires there, this order loses about');
+    expect(made.words).toContain('The added 0.2 BTC gets your stop at 48,000 too: if it fires there, this order loses at most about');
     expect(made.words).toContain('The stops cover all 0.6 BTC.');
     const before = x.state.submits;
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });

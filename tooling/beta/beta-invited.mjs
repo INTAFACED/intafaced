@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { keepFilled } from './active-account-kept.mjs';
+import { keepFilled, keptWhole } from './active-account-kept.mjs';
 import { viewerToken } from './beta-front.mjs';
 import { giftReports, liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep } from './beta-testnet.mjs';
 
@@ -44,8 +44,10 @@ export function readBankInstance(gates) {
   return `${bank.pid}:${bank.kernelStart ?? bank.startedAt}`;
 }
 
-export function planPartner({ granted, tokens, bankInstance = null }) {
+/** `whole`: whose Spending somebody else gives back, the grant in it. */
+export function planPartner({ granted, tokens, bankInstance = null, whole = new Set() }) {
   return Object.entries(granted)
+    .filter(([userId]) => !whole.has(userId))
     .filter(([, g]) => tokens.has(g.token) && !(bankInstance && g.partnerAt && g.partnerInstance === bankInstance))
     .map(([userId, g]) => ({ userId, first: !g.partnerAt }));
 }
@@ -179,7 +181,10 @@ async function pass({ root, checkout }) {
   const secrets = readJson(gates.gatePaths().secrets, null);
   if (!secrets) throw new Error('the stack has no secrets.json: is it running?');
   const ownerOf = new Map();
+  // before this pass looks at anybody: whoever is looked at for the first time in it still gets their grant
+  let whole;
   try {
+    whole = keptWhole(gates.gatePaths().stateDir);
     await keepFilled({
       state: gates.gatePaths().stateDir,
       bank: readBankInstance(gates),
@@ -210,7 +215,7 @@ async function pass({ root, checkout }) {
     writePrivate(files.granted, granted);
     console.log(`invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} granted at the TEST partner`);
   }
-  await keepAtPartner({ gates, tokens, files });
+  await keepAtPartner({ gates, tokens, files, whole });
   // On practice nobody needs dollars on the test network; what is on its way there waits and goes on after the switch back.
   if (process.env.LOCAL_STACK_USER_VENUE !== 'practice') await sendOnTestnet({ gates, secrets, tokens, files, checkout });
   await reportGifts({ gates, files });
@@ -327,9 +332,10 @@ export async function keepAtPartner({
   door = partnerToolDoor,
   log = (l) => console.log(l),
   bankInstance = readBankInstance(gates),
+  whole,
 }) {
   const granted = readJson(files.granted, {});
-  const plan = planPartner({ granted, tokens, bankInstance });
+  const plan = planPartner({ granted, tokens, bankInstance, whole });
   if (plan.length === 0) return;
   const ctx = await gates.makeContext({ log: () => {} });
   const call = door(ctx);

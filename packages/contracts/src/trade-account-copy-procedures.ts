@@ -1,0 +1,240 @@
+import { z } from 'zod';
+import { defineProcedure, type Refusals } from './procedure.js';
+
+const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
+const READ = { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' } as const;
+const WRITE = { caller: 'scope', scope: 'trade:write', check: 'venueTradeClear' } as const;
+
+const owner = z.string().max(64);
+const amount = z.string();
+
+/** Why nothing could be read. `nothing_there` is only said when the exchange itself says it. */
+export const ACCOUNT_READ_FAILURES = [
+  'not_an_address',
+  'nothing_there',
+  'nothing_to_copy',
+  'no_answer',
+  'unreadable',
+  'too_many_waiting',
+] as const;
+export const ACCOUNT_COPY_REFUSALS = ['has_traded', 'money_on_its_way', 'read_again'] as const;
+
+/** Every amount is in dollars unless it says otherwise. */
+const source = {
+  /** Whose account it is. Only the person who pasted it gets this answer. Null: a borrowed book, and whose that is nobody is told. */
+  address: z.string().nullable(),
+  at: z.string(),
+  /** False: the account was trading while it was read, so an order or a trade of that second may be missing. */
+  steady: z.boolean(),
+  /** What the account is worth there, and what the copy is worth here at the same prices. */
+  there: amount,
+  here: amount,
+  /** About what the address holds in vaults and in staking, which can't be copied. Null: not known, or not yet. */
+  elsewhere: amount.nullable(),
+  /** What the account has there and the copy doesn't, those worth most first. */
+  left: z.array(
+    z.object({
+      what: z.enum(['position', 'order', 'coin']),
+      name: z.string(),
+      side: z.enum(['long', 'short', 'buy', 'sell']).nullable(),
+      size: amount,
+      worth: amount.nullable(),
+      why: z.enum(['not_here', 'in_slices', 'unknown_kind', 'closes_nothing', 'coin_missing', 'too_many']),
+    }),
+  ),
+  /** `left` names a hundred at most. */
+  leftInAll: z.number().int(),
+  /** Coins that became dollars at the exchange's price: other dollars, and coins that a loan stood on. */
+  turned: z.array(z.object({ coin: z.string(), amount, dollars: amount, why: z.enum(['other_dollar', 'loan']) })),
+};
+
+/** Everything the copy will hold, worked out by the play-money exchange's own rules before anything is saved. */
+export const accountFoundSchema = z.object({
+  ...source,
+  /** Without the open results. */
+  dollars: amount,
+  positions: z.array(
+    z.object({
+      symbol: z.string(),
+      side: z.enum(['long', 'short']),
+      size: amount,
+      entry: amount,
+      leverage: z.number(),
+      isolated: z.boolean(),
+      margin: amount,
+      value: amount,
+      result: amount,
+      /** By the rules here. Null: at no price. */
+      liquidation: amount.nullable(),
+    }),
+  ),
+  orders: z.array(
+    z.object({
+      id: z.string(),
+      symbol: z.string(),
+      side: z.enum(['buy', 'sell']),
+      kind: z.enum(['limit', 'stop', 'target']),
+      /** The price it wakes up at. Null: it stands in the book already. */
+      trigger: amount.nullable(),
+      /** Its limit, or the worst price it takes when it trades at the market (`limit` false). */
+      price: amount,
+      limit: z.boolean(),
+      size: amount,
+      closesOnly: z.boolean(),
+      placedAt: z.string(),
+      /** The `id` of the entry it waits behind. */
+      behind: z.string().nullable(),
+    }),
+  ),
+  coins: z.array(z.object({ coin: z.string(), size: amount, worth: amount })),
+});
+
+export const accountCopyViewSchema = z.object({
+  /** The last address the person asked for. It is remembered for a quarter of an hour. */
+  reading: z
+    .object({
+      id: z.string(),
+      state: z.enum(['waiting', 'reading', 'failed', 'done']),
+      /** How many people are read first. */
+      ahead: z.number().int(),
+      failure: z.enum(ACCOUNT_READ_FAILURES).nullable(),
+      /** What was pasted is a key that only trades for an account. That account was read. */
+      byKey: z.boolean(),
+      /** Other accounts of the same person there, with money and trades of their own that are not in this one. */
+      others: z.array(z.object({ name: z.string(), address: z.string() })),
+      found: accountFoundSchema.nullable(),
+    })
+    .nullable(),
+  /** The play-money account that stands here now. */
+  stands: z.string(),
+  /** The person has traded on it or moved money, so nothing takes its place without their yes. */
+  traded: z.boolean(),
+  /** What the account that stands here now is a copy of. */
+  copy: z
+    .object({
+      ...source,
+      /** The reading it was made of. */
+      reading: z.string(),
+      copiedAt: z.string(),
+      positions: z.number().int(),
+      orders: z.number().int(),
+      coins: z.number().int(),
+    })
+    .nullable(),
+  /** Why what was read isn't copied, or what was asked for not done. */
+  refused: z.enum(ACCOUNT_COPY_REFUSALS).nullable(),
+});
+
+const refusals: Refusals = Object.freeze({
+  'trade.account_copy_unavailable': 'SERVICE_UNAVAILABLE',
+  'trade.account_copy_request_invalid': 'BAD_REQUEST',
+});
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+const PUBLIC = '0x2222222222222222222222222222222222222222';
+
+/** What was read, and what stands here now. */
+export const ACCOUNT_COPY_GET = defineProcedure({
+  ...base,
+  name: 'trade.accountCopy.get',
+  kind: 'query',
+  path: 'accountCopy.get',
+  access: READ,
+  refusals,
+  input: z.object({ owner }),
+  output: accountCopyViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
+/** Real books from the public chain, for whoever has no address of their own at hand. Empty: they are being picked, or none was found. */
+export const ACCOUNT_COPY_BOOKS = defineProcedure({
+  ...base,
+  name: 'trade.accountCopy.books',
+  kind: 'query',
+  path: 'accountCopy.books',
+  access: READ,
+  refusals,
+  input: z.object({}),
+  output: z.object({
+    books: z.array(
+      z.object({
+        id: z.string(),
+        worth: amount,
+        trades: z.number().int(),
+        /** The largest first. */
+        markets: z.array(z.string()),
+        /** How many of them have no stop. */
+        noStop: z.number().int(),
+      }),
+    ),
+  }),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: null },
+  ],
+});
+
+/**
+ * Reads a public account of the real exchange, or a borrowed book (`accountCopy.books`). It answers at once, and `accountCopy.get` says how far it is. Somebody who has never traded
+ * on their play-money account gets the copy by itself, right behind what was read. The address travels only in the body, so it stands in no
+ * log.
+ */
+export const ACCOUNT_COPY_READ = defineProcedure({
+  ...base,
+  name: 'trade.accountCopy.read',
+  kind: 'mutation',
+  path: 'accountCopy.read',
+  access: WRITE,
+  refusals,
+  input: z.union([z.strictObject({ owner, address: z.string().max(200) }), z.strictObject({ owner, book: z.string().max(40) })]),
+  output: accountCopyViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, address: PUBLIC } },
+    { verdict: 'accept', input: { owner: OWNER, book: '1766570000000-1' } },
+    { verdict: 'refuse', input: { owner: OWNER } },
+    { verdict: 'refuse', input: { owner: OWNER, address: PUBLIC, book: '1766570000000-1' } },
+  ],
+});
+
+/**
+ * Copies what was read into the person's own play-money account. One reading never makes a second copy. `over` names the account (`stands`)
+ * that the person allowed to be set aside although they have traded on it.
+ */
+export const ACCOUNT_COPY_TAKE = defineProcedure({
+  ...base,
+  name: 'trade.accountCopy.take',
+  kind: 'mutation',
+  path: 'accountCopy.take',
+  access: WRITE,
+  refusals,
+  input: z.object({ owner, reading: z.string().max(40), over: z.string().max(20).nullable() }),
+  output: accountCopyViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, reading: '1766570000000-1', over: null } },
+    { verdict: 'accept', input: { owner: OWNER, reading: '1766570000000-1', over: '7' } },
+    { verdict: 'refuse', input: { owner: OWNER, reading: '1766570000000-1' } },
+    { verdict: 'refuse', input: { owner: OWNER, over: null } },
+  ],
+});
+
+/**
+ * Takes the copy back: the account from before it stands there again, as it was. `stands` names the copy, so the same call again does nothing.
+ * `evenTraded`: the person said that what they did on it since goes too.
+ */
+export const ACCOUNT_COPY_CLEAR = defineProcedure({
+  ...base,
+  name: 'trade.accountCopy.clear',
+  kind: 'mutation',
+  path: 'accountCopy.clear',
+  access: WRITE,
+  refusals,
+  input: z.object({ owner, stands: z.string().max(20), evenTraded: z.boolean() }),
+  output: accountCopyViewSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: OWNER, stands: '7', evenTraded: false } },
+    { verdict: 'refuse', input: { owner: OWNER, stands: '7' } },
+  ],
+});

@@ -12,10 +12,13 @@ import {
   IDENTITY_AUTH_LOGIN_WITH_CODE,
   IDENTITY_AUTH_OUTER_LOGIN,
   IDENTITY_AUTH_SELF_FREEZE_STATUS,
+  IDENTITY_AUTH_SIGN_UP_FINISH,
+  IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
+  birthDateIso,
   fetchSignInChallenge,
   signInAnswerSchema,
   solveSignInChallenge,
@@ -31,12 +34,15 @@ import {
   type Session,
 } from '../../../features/session/plain';
 import { callAs, type ApiClient, type ApiResult, type DeviceAuthorisation, type SecondStep } from '../../../shared/api';
-import type { Answer, Door, DoorOrder, Limit, Person, Proof } from '../../plug/person';
+import type { Answer, Door, DoorOrder, Invite, Limit, Person, Proof } from '../../plug/person';
 import { cell } from '../cell';
 import { standing } from '../you/facts';
 import { done, failed, mayHaveHappened, refused } from '../you/parts';
+import { createBackIn } from './back-in';
+import { countries, homeOf } from './countries';
+import type { FromMail } from './from-mail';
 import { keep, keptCode, type Waiting } from './kept';
-import { CLOSED, FROZEN, no, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
+import { CLOSED, FROZEN, no, noAccount, RULE, TOOK_TOO_LONG, WALLET_NOT_LINKED } from './words';
 
 export interface DoorDeps {
   api(): ApiClient;
@@ -49,6 +55,8 @@ export interface DoorDeps {
   look(): Promise<void>;
   /** The wallet of whoever came in with one click. `made`: the account is new, so it waits a little for its wallet. */
   wallet(): Promise<void>;
+  /** What the link that opened this page brought along. Asking takes it out of the address. */
+  fromMail(): FromMail | null;
 }
 export type AtDoor = Pick<Person, 'door' | 'enter'>;
 
@@ -69,6 +77,8 @@ const OVER = new Set([
   'auth.device_authorisation_invalid',
   'auth.device_authorisation_used',
 ]);
+/** After these, only signing in or a new code helps. */
+const AGAIN = new Set(['identity.signup_expired', 'identity.signup_code_used', 'auth.email_taken']);
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 const NONE_DUE = refused('nothing_waits', 'That step is over. Start again.');
 
@@ -80,6 +90,9 @@ export function createDoor(deps: DoorDeps): AtDoor {
     return 'value' in one ? one.value : { at: 'outside', invite: null };
   };
   let back: string | null = null;
+  let inviteToken: string | null = null;
+  /** Our service says who invited somebody only once they have joined. */
+  const invite = (): Invite | null => (inviteToken ? { from: null, state: 'unread', words: 'Your invitation comes along.' } : null);
   /** Counts the steps: an answer to a step that somebody has left is none. */
   let turn = 0;
   let stop: AbortController | null = null;
@@ -90,6 +103,8 @@ export function createDoor(deps: DoorDeps): AtDoor {
     from: 'code' | 'name';
     ends: ReturnType<typeof setTimeout>;
   } | null = null;
+  /** The address somebody proved, with what our service gave for making its account. */
+  let fresh: { email: string; flowId: string; ticket: string } | null = null;
   let device: { of: DeviceAuthorisation; asking: Promise<void> | null } | null = null;
 
   /** Everything that was typed or handed over is gone. */
@@ -99,13 +114,15 @@ export function createDoor(deps: DoorDeps): AtDoor {
     stop = null;
     if (second) clearTimeout(second.ends);
     second = null;
+    fresh = null;
     device = null;
+    backIn.forget();
   }
-  const toName = (said?: string): void => {
+  const toName = (said?: string, good?: boolean): void => {
     forget();
     sent = null;
     keep(null);
-    stand({ at: 'name', invite: null, back, ...(said ? { said } : {}) });
+    stand({ at: 'name', invite: invite(), back, ...(said ? { said } : {}), ...(good ? { good } : {}) });
   };
   const toCode = (one: Waiting): void => {
     sent = one;
@@ -230,10 +247,78 @@ export function createDoor(deps: DoorDeps): AtDoor {
       answer = await ask();
     if (mine !== turn) return NONE_DUE;
     if (answer.ok && 'next' in answer.data) {
-      stand({ at: 'about you', email: was.name, countries: [], here: null, password: '', minAge: 0 });
+      isNew({ email: was.name, flowId: answer.data.flowId, ticket: answer.data.ticket });
       return done('This address is new here.');
     }
     return take(answer as In, { name: was.name, field: 'code', from: 'code', again: (totp) => ask(totp) as Promise<In> });
+  }
+
+  // ---------------------------------------------------------------- a new person
+
+  function isNew(who: NonNullable<typeof fresh>): void {
+    forget();
+    sent = null;
+    keep(null);
+    fresh = who;
+    const mine = turn,
+      list = countries(),
+      rules = (password: string): void =>
+        stand({ at: 'about you', email: who.email, countries: list, here: homeOf(list), password, minAge: null, invite: invite() });
+    rules(RULE);
+    void deps
+      .api()
+      .call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal: signal() })
+      .then((answer) => {
+        if (mine === turn && answer.ok && answer.data.breachedList === 'unset')
+          rules(`${RULE} We can’t check it against lists of stolen ones here.`);
+      });
+  }
+  async function tellAbout(it: Extract<DoorOrder, { do: 'tell about you' }>): Promise<Answer> {
+    const who = fresh,
+      mine = turn;
+    if (!who) return NONE_DUE;
+    const born = birthDateIso(it.born),
+      legalName = it.legalName.trim(),
+      provinces = countries().find(({ code }) => code === it.country)?.provinces;
+    if (legalName.length < 2) return refused('no_name', 'Type your full name, as on your papers.', { field: 'legal name' });
+    if (!born) return refused('no_date', 'Type the day, the month and the year you were born: 24 12 1990.', { field: 'born' });
+    if (!it.nationality) return refused('no_nationality', 'Choose your nationality.', { field: 'nationality' });
+    if (!it.country) return refused('no_country', 'Choose the country you live in.', { field: 'country' });
+    if (provinces && !it.province) return refused('no_province', 'Choose the province you live in.', { field: 'province' });
+    if (it.usPerson === null)
+      return refused('not_said', 'Say whether you are a US person. We never take silence for a no.', { field: 'us person' });
+    if (it.password.length < 12) return refused('short_password', RULE, { field: 'password' });
+    // Never cut off halfway: whoever goes back meanwhile may have an account already.
+    const answer = await deps.api().call(IDENTITY_AUTH_SIGN_UP_FINISH, {
+      ...who,
+      legalName,
+      password: it.password,
+      country: it.country,
+      ...(it.province ? { subdivision: it.province } : {}),
+      nationality: it.nationality,
+      usPerson: it.usPerson,
+      dateOfBirth: born,
+      accountType: 'individual',
+      ...(inviteToken ? { inviteToken } : {}),
+    });
+    if (answer.ok) {
+      const { accountType: _type, trading: _trading, ...session } = answer.data;
+      if (validAuthSession(session)) {
+        deps.arrive(session);
+        await Promise.race([deps.wallet(), pause(NEW_WALLET_MS)]);
+        return isIn({ new: true });
+      }
+    }
+    if (answer.ok || mayHaveHappened(answer)) {
+      await deps.look();
+      if (deps.signedIn()) return isIn({ new: true });
+      if (mine === turn) toName('No answer came, so your account may be open already. Sign in with your address.');
+      return NONE_DUE;
+    }
+    if (mine !== turn) return NONE_DUE;
+    const said = noAccount(answer);
+    if (AGAIN.has(answer.code ?? '')) toName(said.result === 'refused' ? said.words : undefined);
+    return said;
   }
 
   async function withPassword(typed: string, password: string): Promise<Answer> {
@@ -375,6 +460,18 @@ export function createDoor(deps: DoorDeps): AtDoor {
     return letIn(mine, () => deps.api().call(IDENTITY_AUTH_DEVICE_APPROVE, { flowId: mine.of.flowId, secret: mine.of.secret, code }));
   }
 
+  const backIn = createBackIn({
+    api: deps.api,
+    signal: () => signal(),
+    watch() {
+      const mine = turn;
+      return () => mine === turn;
+    },
+    stand,
+    toName,
+    signIn: withPassword,
+  });
+
   // ---------------------------------------------------------------- one click
 
   /** Whoever passed the login in front of the beta is in without another word. False: it knows nobody, so the person says who they are. */
@@ -395,9 +492,23 @@ export function createDoor(deps: DoorDeps): AtDoor {
     }
     return true;
   }
-  async function open(to: string | null): Promise<Answer> {
+  async function open(to: string | null, asked: string | null, help: boolean): Promise<Answer> {
     back = to;
+    inviteToken = asked ?? inviteToken;
     const { at } = here();
+    const mail = deps.fromMail();
+    if (mail) {
+      forget();
+      backIn.standAtLink(mail);
+      return done('');
+    }
+    if (at === 'link') return done('');
+    if (help) {
+      // What was said at the door has been read by whoever goes on from it.
+      const stands = here();
+      if (at === 'outside' || at === 'in' || (stands.at === 'name' && stands.said)) toName();
+      return done('');
+    }
     if (deps.signedIn()) return at === 'in' ? done('You are in.') : isIn();
     if (at !== 'outside' && at !== 'in') return done('');
     forget();
@@ -415,13 +526,17 @@ export function createDoor(deps: DoorDeps): AtDoor {
   function give(order: DoorOrder): Promise<Answer> {
     switch (order.do) {
       case 'open':
-        return open(order.back ?? null);
+        return open(order.back ?? null, order.invite ?? null, order.help ?? false);
       case 'send a code':
         return sendCode(order.to);
       case 'send it again':
-        return sendAgain();
+        return here().at === 'new password' ? backIn.again() : sendAgain();
       case 'enter the code':
-        return here().at === 'new device' ? approve(order.code) : withCode(order.code);
+        return here().at === 'new device'
+          ? approve(order.code)
+          : here().at === 'second step reset'
+            ? backIn.resetCode(order.code)
+            : withCode(order.code);
       case 'use a password':
         return withPassword(order.name, order.password);
       case 'use a passkey':
@@ -430,6 +545,22 @@ export function createDoor(deps: DoorDeps): AtDoor {
         return withWallet();
       case 'second step':
         return withSecond(order.with, order.code ?? '');
+      case 'tell about you':
+        return tellAbout(order);
+      case 'forgot password':
+        return backIn.forgot(order.email);
+      case 'set a new password':
+        return backIn.newPassword(order.code, order.password);
+      case 'forgot handle':
+        return backIn.handle(order.email);
+      case 'lost my second step':
+        return backIn.lostSecond(order.name, order.password);
+      case 'appeal':
+        return backIn.appeal(order.name, order.password, order.words);
+      case 'write to us':
+        return backIn.write(order.email, order.words);
+      case 'use the link':
+        return backIn.useLink(order.password);
       default:
         return Promise.resolve(refused('not_here', 'That can’t be done here.'));
     }
@@ -449,7 +580,7 @@ export function createDoor(deps: DoorDeps): AtDoor {
         return Promise.resolve(done(''));
       }
       if (order.do === 'step back') {
-        const again = second?.from === 'code' ? sent : null;
+        const again = !order.out && second?.from === 'code' ? sent : null;
         running = null;
         if (again) {
           forget();

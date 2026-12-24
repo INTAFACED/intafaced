@@ -346,6 +346,15 @@ export class MarketReader {
     };
   }
 
+  /** The reader of public accounts asks at the same internet address, so what it asks waits in this line and is counted here. */
+  room(weight: number, turn: ReadTurn): Promise<void> {
+    return this.info.room(weight, turn);
+  }
+
+  held(ms: number): void {
+    this.info.held(ms);
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;
