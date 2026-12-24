@@ -333,6 +333,17 @@
   .glass .c-facts > :nth-child(n + 6) {
     display: none;
   }
+  /* A whole name before air: "Avalanche" and "NEAR Protocol" fit beside their price. */
+  .glass .c-head {
+    gap: 9px;
+    padding-inline: 18px 10px;
+    & h1 {
+      font-size: 16px;
+    }
+    & .lens {
+      --bp: 7px;
+    }
+  }
   .glass .c-head p {
     display: none;
   }
