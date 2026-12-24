@@ -2,6 +2,7 @@
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
+import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
@@ -45,6 +46,8 @@ export interface Host {
   money?(draft: MoneyDraft): void;
   /** The product's own review for selling a coin of the wallet. Without it those words stay an order for the market. */
   sale?(ask: SaleAsk): void;
+  /** The product's own form for a change to the account. Without it the box asks in a sheet, and leads to the room for a password. */
+  person?(to: { do: PersonOrder['do']; id?: string }): void;
   /** The product's own review window. Without it the box shows the review itself. Either way nothing is sent from here. */
   review?(draft: Draft): void;
   /** An order was answered while the box was closed. Say it where the person is. */
