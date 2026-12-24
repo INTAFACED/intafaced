@@ -299,7 +299,9 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     source,
     perpDexs,
     live,
-    // With a recorder the server leaves the fast withdrawal out unless it is asked for; live it is offered, as on the beta (#17118).
+    // With a recorder the server leaves the fast withdrawal out unless it is asked for (#17118). Live it is offered: once the beta
+    // is on play money, only the daily run proves Hyperliquid's signing, a withdrawal too (project-state decision PR #5418, #16632).
+    // It reads public nodes of test networks alone (fast-withdrawal.ts: HyperEVM, Arbitrum Sepolia, Base Sepolia): no key goes there.
     fastWithdrawals: live,
     // The stack's own TEST chain goes by Base Sepolia's id, so the app can't read what arrives on the real one (#16523).
     fastWithdrawalsNotTo: [TEST_CHAIN_ID],
