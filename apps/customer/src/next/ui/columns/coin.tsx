@@ -373,7 +373,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Why
             what="What you have of it"
             of={[plug.holdings, plug.positions, plug.orders]}
-            none={`You have no ${a.name ?? a.symbol}. ${a.own ? 'Buy some, or trade its price.' : 'You can trade its price.'}`}
+            none={`You have no ${a.name ?? a.symbol}.${a.own ? ` Buy some${a.future ? ', or trade its price' : ''}.` : a.future ? ' You can trade its price.' : ''}`}
           />
         </>
       ) : null}
@@ -408,6 +408,7 @@ function Does({ a }: { a: Asset }): JSX.Element {
     wallet = known(usePart(plug.holdings, (all) => all.some((x) => x.asset === a.symbol && x.where === 'wallet')));
   const market = p?.split('|')[0],
     side = p?.split('|')[1],
+    future = market ?? a.future,
     act = (id: string, face: string, name: string, page: Page, more = ''): JSX.Element => (
       <Row id={`do:${id}`} to={page} face={<Sign of={face} />} name={name} more={more} />
     );
@@ -447,10 +448,14 @@ function Does({ a }: { a: Asset }): JSX.Element {
           {act('flip', 'between', `Turn it ${side === 'long' ? 'short' : 'long'}`, sure({ do: 'flip', market }))}
         </>
       ) : null}
-      {act('long', 'chart', 'Long', { k: 'trade', id: a.id, market: a.main, side: 'long' }, 'earns when it rises')}
-      {act('short', 'chart', 'Short', { k: 'trade', id: a.id, market: a.main, side: 'short' }, 'earns when it falls')}
+      {future ? (
+        <>
+          {act('long', 'chart', 'Long', { k: 'trade', id: a.id, market: future, side: 'long' }, 'earns when it rises')}
+          {act('short', 'chart', 'Short', { k: 'trade', id: a.id, market: future, side: 'short' }, 'earns when it falls')}
+        </>
+      ) : null}
       {act('alert', 'bell', 'Tell me at a price', { k: 'alert', id: a.id, market: a.main })}
-      <Row id="do:desk" press={() => h.desk(a.main)} face={<Sign of="chart" />} name="Open on the desk" />
+      <Row id="do:desk" press={() => h.desk(future ?? a.main)} face={<Sign of="chart" />} name="Open on the desk" />
     </>
   );
 }
