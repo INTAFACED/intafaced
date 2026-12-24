@@ -549,10 +549,7 @@ test.describe('factor notices', () => {
     // It was the only passkey, so every session ended with it, this one too: the sign-in page opens, and the password with
     // the authenticator app signs back in.
     await expect(page).toHaveURL(/\/login/);
-    await fillSignIn(page, who);
-    await expect(page.getByRole('alert')).toContainText('Your password is right');
-    await page.fill('input[name=totp]', await code());
-    await page.getByRole('button', { name: /^sign in$/i }).click();
+    await fillSignIn(page, who, await code());
     await page.waitForURL((url) => url.pathname !== '/login');
     await page.goto('/uc/safe');
     await openSecurity(page, 'checklist');
