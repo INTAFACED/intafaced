@@ -1,0 +1,180 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { CopyNow } from '../../plug/copy';
+import { cell } from '../cell';
+import { derive } from '../store';
+import { createCopy } from './index';
+import { forVisitors } from './visitor';
+import type { Reading, View } from './words';
+
+/** Made up, like every account here. */
+const ME = `0x${'a1'.repeat(20)}`;
+const THERE = `0x${'c0'.repeat(20)}`;
+const source = {
+  address: THERE,
+  at: '2026-12-24T12:00:00.000Z',
+  steady: true,
+  there: '7050',
+  here: '7050',
+  elsewhere: null,
+  left: [],
+  leftInAll: 0,
+  turned: [],
+} satisfies Partial<NonNullable<View['copy']>>;
+const past = [
+  { at: '2026-01-01T00:00:00.000Z', worth: '0' },
+  { at: '2026-12-24T12:00:00.000Z', worth: '7050' },
+];
+const found: NonNullable<Reading['found']> = { ...source, history: null, dollars: '7000', positions: [], orders: [], coins: [] };
+const going: Reading = { id: '1-1', state: 'reading', ahead: 0, failure: null, byKey: false, others: [], found: null };
+const done: Reading = { ...going, state: 'done', found };
+const whole: Reading = { ...done, found: { ...found, history: past } };
+const empty: View = { reading: null, stands: '1', traded: false, copy: null, refused: null };
+const copy = { ...source, reading: '1-1', copiedAt: '2026-12-24T12:00:01.000Z', positions: 0, orders: 0, coins: 0, past: null };
+const copied: View = { ...empty, reading: whole, stands: '2', copy };
+
+/** What the browser keeps for this tab. */
+const tab = new Map<string, string>();
+beforeEach(() => {
+  vi.useFakeTimers();
+  tab.clear();
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => tab.get(key) ?? null,
+    setItem: (key: string, text: string) => void tab.set(key, text),
+    removeItem: (key: string) => void tab.delete(key),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+const pass = (ms = 4_000) => vi.advanceTimersByTimeAsync(ms);
+
+/** `looks`: what our service answers a visitor, `account`: what it answers for the account they come into. The last one again and again. */
+function page(looks: (Reading | null)[], account: (View | null)[] = [empty], as: 'visitor' | 'person' = 'visitor') {
+  const sent: { path: string; input: Record<string, unknown> }[] = [];
+  const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
+    sent.push({ path, input });
+    const next = <T>(all: T[]) => (all.length > 1 ? all.shift()! : all[0]!);
+    if (path === 'accountLook.read') return { ok: true, data: { reading: next(looks) } };
+    const data = next(account);
+    return data ? { ok: true, data } : { ok: false, reason: 'unreachable', message: '' };
+  };
+  const api = () => ({ call }) as never;
+  const is = cell<'visitor' | 'person'>({ is: 'known', value: as, at: 0 });
+  const wallet = cell<string>(as === 'person' ? { is: 'known', value: ME, at: 0 } : { is: 'unknown', why: '' });
+  const who = derive((get) => {
+    const now = get(is);
+    return 'value' in now ? now.value : null;
+  });
+  const owner = derive((get) => {
+    const now = get(wallet);
+    return { address: 'value' in now ? now.value : null, unknown: false };
+  });
+  const theirs = createCopy({ api, owner, changed: () => undefined, coming: () => undefined });
+  const part = forVisitors({ api, who, theirs, owner });
+  const seen: CopyNow[] = [];
+  const close = part.now.watch(() => {
+    const one = part.now.read();
+    if ('value' in one) seen.push(one.value);
+  });
+  return {
+    part,
+    sent,
+    seen,
+    close,
+    at: () => seen.map((one) => (one.at === 'read' && one.visiting ? 'read, visiting' : one.at)),
+    last: () => seen.at(-1),
+    async comesIn() {
+      is.set({ is: 'known', value: 'person', at: 1 });
+      // Their wallet here is made a moment after the account.
+      await pass(1_000);
+      wallet.set({ is: 'known', value: ME, at: 1 });
+      await pass(10_000);
+    },
+    async leaves() {
+      wallet.set({ is: 'unknown', why: '' });
+      is.set({ is: 'known', value: 'visitor', at: 2 });
+      await pass();
+    },
+  };
+}
+const asked = (sent: { path: string; input: Record<string, unknown> }[], path: string) =>
+  sent.filter((one) => one.path === path).map(({ input }) => input);
+
+// Catches: a visitor who pasted their address, made an account, and stands in an empty one with the address to paste again.
+it('what a visitor read stays while they come through the door, and is copied by itself, once', async () => {
+  const one = page([going, done, whole], [empty, { ...empty, reading: going }, { ...empty, reading: done }, copied]);
+  const answer = one.part.read({ address: THERE });
+  await pass();
+  expect(await answer).toMatchObject({ at: 'read', visiting: true, asks: null, found: { address: THERE } });
+  expect(one.last()).toMatchObject({ at: 'read', found: { history: { points: [{ v: 0 }, { v: 7050 }] } } });
+  expect(asked(one.sent, 'accountCopy.read')).toEqual([]);
+  // It says that they want it, and copies nothing.
+  expect(await one.part.copy()).toMatchObject({ at: 'read', visiting: true });
+  await one.comesIn();
+  expect(asked(one.sent, 'accountCopy.read')).toEqual([{ owner: ME, address: THERE }]);
+  // No empty moment, and nothing twice: what they saw, and then their own.
+  expect(one.at()).toEqual(['reading', 'read, visiting', 'read, visiting', 'copied']);
+  expect(tab.size).toBe(0);
+});
+
+// Catches: a phone that loads the page anew on the way back from the mail with the code, and has forgotten the account they were about to keep.
+it('a page that begins anew shows it again, and reads it again when our service has forgotten it', async () => {
+  const first = page([whole]);
+  void first.part.read({ address: THERE });
+  await pass();
+  first.close();
+  const again = page([whole]);
+  // Said at once, so that nobody sees the empty field first.
+  expect(again.part.now.read()).toMatchObject({ value: { at: 'reading' } });
+  await pass();
+  expect(again.at()).toEqual(['read, visiting']);
+  const [{ visitor }] = asked(first.sent, 'accountLook.read') as [{ visitor: string }];
+  expect(asked(again.sent, 'accountLook.read')).toEqual([{ visitor }]);
+  again.close();
+  const later = page([null, whole], [empty, copied]);
+  await pass();
+  expect(asked(later.sent, 'accountLook.read')).toEqual([{ visitor }, { visitor, address: THERE }]);
+  await later.comesIn();
+  expect(later.last()).toMatchObject({ at: 'copied' });
+});
+
+// Catches: an account that has a copy or trades of its own, changed because somebody looked at another one before they signed in.
+it('an account with a copy keeps it unless they pressed for this one, and an account that traded is asked first', async () => {
+  const looked = page([whole], [copied]);
+  void looked.part.read({ address: THERE });
+  await pass();
+  await looked.comesIn();
+  expect(asked(looked.sent, 'accountCopy.read')).toEqual([]);
+  expect(looked.last()).toMatchObject({ at: 'copied' });
+
+  const wanted = page([whole], [copied, { ...copied, traded: true, reading: { ...whole, id: '1-2' }, refused: 'has_traded' }]);
+  void wanted.part.read({ address: THERE });
+  await pass();
+  await wanted.part.copy();
+  await wanted.comesIn();
+  expect(asked(wanted.sent, 'accountCopy.take')).toEqual([]);
+  expect(wanted.last()).toMatchObject({ at: 'read', asks: expect.stringContaining('already traded here') });
+});
+
+// Catches: the address somebody read left for whoever comes next, or a reading that comes back after it was closed.
+it('closing it ends it, and signing out leaves nothing behind', async () => {
+  const one = page([whole]);
+  void one.part.read({ address: THERE });
+  await pass();
+  await one.part.clear();
+  expect(one.last()).toEqual({ at: 'none' });
+  expect(tab.size).toBe(0);
+  await one.comesIn();
+  expect(asked(one.sent, 'accountCopy.read')).toEqual([]);
+  await one.leaves();
+  expect(one.last()).toEqual({ at: 'none' });
+});
+
+// Catches: a visitor who may not read more just now and sees nothing happen.
+it('says why nothing was read', async () => {
+  const one = page([{ ...going, state: 'failed', failure: 'too_often' }]);
+  void one.part.read({ address: THERE });
+  await pass();
+  expect(one.last()).toMatchObject({ at: 'failed', why: 'too often', words: expect.stringContaining('Wait a minute') });
+});

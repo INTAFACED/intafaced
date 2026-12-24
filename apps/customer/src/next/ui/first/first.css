@@ -810,7 +810,6 @@
     border: var(--hl) solid var(--ft-edge);
     background: var(--ft-wash);
     border-radius: var(--r);
-    flex-direction: row;
     align-items: center;
     gap: 13px;
     padding: 12px;
@@ -874,6 +873,16 @@
   & .press {
     --bh: 39px;
     width: 100%;
+  }
+  & .ft-keep {
+    gap: 16px;
+    padding-block-start: 3px;
+  }
+  & .ft-keep > .press {
+    flex: 1 1 auto;
+  }
+  & .ft-keep > .ft-link {
+    align-self: center;
   }
   & .ft-meta {
     display: flex;
