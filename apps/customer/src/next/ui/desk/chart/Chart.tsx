@@ -919,7 +919,8 @@ function Keys({ stage, plug }: { stage: Stage; plug: ReturnType<typeof usePlug> 
               }
               if (e.key === 'Enter') {
                 e.preventDefault();
-                stage.enter(k);
+                if (stage.card.read()?.is === 'drag') stage.letGo();
+                else stage.press(k);
               }
             }}
           />

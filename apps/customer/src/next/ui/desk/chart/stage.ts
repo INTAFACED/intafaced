@@ -2411,10 +2411,8 @@ export class Stage implements Drawn {
     this.hover = this.labels.find((l) => l.key === key) ?? null;
     this.lay('live');
   }
-  /** The next key can arrive before the chart has painted the price just chosen. */
-  enter(mark: Mark): void {
+  letGo(): void {
     const d = this.drag;
-    if (!d?.moved || d.mark.key !== mark.key) return this.press(mark);
     this.drag = null;
     this.leave();
     if (d?.moved) this.settle(d.mark, d.to, this.mine.position);
