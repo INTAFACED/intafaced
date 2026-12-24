@@ -464,7 +464,7 @@
 }
 .money .v-coins.pair {
   display: grid;
-  grid: 26px repeat(var(--rows), minmax(25px, 124px)) / 1fr 1fr;
+  grid: 26px repeat(var(--rows), minmax(25px, 124px)) / minmax(0, 1fr) minmax(0, 1fr);
   grid-auto-flow: column;
   column-gap: 26px;
   & .v-group {
@@ -472,6 +472,21 @@
   }
   & .v-coin {
     max-height: none;
+  }
+  & .v-coin .name {
+    min-width: 96px;
+  }
+  & .v-coin .n {
+    width: 88px;
+  }
+  & .v-coin .many {
+    width: 62px;
+  }
+  & .v-coin .each {
+    width: 68px;
+  }
+  & .v-coin .far {
+    width: 58px;
   }
   & .way {
     flex-grow: 2.6;
