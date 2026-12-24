@@ -7,7 +7,7 @@ import { STOP_SAYS, atStop, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
-import { becameOf, becameWords, closed, useMade, worthOf, type Made } from '../columns/made.ts';
+import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import {
@@ -570,7 +570,8 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     made = useMade(draft, out),
     r = made.record,
     { told, left, clear, title: ofAll } = useParts(draft, out, since),
-    deal = dealAfter(draft, out);
+    deal = dealAfter(draft, out),
+    turned = useTurned(draft, since);
   if (out.result !== 'accepted')
     return (
       <div className="form receipt">
@@ -622,7 +623,9 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
                     : 'Sold'
                   : draft.do === 'close'
                     ? 'Sold'
-                    : 'Done'
+                    : draft.do === 'flip'
+                      ? turnedWords(became, b, clear, r)
+                      : 'Done'
               : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done'))),
     /** The price that stands now. What was taken away may still be there for a moment, until the exchange is read again. */ set =
       draft.do !== 'protect'
@@ -639,7 +642,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
       {coin?.k === 'coin' ? <Beside id={coin.id} market={market!} /> : null}
       <Slip
         title={title}
-        part={!!ofAll && !clear}
+        part={!clear}
         at={r ? underOf(made, made.at ? clock(made.at) : at) : at}
         figure={
           out.earned ? (
@@ -659,18 +662,30 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
         {/* What the engine said at the press is only true as long as the order still waits. */}
         {filled || (r?.state && r.state !== 'waits') ? null : <Say>{plain(words)}</Say>}
         {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Tell} /> : null}
-        <Later told={told} />
-        {parts.map((x) => (
-          <Tell key={`${x.market}:${x.words}`} name={plain(x.words)}>
-            {x.result ? (
-              <span className={tone(x.result)}>{cash(x.result, true)}</span>
-            ) : x.state === 'done' ? (
-              'done'
-            ) : (
-              <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
-            )}
+        {turned && clear ? (
+          <Tell name={`Your ${turned.side} made, after fees`}>
+            <span className={tone(turned.result)}>{cash(turned.result, true)}</span>
           </Tell>
-        ))}
+        ) : null}
+        <Later told={told} />
+        {parts.map((x) =>
+          // A sentence says itself what didn't happen and why: all of it, never cut off at the end of a line.
+          x.state === 'refused' && /[.!]$/.test(x.words) ? (
+            <Say key={`${x.market}:${x.words}`} warn>
+              {plain(x.words)}
+            </Say>
+          ) : (
+            <Tell key={`${x.market}:${x.words}`} name={plain(x.words)}>
+              {x.result ? (
+                <span className={tone(x.result)}>{cash(x.result, true)}</span>
+              ) : x.state === 'done' ? (
+                'done'
+              ) : (
+                <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
+              )}
+            </Tell>
+          ),
+        )}
       </Slip>
       <div className="from-here">
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}

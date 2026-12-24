@@ -40,7 +40,7 @@ import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn } from './kept.ts';
 import { useHeard } from './left.ts';
-import { becameOf, becameWords, closed, countsWords, useMade } from './made.ts';
+import { becameOf, becameWords, closed, countsWords, turnedWords, useMade, useTurned } from './made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle } from './record.tsx';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
@@ -430,7 +430,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
     made = useMade(draft, out),
     r = made.record;
-  const deal = dealAfter(draft, out);
+  const deal = dealAfter(draft, out),
+    turned = useTurned(draft, since);
   if (out.result === 'unanswered') return <Lost market={market} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
@@ -471,7 +472,9 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
                   : 'Sold'
                 : draft.do === 'close'
                   ? 'Sold'
-                  : 'Done'
+                  : draft.do === 'flip'
+                    ? turnedWords(became, b, clear, r)
+                    : 'Done'
             : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done')));
   const next = (id: string, face: string, name: string, page: Page): JSX.Element => (
     <Row id={id} to={page} face={<Sign of={face} />} name={name} />
@@ -479,7 +482,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   return (
     <>
       <Head
-        face={<Sign of={!clear && !market ? 'warn' : 'check'} />}
+        face={<Sign of={clear ? 'check' : 'warn'} />}
         name={title}
         sub={timeWords(made.at ?? at, { hour: '2-digit', minute: '2-digit' })}
       />
@@ -494,6 +497,11 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         {closes && made.amount ? <Fact name={`It made, ${countsWords(made)}`}>{figureOf(made)}</Fact> : null}
         {r?.arrives?.asset === 'USDC' ? <Fact name="You got">{figureOf(made)}</Fact> : null}
         {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Fact} /> : null}
+        {turned && clear ? (
+          <Fact name={`Your ${turned.side} made, after fees`}>
+            <b className={tone(turned.result)}>{cash(turned.result, true)}</b>
+          </Fact>
+        ) : null}
         <div role="status">
           {told.map((x) => (
             <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
