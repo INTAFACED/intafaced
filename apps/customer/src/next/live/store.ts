@@ -15,6 +15,8 @@ export type Get = <U>(one: Store<U>) => U;
  */
 export function derive<T>(work: (get: Get) => T): Store<T> {
   let made: { value: T; from: Map<Store<unknown>, unknown> } | null = null;
+  /** The value changed and its watchers haven't heard yet: somebody else can read it first, so `made` can't tell. */
+  let owed = false;
   const watchers = new Set<() => void>();
   const links = new Map<Store<unknown>, () => void>();
 
@@ -25,7 +27,9 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
       if (!from.has(one)) from.set(one, one.read());
       return from.get(one) as ReturnType<typeof one.read>;
     });
-    made = { value: made ? (share(made.value, value) as T) : value, from };
+    const next = made ? (share(made.value, value) as T) : value;
+    owed ||= made !== null && next !== made.value;
+    made = { value: next, from };
     if (watchers.size > 0) link(from);
     return made.value;
   };
@@ -39,8 +43,10 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
       }
   };
   const changed = () => {
-    const before = made?.value;
-    if (watchers.size === 0 || read() === before) return;
+    if (watchers.size === 0) return;
+    read();
+    if (!owed) return;
+    owed = false;
     for (const watcher of watchers) watcher();
   };
 
@@ -51,6 +57,7 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
       watchers.add(own);
       if (watchers.size === 1) {
         read();
+        owed = false;
         if (made) link(made.from);
       }
       return () => {

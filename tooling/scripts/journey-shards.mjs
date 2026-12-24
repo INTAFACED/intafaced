@@ -9,7 +9,7 @@ export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
 const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
 // How long the walks of one machine may take. A longer file runs alone.
-export const SHARD_MINUTES = 6;
+export const SHARD_MINUTES = 4.5;
 const PR_TARGET_MINUTES = 3;
 export const MAX_SHARDS = 90;
 const STEP = /^\s*test\(/gm;
@@ -199,16 +199,27 @@ function pack(files, durations, shards) {
   return bins.map((bin) => ({ ms: bin.ms, files: bin.files.sort() }));
 }
 
-/** The fewest machines whose walks each end within `targetMs`. When that asks for more than MAX_SHARDS machines, each takes longer. */
-export function planShards(files, durations, targetMs) {
+/** Whether a walk brings up a stack of its own, so its machine needs neither the run's build nor the shared stack. */
+export const bringsItsStack = (text) => /^\/\/ Stack: own$/m.test(text);
+
+/**
+ * The fewest machines whose walks each end within `targetMs`; a machine never mixes walks that bring a stack of their own
+ * with walks on the shared one. When that asks for more than MAX_SHARDS machines, each takes longer.
+ */
+export function planShards(files, durations, targetMs, kindOf = () => 'shared') {
   const odd = files.find((f) => GLOB_CHARS.test(f));
   if (odd) throw new Error(`journey file name ${JSON.stringify(odd)} would match other files as a glob; rename it`);
-  const longest = Math.max(...files.map((f) => durations.get(f)));
-  const total = files.reduce((ms, f) => ms + durations.get(f), 0);
-  let shards = Math.min(files.length, Math.max(1, Math.ceil(total / targetMs)));
-  let plan = pack(files, durations, shards);
-  while (shards < files.length && Math.max(...plan.map((b) => b.ms)) > Math.max(targetMs, longest)) plan = pack(files, durations, ++shards);
-  return plan.length > MAX_SHARDS ? planShards(files, durations, targetMs * 1.2) : plan;
+  const plan = [];
+  for (const [, group] of [...Map.groupBy(files, kindOf)].sort(([a], [b]) => a.localeCompare(b))) {
+    const longest = Math.max(...group.map((f) => durations.get(f)));
+    const total = group.reduce((ms, f) => ms + durations.get(f), 0);
+    let shards = Math.min(group.length, Math.max(1, Math.ceil(total / targetMs)));
+    let bins = pack(group, durations, shards);
+    while (shards < group.length && Math.max(...bins.map((b) => b.ms)) > Math.max(targetMs, longest))
+      bins = pack(group, durations, ++shards);
+    plan.push(...bins);
+  }
+  return plan.length > MAX_SHARDS ? planShards(files, durations, targetMs * 1.2, kindOf) : plan;
 }
 
 function readReport(file) {
@@ -234,10 +245,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (!read.length) console.error('journey-shards: no report from a finished run, so every step counts the same');
   const past = longestDurations(read.map((r) => fileDurations(r)));
   const timed = longestDurations(read.map((r) => timedSteps(r)));
+  const texts = new Map(files.map((f) => [f, fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8')]));
   const durations = withFileTime(
     titleEstimates(
       files,
-      new Map(files.map((f) => [f, fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8')])),
+      texts,
       longestDurations(read.map((r) => titleDurations(r))),
       stepTime(files, past, timed),
       estimateDurations(files, past, timed, stepCounts(JOURNEY_DIR, files)),
@@ -248,7 +260,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // A pull request that runs every launch walk is spread as main's own run is: at three minutes a machine it would take 90.
   const few = pull && files.length < launchFiles(all).length;
   const target = few ? Math.max(PR_TARGET_MINUTES * 60_000, ...durations.values()) : SHARD_MINUTES * 60_000;
-  const plan = planShards(files, durations, target);
+  const plan = planShards(files, durations, target, (f) => (bringsItsStack(texts.get(f)) ? 'own' : 'shared'));
   console.error(`journey-shards: ${files.length} files on ${plan.length} machines, aimed at ${minutes(target)} min of walks each`);
   plan.forEach((bin, i) => console.error(`shard ${i + 1}: ${minutes(bin.ms)} min: ${bin.files.join(' ')}`));
   for (const bin of plan.filter((b) => b.ms > target))

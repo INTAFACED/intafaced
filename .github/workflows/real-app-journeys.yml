@@ -127,6 +127,7 @@ jobs:
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      own: ${{ steps.plan.outputs.own }}
       count: ${{ steps.plan.outputs.count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,10 +165,16 @@ jobs:
           [ -n "$JOURNEYS_TARGET" ] && only=(--only "$JOURNEYS_TARGET")
           [ "$GITHUB_EVENT_NAME" = pull_request ] && only+=(--pull)
           shards=$(node tooling/scripts/journey-shards.mjs "${reports[@]}" "${only[@]}")
+          n=0 matrix=() own=()
+          while IFS= read -r files; do
+            n=$((n + 1))
+            if [ "$(bash tooling/ci/journey-shard.sh stack "$files")" = own ]; then own+=("$n"); else matrix+=("$n"); fi
+          done < <(jq -r '.[]' <<<"$shards")
           {
             echo "shards=$shards"
-            echo "matrix=$(jq -c '[range(1; length + 1)]' <<<"$shards")"
-            echo "count=$(jq length <<<"$shards")"
+            echo "matrix=$(jq -nc '$ARGS.positional | map(tonumber)' --args "${matrix[@]}")"
+            echo "own=$(jq -nc '$ARGS.positional | map(tonumber)' --args "${own[@]}")"
+            echo "count=$n"
           } >> "$GITHUB_OUTPUT"
 
   build:
@@ -325,12 +332,12 @@ jobs:
           if-no-files-found: error
 
   journeys:
-    name: Journeys (shard ${{ matrix.shard }} of ${{ strategy.job-total }})
+    name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
     needs: [touch, plan, build]
     permissions:
       contents: read
       actions: read # to download the build job's build
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.matrix != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -442,20 +449,8 @@ jobs:
           SHARDS: ${{ needs.plan.outputs.shards }}
           SHARD: ${{ matrix.shard }}
         run: |
-          JOURNEY_FILES=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
-          echo "$JOURNEY_FILES" | tr ' ' '\n'
-          export JOURNEY_FILES
-          code=0
-          bash tooling/ci/journey-shard.sh journeys || code=$?
-          if jq -e '[.errors[]?.message // ""] | any(test("Timed out waiting [0-9.]+s for the"))' "$JOURNEY_REPORT" >/dev/null 2>&1; then
-            echo "::error::this shard's journeys reached their time limit ($((JOURNEY_GLOBAL_TIMEOUT_MS / 60000)) minutes); the journeys it did not reach count as not run"
-            exit "$code"
-          fi
-          if [ "$code" -eq 1 ] && jq -e '((.errors // []) | length) == 0 and (.stats.unexpected // 0) > 0' "$JOURNEY_REPORT" >/dev/null 2>&1; then
-            echo "::notice::$(jq '.stats.unexpected' "$JOURNEY_REPORT") journey test(s) failed in this shard; the run's verdict names them"
-            exit 0
-          fi
-          exit "$code"
+          files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          bash tooling/ci/journey-shard.sh shard "$files"
 
       - name: No Content-Security-Policy violation (the production policy)
         if: (success() || failure()) && steps.shard.outputs.stack == 'shared'
@@ -495,9 +490,74 @@ jobs:
             done
           }
 
+  # A walk that brings up a stack of its own (`// Stack: own`) needs nothing of the build, so it does not wait for it.
+  own:
+    name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }}, its own stack)
+    needs: [touch, plan]
+    if: ${{ needs.plan.outputs.own != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.own) }}
+    env:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Start building its images
+        run: bash tooling/ci/journey-shard.sh images
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Install the browser
+        timeout-minutes: 15
+        uses: ./.github/actions/browser
+      - name: Build what the walks import
+        run: pnpm --filter '@intafaced/contracts...' build
+      - name: Journeys on their own stack (this shard)
+        env:
+          JOURNEY_RETRIES: ${{ github.event_name != 'pull_request' && '1' || '0' }}
+          LOCAL_STACK_TEST_MARKETS: 'off'
+          SHARDS: ${{ needs.plan.outputs.shards }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
+          bash tooling/ci/journey-shard.sh shard "$files"
+      - name: Keep the shard's report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-shard-${{ matrix.shard }}
+          path: ${{ runner.temp }}/journeys/report.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Keep the shard's pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-pictures-${{ matrix.shard }}
+          path: /tmp/intafaced-real-app/results
+          if-no-files-found: warn
+          retention-days: 7
+      - name: How its images built
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP"/image-*.log
+
   scoreboard:
     name: Real-app journeys
-    needs: [touch, plan, journeys]
+    needs: [touch, plan, journeys, own]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 100 # healthy run: a few minutes; the shard download may take up to 20 and the verdict wait up to 61 for a spent API budget to reset
@@ -560,13 +620,15 @@ jobs:
       - name: Red when a shard was red or sent no report
         if: always() && env.NOTHING != 'true'
         env:
-          SHARDS_RESULT: ${{ needs.journeys.result }}
+          # A kind of walk this run has none of is skipped, and that is no fault.
+          SHARDS_RESULT: ${{ needs.plan.outputs.matrix == '[]' && 'success' || needs.journeys.result }}
+          OWN_RESULT: ${{ needs.plan.outputs.own == '[]' && 'success' || needs.own.result }}
           SHARD_COUNT: ${{ needs.plan.outputs.count }}
           FOUND: ${{ steps.merge.outputs.found }}
         run: |
           red=0
-          if [ "$SHARDS_RESULT" != success ]; then
-            echo "::error::at least one journeys shard was red for a reason other than its journeys ($SHARDS_RESULT); see the shard jobs"
+          if [ "$SHARDS_RESULT" != success ] || [ "$OWN_RESULT" != success ]; then
+            echo "::error::at least one journeys shard was red for a reason other than its journeys ($SHARDS_RESULT, $OWN_RESULT); see the shard jobs"
             red=1
           fi
           found=${FOUND:-0} # empty when the merge could not read them

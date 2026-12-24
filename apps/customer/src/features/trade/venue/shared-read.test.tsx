@@ -10,6 +10,7 @@ import {
   READ_STALE,
   forgetLastAnswers,
   readAhead,
+  reconcileCanceledOrders,
   useAccountBalancePollMs,
   useAccountPollMs,
   useFreshAsOf,
@@ -835,6 +836,44 @@ describe('visibility pause and adaptive account polling', () => {
     } finally {
       setAccountStreamLive(owner, false);
     }
+  });
+
+  // Catches: a venue-confirmed cancel staying on screen for 2 s (VENUE_POLL_MS) when the first open-orders poll after submit still returns it.
+  it('reconciles venue-confirmed cancels immediately and fast-polls past one lagging open-orders read', async () => {
+    const owner = '0xcancelreconcile';
+    let calls = 0;
+    const box: { latest: { value: Array<{ venueClientOrderId: string }> } | null } = { latest: null };
+    const loadOrders = vi.fn(async () => {
+      calls += 1;
+      const value = calls <= 2 ? [{ venueClientOrderId: '0xaa' }, { venueClientOrderId: '0xbb' }] : [{ venueClientOrderId: '0xbb' }];
+      return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value } };
+    });
+
+    function Probe() {
+      const read = useVenueRead(loadOrders, `o:${owner}`, VENUE_POLL_MS);
+      box.latest = read.data;
+      return null;
+    }
+
+    await act(async () => root.render(<Probe />));
+    await flush();
+    expect(box.latest?.value.map((o) => o.venueClientOrderId)).toEqual(['0xaa', '0xbb']);
+
+    await act(async () => reconcileCanceledOrders(owner, ['0xAA']));
+    expect(box.latest?.value.map((o) => o.venueClientOrderId)).toEqual(['0xbb']);
+
+    // Poll #2 still lags and returns 0xaa; reconciled snapshot stays clean and schedules fast follow-up (150 ms) instead of 2 s.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
+    expect(calls).toBe(2);
+    expect(box.latest?.value.map((o) => o.venueClientOrderId)).toEqual(['0xbb']);
+
+    await act(async () => void (await vi.advanceTimersByTimeAsync(150)));
+    expect(calls).toBe(3);
+    expect(box.latest?.value.map((o) => o.venueClientOrderId)).toEqual(['0xbb']);
+
+    // Once venue caught up on poll #3, fast polling stops and normal 2 s cadence resumes.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+    expect(calls).toBe(3);
   });
 });
 

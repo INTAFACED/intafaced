@@ -11,6 +11,7 @@ import {
   MAX_SHARDS,
   SHARD_MINUTES,
   UNTIMED_STEP_MS,
+  bringsItsStack,
   estimateDurations,
   fileDurations,
   fileGaps,
@@ -47,6 +48,8 @@ test('the plan main runs holds every launch walk exactly once', () => {
   const plan = filesOf(run);
   assert.deepEqual(plan.flat().sort(), [...launch].sort());
   assert.ok(plan.length <= MAX_SHARDS);
+  const ownStack = (f) => bringsItsStack(fs.readFileSync(path.join(JOURNEY_DIR, f), 'utf8'));
+  for (const files of plan) assert.equal(new Set(files.map(ownStack)).size, 1, `${files.join(' ')}: one brings its own stack`);
 });
 
 test('a journey file names its journey; a part file names its journey too', () => {
