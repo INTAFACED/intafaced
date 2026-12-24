@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 import { IDENTITY_AUTH_OUTER_LOGIN } from '@intafaced/contracts/identity-auth-procedures';
 import {
@@ -36,15 +36,22 @@ const PROVIDER = {
 };
 const REAL = { id: 'turnkey', displayName: 'Turnkey', test: false, capabilities: { export: false, recovery: false } };
 
-type World = { login: unknown; provider: unknown; wallet: unknown; live: boolean };
+/** `missed`: calls that get no answer first, as while the beta takes a new version. */
+type World = { missed: string[]; login: unknown; provider: unknown; wallet: unknown; live: boolean };
 let world: World;
 let calls: string[];
 let host: HTMLDivElement;
 let root: Root;
+const NOT_NOW = { ok: false, reason: 'error', status: 503, code: 'edge.not_sent', message: 'TEST: a new version is starting' };
 const ok = (data: unknown) => ({ ok: true, data });
 const api = {
   call: async (record: { name: string }) => {
     calls.push(record.name);
+    const at = world.missed.indexOf(record.name);
+    if (at >= 0) {
+      world.missed.splice(at, 1);
+      return NOT_NOW;
+    }
     switch (record.name) {
       case IDENTITY_AUTH_OUTER_LOGIN.name:
         return world.login;
@@ -82,12 +89,16 @@ beforeEach(async () => {
   calls = [];
   history.replaceState(null, '', '/');
   const session = { accessToken: 'tok', expiresAt: at, userId: USER };
-  world = { login: ok({ ...session, opened: false }), provider: PROVIDER, wallet: WALLET, live: true };
+  world = { missed: [], login: ok({ ...session, opened: false }), provider: PROVIDER, wallet: WALLET, live: true };
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
+  const setTimeoutFor = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) =>
+    setTimeoutFor(run, ms === 3_000 ? 0 : ms)) as typeof setTimeout);
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   await act(async () => root.unmount());
   closeWayIn();
   host.remove();
@@ -118,6 +129,39 @@ describe('one press, for whoever passed the login in front of the beta', () => {
     await open();
     expect(calls.filter((name) => name === PROTOCOL_EMBEDDED_WALLET_CREATE.name)).toHaveLength(1);
     expect(who()).toBe(USER);
+  });
+
+  // Catches: somebody who comes in while the beta takes a new version is asked for an e-mail address, or for a passkey.
+  it('a missed answer is asked for again, and nobody is asked anything', async () => {
+    world.login = ok({ accessToken: 'tok', expiresAt: at, userId: USER, opened: true });
+    world.wallet = null;
+    world.live = false;
+    const [login, status, create] = [
+      IDENTITY_AUTH_OUTER_LOGIN.name,
+      PROTOCOL_EMBEDDED_WALLET_STATUS.name,
+      PROTOCOL_EMBEDDED_WALLET_CREATE.name,
+    ];
+    world.missed = [login, login, status, create];
+    await open();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(location.pathname).toBe('/trade/futures');
+    });
+    expect(who()).toBe(USER);
+    expect(calls.filter((name) => name === login)).toHaveLength(3);
+    expect(calls.filter((name) => name === create)).toHaveLength(2);
+  });
+
+  it('after a minute without an answer the ordinary card comes', async () => {
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 25_000));
+    world.missed = Array.from({ length: 50 }, () => IDENTITY_AUTH_OUTER_LOGIN.name);
+    await open();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(asksForMail()).toBe(true);
+    });
+    expect(who()).toBe('signed out');
   });
 
   it('a wallet that asks its passkey is left alone, and the desk opens', async () => {
