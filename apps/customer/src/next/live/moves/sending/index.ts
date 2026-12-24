@@ -1,20 +1,36 @@
-/** Moving money between trading and the wallet, joined to today's services: the same doors, checks and signatures as today's page. */
+/** Moving money between trading and the wallet, and to somebody, joined to today's services: the same doors, checks and signatures. */
+import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
+import { INDEXER_EXPLORER_ADDRESS_SUMMARY } from '@intafaced/contracts/indexer-procedures';
 import { has, type Answer, derive, live, perKey } from '../../store';
 import { compare, dec, sub, ZERO } from '../../../../data/decimal';
 import { confirmWithStepUp } from '../../../../features/account/plain';
-import { createVenueAccountApi, createVenueWalletApi, depositCoin, nativeCurrency } from '../../../../features/protocol/plain';
+import { readWallet } from '../../../../features/money/screen/where-it-sits';
+import {
+  APP_CHAIN_ID,
+  createExplorerApi,
+  createVenueAccountApi,
+  createVenueWalletApi,
+  depositCoin,
+  nativeCurrency,
+  networkLabel,
+} from '../../../../features/protocol/plain';
+import { isContractCode } from '../../../../features/protocol/wallet/transfer';
 import { walletHides } from '../../../../features/protocol/wallet/wallet-networks';
 import { venueApi, type Acting, type VenueUp } from '../../../../features/trade/plain';
 import { reloadAllVenueReads } from '../../../../features/trade/venue/venue-reads';
 import type { Live } from '../../../plug';
 import * as account from '../../account';
 import { places } from '../../money';
+import { listed } from '../../money/lists';
+import { peopleOf } from '../../money/moves';
 import { depositRoute, wallet } from '../../money/reads';
-import { api, owner, venueStatus, walletNow } from '../../services';
+import type { Refusal } from '../../orders/words';
+import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
 import { bookOf, type Book, type Entry } from './book';
 import { nodeFor, pay } from './pay';
+import type { Known, Purse } from './person';
 import { rowOf, type Row } from './rows';
-import { createSending, gone, networkOf, outFacts, type Why } from './send';
+import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
 import type { InFacts, OutFacts } from './ways';
 
 const TERMS_MS = 60_000;
@@ -49,7 +65,7 @@ const outNow = derive((get): OutFacts | Why => {
   if (!has(cost)) return why(cost);
   if (!has(list)) return why(list);
   get(walletNow);
-  const waits = gone('withdraw', rows, list.value, Date.now());
+  const waits = gone('trading', rows, list.value, Date.now());
   const facts = outFacts(now.value, cost.value, { waits, exchange: up?.venue.displayName ?? 'The exchange', hides });
   return facts ?? { why: 'The exchange doesn’t say how much may leave, so nothing can leave right now.' };
 });
@@ -76,10 +92,137 @@ const inNow = derive((get): InFacts | Why => {
     exchange: up?.venue.displayName ?? 'The exchange',
     route,
     network,
-    may: sub(holds(coin), gone('deposit', rows, [], Date.now())),
+    may: sub(holds(coin), gone(route, rows, [], Date.now())),
     gas: { coin: gas, has: holds(gas) },
   };
 });
+
+// ---------------------------------------------------------------- to somebody
+
+type Token = Omit<Purse, 'has'>;
+/** The coins that are known by their contract: each network's own, what the exchange takes in, and what it pays out. */
+function tokensOf({ up }: { up: VenueUp | null }): Token[] {
+  const route = up?.deposit ?? null;
+  const dollar = route ? depositCoin(route) : 'USDC';
+  return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].flatMap((chainId): Token[] => {
+    const own = nativeCurrency(chainId);
+    const base = { chainId, network: route?.chainId === chainId ? networkOf(route) : networkLabel(chainId).name };
+    const paid = [
+      ...(route?.chainId === chainId ? [{ token: route.token, tokenDecimals: route.tokenDecimals }] : []),
+      ...(up?.withdrawalNetworks ?? []).filter((one) => one.chainId === chainId),
+    ];
+    const coins = new Map(paid.map((one) => [one.token.toLowerCase(), one.tokenDecimals]));
+    return [
+      ...(own ? [{ ...base, coin: own.symbol, token: null, decimals: own.decimals }] : []),
+      ...[...coins].map(([token, decimals]) => ({ ...base, coin: dollar, token, decimals })),
+    ];
+  });
+}
+/** What the networks say of those coins this second. A network that nobody here can read leaves its coins unread. */
+async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
+  const { up } = venueStatus.read();
+  const tokens = tokensOf({ up });
+  const rows = await Promise.all(
+    [...new Set(tokens.map((one) => one.chainId))].map(async (chainId): Promise<Purse[]> => {
+      const here = tokens.filter((one) => one.chainId === chainId);
+      const node = nodeFor(address, chainId);
+      // each under its own name: two coins can be called the same
+      const asked = here.map((one) => ({ address: one.token, symbol: one.token ?? 'own', decimals: one.decimals }));
+      const now = node ? await readWallet(node, chainId, address, asked) : null;
+      return here.map((one, i) => {
+        const name = asked[i]!.symbol;
+        if (!now?.ok || now.unread.includes(name)) return { ...one, has: null };
+        return { ...one, has: dec(now.rows.find((row) => row.symbol === name)?.amount ?? '0') };
+      });
+    }),
+  );
+  return rows.flat();
+}
+const pursesOf = perKey((address) =>
+  read(
+    `next-purses:${address}`,
+    async () => {
+      const now = await pursesNow(address);
+      return { ok: true as const, data: { value: 'refused' in now ? [] : now, asOf: new Date().toISOString() } };
+    },
+    15_000,
+  ),
+);
+const pursesGlance = derive((get): readonly Purse[] | Why => {
+  const { address } = get(owner);
+  if (address === null) return { why: 'Open your wallet first: it signs.' };
+  get(walletNow);
+  const now = answered(get(pursesOf(address)));
+  return has(now) ? now.value : why(now);
+});
+
+/** Our service sends money out of trading to somebody only for a person it has verified, and says so again when it is asked to. */
+const levelOf = perKey((user) =>
+  read(
+    `next-level:${user}`,
+    async (signal) => {
+      const now = await api.read().call(IDENTITY_KYC_STATUS, { limit: 1 }, { signal });
+      return now.ok ? { ok: true as const, data: { value: now.data.tier !== 'none', asOf: new Date().toISOString() } } : now;
+    },
+    60_000,
+  ),
+);
+const level = derive((get): Answer<boolean> => {
+  const user = get(userId);
+  return user === null ? { missing: 'unread', why: 'Sign in first.' } : answered(get(levelOf(user)));
+});
+const people = derive((get): Answer<Known> => {
+  const now = get(listed);
+  if (!has(now)) return now;
+  const { moved, gaps, passages } = now.value;
+  const whole = gaps.length === 0 && passages.every((one) => one.from !== null);
+  return { ...now, value: { to: peopleOf(moved).map((one) => one.address.toLowerCase()), whole } };
+});
+
+const WAIT_MS = 5_000;
+/** What is known within a few seconds. Null: it couldn't be read by then. */
+function soon<T>(store: { read(): Answer<T>; watch(onChange: () => void): () => void }): Promise<T | null> {
+  return new Promise((resolve) => {
+    let stop: () => void = () => undefined;
+    const end = (value: T | null) => {
+      clearTimeout(timer);
+      stop();
+      resolve(value);
+    };
+    const timer = setTimeout(() => end(null), WAIT_MS);
+    const look = () => {
+      const now = store.read();
+      if (has(now)) end(now.value);
+      else if (now.missing === 'unread') end(null);
+    };
+    stop = store.watch(look);
+    look();
+  });
+}
+
+/** The open wallet says it, if it can. Our own reader of the network knows it for the wallets that can't. */
+async function contractAt(chainId: number, address: string): Promise<boolean | null> {
+  const { connected, chainId: on } = walletNow.read();
+  if (connected && on === chainId) {
+    const code = await connected.provider.request({ method: 'eth_getCode', params: [address, 'latest'] }).catch(() => null);
+    if (typeof code === 'string' && /^0x[0-9a-fA-F]*$/.test(code)) return isContractCode(code);
+  }
+  const now = await api.read().call(INDEXER_EXPLORER_ADDRESS_SUMMARY, { chainId, address });
+  return now.ok && now.data.kind !== null ? now.data.kind === 'contract' : null;
+}
+async function passedOn(address: string, chainId: number): Promise<readonly Passed[] | null> {
+  const now = await createExplorerApi(api.read()).addressTxs(chainId, address);
+  if (!now.ok || now.data.asOfHeight === null) return null;
+  return now.data.rows.flatMap((row) => {
+    if (row.status !== 'success') return [];
+    const one = (to: string | null, token: string | null, amount: string): Passed[] =>
+      to === null ? [] : [{ hash: row.hash.toLowerCase(), to: to.toLowerCase(), token, units: BigInt(amount), at: row.timestamp * 1000 }];
+    return [
+      ...row.transfers.flatMap((each) => (each.direction === 'out' ? one(each.to, each.token.address.toLowerCase(), each.amount) : [])),
+      ...row.native.flatMap((each) => (each.direction === 'out' ? one(each.to, null, each.amount) : [])),
+    ];
+  });
+}
 
 export interface SendingJoins {
   readonly acting: () => Acting;
@@ -123,9 +266,21 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     node: nodeFor,
     pay,
     hides,
+    purses: pursesNow,
+    known: async () => (await soon(people)) ?? { to: [], whole: false },
+    contract: contractAt,
+    verified: () => soon(level),
+    passed: passedOn,
     glance: {
       out: whileAsked(outNow),
       in: whileAsked(inNow),
+      purses: whileAsked(pursesGlance),
+      verified: whileAsked(
+        derive((get) => {
+          const now = get(level);
+          return has(now) ? now.value : null;
+        }),
+      ),
       places: whileAsked(
         derive((get) => {
           const now = get(places);
@@ -136,5 +291,5 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     moved: reloadAllVenueReads,
     book: (address) => books(address.toLowerCase()),
   });
-  return { money: { preview, review, send, reply }, rows, start };
+  return { money: { preview, review, send, reply }, rows, verified: level, start };
 }

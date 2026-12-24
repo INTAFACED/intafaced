@@ -261,7 +261,7 @@ const plug: Plug = {
   change: then.change,
   changeUntil: then.changeUntil,
   holdings: money.holdings,
-  money: withMoves(moneyWith(sending.money), sending.rows),
+  money: withMoves(moneyWith(sending.money), sending),
   positions: account.positions,
   orders: account.orders,
   fills: account.fills,

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import type { MoneyDraft } from '../../../plug/money';
-import { FAST, into, out, OWNER, reviewed, T0, world, type Tab, type World } from './sending.testkit';
+import { FAST, FRIEND, into, out, OWNER, reviewed, T0, world, type Tab, type World } from './sending.testkit';
 
 const MINUTE = 60_000;
 beforeEach(() => {
@@ -466,11 +466,7 @@ describe('one confirmation puts money in once', () => {
 
 describe('what can’t go this way says so in one sentence', () => {
   it.each([
-    [
-      { do: 'send', asset: 'USDC', amount: '5', from: 'trading', to: '0x1' },
-      'Money leaves trading only to your own wallet. Take it there first, then send it.',
-    ],
-    [{ do: 'send', asset: 'USDC', amount: '5', from: 'wallet', to: '0x1' }, 'Money can’t be sent to somebody from here.'],
+    [{ do: 'send', asset: 'USDC', amount: '5', from: 'spending', to: FRIEND }, 'Money in Spending can’t be sent to somebody from here.'],
     [{ do: 'move', asset: 'USDC', amount: '5', from: 'spending', to: 'wallet' }, 'Spending can’t be filled or emptied from here.'],
     [{ do: 'move', asset: 'ETH', amount: '5', from: 'wallet', to: 'trading' }, 'Only USDC goes between your wallet and trading.'],
   ] satisfies [MoneyDraft, string][])('%o', async (draft, said) => {

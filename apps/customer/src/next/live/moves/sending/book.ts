@@ -7,7 +7,10 @@ import { z } from 'zod';
 const entrySchema = z.object({
   /** The move's id, which is also the review it was confirmed in: one review is one move. */
   id: z.string().min(1),
-  kind: z.enum(['withdraw', 'deposit']),
+  /** `withdraw`: the exchange pays it out. `deposit`: the wallet pays it in. `send`: the wallet pays somebody. */
+  kind: z.enum(['withdraw', 'deposit', 'send']),
+  /** Somebody's address. Null: it stays with this person. */
+  to: z.string().nullable().default(null),
   owner: z.string().min(1),
   /** As the exchange names it, and as a person does. */
   asset: z.string(),
@@ -15,7 +18,7 @@ const entrySchema = z.object({
   /** What leaves in all, every fee included. */
   amount: z.string(),
   fee: z.string(),
-  /** What the wallet signs for: `amount` less what the exchange takes beside it. */
+  /** What the wallet signs for: `amount` less what is taken beside it. */
   signed: z.string(),
   /** How long it normally takes, in seconds. */
   takes: z.number().nullable(),
@@ -29,9 +32,9 @@ const entrySchema = z.object({
       route: z.object({ chainId: z.number(), networkFee: z.string(), openingFee: z.string() }).nullable(),
     })
     .nullable(),
-  /** A deposit: where the money goes in. */
-  door: z.object({ chainId: z.number(), token: z.string(), decimals: z.number(), address: z.string() }).nullable(),
-  /** A deposit: what the network was expected to take for it. */
+  /** What the wallet pays: which coin on which network, and to which address. No token: the network's own coin. */
+  door: z.object({ chainId: z.number(), token: z.string().nullable(), decimals: z.number(), address: z.string() }).nullable(),
+  /** What the network was expected to take for that. */
   gas: z.object({ coin: z.string(), fee: z.string() }).nullable(),
   /** What our service knows it by. It never changes, so whatever is sent twice under it leaves once. */
   key: z.string().min(1),
@@ -49,7 +52,7 @@ const entrySchema = z.object({
   endedAt: z.number().nullable(),
   /** A withdrawal: its number at the exchange. */
   nonce: z.string().nullable(),
-  /** A deposit: how many transactions the wallet had made before this one, and its own. */
+  /** What the wallet pays: how many transactions the wallet had made before this one, and its own. */
   count: z.number().nullable(),
   tx: z.string().nullable(),
   /** Why it is over, or what the last try said. */

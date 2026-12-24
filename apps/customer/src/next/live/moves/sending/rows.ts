@@ -5,6 +5,7 @@ import type { Time } from '../../../plug';
 import type { Move, MoveStep } from '../../../plug/money';
 import type { Entry } from './book';
 import { UNANSWERED } from './send';
+import { short } from './person';
 import { many } from './ways';
 
 /** What the exchange lists of it. Undefined: not on the list, or the list wasn't read. */
@@ -14,9 +15,14 @@ export interface Seen {
 }
 export interface Row {
   readonly move: Move;
-  /** The name the same move has on the list of what the exchange tells. Null: nobody can know it yet. */
+  /** The name the same move has on the list of what the exchange tells. Null: nobody can know it yet, or it isn't the exchange's. */
   readonly listed: string | null;
+  /** The transaction it left the wallet in. Null: it didn't, or nobody knows it. */
+  readonly tx: string | null;
 }
+/** The list of what a network tells names a payment by its transaction, before and after the exchange has seen it. */
+export const isSame = (one: Row, id: string): boolean =>
+  one.move.id === id || one.listed === id || (one.tx !== null && id.startsWith(`wallet:${one.tx}:`));
 type State = Move['state'];
 
 function stateOf(one: Entry, seen: Seen): State {
@@ -25,6 +31,7 @@ function stateOf(one: Entry, seen: Seen): State {
   if (one.is === 'asking') return 'asking';
   if (one.is === 'going') return 'moving';
   if (one.kind === 'withdraw') return seen.out?.status === 'done' ? 'arrived' : seen.out?.status === 'failed' ? 'came back' : 'moving';
+  if (one.kind === 'send') return one.endedAt === null ? 'moving' : 'arrived';
   return seen.in?.status === 'credited' ? 'arrived' : seen.in?.status === 'not_credited' ? 'not credited' : 'moving';
 }
 function needsOf(one: Entry): Move['needs'] {
@@ -45,8 +52,10 @@ const stepsOf = (all: readonly (readonly [string, Time | null])[], done: number,
 export function rowOf(one: Entry, seen: Seen, now: Time): Row {
   const out = one.kind === 'withdraw';
   const state = stateOf(one, seen);
+  const { to } = one;
   const [here, there] = out ? (['trading', 'wallet'] as const) : (['wallet', 'trading'] as const);
   const name = { trading: 'trading', wallet: 'your wallet' };
+  const goal = to === null ? `in ${name[there]}` : `at ${short(to)}`;
   const what = many(one.amount, one.coin);
   const since = one.sentAt ?? one.at;
   const [tx, arrived] = [one.tx ?? seen.out?.txHash ?? null, seen.out?.arrivedAt ? Date.parse(seen.out.arrivedAt) : null];
@@ -58,17 +67,22 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
         [one.confirmedAt === null ? 'You confirm that it’s you' : 'You confirmed it', one.confirmedAt],
         [one.sentAt === null ? 'Your wallet signs it' : 'Your wallet signed it', one.sentAt],
         [one.is === 'left' ? 'It left trading' : 'It leaves trading', one.sentAt],
-        [`It ${state === 'arrived' ? 'arrived' : 'arrives'} in your wallet${one.network ? ` on ${one.network}` : ''}`, arrived],
+        [`It ${state === 'arrived' ? 'arrived' : 'arrives'} ${goal}${one.network ? ` on ${one.network}` : ''}`, arrived],
       ]
-    : [
-        [one.is === 'left' ? 'Your wallet sent it' : 'Your wallet signs and sends it', one.sentAt],
-        [mined ? 'The network confirmed it' : 'The network confirms it', one.endedAt],
-        [
-          state === 'not credited' ? 'Not credited' : `It ${state === 'arrived' ? 'arrived' : 'arrives'} in trading`,
-          seen.in ? Date.parse(seen.in.seenAt) : null,
-        ],
-      ];
-  const left = out ? 3 : mined ? 2 : 1;
+    : one.kind === 'send'
+      ? [
+          [one.is === 'left' ? 'Your wallet sent it' : 'Your wallet signs and sends it', one.sentAt],
+          [`It ${state === 'arrived' ? 'arrived' : 'arrives'} ${goal}${one.network ? ` on ${one.network}` : ''}`, one.endedAt],
+        ]
+      : [
+          [one.is === 'left' ? 'Your wallet sent it' : 'Your wallet signs and sends it', one.sentAt],
+          [mined ? 'The network confirmed it' : 'The network confirms it', one.endedAt],
+          [
+            state === 'not credited' ? 'Not credited' : `It ${state === 'arrived' ? 'arrived' : 'arrives'} in trading`,
+            seen.in ? Date.parse(seen.in.seenAt) : null,
+          ],
+        ];
+  const left = out ? 3 : mined && one.kind === 'deposit' ? 2 : 1;
   const behind =
     state === 'arrived'
       ? steps.length
@@ -87,9 +101,15 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
     moving:
       one.is === 'going'
         ? { where: here, words: out ? 'The exchange is being asked to send it.' : 'Your wallet is sending it.' }
-        : { where: 'on its way', words: `On its way to ${name[there]}.${late ? ' It takes longer than usual. Don’t send it again.' : ''}` },
+        : {
+            where: 'on its way',
+            words: `On its way to ${to === null ? name[there] : short(to)}.${late ? ' It takes longer than usual. Don’t send it again.' : ''}`,
+          },
     asking: { where: 'not known', words: UNANSWERED },
-    arrived: { where: there, words: `It is in ${name[there]}.` },
+    arrived:
+      to === null
+        ? { where: there, words: `It is in ${name[there]}.` }
+        : { where: 'somebody', words: 'It arrived at the address you sent it to.' },
     'came back': { where: here, words: stands },
     stopped: { where: here, words: stands },
     'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
@@ -97,17 +117,18 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
   const over = state === 'arrived' || state === 'came back' || state === 'stopped' || state === 'not credited';
   const amount = dec(one.amount) ?? ZERO;
   return {
-    listed: out ? one.nonce && `withdrawal:${one.nonce}` : one.tx && `deposit:${one.tx}`,
+    listed: out ? one.nonce && `withdrawal:${one.nonce}` : one.kind === 'deposit' ? one.tx && `deposit:${one.tx}` : null,
+    tx: one.tx,
     move: {
       id: one.id,
-      kind: one.kind,
-      words: `Moving ${what} to ${name[there]}${dec(one.fee) === ZERO ? '' : ` · ${many(one.fee, one.coin)} fee`}`,
+      kind: to === null ? one.kind : 'send',
+      words: `${to === null ? `Moving ${what} to ${name[there]}` : `${state === 'arrived' ? 'Sent' : 'Sending'} ${what} to ${short(to)}`}${dec(one.fee) === ZERO ? '' : ` · ${many(one.fee, one.coin)} fee`}`,
       asset: one.coin,
       amount: one.amount,
       fee: one.fee,
       arrives: state === 'not credited' ? '0' : str(sub(amount, dec(one.fee) ?? ZERO)),
       from: { where: here },
-      to: { where: there },
+      to: to === null ? { where: there } : { where: 'somebody', address: to, name: null },
       startedAt: one.at,
       endedAt: over ? (arrived ?? one.endedAt ?? since) : null,
       state,

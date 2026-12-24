@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Known, Live } from '../../plug';
-import type { Money, Move } from '../../plug/money';
+import type { Money, Move, Way } from '../../plug/money';
 import type { Row } from './sending/rows';
 
 vi.mock('../account', () => ({ whose: () => 'me' }));
@@ -12,17 +12,18 @@ vi.mock('../money/then', () => ({
         ? { missing: 'loading' }
         : { missing: 'unread', why: (one as { why: string }).why },
 }));
-const { withMoves } = await import('./listed');
+const { alsoToSomebody, withMoves } = await import('./listed');
 
 const move = (id: string, startedAt: number, endedAt: number | null = null): Move => ({ id, startedAt, endedAt }) as Move;
-const row = (listed: string | null, one: Move): Row => ({ listed, move: one });
+const row = (listed: string | null, one: Move, tx: string | null = null): Row => ({ listed, move: one, tx });
 const now = <T>(value: Known<T>): Live<T> => ({ read: () => value, watch: () => () => undefined });
 const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });
+const LEVEL = { read: () => ({ value: true, at: 1 }), watch: () => () => undefined };
 const UNREAD = { is: 'unknown', why: 'The exchange didn’t answer.' } as const;
 const joined = (listed: Known<readonly Move[]>, own: Known<readonly Row[]>) => {
   const move = (id: string): Live<Move | null> =>
     now('value' in listed ? known(listed.value.find((one) => one.id === id) ?? null) : listed);
-  return withMoves({ moves: now(listed), move } as Money, now(own));
+  return withMoves({ moves: now(listed), move } as Money, { rows: now(own), verified: LEVEL });
 };
 const ids = (money: Money) => {
   const all = money.moves.read();
@@ -42,6 +43,13 @@ describe('one list of moves', () => {
     expect(money.move('nothing').read()).toMatchObject({ value: null });
   });
 
+  it('tells a payment once, also while only the network has seen it', () => {
+    const listed = known([move('wallet:0xa:0', 7), move('wallet:0xa:native:0', 7), move('wallet:0xab:0', 2)]);
+    const money = joined(listed, known([row('deposit:0xa', move('deposit:1', 6), '0xa')]));
+    expect(ids(money)).toEqual(['deposit:1', 'wallet:0xab:0']);
+    expect(money.move('wallet:0xa:0').read()).toMatchObject({ value: { id: 'deposit:1' } });
+  });
+
   it('keeps showing what waits for the person while the exchange’s list isn’t read, and never calls that list empty', () => {
     const waits = known([row(null, move('withdraw:2', 3))]);
     expect(ids(joined(UNREAD, waits))).toEqual(['withdraw:2']);
@@ -54,5 +62,35 @@ describe('one list of moves', () => {
     const money = joined(known([move('withdrawal:104', 5)]), UNREAD);
     expect(ids(money)).toEqual(UNREAD);
     expect(money.move('withdrawal:104').read()).toEqual(UNREAD);
+  });
+});
+
+describe('the ways money can go', () => {
+  const way = (id: string, from: string, to: string, off: Way['off'] = null) =>
+    ({ id, from, to, asset: 'USDC', network: 'Main Net', off }) as Way;
+  const all = [
+    way('wallet-trading-USDC', 'wallet', 'trading'),
+    way('trading-wallet-USDC', 'trading', 'wallet'),
+    way('trading-wallet-USDC-standing', 'trading', 'wallet', { words: 'It is play money.', until: null }),
+  ];
+  it('offers each way out of trading to somebody too, and says why it is closed', () => {
+    const open = alsoToSomebody(all, true);
+    expect(open.map((one) => one.id)).toEqual([
+      'wallet-trading-USDC',
+      'trading-wallet-USDC',
+      'trading-somebody-USDC',
+      'trading-wallet-USDC-standing',
+      'trading-somebody-USDC-standing',
+    ]);
+    expect(open[2]).toMatchObject({ to: 'somebody', off: null, dangers: ['You can’t undo it.', expect.stringContaining('Main Net')] });
+    expect(open[4]!.off!.words).toBe('It is play money.');
+    const closed = alsoToSomebody(all, false);
+    expect(closed.map((one) => one.off?.words ?? null)).toEqual([
+      null,
+      null,
+      expect.stringContaining('Until your identity is verified'),
+      'It is play money.',
+      'It is play money.',
+    ]);
   });
 });

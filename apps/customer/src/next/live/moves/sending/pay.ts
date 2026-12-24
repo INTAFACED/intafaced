@@ -1,5 +1,4 @@
-/** Who answers for a network, and how a deposit leaves the person's own wallet: the one we made for them, or the one their browser brings. */
-import { depositTransaction } from '../../../../features/protocol/embedded-wallet/venue-deposit';
+/** Who answers for a network, and how a payment leaves the person's own wallet: the one we made for them, or the one their browser brings. */
 import type { ClientFailure, NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
 import { api, made, walletNow } from '../../services';
@@ -37,19 +36,18 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
 };
 const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
 
-export const pay: Pay = async (route, owner, units, count) => {
-  const transaction = depositTransaction(route, owner, units, count);
+export const pay: Pay = async (call, owner, count) => {
   const own = ours(owner);
   if (own?.wallet && own.provider) {
     const client = embeddedWalletClient(own.provider, own.wallet, createEmbeddedWalletApi(api.read()).read);
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
-    const sent = await client.sendTransaction(own.wallet.providerWalletId, transaction);
+    const sent = await client.sendTransaction(own.wallet.providerWalletId, { ...call, nonce: count });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'down' && !sent.nothingSent) return { is: 'lost' };
     return no(`wallet.${sent.failure}`, WORDS[sent.failure]);
   }
-  const { to, data } = transaction;
-  const sent = await sign({ kind: 'transaction', to, data, nonce: `0x${count.toString(16)}` }, route.chainId);
+  const { chainId, ...asked } = call;
+  const sent = await sign({ kind: 'transaction', ...asked, nonce: `0x${count.toString(16)}` }, chainId);
   if (sent.status === 'sent') return { is: 'sent', hash: sent.hash };
   if (sent.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
   // a wallet that ran out of time or broke off may still have sent it
