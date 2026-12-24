@@ -17,8 +17,8 @@ async function toTheOldFront(): Promise<void> {
   if (document.documentElement.hasAttribute(FOR_EVERYBODY)) couldNotOpen();
   // Somebody who signed in at this door is in already: the old front's sign-in page would ask them again.
   if (pageSession.getState().session) {
-    const { backFrom, visitAt } = await import('../next/places');
-    if (visitAt(location).room === 'door') return loadPage(backFrom(location) ?? '/home', true);
+    const on = (await import('../next/boot')).pastTheDoor(location);
+    if (on) return loadPage(on, true);
   }
   location.reload();
 }

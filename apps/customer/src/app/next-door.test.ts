@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { pastTheDoor } from '../next/places';
 import { FOR_EVERYBODY, FRONT_MEMORY, remembersNext } from './front';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -8,7 +9,7 @@ const closed = vi.fn();
 const waits = vi.fn();
 const waited = vi.fn();
 const standBy = (askNow: () => void) => (waits(askNow), waited);
-vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy, comeAlong: () => undefined }));
+vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy, comeAlong: () => undefined, pastTheDoor }));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -145,7 +146,7 @@ it('asks again after a sign-out when nobody has said yet what a visitor gets', a
 // Catches: a page that stands empty until the sign-in has answered, and only then begins to fetch the screens.
 it('fetches the files while the server is still asked, and opens nothing before its yes', async () => {
   const fetched = vi.fn();
-  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed), standBy }));
+  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed), standBy, pastTheDoor }));
   let answer: (one: Response) => void = () => undefined;
   server(() => new Promise<Response>((done) => (answer = done)) as never);
   const done = (await import('./next-door')).askForNext();
@@ -231,7 +232,7 @@ it('starts again with the new front when it could not open', async () => {
     throw new Error('TEST: its file is gone');
   });
   vi.stubGlobal('reportError', vi.fn());
-  vi.doMock('../next/boot', () => ({ open: refuse, standBy, comeAlong: () => undefined }));
+  vi.doMock('../next/boot', () => ({ open: refuse, standBy, comeAlong: () => undefined, pastTheDoor }));
   await (await import('./next-door')).askForNext();
   expect(refuse).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();
