@@ -17,7 +17,7 @@ const coin = async (page) => {
   await expectFront(page, 'next');
   await expect(page.locator('html')).toHaveAttribute('data-phone', '');
   await button(page.getByRole('navigation', { name: 'Rooms' }), 'Markets').tap({ timeout: 30_000 });
-  await button(page.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap({ timeout: 30_000 });
+  await button(page.getByRole('region', { name: 'Markets', exact: true }), /^(Ethereum|ETH)\b/).tap({ timeout: 30_000 });
 };
 
 async function allow(page, until, asked) {
@@ -38,7 +38,7 @@ async function allow(page, until, asked) {
 // Catches: the phone authorising the wrong side, losing protection or charging again on a hold. The desk never opens the phone sheets.
 test('on the phone a short keeps its stop and target until closed and the three totals agree', async ({ page }) => {
   test.setTimeout(300_000);
-  const { privateKey, owner } = await wallet('BTC-PERP');
+  const { privateKey, owner } = await wallet('ETH-PERP');
   const { chainId } = await venueInfo();
   await installTestWallet(page, { privateKey, chainId });
   const { listed } = run.read();
@@ -52,18 +52,18 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await button(page, 'Short').tap({ timeout: 30_000 });
   const field = (name) => page.getByRole('textbox', { name });
   await field(/^Worth/).fill('600');
-  await field('Stop, a price').fill('62000');
-  await field('Target, a price').fill('57000');
+  await field('Stop, a price').fill('3100');
+  await field('Target, a price').fill('2850');
   await field('Target, a price').blur();
   const asked = new Set();
   const review = button(page, 'Review');
   await allow(page, review, asked);
   await review.tap();
-  const hold = button(page, /^Hold to short BTC$/i);
+  const hold = button(page, /^Hold to short ETH$/i);
   await allow(page, hold, asked);
   const sheet = page.getByRole('dialog').filter({ has: hold });
-  await expect(sheet.getByText(/^Stop at 62,000/)).toBeVisible();
-  await expect(sheet.getByText(/^Target at 57,000/)).toBeVisible();
+  await expect(sheet.getByText(/^Stop at 3,100/)).toBeVisible();
+  await expect(sheet.getByText(/^Target at 2,850/)).toBeVisible();
   const size = (await sheet.getByText('Size', { exact: true }).locator('..').locator('b').innerText()).split(' ')[0];
   expect(toUnits(size)).toBeGreaterThan(0n);
   const record = async (path) => (await venueRecord(owner, path)).value;
@@ -72,7 +72,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await hold.click({ delay: 1200 });
   await expect
     .poll(async () => (await record('/positions')).map((p) => [p.symbol, p.side, toUnits(p.size)]), { timeout: 30_000 })
-    .toEqual([['BTC-PERP', 'short', toUnits(size)]]);
+    .toEqual([['ETH-PERP', 'short', toUnits(size)]]);
   await expect
     .poll(
       async () =>
@@ -80,12 +80,12 @@ test('on the phone a short keeps its stop and target until closed and the three 
       { timeout: 30_000 },
     )
     .toEqual([
-      ['BTC-PERP', 'buy', true, 'stop_loss', toUnits('62000')],
-      ['BTC-PERP', 'buy', true, 'take_profit', toUnits('57000')],
+      ['ETH-PERP', 'buy', true, 'stop_loss', toUnits('3100')],
+      ['ETH-PERP', 'buy', true, 'take_profit', toUnits('2850')],
     ]);
   await coin(page);
   await button(page, 'Close').tap({ timeout: 30_000 });
-  const close = button(page, /^Hold to close BTC$/i);
+  const close = button(page, /^Hold to close ETH$/i);
   await expect(close).toBeEnabled({ timeout: 30_000 });
   await close.click({ delay: 1200 });
   await expect.poll(() => record('/positions'), { timeout: 30_000 }).toEqual([]);
