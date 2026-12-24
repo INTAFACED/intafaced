@@ -11,10 +11,10 @@ type Failure = Extract<Resource<AgentOpening>, { status: 'failed' }>['failure'];
 /** `opens`: nothing the venue asks for stands in the way of a new account. Otherwise what to say instead of the form. */
 export type OpeningRule =
   | { state: 'opens' }
-  | { state: 'noWallet' | 'asking' | 'short'; words: string }
+  | { state: 'noWallet' | 'asking' | 'short' | 'never'; words: string }
   | { state: 'unread'; words: string; failure: Failure; retry: () => void };
 
-/** The venue's traded volume rule for the wallet that is connected here, read before the person types or confirms anything. */
+/** What the venue wants before it opens an account, for the wallet that is connected here: read before the person types or confirms anything. */
 export function useOpeningRule(terms: AgentTerms): OpeningRule {
   const { t } = agentOpeningCopy.useCopy();
   const { api, userId } = useSession();
@@ -26,6 +26,7 @@ export function useOpeningRule(terms: AgentTerms): OpeningRule {
     (signal) => (asks ? readAgentOpening(api, owner, signal) : Promise.resolve({ ok: true, data: { volumeRule: null } })),
     `agent-opening:${userId}:${asks ? owner : ''}`,
   );
+  if (terms.onlyOwnAccount) return { state: 'never', words: t('never') };
   if (needed === null) return { state: 'opens' };
   const venue = terms.agentPermission?.venue ?? '';
   const say = (amount: string, then: string) => `${t('needed', { venue, needed: num.exact(amount) })} ${then}`;

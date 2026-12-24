@@ -22,3 +22,10 @@ export function closeNow({ size, percent, lot, held }: { size: string; percent: 
   const share = (parseAmount(agreed) * 100n) / parseAmount(size);
   return { amount: formatAmount(parseAmount(agreed)), percent: Math.max(1, Number(share)), grew: true };
 }
+
+/** The same for an amount in coins: never more than that, and never more than is held. */
+export function closeCoins({ size, coins, lot }: { size: string; coins: string; lot: string }): CloseNow {
+  if (parseAmount(coins) >= parseAmount(size)) return { amount: size, percent: 100, grew: false };
+  const amount = partOf(coins, 100, lot);
+  return { amount, percent: Math.max(1, Number((parseAmount(amount) * 100n) / parseAmount(size))), grew: false };
+}

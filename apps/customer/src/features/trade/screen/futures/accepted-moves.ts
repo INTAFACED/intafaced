@@ -1,5 +1,6 @@
 import type { VenueOrder } from '../../venue-api';
 import { samePrice } from './exit-figures';
+import { movesUnderWay } from './moves-under-way';
 
 const ORDER_LIST_CATCHES_UP_MS = 10_000;
 
@@ -12,6 +13,7 @@ export const acceptedMoves = new Map<string, AcceptedMove>();
 
 export function exitMoved(venueClientOrderId: string, from: string, to: string): void {
   acceptedMoves.set(venueClientOrderId.toLowerCase(), { from, to, at: Date.now() });
+  movesUnderWay.gone(venueClientOrderId);
 }
 
 export function withAcceptedMoves(orders: readonly VenueOrder[]): readonly VenueOrder[] {

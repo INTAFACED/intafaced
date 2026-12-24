@@ -289,6 +289,7 @@ export class AgentAccounts {
     return {
       agentPermission,
       subAccountVolume: venue?.venue.subAccountVolume ?? null,
+      onlyOwnAccount: venue?.venue.practice === true,
       ceiling: v.ceiling === null ? null : formatAmount(v.ceiling),
       asset: v.asset,
       bounds: {
@@ -313,6 +314,18 @@ export class AgentAccounts {
         422,
       );
     }
+    return venue;
+  }
+
+  /** The same, where it opens one for an assistant. Practice money has one account for each person, and says so only at the signature. */
+  private async opensAccounts(): Promise<UserVenue & UserVenueSubAccountReads> {
+    const venue = await this.venue();
+    if (venue.venue.practice === true)
+      throw new AgentAccountError(
+        'agents.account_venue_no_sub_accounts',
+        `${venue.venue.displayName} has one account for each person, so an assistant can't get its own. Nothing was made`,
+        422,
+      );
     return venue;
   }
 
@@ -341,7 +354,7 @@ export class AgentAccounts {
   async openingFor(principal: Principal, owner: unknown): Promise<{ volumeRule: { needed: string; traded: string; met: boolean } | null }> {
     assertPerson(principal);
     const wallet = walletOf(owner);
-    const venue = await this.venue();
+    const venue = await this.opensAccounts();
     await this.deps.door.assertOwnerConnected(principal, wallet, this.opening({ accountId: 'read', name: 'read' }));
     if (await this.emptyLeftover(principal.userId, venue, wallet)) return { volumeRule: null };
     const { value } = await venue.subAccountOpening({ venueId: venue.venue.id, owner: wallet, subAccount: null });
@@ -386,7 +399,7 @@ export class AgentAccounts {
         422,
       );
     }
-    const venue = await this.venue();
+    const venue = await this.opensAccounts();
     const record: AgentAccountRecord = {
       userId: principal.userId,
       accountId,
@@ -512,7 +525,9 @@ export class AgentAccounts {
 
   async list(principal: Principal): Promise<readonly AgentAccountView[]> {
     assertPerson(principal);
-    const rows = await this.deps.store.list(principal.userId);
+    const venue = await this.venue();
+    // An account made on another exchange can't be read on this one, and must not hide the ones that can.
+    const rows = (await this.deps.store.list(principal.userId)).filter((a) => a.venueId === venue.venue.id);
     const views = await Promise.all(rows.map((a) => this.advance(principal, a.accountId)));
     return views.filter((v) => !(v.status === 'abandoned' && v.subAccount === null));
   }
