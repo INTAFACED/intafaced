@@ -90,13 +90,14 @@ export function tally(raw, marks) {
       const removed = p.cost - remainder;
       const realised = product(price - basis(m, p.cost, before), before > 0n ? cuts : -cuts);
       const change = product(price, before > 0n ? cuts : -cuts) - removed;
-      if (x.realisedPnl !== realised) wrong.push('settlement');
+      if (x.realisedPnl !== realised) wrong.push('published result');
+      if ((x.settledPnl ?? x.realisedPnl) !== change) wrong.push('settlement');
       p.cost -= removed;
-      p.closed += realised;
+      p.closed += change;
       cash += change;
       p.cashMade += change;
-      result += realised;
-      r.closed = (r.closed ?? 0n) + realised;
+      result += change;
+      r.closed = (r.closed ?? 0n) + change;
     }
     if (before !== 0n && before * after <= 0n) {
       const carry = (fee * abs(after)) / amount;

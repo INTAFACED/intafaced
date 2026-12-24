@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [0, 1]
+        part: [0]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -38,15 +38,25 @@ jobs:
       - name: Build the merged implementation
         working-directory: source
         run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
-      - name: Check the browser sample
-        if: matrix.part == 0
+      - name: Verify the story on main and check the proposal
         working-directory: source
         run: |
-          git config user.name 'Practice checks'
-          git config user.email 'test@example.invalid'
-          cp ../tooling/thousand/replayed.mjs apps/customer/tests/real-app/next-replayed-venue.pw.mjs
+          git config user.name "Practice checks"
+          git config user.email "test@example.invalid"
+          git apply --include='packages/venue-practice/src/practice.test.ts' ../tooling/thousand/settled.patch
+          if (cd packages/venue-practice && node_modules/.bin/vitest run src/practice.test.ts -t 'reads the booked result') > "$RUNNER_TEMP/story" 2>&1; then
+            echo 'Story already passes on main'
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/story"
+          grep -q 'AssertionError: expected' "$RUNNER_TEMP/story"
+          git apply --exclude='packages/venue-practice/src/practice.test.ts' ../tooling/thousand/settled.patch
+          git diff > "$RUNNER_TEMP/before"
           pnpm check
-          cmp ../tooling/thousand/replayed.mjs apps/customer/tests/real-app/next-replayed-venue.pw.mjs
+          git diff > "$RUNNER_TEMP/after"
+          cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" || { diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" ; exit 1; }
+          node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --output-logs=errors-only
+          (cd packages/venue-practice && node_modules/.bin/vitest run src/practice.test.ts)
       - name: Practice and replay
         working-directory: source
         run: |

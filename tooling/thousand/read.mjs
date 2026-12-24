@@ -1,3 +1,5 @@
+import { readFillPages } from '../../packages/venue-contracts/src/fills-pages.ts';
+import { encodeVenueWire, decodeVenueWire } from '../../packages/venue-contracts/src/user-venue-wire.ts';
 // Two independent reads. The journal is read-only throughout, including across service restarts.
 import { DatabaseSync } from 'node:sqlite';
 import { sum, fmt } from './book.mjs';
@@ -48,7 +50,9 @@ export async function shown(w, who) {
   const balances = (await v.balances(a)).value;
   const equity = (await v.accountSummary(a)).value.equity;
   const positions = (await v.positions(a)).value;
-  const fills = strings((await v.fills(a, asOf)).value);
+  const page = await v.fills(a, asOf);
+  const adapted = await readFillPages(page.venueId, async () => decodeVenueWire(encodeVenueWire(page)), asOf);
+  const fills = strings(adapted.value);
   const funding = strings((await v.fundingPayments(a, asOf)).value);
   const orders = strings((await v.openOrders(a)).value);
   const historyIds = (await v.orderHistory(a)).value.map((x) => x.order.venueClientOrderId ?? x.order.venueOrderId);

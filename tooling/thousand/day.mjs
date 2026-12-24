@@ -3,7 +3,7 @@ import { coverageOf, coverage } from './census.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { world, signed, person, market, order } from '../../packages/venue-practice/src/practice.testkit.ts';
-import { U, fmt, tally, compare } from './book.mjs';
+import { U, fmt, num, tally, compare } from './book.mjs';
 import { ledger, shown } from './read.mjs';
 const config = JSON.parse(readFileSync(new URL('round.json', import.meta.url)));
 const historic = process.env.OLD === 'test';
@@ -333,7 +333,8 @@ async function run(seed, calibrate = false) {
     let different = false;
     for (const t of tally(r, marks).ended) {
       drift.closed++;
-      const diff = cents(t.net) - cents(t.cashNet);
+      const reported = latest.ended.find((e) => e.closingFillId === t.id);
+      const diff = cents(num(reported.result)) - cents(t.cashNet);
       if (diff === 0n) continue;
       different = true;
       drift.off++;
@@ -346,7 +347,7 @@ async function run(seed, calibrate = false) {
           .slice(0, index + 1)
           .slice(-6)
           .map((x) => [fmt(x.positionBefore), x.side, fmt(x.amount), fmt(x.price), fmt(x.venueFee)]);
-        console.log('money', seed, t.m, index, fmt(t.net), fmt(t.cashNet), JSON.stringify(tiny));
+        console.log('money', seed, t.m, index, reported.result, fmt(t.cashNet), JSON.stringify(tiny));
       }
     }
     if (different) drift.days++;
@@ -376,3 +377,4 @@ console.log('cash versus fill basis', JSON.stringify({ ...drift, max: String(dri
 console.log('total', JSON.stringify({ first, ...count, found: [...found] }));
 assert.ok(count.payments > 0 && count.fills > 0);
 assert.equal(found.size, 0);
+assert.equal(drift.off, 0);

@@ -1,0 +1,111 @@
+--- a/packages/venue-contracts/src/user-venue.ts
++++ b/packages/venue-contracts/src/user-venue.ts
+@@ -596,6 +596,8 @@
+   readonly builderFee: Amount;
+   readonly feeAsset: string;
+   readonly realisedPnl: Amount | null;
++  /** Gross result the venue actually booked, before fees, when it differs from the result at its displayed entry price. */
++  readonly settledPnl?: Amount;
+   readonly filledAt: Date;
+   readonly positionBefore?: Amount;
+   /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
+--- a/packages/venue-contracts/src/user-venue-wire.ts
++++ b/packages/venue-contracts/src/user-venue-wire.ts
+@@ -15,6 +15,7 @@
+   'venueFee',
+   'builderFee',
+   'realisedPnl',
++  'settledPnl',
+   'positionBefore',
+   'size',
+   'entryPrice',
+--- a/packages/venue-contracts/src/fills-pages.ts
++++ b/packages/venue-contracts/src/fills-pages.ts
+@@ -20,7 +20,8 @@
+     for (const f of answer.value) {
+       last = Math.max(last, f.filledAt.getTime());
+       if (seen.has(f.fillId)) continue;
+-      seen.set(f.fillId, f);
++      // A venue may also give the exact result that moved the balance. Keep its raw fill untouched.
++      seen.set(f.fillId, f.settledPnl === undefined ? f : { ...f, realisedPnl: f.settledPnl });
+       added += 1;
+     }
+     if (answer.more !== true) break;
+--- a/packages/venue-practice/src/account.ts
++++ b/packages/venue-practice/src/account.ts
+@@ -143,10 +143,12 @@
+ export interface BookedFill {
+   /**
+    * What the exchange says this fill made; null when it only opened. External: Hyperliquid counts it from the entry price it shows,
+-   * which it cuts (`entryPriceOf`), so it can differ from the money by some millionths (its test network, 25 Dec 2026). No balance is
++   * which it cuts (`entryPriceOf`), so it can differ from the money (its test network, 25 Dec 2026). No balance is
+    * counted from it: the money that moves is `change`, from the exact cost.
+    */
+   readonly pnl: Amount | null;
++  /** Gross result at the exact cost, before fees and any separate cover of an isolated loss. */
++  readonly settledPnl: Amount;
+   readonly before: Amount;
+   /** What an isolated position lost beyond its own margin, which is never taken from the rest of the account. */
+   readonly covered: Amount;
+@@ -204,7 +206,7 @@
+   }
+   if (p.size === ZERO) s.positions.delete(m.symbol);
+   else s.positions.set(m.symbol, p);
+-  return { pnl, before, covered, change: add(sub(made, f.fees), covered) };
++  return { pnl, settledPnl: made, before, covered, change: add(sub(made, f.fees), covered) };
+ }
+
+ export function moneyIn(s: AccountState): Amount {
+--- a/packages/venue-practice/src/engine.ts
++++ b/packages/venue-practice/src/engine.ts
+@@ -589,6 +589,7 @@
+       builderFee,
+       feeAsset: ASSET,
+       realisedPnl: booked.pnl,
++      ...(booked.pnl !== null && booked.pnl !== booked.settledPnl ? { settledPnl: booked.settledPnl } : {}),
+       filledAt: tx.now,
+       positionBefore: booked.before,
+     };
+--- a/packages/venue-practice/src/practice.test.ts
++++ b/packages/venue-practice/src/practice.test.ts
+@@ -1,6 +1,13 @@
+ import { DatabaseSync } from 'node:sqlite';
+ import { describe, expect, it } from 'vitest';
+-import { withdrawalAssetOf, type VenueLegOutcome, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
++import {
++  decodeVenueWire,
++  encodeVenueWire,
++  readFillPages,
++  withdrawalAssetOf,
++  type VenueLegOutcome,
++  type VenueSubmitOutcome,
++} from '@intafaced/venue-contracts';
+ import { feeOn } from './fees.js';
+ import {
+   a,
+@@ -768,6 +775,25 @@
+     ['0.11108', '119.8', '0.005988'],
+   ])('takes the fee that Hyperliquid took: at %s for %s it is %s', (price, size, fee) => {
+     expect(f(feeOn((a(price) * a(size)) / a('1'), a('4.5')))).toBe(fee);
++  });
++
++  // Catches: a trade result that uses the displayed entry price even when the venue supplies the exact settlement.
++  it('reads the booked result across the wire after adding at a second price', async () => {
++    const w = world();
++    const trade = async (side: 'buy' | 'sell', amount: string, bid: string, ask: string) => {
++      w.live('BTC', { bid, ask });
++      expect(taken(await send(w, ann, market(side, { amount, price: side === 'buy' ? ask : bid })))).toBe(true);
++    };
++    await trade('buy', '0.2', '49999', '50000');
++    await trade('buy', '0.1', '50000', '50001');
++    await trade('sell', '0.3', '50000', '50001');
++    const since = new Date(0);
++    const raw = await w.venue.fills(ann.account, since);
++    const fills = await readFillPages(raw.venueId, async () => decodeVenueWire<typeof raw>(encodeVenueWire(raw)), since);
++    expect(raw.value.at(-1)?.realisedPnl).toBe(a('-0.09'));
++    expect(fills.value.at(-1)?.realisedPnl).toBe(a('-0.1'));
++    const net = fills.value.reduce((sum, fill) => sum + (fill.realisedPnl ?? 0n) - fill.venueFee - fill.builderFee, 0n);
++    expect(a('10000') + net).toBe(a(await money(w, ann)));
+   });
+
+   // Catches: an entry price, a result or a fee that is rounded another way than there, or money that moves by the rounded result.

@@ -307,6 +307,8 @@ function snapshot(which, zero, entry) {
     trigger: trigger ? { ...trigger, triggeredAt: trigger.triggeredAt == null ? null : at(trigger.triggeredAt) } : null,
     venueClientOrderId: 'test-' + which + '-' + ref,
     venueOrderId: String(3000 + ref),
+    locked: '0',
+    lockedAsset: 'USDC',
     placedAt: at(parts[0][1]),
     updatedAt: at(0),
   }));
