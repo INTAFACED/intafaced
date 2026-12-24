@@ -1,5 +1,6 @@
 import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-procedures';
 import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
+import { RETRYABLE_4XX } from '../features/session/session-restore';
 import { createApiClient } from '../shared/api';
 import { couldNotOpen, FOR_EVERYBODY, FROM_A_LINK, rememberNext } from './front';
 
@@ -7,6 +8,8 @@ async function toTheOldFront(): Promise<void> {
   // `signOut` tells the page before it has its own promise: one turn later it has
   await Promise.resolve();
   await signedOut();
+  // Signed out before anybody said what a visitor gets: that is no no, and the page asks again from its start.
+  if (unsaid()) return location.reload();
   rememberNext(false);
   // Where the new front is for everybody the page asks again by itself: after a no it has to rest, or it would load for ever.
   if (document.documentElement.hasAttribute(FOR_EVERYBODY)) couldNotOpen();
@@ -18,7 +21,7 @@ let visitorsMay: boolean | null = null;
 async function askForVisitors(): Promise<void> {
   const answer = await createApiClient().call(IDENTITY_AUTH_VISITOR_FRONT, undefined);
   if (answer.ok) visitorsMay = answer.data.front === 'next';
-  else if (answer.reason !== 'unreachable' && answer.reason !== 'uncertain') visitorsMay = false;
+  else if (answer.reason !== 'unreachable' && answer.reason !== 'uncertain' && !RETRYABLE_4XX.has(answer.status)) visitorsMay = false;
 }
 function may(): boolean {
   if (FROM_A_LINK.test(location.pathname)) return false;
