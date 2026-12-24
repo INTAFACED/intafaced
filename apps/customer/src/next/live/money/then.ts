@@ -1,5 +1,5 @@
 /** What everything was worth and what changed it, for the screens: `worth`, `change`, `changeUntil` and `changeSince`. */
-import type { Counted, MarketId, Change, Holding, Known, Live, Point, Range, Time } from '../../plug';
+import type { Counted, MarketId, Change, Dec, Holding, Known, Live, Point, Range, Time } from '../../plug';
 import { add, dec, ratio, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import * as account from '../account';
 import { pastCandles, quotes } from '../market';
@@ -15,6 +15,7 @@ import type { Leg, Moved } from './moved';
 import {
   changeOf,
   driftOf,
+  feesBefore,
   HOLE,
   holed,
   isDollar,
@@ -521,6 +522,29 @@ const changes = perKey((key) =>
     if (why !== null) return now.value.waiting ? LOADING : { missing: 'unread', why };
     const rows = within(now.value, range);
     return { ...now, value: changeOf(rows[0]!, rows.at(-1)!, now.value.note) };
+  }),
+);
+
+/** The coins that fees were paid in and that don't say themselves what they were worth. */
+const feesUnpriced = perObject((moved: readonly Moved[]) =>
+  unpriced(moved.flatMap((one) => (one.fee ? [{ ...one, legs: [one.fee], fee: null }] : []))),
+);
+/** `fees` of the change of everything, the same sum, without waiting for the price history of every coin that was ever held. */
+export const fees = perKey((range) =>
+  live<Dec>(whichOne, (get): Answer<Dec> => {
+    if (!get(settled)) return LOADING;
+    const on = get(ground(`${range} everything`));
+    if (!has(on)) return on;
+    const { time, lists, records, in: all } = on.value;
+    const paid = pricesAt(get, feesUnpriced(lists.moved), STEPS.ALL);
+    if (paid === 'loading') return LOADING;
+    const sum = feesBefore(
+      { now: time, made: records, moved: all.moved, drift: all.drift, known: reaches(get, lists, time), paid },
+      range as Range,
+    );
+    if (sum !== null) return { ...on, value: str(sum) };
+    const whole = answer(get(changes(`${range} everything`)));
+    return has(whole) ? { ...whole, value: whole.value.fees } : whole;
   }),
 );
 
