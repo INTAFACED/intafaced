@@ -1,1 +1,1 @@
-{ "sample": "orders" }
+{ "first": 100, "days": 5, "steps": 135, "trace": [100, 287, 520, 636, 820] }

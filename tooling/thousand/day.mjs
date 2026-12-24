@@ -99,13 +99,46 @@ async function run(seed, calibrate = false) {
     }
     return cached.get(i);
   };
+  const examples = new Set();
   let step = -1;
   async function inspect(i = 0) {
     const raw = data(i),
       b = tally(raw, marks),
       view = await shown(w, people[i]);
     if (calibrate) return { raw, b, view };
-    for (const e of compare(raw, b, view)) diagnostic(e, seed, step);
+    for (const e of compare(raw, b, view)) {
+      if (config.trace && !examples.has(e)) {
+        examples.add(e);
+        const m =
+          e === 'missing result'
+            ? Object.keys(view.soFar).find((k) => !view.soFar[k])
+            : b.ended.find((t) => view.ended.find((u) => u.market === t.m && u.closedAt === t.at)?.result !== fmt(t.net))?.m;
+        const fs = raw.fills.filter((f) => f.symbol === m);
+        const start = Date.parse(fs[0]?.filledAt);
+        const words = fs.map((f) => [
+          Date.parse(f.filledAt) - start,
+          fmt(f.positionBefore),
+          fmt(f.amount * (f.side === 'sell' ? -1n : 1n)),
+          fmt(f.price),
+          fmt(f.venueFee),
+          f.realisedPnl === null ? null : fmt(f.realisedPnl),
+        ]);
+        console.log(
+          'sample data',
+          JSON.stringify({
+            seed,
+            step,
+            m,
+            words,
+            open: view.positions.filter((x) => x.symbol === m).map((x) => [x.side, fmt(x.size)]),
+            paid: raw.funding.filter((x) => x.symbol === m).map((x) => [Date.parse(x.periodAt) - start, fmt(x.amount)]),
+            closed: b.ended.filter((t) => t.m === m).map((t) => [t.at - start, fmt(t.net)]),
+            said: view.ended.filter((t) => t.market === m).map((t) => [t.closedAt - start, t.result]),
+          }),
+        );
+      }
+      diagnostic(e, seed, step);
+    }
     count.inspections++;
     return { raw, b, view };
   }
@@ -281,7 +314,7 @@ async function run(seed, calibrate = false) {
 }
 const first = config.first + Number(process.argv[2]) * config.days;
 await run(0, true);
-for (let seed = first; seed < first + config.days; seed++) {
+for (const seed of config.trace ?? Array.from({ length: config.days }, (_, i) => first + i)) {
   try {
     await run(seed);
   } catch (e) {
