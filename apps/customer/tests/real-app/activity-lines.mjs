@@ -5,8 +5,8 @@ export const activityList = (page) => page.getByTestId('money-card');
 export const activityRows = (page) => activityList(page).locator('tbody tr[data-testid="money-act"]');
 
 /**
- * Loads Activity for somebody whose wallet is connected, and waits until all of it is read. The wallet comes back a moment
- * after the load, and the list then starts again for its address: a panel opened before that is gone (#17351).
+ * Loads Activity for somebody whose wallet is connected, and waits until every account is read. At that moment the note
+ * above the list goes and everything under it moves up, so a press on "More" that is still down misses it (#17351).
  */
 export async function openActivity(page, href = '/money/activity') {
   await page.goto(href);
