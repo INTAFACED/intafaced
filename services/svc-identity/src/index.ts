@@ -228,7 +228,13 @@ const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
-  connection: { search_path: 'identity,public', application_name: env.SERVICE_NAME },
+  // The limits createDb gives the other services: a statement or a transaction that waits for ever gives its connection back.
+  connection: {
+    search_path: 'identity,public',
+    application_name: env.SERVICE_NAME,
+    statement_timeout: 15_000,
+    idle_in_transaction_session_timeout: 60_000,
+  },
   onnotice: () => undefined,
 });
 
