@@ -308,26 +308,6 @@ export const NOTIFY_SET_MUTE = defineProcedure({
   ],
 });
 
-export const NOTIFY_FUNDING_NOTICES = defineProcedure({
-  ...base,
-  name: 'notify.notify.fundingNotices',
-  kind: 'query',
-  path: 'notify.fundingNotices',
-  access: { caller: 'public' },
-  refusals: {},
-  input: z.object({ asset: noticeAsset, network: noticeNetwork }),
-  output: z.object({
-    asset: z.string(),
-    network: z.string(),
-    incidents: z.array(z.object({ root: noticeWireOutput, latest: noticeWireOutput })),
-    maintenance: z.array(noticeWireOutput),
-  }),
-  samples: [
-    { verdict: 'accept', input: { asset: 'USDC', network: 'abc' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
 export const NOTIFY_NOTICE = defineProcedure({
   ...base,
   name: 'notify.notify.notice',
@@ -525,46 +505,6 @@ export const NOTIFY_CANCEL_ALERT = defineProcedure({
   refusals: {},
   input: z.object({ id: z.string().guid() }),
   output: z.object({ cancelled: z.boolean(), alert: priceAlertOutput.nullable() }),
-  samples: [
-    { verdict: 'accept', input: { id: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
-export const NOTIFY_EVALUATE_ALERT = defineProcedure({
-  ...base,
-  name: 'notify.notify.evaluateAlert',
-  kind: 'mutation',
-  path: 'notify.evaluateAlert',
-  access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
-  refusals: {},
-  input: z.union([
-    z.object({ id: z.string().guid() }),
-    z.object({ kind: z.enum(UNPUBLISHED_ALERT_KINDS) }),
-    z.object({ kind: z.literal('portfolio') }),
-  ]),
-  output: z.object({
-    alert: priceAlertOutput.nullable(),
-    outcome: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('hold'), markPrice: z.string() }),
-      z.object({ kind: z.literal('fire'), markPrice: z.string() }),
-      z.object({
-        kind: z.literal('refuse'),
-        code: z.enum([
-          'alert.price_unavailable',
-          'alert.not_active',
-          'alert.invalid_price',
-          'alert.portfolio_view_unpublished',
-          'alert.kind_unpublished',
-          'alerts.whale_mark_dark',
-          'channel.not_configured',
-          'channel.disabled',
-        ]),
-        detail: z.string(),
-      }),
-    ]),
-    evaluation: alertEvaluationOutput,
-  }),
   samples: [
     { verdict: 'accept', input: { id: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },

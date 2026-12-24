@@ -18,17 +18,13 @@ import { channelsFromEnv } from './channels/registry.js';
 import { NotificationDispatcher } from './dispatch.js';
 import { publishedMaxDeliveryAttempts } from './max-delivery-attempts.js';
 import { PostgresMuteStore } from './preferences/mute-store.js';
-import { AccountPrefs } from './preferences/account.js';
-import { PostgresCommandLog, PostgresDigestPrefStore, PostgresHoldStore, PostgresTopicPrefStore } from './preferences/account.pg.js';
+import { PostgresCommandLog } from './preferences/account.pg.js';
 import { planOutOfApp } from './preferences/gate.js';
 import { CategoryPrefs } from './preferences/categories.js';
 import { PostgresCategoryPrefStore } from './preferences/categories.pg.js';
-import { DIGEST_RELEASE_INTERVAL_MS } from './preferences/digest.js';
-import { releaseDueHolds } from './preferences/release.js';
 import { NoticeBoard } from './notices/board.js';
 import { PostgresNoticeStore } from './notices/board.pg.js';
 import { SqlStatusPageBook } from './status-page/book.js';
-import { SqlSecurityCheckBook } from './security-page/book.js';
 import { statusBadge, statusBadgeCacheControl, statusBadgeSvg } from './status-page/badge.js';
 import { readStatusPage } from './status-page/router.js';
 import { registerPublicReadApi } from './public-api.js';
@@ -48,8 +44,6 @@ import { ChannelSettings } from './ops-config/channel-settings.js';
 import { PostgresChannelSettingsStore } from './ops-config/channel-settings.pg.js';
 import { MessageTemplates } from './ops-config/templates.js';
 import { PostgresTemplateStore } from './ops-config/templates.pg.js';
-import { ContactPolicy } from './ops-config/contact-policy.js';
-import { PostgresContactPolicyStore } from './ops-config/contact-policy.pg.js';
 import { PostgresTargetRateLimiter } from './target-rate-limit.js';
 import { NotifyService } from './notify-service.js';
 import { TELEGRAM_SWEEP_INTERVAL_MS, TelegramDesk } from './telegram/desk.js';
@@ -61,7 +55,6 @@ import { subscribeNotificationEvents } from './events.js';
 import { SqlReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import { ALERT_SWEEP_INTERVAL_MS, AlertService, type AlertSweepReport } from './alerts/service.js';
 import { runAlertSweepPass, serialSweep } from './alerts/sweep-driver.js';
-import { AlertOpsReader } from './alerts/ops-health.js';
 import { AlertOwnerValues, parseAccountPlans } from './alerts/owner-values.js';
 import { PostgresAlertStore } from './alerts/store.js';
 import { PostgresWatchRuleStore, WatchRuleService } from './alerts/watch-rules.js';
@@ -116,14 +109,8 @@ await sql`SELECT 1 FROM notify.target_rate_windows LIMIT 1`.catch((cause) => {
 await sql`SELECT 1 FROM notify.price_alerts LIMIT 1`.catch((cause) => {
   throw new Error('notify.price_alerts is missing — run its migrations before starting svc-notify', { cause });
 });
-await sql`SELECT 1 FROM notify.topic_prefs LIMIT 1`.catch((cause) => {
-  throw new Error('notify.topic_prefs is missing — run its migrations before starting svc-notify', { cause });
-});
 await sql`SELECT 1 FROM notify.category_prefs LIMIT 1`.catch((cause) => {
   throw new Error('notify.category_prefs is missing — run its migrations before starting svc-notify', { cause });
-});
-await sql`SELECT 1 FROM notify.digest_holds LIMIT 1`.catch((cause) => {
-  throw new Error('notify.digest_holds is missing — run its migrations before starting svc-notify', { cause });
 });
 await sql`SELECT 1 FROM notify.notices LIMIT 1`.catch((cause) => {
   throw new Error('notify.notices is missing — run its migrations before starting svc-notify', { cause });
@@ -205,11 +192,7 @@ const guests = new GuestNotificationService(sql, channels.get('email'), {
   addressWindowMs: env.NOTIFY_GUEST_ADDRESS_WINDOW_MS,
 });
 const muteStore = new PostgresMuteStore(sql);
-const topicStore = new PostgresTopicPrefStore(sql);
-const digestStore = new PostgresDigestPrefStore(sql);
 const commandLog = new PostgresCommandLog(sql);
-const holdStore = new PostgresHoldStore(sql);
-const account = new AccountPrefs(topicStore, digestStore, commandLog, () => channels.status());
 const categories = new CategoryPrefs(new PostgresCategoryPrefStore(sql), commandLog, () => channels.status());
 const s2s = s2sFromEnv(env, 'svc-notify');
 if (env.NOTIFY_SUPPORT_SERVICE_SECRET || s2s.s2sMode) {
@@ -257,24 +240,14 @@ const maintenance = new MaintenanceLifecycle({
 });
 const opsApprovals = noticeApprovalConsumerFromProcessEnv(s2sKey);
 const channelSettings = new ChannelSettings(new PostgresChannelSettingsStore(sql), opsApprovals, commandLog, () => channels.status());
-const templates = new MessageTemplates(new PostgresTemplateStore(sql), opsApprovals, commandLog, {
-  verifiedAddress: async (userId, channel) => {
-    const target = (await targets.verified(userId)).find((row) => row.channel === channel);
-    return target ? { address: target.address, locale: target.locale } : null;
-  },
-  channel: (channel) => channels.get(channel),
-  status: () => channels.status(),
-  disabled: () => channelSettings.disabled(),
-});
-const contactPolicy = new ContactPolicy(new PostgresContactPolicyStore(sql), opsApprovals, commandLog);
+const templates = new MessageTemplates(new PostgresTemplateStore(sql));
 const maxAttempts = publishedMaxDeliveryAttempts(env.NOTIFY_MAX_DELIVERY_ATTEMPTS);
 const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
   maxAttempts,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
   disabledChannels: () => channelSettings.disabled(),
   mutePrefsOf: (userId) => muteStore.get(userId),
-  planOutOfApp: planOutOfApp({ account, holds: holdStore, now: () => new Date(), categories }),
-  loadNotification: (userId, notificationId) => store.findById(userId, notificationId),
+  planOutOfApp: planOutOfApp(categories),
   recipientHealth: {
     quarantineOf: async (userId, channel, address) =>
       quarantineThreshold === null ? null : recipientHealth.quarantineOf(userId, channel, address),
@@ -299,13 +272,10 @@ const notify = new NotifyService(
     channels,
     dispatcher,
     muteStore,
-    account,
     categories,
-    holds: holdStore,
     notices,
     channelSettings,
     templates,
-    contactPolicy,
     recipientHealth,
     quarantineThreshold,
   },
@@ -395,7 +365,6 @@ const statusPageDeps = {
   maintenance,
   publicOrigin: env.NOTIFY_PUBLIC_ORIGIN ?? null,
 };
-alerts.attachOpsReader(new AlertOpsReader(sql));
 alerts.attachOwnerValues(
   new AlertOwnerValues(
     sql,
@@ -446,7 +415,6 @@ export const appRouter = createNotifyRouter(
   watchRules,
   { store: reconAlertFeed, attached: () => reconAlertFeedAttached },
   telegramDesk,
-  { book: new SqlSecurityCheckBook(sql), on: env.NOTIFY_SECURITY_PAGE_ON },
 );
 export type AppRouter = typeof appRouter;
 
@@ -554,13 +522,6 @@ await app.register(fastifyTRPCPlugin, {
     createContext: ({ req }) => edgeContext(req),
   } satisfies FastifyTRPCPluginOptions<NotifyRouter>['trpcOptions'],
 });
-
-const digestRelease = setInterval(() => {
-  void releaseDueHolds(holdStore, dispatcher, new Date()).catch((err) => {
-    app.log.error({ err }, 'svc-notify digest release failed — held notices stay held until the next tick');
-  });
-}, DIGEST_RELEASE_INTERVAL_MS);
-digestRelease.unref();
 
 const reaper = setInterval(() => {
   void deliveries

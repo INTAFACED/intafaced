@@ -1,31 +1,12 @@
 import { compareDecimalStrings, isValidPositivePrice, parseDecimalString } from './decimal.js';
 import {
-  ALERT_KIND_UNPUBLISHED,
-  ALERT_PORTFOLIO_VIEW_UNPUBLISHED,
   ALERTS_WHALE_MARK_DARK,
   isCrossingCondition,
   type AlertEvalOutcome,
   type AlertSide,
   type MarkQuote,
   type PriceAlert,
-  type UnpublishedAlertKind,
 } from './types.js';
-
-export function evaluatePortfolioAlert(): AlertEvalOutcome {
-  return {
-    kind: 'refuse',
-    code: ALERT_PORTFOLIO_VIEW_UNPUBLISHED,
-    detail: 'ledger portfolio view unpublished — notify holds no balance',
-  };
-}
-
-export function evaluateUnpublishedKind(kind: UnpublishedAlertKind): AlertEvalOutcome {
-  return {
-    kind: 'refuse',
-    code: ALERT_KIND_UNPUBLISHED,
-    detail: `${kind} has no sourced series`,
-  };
-}
 
 export function evaluateWhaleAlert(alert: PriceAlert, quote: MarkQuote): AlertEvalOutcome {
   if (alert.status !== 'active') {
