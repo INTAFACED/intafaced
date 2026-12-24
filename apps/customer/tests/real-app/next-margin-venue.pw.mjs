@@ -62,7 +62,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
   expect(start.marginMode).toBe('isolated');
   const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Edit ETH exits' }) });
   const level = row.getByRole('cell').nth(6);
-  const money = (value) => cash(toUnits(value));
+  const money = (value) => fromUnits((toUnits(value) / toUnits('0.01')) * toUnits('0.01'));
   for (const adding of [true, false]) {
     const before = await own();
     const summary = await account();
@@ -71,7 +71,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
     expect(toUnits(amount)).toBeGreaterThan(0n);
     if (!adding) {
       await ask('remove ' + fromUnits(toUnits(amount) + toUnits('0.01')) + ' margin from eth');
-      await expect(reviewBox).toContainText('At most ' + money(amount).slice(1) + ' USDC can come out', wait);
+      await expect(reviewBox).toContainText('At most ' + money(amount) + ' USDC can come out', wait);
       await expect(confirmButton).toHaveCount(0);
       expect(sent()).toHaveLength(n);
       expect(await own()).toEqual(before);
