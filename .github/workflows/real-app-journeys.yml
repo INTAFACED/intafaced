@@ -20,6 +20,7 @@ env:
 jobs:
   record:
     name: The recorded market
+    if: inputs.journeys == 'record'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -57,3 +58,81 @@ jobs:
           path: ruler-market
           retention-days: 14
           if-no-files-found: error
+
+  # One stack, one filled account and the same recorded prices; each ref's front is served on it in turn, twice, so a slow machine is slow for all.
+  measure:
+    name: The screens of a full account
+    if: inputs.journeys != 'record'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: The names of what is kept
+        id: names
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; echo "market=ruler-market-$RUNNER_OS-1"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.names.outputs.bins }}
+          restore-keys: ${{ steps.names.outputs.prefix }}
+      - name: The recorded market
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ruler-market
+          key: ${{ steps.names.outputs.market }}
+          fail-on-cache-miss: true
+      - uses: ./.github/actions/browser
+      - name: Build the stack
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Build each front
+        env:
+          REFS: ${{ inputs.journeys }}
+        run: bash tooling/ruler/fronts.sh "$REFS"
+      - name: Fill the account
+        env:
+          LOCAL_STACK_USER_VENUE: 'off'
+        run: |
+          mkdir -p "$LOCAL_STACK_STATE" && mv ruler-market "$LOCAL_STACK_STATE/ruler-market"
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          node tooling/ruler/full-account.mjs setup
+      - name: Measure
+        run: |
+          mkdir -p ruler-out
+          for turn in 1 2; do
+            for front in "$HOME"/ruler-fronts/*/; do
+              name=$(basename "$front")
+              node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}"
+              echo "== $name, turn $turn"
+              node tooling/ruler/full-account.mjs measure --times 1 --rest 15 --open 8 --out "ruler-out/$name-$turn.json" $([ "$turn" = 1 ] && echo "--pictures ruler-out") | tee -a "ruler-out/$name.txt"
+            done
+          done
+          { for one in ruler-out/*.txt; do echo "### $(basename "$one" .txt)"; echo '```'; cat "$one"; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ruler
+          path: ruler-out
+          retention-days: 14
+      - name: What the stack said
+        if: failure()
+        run: tail -n 60 "$LOCAL_STACK_STATE"/logs/*.log | cut -c1-400

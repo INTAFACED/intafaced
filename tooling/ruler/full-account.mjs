@@ -115,78 +115,86 @@ async function as({ cdp }, device) {
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: d.mobile });
 }
 
-async function setup() {
-  const { signUpInBrowser, restartWithSetting } = await import(path.join(REAL_APP, 'stack.mjs'));
+const save = (kept) => fs.writeFileSync(KEPT, JSON.stringify(kept), { mode: 0o600 });
+const saved = () => JSON.parse(fs.readFileSync(KEPT, 'utf8'));
+
+/** A TEST person on a stack whose exchange is off. */
+async function signup() {
+  const { signUpInBrowser } = await import(path.join(REAL_APP, 'stack.mjs'));
   const { localTestDeviceState } = await import('../scripts/local-test-facts.mjs');
-  const { fillAccount } = await import('./fill.mjs');
-  const { keepFilled } = await import('../beta/active-account-kept.mjs');
   const { generatePrivateKey, privateKeyToAccount } = await import(
     path.join(REPO, 'apps/customer/node_modules/viem/_esm/accounts/index.js')
   );
-  const market = path.join(STATE, 'ruler-market');
-  if (!fs.existsSync(path.join(market, 'recorded.json'))) throw new Error(`the recorded market is missing: ${market}`);
   fs.rmSync(PROFILE, { recursive: true, force: true });
   const privateKey = generatePrivateKey(),
     owner = privateKeyToAccount(privateKey).address.toLowerCase();
   const handle = `ruler${Date.now().toString(36)}`;
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
-  let one = await open({});
+  const one = await open({});
   await one.context.addCookies(localTestDeviceState().cookies);
   await as(one, 'mac');
-  await signUpInBrowser(one.page, who, { landing: '/verification' });
-  const userId = await one.page.evaluate(async () => {
-    const res = await fetch('/api/identity/trpc/auth.refresh', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{}',
-    });
-    return JSON.stringify(await res.json());
+  let user = null;
+  one.page.on('response', async (res) => {
+    if (res.url().includes('auth.')) user ??= /"userId":"([0-9a-f-]{36})"/.exec(await res.text().catch(() => ''))?.[1] ?? null;
   });
-  const user = /"userId":"([0-9a-f-]{36})"/.exec(userId)?.[1];
-  if (!user) throw new Error(`whose account this is wasn't said: ${userId.slice(0, 200)}`);
+  await signUpInBrowser(one.page, who, { landing: '/verification' });
+  await wait(1_500);
   await one.context.close();
-  console.log('signed up; the past is lived now');
-  const filled = await fillAccount({ state: STATE, market, owner, user });
-  console.log('filled', JSON.stringify(filled));
+  if (!user) throw new Error("whose account this is wasn't said");
+  save({ user, owner, who, wallet: { privateKey, chainId: null } });
+  console.log('signed up');
+}
+
+/** The past of a full account, lived into the exchange's file while the exchange stands still; then the exchange opens. */
+async function fill() {
+  const { restartWithSetting } = await import(path.join(REAL_APP, 'stack.mjs'));
+  const { fillAccount } = await import('./fill.mjs');
+  const { keepFilled } = await import('../beta/active-account-kept.mjs');
+  const market = path.join(STATE, 'ruler-market');
+  if (!fs.existsSync(path.join(market, 'recorded.json'))) throw new Error(`the recorded market is missing: ${market}`);
+  const kept = saved();
+  console.log('filled', JSON.stringify(await fillAccount({ state: STATE, market, owner: kept.owner, user: kept.user })));
   await keepFilled({ state: STATE, bank: null, partner: null });
   restartWithSetting('trade', 'LOCAL_STACK_USER_VENUE', 'practice-test');
-  restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', user);
   const venue = await (await fetch(`${stackUrl('test-venue')}/venue`)).json();
-  const kept = { user, owner, who, wallet: { privateKey, chainId: venue.chainId } };
-  fs.writeFileSync(KEPT, JSON.stringify(kept), { mode: 0o600 });
+  save({ ...kept, wallet: { ...kept.wallet, chainId: venue.chainId } });
+}
 
-  one = await open(kept);
+/** Signs in with the TEST wallet and allows trading on today's form; then the new screens are switched on. */
+async function allow() {
+  const { restartWithSetting } = await import(path.join(REAL_APP, 'stack.mjs'));
+  restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', null);
+  const kept = saved(),
+    one = await open(kept);
   await as(one, 'mac');
   const { page } = one;
-  await page.goto('/login?redirect=%2Ftrade%2Ffutures');
-  if (/\/login/.test(page.url())) {
-    await page.fill('input[name=identifier]', who.email);
-    await page.fill('input[name=password]', who.password);
-    await page.getByRole('button', { name: /^sign in$/i }).click();
+  const picture = path.join(STATE, 'ruler-setup.png');
+  try {
+    await page.goto('/login?redirect=%2Ftrade%2Ffutures');
+    if (/\/login/.test(page.url()) && (await page.locator('input[name=password]').count())) {
+      await page.fill('input[name=identifier]', kept.who.email);
+      await page.fill('input[name=password]', kept.who.password);
+      await page.getByRole('button', { name: /^sign in$/i }).click();
+    }
+    await page.waitForURL(/\/trade/, { timeout: 60_000 });
+    const ticket = page.getByRole('form', { name: /^Order for / });
+    const next = ticket.locator('.orderAction button.cta[type="button"]').filter({ hasNotText: /^Waiting for your wallet$/ });
+    const ready = ticket.locator('button[type="submit"]:enabled');
+    for (let asked = 0; asked < 6; asked += 1) {
+      await ready.or(next).first().waitFor({ timeout: 60_000 });
+      if (await ready.isVisible()) break;
+      const words = await next.textContent();
+      console.log('allows:', words);
+      await next.click();
+      await next.filter({ hasText: words }).waitFor({ state: 'hidden', timeout: 60_000 });
+    }
+    await wait(3_000);
+  } finally {
+    await page.screenshot({ path: picture });
+    await one.context.close();
   }
-  await page.waitForURL(/\/trade/, { timeout: 60_000 });
-  const ticket = page.getByRole('form', { name: /^Order for / });
-  const next = ticket.locator('.orderAction button.cta[type="button"]').filter({ hasNotText: /^Waiting for your wallet$/ });
-  const ready = ticket.locator('button[type="submit"]:enabled');
-  for (let asked = 0; asked < 6; asked += 1) {
-    await ready
-      .or(next)
-      .first()
-      .waitFor({ timeout: 60_000 })
-      .catch(async (error) => {
-        await page.screenshot({ path: path.join(STATE, 'ruler-setup.png') });
-        throw error;
-      });
-    if (await ready.isVisible()) break;
-    const words = await next.textContent();
-    console.log('allows:', words);
-    await next.click();
-    await next.filter({ hasText: words }).waitFor({ state: 'hidden', timeout: 60_000 });
-  }
-  await wait(3_000);
-  await page.screenshot({ path: path.join(STATE, 'ruler-setup.png') });
-  await one.context.close();
-  console.log('ready', path.join(STATE, 'ruler-setup.png'));
+  restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', 'everyone');
+  console.log('ready', picture);
 }
 
 const metricsOf = async (cdp) =>
@@ -396,7 +404,13 @@ async function profile() {
   await context.close();
 }
 
-if (command === 'setup') await setup();
+if (command === 'setup') {
+  await signup();
+  await fill();
+  await allow();
+} else if (command === 'signup') await signup();
+else if (command === 'fill') await fill();
+else if (command === 'allow') await allow();
 else if (command === 'measure') await measure();
 else if (command === 'profile') await profile();
 else {
