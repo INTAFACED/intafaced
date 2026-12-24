@@ -256,11 +256,11 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     const edit = row('ETH').getByRole('button', { name: /^Edit .* exits$/ });
     await edit.click();
     const card = page.getByRole('dialog');
-    await card.locator('.field[data-label="Stop loss"] input').fill(/^long/.test(one) ? '2950' : '3050');
+    await card.locator('.field[data-label="Stop loss"] input').fill(one.startsWith('long') ? '2950' : '3050');
     await card.getByRole('button', { name: 'Review exits', exact: true }).click();
     await w.confirm();
     await w.away();
-    await mark('ETH-PERP', /^long/.test(one) ? 2940 : 3060);
+    await mark('ETH-PERP', one.startsWith('long') ? 2940 : 3060);
     await until((h) => h.positions.length === 0, 60_000);
     await page.waitForTimeout(6000);
     await w.compare();
