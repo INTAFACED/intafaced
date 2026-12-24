@@ -27,7 +27,7 @@ const FOUNDER_ACTION_TYPES: readonly string[] = [
   'identity.approval_policy.set',
 ];
 
-const OPERATOR_TARGET_SERVICES: readonly string[] = ['svc-edge', 'svc-market', 'svc-academy', 'svc-p2p', 'svc-identity'];
+const OPERATOR_TARGET_SERVICES: readonly string[] = ['svc-edge', 'svc-p2p', 'svc-identity'];
 
 const norm = (v: string): string => v.trim().toLowerCase();
 const verbOf = (targetId: string): string => {
