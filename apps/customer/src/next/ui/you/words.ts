@@ -318,5 +318,7 @@ export function titleOfAct(act: Act | undefined): string {
   if (act.do === 'way') return 'How you get in';
   if (act.do === 'keys') return 'Who may act for you';
   if (act.do === 'telling') return 'What we tell you';
+  if (act.do === 'letters') return 'Write to us';
+  if (act.do === 'letter') return 'Your letter';
   return deedOf(act, null, null, null)?.title ?? 'Your account';
 }
