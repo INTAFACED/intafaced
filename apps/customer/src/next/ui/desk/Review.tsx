@@ -64,12 +64,15 @@ const names: Record<Draft['do'], string> = {
   leverage: 'Change leverage',
   withdraw: 'Withdraw',
 };
-/** What it does to the stop, the target or both, with the price that was typed: "Set BTC stop to 45,200". */
+/** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
 function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
-  const one = stop === 'keep' ? target : target === 'keep' ? stop : null,
-    name = `${base(market)} ${stop === 'keep' ? 'target' : target === 'keep' ? 'stop' : 'stop and target'}`;
-  if (one === null) return (stop === 'none' && target === 'none' ? 'Remove ' : 'Set ') + name;
-  return one === 'none' ? 'Remove ' + name : `Set ${name} to ${one === 'entry' ? 'entry' : price(one)}`;
+  const coin = base(market),
+    at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
+    one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
+  if (target === 'keep') return one('stop', stop);
+  if (stop === 'keep') return one('target', target);
+  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
+  return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
 }
 function headline(d: Draft) {
   if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
