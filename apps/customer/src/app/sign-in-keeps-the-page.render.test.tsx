@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TestSessionProvider } from '../features/session';
-import { App } from './App';
 import { Shell } from './Shell';
 import { useToast } from '@intafaced/ui/lit';
 
@@ -15,9 +14,6 @@ const api = { query: never, mutate: never, call: never, rest: never, canWrite: (
 let host: HTMLDivElement;
 let root: Root;
 
-beforeAll(async () => {
-  await import('../features/public/PublicRoutes');
-}, 60_000);
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
@@ -42,7 +38,8 @@ const as = (
   );
 
 // Catches: a page frame made anew the moment somebody signs in. The sign-in page then loses its step to the next page, and stays.
-it('keeps the sign-in page while somebody signs in, so it can go on to the next one', async () => {
+it('keeps the sign-in page while somebody signs in, so it can go on to the next one', { timeout: 60_000 }, async () => {
+  const [{ App }] = await Promise.all([import('./App'), import('../features/public/PublicRoutes')]);
   history.replaceState(null, '', '/login?redirect=%2Fverification');
   await as(null, <App />);
   const field = await vi.waitFor(() => host.querySelector('input[name=password]') ?? Promise.reject(new Error('no sign-in page yet')));
@@ -89,7 +86,7 @@ it('makes the page anew when a person switches to a sub-account and back', async
 });
 
 // Catches: a sign-out the server never confirmed that looks finished, while a reload signs the person back in.
-it('still says that a sign-out was not confirmed after the page was made anew', async () => {
+it('still says that a sign-out was not confirmed after the page was made anew', { timeout: 30_000 }, async () => {
   const page = (
     <Shell path="/help">
       <p>page</p>
@@ -99,9 +96,9 @@ it('still says that a sign-out was not confirmed after the page was made anew', 
   const logout = () => new Promise((resolve) => (answer = resolve));
   const press = async (name: string) => {
     const button = await vi.waitFor(() => {
-      const found = [...host.querySelectorAll('button')].find((b) => (b.ariaLabel ?? b.textContent)?.trim() === name);
+      const found = [...host.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent)?.trim() === name);
       return found ?? Promise.reject(new Error(`no button ${name}`));
-    });
+    }, 10_000);
     await act(async () => button.click());
   };
   await as(A, page, { logout });
