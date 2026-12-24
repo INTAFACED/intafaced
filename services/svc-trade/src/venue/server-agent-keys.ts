@@ -401,13 +401,15 @@ export class ServerAgentKeys {
     readonly kind: ServerAgentKeyKind;
     readonly venue: UserVenue;
     readonly account: UserVenueAccount;
+    /** The exchange itself is asked what it lists: an answer kept from before can miss what a person did there since. */
+    readonly now?: boolean;
   }): Promise<ServerAgentVenueStatus> {
     const { userId, kind, venue, account } = input;
     const owner = account.owner.toLowerCase();
     const scope: ServerAgentKeyScope = { userId, venueId: account.venueId, owner, kind };
     const now = this.deps.now();
     const nowMs = now.getTime();
-    const agents = (await venue.agents(account)).value;
+    const agents = (await venue.agents(account, input.now)).value;
     let all = await this.deps.store.list(scope);
 
     if (all.length === 0 && this.deps.keySeed.trim() !== '') {
@@ -471,7 +473,7 @@ export class ServerAgentKeys {
     const { door, principal, kind, owner, pressed } = input;
     const venue = await door.venue();
     const account = await door.account(owner);
-    const status = await this.statusOnVenue({ userId: principal.userId, kind, venue, account });
+    const status = await this.statusOnVenue({ userId: principal.userId, kind, venue, account, now: pressed });
     const limit = venue.venue.namedAgentsOnMain;
     // One that takes over its own name needs no other place.
     if (pressed && limit !== undefined && status.given.length >= limit && !status.given.includes(SERVER_AGENT_NAMES[kind])) {
