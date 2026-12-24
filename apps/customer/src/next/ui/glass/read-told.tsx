@@ -120,7 +120,9 @@ export function ReadSum(): JSX.Element {
   // On the phone an answer grows up from the line and shows its end. This one is read from its beginning.
   const box = useRef<HTMLDivElement>(null),
     lines = r?.best.length ?? 0;
-  useLayoutEffect(() => box.current?.closest('.ph .found')?.scrollTo({ top: -1e6 }), [lines]);
+  useLayoutEffect(() => {
+    box.current?.closest('.ph .found')?.scrollTo({ top: -1e6 });
+  }, [lines]);
   const best = r?.best ?? [],
     rest = (r?.all ?? []).filter((x) => !best.some((y) => keyOf(y) === keyOf(x)));
   return (
