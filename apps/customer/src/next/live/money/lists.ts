@@ -79,6 +79,9 @@ const left = account.own(
   15_000,
 );
 
+/** Everything that happened to an account, for the sums over it. */
+export const EVERYTHING: readonly Pick<account.Own<unknown>, 'of'>[] = [allFills, allFunding, departed, apart, arrived, landings, left];
+
 // ---------------------------------------------------------------- the wallet
 
 export interface Passage {
