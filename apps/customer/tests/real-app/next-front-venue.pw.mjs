@@ -213,6 +213,12 @@ test('only an account on the server’s list gets the new front, stays signed in
   await expectSignedIn(page, listed);
   expect(await signedIn()).toBe(true);
 
+  // A browser that holds the sign-in and was never told which front this is opens it at its first page, without a second load by hand.
+  await page.evaluate(() => localStorage.removeItem('intafaced.front.v1'));
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await expectSignedIn(page, listed);
+
   await signOutThere(page);
   await expectFront(page, 'today');
   expect(await signedIn(), 'the sign-in is gone from this browser').toBe(false);

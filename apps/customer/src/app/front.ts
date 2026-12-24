@@ -1,5 +1,6 @@
-import type { SessionController } from '../features/session/session-restore';
+import type { SessionController, SessionState } from '../features/session/session-restore';
 import type { Startable } from '../shared/running';
+import { inNext } from './next-paths';
 
 /**
  * Which front an account gets is said by the server alone, in its sign-in answer (`front: 'next'`). The browser only
@@ -30,19 +31,70 @@ export function rememberNext(yes: boolean): void {
   } catch {}
 }
 
-/** The old front keeps the server's newest answer for the next page load. It never swaps the front under a person's hands. */
+/** Loads a page. The same address again, or one that differs only after its #, wouldn't load anything by itself. */
+export function loadPage(to: string, replace: boolean): void {
+  if (to.split('#')[0] === location.pathname + location.search) {
+    history.replaceState(null, '', to);
+    return location.reload();
+  }
+  return replace ? location.replace(to) : location.assign(to);
+}
+
+/** When the new front last couldn't open in this tab, such as when one of its files didn't come. */
+const COULD_NOT_OPEN = 'intafaced.front.could-not-open';
+const LET_IT_REST_MS = 60_000;
+export function couldNotOpen(): void {
+  try {
+    sessionStorage.setItem(COULD_NOT_OPEN, String(Date.now()));
+  } catch {}
+}
+/** Without this rest, a new front that can't open and an old one that opens it by itself would load the page for ever. */
+function rests(): boolean {
+  try {
+    return Date.now() - Number(sessionStorage.getItem(COULD_NOT_OPEN) ?? 0) < LET_IT_REST_MS;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The old front keeps the server's newest answer for the next page load. When this page finds a person's sign-in again and the
+ * answer is the new front, it opens at once: nobody has begun anything here yet. It never swaps the front under a person's hands:
+ * a sign-in that is only renewed, or one that comes back while they are doing something, is kept for the next page. Whoever signs
+ * in on a page is led on by that page, once it has said all it has to say (`WayInSheet`, `navigate`).
+ */
 export function frontKeeper(controller: Pick<SessionController, 'getState' | 'subscribe'>): Startable {
+  let before: Pick<SessionState, 'session' | 'restoring' | 'restoreFailed'> = { session: null, restoring: true, restoreFailed: false };
+  let begun = false;
+  let leaving = false;
+  const begin = () => {
+    begun = true;
+  };
   const keep = () => {
-    const { session } = controller.getState();
+    const was = before;
+    before = controller.getState();
+    const { session } = before;
     // a sub-account's own sign-in doesn't say it; the person's main one does
-    if (session && !session.subAccountId) rememberNext(session.front === 'next');
+    if (session && !session.subAccountId) {
+      rememberNext(session.front === 'next');
+      // While the page asks who this is, it shows nothing to begin on. After a missed answer it does, and asks again by itself.
+      const found = !was.session && (was.restoring || (was.restoreFailed && !begun));
+      if (found && !leaving && remembersNext() && inNext(location.pathname) && !rests()) {
+        leaving = true;
+        loadPage(location.pathname + location.search + location.hash, true);
+      }
+    }
   };
   let stop: () => void = () => undefined;
   return {
     start() {
       stop = controller.subscribe(keep);
+      for (const touch of ['pointerdown', 'keydown']) addEventListener(touch, begin, { capture: true, passive: true });
       keep();
     },
-    stop: () => stop(),
+    stop() {
+      stop();
+      for (const touch of ['pointerdown', 'keydown']) removeEventListener(touch, begin, { capture: true });
+    },
   };
 }
