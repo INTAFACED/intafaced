@@ -58,26 +58,60 @@ export async function chainStatus() {
   return answer ? { chain: 'running', ...answer } : { chain: 'absent' };
 }
 
-function makeGate(gatePort, anvilPort) {
+function tcpReady(port, host = HOST) {
+  return new Promise((resolve) => {
+    const s = net.connect({ host, port });
+    s.once('connect', () => {
+      s.destroy();
+      resolve(true);
+    });
+    s.once('error', () => resolve(false));
+    s.setTimeout(500, () => {
+      s.destroy();
+      resolve(false);
+    });
+  });
+}
+
+function makeGate(gatePort, anvilPort, { beforeConnect } = {}) {
   const sockets = new Set();
   let server = null;
+  const connectUpstream = (client) => {
+    if (client.destroyed || !server) {
+      client.destroy();
+      return;
+    }
+    const upstream = net.connect(anvilPort, HOST);
+    sockets.add(client).add(upstream);
+    const drop = () => {
+      client.destroy();
+      upstream.destroy();
+      sockets.delete(client);
+      sockets.delete(upstream);
+    };
+    client.on('error', drop).on('close', drop);
+    upstream.on('error', drop).on('close', drop);
+    client.pipe(upstream).pipe(client);
+    client.resume();
+  };
   return {
     isOpen: () => server !== null,
     open: () =>
       new Promise((resolve, reject) => {
         if (server) return resolve();
         const next = net.createServer((client) => {
-          const upstream = net.connect(anvilPort, HOST);
-          sockets.add(client).add(upstream);
-          const drop = () => {
-            client.destroy();
-            upstream.destroy();
-            sockets.delete(client);
-            sockets.delete(upstream);
-          };
-          client.on('error', drop).on('close', drop);
-          upstream.on('error', drop).on('close', drop);
-          client.pipe(upstream).pipe(client);
+          if (!beforeConnect) {
+            connectUpstream(client);
+            return;
+          }
+          client.pause();
+          sockets.add(client);
+          void beforeConnect()
+            .then(() => connectUpstream(client))
+            .catch(() => {
+              sockets.delete(client);
+              client.destroy();
+            });
         });
         next.once('error', reject);
         next.listen(gatePort, HOST, () => {
@@ -96,78 +130,171 @@ function makeGate(gatePort, anvilPort) {
   };
 }
 
+const DEFAULT_CHAIN_HISTORY = 100;
+
 export function anvilArgs(port, chainId, history = process.env.LOCAL_STACK_CHAIN_HISTORY) {
   const args = ['--host', HOST, '--port', String(port), '--chain-id', String(chainId), '--accounts', '1', '--silent'];
-  if (history === undefined || history === '') return args;
-  const n = Number(history);
-  if (!Number.isInteger(n) || n < 1) throw new Error(`LOCAL_STACK_CHAIN_HISTORY=${history}: a whole number of blocks, 1 or more`);
-  return [...args, '--prune-history', String(n)];
+  if (history === 'off') return args;
+  const effective = history === undefined || history === '' ? DEFAULT_CHAIN_HISTORY : Number(history);
+  if (!Number.isInteger(effective) || effective < 1)
+    throw new Error(`LOCAL_STACK_CHAIN_HISTORY=${history}: a whole number of blocks, 1 or more`);
+  return [...args, '--prune-history', String(effective)];
+}
+
+export async function serveChain(env = process.env, { standalone = false } = {}) {
+  const bin = anvilBin(env);
+  if (!bin) throw new Error('no anvil binary (set LOCAL_STACK_ANVIL_BIN or put anvil on PATH)');
+  const history = env.LOCAL_STACK_CHAIN_HISTORY;
+  const anvils = new Set();
+  let stopping = false;
+
+  const spawnAnvil = (port, chainId) => {
+    const child = spawn(bin, anvilArgs(port, chainId, history), {
+      stdio: standalone ? 'inherit' : ['ignore', 'pipe', 'pipe'],
+    });
+    if (!standalone) {
+      child.stdout?.on('data', (chunk) => process.stdout.write(chunk));
+      child.stderr?.on('data', (chunk) => process.stderr.write(chunk));
+    }
+    anvils.add(child);
+    child.once('exit', () => anvils.delete(child));
+    return child;
+  };
+
+  const primary = spawnAnvil(CHAIN_PORTS.anvil, TEST_CHAIN_ID);
+  let secondAnvilReady = null;
+  const ensureSecondAnvil = () => {
+    if (secondAnvilReady) return secondAnvilReady;
+    secondAnvilReady = (async () => {
+      if (stopping) throw new Error('TEST chain is stopping');
+      const secondChild = spawnAnvil(SECOND_CHAIN_PORTS.anvil, SECOND_CHAIN_ID);
+      let exited = false;
+      secondChild.once('exit', () => {
+        exited = true;
+        secondAnvilReady = null;
+      });
+      for (const until = Date.now() + 20_000; Date.now() < until;) {
+        if (stopping || exited) throw new Error('second TEST anvil exited before listening');
+        if (await tcpReady(SECOND_CHAIN_PORTS.anvil)) return;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`second TEST anvil did not listen on ${HOST}:${SECOND_CHAIN_PORTS.anvil} within 20 s`);
+    })().catch((err) => {
+      secondAnvilReady = null;
+      throw err;
+    });
+    return secondAnvilReady;
+  };
+
+  const gate = makeGate(CHAIN_PORTS.gate, CHAIN_PORTS.anvil);
+  const second = makeGate(SECOND_CHAIN_PORTS.gate, SECOND_CHAIN_PORTS.anvil, { beforeConnect: ensureSecondAnvil });
+
+  const listenHttp = (server, port) =>
+    new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, HOST, () => resolve(server));
+    });
+
+  const controlServer = http.createServer(async (req, res) => {
+    const params = new URL(req.url, `http://${HOST}`).searchParams;
+    const target = params.get('network') === 'second' ? second : gate;
+    const want = params.get('gate');
+    if (want === 'open') await target.open();
+    if (want === 'closed') await target.close();
+    res.setHeader('content-type', 'application/json');
+    res.end(
+      JSON.stringify({
+        gate: gate.isOpen() ? 'open' : 'closed',
+        chainId: TEST_CHAIN_ID,
+        gateUrl: GATE_URL,
+        second: { gate: second.isOpen() ? 'open' : 'closed', chainId: SECOND_CHAIN_ID, gateUrl: SECOND_GATE_URL },
+      }),
+    );
+  });
+
+  const relayServer = http.createServer((req, res) => {
+    const at = new URL(req.url, `http://${HOST}`).pathname;
+    void (at === '/navigator'
+      ? navigatorSign(req, res)
+      : at === '/payin-deliver'
+        ? payinDeliver(req, res)
+        : at === '/pq-relay'
+          ? pqRelay(req, res)
+          : notFound(res));
+  });
+
+  const closeHttp = (server) =>
+    new Promise((resolve) => {
+      if (!server.listening) return resolve();
+      try {
+        server.closeAllConnections?.();
+      } catch {}
+      server.close(() => resolve());
+    });
+
+  let closePromise = null;
+  const close = () => {
+    if (closePromise) return closePromise;
+    stopping = true;
+    closePromise = (async () => {
+      await Promise.all([gate.close(), second.close(), closeHttp(controlServer), closeHttp(relayServer)]);
+      const running = [...anvils];
+      if (!running.length) return;
+      const waits = running.map(
+        (child) =>
+          new Promise((resolve) => {
+            if (child.exitCode !== null || child.signalCode !== null) return resolve();
+            child.once('exit', () => resolve());
+          }),
+      );
+      for (const child of running) child.kill('SIGTERM');
+      let killTimer;
+      await Promise.race([
+        Promise.all(waits),
+        new Promise((resolve) => {
+          killTimer = setTimeout(() => {
+            for (const child of running) child.kill('SIGKILL');
+            resolve();
+          }, 5000);
+          killTimer.unref();
+        }),
+      ]);
+      clearTimeout(killTimer);
+    })();
+    return closePromise;
+  };
+
+  primary.once('exit', (code) => {
+    if (stopping) return;
+    console.error(`anvil exited (${code}); the TEST chain is gone`);
+    void close().finally(() => {
+      if (standalone) process.exit(1);
+    });
+  });
+
+  try {
+    await Promise.all([
+      listenHttp(controlServer, CHAIN_PORTS.control),
+      listenHttp(relayServer, CHAIN_PORTS.relay),
+      gate.open(),
+      second.open(),
+    ]);
+  } catch (err) {
+    await close();
+    throw err;
+  }
+
+  return { close };
 }
 
 function serve() {
-  const bin = anvilBin();
-  if (!bin) throw new Error('no anvil binary (set LOCAL_STACK_ANVIL_BIN or put anvil on PATH)');
-  const anvils = [
-    spawn(bin, anvilArgs(CHAIN_PORTS.anvil, TEST_CHAIN_ID), { stdio: 'inherit' }),
-    spawn(bin, anvilArgs(SECOND_CHAIN_PORTS.anvil, SECOND_CHAIN_ID), { stdio: 'inherit' }),
-  ];
-  const gate = makeGate(CHAIN_PORTS.gate, CHAIN_PORTS.anvil);
-  const second = makeGate(SECOND_CHAIN_PORTS.gate, SECOND_CHAIN_PORTS.anvil);
-  http
-    .createServer(async (req, res) => {
-      const params = new URL(req.url, `http://${HOST}`).searchParams;
-      const target = params.get('network') === 'second' ? second : gate;
-      const want = params.get('gate');
-      if (want === 'open') await target.open();
-      if (want === 'closed') await target.close();
-      res.setHeader('content-type', 'application/json');
-      res.end(
-        JSON.stringify({
-          gate: gate.isOpen() ? 'open' : 'closed',
-          chainId: TEST_CHAIN_ID,
-          gateUrl: GATE_URL,
-          second: { gate: second.isOpen() ? 'open' : 'closed', chainId: SECOND_CHAIN_ID, gateUrl: SECOND_GATE_URL },
-        }),
-      );
+  void serveChain(process.env, { standalone: true })
+    .then(({ close }) => {
+      const stop = () => void close().finally(() => process.exit(0));
+      process.on('SIGTERM', stop).on('SIGINT', stop);
     })
-    .listen(CHAIN_PORTS.control, HOST);
-  http
-    .createServer((req, res) => {
-      const at = new URL(req.url, `http://${HOST}`).pathname;
-      void (at === '/navigator'
-        ? navigatorSign(req, res)
-        : at === '/payin-deliver'
-          ? payinDeliver(req, res)
-          : at === '/pq-relay'
-            ? pqRelay(req, res)
-            : notFound(res));
-    })
-    .listen(CHAIN_PORTS.relay, HOST);
-  Promise.all([gate.open(), second.open()]).catch((err) => {
-    console.error(`a TEST chain gate could not open: ${err.message}`);
-    stop(1);
-  });
-  let stopping = false;
-  let exited = 0;
-  let stopCode = 0;
-  const stop = (code = 0) => {
-    stopping = true;
-    stopCode = typeof code === 'number' ? code : 0;
-    for (const anvil of anvils) anvil.kill('SIGTERM');
-    setTimeout(() => {
-      for (const anvil of anvils) anvil.kill('SIGKILL');
-      process.exit(stopCode);
-    }, 5000).unref();
-  };
-  process.on('SIGTERM', stop).on('SIGINT', stop);
-  for (const anvil of anvils)
-    anvil.on('exit', (code) => {
-      if (stopping) {
-        if (++exited === anvils.length) process.exit(stopCode);
-        return;
-      }
-      console.error(`anvil exited (${code}); the TEST chains are gone`);
-      for (const other of anvils) other.kill('SIGTERM');
+    .catch((err) => {
+      console.error(`a TEST chain gate could not open: ${err.message}`);
       process.exit(1);
     });
 }
