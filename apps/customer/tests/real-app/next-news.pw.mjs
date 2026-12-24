@@ -59,14 +59,8 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
   await page.getByRole('button', { name: 'What happened', exact: true }).click(wait);
   const once = async () => {
     for (const [what, words] of [
-      [
-        'New device sign-in',
-        'A new device was approved and signed in to your account. If this was not you, open Security, remove the device, sign out everywhere and contact Support.',
-      ],
-      [
-        'Password changed',
-        'The password of your account was changed. If this was not you, reset it now, open Security, sign out everywhere and contact Support.',
-      ],
+      ['New device sign-in', 'A new device was approved and signed in to your account. If that wasn’t you, press “Somebody got in”.'],
+      ['Password changed', 'The password of your account was changed. If that wasn’t you, press “Somebody got in”.'],
     ]) {
       const title = page.getByText(what, { exact: true });
       await expect(title).toHaveCount(1, { timeout: 2500 });
@@ -83,6 +77,7 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
   await page.getByRole('button', { name: /What we tell you/ }).click(wait);
   await expect(page.getByText(/Nothing comes [^.]*by text message|we can’t send mail, text messages/)).toBeVisible(wait);
   // Read the inbox again after the visible notices are marked read, then reopen it from the server.
+  await page.reload();
   await account();
   await once();
   for (const what of ['Password changed', 'New device sign-in']) {
