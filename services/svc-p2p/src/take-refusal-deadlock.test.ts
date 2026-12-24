@@ -162,6 +162,30 @@ describe('svc-p2p take refusal under concurrency', () => {
     await adminStop();
   }, 30_000);
 
+  describe('an ad edit on a pool of one', () => {
+    it('changes the maximum while the merchant standing is read from the same pool', async () => {
+      await sellerInstrument();
+      const [ad] = await offers(1);
+      const one = postgres(db!.url, { max: 1, connection: { search_path: 'p2p,public' }, onnotice: () => undefined });
+      try {
+        const service = new P2pService(one, new MemoryEventBus('svc-p2p'), {
+          instruments: new InstrumentService(one),
+          feeBps: 0,
+          merchantStatusOf: async (userId) => {
+            await one`SELECT status FROM p2p.p2p_merchants WHERE user_id = ${userId}`;
+            return null;
+          },
+        });
+        const edit = service
+          .updateOffer({ offerId: ad!.id, makerId: SELLER, idempotencyKey: 'raise-max', maxAmt: amt('400') })
+          .then((offer) => offer.maxAmt);
+        expect(await within<bigint | string>(edit, WEDGED_AFTER_MS, 'WEDGED')).toBe(amt('400'));
+      } finally {
+        await one.end({ timeout: 0 });
+      }
+    }, 60_000);
+  });
+
   describe('N concurrent refused takes on a pool of N', () => {
     it('all settle, and the service still serves an unrelated request', async () => {
       await sellerInstrument();
