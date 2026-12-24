@@ -115,6 +115,7 @@ export function Others({ but }: { but: MarketId | null }): JSX.Element | null {
             n.market ? <Face of={baseOf(plug, n.market)} share={marketsBy(plug).get(n.market)?.group === 'stock'} /> : <Sign of="between" />
           }
           name={n.words}
+          more={n.when}
           b={n.cost ? <span className="down">{cash(`-${n.cost}`)}</span> : ''}
           c=""
         />

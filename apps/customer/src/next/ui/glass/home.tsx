@@ -6,6 +6,7 @@ import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
 import { sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
+  costOf,
   Away,
   Face,
   Left,
@@ -272,14 +273,9 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
               {n.market ? <Face of={baseOf(plug, n.market)} share={share(plug, n.market)} /> : <Sign of="between" />}
               <span className="name">
                 <b>{n.words}</b>
-                {n.cost ? (
-                  <small>
-                    up to <Cost id={n.id} />
-                    {n.when ? ` ${n.when}` : ''}
-                  </small>
-                ) : (
-                  <small>It stays where it is until then</small>
-                )}
+                <small>
+                  <Cost need={n} />
+                </small>
               </span>
               <em>{n.act}</em>
             </Item>
@@ -331,11 +327,11 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
     </Pane>
   );
 }
-const Cost = ({ id }: { id: string }): JSX.Element => {
+/** The price moves, and with it the figure and the move it stands for. */
+const Cost = ({ need }: { need: Need }): JSX.Element => {
   const plug = usePlug();
   useLive(plug.dangers);
-  const c = needs(plug).find((n) => n.id === id)?.cost;
-  return <>{c ? cash(c) : ''}</>;
+  return <>{costOf(needs(plug).find((n) => n.id === need.id) ?? need)}</>;
 };
 
 /** First what has a time, then what waits for a price, the nearest first. The dot stands the nearer the sooner. */

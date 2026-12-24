@@ -267,6 +267,7 @@ export function Home(): JSX.Element {
               )
             }
             name={n.words}
+            more={n.when}
             b={n.cost ? <Cost id={n.id} /> : ''}
             c=""
           />
