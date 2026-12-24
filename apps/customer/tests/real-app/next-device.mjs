@@ -4,7 +4,7 @@ import { api, restartWithSetting, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testDeposit, venueInfo, venueRecord } from './venue.mjs';
-import { expectFront, openToTrade } from './next-front.mjs';
+import { confirmSignOut, namedAccount, expectFront, openToTrade } from './next-front.mjs';
 import { wallet, FRONT } from './next-venue.mjs';
 
 const wait = { timeout: 30_000 };
@@ -27,7 +27,7 @@ export async function switchAccounts(run, page, context, phone) {
       await tab.getByRole('button', { name: /^Open your wallet/ }).tap(wait);
       await expect(tab.getByRole('region', { name: 'What you own' }).getByText('Dollars in trading', { exact: true })).toBeVisible(wait);
     } else await openToTrade(tab, who, privateKey);
-    const name = tab.getByRole('button', { name: who.handle, exact: true });
+    const name = namedAccount(tab, who.handle);
     for (const path of ['/money', '/home']) {
       await tab.goto(path);
       const total = phone
@@ -57,7 +57,7 @@ export async function switchAccounts(run, page, context, phone) {
     }
     if (phone) await name.tap();
     else await name.click();
-    await tab.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await confirmSignOut(tab);
     await expectFront(tab, 'today');
   };
   const first = '$1,042.67';

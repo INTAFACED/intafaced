@@ -37,10 +37,18 @@ export async function expectSignedIn(page, { handle }) {
   await page.keyboard.press('Escape');
   await expect(windowOf(page)).toHaveCount(0);
 }
+// The button also announces unread items. Check the person's whole handle separately.
+export const namedAccount = (page, handle) => page.getByRole('button').filter({ has: page.getByText(handle, { exact: true }) });
+
 /** Signs out where Home offers it. */
 export async function signOutThere(page) {
   await nameAbove(page).click({ timeout: 30_000 });
-  await page.locator('.me').getByRole('button', { name: 'Sign out', exact: true }).click();
+  await confirmSignOut(page);
+}
+export async function confirmSignOut(page) {
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click({ timeout: 30_000 });
+  const confirmation = page.getByRole('heading', { name: 'Sign out here', exact: true }).locator('..');
+  await confirmation.getByRole('button', { name: 'Sign out', exact: true }).click({ timeout: 30_000 });
 }
 /** Signs in with the password at the new front's own door, where the page stands now. */
 export async function signInThere(page, { email, password }) {
