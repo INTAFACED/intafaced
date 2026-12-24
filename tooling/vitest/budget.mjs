@@ -49,6 +49,7 @@ export const TEST_BUDGET = Object.freeze({
   ...localWorkers(),
   ...(EXEC_ARGV.length ? { execArgv: EXEC_ARGV } : {}),
   ...testResults(),
+  globalSetup: [fileURLToPath(new URL('../scripts/ensure-built.mjs', import.meta.url))],
   ...workspaceExternalDeps(),
   sequence: { sequencer: TimedShardSequencer },
 });
