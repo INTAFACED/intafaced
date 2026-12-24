@@ -37,6 +37,11 @@ export async function expectSignedIn(page, { handle }) {
   await page.keyboard.press('Escape');
   await expect(windowOf(page)).toHaveCount(0);
 }
+/** Empties a field that holds a code, so that no picture of a failed step shows it. Its page may leave in between: then nothing is left to empty. */
+export const emptyIfThere = (field) =>
+  expect(async () => {
+    if (await field.isVisible()) await field.clear({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 /** Signs out in the account behind the name: its line, and then the press that does it. */
 export async function signOutThere(page) {
   await nameAbove(page).click({ timeout: 30_000 });
