@@ -388,10 +388,12 @@ export const yearFile = (one: Year, trades: readonly Trade[]): string =>
       ]),
     [],
     ['Booked in the year, USD'],
-    ['Closed trades', one.closed],
+    ['Closed futures trades', one.closed],
     ['Funding', one.funding],
     ['Fees', one.fees],
     ['Together', one.booked],
+    [],
+    ['Not in these figures: what coins gained or lost when you sold them. Every sale is in your activity list.'],
   ]);
 export const statementFile = (one: Statement): string =>
   sheet([

@@ -39,6 +39,17 @@ describe('what a coin did', () => {
     expect(boughtOf(eth, moved)).toEqual({ at: ago(8), price: '3000', cost: '300.21', gain: '29.84' });
     const parted = after(fill('buy', '0.1', '2000', 9), fill('buy', '0.1', '3000', 8), fill('sell', '0.1', '4000', 7));
     expect(boughtOf(eth, parted)).toEqual({ at: ago(9), price: '2500', cost: '250', gain: '80.05' });
+    // Catches: an average price of 20499.99999999999991799 after a part of a coin was sold whose fee was taken in the coin.
+    const inCoin = after(
+      { ...fill('buy', '0.02', '20500', 9), venueFee: '0.000007', builderFee: '0', feeAsset: 'ETH' },
+      fill('sell', '0.005', '22000', 8),
+    );
+    expect(boughtOf({ ...eth, amount: '0.014993', value: '314.853' }, inCoin)).toEqual({
+      at: ago(9),
+      price: '20500',
+      cost: '307.46411244',
+      gain: '7.38888756',
+    });
     // sold out in between: the older purchase has nothing to do with these
     const again = after(fill('buy', '1', '2000', 9), fill('sell', '1', '2100', 8), fill('buy', '0.1', '3000', 7));
     expect(boughtOf(eth, again)).toMatchObject({ at: ago(7), price: '3000' });

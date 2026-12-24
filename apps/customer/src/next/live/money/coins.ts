@@ -1,5 +1,5 @@
 /** What a coin did for the person who holds it: in the last 24 hours, and since they bought it at the exchange. */
-import { add, compare, dec, ratio, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, compare, dec, ratio, roundScaled, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Holding, Time } from '../../plug';
 import type { Moved } from './moved';
 import { isDollar } from './past';
@@ -97,17 +97,18 @@ export function boughtOf(one: Of, moved: readonly Moved[]): NonNullable<Holding[
     }
     if (!lot || add(lot.many, step.many) < ZERO) return null;
     const left = add(lot.many, step.many);
-    // what is sold takes its share of the cost along
-    const share: Scaled = ratio(left, lot.many) ?? ZERO;
+    // what is sold takes its share of the cost along. Multiplied first and divided once, or every sale would shave a digit off the price
+    const was: Lot = lot;
+    const stays = (value: Scaled): Scaled => (value * left) / was.many;
     lot =
-      compare(left, ROUNDED) <= 0
-        ? null
-        : { at: lot.at, many: left, cost: times(lot.cost, share), bare: times(lot.bare, share), size: times(lot.size, share) };
+      compare(left, ROUNDED) <= 0 ? null : { at: was.at, many: left, cost: stays(was.cost), bare: stays(was.bare), size: stays(was.size) };
   }
   if (!lot) return null;
   const off = sub(lot.many, amount);
   // more or less than the trades explain: some came as a gift, or was lent out
   if ((off < ZERO ? -off : off) > ROUNDED * BigInt(steps.length)) return null;
   const price = ratio(lot.bare, lot.size);
-  return price === null ? null : { at: lot.at, price: str(price), cost: str(lot.cost), gain: str(sub(value, lot.cost)) };
+  // what the division leaves behind the last digit of any price or fee says nothing
+  const cost = roundScaled(lot.cost, 8);
+  return price === null ? null : { at: lot.at, price: str(roundScaled(price, 10)), cost: str(cost), gain: str(sub(value, cost)) };
 }
