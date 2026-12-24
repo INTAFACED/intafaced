@@ -193,7 +193,7 @@ export const reading: Live<Reading> = live(account.whose, (get) => {
     return {
       first: waits ? null : top,
       all: [...parts.open, ...parts.lately, ...parts.habits.map(plain)],
-      best: bestOf(parts),
+      best: bestOf(parts, !has(made) && made.missing === 'loading'),
       past: pastOf(made),
     };
   });
