@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fileCustody, journeyIdOf, readListedJourneyIds } from './launch-custody.mjs';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const JOURNEYS_JSON = path.join(ROOT, 'docs/roadmap/journeys.json');
+const JOURNEY_FILE_ID = /^(?:.*\/)?(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+)(?:-[a-z0-9-]+)?\.pw\.mjs$/;
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
 const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
@@ -13,6 +15,13 @@ export const MAX_SHARDS = 90;
 const STEP = /^\s*test\(/gm;
 export const UNTIMED_STEP_MS = 16_000;
 const TIMED = new Set(['passed', 'failed', 'timedOut']);
+
+export function journeyIdOf(file) {
+  return JOURNEY_FILE_ID.exec(String(file))?.[1] ?? null;
+}
+
+/** Every journey on the launch list. */
+export const readListedJourneyIds = (file = JOURNEYS_JSON) => new Set(JSON.parse(fs.readFileSync(file, 'utf8')).map((j) => j.id));
 
 export function journeyFiles(dir) {
   return fs
@@ -194,10 +203,10 @@ function pack(files, durations, shards) {
 export const bringsItsStack = (text) => /^\/\/ Stack: own$/m.test(text);
 
 /**
- * The fewest machines whose walks each end within `targetMs`; a machine never mixes two kinds of walk (the custody switch, and
- * whether they run on a stack of their own). When that asks for more than MAX_SHARDS machines, each takes longer.
+ * The fewest machines whose walks each end within `targetMs`; a machine never mixes walks that bring a stack of their own
+ * with walks on the shared one. When that asks for more than MAX_SHARDS machines, each takes longer.
  */
-export function planShards(files, durations, targetMs, kindOf = () => 'on') {
+export function planShards(files, durations, targetMs, kindOf = () => 'shared') {
   const odd = files.find((f) => GLOB_CHARS.test(f));
   if (odd) throw new Error(`journey file name ${JSON.stringify(odd)} would match other files as a glob; rename it`);
   const plan = [];
@@ -251,12 +260,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // A pull request that runs every launch walk is spread as main's own run is: at three minutes a machine it would take 90.
   const few = pull && files.length < launchFiles(all).length;
   const target = few ? Math.max(PR_TARGET_MINUTES * 60_000, ...durations.values()) : SHARD_MINUTES * 60_000;
-  const own = (f) => bringsItsStack(texts.get(f));
-  const plan = planShards(files, durations, target, (f) => `${fileCustody(f)}${own(f) ? ', its own stack' : ''}`);
+  const plan = planShards(files, durations, target, (f) => (bringsItsStack(texts.get(f)) ? 'own' : 'shared'));
   console.error(`journey-shards: ${files.length} files on ${plan.length} machines, aimed at ${minutes(target)} min of walks each`);
-  plan.forEach((bin, i) =>
-    console.error(`shard ${i + 1}: ${minutes(bin.ms)} min, custody ${fileCustody(bin.files[0])}: ${bin.files.join(' ')}`),
-  );
+  plan.forEach((bin, i) => console.error(`shard ${i + 1}: ${minutes(bin.ms)} min: ${bin.files.join(' ')}`));
   for (const bin of plan.filter((b) => b.ms > target))
     console.error(
       `::warning::${bin.files[0]} takes about ${minutes(bin.ms)} min and the run waits on it; move some of its steps into a part file (J-<id>-<part>.pw.mjs) with its own setup`,

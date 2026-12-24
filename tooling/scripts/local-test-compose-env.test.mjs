@@ -123,12 +123,12 @@ test('a variable a YAML comment mentions is still marked', () => {
   assert.deepEqual(Object.fromEntries(markedVariables(compose, '')), { EDGE_X: '${EDGE_X:-}' });
 });
 
-test('composeMarker: each LOCAL TEST port is the loopback port compose publishes, with the stack id and custody switch', () => {
+test('composeMarker: each LOCAL TEST port is the loopback port compose publishes, with the stack id', () => {
   const loop = (port) => [{ host_ip: '127.0.0.1', target: port, published: String(port) }];
   const services = {
     postgres: { ports: [{ host_ip: '127.0.0.1', target: 5432, published: '5433' }] },
     'svc-edge': { ports: loop(4000) },
-    'svc-ledger': { ports: loop(4001), environment: { LEDGER_CUSTODY_LAYER: 'off' } },
+    'svc-ledger': { ports: loop(4001) },
     'svc-identity': { ports: loop(4002) },
     'svc-trade': { ports: loop(4004) },
   };
@@ -136,16 +136,11 @@ test('composeMarker: each LOCAL TEST port is the loopback port compose publishes
   const m = composeMarker(services, id, new Date('2026-11-24T00:00:00Z'));
   assert.equal(m.runtime, 'compose');
   assert.equal(m.stackId, id);
-  assert.equal(m.custodyLayer, 'off');
   assert.deepEqual(m.ports, { postgres: 5433, edge: 4000, ledger: 4001, identity: 4002, trade: 4004 });
   assert.deepEqual(m.database, { host: '127.0.0.1', port: 5433, name: 'intafaced' });
   assert.throws(
     () => composeMarker({ ...services, 'svc-trade': { ports: [{ host_ip: '0.0.0.0', target: 4004, published: '4004' }] } }, id),
     /no loopback port for svc-trade/,
-  );
-  assert.throws(
-    () => composeMarker({ ...services, 'svc-ledger': { ports: loop(4001), environment: { LEDGER_CUSTODY_LAYER: 'maybe' } } }, id),
-    /custody/,
   );
 });
 

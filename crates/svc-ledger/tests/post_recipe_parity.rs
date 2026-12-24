@@ -13,24 +13,9 @@ use svc_ledger::posting::recipe_door::{self, NAMES};
 use svc_ledger::posting::rules;
 
 const GOLDEN: &str = include_str!("fixtures/post-recipe.golden.jsonl");
-const BANK: &str = include_str!("fixtures/recipes/bank.jsonl");
-const BANK_2: &str = include_str!("fixtures/recipes/bank-2.jsonl");
-const OPS: &str = include_str!("fixtures/recipes/ops.jsonl");
-const TOKEN: &str = include_str!("fixtures/recipes/token.jsonl");
 const CAMPAIGNS: &str = include_str!("fixtures/recipes/campaigns.jsonl");
-const P2P: &str = include_str!("fixtures/recipes/p2p.jsonl");
-const MARKET: &str = include_str!("fixtures/recipes/market.jsonl");
 const TRADE: &str = include_str!("fixtures/recipes/trade.jsonl");
-const TRADE_6: &str = include_str!("fixtures/recipes/trade-6.jsonl");
-const TRADE_2: &str = include_str!("fixtures/recipes/trade-2.jsonl");
-const TRADE_3: &str = include_str!("fixtures/recipes/trade-3.jsonl");
-const TRADE_4: &str = include_str!("fixtures/recipes/trade-4.jsonl");
-const TRADE_5: &str = include_str!("fixtures/recipes/trade-5.jsonl");
 const PAY: &str = include_str!("fixtures/recipes/pay.jsonl");
-const PAY_CHARGEBACKS: &str = include_str!("fixtures/recipes/pay-chargebacks.jsonl");
-const PAY_FX: &str = include_str!("fixtures/recipes/pay-fx.jsonl");
-const PAY_2: &str = include_str!("fixtures/recipes/pay-2.jsonl");
-const PAY_3: &str = include_str!("fixtures/recipes/pay-3.jsonl");
 
 fn caller_of(c: &Json) -> Option<Caller> {
     match c.get("kind") {
@@ -70,7 +55,7 @@ fn rust_answer(caller: Option<&Caller>, body: Option<&Json>) -> Json {
     };
     let r = rules::read_post(&prepared.post).unwrap();
     if let Some(caller) = caller
-        && let (_, Err(f)) = gate::apply_binding(caller, &r, false, false)
+        && let (_, Err(f)) = gate::apply_binding(caller, &r, false)
     {
         return refused(&f);
     }
@@ -184,44 +169,14 @@ fn hold(golden: &str, superseded: &[String]) -> Held {
 
 #[test]
 fn the_door_refuses_and_builds_what_the_typescript_door_does() {
-    let bank = hold(BANK, &[]);
-    let bank_2 = hold(BANK_2, &[]);
-    let ops = hold(OPS, &[]);
-    let token = hold(TOKEN, &[]);
     let campaigns = hold(CAMPAIGNS, &[]);
-    let p2p = hold(P2P, &[]);
-    let market = hold(MARKET, &[]);
     let trade = hold(TRADE, &[]);
-    let trade_6 = hold(TRADE_6, &[]);
-    let trade_2 = hold(TRADE_2, &[]);
-    let trade_3 = hold(TRADE_3, &[]);
-    let trade_4 = hold(TRADE_4, &[]);
-    let trade_5 = hold(TRADE_5, &[]);
     let pay = hold(PAY, &[]);
-    let pay_chargebacks = hold(PAY_CHARGEBACKS, &[]);
-    let pay_fx = hold(PAY_FX, &[]);
-    let pay_2 = hold(PAY_2, &[]);
-    let pay_3 = hold(PAY_3, &[]);
-    let superseded: Vec<String> = bank
+    let superseded: Vec<String> = campaigns
         .recipes
         .iter()
-        .chain(&bank_2.recipes)
-        .chain(&ops.recipes)
-        .chain(&token.recipes)
-        .chain(&campaigns.recipes)
-        .chain(&p2p.recipes)
-        .chain(&market.recipes)
         .chain(&trade.recipes)
-        .chain(&trade_6.recipes)
-        .chain(&trade_2.recipes)
-        .chain(&trade_3.recipes)
-        .chain(&trade_4.recipes)
-        .chain(&trade_5.recipes)
         .chain(&pay.recipes)
-        .chain(&pay_chargebacks.recipes)
-        .chain(&pay_fx.recipes)
-        .chain(&pay_2.recipes)
-        .chain(&pay_3.recipes)
         .cloned()
         .collect();
     let frozen = hold(GOLDEN, &superseded);
@@ -229,23 +184,9 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         frozen
             .recipes
             .iter()
-            .chain(&bank.recipes)
-            .chain(&bank_2.recipes)
-            .chain(&ops.recipes)
-            .chain(&token.recipes)
             .chain(&campaigns.recipes)
-            .chain(&p2p.recipes)
-            .chain(&market.recipes)
             .chain(&trade.recipes)
-            .chain(&trade_6.recipes)
-            .chain(&trade_2.recipes)
-            .chain(&trade_3.recipes)
-            .chain(&trade_4.recipes)
             .chain(&pay.recipes)
-            .chain(&pay_chargebacks.recipes)
-            .chain(&pay_fx.recipes)
-            .chain(&pay_2.recipes)
-            .chain(&pay_3.recipes)
             .map(String::as_str)
             .collect::<Vec<_>>(),
         NAMES,
@@ -253,24 +194,9 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     );
     for (name, held) in [
         ("post-recipe", &frozen),
-        ("post-recipe-bank", &bank),
-        ("post-recipe-bank-2", &bank_2),
-        ("post-recipe-ops", &ops),
-        ("post-recipe-token", &token),
         ("post-recipe-campaigns", &campaigns),
-        ("post-recipe-p2p", &p2p),
-        ("post-recipe-market", &market),
         ("post-recipe-trade", &trade),
-        ("post-recipe-trade-6", &trade_6),
-        ("post-recipe-trade-2", &trade_2),
-        ("post-recipe-trade-3", &trade_3),
-        ("post-recipe-trade-4", &trade_4),
-        ("post-recipe-trade-5", &trade_5),
         ("post-recipe-pay", &pay),
-        ("post-recipe-pay-chargebacks", &pay_chargebacks),
-        ("post-recipe-pay-fx", &pay_fx),
-        ("post-recipe-pay-2", &pay_2),
-        ("post-recipe-pay-3", &pay_3),
     ] {
         assert!(
             held.posts > 0,

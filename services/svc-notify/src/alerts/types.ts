@@ -1,4 +1,4 @@
-import type { AlertWait, WaitDraft } from '@intafaced/contracts/alert-wait';
+import type { AlertWait } from '@intafaced/contracts/alert-wait';
 import type { AlertPlan } from './owner-values.js';
 import {
   type SourcedAlertKind,
@@ -172,11 +172,12 @@ export type CreatePriceAlertInput = {
   readonly webhookUrl?: string | null;
   readonly maxOpen?: number;
   readonly plan?: AlertPlan;
-  readonly wait?: WaitDraft;
+  readonly wait?: AlertWait;
 };
 
 export type MarkQuote =
-  | { readonly kind: 'ok'; readonly price: string; readonly at: Date }
+  /** `venueId`: the exchange this price is from, when it is an exchange's. */
+  | { readonly kind: 'ok'; readonly price: string; readonly at: Date; readonly venueId?: string }
   | { readonly kind: 'unavailable'; readonly reason: 'dark' | 'stale' | 'refused'; readonly detail?: string };
 
 /** Whether the source has a price for a market at all. `unavailable`: its list cannot be read right now. */

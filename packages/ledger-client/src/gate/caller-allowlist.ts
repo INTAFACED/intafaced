@@ -15,9 +15,7 @@ export const LEDGER_POST_ALLOWLIST = {
     chargeEarn: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
     chargeCollect: g('agents', 'crates/svc-agents/src/metering/meter.rs'),
   },
-  'svc-bank': {
-    bankTransfer: g('bank', 'crates/svc-bank/src/partner_account/ledger.rs'),
-  },
+  'svc-bank': {},
   'svc-campaigns': {
     sweepFeesToRewards: g('token', 'services/svc-campaigns/src/payouts.ts'),
     campaignRewardLock: g('campaigns', 'services/svc-campaigns/src/payouts.ts'),

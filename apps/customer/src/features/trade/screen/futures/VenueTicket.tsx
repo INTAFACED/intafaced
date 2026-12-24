@@ -22,7 +22,7 @@ import { amountAtStep, moneyUnit, priceAtTick } from '../../venue/own-step';
 import { useMounted, useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
 import { UNKNOWN, fmtPrice } from '../../../../data/format';
-import { useVenueRead } from '../../venue/shared-read';
+import { answerIsYoungerThan, useVenueRead } from '../../venue/shared-read';
 import { useVenueBest } from '../../venue/live-reads';
 import {
   canonicalDecimal,
@@ -639,7 +639,63 @@ export function Ticket({
       costOf: (amount) => totalOf(figuresOf(on, kind, amount, at, book)),
     });
   };
-  const largest = ladder ? null : largestFor(side, type, sizeAt, quotes);
+  const hasWait = waiting !== null;
+  const hasQuotes = quotes !== null;
+  const quoteBid = quotes?.bid ?? null;
+  const quoteAsk = quotes?.ask ?? null;
+  const largest = useMemo(() => {
+    if (ladder) return null;
+    const book: Quotes | null = hasQuotes ? { bid: quoteBid, ask: quoteAsk } : null;
+    const own: RoomFor | null =
+      !reduceOnly && exchangeRoom
+        ? { room: exchangeRoom, side, leverageBps: inUse?.leverageBps ?? exchangeRoom.leverageBps, held: heldPosition }
+        : null;
+    if (own) return roomSize(own, { type, price: sizeAt, waits: hasWait }, market.lotSize);
+    return largestSize({
+      free,
+      price: sizeAt,
+      leverage: inUse ? String(inUse.leverageBps / 10_000) : null,
+      feeBps:
+        sizeAt === null ? null : openingFeeBps(market, type, side, sizeAt, book && { bestBid: book.bid, bestAsk: book.ask }, builderFeeBps),
+      lot: market.lotSize,
+      reduceOnly,
+      against: heldPosition && (heldPosition.side === 'long') !== (side === 'buy') ? heldPosition.size : null,
+      costOf: (amount) => {
+        const figures = ticketSummary({
+          crossAvailable,
+          market,
+          side,
+          type,
+          book: book && { bestBid: book.bid, bestAsk: book.ask },
+          size: amount,
+          entry: sizeAt,
+          fillAt: fillEstimate(side, sizeAt, book),
+          position: inUse,
+          held: heldPosition,
+          reduceOnly,
+          builderFeeBps,
+        });
+        return figures?.margin != null && figures.fee !== null ? sumDecimals([figures.margin, figures.fee]) : null;
+      },
+    });
+  }, [
+    ladder,
+    hasQuotes,
+    quoteBid,
+    quoteAsk,
+    reduceOnly,
+    exchangeRoom,
+    side,
+    inUse,
+    heldPosition,
+    type,
+    sizeAt,
+    hasWait,
+    market,
+    free,
+    builderFeeBps,
+    crossAvailable,
+  ]);
   const shared = share === null ? null : sizeOfShare(share, largest, market.lotSize);
   const size = bought ? (bought.ok ? bought.size : '') : shared ? (shared.ok ? shared.size : '') : sizeOf(sized);
   const summary = ladder ? null : figuresOf(side, type, size, sizeAt, quotes);
@@ -750,8 +806,49 @@ export function Ticket({
 
   const onTicket = { side, type, price, size, sized, value, share, follows: type === 'market' && untouched, waits: waiting };
 
-  const termsOf = ({ unit: _shownUnit, exitUnit: _shownExitUnit, leverage: _unsignedLeverage, ...asked }: TicketDraft) =>
-    JSON.stringify([side, { ...asked, price: priceTyped ? typedPrice : '', priceTyped: priceTyped && typedPrice !== '' }, limitTif]);
+  interface TicketTerms {
+    readonly side: 'buy' | 'sell';
+    readonly draft: TicketDraft;
+    readonly price: string;
+    readonly priceTyped: boolean;
+    readonly limitTif: VenueTimeInForce;
+  }
+  const sameTerms = (a: TicketTerms, b: TicketTerms): boolean =>
+    a.side === b.side &&
+    a.price === b.price &&
+    a.priceTyped === b.priceTyped &&
+    a.limitTif === b.limitTif &&
+    a.draft.type === b.draft.type &&
+    a.draft.entersOn === b.draft.entersOn &&
+    a.draft.triggerPrice === b.draft.triggerPrice &&
+    a.draft.ladder === b.draft.ladder &&
+    a.draft.ladderDraft.start === b.draft.ladderDraft.start &&
+    a.draft.ladderDraft.end === b.draft.ladderDraft.end &&
+    a.draft.ladderDraft.count === b.draft.ladderDraft.count &&
+    a.draft.typedIn === b.draft.typedIn &&
+    a.draft.size === b.draft.size &&
+    a.draft.value === b.draft.value &&
+    a.draft.share === b.draft.share &&
+    a.draft.fromRisk === b.draft.fromRisk &&
+    a.draft.risk === b.draft.risk &&
+    a.draft.adjustPrice === b.draft.adjustPrice &&
+    a.draft.marginAsset === b.draft.marginAsset &&
+    a.draft.takeProfit.unit === b.draft.takeProfit.unit &&
+    a.draft.takeProfit.text === b.draft.takeProfit.text &&
+    a.draft.stopLoss.unit === b.draft.stopLoss.unit &&
+    a.draft.stopLoss.text === b.draft.stopLoss.text &&
+    a.draft.reduceOnly === b.draft.reduceOnly &&
+    a.draft.label === b.draft.label &&
+    a.draft.tif === b.draft.tif &&
+    a.draft.sizeTyped === b.draft.sizeTyped &&
+    a.draft.typeChosen === b.draft.typeChosen;
+  const termsOf = (asked: TicketDraft): TicketTerms => ({
+    side,
+    draft: asked,
+    price: priceTyped ? typedPrice : '',
+    priceTyped: priceTyped && typedPrice !== '',
+    limitTif,
+  });
   const ticketNow = termsOf(draft);
   const ownTicketNow = termsOf(ownDraft);
   const request = useRef(0);
@@ -762,7 +859,7 @@ export function Ticket({
   if (writesOfThePress.current) {
     writesOfThePress.current = false;
     ticketSeen.current = ticketNow;
-  } else if (ticketNow !== ticketSeen.current) {
+  } else if (!sameTerms(ticketNow, ticketSeen.current)) {
     ticketSeen.current = ticketNow;
     request.current++;
   }
@@ -1307,7 +1404,16 @@ export function Ticket({
     if (waits && !onStep(waits.price, priceStepOf(market, waits.price)))
       return refuseAt('trigger', offStepText(waits.price, 'Price off step'));
     const fillsNow = type === 'market' && !waits;
-    const now = fillsNow ? await venue.bestPrices(market.symbol) : null;
+    const liveBest =
+      best.live === true &&
+      best.data &&
+      best.data.value.symbol === market.symbol &&
+      best.data.value.bid !== null &&
+      best.data.value.ask !== null &&
+      answerIsYoungerThan(best.data, 1_000)
+        ? ({ ok: true as const, data: best.data } as const)
+        : null;
+    const now = fillsNow ? (liveBest ?? (await venue.bestPrices(market.symbol))) : null;
     if (ticketChangedSincePress()) return;
     if (now?.ok && now.data.value.symbol !== market.symbol) return setProblem(t('Review another market'));
     const automaticBound = fillsNow && (follows || !price.trim());
@@ -1431,7 +1537,7 @@ export function Ticket({
     if (!reduceOnly && exitLegs.length > 0) {
       const [mark, bookRead] = await Promise.all([
         exitSource(market.triggerSources) === 'mark' ? markNow() : null,
-        type === 'limit' && limitTif === 'GTC' ? venue.bestPrices(market.symbol) : null,
+        type === 'limit' && limitTif === 'GTC' ? (liveBest ?? venue.bestPrices(market.symbol)) : null,
       ]);
       if (ticketChangedSincePress()) return;
       const crosses = bookRead?.ok ? (side === 'buy' ? bookRead.data.value.ask : bookRead.data.value.bid) : mark;
@@ -2458,7 +2564,7 @@ export function Ticket({
       data-testid="venue-ticket"
       data-lit-part="ticket"
       data-market-held={
-        ownTicketNow !== initialTicket.current || touched || review || routed || splitOffer || splitReview || attached || exitType
+        !sameTerms(ownTicketNow, initialTicket.current) || touched || review || routed || splitOffer || splitReview || attached || exitType
           ? 'true'
           : undefined
       }

@@ -1003,26 +1003,11 @@ fn an_operator_reversal_returns_every_own_account_to_where_it_was() {
 }
 
 fn recorded_bodies() -> Vec<(Option<Caller>, Json)> {
-    const FILES: [&str; 19] = [
+    const FILES: [&str; 4] = [
         include_str!("fixtures/post-recipe.golden.jsonl"),
-        include_str!("fixtures/recipes/bank.jsonl"),
-        include_str!("fixtures/recipes/bank-2.jsonl"),
-        include_str!("fixtures/recipes/ops.jsonl"),
-        include_str!("fixtures/recipes/token.jsonl"),
         include_str!("fixtures/recipes/campaigns.jsonl"),
-        include_str!("fixtures/recipes/p2p.jsonl"),
-        include_str!("fixtures/recipes/market.jsonl"),
         include_str!("fixtures/recipes/trade.jsonl"),
-        include_str!("fixtures/recipes/trade-6.jsonl"),
-        include_str!("fixtures/recipes/trade-2.jsonl"),
-        include_str!("fixtures/recipes/trade-3.jsonl"),
-        include_str!("fixtures/recipes/trade-4.jsonl"),
-        include_str!("fixtures/recipes/trade-5.jsonl"),
         include_str!("fixtures/recipes/pay.jsonl"),
-        include_str!("fixtures/recipes/pay-chargebacks.jsonl"),
-        include_str!("fixtures/recipes/pay-fx.jsonl"),
-        include_str!("fixtures/recipes/pay-2.jsonl"),
-        include_str!("fixtures/recipes/pay-3.jsonl"),
     ];
     let mut out = Vec::new();
     for file in FILES {
@@ -1117,7 +1102,7 @@ fn redraw(rng: &mut Rng, j: &Json, depth: usize) -> Json {
 fn every_post_a_recipe_builds_from_inputs_it_accepts_is_a_valid_post() {
     let bodies = recorded_bodies();
     assert!(
-        bodies.len() >= 300,
+        bodies.len() >= 120,
         "only {} recorded recipe bodies are postable",
         bodies.len()
     );
@@ -1128,6 +1113,11 @@ fn every_post_a_recipe_builds_from_inputs_it_accepts_is_a_valid_post() {
             _ => None,
         })
         .collect();
+    assert_eq!(
+        recipes.len(),
+        recipe_door::NAMES.len(),
+        "a recipe has no postable recorded body: {recipes:?}"
+    );
     eprintln!(
         "I11: {} recorded bodies across {} of {} recipes",
         bodies.len(),

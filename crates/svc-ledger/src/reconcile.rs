@@ -21,22 +21,6 @@ pub const RECONCILE_IN_PROGRESS: &str = "ledger.reconcile_in_progress";
 pub const RECONCILE_INCOMPLETE: &str = "ledger.reconcile_incomplete";
 pub const RECONCILE_FREEZE_FAILED: &str = "ledger.reconcile_freeze_failed";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CustodyLayer {
-    On,
-    Off,
-}
-
-impl CustodyLayer {
-    pub fn from_on(on: bool) -> CustodyLayer {
-        if on {
-            CustodyLayer::On
-        } else {
-            CustodyLayer::Off
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProofError {
     Corrupt(String),
@@ -165,13 +149,10 @@ pub struct CustomerHit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CustomerCheck {
-    On,
-    Off {
-        ok: bool,
-        accounts_checked: i64,
-        open: Vec<CustomerHit>,
-    },
+pub struct CustomerCheck {
+    pub ok: bool,
+    pub accounts_checked: i64,
+    pub open: Vec<CustomerHit>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,10 +194,7 @@ pub struct Report {
 
 impl Report {
     pub fn open_customer_balances(&self) -> Option<usize> {
-        match &self.customer_balances {
-            Some(CustomerCheck::Off { open, .. }) => Some(open.len()),
-            _ => None,
-        }
+        self.customer_balances.as_ref().map(|c| c.open.len())
     }
 
     pub fn json(&self) -> Json {
@@ -310,32 +288,22 @@ fn unfinished_json(items: &[Unfinished]) -> Json {
 }
 
 fn customer_json(c: &CustomerCheck) -> Json {
-    match c {
-        CustomerCheck::On => Json::obj([("custodyLayer", Json::str("on"))]),
-        CustomerCheck::Off {
-            ok,
-            accounts_checked,
-            open,
-        } => Json::obj([
-            ("custodyLayer", Json::str("off")),
-            ("ok", Json::Bool(*ok)),
-            ("accountsChecked", Json::int(*accounts_checked)),
-            (
-                "open",
-                Json::Array(
-                    open.iter()
-                        .map(|h| {
-                            Json::obj([
-                                ("accountId", Json::str(h.account_id.clone())),
-                                ("assetId", Json::str(h.asset_id.clone())),
-                                ("balance", Json::str(h.balance.clone())),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-        ]),
-    }
+    let open = c
+        .open
+        .iter()
+        .map(|h| {
+            Json::obj([
+                ("accountId", Json::str(h.account_id.clone())),
+                ("assetId", Json::str(h.asset_id.clone())),
+                ("balance", Json::str(h.balance.clone())),
+            ])
+        })
+        .collect();
+    Json::obj([
+        ("ok", Json::Bool(c.ok)),
+        ("accountsChecked", Json::int(c.accounts_checked)),
+        ("open", Json::Array(open)),
+    ])
 }
 
 fn count(n: usize) -> i64 {
@@ -615,13 +583,7 @@ pub fn is_customer_balance_account(owner_type: &str, owner_id: &str) -> bool {
     }
 }
 
-pub fn customer_balances(
-    c: &mut impl GenericClient,
-    custody: CustodyLayer,
-) -> Result<CustomerCheck, ProofError> {
-    if custody == CustodyLayer::On {
-        return Ok(CustomerCheck::On);
-    }
+pub fn customer_balances(c: &mut impl GenericClient) -> Result<CustomerCheck, ProofError> {
     let rows = c.query(
         "SELECT id::text, asset_id, owner_type::text, owner_id, balance::text FROM ledger.accounts ORDER BY id ASC",
         &[],
@@ -642,7 +604,7 @@ pub fn customer_balances(
             });
         }
     }
-    Ok(CustomerCheck::Off {
+    Ok(CustomerCheck {
         ok: open.is_empty(),
         accounts_checked: checked,
         open,
@@ -677,14 +639,13 @@ pub fn proof_result(ok: bool, balances: &Balances, chain: &Chain, unfinished: us
 
 pub fn run_reconciliation(
     c: &mut impl GenericClient,
-    custody: CustodyLayer,
     now_ms: fn() -> i64,
 ) -> Result<Report, ProofError> {
     let balance_check = reconcile_balances(c);
     let mut walk = ChainWalk::new(CHAIN_BATCH, None);
     let started = walk.start(c);
     let total_check = totals_by_asset(c);
-    let customer_check = customer_balances(c, custody);
+    let customer_check = customer_balances(c);
     let chain_check = started.and_then(|()| walk.finish(c));
 
     let balances = balance_check.clone().unwrap_or(Balances {
@@ -703,7 +664,7 @@ pub fn run_reconciliation(
         .map(|(a, _)| a.clone())
         .collect();
     let customer = customer_check.clone().ok();
-    let customer_open = matches!(customer, Some(CustomerCheck::Off { ok: false, .. }));
+    let customer_open = matches!(customer, Some(CustomerCheck { ok: false, .. }));
     let mut incomplete = Vec::new();
     let mut corrupt = Vec::new();
     let failures = [
@@ -809,7 +770,6 @@ pub type Prove<'a> = &'a (dyn Fn(&mut Client) -> Result<Report, ProofError> + Sy
 
 pub struct SnapshotOptions<'a> {
     pub statement_timeout_ms: i64,
-    pub custody: CustodyLayer,
     pub now_ms: fn() -> i64,
     pub prove: Option<Prove<'a>>,
     pub reserve_failure: Option<ProofError>,
@@ -889,14 +849,7 @@ fn bounded(message: &str) -> String {
 }
 
 fn report_detail(r: &Report) -> Vec<(String, Json)> {
-    let off = match &r.customer_balances {
-        Some(CustomerCheck::Off {
-            accounts_checked,
-            open,
-            ..
-        }) => Some((accounts_checked, open)),
-        _ => None,
-    };
+    let customer = r.customer_balances.as_ref();
     let first_drift = if r.balances.ok {
         Json::Null
     } else {
@@ -929,15 +882,16 @@ fn report_detail(r: &Report) -> Vec<(String, Json)> {
         ("result".to_owned(), Json::str(r.result.as_str())),
         (
             "customerBalancesChecked".to_owned(),
-            off.map_or(Json::Null, |(n, _)| Json::int(*n)),
+            customer.map_or(Json::Null, |c| Json::int(c.accounts_checked)),
         ),
         (
             "customerBalancesOpen".to_owned(),
-            off.map_or(Json::Null, |(_, o)| Json::int(count(o.len()))),
+            customer.map_or(Json::Null, |c| Json::int(count(c.open.len()))),
         ),
         (
             "firstCustomerBalanceAccountId".to_owned(),
-            off.and_then(|(_, o)| o.first())
+            customer
+                .and_then(|c| c.open.first())
                 .map_or(Json::Null, |h| Json::str(h.account_id.clone())),
         ),
         (
@@ -1226,7 +1180,7 @@ fn prove_in(
     learned.phase = Phase::Proof;
     let proved = match options.prove {
         Some(prove) => prove(&mut s.conn)?,
-        None => run_reconciliation(&mut s.conn, options.custody, options.now_ms)?,
+        None => run_reconciliation(&mut s.conn, options.now_ms)?,
     };
     let report = if tip.is_some() {
         proved

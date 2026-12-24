@@ -22,7 +22,7 @@ use svc_ledger::approval::{Approvals, Refused};
 use svc_ledger::clock::system_ms;
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::reconcile::{CustodyLayer, DEFAULT_STATEMENT_TIMEOUT_MS};
+use svc_ledger::reconcile::DEFAULT_STATEMENT_TIMEOUT_MS;
 
 use super::TestDb;
 
@@ -49,7 +49,6 @@ pub fn door_config(db: &TestDb, bus: Arc<MemoryBus>, approvals: Box<dyn Approval
         clock_skew_bound_ms: None,
         now_ms: system_ms,
         log: Logger::new("info", Box::new(std::io::sink())),
-        custody: CustodyLayer::On,
         reconcile_statement_timeout_ms: DEFAULT_STATEMENT_TIMEOUT_MS,
         posting: super::idle_posting(),
         reconciliation_sources: Arc::new(svc_ledger::controls::sources::Unset),

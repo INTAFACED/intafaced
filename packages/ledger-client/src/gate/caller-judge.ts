@@ -21,12 +21,6 @@ export interface CallerBindingOptions {
   readonly keysConfigured?: boolean;
 }
 
-export const KEY_REQUIRED_RECIPES: ReadonlySet<RecipeName> = new Set<RecipeName>([
-  'buybackOrderHold',
-  'buybackOrderHoldRelease',
-  'buybackTakerFill',
-]);
-
 export type WirePost = {
   module: string;
   reason: string;

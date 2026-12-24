@@ -22,9 +22,7 @@ use svc_bank::partner_account::{Wiring, closure};
 use support::TestDb;
 use svc_bank::partner_account::ledger::AccountRef;
 use svc_bank::partner_account::ledger::Balance;
-use svc_bank::partner_account::ledger::BankTransfer;
 use svc_bank::partner_account::ledger::Ledger;
-use svc_bank::partner_account::ledger::PostError;
 
 const SECRET: &str = "a-bank-closure-check-edge-secret-long-0";
 const INTERNAL: &str = "bank-closure-check-secret-at-least-32-characters";
@@ -61,12 +59,6 @@ impl Ledger for Balances {
                 amount: parse_amount(r.5).unwrap(),
             })
             .collect())
-    }
-    fn posts(&self) -> bool {
-        false
-    }
-    fn bank_transfer(&self, _: &BankTransfer) -> Result<String, PostError> {
-        Err(PostError::Other("the closure check never posts".into()))
     }
 }
 

@@ -64,7 +64,6 @@ fn ledger_env_loads_valid_configs_normalizes_rails_and_refuses_every_invalid_set
             ("LEDGER_CLOCK_SKEW_BOUND_MS", "5000"),
             ("LEDGER_RECONCILE_MAX_STALE_HOURS", "48"),
             ("RECONCILE_MAX_CONSECUTIVE_INCOMPLETE", "3"),
-            ("LEDGER_CUSTODY_LAYER", "on"),
             ("LEDGER_POSTING_ENABLED", " YES "),
             ("IDENTITY_URL", "http://identity:4002"),
             (
@@ -97,8 +96,6 @@ fn ledger_env_loads_valid_configs_normalizes_rails_and_refuses_every_invalid_set
     // Accepted empty/off/loopback optional overrides
     for extra in [
         &[("LEDGER_RECONCILE_STATEMENT_TIMEOUT_MS", "")][..],
-        &[("LEDGER_CUSTODY_LAYER", "off")][..],
-        &[("LEDGER_CUSTODY_LAYER", "")][..],
         &[("LEDGER_POSTING_ENABLED", "false")][..],
         &[("LEDGER_POSTING_ENABLED", "")][..],
         &[("LEDGER_CLOCK_SKEW_BOUND_MS", "")][..],
@@ -172,11 +169,6 @@ fn ledger_env_loads_valid_configs_normalizes_rails_and_refuses_every_invalid_set
             &[("RECONCILE_MAX_CONSECUTIVE_INCOMPLETE", "0")],
             &[],
             "RECONCILE_MAX_CONSECUTIVE_INCOMPLETE",
-        ),
-        (
-            &[("LEDGER_CUSTODY_LAYER", "maybe")],
-            &[],
-            "LEDGER_CUSTODY_LAYER",
         ),
         (&[("IDENTITY_URL", "identity")], &[], "IDENTITY_URL"),
         (

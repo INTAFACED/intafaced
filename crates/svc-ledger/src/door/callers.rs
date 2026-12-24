@@ -4,20 +4,14 @@
 
 /// `(door, callers)`, in the gate's order.
 pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
-    (
-        "post",
-        &["svc-agents", "svc-bank", "svc-campaigns", "svc-trade"],
-    ),
-    (
-        "postRecipe",
-        &["svc-agents", "svc-bank", "svc-campaigns", "svc-trade"],
-    ),
+    ("post", &["svc-agents", "svc-campaigns", "svc-trade"]),
+    ("postRecipe", &["svc-agents", "svc-campaigns", "svc-trade"]),
     (
         "balance",
         &[
             "svc-agents",
-            "svc-bank",
             "svc-trade",
+            "svc-bank",
             "svc-token",
             "svc-tax",
         ],
@@ -26,8 +20,8 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
         "balances",
         &[
             "svc-agents",
-            "svc-bank",
             "svc-trade",
+            "svc-bank",
             "svc-token",
             "svc-tax",
         ],
@@ -36,8 +30,8 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
         "txByKey",
         &[
             "svc-agents",
-            "svc-bank",
             "svc-trade",
+            "svc-bank",
             "svc-token",
             "svc-tax",
             "svc-ops",
@@ -48,8 +42,8 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
         "txById",
         &[
             "svc-agents",
-            "svc-bank",
             "svc-trade",
+            "svc-bank",
             "svc-token",
             "svc-tax",
         ],
@@ -58,8 +52,8 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
         "history",
         &[
             "svc-agents",
-            "svc-bank",
             "svc-trade",
+            "svc-bank",
             "svc-token",
             "svc-tax",
         ],
@@ -68,8 +62,8 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
         "historyPage",
         &[
             "svc-agents",
-            "svc-bank",
             "svc-trade",
+            "svc-bank",
             "svc-token",
             "svc-tax",
         ],
@@ -79,8 +73,8 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
         "assetsList",
         &[
             "svc-agents",
-            "svc-bank",
             "svc-trade",
+            "svc-bank",
             "svc-token",
             "svc-tax",
         ],
@@ -89,8 +83,8 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 15] = [
         "assetsGet",
         &[
             "svc-agents",
-            "svc-bank",
             "svc-trade",
+            "svc-bank",
             "svc-token",
             "svc-tax",
         ],

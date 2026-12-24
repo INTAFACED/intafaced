@@ -53,7 +53,7 @@ describe('the paper options book (PG-hard)', () => {
       bus: new MemoryEventBus('svc-trade'),
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
+      futuresEnabled: true,
       optionsTestQuotes: QUOTES,
       optionsQuoteSource,
       paperOptionsStartBalance: startBalance === null ? null : amt(startBalance),

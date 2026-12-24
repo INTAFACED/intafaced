@@ -37,7 +37,6 @@ export interface TradeServiceOptions {
   optionsQuoteSource?: OptionQuoteSource | null;
   paperOptionsStartBalance?: Amount | null;
   paperOptionMarks?: PaperOptionMarkSource;
-  spotEnabled?: boolean;
   futuresEnabled?: boolean;
   bus?: EventBus;
   feeSchedule?: OwnerFeeSchedule;
@@ -101,7 +100,7 @@ export class TradeService {
       book: this.paperOptions,
       bus: options.bus,
       marketLifecycle: options.marketLifecycle,
-      ordersEnabled: options.spotEnabled === true || options.futuresEnabled === true,
+      ordersEnabled: options.futuresEnabled === true,
       now: this.now,
       feeSchedule: () => feeScheduleAt(sql, this.feeSchedule, this.now()),
       marketById: (id) => this.marketById(id),

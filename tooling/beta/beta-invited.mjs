@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,7 +33,6 @@ export const agentsInvite = (token) => {
   return t.startsWith(AGENTS_INVITE_PREFIX) || AGENTS_ACCESS_EMAIL_SHA256.some((h) => t.endsWith(`-${h.slice(0, 10)}`));
 };
 
-export const grantRef = (userId) => `beta-invite-${userId}`;
 export const PARTNER_FUND_ID = 'beta-invite:v2';
 
 export function planPartner({ granted, tokens }) {
@@ -177,8 +175,6 @@ async function pass({ root, checkout }) {
     for (const u of users) ownerOf.set(u.id, invitedOwner(u.email, tokens));
     return planPass({ users, approved, pending, tokens, granted: readJson(files.granted, {}), revoked: readRevoked(files.invited) });
   };
-  const { stackCustodyOff } = await import(pathToFileURL(path.join(checkout, 'tooling', 'scripts', 'local-test-state.mjs')).href);
-  const ledgerGrant = !stackCustodyOff();
   let plan = read();
   if (plan.approve.length) {
     const ctx = await gates.makeContext({ log: (l) => console.log(l) });
@@ -191,42 +187,10 @@ async function pass({ root, checkout }) {
     plan = read();
   }
   for (const f of plan.fund) {
-    if (!ledgerGrant) {
-      const granted = readJson(files.granted, {});
-      granted[f.userId] = { token: f.token, asset: GRANT.asset, amount: GRANT.amount, at: new Date().toISOString(), ledger: false };
-      writePrivate(files.granted, granted);
-      console.log(
-        `invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} granted at the TEST partner only (custody off: nothing in the ledger)`,
-      );
-      continue;
-    }
-    const r = spawnSync(
-      process.execPath,
-      [
-        path.join(checkout, 'tooling', 'scripts', 'local-test-stack.mjs'),
-        'fund',
-        f.email,
-        GRANT.asset,
-        GRANT.amount,
-        '--ref',
-        grantRef(f.userId),
-      ],
-      { cwd: checkout, encoding: 'utf8', timeout: 60_000 },
-    );
-    if (r.status !== 0) {
-      console.log(
-        `invited ${f.email}: TEST funds NOT added (exit ${r.status}): ${String(r.stderr || r.stdout)
-          .trim()
-          .split('\n')
-          .at(-1)}`,
-      );
-      continue;
-    }
     const granted = readJson(files.granted, {});
     granted[f.userId] = { token: f.token, asset: GRANT.asset, amount: GRANT.amount, at: new Date().toISOString() };
     writePrivate(files.granted, granted);
-    markChanged(files.changed, f.token);
-    console.log(`invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} added through the ledger (ref ${grantRef(f.userId)})`);
+    console.log(`invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} granted at the TEST partner`);
   }
   await keepAtPartner({ gates, tokens, files });
   // On practice nobody needs dollars on the test network; what is on its way there waits and goes on after the switch back.
