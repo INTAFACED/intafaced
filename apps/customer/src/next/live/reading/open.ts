@@ -137,6 +137,7 @@ function noStop({ trades, coins, whatIf }: Open): Finding | null {
     {
       id: 'no stop',
       words: say.noStopWords(about),
+      stands: say.noStopWords({ ...about, cost: null }),
       how: trades.length > 1 ? say.countHow({ none: none.length, of: trades.length }) : say.HOW.stops,
       figures: [...lost, counted],
       ...opens,
@@ -185,6 +186,7 @@ function ifItMoves({ trades, coins, whatIf }: Open, both: boolean): Finding | nu
         coins: both ? own : null,
         unsure: x.unsure,
       }),
+      stands: '',
       how: say.HOW.look,
       figures: [
         ...(both ? [usd(say.heldName(amount, asset), x.coins, one.market)] : []),
@@ -219,6 +221,7 @@ function ifEverythingMoves({ trades, coins, opening, whatIf }: Open): Finding | 
       gone: count('liquidation'),
       unsure: x.unsure,
     }),
+    stands: '',
     how: without ? say.HOW.unpriced : say.HOW.look,
     figures: [
       ...(dec(x.coins) === ZERO ? [] : [usd('Your coins', x.coins)]),

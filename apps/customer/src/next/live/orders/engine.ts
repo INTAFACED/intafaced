@@ -35,7 +35,7 @@ import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Probl
 import type { Allow } from '../access';
 import { cell } from '../cell';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
-import { positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
+import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import {
   arrived,
@@ -49,6 +49,7 @@ import {
   heldBack,
   nameOf,
   toldWords,
+  nothingLeft,
   UNSENT,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
@@ -86,8 +87,8 @@ export interface OrdersDeps {
   readonly watchActing?: (changed: () => void) => () => void;
   readonly box?: Box;
   readonly locks?: Pick<LockManager, 'request'>;
-  /** Called when something of ours may have changed the account, so that what is on the screen is read again. */
-  readonly moved?: () => void;
+  /** Called when something of ours may have changed the account, and in which market, so that what is on the screen is read again. */
+  readonly moved?: (market: string) => void;
   /** What the account stands at, for the moment before a market was read. */
   readonly standing?: () => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
@@ -162,6 +163,21 @@ const GONE = new Set(['unknown_order', 'order_final']);
 const FINAL = new Set(['canceled', 'filled', 'rejected', 'expired']);
 /** What a step that never went out leaves undone. An order is what was asked for, so its absence is always said. */
 const undone = (steps: readonly Step[]): string[] => steps.flatMap((step) => step.without ?? (step.do === 'order' ? UNSENT : []));
+
+/** The same of every step, also of one that has no words of its own for it. */
+const neverSent = (steps: readonly Step[], market: string): string[] => [
+  ...new Set(
+    steps.map(
+      (step) =>
+        step.without ??
+        (step.do === 'order'
+          ? UNSENT
+          : step.do === 'sweep'
+            ? `If anything still rests in ${coinOf(market)}, it stays.`
+            : `${nameOf(step, market)} wasn't sent.`),
+    ),
+  ),
+];
 
 const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`);
 const capital = (words: string): string => words.replace(/^./, (one) => one.toUpperCase());
@@ -874,6 +890,8 @@ export function createOrders(deps: OrdersDeps) {
         words,
         sent: [...hold.sent, proof],
         asked: asked ? [...hold.asked, asked] : hold.asked,
+        // Written down with it: after a reload nobody else knows that more was to come.
+        after: neverSent(steps.slice(at + 1), market),
       };
       // Written down first. If that fails it throws, and the signature never leaves this browser.
       holdsHere.put(next);
@@ -957,7 +975,7 @@ export function createOrders(deps: OrdersDeps) {
           // It stands on the list as it was: that holds the market just as well.
         }
         tellHolds();
-        moved?.();
+        moved?.(market);
         return { result: 'unanswered', words: hold.words };
       }
       if (sent.is === 'refused' && moves) {
@@ -1019,7 +1037,7 @@ export function createOrders(deps: OrdersDeps) {
       // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
     }
     tellHolds();
-    moved?.();
+    moved?.(market);
     if (main === null && parts.length > 0 && steps[0]?.moves)
       return refused({ refused: stopped!.refused, words: ['No order moved.', ...failed()].join(' ') });
     if (main === null) {
@@ -1034,6 +1052,18 @@ export function createOrders(deps: OrdersDeps) {
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again.
     const after = reads ? null : await read(market);
     const position = after?.ok ? positionIn(after.facts) : null;
+    // One order says what is left of the trade. Where a press was several, no one sum of what filled says it.
+    const [one, ...others] = steps.filter((step) => step.do === 'order');
+    const left =
+      after?.ok &&
+      now.ok &&
+      one?.do === 'order' &&
+      one.intent.kind === 'place_order' &&
+      others.length === 0 &&
+      !one.moves &&
+      main.filled !== '0'
+        ? openAfter(positionIn(now.facts), { side: one.intent.side, filled: main.filled }, position)
+        : undefined;
     // Its own stop says nothing about what was open before: while that can't be read, nobody says that all of it is covered.
     const alone = mine.plan.preview.effect !== 'adds' && main.protected === true;
     const isProtected = after?.ok ? position !== null && covered(position, after.facts.orders) : alone;
@@ -1043,6 +1073,7 @@ export function createOrders(deps: OrdersDeps) {
       price: main.price,
       orders: main.ids,
       protected: isProtected || (position === null && alone),
+      ...(left === undefined ? {} : { left }),
       ...(parts.length > 1 || steps[0]?.moves ? { parts } : {}),
     };
   }
@@ -1458,9 +1489,13 @@ export function createOrders(deps: OrdersDeps) {
     const stays = found.is === 'reached' ? await stillBeside(held) : null;
     if (stays === 'unread') return;
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
-    mine.settle(held, null, { reached: found.is === 'reached' && !didNothing(found.order), words: became(held, found, stays) });
+    mine.settle(held, null, {
+      reached: found.is === 'reached' && !didNothing(found.order),
+      words: became(held, found, stays),
+      whole: nothingLeft(held, found, stays),
+    });
     tellHolds();
-    moved?.();
+    moved?.(held.market);
     void read(held.market);
   }
 

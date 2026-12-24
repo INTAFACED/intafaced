@@ -20,6 +20,8 @@ export interface Booked {
   readonly by: ReadonlyMap<MarketId, Scaled>;
   /** What it cost to move money, which no trade paid: Activity has it among the fees. */
   readonly moving: Scaled;
+  /** They bought or sold coins as well. None of the sums holds that. */
+  readonly coins: boolean;
 }
 export interface Past {
   /** By the time they closed, the first one first. */
@@ -121,7 +123,7 @@ const costs: Kind = (past) => {
     id: 'costs',
     theme: 'costs',
     words: say.costsWords({ made, fees, funding, left, since: past.since }),
-    how: say.bookedHow(booked.moving),
+    how: say.bookedHow(booked),
     figures: [usd('Made before costs', made), usd('Fees', -fees), usd('Funding', funding), usd('Left', left)],
     good: false,
     sure: 'counted',
@@ -201,7 +203,7 @@ const carries: Kind = (past) => {
     id: 'coin that carries',
     theme: 'coins',
     words: say.carriesWords({ coin, made: top.sum, rest, whole: all.whole }),
-    how: say.HOW.booked,
+    how: say.bookedHow({ ...past.booked!, moving: ZERO }),
     figures: [usd(coin, top.sum, top.market), usd('Everything else', rest)],
     market: top.market,
     good: rest >= ZERO,
@@ -222,7 +224,7 @@ const eats: Kind = (past) => {
     id: 'coin that costs',
     theme: 'coins',
     words: say.eatsWords({ coin, lost: low.sum, rest, whole: all.whole, trades: low.facts.length }),
-    how: say.HOW.booked,
+    how: say.bookedHow({ ...past.booked!, moving: ZERO }),
     figures: [usd(coin, low.sum, low.market), usd('Everything else', rest), many('Trades', low.facts.length)],
     market: low.market,
     good: false,
@@ -503,7 +505,7 @@ const added: Kind = (past) => {
     id: 'added while behind',
     theme: 'size',
     words: say.addedWords({ trades: group.length, won, result, rest }),
-    how: compared(past, group),
+    how: say.HOW.added(group.length, past.facts.length),
     figures: [usd('Those trades', result), usd('The rest', rest), many('Trades', group.length), many('Came back', won)],
     good: false,
     sure: 'counted',

@@ -13,7 +13,13 @@ import { walletTokens } from './where-it-sits';
 const AS_OF = '2026-12-13T01:40:00.000Z';
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const PRICES = { published: true, source: 'TEST prices', asOf: AS_OF, test: true, prices: [{ asset: 'USDC', usd: '1' }] } as never;
-const VENUE: VenueRead = { asOf: AS_OF, rows: [], vaults: { read: false, notOffered: false }, staking: { read: false, detail: '' } };
+const VENUE: VenueRead = {
+  asOf: AS_OF,
+  rows: [],
+  worth: null,
+  vaults: { read: false, notOffered: false },
+  staking: { read: false, detail: '' },
+};
 const HELD_BACK: WithdrawalsRead = {
   asOf: AS_OF,
   value: [

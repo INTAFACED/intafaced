@@ -1275,6 +1275,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   }
 
   async fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>> {
+    const user = this.user(account);
     const seen = await this.fillsSince(account, since);
     const list: (UserVenueFill & { readonly tid: string })[] = [];
     for (const [fillId, f] of seen) {
@@ -1299,6 +1300,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
         realisedPnl: perp && !dir.startsWith('Open') ? amt(f.closedPnl, 'closedPnl') : null,
         filledAt: new Date(int(f.time, 'fill time')),
         ...(perp && typeof f.startPosition === 'string' ? { positionBefore: amt(f.startPosition, 'fill startPosition') } : {}),
+        ...(liquidates(f, user) ? { origin: 'liquidation' as const } : {}),
       });
     }
     list.sort(
@@ -1341,9 +1343,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const user = this.user(account);
     const byOrder = new Map<string, { [key: string]: Json }[]>();
     for (const f of (await this.fillsSince(account, since)).values()) {
-      if (f.liquidation === undefined || f.liquidation === null) continue;
-      const liquidated = obj(f.liquidation, 'fill liquidation').liquidatedUser;
-      if (liquidated !== undefined && str(liquidated, 'liquidatedUser').toLowerCase() !== user) continue;
+      if (!liquidates(f, user)) continue;
       const id = String(int(f.oid, 'liquidation oid'));
       byOrder.set(id, [...(byOrder.get(id) ?? []), f]);
     }
@@ -2220,6 +2220,13 @@ function bookDigest(bids: readonly HlBookLevel[], asks: readonly HlBookLevel[]):
  */
 function fillIdOf(f: { readonly [key: string]: Json }): string {
   return `${int(f.time, 'fill time')}:${str(f.coin, 'fill coin')}:${int(f.tid, 'tid')}`;
+}
+
+/** The other side of somebody's liquidation carries the same mark, with the name of who was liquidated. */
+function liquidates(fill: { [key: string]: Json }, user: string): boolean {
+  if (fill.liquidation === undefined || fill.liquidation === null) return false;
+  const liquidated = obj(fill.liquidation, 'fill liquidation').liquidatedUser;
+  return liquidated === undefined || str(liquidated, 'liquidatedUser').toLowerCase() === user;
 }
 
 function compareTid(x: string, y: string): number {

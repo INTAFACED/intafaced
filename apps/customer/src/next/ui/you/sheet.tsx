@@ -7,6 +7,7 @@ import { Press } from './bits.tsx';
 import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { Telling } from './telling.tsx';
 import { titleOfAct } from './words.ts';
 import './you.css';
 
@@ -29,6 +30,8 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Way id={act.id ?? ''} go={on} back={back} />
         ) : act.do === 'keys' ? (
           <Keys go={go} />
+        ) : act.do === 'telling' ? (
+          <Telling />
         ) : (
           <AccountForm act={act} phone back={back} go={on} />
         )}

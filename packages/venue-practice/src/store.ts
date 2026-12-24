@@ -3,24 +3,25 @@ import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { add, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type {
-  UserVenueArrival,
-  UserVenueDeposit,
-  UserVenueFill,
-  UserVenueFundingPayment,
-  UserVenueHistoryPoint,
-  UserVenueLiquidation,
-  UserVenueMarginChange,
-  UserVenueOrderRecord,
-  UserVenueWithdrawal,
-  VenueSubmitOutcome,
+import {
+  COPIED,
+  type UserVenueArrival,
+  type UserVenueDeposit,
+  type UserVenueFill,
+  type UserVenueFundingPayment,
+  type UserVenueHistoryPoint,
+  type UserVenueLiquidation,
+  type UserVenueMarginChange,
+  type UserVenueOrderRecord,
+  type UserVenueWithdrawal,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { moneyIn, newAccount, type AccountState, type PlacedOrder } from './account.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
 import { KeptLists } from './kept-lists.js';
 import type { ListedCoin } from './market.js';
-import type { Past, PastPoint } from './past.js';
+import type { Past, PastMove, PastPoint } from './past.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS venue (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
@@ -48,6 +49,7 @@ CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER N
 CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS past_fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
 CREATE TABLE IF NOT EXISTS past_fundings (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
+CREATE TABLE IF NOT EXISTS past_moves (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
 CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT NULL) STRICT;
 `;
 
@@ -108,6 +110,15 @@ const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order
 
 /** Stands in the owner of an account that another one took the place of, before its own number. No address has it. */
 const SET_ASIDE = '#';
+const PAST_TABLES = ['pasts', 'past_fills', 'past_fundings', 'past_moves'] as const;
+
+/** The same move without anything that can be looked up. */
+function unnamed(move: PastMove, seq: number): PastMove {
+  const id = `${COPIED}${seq}`;
+  if (move.is === 'arrival') return { is: move.is, row: { ...move.row, arrivalId: id } };
+  if (move.is === 'departure') return { is: move.is, row: { ...move.row, departureId: id, destination: null } };
+  return { is: move.is, row: { ...move.row, moveId: id, place: '' } };
+}
 
 type Row = Record<string, unknown>;
 const text = (row: Row | undefined, key: string): string => {
@@ -141,7 +152,10 @@ export class PracticeStore {
     // One process at a time: two venues on one file would fill the same order twice.
     this.db.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
     this.db.exec(SCHEMA);
-    this.atomic(() => this.forgetGone());
+    this.atomic(() => {
+      this.forgetGone();
+      this.readPastsAgain();
+    });
     this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'epoch', randomBytes(4).toString('hex'));
     this.epoch = text(this.row('SELECT v FROM venue WHERE k = ?', 'epoch'), 'v');
   }
@@ -289,16 +303,28 @@ export class PracticeStore {
     return r ? { before: whole(r, 'before'), body: thaw<T>(text(r, 'body')) } : null;
   }
 
-  /** Whose accounts these are copies of is written down nowhere any more: neither here nor in a copy that comes back without this one. Every copy stays. */
+  /**
+   * Whose accounts these are copies of is written down nowhere any more: neither here nor in a copy that comes back without this one. Every copy
+   * stays, and so does the money that came and went before it. The number of such a move and the address at its other end would lead back to the
+   * account, so they go.
+   */
   forgetAddress(no: number): void {
     const mine = `WITH RECURSIVE mine (no) AS (VALUES (?) UNION SELECT before FROM copies JOIN mine ON account = mine.no)
       SELECT account FROM copies WHERE account IN (SELECT no FROM mine)`;
-    this.atomic(() => this.rows(mine, no).forEach((r) => this.nameless(whole(r, 'account'))));
+    this.atomic(() =>
+      this.rows(mine, no).forEach((r) => {
+        const account = whole(r, 'account');
+        this.nameless(account);
+        this.pastMoves(account).forEach((move, seq) =>
+          this.run('UPDATE past_moves SET body = ? WHERE account = ? AND seq = ?', freeze(unnamed(move, seq)), account, seq),
+        );
+      }),
+    );
   }
 
   private nameless(no: number): void {
     const copy = this.copyOf<object>(no);
-    if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null }), no);
+    if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null, futures: null }), no);
   }
 
   /** A copy that can't come back any more keeps neither the address nor what happened there: both say whose account it was. */
@@ -310,9 +336,24 @@ export class PracticeStore {
     for (const r of this.rows(gone, `%${SET_ASIDE}%`)) {
       const no = whole(r, 'account');
       this.nameless(no);
-      for (const table of ['pasts', 'past_fills', 'past_fundings']) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
+      for (const table of PAST_TABLES) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
       this.pastFillLists.forget(no);
       this.pastFundingLists.forget(no);
+    }
+  }
+
+  /**
+   * Pasts whose line was off begin again: until the last change of this name it guessed what had been made by the time of the copy. One whose
+   * address is forgotten can't be read again and stays as it was.
+   */
+  private readPastsAgain(): void {
+    if (this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'pasts to the second', 'yes') !== 1) return;
+    for (const r of this.rows('SELECT account FROM pasts')) {
+      const no = whole(r, 'account');
+      const copy = this.copyOf<{ readonly address: string | null; readonly copiedAt: Date }>(no)?.body;
+      if (!copy || copy.address === null) continue;
+      this.run('DELETE FROM points WHERE account = ? AND at < ?', no, copy.copiedAt.getTime());
+      for (const table of PAST_TABLES) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
     }
   }
 
@@ -327,12 +368,13 @@ export class PracticeStore {
   }
 
   /** What was before the copy, whole and once: a second time changes nothing. */
-  keepPast(no: number, { told, fills, fundings, points }: Past): void {
+  keepPast(no: number, { told, fills, fundings, moves, points }: Past): void {
     const first = this.points(no, 0)[0]?.at.getTime() ?? 0;
     this.atomic(() => {
       if (this.run('INSERT OR IGNORE INTO pasts (account, body) VALUES (?, ?)', no, freeze(told)) !== 1) return;
       fills.forEach((f, seq) => this.run('INSERT INTO past_fills (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
       fundings.forEach((f, seq) => this.run('INSERT INTO past_fundings (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
+      moves.forEach((m, seq) => this.run('INSERT INTO past_moves (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(m)));
       for (const { at, ...point } of points) if (at < first) this.point(no, at, point);
       // They may have taken the copy back while this was read.
       this.forgetGone();
@@ -356,6 +398,10 @@ export class PracticeStore {
     const sql = 'SELECT body FROM past_fundings WHERE account = ? ORDER BY seq';
     const all = () => this.rows(sql, no).map((r) => thaw<UserVenueFundingPayment>(text(r, 'body')));
     return this.pastFundingLists.since(no, since, { at: (f) => f.periodAt, all });
+  }
+
+  pastMoves(no: number): readonly PastMove[] {
+    return this.rows('SELECT body FROM past_moves WHERE account = ? ORDER BY seq', no).map((r) => thaw<PastMove>(text(r, 'body')));
   }
 
   /** Whether this address is one of ours: somebody trades here with it, or pasted it. */

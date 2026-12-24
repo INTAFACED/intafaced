@@ -54,7 +54,7 @@ export function passedWords(side: 'long' | 'short', entry: string, now: string):
   return `${shown(entry)} is ${side === 'long' ? 'above' : 'below'} the price, so this ${side === 'long' ? 'buys' : 'sells'} at once, at about ${shown(now)}. It doesn’t wait for ${shown(entry)}.`;
 }
 
-const said = (words: string): string => {
+export const said = (words: string): string => {
   const text = words.trim();
   if (!text) return 'Nothing was sent.';
   const first = text[0]!.toUpperCase() + text.slice(1);
@@ -62,12 +62,6 @@ const said = (words: string): string => {
 };
 
 export const EXCHANGE_AWAY = "The exchange can't be reached right now.";
-
-/** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
-export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
-  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : said(answer.message);
-  return { refused: answer.code ?? `next.${answer.reason}`, words };
-}
 
 const OWN_WORDS: Readonly<Record<string, string>> = {
   'trade.email_proof_required': 'Confirm your email address first. Nothing was sent.',
@@ -82,6 +76,12 @@ const OWN_WORDS: Readonly<Record<string, string>> = {
   'trade.daily_loss_unreadable': 'Today’s loss can’t be read right now, so your own limit holds. Nothing was sent.',
   'trade.cool_down_active': 'Your own pause after a loss still runs. Nothing was sent.',
 };
+
+/** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
+export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
+  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : (OWN_WORDS[answer.code ?? ''] ?? said(answer.message));
+  return { refused: answer.code ?? `next.${answer.reason}`, words };
+}
 
 /** What stopped an action before the exchange took it. Null when it may have gone out, or did. */
 export function notSent(result: ActionResult): Refusal | null {

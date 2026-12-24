@@ -133,8 +133,8 @@ export interface Facts {
   alike: readonly { asset: Asset; like: Dec }[];
   against: readonly { asset: Asset; like: Dec }[];
 }
-/** What one asset did for this person, in dollars: the trades that are over, fees and funding inside, and the ones that are open. */
-export interface Did { total: Dec; closed: Dec; open: Dec; funding: Dec; trades: number; won: number; best: Dec | null; worst: Dec | null; /** It couldn't be read. `funding`: that field then holds no answer. `trades`: one that is over began before what we read, so what closed and the total are without it. */ unread?: readonly ('funding' | 'trades')[] }
+/** What one asset did for this person, in dollars: the trades that are over, fees and funding inside, the ones that are open, and in `sold` what came of the coins they sold, with every fee of buying and selling them. */
+export interface Did { total: Dec; closed: Dec; sold?: Dec; open: Dec; funding: Dec; trades: number; won: number; best: Dec | null; worst: Dec | null; /** It couldn't be read. `funding`: that field then holds no answer. `trades`: one that is over began before what we read, so what closed and the total are without it. `coins`: what the ones they sold had cost isn't known, so `sold` is left out. */ unread?: readonly ('funding' | 'trades' | 'coins')[] }
 
 // ---------------------------------------------------------------- lists
 
@@ -230,6 +230,11 @@ export interface Message {
   market: MarketId | null;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
+  /**
+   * A fill that closed something. `net` is what it made with its own fee paid; what the whole trade made says its order in `Plug.records`. `open` is
+   * what was left of the trade, and `said` the part of `words` that stands before all this.
+   */
+  closes?: { side: 'buy' | 'sell'; size: Dec; net: Dec; open: Dec; said: string };
   /** `act`: the person has to do something. `urgent`: now. */
   weight: 'calm' | 'act' | 'urgent';
   read: boolean;

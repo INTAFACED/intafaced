@@ -364,6 +364,26 @@ export interface Holding {
   /** Between two of the person's own places: it is theirs and counts in `everything`, and it lies at `where` as soon as it arrives. */
   onItsWay?: true;
 }
+/**
+ * A coin of theirs in the trading account, with what ends it. The exchange has no stops for coins: `stop` is watched by our service, also
+ * while no page is open. `target` is the sale that waits nearest above, an order like any other; its `orderId` is that order's.
+ */
+export interface Owned {
+  market: MarketId;
+  asset: string;
+  /** All of it, also what a sale that waits keeps aside. */
+  size: Dec;
+  value: Dec | null;
+  /** What one of it cost on average, the fees of buying inside. Null: some of it came another way, or that isn't known. */
+  cost: Dec | null;
+  /** `result` is what selling there makes or loses against what it cost. */
+  stop: Exit | null;
+  target: Exit | null;
+  /** `unknown`: the stops couldn't be read. Then nobody may say "no stop". */
+  stopsRead: 'known' | 'old' | 'unknown';
+  /** Its last stop was reached and didn't sell, and no other stands since. */
+  failed?: { stop: Dec; words: string };
+}
 export interface Event {
   id: string;
   at: Time;
@@ -648,10 +668,16 @@ export interface Preview {
   ownIfTarget?: Dec | null;
   /**
    * Only for a market order that opens or adds: what this order alone makes at its stop and its target if all of it fills at `price`, both of its
-   * fees paid. `ifStop`, `ownIfStop` and the size of a trade by its risk count with `worst`, the most it may pay: say both, because a stop close
+   * fees paid. `ifStop`, `ownIfStop` and the size of a trade by its risk count with `worst`, the most it may pay to get in: say both, because a stop close
    * by loses far less than that when the price holds.
    */
   filled?: { ifStop: Dec | null; ifTarget: Dec | null };
+  /**
+   * How far past the stop of this draft the exchange may still fill it, and what the same trade makes there: `ifStop`, or `ownIfStop` where the order
+   * adds to a trade. When a price leaps further than that at once it may not fill at all. So no figure at a stop is the most that can be lost, and
+   * no screen calls it that. Absent: the exchange doesn't say how far.
+   */
+  stopReach?: { price: Dec; makes: Dec };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */
@@ -748,6 +774,11 @@ export type Outcome =
       price: Dec | null;
       orders: readonly string[];
       protected: boolean;
+      /**
+       * What is open in its market once it filled: read afterwards, and exactly what was open before and what filled of it make. Null: nothing.
+       * Absent: it isn't known yet, and that never means that nothing is open.
+       */
+      left?: { side: Side; size: Dec } | null;
       /** When one press was several orders, each with its own answer. "All clear" only when every part is done. */
       parts?: readonly {
         market: MarketId;
@@ -788,6 +819,8 @@ export interface Told {
   words: string;
   /** It did arrive, and it bought, sold or rests. */
   reached: boolean;
+  /** An order itself arrived, and nothing that was asked for with it is left unsent or left over: nobody has to do anything. Without it, `reached` may only speak of a stop or a cancel. */
+  whole?: boolean;
 }
 
 /** The whole account at other prices: point at a price in the chart, and everything answers. */
@@ -875,6 +908,8 @@ export interface Plug {
    * recorded near that moment, so nobody knows. */
   since?(from: Time): Live<Dec | null>;
   holdings: Live<readonly Holding[]>;
+  /** The coins in the trading account that can be sold there, each with its stop and its target. */
+  owned?: Live<readonly Owned[]>;
   /**
    * What stood here at the last visit, as `old`, until the newest answers are there, and then those: so that a page has its figures at once.
    * Only for drawing. What an order, a close or a payment holds is always worked out from `account` and `holdings`, which also say why

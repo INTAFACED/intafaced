@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
+import { dec, str } from './amounts';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
-import { evenAt, soFar } from './so-far';
+import { evenAt, nearStep, soFar } from './so-far';
 
 const at = (minute: number) => new Date(Date.parse('2026-12-23T10:00:00.000Z') + minute * 60_000).toISOString();
 const fill = (
@@ -201,4 +202,16 @@ describe('what a review says about a trade that was closed in part', () => {
     const free = judgeClose(close('0.5'), facts({ market: { ...market, takerFeeBps: { known: false } } as never })).preview;
     expect([free.fee, free.earns, free.fromEntry, free.restIfStop]).toEqual([null, undefined, undefined, null]);
   });
+});
+
+// Catches: "if the order gets in at 61.783191551045765169" in a review (seen on the beta): an average is told on the market's step.
+it('an average price is told on the nearest step of its market', () => {
+  const said = (price: string, tickSize: string, priceSignificantFigures?: number) =>
+    str(nearStep(dec(price)!, { tickSize, priceSignificantFigures }));
+  expect([said('61.783191551045765169', '0.001', 5), said('61.7835', '0.001'), said('49706.5', '0.1', 5), said('50001', '1')]).toEqual([
+    '61.783',
+    '61.784',
+    '49707',
+    '50001',
+  ]);
 });

@@ -123,8 +123,73 @@ test('a close shows what the trade made after fees, and never its size in that p
     ]),
   );
   expect(figure()).toBe('−$0.15');
-  for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.06', 'This close alone−$0.02'])
+  for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.0598', 'This close alone−$0.02'])
     expect(box.textContent).toContain(says);
+});
+
+// Catches: "SOL is yours" over "$99.87": what was paid, where the coin that arrived belongs.
+test('a coin that was bought says how much of it first, then the price, what was paid and the fee', () => {
+  const records = cell<readonly OrderRecord[]>([]),
+    figure = (): string => box.querySelector('.slip > strong')?.textContent ?? '';
+  show(
+    { do: 'open', market: 'SOL-USDC', side: 'long', kind: 'market' } as Draft,
+    { result: 'accepted', filled: '1.66', price: '60.168', orders: ['0x1'], protected: false } as Outcome,
+    { records, markets: cell([partial<Market>({ id: 'SOL-USDC', base: 'SOL', kind: 'spot', priceStep: () => '0.001' })]) },
+  );
+  expect([box.querySelector('h2')?.textContent, figure()]).toEqual(['Bought', '1.66 SOL']);
+  act(() =>
+    records.set([
+      partial<OrderRecord>({
+        id: '0x1',
+        market: 'SOL-USDC',
+        side: 'buy',
+        did: 'bought',
+        size: '1.66',
+        price: '60.168',
+        at: SENT,
+        from: SENT,
+        fills: ['a'],
+        fee: { amount: '0.001162', asset: 'SOL' },
+        arrives: { amount: '1.658838', asset: 'SOL' },
+        brings: null,
+        whole: null,
+      }),
+    ]),
+  );
+  expect(figure()).toBe('1.66 SOL');
+  for (const says of ['Price60.168', 'You paid$99.88', 'Fee0.001162 SOL', 'You got, after the fee1.658838 SOL'])
+    expect(box.textContent).toContain(says);
+});
+
+// Catches: a sale paid in another coin than USDC, told as a purchase: "2 USDH" where 90 arrived.
+test('a sale into another dollar is never told as a purchase', () => {
+  const sale = partial<OrderRecord>({
+    id: '0x1',
+    market: 'HYPE-USDH',
+    side: 'sell',
+    did: 'sold',
+    size: '2',
+    price: '45',
+    at: SENT,
+    from: SENT,
+    fills: ['a'],
+    fee: { amount: '0.063', asset: 'USDH' },
+    arrives: { amount: '89.937', asset: 'USDH' },
+    brings: null,
+    whole: null,
+  });
+  show(
+    { do: 'close', market: 'HYPE-USDH', share: '1', kind: 'market' } as Draft,
+    { result: 'accepted', filled: '2', price: '45', orders: ['0x1'], protected: false } as Outcome,
+    {
+      records: cell<readonly OrderRecord[]>([sale]),
+      markets: cell([partial<Market>({ id: 'HYPE-USDH', base: 'HYPE', kind: 'spot', priceStep: () => '0.001' })]),
+    },
+  );
+  expect(box.textContent).toContain('Filled2 HYPE at 45');
+  expect(box.textContent).toContain('You got, after the fee89.937 USDH');
+  expect(box.textContent).not.toContain('You paid');
+  expect(box.querySelector('.slip > strong')?.textContent).toBe('$90.00');
 });
 
 // Catches: "It waits for your price" over an order that filled in part since, and a stop for a part of the trade told as if it held all of it.
@@ -203,4 +268,48 @@ test('an order that waited tells what filled of it since, and how much of the tr
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'unknown' })]),
   );
   expect(box.textContent).toContain('Protected nownot read');
+});
+
+// Catches: "SOL is closed" and "Filled 2.46 SOL" together on a long that had just opened: the trades on the page were still those from before it.
+test('a trade that isn’t in the list yet is not known yet, and never closed', () => {
+  const markets = cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]),
+    records = cell<readonly OrderRecord[]>([]),
+    long = partial<Position>({ market: 'SOL-PERP', side: 'long', size: '2.46', stop: null, target: null, guardsRead: 'unknown' }),
+    out = { result: 'accepted', filled: '2.46', price: '60.468', orders: ['0x1'], protected: true } as Outcome,
+    opens = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'market' } as Draft,
+    half = { do: 'close', market: 'SOL-PERP', share: '0.5', kind: 'market' } as Draft,
+    heading = (): string => box.querySelector('h2')?.textContent ?? '',
+    seen = (draft: Draft, more: object, positions: readonly Position[] = []): string => {
+      show(draft, { ...out, ...more } as Outcome, { records, markets, positions: cell(positions) });
+      return heading();
+    };
+  expect(seen(opens, {})).toBe('Your order filled');
+  expect(box.textContent).toContain('Filled2.46 SOL at 60.468');
+  expect(box.textContent).not.toContain('What it made');
+  expect(seen(opens, {}, [long])).toBe('SOL long is open');
+  // The stop that went out with it hasn't been read, and that isn't "none".
+  expect(box.textContent).toContain('Protected nownot read');
+  expect(seen(opens, { left: { side: 'long', size: '2.46' } })).toBe('SOL long is open');
+  expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL is smaller now');
+  expect(seen({ ...opens, side: 'short' } as Draft, { left: null })).toBe('SOL is closed');
+  // A close says what is left, also while the page still shows the trade as it was.
+  expect(seen(half, {}, [long])).toBe('Your order filled');
+  expect(seen(half, {})).toBe('Your order filled');
+  expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL is smaller now');
+  expect(seen(half, { left: null }, [long])).toBe('SOL is closed');
+  expect(box.textContent).not.toContain('Protected now');
+});
+
+// Catches: "The exchange is too slow right now" with "Allow stops" as the only button: a permission that is missing elsewhere mends nothing here.
+test('a refusal offers the order again, and a missing step only where nothing works without it', () => {
+  const missing = (next: object) =>
+      ({ who: cell({ as: 'person', name: null, blocked: 'TEST', next: { start: async () => {}, ...next } }) }) as Partial<Plug>,
+    buttons = (): string[] => [...box.querySelectorAll('button')].map((x) => x.textContent!.replace('↵', '').trim()),
+    close = { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' } as Draft,
+    slow = { result: 'refused', code: 'next.too_slow', words: 'The exchange is too slow right now. Nothing was sent.' } as Outcome;
+  show(close, slow, missing({ words: 'Allow stops' }));
+  expect(buttons()).toContain('Review it again');
+  expect(buttons()).not.toContain('Allow stops');
+  show(close, slow, missing({ words: 'Open your wallet', wallet: true }));
+  expect(buttons()).toContain('Open your wallet');
 });

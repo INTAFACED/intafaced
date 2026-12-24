@@ -58,7 +58,7 @@ export interface CoinOrder {
   readonly with: (fees: CoinFees | null) => Preview;
 }
 
-const NO_EXITS = 'A coin you own has no stop or target here yet. Leave them out.';
+const NO_EXITS = 'A coin gets its stop and its target once it is yours. Leave them out, and set them then.';
 const ONLY_AT = 'An order for a coin can wait for a price of its own, and for nothing else yet.';
 
 /** What the contract can ask and a coin can't do, in words. */

@@ -71,7 +71,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
                 <Part name="What it made" />
                 {t.sum.map((x) => (
                   <Fact key={x.name} name={x.name}>
-                    {x.whole ? <b className={tone(x.value)}>{signed(x.value)}</b> : signed(x.value)}
+                    {x.whole ? <b className={tone(x.value, 6)}>{x.says}</b> : x.says}
                   </Fact>
                 ))}
               </>

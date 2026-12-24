@@ -10,7 +10,7 @@ import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
 import { KEEPS, lineOf } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
-import { ADDRESS, fill, plainly, soundsLikeATrade, wordProblem, blanksOf } from './lines.ts';
+import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, type Names, type Tier, WORDS, fits, namedOnce, plain, typedOf } from './match.ts';
 import type { Mine, Word } from './mine.ts';
@@ -496,12 +496,18 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     return names.own.has(k) || names.said.has(k);
   });
   let said = s.plug.say(line, s.here);
-  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures.
+  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
+  // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.
   if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
-    const own = said.next.find((n) => /\bcoin\b/i.test(n));
+    const asked = line.trimEnd(),
+      // "Get" is said of many things; before an amount it is a purchase.
+      buys = line.replace(/^\s*(?:get|purchase)\s+(?=\$?\d)/i, 'buy ');
+    if (buys !== line) said = s.plug.say((line = buys), s.here);
+    const own = said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)));
     if (own) {
       line = own;
       said = s.plug.say(line, s.here);
+      said = { ...said, next: said.next.map((n) => (n.startsWith(own) ? asked + n.slice(own.length) : n)) };
     }
   }
   // A name people say that the plug doesn't know: "google". One market carries it, or none is taken.
@@ -639,6 +645,8 @@ export function find(s: Seen, raw: string): readonly Group[] {
         ],
       },
     ];
+  const used = s.plug.copy && usedIn(text);
+  if (s.plug.copy && used) return [{ title: 'Account', rows: [useRow(s, s.plug.copy, used)] }];
   if (!q.all) return text.trim() ? [] : start(s, names);
   const typed = text.trim().toLowerCase();
   // A row is only made when it fits: hundreds of past trades are asked on every key.
@@ -654,6 +662,13 @@ export function find(s: Seen, raw: string): readonly Group[] {
       weight: s.mine.points(r.id) * 1e15 + weight,
     });
   };
+  if (s.plug.copy && s.host.owns && typed === USING.trim())
+    hits.push({
+      part: 'do',
+      row: step(s, 'use', 'Paste the account’s public address here', KEEPS, { to: 'line', text: USING }),
+      tier: -2,
+      weight: 0,
+    });
   const typedNow = typedRow(s, names, expand(s, text)),
     line = typedNow ? null : lineRow(s, text, names);
   if (typedNow) hits.push({ part: 'answer', row: typedNow, tier: -2, weight: 0 });
@@ -1284,6 +1299,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         m = t.market,
         id = p.market;
       act('open', `Open ${m?.base ?? id}`, open(id));
+      if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', undefined, id));
       act('half', 'Close half', { to: 'review', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } });
       act(
         'stop',
@@ -1348,6 +1364,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       break;
     }
     case 'trade':
+      if (host.visit) act('story', 'Everything that happened to it', room(s, 'deal', t.trade.id, t.trade.market));
       act('open', `Open ${t.market?.base ?? t.trade.market}`, open(t.trade.market));
       if (t.market)
         act(

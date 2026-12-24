@@ -7,6 +7,7 @@ import { messageOf } from './inbox';
 import { createOrders } from './orders';
 import { safeOf } from '../../ui/you/words';
 import type { Reads } from './reads';
+import { tellingOf, type Told } from './telling';
 
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of an answer as the code under test reads, and each field of it checked. */
@@ -317,7 +318,57 @@ describe('what happened while somebody was away', () => {
       title: 'BTC: stop hit',
       words: 'Sold 1 BTC at 90,000.',
     });
+    // The figure of the exchange leaves the fee out: a close that lost by its fee would read as won.
+    const sale = {
+      symbol: 'SOL-PERP',
+      side: 'sell',
+      qty: '1.64',
+      price: '60.1',
+      result: '0.02',
+      fee: '0.05',
+      asset: 'USDC',
+      stillOpen: '0',
+    };
+    expect(fill(sale)).toMatchObject({
+      words: 'Your order filled at 60.1. This fill alone made −0.03 USDC after its fee. The trade is closed.',
+      closes: { side: 'sell', size: '1.64', net: '-0.03', open: '0', said: 'Your order filled at 60.1.' },
+    });
+    const other = fill({ ...sale, asset: 'HYPE', stillOpen: '2' });
+    expect(other.words).toBe('Your order filled at 60.1. This fill alone made +0.02, before its fee of 0.05 HYPE. 2 is still open.');
+    expect(other.closes).toBeUndefined();
     // without its figures the service's own words stand
     expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
+  });
+});
+
+// Catches: somebody leaves a trade open because the app says that Telegram or a mail will tell them, on a place that can't send either.
+describe('what reaches somebody', () => {
+  const row = (category: string, channel: string, more: object = {}) =>
+    ({
+      category,
+      channel,
+      enabled: true,
+      locked: category === 'security',
+      configured: channel === 'in_app',
+      notConnected: null,
+      ...more,
+    }) as const;
+  const told = partial<Told>({
+    channels: {
+      email: { facts: { ready: false, muted: false, target: { verified: true } }, address: 'n•••@example.com' },
+      push: { facts: { ready: false, muted: false, target: null }, address: null },
+      sms: { facts: { ready: false, muted: false, target: null }, address: null },
+    },
+    telegram: { state: 'linked', bot: 'test', test: true, linkedAt: '2026-12-01T00:00:00Z', handle: 'someone', profitTarget: null },
+    rows: ['security', 'orders'].flatMap((id) => ['in_app', 'email', 'push', 'sms'].map((way) => row(id, way))) as Told['rows'],
+  });
+
+  it('is only the app, while no mail, message or Telegram can be sent', () => {
+    const { ways, about } = tellingOf(told);
+    expect(ways.filter((w) => w.state === 'on').map((w) => w.way)).toEqual(['app']);
+    expect(about.map(({ id, can, on, always }) => ({ id, can, on, always }))).toEqual([
+      { id: 'security', can: ['app'], on: ['app'], always: true },
+      { id: 'orders', can: ['app'], on: ['app'], always: false },
+    ]);
   });
 });

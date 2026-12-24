@@ -236,6 +236,8 @@ export interface Move {
   amount: Dec;
   fee: Dec | null;
   arrives: Dec | null;
+  /** What it cost in another coin than its own, beside `fee`. */
+  also?: { asset: string; amount: Dec };
   from: End;
   to: End;
   startedAt: Time;
@@ -293,17 +295,20 @@ export interface ResultRow {
   openNow: Dec;
   funding: Dec;
   fees: Dec;
-  /** `closed` + `openNow` + `funding` + `fees`. */
+  /** `closed` + `openNow` + `funding` + `fees`. Where a coin itself is traded, `closed` is what selling it made, which `coins` above has in it. */
   total?: Dec;
   won?: number;
   lost?: number;
 }
 
-/** One day (or week, or month) of what was booked: closed trades, funding and fees. Open profit and coins have no day of their own. */
+/** One day (or week, or month) of what was booked: closed trades, coins sold, funding and fees. Open profit and coins still held have no day of their own. */
 export interface Day {
   /** Midnight where the person is. */
   at: Time;
   closed: Dec;
+  /** The same two as in `Sums`. */
+  sold?: Dec;
+  blind?: readonly string[];
   funding: Dec; // below zero is paid
   fees: Dec; // below zero is paid
   /** `closed` + `funding` + `fees`. */
@@ -312,8 +317,8 @@ export interface Day {
   soFar: Dec;
   won: number;
   lost: number;
-  /** Which market it came from: the part of `booked` that has one. */
-  markets?: readonly { market: MarketId; booked: Dec }[];
+  /** Which market it came from: the part of `booked` that has one. `sold`: coins themselves were sold there that day. */
+  markets?: readonly { market: MarketId; booked: Dec; sold?: true }[];
 }
 
 // ---------------------------------------------------------------- what happened
@@ -336,6 +341,7 @@ export interface Line extends Event {
   /**
    * What it did to everything the person has, in dollars, fee included. "0" for a move between their own places. Null: nobody knows what it
    * was worth that day or what it cost. Say so, never $0. It is then in no sum, and `gaps` says that too.
+   * A coin that is sold brings what it made since it was bought: until then its price moved the total and no line said so.
    */
   effect: Dec | null;
   /** The fee inside it, positive. Null: not known. */
@@ -355,7 +361,12 @@ export interface Sums {
   out: Dec;
   /** To and from their own sub-accounts and vaults, which no total counts. The same as `Change.apart`. Left out: nothing. */
   apart?: Dec;
+  /** Before fees: what ending trades made, whole or in part, and what coins made when they were sold. */
   closed: Dec;
+  /** The part of `closed` that coins made: what came back less what they had cost on average. Left out: none was sold. */
+  sold?: Dec;
+  /** Coins that were sold and whose cost isn't known, because some of them weren't bought here. What they made is in no sum: name them. */
+  blind?: readonly string[];
   funding: Dec;
   fees: Dec; // below zero
   /** `closed` + `funding` + `fees`: what trading made. Money somebody put in or took out is not in it. */
@@ -403,6 +414,9 @@ export interface Year {
   id: string; // "2026"
   running: boolean;
   closed: Dec;
+  /** The same two as in `Sums`. */
+  sold?: Dec;
+  blind?: readonly string[];
   funding: Dec;
   fees: Dec;
   booked: Dec;
@@ -497,6 +511,8 @@ export interface Money {
   days?(range: Range, by?: 'day' | 'week' | 'month'): Live<readonly Day[]>;
   /** Every trade that is over, newest first, as far back as the exchange lists them. `Plug.trades` has only those that began in the last seven days. */
   trades?: Live<readonly Trade[]>;
+  /** Trades that ended in the same time and aren't in `trades`: the exchange no longer lists all of them, so nobody knows what they came to. The sums hold the part that is listed. */
+  untold?: Live<readonly { market: MarketId; at: Time }[]>;
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first

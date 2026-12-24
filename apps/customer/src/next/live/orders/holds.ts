@@ -68,7 +68,17 @@ export function became(held: Held, found: Exclude<Found, { is: 'waiting' }>, sta
   return `${says} The old ${role} at ${shown(stays.trigger.price)} still rests beside it. Cancel that one if only the new one should stay.`;
 }
 
-function endOf({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
+/** The order itself is there, with nothing left to send or to cancel: whoever sent it has nothing to do. */
+export const nothingLeft = (held: Held, found: Exclude<Found, { is: 'waiting' }>, stays: VenueOrder | null): boolean =>
+  found.is === 'reached' &&
+  !!found.order &&
+  !found.order.trigger &&
+  !didNothing(found.order) &&
+  !stays &&
+  held.after?.length === 0 &&
+  !BESIDE.test(held.words);
+
+function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 'waiting' }>): string {
   const coin = coinOf(market);
   const [, name, said = ''] = BESIDE.exec(words) ?? [];
   const rest = said.replace(` ${BOTH_MAY_REST}`, '');
@@ -84,10 +94,12 @@ function endOf({ market, words }: Held, found: Exclude<Found, { is: 'waiting' }>
   if (didNothing(order)) return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
   if (order.trigger)
     return `The ${/stop/.test(order.trigger.role) ? 'stop' : 'target'} in ${coin} at ${shown(order.trigger.price)} did reach the exchange.`;
+  // What was to follow it never goes out by itself.
+  const unsent = after.map((one) => ` ${one}`).join('');
   if ((dec(order.filled) ?? ZERO) === ZERO)
-    return `Your order did reach the exchange and rests there: ${shown(order.amount)} ${coin} at ${shown(order.price)}.`;
+    return `Your order did reach the exchange and rests there: ${shown(order.amount)} ${coin} at ${shown(order.price)}.${unsent}`;
   const at = order.averagePrice ? ` at ${shown(order.averagePrice)}` : '';
-  return `Your order did reach the exchange: ${order.side === 'buy' ? 'bought' : 'sold'} ${shown(order.filled)} of ${shown(order.amount)} ${coin}${at}.`;
+  return `Your order did reach the exchange: ${order.side === 'buy' ? 'bought' : 'sold'} ${shown(order.filled)} of ${shown(order.amount)} ${coin}${at}.${unsent}`;
 }
 
 /** The same, also for what today's desk found out: it keeps no words. */

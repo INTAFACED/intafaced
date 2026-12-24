@@ -413,7 +413,8 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   test.setTimeout(300_000);
   const trade = { market: 'BTC-PERP', side: 'short', size: '0.01', stop: '62000', target: '57000' };
   const { privateKey, owner } = await wallet(trade.market);
-  await openToTrade(page, run.read().listed, privateKey);
+  // It opens the desk three times and changes the exits three times: 10,360 of the exchange's minute before the close, measured (#17694).
+  await openToTrade(page, run.read().listed, privateKey, 15_000);
   await fillTicket(page, trade);
   await reviewed(page, theTrade(page), [trade.size, trade.stop, trade.target]);
   let sent = 0;
@@ -466,6 +467,16 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
     await second.close();
   }
   await page.unroute(submitted);
+  // Opening the second tab renews the sign-in. The first can still show its old ticket while it catches up (#17651).
+  // Require a successful read begun here, in this tab, before the one press that asks the wallet.
+  await page.waitForRequest(
+    async (request) => {
+      const url = new URL(request.url());
+      if (request.method() !== 'GET' || url.pathname !== '/api/v1/venue/session' || url.searchParams.get('owner') !== owner) return false;
+      return (await request.response())?.ok() === true;
+    },
+    { timeout: 30_000 },
+  );
   // Reload discarded this document’s signing key. The wallet must authorise its replacement.
   await readyToTrade(page);
 

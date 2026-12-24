@@ -149,6 +149,9 @@ export function Window({
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
+    // A picture takes the place of the window it was opened in.
+    const under = kind === 'picture' ? dialog.parentElement!.closest('.window') : null;
+    under?.classList.add('beneath');
     // What speaks about the order stands exactly on the order box, never half over its neighbour.
     const stand = () => {
       const ticket = document.querySelector('.boxes .ticket'),
@@ -178,6 +181,7 @@ export function Window({
     const el = dialog.querySelector<HTMLElement>('[data-start], [data-command-focus], input[role=combobox]');
     el?.focus();
     return () => {
+      under?.classList.remove('beneath');
       window.removeEventListener('resize', resized);
       cancelAnimationFrame(drawn);
       dialog.close();
