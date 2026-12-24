@@ -56,14 +56,18 @@ export function rowsOf(
   orders?: ReadonlyMap<string, string>,
 ): Row[] {
   const of = new Map<MarketId, Trade[]>();
+  const endedByFill = new Map<string, string>();
   for (const trade of trades) {
+    if (trade.closingFillId) endedByFill.set(trade.closingFillId, trade.id);
     const known = of.get(trade.market);
     if (known) known.push(trade);
     else of.set(trade.market, [trade]);
   }
   const sales = soldOf(moved);
   const tradeAt = (one: Moved) =>
-    one.market === null ? undefined : of.get(one.market)?.find((trade) => one.at >= trade.openedAt && one.at <= trade.closedAt)?.id;
+    one.market === null
+      ? undefined
+      : (endedByFill.get(one.id) ?? of.get(one.market)?.find((trade) => one.at >= trade.openedAt && one.at <= trade.closedAt)?.id);
   return moved.map((one) => {
     const parts = one.unsaid ? null : partsOf(one, price);
     const put = parts ? add(parts.deposits, parts.withdrawals) : ZERO;
