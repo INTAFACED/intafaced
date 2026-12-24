@@ -451,6 +451,7 @@ export type UserVenueDoorCode =
   | 'trade.daily_loss_limit_reached'
   | 'trade.daily_loss_unreadable'
   | 'trade.cool_down_active'
+  | 'trade.trading_done'
   | 'trade.cool_down_unreadable'
   | 'trade.trade_limit_reached'
   | 'trade.trade_limit_unreadable'

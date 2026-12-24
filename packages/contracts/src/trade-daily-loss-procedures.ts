@@ -20,11 +20,14 @@ export const dailyLossViewSchema = z.object({
   pending: z.object({ terms: dailyLossTermsSchema.nullable(), effectiveAt: z.string() }).nullable(),
   today: z
     .object({
+      /** Closed trades, fees, funding and what open positions moved since the day began. Null: it couldn't be read. */
       loss: decimal.nullable(),
       since: z.string(),
       asOf: z.string().nullable(),
       resetsAt: z.string(),
+      /** Under a limit that stops new trades this stays true until the day resets, also when the loss gets smaller again. */
       reached: z.boolean(),
+      reachedAt: z.string().nullable().optional(),
     })
     .nullable(),
 });

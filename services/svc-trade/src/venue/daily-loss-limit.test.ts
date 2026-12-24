@@ -5,7 +5,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { compare, parseAmount } from '@intafaced/ledger-client/money';
-import { type PlaceUserOrderIntent, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import {
+  type PlaceUserOrderIntent,
+  type PreparedVenueAction,
+  type UserVenueFill,
+  type UserVenuePosition,
+  type VenueCandle,
+} from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { partial } from '@intafaced/service-kit/testing';
 import { HttpUserVenue } from './http-user-venue.js';
@@ -74,7 +80,9 @@ function closeServer(server: http.Server) {
   });
 }
 
-function todayOf(view: { today: { loss: string | null; since: string; asOf: string | null; resetsAt: string; reached: boolean } | null }) {
+function todayOf(view: {
+  today: { loss: string | null; since: string; asOf: string | null; resetsAt: string; reached: boolean; reachedAt?: string | null } | null;
+}) {
   if (!view.today) throw new Error('the view counted no loss: only a terms read of a limit never set has none');
   return view.today;
 }
@@ -210,15 +218,16 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     await mine.set(principal, { owner, limit: '50', mode: 'blocking' });
     const guard = new DailyLossGuard({ store: own, now });
     const v = await d.venue();
-    const third = {
-      ...v,
+    const third = Object.assign(Object.create(v) as typeof v, {
       fills: async (acc: Parameters<typeof v.fills>[0], since: Date) => {
         const read = await v.fills(acc, since);
         const [first] = read.value;
         if (!first) throw new Error('TEST: the venue holds no fill today');
-        return { ...read, value: [...read.value, { ...first, fillId: `${first.fillId}:usdt`, symbol: 'BTC-USDT', feeAsset: 'USDT' }] };
+        const { positionBefore: _, ...cash } = first;
+        const paidInUsdt = { ...cash, fillId: `${first.fillId}:usdt`, symbol: 'BTC-USDT', feeAsset: 'USDT', realisedPnl: null };
+        return { ...read, value: [...read.value, paidInUsdt] };
       },
-    } as typeof v;
+    });
     const refused = await refusalOf(
       guard.admit({ principal, venue: third, account: account(), intent: order(), kindOf: async () => 'perpetual' }),
     );
@@ -342,5 +351,83 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     expect(await advisoryStore.warned(key)).toHaveLength(1);
     const replayedBuy = await blockingDoor.prepare(principal, { owner, signer, intent: buy });
     expect(replayedBuy).toMatchObject({ reused: true, signed: true });
+  });
+
+  it('an open loss that reaches the limit closes the day for new trades, also when it gets smaller again; exits stay open and the next day starts anew', async () => {
+    const start = DAY1 + 5 * 86_400_000;
+    at(start);
+    const own = new InMemoryDailyLossLimitStore();
+    const mine = new VenueDailyLossLimits({ door: d, store: own, now });
+    const guard = new DailyLossGuard({ store: own, now });
+    const v = await d.venue();
+    let open = '-40';
+    const told = <T>(value: T) => ({ venueId: v.venue.id, value, asOf: now() });
+    const held = partial<typeof v>({
+      ...v,
+      positions: async () =>
+        told([
+          partial<UserVenuePosition>({
+            symbol: 'ETH-PERP',
+            side: 'long',
+            size: a('1'),
+            markPrice: a('3000'),
+            unrealisedPnl: a(open),
+          }),
+        ]),
+      fills: async () =>
+        told([
+          partial<UserVenueFill>({
+            symbol: 'ETH-PERP',
+            side: 'buy',
+            amount: a('1'),
+            price: a('3000'),
+            venueFee: a('1'),
+            builderFee: a('0'),
+            feeAsset: 'USDC',
+            realisedPnl: null,
+            positionBefore: a('0'),
+            filledAt: new Date(start),
+          }),
+        ]),
+      fundingPayments: async () => told([]),
+    });
+    const seen = new VenueDailyLossLimits({
+      door: partial<UserVenueDoor>({ account: (o: string) => d.account(o), venue: async () => held }),
+      store: own,
+      now,
+    });
+    const ask = (over: Partial<PlaceUserOrderIntent> = {}) =>
+      refusalOf(guard.admit({ principal, venue: held, account: account(), intent: order(over), kindOf: async () => 'perpetual' }));
+    await mine.set(principal, { owner, limit: '50', mode: 'blocking' });
+    expect(await ask()).toBeNull();
+    expect(todayOf(await seen.get(principal, owner))).toMatchObject({ loss: '41', reached: false, reachedAt: null });
+
+    open = '-60';
+    expect(await ask()).toMatchObject({ code: 'trade.daily_loss_limit_reached' });
+    const reachedAt = now().toISOString();
+    open = '-10';
+    at(start + 60_000);
+    expect(await ask()).toMatchObject({ code: 'trade.daily_loss_limit_reached', status: 422 });
+    expect(await ask({ side: 'sell', reduceOnly: true })).toBeNull();
+    expect(todayOf(await seen.get(principal, owner))).toMatchObject({ loss: '11', reached: true, reachedAt });
+    expect((await own.get({ userId: USER, venueId: venue.sim.venue.id, owner }))?.reachedAt?.toISOString()).toBe(reachedAt);
+
+    at(start + 86_400_000);
+    const next = partial<typeof v>({
+      ...held,
+      fills: async () => told([]),
+      candles: async () => told([partial<VenueCandle>({ closePrice: a('3000') })]),
+    });
+    expect(
+      await refusalOf(
+        guard.admit({
+          principal,
+          venue: next,
+          account: account(),
+          intent: order(),
+          kindOf: async () => 'perpetual',
+        }),
+      ),
+    ).toBeNull();
   });
 });
