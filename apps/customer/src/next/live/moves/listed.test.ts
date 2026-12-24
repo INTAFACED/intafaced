@@ -50,6 +50,19 @@ describe('one list of moves', () => {
     expect(money.move('wallet:0xa:0').read()).toMatchObject({ value: { id: 'deposit:1' } });
   });
 
+  // Catches: a deposit that stood there once while it was on its way, and twice from the moment it had arrived.
+  it.each(['wallet:0xa:0', 'deposit:0xa', '421614:0xa', '84532:0xa:0', '421614:0xA'])(
+    'tells a payment once under every name it gets: %s',
+    (name) => {
+      const money = joined(
+        known([move(name, 7, 8), move('421614:0xab', 2, 3)]),
+        known([row('deposit:0xa', move('deposit:1', 6, 8), '0xa')]),
+      );
+      expect(ids(money)).toEqual(['deposit:1', '421614:0xab']);
+      expect(money.move(name).read()).toMatchObject({ value: { id: 'deposit:1' } });
+    },
+  );
+
   it('keeps showing what waits for the person while the exchange’s list isn’t read, and never calls that list empty', () => {
     const waits = known([row(null, move('withdraw:2', 3))]);
     expect(ids(joined(UNREAD, waits))).toEqual(['withdraw:2']);
