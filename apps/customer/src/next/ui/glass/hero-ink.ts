@@ -298,7 +298,18 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
     if (q.v > top.v) top = q;
     if (q.v < low.v) low = q;
   }
-  // money that came or went is not a win, and it is written where it happened
+  const extreme = (q: Point, up: boolean) => {
+    const x = X(q.t),
+      word = dollars(q.v, 0),
+      wide = g.measureText(word).width,
+      side = x < gut + 34 ? 'left' : x > then - 44 ? 'right' : 'center';
+    const from = side === 'left' ? x : side === 'right' ? x - wide : x - wide / 2;
+    return { x, y: s.y(q.v) + (up ? -8 : 15), word, side, from: from - 6, to: from + wide + 6 } as const;
+  };
+  const ends = top.v - low.v > 0.5 ? [extreme(top, true), extreme(low, false)] : [];
+  // money that came or went is not a win, and it is written where it happened, beside the lowest value and never over it
+  const taken = ends.filter(({ y }) => Math.abs(y - (bottom - 4)) < 13);
+  const over = (from: number, to: number): boolean => taken.some((e) => from < e.to && to > e.from);
   let free = -1e9;
   for (const m of l.marks) {
     if (m.is !== 'money' || m.t < l.from) continue;
@@ -309,31 +320,27 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
     bead(p, x + hair / 2, y, 2.2, tint('t2', 0.9), true);
     const word = `${dollars(m.v, 0, true)} ${m.v < 0 ? 'taken out' : 'added'}`,
       wide = g.measureText(word).width,
-      fit = x + 12 + wide < then;
-    if (x < free) continue;
-    free = x + wide + 16;
+      left = x - 6 - wide >= Math.max(gut, free) && !over(x - 6 - wide, x),
+      fit = x + 12 + wide < then && !(left && over(x, x + 6 + wide));
+    if (x < free || (fit ? over(x, x + 6 + wide) : !left)) continue;
+    free = x + (fit ? wide + 16 : 10);
     g.textAlign = fit ? 'left' : 'right';
     g.fillStyle = tint('t3', 0.55);
     g.fillText(word, x + (fit ? 6 : -6), bottom - 4);
   }
   // trades that ended: the ones that made or cost the most, as long as they have room
-  const taken: number[] = [];
+  const beads: number[] = [];
   for (const m of l.marks.filter((q) => q.is === 'trade' && q.t >= l.from).sort((a, b) => Math.abs(b.v) - Math.abs(a.v))) {
     const x = X(m.t);
-    if (taken.length > 27 || taken.some((q) => Math.abs(q - x) < 9)) continue;
-    taken.push(x);
+    if (beads.length > 27 || beads.some((q) => Math.abs(q - x) < 9)) continue;
+    beads.push(x);
     bead(p, x, yAt(m.t), 1.9, m.v < 0 ? DOWN : UP);
   }
   g.fillStyle = tint('t2', 0.66);
-  if (top.v - low.v > 0.5)
-    for (const [q, up] of [
-      [top, true],
-      [low, false],
-    ] as const) {
-      const x = X(q.t);
-      g.textAlign = x < gut + 34 ? 'left' : x > then - 44 ? 'right' : 'center';
-      g.fillText(dollars(q.v, 0), x, s.y(q.v) + (up ? -8 : 15));
-    }
+  for (const { x, y, word, side } of ends) {
+    g.textAlign = side;
+    g.fillText(word, x, y);
+  }
 }
 
 /** On a canvas nothing goes on by itself in the next line. */
