@@ -88,6 +88,10 @@
     "labels": { "service": "svc-trade", "__param_module": "http_2xx" }
   },
   {
+    "targets": ["http://svc-trade-reads:4004/health"],
+    "labels": { "service": "svc-trade-reads", "__param_module": "http_2xx" }
+  },
+  {
     "targets": ["http://svc-ws:4014/health"],
     "labels": { "service": "svc-ws", "__param_module": "http_2xx" }
   },
