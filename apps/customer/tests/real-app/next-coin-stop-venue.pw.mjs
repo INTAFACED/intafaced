@@ -41,7 +41,7 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
   };
   const arm = async (price, previous) => {
     await visit();
-    const stop = button(/^Stop\b/);
+    const stop = button(/^Stop\b(?! following)/);
     await expect(stop).toBeVisible(wait);
     if (previous) await expect(stop).toContainText('54,000', wait);
     await stop.click();
@@ -73,7 +73,7 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
   const changed = await arm('55000', first);
   expect(changed.id).toBe(first.id);
   await visit();
-  await expect(button(/^Stop\b/)).toContainText('55,000', wait);
+  await expect(button(/^Stop\b(?! following)/)).toContainText('55,000', wait);
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
   await windowsAway(page);
