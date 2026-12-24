@@ -415,7 +415,15 @@ export function exchange() {
       // The service's own rule: the same order, signed after this review was opened, isn't sent again.
       const terms = ({ intent }: { intent: Intent }) => {
         const one = intent.kind === 'place_orders' ? intent.orders![0]! : intent;
-        return JSON.stringify([one.kind, one.symbol, one.side, one.type, one.amount, one.reduceOnly]);
+        return JSON.stringify([
+          one.kind,
+          one.symbol,
+          one.side,
+          one.type,
+          one.amount,
+          one.type === 'market' ? null : one.price,
+          one.reduceOnly,
+        ]);
       };
       const since = row.reviewedAt ? Date.parse(row.reviewedAt) : Infinity;
       if ([...prepared.values()].some((one) => one !== row && one.signed !== null && one.signed >= since && terms(one) === terms(row)))

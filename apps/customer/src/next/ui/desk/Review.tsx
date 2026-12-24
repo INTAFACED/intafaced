@@ -56,6 +56,7 @@ const names: Record<Draft['do'], string> = {
   'close all': 'Close all positions',
   protect: 'Edit exits',
   'change order': 'Change order',
+  'move orders': 'Move orders',
   cancel: 'Cancel order',
   leverage: 'Change leverage',
   withdraw: 'Withdraw',

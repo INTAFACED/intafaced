@@ -813,7 +813,7 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
 }
 
 export const PAST_END = 'next.stop_past_liquidation';
-const WRONG_SIDE = 'trade.protection_wrong_side';
+export const WRONG_SIDE = 'trade.protection_wrong_side';
 /** An order with a price of its own that goes through at once. */
 export const PASSED = 'next.price_passed';
 export const pastEnd = (liquidation: string): string =>
@@ -844,6 +844,14 @@ function guardedAt(position: VenuePosition, f: Facts, role: ExitLeg[0]): Scaled 
   const bps = wayOutBps(f);
   const { parts, bare } = standing(position, f.orders, role, endOf(position));
   return bps === null || bare > ZERO ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps)));
+}
+
+/** The whole trade closed at the stops that stand now, everything it paid included. Null: a part has none, or a figure is missing. */
+export function wholeAtStops(f: Facts): Scaled | null {
+  const position = positionIn(f);
+  const sum = position && stillOf(f.soFar, position);
+  const left = position && guardedAt(position, f, 'stop_loss');
+  return !sum || left === null ? null : add(dec(sum.net)!, left);
 }
 
 const standsOn = (position: VenuePosition, f: Facts) => {
