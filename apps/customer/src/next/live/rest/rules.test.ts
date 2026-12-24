@@ -194,6 +194,17 @@ describe('done for now', () => {
     expect(at(x)).toEqual([]);
   });
 
+  // Catches: "cancelled as soon as they can be" for somebody whose orders nobody may cancel, who then leaves.
+  it('promises to cancel orders it can’t read only where somebody may do it', () => {
+    const { seen, rules } = world();
+    seen.orders = false;
+    expect(rules.before({ do: 'done', until }).takes[1]).toMatch(
+      /Those placed here that open something are cancelled as soon as they can be\.$/,
+    );
+    seen.watched = false;
+    expect(rules.before({ do: 'done', until }).takes[1]).toMatch(/Cancel those that open something yourself/);
+  });
+
   it('can be made longer and never shorter', () => {
     const { service, rules } = world();
     service.pause = { ...service.pause, held: { until: new Date(until).toISOString() } };

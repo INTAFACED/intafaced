@@ -1,7 +1,8 @@
 /**
  * The rules a person gave themselves, for real orders. Our service keeps them, counts the day and turns down what breaks one, so no screen,
  * no other tab and no order that waits gets past them. This reads them, says before a yes what a change does, and takes away the orders that
- * wait to open something: at once when somebody is done, or sets a limit that today has reached already.
+ * wait to open something: at once when somebody is done, or sets a limit that today has reached already. When a limit is reached later, or
+ * the orders couldn't be read, our service does it (`own-rule-watch.ts` in svc-trade), for whoever let it act on their stops (`watched`).
  */
 import { COOL_DOWN_GET, COOL_DOWN_HOLD, COOL_DOWN_OFF, COOL_DOWN_SET } from '@intafaced/contracts/trade-cool-down-procedures';
 import { DAILY_LOSS_GET, DAILY_LOSS_OFF, DAILY_LOSS_SET } from '@intafaced/contracts/trade-daily-loss-procedures';
@@ -88,7 +89,7 @@ export function createRules(deps: RulesDeps): Required<Pick<Rest, 'rules' | 'bef
     if (!deps.owner()) return no(NO_WALLET);
     const now = valueOf(rules);
     if (order.do === 'done') {
-      const says = doneSays({ ...seen(), until: order.until, was: now?.done ?? null });
+      const says = doneSays({ ...seen(), until: order.until, was: now?.done ?? null, alone: !deps.watched() });
       return 'refused' in says ? no(says.refused) : yes(...says.lines);
     }
     const odd = oddRule(order);

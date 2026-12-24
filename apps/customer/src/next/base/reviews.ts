@@ -129,6 +129,8 @@ export interface DoneNow extends Seen {
   until: Time;
   /** Until when somebody is done already. */
   was: Time | null;
+  /** Nobody may cancel for this person once they have left. */
+  alone?: boolean;
 }
 /** Why it can't be done, or what it does: the first line is the sentence, the others are what goes with it. */
 export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } {
@@ -142,7 +144,11 @@ export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } 
     lines: [
       `No new trades until ${moment(until, now)}, ${lasting(until - now)} from now.`,
       cancels === null
-        ? 'Your waiting orders can’t be read right now. Those that open something are cancelled as soon as they can be.'
+        ? `Your waiting orders can’t be read right now. ${
+            x.alone
+              ? 'Cancel those that open something yourself: INTAFACED may not do it for you yet.'
+              : 'Those placed here that open something are cancelled as soon as they can be.'
+          }`
         : cancels.length > 0 && `Cancels ${some(cancels.length, 'waiting order')}: ${goes(cancels, names)}.`,
       positions === null
         ? 'Your positions can’t be read right now. They stay as they are.'
@@ -227,7 +233,7 @@ export function limitSays(x: LimitNow): string[] {
     left(),
     x.alone
       ? 'Orders that wait to open something stay until you cancel them: INTAFACED may not do it for you yet.'
-      : 'Orders that wait to open something are cancelled then.',
+      : 'Orders placed here that wait to open something are cancelled then.',
     ...always,
   ];
 }
