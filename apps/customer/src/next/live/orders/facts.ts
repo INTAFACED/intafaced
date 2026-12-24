@@ -14,6 +14,8 @@ import {
   type VenueUp,
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { Rules } from '../../plug/rest';
+import { metIn } from '../rest/met';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
 import { tradesOf } from '../trades-of';
@@ -37,8 +39,10 @@ export interface Facts {
   readonly owed: readonly OwedExit[] | null;
   readonly summary: VenueAccountSummary | null;
   readonly leverage: VenueLeverage | null;
-  /** The day's loss limit is reached, or a pause after a loss still runs: no new position. */
-  readonly pausedUntil: { readonly why: 'daily loss' | 'pause'; readonly until: string } | null;
+  /** The rule of the person's own that is met now: the day's loss, a pause after a loss, or being done. One that only warns stops nothing. */
+  readonly ownRule: Rules['met'];
+  /** Their rules couldn't be read. Our service checks them once more before an order goes out, so this is said and stops nothing here. */
+  readonly rulesUnread?: true;
   /** Our engine may set a stop on each part of an order that fills in parts. Null: that can't be read. */
   readonly stopsAllowed: boolean | null;
   /** Our fee is approved, or there is none. Null: that can't be read. */
@@ -183,17 +187,16 @@ export async function readFacts(
     leverage: valueOf(leverage),
     at: Date.now(),
   };
-  early?.({ ...seen, owed: null, pausedUntil: null, stopsAllowed: true, feeAllowed: true, partial: true });
+  early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, feeAllowed: true, partial: true });
   const [owed, agent, fee, loss, pause, own] = await allowed;
-  const today = loss.ok ? loss.data.today : null;
-  const cooling = pause.ok ? pause.data.cooling : null;
   return {
     ok: true,
     facts: {
       ...seen,
       market: withOwnRates([market], own)[0] ?? market,
       owed: owed.ok ? owed.data.exits : null,
-      pausedUntil: today?.reached ? { why: 'daily loss', until: today.resetsAt } : cooling ? { why: 'pause', until: cooling.endsAt } : null,
+      ownRule: metIn({ loss: loss.ok ? loss.data : null, pause: pause.ok ? pause.data : null }, seen.at),
+      ...(loss.ok && pause.ok ? {} : { rulesUnread: true as const }),
       stopsAllowed: agent.ok ? agent.data.approved : null,
       feeAllowed:
         status.builder === null || (fee?.ok ? compare(dec(fee.data.value) ?? ZERO, dec(status.builder.feeBps) ?? ZERO) >= 0 : null),

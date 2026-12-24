@@ -40,6 +40,8 @@ export interface DailyLossLimitStore {
   update(key: DailyLossKey, fn: (current: DailyLossRecord | null) => DailyLossRecord): Promise<DailyLossRecord>;
   /** Keeps the first moment of the day that began at `since`, and answers it. */
   noteReached(key: DailyLossKey, at: Date, since: Date): Promise<Date>;
+  /** Every limit that stops new trades at this moment. */
+  blocking(venueId: string, now: Date): Promise<readonly DailyLossRecord[]>;
 }
 
 const id = (k: DailyLossKey) => `${k.userId}\n${k.venueId}\n${k.owner}`;
@@ -69,6 +71,11 @@ export class InMemoryDailyLossLimitStore implements DailyLossLimitStore {
     if (row.reachedAt && row.reachedAt >= since) return row.reachedAt;
     this.rows.set(id(key), { ...row, reachedAt: at });
     return at;
+  }
+  async blocking(venueId: string, now: Date) {
+    return [...this.rows.values()].filter(
+      (r) => r.venueId === venueId && (r.pending && r.pending.effectiveAt <= now ? r.pending.terms : r.active)?.mode === 'blocking',
+    );
   }
 }
 
@@ -161,6 +168,16 @@ export class SqlDailyLossLimitStore implements DailyLossLimitStore {
       RETURNING reached_at`,
     );
     return rows[0]?.reached_at ?? at;
+  }
+
+  async blocking(venueId: string, now: Date) {
+    const rows = Row.array().parse(
+      await this.sql`
+      SELECT * FROM trade.user_venue_daily_loss_limits
+      WHERE venue_id = ${venueId}
+        AND CASE WHEN pending AND pending_effective_at <= ${now} THEN pending_mode ELSE mode END = 'blocking'`,
+    );
+    return rows.map(recordOf);
   }
 
   async update(key: DailyLossKey, fn: (current: DailyLossRecord | null) => DailyLossRecord) {

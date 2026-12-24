@@ -29,7 +29,6 @@ import {
 import { sourcesCopy } from './activity-sources-copy';
 import { detailHref } from './activity-detail';
 
-const CopiedFees = lazyPart(() => import('./CopiedFees').then((m) => ({ default: m.CopiedFees })), STAY_ON_PAGE);
 const TaxEffects = lazyPart(() => import('./TaxEffects').then((m) => ({ default: m.TaxEffects })), STAY_ON_PAGE);
 const SourceActivityExport = lazyPart(
   () => import('./SourceActivityExport').then((m) => ({ default: m.SourceActivityExport })),
@@ -275,11 +274,6 @@ function Sources({
                 {bank.data.moreFailed ? t('Try again') : t('Partner more')}
               </Key>
             </div>
-          ) : null}
-          {!source ? (
-            <Suspense fallback={null}>
-              <CopiedFees />
-            </Suspense>
           ) : null}
         </ActivityFrame>
       </div>

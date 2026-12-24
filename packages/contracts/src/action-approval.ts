@@ -48,7 +48,6 @@ export const SAME_PERSON_ACTION_TYPES = [
   'p2p.step_up.trades.confirmReceived',
   'p2p.step_up.instruments.change',
   'trade.step_up.bots.grid.withdrawProfit',
-  'trade.step_up.copy.flatten',
   'trade.step_up.venue.withdraw',
   'trade.step_up.venue.agentAccount',
   'trade.step_up.venue.agentConnect',

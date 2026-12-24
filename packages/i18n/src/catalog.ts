@@ -230,36 +230,9 @@ export const en = {
   'notify.pay.transfer_received.body': 'You received {amount} {assetId}.',
   'notify.pay.transfer_sent.title': 'Payment sent',
   'notify.pay.transfer_sent.body': 'You sent {amount} {assetId}.',
-  'notify.trade.copy_skipped.title': 'A follow skipped a copy',
-  'notify.trade.copy_skipped.body.lead_stopped':
-    'The leader was suspended, so their trade was not copied for you. You can stop this follow or choose another leader.',
-  'notify.trade.copy_skipped.body.platform_paused':
-    'The platform paused copying this leader or this market, so their trade was not copied for you. What you hold stays as it is. You can see what is paused on My follows.',
-  'notify.trade.copy_skipped.body.risk_control':
-    'One of your limits held back a copy of the leader’s trade. You can check your limits on the follow.',
-  'notify.trade.copy_skipped.body.insufficient_funds':
-    'Your balance did not cover a copy of the leader’s trade. You can add funds or lower the copy size.',
-  'notify.trade.copy_skipped.body.max_copy_total':
-    'A copy would have gone past your per-order or total limit, so it was skipped. You can raise the limit on the follow.',
-  'notify.trade.copy_skipped.body.copy_slippage_exceeded':
-    'The price had moved past your slippage limit, so a copy was skipped. You can widen the limit on the follow.',
-  'notify.trade.copy_skipped.body.per_contract_cap':
-    'A copy would have gone past your most per contract, so it was skipped. Copies in your other markets go on. You can raise the limit with Edit limits on the follow.',
-  'notify.trade.copy_skipped.body.daily_cap':
-    'A copy would have gone past your most per day, so it was skipped. Copying resumes when the next day starts. You can raise the limit with Edit limits on the follow.',
-  'notify.trade.copy_skipped.body.position_closed':
-    'The leader closed a trade you no longer hold, so nothing was sold for you. You can see your positions on the follow.',
-  'notify.trade.copy_skipped.body.refused': 'A copy of the leader’s trade could not be placed. You can see why in the follow’s skip log.',
   'notify.trade.recurring_buy_suspended.title': 'Recurring buy paused: not enough {asset}',
   'notify.trade.recurring_buy_suspended.body':
     'Your recurring buy needed {amount} {asset} and your venue account had {free} {asset} free, so nothing was bought. It resumes by itself once the funds arrive.',
-  'notify.trade.copy_stopped.title': 'Your follow stopped copying',
-  'notify.trade.copy_stopped.body.follower': 'You stopped this follow. No new trades are copied for you. You can follow again any time.',
-  'notify.trade.copy_stopped.body.follower_close_only':
-    'You stopped this follow. Only the leader’s closes of what you hold are still copied. You can leave the leader any time.',
-  'notify.trade.copy_stopped.body.lead_stopped': 'The leader was suspended, so this follow stopped copying. You can choose another leader.',
-  'notify.trade.copy_stopped.body.risk_control': 'One of your risk limits stopped this follow. You can check your limits and follow again.',
-  'notify.trade.copy_stopped.body.permission_ended': 'The copy permission for this follow ended. You can grant it again on the follow.',
   'notify.trade.venue_delisting.title': '{symbol} is being delisted',
   'notify.trade.venue_delisting.body':
     '{symbol} leaves the markets on {delistsAt} (UTC). After that, new orders on it are refused. You can still close what you hold and cancel open orders.',

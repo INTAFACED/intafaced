@@ -217,8 +217,7 @@ describe('the machine-readable files', () => {
     const rows = permissionTable();
     const staff = ['GET /api/v1/admin/orders/open', 'GET /api/v1/admin/fees'];
     const keyCallable = REST_REFERENCE.filter((route) => route.access !== 'internal' && !staff.includes(routeLine(route)));
-    expect(rows.map((row) => row.scope)).toEqual(['trade:read', 'trade:write', 'copy:lead']);
-    expect(rows[2]!.routes.map(routeLine)).toEqual([]);
+    expect(rows.map((row) => row.scope)).toEqual(['trade:read', 'trade:write']);
     expect([...rows[0]!.routes, ...rows[1]!.routes].map(routeLine).sort()).toEqual(keyCallable.map(routeLine).sort());
     expect(rows[1]!.routes.map(routeLine)).toContain('POST /api/v1/orders');
     expect(rows.flatMap((row) => row.routes).map(routeLine)).not.toContain('POST /api/v1/outcomes/settle');

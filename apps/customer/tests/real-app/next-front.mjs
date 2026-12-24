@@ -30,6 +30,8 @@ async function accountCard(page) {
 }
 /** Signs out where the new front offers it. */
 export const signOutThere = async (page) => (await accountCard(page)).getByRole('button', { name: 'Sign out', exact: true }).click();
+/** Presses what the new front offers a visitor for signing in. */
+export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 export async function expectSignedIn(page, { handle }) {
   await expect(await accountCard(page)).toContainText(handle, { timeout: 20_000 });
   await page.keyboard.press('Escape');

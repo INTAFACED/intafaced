@@ -1,21 +1,322 @@
 /**
- * What a person reads before they say yes to moving all their waiting orders. Every engine takes these sentences from here, so that the
- * same line in ⌘K can't promise one thing in one place and another in the next.
- * It is arithmetic and words only: what is true is read by the engine that asks.
+ * What a person reads before they say yes to a day limit, to being done, and to moving all their waiting orders, and what their own rules
+ * say when one of them is met. Every engine takes these sentences from here, so that the same line in ⌘K can't promise one thing in one
+ * place and another in the next. It is arithmetic and words only: what is true is read by the engine that asks.
  */
-import type { Dec } from '../plug';
-import { abs, add, cmp, div, mul, sign } from './dec';
-import { money, price } from './format';
+import type { Dec, Order, Position, Time } from '../plug';
+import type { RestOrder, Rules } from '../plug/rest';
+import { abs, add, cmp, div, isDec, mul, places, plain, sign, sub } from './dec';
+import { clock, money, price } from './format';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+/** The longest somebody can be done for, and how long a looser rule waits before it counts. */
+export const A_DAY = 24 * HOUR;
+/** The hour a new day begins for a person who said "done". Midnight would let somebody who stops at half past eleven go on after half an hour. */
+const MORNING = 6;
 
 const usdc = (a: Dec): string => `${money(a).replace(/\.00$/, '')} USDC`;
+const coins = (a: Dec): string => money(a, { places: places(plain(a)) });
 const some = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+const list = (all: readonly string[], most: number): string => {
+  const shown = all.length > most ? [...all.slice(0, most - 1), `${all.length - most + 1} more`] : all;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : shown.join('');
+};
+const said = (parts: readonly (string | false | 0)[]): string => parts.filter(Boolean).join(' ');
+
+/** "18:30" today and "tomorrow 06:00" after it, on the person's own clock. */
+export function moment(at: Time, now: Time): string {
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  const next = new Date(midnight);
+  next.setHours(24, 0, 0, 0);
+  const time = clock(at).slice(0, 5);
+  if (at < midnight.getTime()) return time;
+  return at < next.getTime() ? `tomorrow ${time}` : `in ${lasting(at - now)}`;
+}
+/** "19 h 6 min", never shorter than it is. */
+export function lasting(ms: number): string {
+  const all = Math.max(1, Math.ceil(ms / MINUTE));
+  const [h, m] = [Math.floor(all / 60), all % 60];
+  return said([h && `${h} h`, m && `${m} min`]);
+}
+/** The next morning on the person's own clock. */
+export function morning(now: Time): Time {
+  const at = new Date(now);
+  at.setHours(MORNING, 0, 0, 0);
+  if (at.getTime() <= now) at.setDate(at.getDate() + 1);
+  return Math.min(at.getTime(), now + A_DAY);
+}
 
 export interface Named {
   /** "BTC", as the desk calls it. */
   base: string;
   priceStep(at: Dec): Dec;
+  /** Coins, which are bought and sold without a position. */
+  spot?: boolean;
 }
+export type Names = (market: string) => Named;
 const at = (m: Named, p: Dec): string => price(p, m.priceStep(p));
+
+// ---------------------------------------------------------------- what waits, and what stays open
+
+/**
+ * The orders that wait to open or add something: the only ones that a limit and "done" take away. A sale of coins that somebody owns and
+ * an order that fits into the position it goes against are ways out, and those are never shut.
+ */
+export function entries(orders: readonly Order[], positions: readonly Position[], names: Names): readonly Order[] {
+  return orders.filter((o) => {
+    if (o.closesOnly || o.waitsFor || o.role === 'stop' || o.role === 'target') return false;
+    if (names(o.market).spot) return o.side === 'buy';
+    const held = positions.find((p) => p.market === o.market);
+    const against = held && (held.side === 'long' ? 'sell' : 'buy') === o.side;
+    return !against || cmp(sub(o.size, o.filled), held.size) > 0;
+  });
+}
+/** "buy 0.1 BTC at 44,310" */
+export function orderWords(o: Pick<Order, 'market' | 'side' | 'size' | 'filled' | 'price' | 'trigger'>, names: Names): string {
+  const m = names(o.market);
+  const p = o.price ?? o.trigger;
+  return `${o.side} ${coins(sub(o.size, o.filled))} ${m.base}${p ? ` at ${at(m, p)}` : ''}`;
+}
+/** What stays open. A position without a whole stop is always named: that is what somebody has to know before they leave. */
+function staysOpen(all: readonly Position[], names: Names): string {
+  const called = (p: Position): string => `${names(p.market).base} ${p.side}`;
+  const one = all.length === 1;
+  const unread = all.filter((p) => p.guardsRead === 'unknown');
+  const known = all.filter((p) => p.guardsRead !== 'unknown');
+  const bare = known.filter((p) => !p.stop);
+  const part = known.filter((p) => p.stop?.covers && cmp(p.stop.covers, '1') < 0);
+  const who = all.length <= 3 ? list(all.map(called), 3) : `${all.length} positions`;
+  const stays = `${who} ${one ? 'stays' : 'stay'} open`;
+  if (!unread.length && !part.length && !bare.length) return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
+  if (bare.length === all.length) return `${stays}, ${one ? 'without a stop' : 'none of them with a stop'}.`;
+  return said([
+    `${stays}.`,
+    bare.length && `Without a stop: ${list(bare.map(called), 6)}.`,
+    part.length && `With a stop for only a part: ${list(part.map(called), 6)}.`,
+    unread.length && `Stop can’t be read: ${list(unread.map(called), 6)}.`,
+  ]);
+}
+/** Up to three orders one by one, more of them by their market. */
+function goes(all: readonly Order[], names: Names): string {
+  if (all.length <= 3)
+    return list(
+      all.map((o) => orderWords(o, names)),
+      3,
+    );
+  const each = new Map<string, number>();
+  for (const o of all) each.set(names(o.market).base, (each.get(names(o.market).base) ?? 0) + 1);
+  return list(
+    [...each].sort((x, y) => y[1] - x[1]).map(([base, n]) => `${n} in ${base}`),
+    5,
+  );
+}
+interface Seen {
+  now: Time;
+  /** Null: they can't be read. */
+  orders: readonly Order[] | null;
+  positions: readonly Position[] | null;
+  names: Names;
+}
+/** Null: nobody can say now which of them open something. */
+const going = ({ orders, positions, names }: Seen): readonly Order[] | null =>
+  orders && (orders.length === 0 ? [] : positions && entries(orders, positions, names));
+
+// ---------------------------------------------------------------- done for now
+
+export interface DoneNow extends Seen {
+  until: Time;
+  /** Until when somebody is done already. */
+  was: Time | null;
+  /** Nobody may cancel for this person once they have left. */
+  alone?: boolean;
+}
+/** Why it can't be done, or what it does: the first line is the sentence, the others are what goes with it. */
+export function doneSays(x: DoneNow): { refused: string } | { lines: string[] } {
+  const { now, until, was, positions, names } = x;
+  if (!Number.isFinite(until) || until <= now) return { refused: 'Say for how long, such as 1h.' };
+  if (until > now + A_DAY + MINUTE) return { refused: 'At most 24 hours.' };
+  if (was !== null && was > now && until <= was)
+    return { refused: `You are done until ${moment(was, now)} already. It can’t be made shorter.` };
+  const cancels = going(x);
+  return {
+    lines: [
+      `No new trades until ${moment(until, now)}, ${lasting(until - now)} from now.`,
+      cancels === null
+        ? `Your waiting orders can’t be read right now. ${
+            x.alone
+              ? 'Cancel those that open something yourself: INTAFACED may not do it for you yet.'
+              : 'Those placed here that open something are cancelled as soon as they can be.'
+          }`
+        : cancels.length > 0 && `Cancels ${some(cancels.length, 'waiting order')}: ${goes(cancels, names)}.`,
+      positions === null
+        ? 'Your positions can’t be read right now. They stay as they are.'
+        : positions.length > 0 && staysOpen(positions, names),
+      'Stops and targets stay, and you can always close.',
+      'It can’t be made shorter. It covers this desk only, not the exchange’s own page.',
+    ].filter((one): one is string => Boolean(one)),
+  };
+}
+/** What came of it. `left`: what still waits and why, or what filled first, from the exchange's own record. */
+export const doneSaid = (until: Time, now: Time, gone: number, left: readonly string[]): string =>
+  said([`No new trades until ${moment(until, now)}.`, gone && `${some(gone, 'waiting order')} cancelled.`, ...left]);
+
+// ---------------------------------------------------------------- the most to lose in a day
+
+type RuleOrder = Extract<RestOrder, { do: 'rule' }>;
+/** Why the figures of a rule can't be used. */
+export function oddRule(o: RuleOrder): string | null {
+  if ('dayLoss' in o) return o.dayLoss && !(isDec(o.dayLoss.most) && sign(o.dayLoss.most) > 0) ? 'Give an amount above zero.' : null;
+  const whole = (n: number, most: number): boolean => Number.isInteger(n) && n >= 1 && n <= most;
+  if ('pause' in o) return o.pause && !whole(o.pause.minutes, 1_440) ? 'A pause is 1 to 1,440 minutes.' : null;
+  const c = o.count;
+  if (!c) return null;
+  if (c.hour === null && c.day === null) return 'Give a number for the hour or the day.';
+  return [c.hour, c.day].every((n) => n === null || whole(n, 1_000)) ? null : 'A whole number from 1 to 1,000.';
+}
+/** Whether any part of a rule gets looser. All of it then counts a day later, and the old one holds until then. */
+export function looser(rules: Pick<Rules, 'dayLoss' | 'pause' | 'count'>, o: RuleOrder): boolean {
+  const by = <T>(was: (T & { hard: boolean }) | null, to: (T & { hard: boolean }) | null, wider: (was: T, to: T) => boolean): boolean =>
+    was !== null && (to === null || (was.hard && !to.hard) || wider(was, to));
+  if ('dayLoss' in o) return by(rules.dayLoss.now, o.dayLoss, (was, to) => cmp(to.most, was.most) > 0);
+  if ('pause' in o) return by(rules.pause.now, o.pause, (was, to) => to.minutes < was.minutes);
+  const cap = (was: number | null, to: number | null): boolean => was !== null && (to === null || to > was);
+  return by(rules.count.now, o.count, (was, to) => cap(was.hour, to.hour) || cap(was.day, to.day));
+}
+
+export interface LimitNow extends Seen {
+  /** Null takes the limit away. */
+  most: Dec | null;
+  /** The hard limit that holds now. */
+  was: Dec | null;
+  /** A looser one counts from then. Null: it counts at once. */
+  later: Time | null;
+  /** Lost today. Null: it can't be read. */
+  lost: Dec | null;
+  /** The limit was reached today, whatever is lost now. */
+  reached?: boolean;
+  /** When the day is over. */
+  until: Time;
+  /** Nobody may cancel for this person once they have left. */
+  alone?: boolean;
+}
+export function limitSays(x: LimitNow): string[] {
+  const { now, most, was, later, lost, until } = x;
+  if (later !== null)
+    return [
+      `${most === null ? 'Without a limit' : `${usdc(most)} is looser than now, so it`} counts from ${moment(later, now)}.`,
+      ...(was === null ? [] : [`Until then your limit of ${usdc(was)} holds.`]),
+    ];
+  if (most === null) return ['There is no limit on a day any more.'];
+  const waits = going(x)?.length ?? 0;
+  const end = moment(until, now);
+  const always = [
+    'Open positions, fees and funding count. Stops and targets stay, and you can always close.',
+    'Smaller counts at once. Larger or off counts a day later.',
+  ];
+  const over = lost !== null && cmp(lost, most) >= 0;
+  if (over || x.reached)
+    return [
+      over
+        ? `You lost ${usdc(lost)} today, so new trades stop now, until ${end}.`
+        : `You reached your limit today already, so new trades wait until ${end}.`,
+      ...(waits > 0 ? [`Cancels ${some(waits, 'waiting order')}.`] : []),
+      ...always,
+    ];
+  const left = (): string => {
+    if (lost === null) return 'Today’s loss can’t be read right now. New trades wait until it can.';
+    return sign(lost) > 0 ? `Lost today: ${usdc(lost)}. Left: ${usdc(sub(most, lost))}.` : 'Nothing lost today.';
+  };
+  return [
+    `When today’s loss reaches ${usdc(most)}, new trades wait until ${end}. The same every day.`,
+    left(),
+    x.alone
+      ? 'Orders that wait to open something stay until you cancel them: INTAFACED may not do it for you yet.'
+      : 'Orders placed here that wait to open something are cancelled then.',
+    ...always,
+  ];
+}
+/** What came of it. */
+export function limitSaid(
+  x: Pick<LimitNow, 'now' | 'lost' | 'until' | 'reached'> & { most: Dec },
+  gone: number,
+  left: readonly string[],
+): string {
+  const { most, lost, until, now } = x;
+  const over = x.reached || (lost !== null && cmp(lost, most) >= 0);
+  return said([
+    over
+      ? `New trades wait until ${moment(until, now)}.`
+      : `Day limit ${usdc(most)}.${lost === null ? '' : ` ${usdc(sub(most, lost))} left today.`}`,
+    gone && `${some(gone, 'waiting order')} cancelled.`,
+    ...left,
+  ]);
+}
+
+// ---------------------------------------------------------------- the rule that is met now
+
+export interface RulesNow {
+  now: Time;
+  /** Done until then. Null: not done. */
+  done: Time | null;
+  dayLoss: {
+    most: Dec;
+    hard: boolean;
+    lost: Dec | null;
+    /** It was reached today, whatever is lost now. */ reached: boolean;
+    until: Time;
+  } | null;
+  /** `until`: when the pause that runs now is over. Null: none runs. */
+  pause: { hard: boolean; until: Time | null } | null;
+  count: { hard: boolean; hour: Counted; day: Counted } | null;
+}
+interface Counted {
+  most: number | null;
+  placed: number;
+  until: Time;
+}
+/** The rule that is met now: one that holds before one that only warns. */
+export function metBy({ now, done, dayLoss, pause, count }: RulesNow): Rules['met'] {
+  const all: NonNullable<Rules['met']>[] = [];
+  if (done !== null && done > now) all.push({ rule: 'done', holds: true, words: `You are done until ${moment(done, now)}.`, until: done });
+  if (dayLoss) {
+    const { most, hard, lost, reached, until } = dayLoss;
+    const again = hard ? ` New trades open again ${moment(until, now)}.` : '';
+    const say = (words: string) => all.push({ rule: 'dayLoss', holds: hard, words, until });
+    if (lost !== null && cmp(lost, most) >= 0) say(`You lost ${usdc(lost)} today. Your own limit is ${usdc(most)}.${again}`);
+    else if (hard && reached) say(`You reached your own limit of ${usdc(most)} today.${again}`);
+    else if (lost === null)
+      say(`Today’s loss can’t be read right now${hard ? `, so your own limit of ${usdc(most)} holds until it can` : ''}.`);
+  }
+  if (pause?.until)
+    all.push({
+      rule: 'pause',
+      holds: pause.hard,
+      words: `Your own pause after a loss runs until ${moment(pause.until, now)}.`,
+      until: pause.until,
+    });
+  if (count) {
+    const { hard, hour, day } = count;
+    if (day.most !== null && day.placed >= day.most)
+      all.push({
+        rule: 'count',
+        holds: hard,
+        words: `${some(day.placed, 'trade')} today. Your own limit is ${day.most}.`,
+        until: day.until,
+      });
+    if (hour.most !== null && hour.placed >= hour.most)
+      all.push({
+        rule: 'count',
+        holds: hard,
+        words: `${some(hour.placed, 'trade')} in an hour. Your own limit is ${hour.most}.`,
+        until: hour.until,
+      });
+  }
+  return all.find((one) => one.holds) ?? all[0] ?? null;
+}
+
+// ---------------------------------------------------------------- moving all that waits
 
 /** One order that moves. */
 export interface MovedOrder {

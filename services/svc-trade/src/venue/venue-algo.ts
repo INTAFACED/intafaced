@@ -3,7 +3,7 @@ import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@int
 import type { Principal } from '@intafaced/auth';
 import type { PlaceUserOrderIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
 import { planTwapSlices } from '../algo/schedule.js';
-import { botOrdersHalted, newBotPausedReason, type PlatformPauseDesk } from '../copy/platform-pauses.js';
+import { botOrdersHalted, newBotPausedReason, type PlatformPauseDesk } from '../controls/platform-pauses.js';
 import { TradeError, type TradeErrorCode } from '../spot/types.js';
 import { engineActor } from './protections.js';
 import { SPOT_ENGINE_LABEL, SpotConditionalError, type VenueSpotConditionals } from './spot-conditionals.js';

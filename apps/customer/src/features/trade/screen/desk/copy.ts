@@ -290,7 +290,6 @@ const messages = {
   'Type reason opening window': 'This market takes limit orders only until its opening window ends.',
   'Type reason zone': 'This market is in the higher-risk zone, which takes limit orders only.',
   'Type reason limit only': 'This market is taking limit orders only right now.',
-  'Type reason lead': 'A lead trade needs a price. Turn Lead trade off to use this type.',
   'Order type stopLimit': 'Stop-limit',
   'Order type stopMarket': 'Stop-market',
   'Stop market note sell':
@@ -366,9 +365,6 @@ const messages = {
   'Average price': 'Average price',
   Cost: 'Cost',
   'Tag post only': 'Post only',
-  'Lead trade': 'Lead trade',
-  'Lead trade on': 'Followers copy this order once it fills.',
-  'Lead trade off': 'Your own order. Followers don’t copy it.',
   'Edit order': 'Edit',
   'Edit order label': 'Edit {side} order for {amount} {asset}',
   'Edit order title': 'Edit order',

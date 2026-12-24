@@ -1,7 +1,7 @@
 import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-procedures';
 import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
 import { createApiClient } from '../shared/api';
-import { rememberNext } from './front';
+import { FROM_A_LINK, rememberNext } from './front';
 
 async function toTheOldFront(): Promise<void> {
   // `signOut` tells the page before it has its own promise: one turn later it has
@@ -17,11 +17,17 @@ async function askForVisitors(): Promise<void> {
   const answer = await createApiClient().call(IDENTITY_AUTH_VISITOR_FRONT, undefined);
   visitorsMay = answer.ok && answer.data.front === 'next';
 }
-const may = () => (pageSession.getState().session === null ? visitorsMay : mayOpenNext());
+/** The new front has no page for the ways into an account yet, so today's one opens for whoever isn't signed in. */
+const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal)(\/|$)/;
+function may(): boolean {
+  if (FROM_A_LINK.test(location.pathname)) return false;
+  return pageSession.getState().session === null ? visitorsMay && !WAY_IN.test(location.pathname) : mayOpenNext();
+}
 
 /**
  * Asks the server whether this account, or somebody without one, gets the new front, and fetches the new front only after
- * a yes. After a no, or when the server takes the account off its list, the page starts again with the old one.
+ * a yes. After a no, at an address only the old front has a page for, or when the server takes the account off its list,
+ * the page starts again with the old one.
  */
 export async function askForNext(): Promise<void> {
   await pageSession.start();

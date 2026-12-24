@@ -440,63 +440,6 @@ function ageAccount(secrets, handle, seconds) {
   return rows[0][0];
 }
 
-const COPY_REWIND_FOLLOW_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
-const COPY_REWIND_FILL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const COPY_REWIND_VENUE_FILL_ID = /^venue:0x[0-9a-f]{40}:(\d{1,15}):[A-Za-z0-9_.:-]{1,64}$/;
-
-/**
- * LOCAL TEST: the one statement that moves a follow's copy cursor back to just before a named leader fill, so the copy
- * driver's next sweep tries that fill again (J-copy-bots-otc-03 #5: a skipped fill tried again is logged once). For a
- * book fill (UUID), the cursor becomes the leader's fill ordered just before it, by the driver's own order (fill time
- * at millisecond precision, then id), or that millisecond with no fill when none is; only a follow of that fill's
- * leader moves. For a venue fill (`venue:<owner>:<ms>:<venueFillId>`), the cursor moves to that exact millisecond with
- * no fill id, and only a venue-bound follow (`trade.copy_venue_follows`) moves.
- */
-function copyCursorRewindSql(followId, fillId) {
-  if (!COPY_REWIND_FOLLOW_ID.test(followId ?? '')) throw new Error('usage: local-test-gates.mjs copy-rewind <followId> <leaderFillId>');
-  const raw = String(fillId ?? '').trim();
-  const venue = COPY_REWIND_VENUE_FILL_ID.exec(raw);
-  if (venue) {
-    const ms = venue[1];
-    return `UPDATE trade.copy_follows c
-     SET copy_cursor_at = TIMESTAMPTZ 'epoch' + (${ms}::bigint * INTERVAL '1 millisecond'), copy_cursor_fill = NULL
-    FROM trade.copy_venue_follows v
-   WHERE c.follow_id = '${followId}' AND v.follow_id = c.follow_id
-  RETURNING c.follow_id, c.copy_cursor_at::text, coalesce(c.copy_cursor_fill, '')`;
-  }
-  const fill = raw.toLowerCase();
-  if (!COPY_REWIND_FILL_ID.test(fill)) throw new Error('usage: local-test-gates.mjs copy-rewind <followId> <leaderFillId>');
-  return `WITH f AS (SELECT id, user_id::text AS leader, date_trunc('milliseconds', created_at) AS at
-                FROM trade.fills WHERE id = '${fill}'::uuid),
-       prev AS (SELECT max(p.id::text) AS id FROM trade.fills p, f
-                 WHERE p.user_id::text = f.leader AND date_trunc('milliseconds', p.created_at) = f.at AND p.id::text < f.id::text)
-  UPDATE trade.copy_follows c SET copy_cursor_at = f.at, copy_cursor_fill = prev.id
-    FROM f, prev
-   WHERE c.follow_id = '${followId}' AND c.leader_id = f.leader
-  RETURNING c.follow_id, c.copy_cursor_at::text, coalesce(c.copy_cursor_fill, '')`;
-}
-
-function copyRewindRows(lines) {
-  return lines.filter((row) => row.length === 3);
-}
-
-function rewindCopyCursor(secrets, followId, fillId) {
-  const sql = copyCursorRewindSql(followId, fillId);
-  const [follower] = psqlRead(secrets, 'svc_trade', `SELECT follower_id FROM trade.copy_follows WHERE follow_id = '${followId}'`);
-  if (!follower) throw new Error(`no copy follow ${followId}`);
-  if (!/^[0-9a-f-]{36}$/i.test(follower[0])) throw new Error(`copy follow ${followId} has no account id`);
-  const [account] = psqlRead(
-    secrets,
-    'svc_identity',
-    `SELECT handle::text FROM identity.users WHERE id = '${follower[0]}'::uuid AND email LIKE '%@local-test.invalid'`,
-  );
-  if (!account) throw new Error(`copy-rewind refuses ${followId}: its follower is not a LOCAL TEST journey account`);
-  const rows = copyRewindRows(psqlRead(secrets, 'svc_trade', sql));
-  if (rows.length !== 1) throw new Error(`copy-rewind: fill ${fillId} is not a fill of follow ${followId}'s leader`);
-  const [, at, fill] = rows[0];
-  return { followId, handle: account[0], cursorAt: at, cursorFill: fill || null };
-}
-
 export function pendingKycCount(secrets) {
   return Number(psqlRead(secrets, 'svc_identity', `SELECT count(*) FROM identity.kyc_records WHERE status = 'pending'`)[0][0]);
 }
@@ -2217,9 +2160,6 @@ async function main() {
         say(`  limits    ${r.symbol.padEnd(10)} ${r.changed ? `version ${r.version}` : 'already published'}`);
     } else if (cmd === 'charts') {
       sayCharts(await publishCharts(ctx));
-    } else if (cmd === 'copy-rewind') {
-      const r = rewindCopyCursor(ctx.secrets, process.argv[3], process.argv[4]);
-      say(`  copy      ${r.followId} (${r.handle}) cursor now ${r.cursorAt} ${r.cursorFill ?? '(no fill)'} (LOCAL TEST)`);
     } else if (cmd === 'risk') {
       const symbol = process.argv[3];
       const pairs = process.argv.slice(4);

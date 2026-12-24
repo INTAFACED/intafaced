@@ -40,4 +40,6 @@ export interface ProductProps {
   here?(at: Visit): void;
   /** Signs this person out, in the way of whoever opened the product. Absent where nobody signs in, and then nothing offers it. */
   out?(): void;
+  /** Leads to where somebody signs in, in the way of whoever opened the product. Absent where nobody signs in. */
+  enter?(): void;
 }

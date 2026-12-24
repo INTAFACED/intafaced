@@ -12,8 +12,6 @@ mod bus;
 mod door_callers;
 #[path = "durable_claims_pg.rs"]
 mod durable_claims_pg;
-#[path = "factories_copy_intel_pg.rs"]
-mod factories_copy_intel_pg;
 #[path = "factories_support_pg.rs"]
 mod factories_support_pg;
 #[path = "gateway_pg.rs"]

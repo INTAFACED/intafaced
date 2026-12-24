@@ -39,7 +39,7 @@ const facts = (x: number, over: object = {}, free = '1000') =>
     soFar: null,
     feeAllowed: true,
     stopsAllowed: true,
-    pausedUntil: null,
+    ownRule: null,
   }) as never as Facts;
 type Open = Extract<Draft, { do: 'open' }>;
 const open = (side: 'long' | 'short', share: string, over: Partial<Open> = {}): Open => ({

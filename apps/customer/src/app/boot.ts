@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Plugin, Rolldown } from 'vite';
 import { DESK_OUTLINE_KEY } from './desk-outline';
 import { DESK_PATHS } from './desk-paths';
-import { ASKING, FRONT_MEMORY } from './front';
+import { ASKING, FROM_A_LINK, FRONT_MEMORY } from './front';
 
 const HOME_PATHS = ['/', '/home', '/home/'];
 const FRAME_CAP_MS = 8000;
@@ -87,7 +87,7 @@ export const bootScript = (oldSheets: readonly string[]) => `(function () {
   // the server gave this browser's account the new front last time: the page asks again before it draws (front.ts)
   var asking = false;
   try {
-    asking = localStorage.getItem('${FRONT_MEMORY}') === 'next';
+    asking = localStorage.getItem('${FRONT_MEMORY}') === 'next' && !${FROM_A_LINK}.test(location.pathname);
   } catch (e) {}
   if (asking) {
     // no old sheet, no old look, no old picture of Home; main.tsx goes by this mark, so the two can't disagree

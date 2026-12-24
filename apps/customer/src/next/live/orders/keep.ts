@@ -9,7 +9,7 @@ import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { positionIn, type Facts } from './facts';
 import { exitsOf, kindOf, type OwedExit } from './guards';
 import type { Step } from './plan';
-import { exitsOn, standing } from './rules';
+import { endBefore, exitsOn, pastEnd, standing } from './rules';
 import { coinOf, shown } from './words';
 
 export type KeepStep = Extract<Step, { do: 'keep' }>;
@@ -44,6 +44,8 @@ interface Kept {
   readonly at: string;
   readonly back: Scaled;
   readonly by: string | null;
+  /** The exchange would close the position here by force, before this stop is met. */
+  readonly end: string | null;
 }
 export interface Rest {
   readonly order: VenueOrder;
@@ -68,7 +70,8 @@ export function restsOf(f: Facts, orders: readonly VenueOrder[]): readonly Rest[
       const bare = sub(standing(position, f.orders, role).bare, used.get(role) ?? ZERO);
       const back = bare <= ZERO ? ZERO : bareOfIt(f, { role, at, bare, open, position });
       used.set(role, add(used.get(role) ?? ZERO, back));
-      return [{ role, at, back, by: coveredBy(f, position, role, at, open) }];
+      const by = coveredBy(f, position, role, at, open);
+      return [{ role, at, back, by, end: endFor(f, position, role, back > ZERO ? at : by) }];
     });
     return [{ order, open, exits }];
   });
@@ -103,6 +106,13 @@ function coveredBy(f: Facts, position: VenuePosition, role: Role, at: string, op
   return parts.length > 0 && parts.every((one) => compare(dec(one.at)!, dec(parts[0]!.at)!) === 0) ? parts[0]!.at : null;
 }
 
+/** Where the position ends by force before this stop is met; `at` null: before one of its stops. A target lies on the other side. */
+function endFor(f: Facts, position: VenuePosition, role: Role, at: string | null): string | null {
+  if (role !== 'stop_loss') return null;
+  const all = at === null ? exitsOn(position, f.orders, role).map((one) => one.trigger!.price) : [at];
+  return all.map((one) => endBefore(position, one)).find((end) => end !== null) ?? null;
+}
+
 const isAre = (amount: Scaled) => (compare(amount, dec('1')!) <= 0 ? 'is' : 'are');
 const named = (role: Role, at: string | null) => (at === null ? `${nameOf(role)}s` : `${nameOf(role)} at ${shown(at)}`);
 function exitWords(exits: readonly Kept[], whose: 'Your' | 'its', open: Scaled): string[] {
@@ -117,6 +127,8 @@ function exitWords(exits: readonly Kept[], whose: 'Your' | 'its', open: Scaled):
   ];
 }
 
+const tooLate = (exits: readonly Kept[]): string[] => exits.flatMap((one) => (one.end === null ? [] : [pastEnd(one.end)]));
+
 /** One order whose rest is cancelled: what goes, what stays, and what protects that. */
 export function restWords({ order, open, exits }: Rest): string {
   const filled = shown(order.filled);
@@ -130,6 +142,7 @@ export function restWords({ order, open, exits }: Rest): string {
     `Cancel ${shown(order.remaining)} ${coinOf(order.symbol)} at ${shown(order.price)}.`,
     stays,
     ...exitWords(exits, 'Your', open).map((one) => `${one}.`),
+    ...tooLate(exits),
   ].join(' ');
 }
 
@@ -139,6 +152,7 @@ export const amongWords = ({ order, open, exits }: Rest): string[] =>
     ? []
     : [
         `Of the ${coinOf(order.symbol)} order at ${shown(order.price)}, ${shown(order.filled)} filled: ${exitWords(exits, 'its', open).join(', and ')}.`,
+        ...tooLate(exits),
       ];
 
 /** After the cancel, one step for each exit: the stop first. */
@@ -171,7 +185,8 @@ export const owes = (f: Facts, { role, at }: Pick<KeepStep, 'role' | 'at'>): boo
 /** What one look at the account says once the order is gone. */
 export type Seen =
   | { readonly is: 'closed' }
-  | { readonly is: 'covered'; readonly open: string; readonly by: string | null }
+  /** `end`: the exchange would close the position there by force, before this stop is met. */
+  | { readonly is: 'covered'; readonly open: string; readonly by: string | null; readonly end: string | null }
   /** It is our engine's to set, or something can't be read: look again. */
   | { readonly is: 'wait'; readonly open: string }
   | { readonly is: 'bare'; readonly open: string; readonly size: string };
@@ -183,7 +198,8 @@ export function lookAt(f: Facts, step: Pick<KeepStep, 'role' | 'at' | 'entrySide
   if (!position || open <= ZERO) return { is: 'closed' };
   const says = str(open);
   const { bare } = standing(position, f.orders, step.role);
-  if (bare <= ZERO) return { is: 'covered', open: says, by: coveredBy(f, position, step.role, step.at, open) };
+  const covers = (by: string | null): Seen => ({ is: 'covered', open: says, by, end: endFor(f, position, step.role, by) });
+  if (bare <= ZERO) return covers(coveredBy(f, position, step.role, step.at, open));
   if (f.owed === null) return { is: 'wait', open: says };
   const ours = owedAt(f, step.role, step.at);
   const works = ours.some((one) => one.status === 'waiting');
@@ -191,12 +207,18 @@ export function lookAt(f: Facts, step: Pick<KeepStep, 'role' | 'at' | 'entrySide
   if (ours.length === 0 && engine) {
     // Our engine is done with it. What the exchange holds at this price says whether that still stands.
     const there = restsAt(f, position, step.role, step.at);
-    if (compare(there, open) >= 0) return { is: 'covered', open: says, by: step.at };
+    if (compare(there, open) >= 0) return covers(step.at);
     return { is: 'bare', open: says, size: str(least(bare, sub(open, there))) };
   }
   const size = bareOfIt(f, { role: step.role, at: step.at, bare, open, position });
   return size <= ZERO ? { is: 'wait', open: says } : { is: 'bare', open: says, size: str(size) };
 }
+
+/** What stands once this one was set again. */
+export const setOn = (f: Facts, { role, at }: Pick<KeepStep, 'role' | 'at'>, open: string): Extract<Seen, { is: 'covered' }> => {
+  const position = positionIn(f);
+  return { is: 'covered', open, by: at, end: position && endFor(f, position, role, at) };
+};
 
 /** What became of one exit, each time from what the exchange shows. */
 export function keepLine(
@@ -211,6 +233,8 @@ export function keepLine(
   const [name, price] = [nameOf(role), shown(at)];
   switch (what.is) {
     case 'covered':
+      if (what.end !== null)
+        return `The ${named(role, what.by)} ${what.by === null ? 'stand' : 'stands'} on the ${shown(what.open)} you keep, but the exchange would close this trade near ${shown(what.end)}, before ${what.by === null ? 'they are all' : 'it is'} reached.`;
       return `The ${named(role, what.by)} ${what.by === null ? 'cover' : 'covers'} the ${shown(what.open)} you keep.`;
     case 'closed':
       return `What filled is no longer open, so its ${name} at ${price} isn't needed.`;

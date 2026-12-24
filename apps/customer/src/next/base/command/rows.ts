@@ -1037,7 +1037,7 @@ function start(s: Seen, names: Shelf): readonly Group[] {
       .flatMap(([id]) => names.by.get(id) ?? []);
   add(
     'markets',
-    [...watch, ...big].slice(0, 9).map((m) => marketRow(s, m, names.by)),
+    [...new Set([...watch, ...big])].slice(0, 9).map((m) => marketRow(s, m, names.by)),
   );
   add('do', all);
   add(

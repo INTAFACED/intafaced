@@ -268,8 +268,6 @@ pub const ALLOWLIST: [(&str, &[(&str, &str)]); 9] = [
         &[
             ("builderFeeEarn", "trade"),
             ("builderFeeReceive", "trade"),
-            ("feeShareBudgetFund", "trade"),
-            ("feeShareOwe", "trade"),
             ("ownFundsMove", "treasury"),
         ],
     ),

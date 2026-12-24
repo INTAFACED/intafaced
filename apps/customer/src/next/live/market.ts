@@ -177,6 +177,11 @@ const look = (market: MarketId) => {
   if (now.is === 'known' && now.value !== market) near.set({ is: 'known', value: market, at: Date.now() });
 };
 
+export const inFront = (): MarketId | null => {
+  const now = near.read();
+  return now.is === 'known' ? now.value : null;
+};
+
 /** One market's prices, for the one in front of the person with the best bid and ask of the live book and the newest print. */
 export const quote = perKey((market): Live<Quote> =>
   live(
@@ -241,8 +246,8 @@ const bookOf = perKey((key): Live<Book> => {
       }),
   );
 });
-export const book = (market: MarketId, group?: Dec): Live<Book> => {
-  queueMicrotask(() => look(market));
+export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book> => {
+  if (!beside) queueMicrotask(() => look(market));
   return bookOf(group ? `${market} ${group}` : market);
 };
 

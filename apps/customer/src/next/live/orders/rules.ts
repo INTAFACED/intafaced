@@ -38,7 +38,7 @@ import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { cents, clock, coinOf, passedWords, shown } from './words';
+import { cents, coinOf, passedWords, shown } from './words';
 
 /** A problem with the stable code it is reported under. */
 export interface Found extends Problem {
@@ -295,14 +295,15 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   else if (market.status === 'limit_only' && draft.kind === 'market')
     stops('market', 'next.market_limit_only', `${coin} takes only limit orders right now.`);
   if (market.kind !== 'perpetual') stops('market', 'next.not_a_future', `${coin} can't be opened as a long or a short.`);
-  if (f.pausedUntil)
-    stops(
-      'account',
-      f.pausedUntil.why === 'pause' ? 'trade.cool_down_active' : 'trade.daily_loss_limit_reached',
-      f.pausedUntil.why === 'pause'
-        ? `You asked for a pause after a loss. It ends ${clock(f.pausedUntil.until)}.`
-        : `You reached your own loss limit for today. New trades open again ${clock(f.pausedUntil.until)}.`,
-    );
+  if (f.ownRule?.holds) stops('account', OWN_RULE[f.ownRule.rule], f.ownRule.words);
+  else if (f.ownRule) problems.push({ field: 'account', code: OWN_RULE[f.ownRule.rule], words: f.ownRule.words, weight: 'warns' });
+  if (f.rulesUnread)
+    problems.push({
+      field: 'account',
+      code: 'next.rules_unread',
+      words: "Your own limits can't be read right now. If one of them is met, this order is turned down.",
+      weight: 'warns',
+    });
   const margins = takenAssets(market);
   if (margins && !margins.includes(quote)) stops('market', 'next.margin_asset', `${coin} doesn't take ${quote} as margin.`);
   const held = positionIn(f);
@@ -583,6 +584,12 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       problems: found,
       liquidation: { before: preview.liquidation.before, after: end },
       ...(none ? { noLiquidationAfter: true } : {}),
+      // An order that waits for its price changes nothing on the position yet, and without one there is nothing to guard yet.
+      exits: rests
+        ? held && standsOn(held, f)
+        : held
+          ? { stop: stops?.first ?? null, target: targets?.first ?? null }
+          : { stop: exitAt('stop_loss'), target: exitAt('take_profit') },
       ifStop: held ? decOrNull(makes) : own(atStop),
       ...(stops?.rest ? { restIfStop: str(stops.rest) } : {}),
       ...(stops ? { stops: { covers: str(stops.closes), of: str(stops.of) } } : {}),
@@ -691,6 +698,14 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   if ('code' in judged) problems.push(judged);
   const price = 'code' in judged ? worst : judged.price;
   const rests = 'code' in judged ? false : judged.rests;
+  // Our service takes one stop, one target and nothing more for all of a position, on every exchange.
+  const forAll = (role: ExitLeg[0]) => exitsOn(position, f.orders, role).some((o) => (dec(o.remaining) ?? ZERO) >= dec(position.size)!);
+  if (limit && whole && !('code' in judged) && forAll('stop_loss') && forAll('take_profit'))
+    stops(
+      'size',
+      'next.whole_close_taken',
+      `Your stop and your target each close all of your ${coin} already, so a limit for all of it can't go next to them. ${rests ? 'Move the target instead, or close a part.' : 'Close at the market instead, or close a part.'}`,
+    );
   const small = underSmallestOrder(market, { size, markPrice: limit ? price : position.markPrice });
   if (small && !(whole && !limit))
     stops(
@@ -812,6 +827,13 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
   );
 }
 
+/** What our service calls it when a rule of the person's own turns an order down. */
+const OWN_RULE = {
+  done: 'trade.trading_done',
+  dayLoss: 'trade.daily_loss_limit_reached',
+  pause: 'trade.cool_down_active',
+  count: 'trade.trade_limit_reached',
+} as const;
 export const PAST_END = 'next.stop_past_liquidation';
 export const WRONG_SIDE = 'trade.protection_wrong_side';
 /** An order with a price of its own that goes through at once. */
@@ -859,15 +881,28 @@ const standsOn = (position: VenuePosition, f: Facts) => {
   return { stop: at('stop_loss'), target: at('take_profit') };
 };
 
+/** How much of a position the stops that rest would close, out of how much. One that comes after a close by force closes nothing. */
+export function stopsOn(position: VenuePosition, orders: readonly VenueOrder[]): Pick<Grown, 'closes' | 'of'> {
+  const of = dec(position.size) ?? ZERO;
+  return { closes: sub(of, standing(position, orders, 'stop_loss', endOf(position)).bare), of };
+}
 /** Whether the stops that rest cover the whole position. */
 export const covered = (position: VenuePosition, orders: readonly VenueOrder[]): boolean =>
   standing(position, orders, 'stop_loss', endOf(position)).bare <= ZERO;
+/** Where the exchange would close this position by force, when it does so before a stop at this price. Null: the stop is met first, or that price isn't known. */
+export function endBefore(position: VenuePosition, stop: string): string | null {
+  const liquidation = endOf(position);
+  const side = position.side === 'long' ? 'buy' : 'sell';
+  return liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }) ? liquidation : null;
+}
 
 /** A position once an order has added to it, and what it makes where its exits close it. */
 interface Grown {
   /** How much of it they close, out of how much. */
   readonly closes: Scaled;
   readonly of: Scaled;
+  /** The price of the one that is met first. Null: none works. */
+  readonly first: string | null;
   /** The whole trade, everything it paid included. Null: a part has no exit, or a figure is missing. */
   readonly whole: Scaled | null;
   /** What is open then by itself, once a part was closed before. */
@@ -892,8 +927,9 @@ function onceAdded(
   const of = add(had, more);
   const { parts, bare } = metFirst({ side: held.side, size: str(of) }, exits, role === 'stop_loss' ? 'stop' : 'target', end);
   const closes = sub(of, bare);
+  const first = parts[0]?.at ?? null;
   const [sum, bps, inBps] = [stillOf(f.soFar, held), wayOutBps(f), dec(added.inBps)];
-  if (!sum || bps === null || inBps === null || closes <= ZERO) return { closes, of, whole: null, rest: null, part: null };
+  if (!sum || bps === null || inBps === null || closes <= ZERO) return { closes, of, first, whole: null, rest: null, part: null };
   const long = held.side === 'long';
   const worth = had * from + more * price;
   // What went in for what they close, never rounded in the person's favour: a long's cost up, what a short brought in down.
@@ -901,8 +937,8 @@ function onceAdded(
   const got = sumOf(parts.map((one) => leaves({ side: held.side, entryPrice: '0' }, one.size, one.at, bps)));
   const alone = long ? sub(got, paid) : add(got, paid);
   const fee = up(up(more * price, SCALE) * inBps, dec('10000')!);
-  if (bare > ZERO) return { closes, of, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
-  return { closes, of, whole: sub(add(alone, dec(sum.net)!), fee), rest: sum.parted ? alone : null, part: null };
+  if (bare > ZERO) return { closes, of, first, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
+  return { closes, of, first, whole: sub(add(alone, dec(sum.net)!), fee), rest: sum.parted ? alone : null, part: null };
 }
 
 /** What the stops of a position cover once this order is in. */

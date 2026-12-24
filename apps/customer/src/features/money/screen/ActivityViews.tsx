@@ -7,7 +7,6 @@ import { activityPageCopy } from './activity-page-copy';
 import { assetFromSearch, fillFromSearch, viewHref, type View } from './activity-view';
 import { moneyCopy } from './copy';
 import { navigate } from './deps';
-import { CopiedFees } from './CopiedFees';
 import { SourceActivity } from './SourceActivity';
 import { OrdersPanel, TradesPanel } from './TradeTabs';
 
@@ -40,7 +39,6 @@ export function ActivityView({ view, search, status }: { view: View; search: str
               ) : null}
               <TradesPanel asset={asset} fill={fillFromSearch(search)} />
             </section>
-            <CopiedFees />
           </>
         ) : view === 'orders' ? (
           <section className="app-panel app-actview" aria-label={t('Every order')}>

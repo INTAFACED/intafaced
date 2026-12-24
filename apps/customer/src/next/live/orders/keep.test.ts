@@ -377,6 +377,86 @@ describe('cancelling the rest of an order that filled in part', () => {
     expect(x.orders.get(id)!.status).toBe('canceled');
   });
 
+  // Catches: a receipt for several markets that repeats what was meant, while the position closed or grew on the way.
+  it('tells what became of each exit in a press for two markets, not what was planned', async () => {
+    const pressed = async (meanwhile: (x: Exchange, id: string) => void, fault?: Fault) => {
+      const x = exchange();
+      const { tab, id } = await partly(x);
+      await press(tab, buys('1', { market: 'SOL-PERP', price: '90', stop: 'none', target: 'none' }));
+      x.state.stopsAllowed = false;
+      owes(x, '0.4');
+      const made = await reviewed(tab, { do: 'cancel', orders: 'all' });
+      x.state.onTheWay = () => {
+        x.state.onTheWay = null;
+        meanwhile(x, id);
+      };
+      if (fault) x.faults.set(BTC, fault);
+      const answer = await sent(tab, made);
+      return { x, told: lines(answer).filter((line) => !line.includes('SOL')) };
+    };
+    const closed = await pressed((x) =>
+      x.place({ symbol: BTC, side: 'sell', type: 'market', amount: '0.4', price: '1', reduceOnly: true }),
+    );
+    expect([closed.x.held(BTC), stands(closed.x)]).toEqual(['0', []]);
+    expect(closed.told).toEqual([
+      expect.stringMatching(/^done: .+ cancelled\.$/),
+      "done: What filled is no longer open, so its stop at 48,000 isn't needed.",
+      "done: What filled is no longer open, so its target at 52,000 isn't needed.",
+    ]);
+    const grew = await pressed((x, id) => {
+      x.fill(id, '0.1');
+      owes(x, '0.5');
+    });
+    expect(stands(grew.x)).toEqual(['stop_loss 0.5 at 48000', 'take_profit 0.5 at 52000']);
+    expect(grew.told.slice(1)).toEqual(KEPT.map((line) => line.replace('0.4', '0.5')));
+    const refused = await pressed(() => {}, 'stops');
+    expect(refused.told.slice(1)).toEqual([
+      'refused: You hold 0.4 without its stop at 48,000: No stop today.',
+      'refused: You hold 0.4 without its target at 52,000: No stop today.',
+    ]);
+  });
+
+  // Catches: "the stop covers what you keep" about a stop that the exchange never lets the price reach.
+  it('never says that a stop covers it where the exchange would close the position first', async () => {
+    const x = exchange();
+    const { tab, id } = await partly(x);
+    x.state.stopsAllowed = false;
+    x.state.forced = '48500';
+    owes(x, '0.4');
+    const made = await reviewed(tab, cancel(id));
+    const near = 'the exchange would close this trade near 48,500';
+    expect(made.words).toContain(`are put back on the 0.4. T${near.slice(1)}, before your stop is reached.`);
+    const late = `refused: The stop at 48,000 stands on the 0.4 you keep, but ${near}, before it is reached.`;
+    const answer = await sent(tab, made);
+    expect(answer).toMatchObject({ result: 'accepted', protected: false });
+    expect(lines(answer)).toEqual([CANCELLED, late, KEPT[1]]);
+
+    const there = exchange();
+    const second = await partly(there);
+    exit(there, 'stop_loss', '48000', '0.4');
+    exit(there, 'take_profit', '52000', '0.4');
+    owes(there, '0');
+    there.state.forced = '48500';
+    const again = await reviewed(second.tab, cancel(second.id));
+    expect(again.words).toContain('stay on the 0.4. The exchange would close this trade near 48,500, before your stop is reached.');
+    expect(lines(await sent(second.tab, again))).toEqual([CANCELLED, late, KEPT[1]]);
+    expect(stands(there)).toEqual(['stop_loss 0.4 at 48000', 'take_profit 0.4 at 52000']);
+  });
+
+  // Catches: one of two stops cancelled without a word about the part that loses its own.
+  it('says how much the other stops still cover when one of them is cancelled', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, buys('0.4', { kind: 'market', price: undefined, target: 'none' }));
+    await press(tab, buys('0.2', { kind: 'market', price: undefined, target: 'none' }));
+    const [large, small] = exits(x, 'stop_loss').map((o) => o.venueClientOrderId!);
+    expect((await reviewed(tab, cancel(large!))).words).toBe(
+      'Cancel your BTC stop at 48,000. Your stops then cover 0.2 of 0.6 BTC. The rest has no stop.',
+    );
+    await press(tab, cancel(large!));
+    expect((await reviewed(tab, cancel(small!))).words).toBe('Cancel your BTC stop at 48,000. Your position then has no stop.');
+  });
+
   // Catches: any mix of an older part, our engine, a late fill and a lost answer that ends in a false word or a stop too many.
   it('holds whatever comes together: a stop it calls there is there, and never for more than what filled', async () => {
     let seed = 7;
