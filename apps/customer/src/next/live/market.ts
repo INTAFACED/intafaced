@@ -21,7 +21,7 @@ import { answered, api, firstStep, listing, polled, read, venue } from './servic
 import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
-import { derive, has, live, map, perKey, type Answer, type Get } from './store';
+import { derive, has, live, map, perKey, toldOnce, type Answer, type Get } from './store';
 import { together } from './together';
 
 /** As many rows as the desk has room for on a large screen. */
@@ -324,7 +324,7 @@ const pastOf = perKey((step) =>
  */
 export const pastPrices = perKey((key) => {
   const [symbol = '', step = ''] = key.split(' ');
-  return read(`next-past:${key}`, (signal) => pastOf(step)(symbol, signal), PAST_MS);
+  return toldOnce(read(`next-past:${key}`, (signal) => pastOf(step)(symbol, signal), PAST_MS));
 });
 /** The newest candle with the price of now in it. */
 function upToNow(rows: readonly Candle[], price: Dec | null | undefined): readonly Candle[] {
