@@ -214,3 +214,8 @@ export function toStep(price: Amount, market: Facts['market'], up: boolean): Amo
   const down = price - (price % step);
   return up && down !== price ? down + step : down;
 }
+/** The nearest price on the market's step, as the screen beside the words shows it: an average can have eighteen digits. */
+export const nearStep = (price: Amount, market: Parameters<typeof priceStepOf>[0]): Amount => {
+  const half = dec(priceStepOf(market, str(price)))! / 2n;
+  return price + half - ((price + half) % (half * 2n));
+};
