@@ -42,6 +42,9 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
     stop = '2750';
   const draft = { market, side: 'long', size, price, stop };
   await fillTicket(page, draft);
+  // The stop permission is signed separately. Finish granting it before watching the chart.
+  await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await readyToTrade(page);
   const calls = doorCalls(page),
     writes = () => calls.of('submit').filter((c) => Boolean(c.body.signature));
   const chart = page.getByRole('application', { name: /^ETH chart, 1h\./ }).first();
@@ -57,7 +60,6 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await expect.poll(async () => toUnits(await ticket.inputValue()), wait).toBe(toUnits(picked));
   await fillTicket(page, draft);
   await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
-  await readyToTrade(page);
   const line = (name) => chart.locator('..').getByRole('button', { name });
   await expect(line(/^Draft 2,900(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
   expect(writes()).toHaveLength(0);
