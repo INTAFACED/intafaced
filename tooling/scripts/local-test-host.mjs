@@ -354,6 +354,11 @@ function runHost(stateDir) {
   globalThis.setTimeout = wrappedSetTimeout;
   globalThis.clearTimeout = wrappedClearTimeout;
 
+  // `fetch` keeps one set of connections for the whole process. Were its timers a service's own, stopping that service left its idle
+  // connections open until the other side cut them, and a request sent at that moment was lost: a sign-in got a 502 (#17388).
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (...args) => svcAls.run(undefined, () => realFetch(...args));
+
   // 5. Track every net.Server / http.Server opened inside a hosted service.
   const openSockets = new WeakMap();
   net.Server.prototype.listen = function trackedListen(...args) {
