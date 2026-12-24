@@ -146,9 +146,10 @@ function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<st
     </div>
   );
 }
-const NONE: readonly Trade[] = [];
-/** One day makes no line: there the trades stand that ended on it, the largest of them in the order they ended. */
-function Outcomes({ of, at }: { of: readonly Trade[]; at: number | null }): JSX.Element {
+/** So many days with something booked make a line. Fewer are a corner that says nothing. */
+const LINE = 4;
+/** Before there is a line, the trades stand here that ended so far, the largest of them in the order they ended. `day`: all of them ended on it. */
+function Outcomes({ of, day: on }: { of: readonly Trade[]; day: number | null }): JSX.Element {
   const plug = usePlug(),
     { put } = useRoom(),
     [box, { w, h }] = useSize<HTMLDivElement>(),
@@ -181,11 +182,11 @@ function Outcomes({ of, at }: { of: readonly Trade[]; at: number | null }): JSX.
           }))}
         />
       ) : null}
-      {w && many && at !== null ? (
+      {w && many ? (
         <button
           type="button"
           className="more"
-          onClick={() => put({ span: daySpan(at), market: null, kind: 'trades', text: '', open: null })}
+          onClick={() => put({ span: on === null ? null : daySpan(on), market: null, kind: 'trades', text: '', open: null })}
         >
           and {of.length - shown.length} more
         </button>
@@ -208,7 +209,8 @@ export function Lead({
   const gap = useGap(everyTrade(usePlug())),
     won = days.reduce((n, d) => n + d.won, 0),
     lost = days.reduce((n, d) => n + d.lost, 0),
-    busy = days.filter((d) => Number(d.booked)),
+    busy = days.filter((d) => Number(d.booked)).length,
+    ended = useMemo(() => [...trades.values()].flat(), [trades]),
     [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.'),
     digits = sums ? sumDigits([sums.closed, sums.funding, sums.fees], sums.earned) : 2;
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
@@ -227,10 +229,10 @@ export function Lead({
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
       </div>
-      {busy.length > 1 || !days.length ? (
+      {busy >= LINE || !days.length ? (
         <Course days={days} trades={trades} />
       ) : (
-        <Outcomes of={trades.get(keyDay((busy[0] ?? days.at(-1)!).at)) ?? NONE} at={busy[0]?.at ?? null} />
+        <Outcomes of={ended} day={days.length === 1 ? days[0]!.at : null} />
       )}
       <div className="a-facts">
         {fact(
@@ -375,7 +377,11 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
               onClick={() => press(g)}
             >
               {g.face}
-              <span className="name">{g.name}</span>
+              <span className="name">
+                {g.name}
+                {/* the coin itself, beside the trades in it */}
+                {g.all.length ? null : <small>sold</small>}
+              </span>
               <i className="a-bar">
                 <i style={{ left: `${X(0)}%` }} />
                 <b
@@ -389,9 +395,7 @@ export function Sources({ trades, days, left }: { trades: readonly Trade[]; days
                     {won}
                     <small> of {g.all.length}</small>
                   </>
-                ) : (
-                  <small>sold</small>
-                )}
+                ) : null}
               </span>
               <span className={`n fig ${tone(g.sum)}`}>{cash(g.sum, true)}</span>
             </button>

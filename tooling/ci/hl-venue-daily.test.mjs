@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { optIn, optedInFiles } from './hl-venue-daily.mjs';
+import { chosenFiles, optIn, optedInFiles } from './hl-venue-daily.mjs';
 
 test('a venue file opts in by calling hyperliquidForThisFile once with its recording written out', () => {
   assert.equal(
@@ -42,4 +42,18 @@ test('only *-venue.pw.mjs files that opt in are listed, sorted', () => {
   for (const [f, t] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), t);
   assert.deepEqual(optedInFiles(dir), ['J-a-venue.pw.mjs', 'J-b-venue.pw.mjs']);
   fs.rmSync(dir, { recursive: true });
+});
+
+test('a run by hand takes the files it names, and refuses one that does not opt in', () => {
+  const all = ['J-a-venue.pw.mjs', 'next-hl-venue.pw.mjs'];
+  assert.deepEqual(chosenFiles('', all), all);
+  assert.deepEqual(chosenFiles(' next-hl-venue.pw.mjs ', all), ['next-hl-venue.pw.mjs']);
+  assert.deepEqual(chosenFiles('next-hl-venue.pw.mjs, J-a-venue.pw.mjs', all), all);
+  assert.throws(() => chosenFiles('next-front-venue.pw.mjs', all), /next-front-venue\.pw\.mjs is no venue file that opts in/);
+});
+
+test('a run of only some files never touches the red-run issue: their green says nothing about the others', () => {
+  const daily = fs.readFileSync('.github/workflows/hl-venue-daily.yml', 'utf8');
+  const issue = daily.slice(daily.indexOf('\n  issue:'));
+  assert.match(issue, /if: \$\{\{ !cancelled\(\) && github\.ref == 'refs\/heads\/main' && !inputs\.files \}\}/);
 });

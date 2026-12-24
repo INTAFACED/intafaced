@@ -250,7 +250,17 @@ export function Days({
         </Pane>,
       );
     }
-    if (ahead) cells.push(<Ahead key={`a${mon}`} days={ahead} k={k} wide={wide} />);
+    if (ahead)
+      cells.push(
+        <Ahead
+          key={`a${mon}`}
+          days={ahead}
+          k={k}
+          wide={wide}
+          up={((tall - 58) * won) / (won + lost)}
+          down={((tall - 58) * lost) / (won + lost)}
+        />,
+      );
     const to = plusDays(mon, 7),
       on = look.span?.from === mon && look.span.to === to;
     cells.push(
@@ -341,15 +351,22 @@ export function Few({ of, k, w }: { of: readonly Brought[]; k: number; /** The r
     </>
   );
 }
-/** The days that haven't come hold what isn't counted yet: the trades that are still open, on the same scale. */
-function Ahead({ days, k, wide }: { days: number; k: number; wide: number }): JSX.Element {
+/** The days that haven't come hold what isn't counted yet: the trades that are still open, on the scale of the days as long as they fit. `up`, `down`: the room above and below the line. */
+function Ahead({ days, k: scale, wide, up, down }: { days: number; k: number; wide: number; up: number; down: number }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     all = useKnown(plug.positions) ?? [],
     sum = useKnown(plug.account)?.openProfit,
     room = days * (wide + 7) - 24,
     fits = Math.floor(room / 64),
-    list = useKept([all], () => [...all].sort((a, b) => Number(b.profit) - Number(a.profit)));
+    list = useKept([all], () => [...all].sort((a, b) => Number(b.profit) - Number(a.profit))),
+    k = Math.min(
+      scale,
+      ...list.map((p) => {
+        const v = Number(p.profit);
+        return (Math.max(4, v < 0 ? down : up) / 1.25) ** 2 / Math.max(0.01, Math.abs(v));
+      }),
+    );
   if (!list.length || days < 2) return <div className="a-well" style={{ gridColumn: `span ${days}` }} />;
   return (
     <Pane

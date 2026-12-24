@@ -7,7 +7,7 @@ import { madeBy } from '../../base/made.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Counted, Dec } from '../../plug.ts';
 import { forPeople } from '../columns/state.tsx';
-import { rangeOf, spanOf, type Span } from '../sheet/moment.ts';
+import { dayWord, rangeOf, spanOf, type Span } from '../sheet/moment.ts';
 
 export const fits = (points: readonly Point[] | null, ms: number): number => {
   const first = points?.find((p) => p.v > 0)?.t,
@@ -41,13 +41,15 @@ export function useGain(span: Span): { did: Dec | null; share: Dec | null; word:
     c = 'value' in k ? k.value : null,
     points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = spanOf(span).ms,
-    young = span !== 'day' && fits(points, ms) < ms;
+    young = span !== 'day' && fits(points, ms) < ms,
+    first = points?.find((p) => p.v > 0);
   const did = c ? [c.trading, c.coins, c.funding, c.fees].reduce((x, y) => add(x, y), '0') : null,
     had = c ? Number(c.from) + Math.max(0, Number(c.deposits)) : 0;
   return {
     did,
     share: did && had > 0 ? (Number(did) / had).toFixed(6) : null,
-    word: young ? 'since you began' : SAYS[span],
+    // what they had before a gap isn't known, so that isn't their beginning
+    word: !young ? SAYS[span] : first?.gap ? `since ${dayWord(first.t)}` : 'since you began',
     why: k.is === 'unknown' ? k.why : null,
   };
 }

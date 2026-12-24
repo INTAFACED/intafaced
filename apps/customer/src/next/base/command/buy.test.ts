@@ -1,4 +1,4 @@
-/** "Buy" with the engine's own reader behind the line, as the Mac's Home and the phone show it. TEST figures. */
+/** "Buy", and "close" without an account, with the engine's own reader behind the line, as the Mac's Home and the phone show it. TEST figures. */
 import { expect, it } from 'vitest';
 import type { Account, Live, Market, Plug, Preview, Quote } from '../../plug.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
@@ -91,4 +91,38 @@ it('takes the coin for "buy" and the future for "long", and offers nothing else 
   expect(typed('long $99.75 btc no stop', true).draft).toMatchObject({ market: 'BTC-PERP', side: 'long' });
   // The desk goes on asking.
   expect(typed('buy $99.75 btc', false).off).toMatch(/BTC futures or BTC the coin\?$/);
+});
+
+// Catches: "Your positions can’t be read right now. Try again in a moment." to somebody who isn't signed in, where no moment changes that.
+it('offers signing in to a visitor who types what only an account can do, and never says to try again', () => {
+  const unread = { read: () => ({ is: 'unknown' as const, why: 'Signed out.' }), watch: () => () => undefined };
+  const out = partial<Plug>({
+    ...plug,
+    who: live({ as: 'visitor', name: null, blocked: null }),
+    positions: unread,
+    orders: unread,
+    account: unread,
+    say: createSay({
+      markets,
+      quotes,
+      account: unread,
+      positions: unread,
+      orders: unread,
+      holdings: unread,
+      watchlist: live([]),
+      setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+      lastRisk: () => null,
+    } as SayDeps),
+  });
+  for (const line of ['close half of btc', 'close btc']) {
+    const box = new Command(out, { here: () => null, open: () => undefined, owns: true });
+    box.open();
+    box.type(line);
+    const { rows } = box.read();
+    expect([line, rows[0]?.id, rows.some((r) => /can’t be read/.test(`${r.title} ${r.note} ${r.off ?? ''}`))]).toEqual([
+      line,
+      'do:in',
+      false,
+    ]);
+  }
 });

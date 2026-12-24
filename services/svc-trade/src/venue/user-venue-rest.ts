@@ -1385,7 +1385,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       if (!principal) return;
       return answer(
         reply,
-        session((s) => s.end(principal, body<{ owner?: string }>(req).owner ?? '')),
+        session((s) => {
+          const b = body<{ owner?: string; sessionId?: unknown }>(req);
+          if (b.sessionId !== undefined && typeof b.sessionId !== 'string') throw new VenueWireError('sessionId is a text');
+          return s.end(principal, b.owner ?? '', b.sessionId);
+        }),
       );
     },
   );

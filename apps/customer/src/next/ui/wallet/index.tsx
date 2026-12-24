@@ -6,9 +6,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type JSX, type Rea
 import { useLive } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
 import type { Answer, PersonHere, PersonOrder, Secret, Wallets } from '../../plug/person.ts';
-import { day, useKnown } from '../columns/kit.tsx';
-import '../glass/glass.css';
-import '../glass/press.css';
+import { day, Sign, useKnown } from '../columns/kit.tsx';
+import { Over } from '../over/index.tsx';
 import './wallet.css';
 
 type Mine = PersonHere & Required<Pick<PersonHere, 'wallets' | 'picking'>>;
@@ -24,7 +23,6 @@ const MARK = {
   finger:
     'M3.700 11V9a5.300 5.300 0 0 1 9-3.800M14.300 8c.1 1.900 0 3.700-.4 5.400M6.300 13.800V9.200a2.700 2.700 0 0 1 5.400 0c0 2.100-.2 3.900-.9 5.600M9 9.200c0 2.400-.2 4.200-.8 6',
   key: 'M6 6.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600zM8.800 9h6.700M12.700 9v2.500M15 9v1.900',
-  close: 'M4.800 4.800l8.400 8.400M13.200 4.800l-8.400 8.400',
 } as const;
 const Mark = ({ of }: { of: keyof typeof MARK }): JSX.Element => (
   <svg viewBox="0 0 18 18" aria-hidden>
@@ -115,7 +113,7 @@ function Card({ person }: { person: Mine }): JSX.Element {
   return (
     <dialog
       ref={box}
-      className="wl-out"
+      className="glass over comes wl"
       aria-labelledby={title}
       onCancel={(e) => {
         e.preventDefault();
@@ -124,28 +122,29 @@ function Card({ person }: { person: Mine }): JSX.Element {
       }}
       onKeyDown={(e) => e.stopPropagation()}
       onClick={(e) => {
-        if (e.target === e.currentTarget && !now.key) shut();
+        if ((e.target as Element).matches('.ov-veil') && !now.key) shut();
       }}
     >
-      <div className="glass wl">
-        <header>
+      <div className="ov-veil" />
+      <Over>
+        {now.key ? null : (
+          <button type="button" className="x ov-x" aria-label="Close" onClick={shut}>
+            <Sign of="shut" />
+          </button>
+        )}
+        <div className="wl-in">
           <h1 id={title}>
             {now.key ? 'Its key' : it && !it.made && !it.used && !('no' in it.make) ? 'A wallet of your own' : 'Your wallet'}
           </h1>
-          {now.key ? null : (
-            <button type="button" className="wl-x" aria-label="Close" onClick={shut}>
-              <Mark of="close" />
-            </button>
+          {now.key ? (
+            <Key of={now.key} words={now.said?.words ?? ''} kept={() => (now.key?.forget(), set(QUIET))} />
+          ) : it ? (
+            <Said it={it} now={now} give={give} shut={shut} />
+          ) : (
+            <p role="status">{known.is === 'unknown' ? known.why : 'Still looking for your wallet…'}</p>
           )}
-        </header>
-        {now.key ? (
-          <Key of={now.key} words={now.said?.words ?? ''} kept={() => (now.key?.forget(), set(QUIET))} />
-        ) : it ? (
-          <Said it={it} now={now} give={give} shut={shut} />
-        ) : (
-          <p role="status">{known.is === 'unknown' ? known.why : 'Still looking for your wallet…'}</p>
-        )}
-      </div>
+        </div>
+      </Over>
     </dialog>
   );
 }

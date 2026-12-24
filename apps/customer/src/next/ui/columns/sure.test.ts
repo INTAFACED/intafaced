@@ -76,5 +76,7 @@ it('never calls an order received when only something beside it arrived', () => 
   };
   const plug = { markets: is([]), dangers: is([]), positions: is([]), holds: is([]), became: is([one]) } as Partial<Plug> as Plug;
   expect(received(plug)).toEqual([]);
-  expect(needs(plug).map((x) => [x.words, x.says])).toEqual([['BTC: its answer came late', 'See what became of it']]);
+  expect(needs(plug).map((x) => [x.words, x.says])).toEqual([
+    [expect.stringMatching(/^BTC: an answer came at \d\d:\d\d$/), 'See what became of it'],
+  ]);
 });

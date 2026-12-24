@@ -5,7 +5,7 @@
 # main's journeys never see the key: they replay the recordings kept in git strictly (`hl-recorded`). This run shows the
 # venue still answers in the shapes those hold, and commits nothing: a red run opens or updates one issue, and the next
 # green run closes it. When a venue file asks for something new, commit its recording from the run's `hl-recordings` artifact.
-# The `J-wallet-*-hl-venue` files keep no recording: they walk signing itself (session, orders, exits, withdrawal) and ask the
+# `next-hl-venue` (the new front) and the `J-wallet-*-hl-venue` files keep no recording: they walk signing itself (session, orders, exits, withdrawal) and ask the
 # exchange and the chain directly after each step (tests/real-app/exchange-reads.mjs), because on play money nobody on the beta
 # signs for the exchange any more (project-state decision PR #5418, #16632). One day costs the wallet about 1.6 TEST USDC.
 # The key is used only from main's own copy of this file (the owner allowed a capped testnet-only key in CI from main,
@@ -17,6 +17,12 @@ on:
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
+    inputs:
+      files:
+        description: 'Only these opted-in files, separated by spaces (e.g. next-hl-venue.pw.mjs). Empty: all of them.'
+        required: false
+        default: ''
+        type: string
 
 permissions: {}
 
@@ -47,8 +53,10 @@ jobs:
       # tooling/ci/hl-venue-daily.mjs: the opted-in files, or nothing. A call it can't read fails here by the file's name.
       - name: Which venue files opt in
         id: plan
+        env:
+          ONLY: ${{ inputs.files }}
         run: |
-          files=$(node tooling/ci/hl-venue-daily.mjs files)
+          files=$(node tooling/ci/hl-venue-daily.mjs files "$ONLY")
           echo "files=$files" >> "$GITHUB_OUTPUT"
           if [ -z "$files" ]; then
             echo "::notice::no venue file calls hyperliquidForThisFile yet, so there is nothing to run live"
@@ -107,6 +115,13 @@ jobs:
           JOURNEY_RUN_ID: hl-daily-${{ github.run_id }}
         run: pnpm exec playwright test --config apps/customer/tests/real-app/real-app.playwright.config.mjs --trace off
 
+      # One address may ask the exchange for 1,200 a minute (packages/venue-hyperliquid/src/budget.ts): what each minute spent, and on what.
+      - name: What each minute asked of the exchange
+        if: ${{ !cancelled() && steps.plan.outputs.files != '' }}
+        run: |
+          grep -ahF '"hl.venue_weight_minute"' "$LOCAL_STACK_STATE"/logs/*.log \
+            | jq -r '"\(.minute) \(.weight) \(.byType | to_entries | sort_by(-.value.weight) | .[:6] | map("\(.key) \(.value.weight)") | join(", "))"' || true
+
       # What Hyperliquid answered, per recording: each call's path, request type and status. The recordings hold the
       # trader as `<trader>` and no signature (venue-hyperliquid recorded.ts traderRecording).
       - name: Hyperliquid's answers
@@ -151,11 +166,12 @@ jobs:
         if: always() && steps.plan.outputs.files != ''
         run: node tooling/scripts/local-test-stack.mjs stop || true
 
-  # One issue while the live run is red: opened on the first red, commented on each later one, closed by the next green.
+  # One issue while the live run is red: opened on the first red, commented on each later one, closed by the next green. A run of
+  # only some files says nothing about the others, so it leaves the issue alone.
   issue:
     name: Keep the red-run issue
     needs: live
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.files }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

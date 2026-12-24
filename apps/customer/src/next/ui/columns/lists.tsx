@@ -619,13 +619,17 @@ const SAY = [
   ['withdraw 500', 'to your wallet'],
 ] as const;
 /** What became of something that needs no review. */
-export function Told({ words, good }: { words: string; good: boolean }): JSX.Element {
+export function Told({ words, good, title }: { words: string; good: boolean; title?: string }): JSX.Element {
   return (
     <>
-      <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
+      {title ? (
+        <Head face={<Sign of="line" />} name={title} />
+      ) : (
+        <Head face={<Sign of={good ? 'check' : 'warn'} />} name={good ? 'Done' : 'It didn’t happen'} sub={hour(Date.now())} />
+      )}
       <div className="body">
         {good ? <p className="lead">{words}</p> : <Words warn>{words}</Words>}
-        <Soonest most={12} />
+        {title ? null : <Soonest most={12} />}
       </div>
     </>
   );

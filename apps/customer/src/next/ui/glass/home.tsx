@@ -1,6 +1,6 @@
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
-import { memo, useMemo, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
@@ -36,6 +36,7 @@ import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, needs, received, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
+import { Today, useVisits } from '../columns/today.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { notYet } from './reach.ts';
@@ -90,7 +91,7 @@ export const Item = ({
   );
 };
 
-export const GlassHome = memo(function GlassHome(): JSX.Element {
+export const GlassHome = memo(function GlassHome({ under }: { under: boolean }): JSX.Element {
   const plug = usePlug(),
     open = useOpen();
   useLines(plug);
@@ -99,6 +100,7 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
   const need = needs(plug),
     holdings = known(seenOf(plug).holdings.read()),
     positions = known(plug.positions.read()),
+    visits = useVisits(under),
     next = soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -108,42 +110,56 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
   );
   const dollars = (holdings ?? []).filter((h) => h.asset === 'USDC' && !h.onItsWay),
     trades = [...(positions ?? [])].sort((a, b) => Number(b.value) - Number(a.value));
+  // Somebody who has just signed in stands in this same Home: what a visitor saw stays where it is until their own is read.
+  const comesIn = useRef(false);
+  comesIn.current = visits || (comesIn.current && (holdings === null || positions === null));
+  const waits = comesIn.current;
   const ways = useLive(plug.money?.ways ?? (NONE as never)),
     out = useLeftOut(),
     tall = size.h > 1200,
     vast = size.w > 2900,
-    few = holdings !== null && coins.length < 5,
-    quiet = positions !== null && next.length < 5;
+    few = waits || (holdings !== null && coins.length < 5),
+    quiet = waits || (positions !== null && next.length < 5);
   return (
     <div className={`home${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
-      <Pane className="hero" label="Everything you have" edge={20}>
-        <Hero>
-          {/* Which of them lead anywhere is known a moment later. Until then none is shown, so that none takes another one's place under a finger. */}
-          <nav className={`do${plug.money && ways.is === 'loading' ? ' waits' : ''}`} aria-label="Your money">
-            {(
-              [
-                ['Add', 'in', { k: 'add' }],
-                ['Send', 'person', { k: 'people' }],
-                ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
-                ['Buy', 'wallet', { k: 'markets', buy: true }],
-              ] as [string, string, Page][]
-            )
-              .filter(([, , p]) => leads(plug, p))
-              .map(([w, s, p]) => (
-                <button key={w} type="button" onClick={() => open('', p)}>
-                  <Sign of={s} />
-                  {w}
-                </button>
-              ))}
-          </nav>
-        </Hero>
-        <Vial />
-      </Pane>
+      {visits ? (
+        <Pane className="hero" label="The market today" edge={20}>
+          <Today />
+        </Pane>
+      ) : (
+        <Pane className="hero" label="Everything you have" edge={20}>
+          <Hero>
+            {/* Which of them lead anywhere is known a moment later. Until then none is shown, so that none takes another one's place under a finger. */}
+            <nav className={`do${plug.money && ways.is === 'loading' ? ' waits' : ''}`} aria-label="Your money">
+              {(
+                [
+                  ['Add', 'in', { k: 'add' }],
+                  ['Send', 'person', { k: 'people' }],
+                  ['Withdraw', 'out', { k: 'shift', from: 'trading', to: 'wallet' }],
+                  ['Buy', 'wallet', { k: 'markets', buy: true }],
+                ] as [string, string, Page][]
+              )
+                .filter(([, , p]) => leads(plug, p))
+                .map(([w, s, p]) => (
+                  <button key={w} type="button" onClick={() => open('', p)}>
+                    <Sign of={s} />
+                    {w}
+                  </button>
+                ))}
+            </nav>
+          </Hero>
+          <Vial />
+        </Pane>
+      )}
       <div className="aside">
-        <Needs all={need} />
-        <Received />
-        <While />
-        <Coming all={next} short={quiet} />
+        {visits ? null : (
+          <>
+            <Needs all={need} />
+            <Received />
+            <While />
+            <Coming all={next} short={quiet} />
+          </>
+        )}
         {quiet ? <Movers busy={vast} /> : null}
       </div>
       {vast ? <Movers /> : null}
@@ -161,41 +177,43 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
         ) : null}
         <Tiles
           many={!trades.length ? 9 : tall ? (vast ? 15 : 12) : 8}
-          begins={holdings !== null && !coins.length && !trades.length}
+          begins={waits || (holdings !== null && !coins.length && !trades.length)}
           mine={new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))])}
         />
       </div>
       <div className="own">
-        <Pane className={`coins${few ? ' few' : ''}`} label="What you own">
-          <Title
-            more={
-              <span className="dim">
-                {coins.length === 1 ? 'one coin and dollars' : coins.length ? `${coins.length} coins and dollars` : ''}
-              </span>
-            }
-            press={() => open('', { k: 'worth' })}
-          >
-            What you own
-          </Title>
-          <div className="list">
-            {coins.map((h) => (
-              <Have key={h.asset} asset={h.asset} name={h.name ?? h.asset} />
-            ))}
-            {dollars.map((h) => (
-              <Cash key={h.where} where={h.where} />
-            ))}
-            {coins.length || dollars.length ? null : (
-              <Why what="What you own" of={[plug.holdings]} none={out ?? 'Nothing yet. What you add or buy stands here.'} />
-            )}
-            {coins.length || dollars.length ? (
-              known(plug.holdings.read()) ? (
-                <Why what="Your trading account" of={[plug.account]} />
-              ) : (
-                <Why what="What you own now" of={[plug.holdings]} />
-              )
-            ) : null}
-          </div>
-        </Pane>
+        {visits ? null : (
+          <Pane className={`coins${few ? ' few' : ''}`} label="What you own">
+            <Title
+              more={
+                <span className="dim">
+                  {coins.length === 1 ? 'one coin and dollars' : coins.length ? `${coins.length} coins and dollars` : ''}
+                </span>
+              }
+              press={() => open('', { k: 'worth' })}
+            >
+              What you own
+            </Title>
+            <div className="list">
+              {coins.map((h) => (
+                <Have key={h.asset} asset={h.asset} name={h.name ?? h.asset} />
+              ))}
+              {dollars.map((h) => (
+                <Cash key={h.where} where={h.where} />
+              ))}
+              {coins.length || dollars.length ? null : (
+                <Why what="What you own" of={[plug.holdings]} none={out ?? 'Nothing yet. What you add or buy stands here.'} />
+              )}
+              {coins.length || dollars.length ? (
+                known(plug.holdings.read()) ? (
+                  <Why what="Your trading account" of={[plug.account]} />
+                ) : (
+                  <Why what="What you own now" of={[plug.holdings]} />
+                )
+              ) : null}
+            </div>
+          </Pane>
+        )}
         {few ? <Offer has={coins.map((h) => h.asset)} /> : null}
       </div>
     </div>
