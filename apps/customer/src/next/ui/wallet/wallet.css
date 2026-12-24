@@ -1,0 +1,293 @@
+/* The card with the wallets, over the page somebody is on: a pane in the middle on the Mac, a sheet from below on the phone. */
+.wl-out {
+  width: min(404px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  overflow: visible;
+  &::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+  }
+  &[open] {
+    animation: wl-in 0.16s linear;
+  }
+}
+@keyframes wl-in {
+  from {
+    opacity: 0;
+  }
+}
+.glass.wl {
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 28px);
+  padding: 20px 22px 18px;
+  border-radius: calc(7px * var(--k));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* the ground of every sheet that floats over letters, and denser: here the letters under it are a whole page */
+  background: linear-gradient(rgba(var(--g3), 0.62), rgba(var(--g1), 0.8));
+  backdrop-filter: blur(30px) saturate(1.5) brightness(0.5);
+  box-shadow:
+    inset 0 0.75px 0.5px rgba(var(--t1), 0.4),
+    inset 0.5px 0 0.5px rgba(var(--t1), 0.12),
+    inset -0.5px 0 0.5px rgba(var(--t1), 0.12),
+    inset 0 -0.75px 0.5px rgba(var(--t1), 0.16),
+    0 26px 80px -8px rgba(0, 0, 0, 0.72),
+    0 6px 22px rgba(0, 0, 0, 0.4);
+  & > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  & h1 {
+    font-size: 18px;
+    line-height: 26px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    color: var(--w1);
+  }
+  & h2 {
+    margin: 16px 0 5px;
+    padding-top: 14px;
+    border-top: 0.7px solid var(--hair);
+    font-size: 11.5px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--w3);
+  }
+  & p {
+    text-wrap: pretty;
+    user-select: text;
+  }
+  & svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  & .wl-x {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-right: -7px;
+    border-radius: var(--r);
+    color: var(--w3);
+    &:hover {
+      color: var(--w1);
+      background: rgba(var(--t3), 0.07);
+    }
+  }
+  & :is(button):focus-visible {
+    outline: 1.5px solid rgba(var(--t1), 0.8);
+    outline-offset: 1px;
+  }
+  & .wl-main {
+    --bh: 40px;
+    --bf: 13px;
+    width: 100%;
+    margin-top: 14px;
+    flex: none;
+    &[aria-busy='true'] {
+      background: color-mix(in srgb, rgb(var(--t1)) 62%, rgb(var(--g1)));
+    }
+  }
+  & .wl-small {
+    margin-top: 9px;
+    color: var(--w3);
+  }
+  & .wl-heed {
+    color: var(--w1);
+  }
+  & .wl-foot {
+    margin-top: 14px;
+  }
+  & :is(.wl-no, .wl-good) {
+    margin-top: 12px;
+  }
+  & .wl-no {
+    color: var(--down);
+  }
+  & .wl-good {
+    color: var(--w1);
+  }
+}
+
+/* ---- the one in use */
+.wl .wl-one {
+  padding: 10px 12px 11px;
+  border-radius: calc(5px * var(--k));
+  background: rgba(var(--g0), 0.42);
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.14);
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    & b {
+      font-weight: 560;
+      color: var(--w1);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & small {
+      flex: 1;
+      font-size: 11.5px;
+      color: var(--w3);
+      white-space: nowrap;
+    }
+    & .press {
+      --bh: 24px;
+      --bp: 9px;
+      --bf: 11px;
+      flex: none;
+      width: auto;
+    }
+  }
+  & code {
+    display: block;
+    margin-top: 6px;
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w2);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+}
+.wl .wl-key {
+  display: block;
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: calc(5px * var(--k));
+  background: rgba(var(--g0), 0.5);
+  box-shadow: 0 0 0 0.7px rgba(var(--t3), 0.18);
+  font:
+    500 13px/20px ui-monospace,
+    monospace;
+  color: var(--w1);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.wl .wl-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* ---- lines */
+.wl ul {
+  margin: 0 -10px;
+  list-style: none;
+  & li > :is(button, div) {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 38px;
+    padding: 0 10px;
+    border-radius: calc(5px * var(--k));
+  }
+  & li > button {
+    transition: background-color 0.12s;
+    @media (hover: hover) {
+      &:hover:not([aria-disabled]) {
+        background: rgba(var(--t3), 0.07);
+      }
+      &:hover:not([aria-disabled]) .end {
+        color: var(--w1);
+      }
+    }
+    &:active:not([aria-disabled]) {
+      background: rgba(var(--t3), 0.15);
+      transition: none;
+    }
+  }
+  & .name {
+    white-space: nowrap;
+    color: var(--w1);
+    font-weight: 500;
+    & small {
+      margin-inline-start: 8px;
+      font-size: 11.5px;
+      font-weight: 460;
+      color: var(--w3);
+    }
+  }
+  & .end {
+    flex: none;
+    color: var(--w3);
+  }
+}
+.wl .wl-face {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--w2);
+  & img {
+    width: 20px;
+    height: 20px;
+    border-radius: calc(4px * var(--k));
+  }
+}
+
+/* ---- under a thumb */
+[data-phone] .wl-out {
+  width: 100%;
+  margin: auto 0 0;
+  max-height: calc(100dvh - 40px);
+}
+[data-phone] .glass.wl {
+  max-height: calc(100dvh - 40px);
+  padding: 18px 20px calc(20px + env(safe-area-inset-bottom));
+  border-radius: calc(12px * var(--k)) calc(12px * var(--k)) 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  & h1 {
+    font-size: 20px;
+    line-height: 28px;
+  }
+  & :is(h2, .wl-one small, .wl-one code, ul .name small) {
+    font-size: 12.5px;
+  }
+  & .wl-small {
+    font-size: 13px;
+    line-height: 19px;
+  }
+  & .wl-x {
+    width: 44px;
+    height: 44px;
+    margin: -8px -14px -8px 0;
+  }
+  & .wl-main {
+    --bh: 48px;
+    --bf: 14.5px;
+  }
+  & .wl-one .press {
+    --bh: 32px;
+    --bp: 12px;
+    --bf: 12.5px;
+  }
+  & ul li > :is(button, div) {
+    min-height: 50px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-out[open] {
+    animation: none;
+  }
+}
