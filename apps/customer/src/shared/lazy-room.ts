@@ -102,7 +102,7 @@ export function retryFailedRooms(): void {
 export function lazyRoom<M extends { default: unknown }>(
   load: () => Promise<M>,
   options: LazyRoomOptions = {},
-): ComponentType<PropsOf<M['default']>> {
+): ComponentType<PropsOf<M['default']>> & { preload: () => Promise<void> } {
   return lazyPart(load, options);
 }
 
@@ -111,13 +111,18 @@ export function lazyPart<M extends { default: unknown }>(
   options: LazyRoomOptions = {},
 ): ComponentType<PropsOf<M['default']>> & { preload: () => Promise<void> } {
   let loaded: ComponentType<object> | null = null;
+  let preloading: Promise<void> | null = null;
+  const resolveRoom = async (): Promise<ComponentType<object>> => {
+    if (loaded !== null) return loaded;
+    const { default: room } = await loadWithRetry(load, options.delays, options.wait);
+    await loadCopyLanguage(currentPreferences().language);
+    loaded = room as ComponentType<object>;
+    return loaded;
+  };
   const make = (triedAgain: boolean) =>
     lazy(async () => {
       try {
-        const { default: room } = await loadWithRetry(load, options.delays, options.wait);
-        await loadCopyLanguage(currentPreferences().language);
-        loaded = room as ComponentType<object>;
-        return { default: loaded };
+        return { default: await resolveRoom() };
       } catch (error) {
         const reloading = triedAgain
           ? await reloadReachableApp(options.servedEntry, options.reload)
@@ -130,10 +135,15 @@ export function lazyPart<M extends { default: unknown }>(
       }
     });
   let current = make(false);
-  const preload = async () => {
-    const { default: room } = await loadWithRetry(load, options.delays, options.wait);
-    await loadCopyLanguage(currentPreferences().language);
-    loaded = room as ComponentType<object>;
+  const preload = () => {
+    if (loaded !== null) return Promise.resolve();
+    preloading ??= resolveRoom()
+      .then(() => undefined)
+      .catch((error: unknown) => {
+        preloading = null;
+        throw error;
+      });
+    return preloading;
   };
   function LazyRoom(props: PropsOf<M['default']>) {
     const [type] = useState(() => loaded ?? current);

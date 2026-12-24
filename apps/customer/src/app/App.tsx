@@ -222,7 +222,7 @@ export function App() {
   const guestSupport = path === '/support/new' && !session && !restoreFailed;
   const guestRequest = guestSupport && !desktop;
   const willRender = !needsSession || Boolean(session) || restoring;
-  const quietLoad = (load: () => Promise<unknown>) => void load().catch(() => undefined);
+  const quietLoad = (load?: () => Promise<unknown>) => void load?.().catch(() => undefined);
   function preloadAddress(href: string) {
     try {
       const url = new URL(href, location.href);
@@ -230,8 +230,8 @@ export function App() {
       const target = roomAtAddress(url.pathname);
       if (!target) return;
       if (target.screen) preloadScreen(target.screen);
-      else if (target.area === 'public') quietLoad(loadPublic);
-      else if (target.area === 'web3') quietLoad(loadProtocol);
+      else if (target.area === 'public') quietLoad(PublicRoutes.preload);
+      else if (target.area === 'web3') quietLoad(ProtocolRoutes.preload);
       else if (target.area === 'person') quietLoad(preloadAccountRoutes);
     } catch {}
   }
@@ -245,9 +245,10 @@ export function App() {
     if (roomsWarmed || !session) return;
     setRoomsWarmed(true);
     const run = () => {
-      quietLoad(loadProtocol);
+      quietLoad(ProtocolRoutes.preload);
       preloadScreen('money');
       preloadScreen('home');
+      preloadScreen('trade/futures');
     };
     if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 600 });
     else setTimeout(run, 150);
@@ -263,8 +264,8 @@ export function App() {
   useWhenSet(room && willRender && !arrival ? path : null, () => {
     if (!room) return;
     if (room.screen) preloadScreen(room.screen);
-    else if (room.area === 'public') quietLoad(loadPublic);
-    else if (room.area === 'web3') quietLoad(loadProtocol);
+    else if (room.area === 'public') quietLoad(PublicRoutes.preload);
+    else if (room.area === 'web3') quietLoad(ProtocolRoutes.preload);
     else if (room.area === 'person') quietLoad(preloadAccountRoutes);
   });
   const ribbon = dev && hidden && !devFeatures ? <DevRibbon feature={hidden} /> : null;
