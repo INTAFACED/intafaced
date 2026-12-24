@@ -1409,6 +1409,11 @@ services:
       context: .
       dockerfile: apps/customer/Dockerfile
       target: runtime
+      # Built into the page, so they are given at the build: `real` leaves out the page's test-money mark.
+      args:
+        VITE_MONEY: ${VITE_MONEY:-}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-}
+        VITE_WALLET_RELAY_PROJECT_ID: ${VITE_WALLET_RELAY_PROJECT_ID:-}
     image: intafaced/vendor-shell:dev
     container_name: intafaced-vendor-shell
     restart: unless-stopped
@@ -1424,6 +1429,8 @@ services:
       CUSTOMER_STORAGE_ORIGIN: ${CUSTOMER_STORAGE_ORIGIN:-}
       CUSTOMER_MEDIA_ORIGINS: ${CUSTOMER_MEDIA_ORIGINS:-}
       CUSTOMER_SANDBOX_API_ORIGIN: ${CUSTOMER_SANDBOX_API_ORIGIN:-}
+      # The same setting as svc-identity's: a visitor's page has to say that the new front is for everybody.
+      IDENTITY_NEXT_FRONT_EVERYONE: ${IDENTITY_NEXT_FRONT_EVERYONE:-}
     # nginx proxies /api to the edge and /ws to the socket by SERVICE NAME, so
     # both must be resolvable on this network — the browser stays same-origin
     # and never learns a port.
