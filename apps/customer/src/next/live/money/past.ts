@@ -337,20 +337,25 @@ const downToCent = (value: Scaled): Scaled => value - (((value % CENT) + CENT) %
 const inCents = (value: Scaled): Scaled => roundScaled(value, 2);
 /**
  * What each coin did between two moments, the fees of its own trades inside, in whole cents: with the rest in cents they come to the sum in cents.
- * Each stays within a cent of what it is: those that lie nearest to the next cent go up.
+ * Each stays within a cent of what it is: those that lie nearest to the next cent go up. One that is sold out made what Activity and the search say it
+ * made, so it is rounded like everywhere, and the line of the trades beside it takes what is left.
  */
 function coinsOf(a: Moment, b: Moment, sum: Scaled, coins: Scaled): readonly CoinChange[] | null {
   if (!a.each || !b.each) return null;
-  const rows = [...new Set([...Object.keys(a.each), ...Object.keys(b.each)])].map((name) => {
+  const names = [...new Set([...Object.keys(a.each), ...Object.keys(b.each)])];
+  const rows = names.map((name) => {
     const [from, to] = [a.each![name], b.each![name]];
     const { where, asset } = (from ?? to)!;
     const part = (of: 'put' | 'into' | 'fees') => sub(from?.[of] ?? ZERO, to?.[of] ?? ZERO);
     const made = sub(sub(sub(to?.worth ?? ZERO, from?.worth ?? ZERO), part('put')), part('fees'));
-    return { where, asset, made, had: add(from?.worth ?? ZERO, part('into')), fees: part('fees'), cents: downToCent(made) };
+    const gone = (to?.worth ?? ZERO) === ZERO;
+    return { where, asset, made, had: add(from?.worth ?? ZERO, part('into')), fees: part('fees'), gone, cents: downToCent(made) };
   });
   const others = add(sub(sum, coins), sumOf(rows.map((one) => one.fees)));
+  const fixed = (one: (typeof rows)[number]) => one.gone && others !== ZERO;
+  for (const one of rows) if (fixed(one)) one.cents = inCents(one.made);
   let left = inCents(sum) - inCents(others) - sumOf(rows.map((one) => one.cents));
-  for (const one of [...rows].sort((x, y) => compare(y.made - y.cents, x.made - x.cents))) {
+  for (const one of rows.filter((x) => !fixed(x)).sort((x, y) => compare(y.made - y.cents, x.made - x.cents))) {
     if (left < CENT || one.made === one.cents) break;
     one.cents += CENT;
     left -= CENT;

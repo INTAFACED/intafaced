@@ -1,6 +1,6 @@
 import { COOL_DOWN_GET } from '@intafaced/contracts/trade-cool-down-procedures';
 import { DAILY_LOSS_GET } from '@intafaced/contracts/trade-daily-loss-procedures';
-import { compare, dec, ZERO } from '../../../data/decimal';
+import { add, compare, dec, sub, ZERO, type Scaled } from '../../../data/decimal';
 import {
   withOwnRates,
   type VenueAccountSummary,
@@ -66,6 +66,27 @@ export const shifted = (f: Facts, price: string): Facts => ({
 });
 
 export const positionIn = (f: Facts): VenuePosition | null => f.positions.find((p) => p.symbol === f.market.symbol) ?? null;
+
+/** How much is open: above zero a long, below it a short. */
+const openIn = (one: VenuePosition | null): Scaled | null => {
+  if (!one) return ZERO;
+  const size = dec(one.size);
+  return size === null ? null : one.side === 'long' ? size : -size;
+};
+/**
+ * What is open in a market once an order there filled. Undefined: the account doesn't say what was open before and what filled of it make, so its
+ * answer may be older than the order, and nobody says from it that a trade is open or closed.
+ */
+export function openAfter(
+  was: VenuePosition | null,
+  order: { readonly side: 'buy' | 'sell'; readonly filled: string },
+  now: VenuePosition | null,
+): { side: 'long' | 'short'; size: string } | null | undefined {
+  const [before, filled, after] = [openIn(was), dec(order.filled), openIn(now)];
+  if (before === null || filled === null || after === null) return undefined;
+  if (after !== (order.side === 'buy' ? add(before, filled) : sub(before, filled))) return undefined;
+  return now && after !== ZERO ? { side: now.side, size: now.size } : null;
+}
 
 type Read = Pick<
   VenueApi,

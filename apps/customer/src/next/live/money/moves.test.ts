@@ -41,6 +41,29 @@ describe('where money is that moves', () => {
     ]);
   });
 
+  // Catches: a fee that was paid in another coin told as no fee at all.
+  it('names a fee in another coin beside the amount, and never as none', () => {
+    const departed: Departed[] = [
+      {
+        departureId: 'd',
+        kind: 'transfer_out',
+        asset: 'ETH',
+        amount: '0.5',
+        accountFee: '1',
+        accountFeeAsset: 'USDC',
+        destination: '0xmara',
+        leftAt: iso(ago(1)),
+      },
+    ];
+    expect(first({ departed })).toMatchObject({
+      asset: 'ETH',
+      amount: '0.5',
+      fee: '0',
+      arrives: '0.5',
+      also: { asset: 'USDC', amount: '1' },
+    });
+  });
+
   // Catches: a deposit under the smallest amount told as one that is still on its way.
   it('says when a deposit is lost, and how far one is that isn’t', () => {
     const way = [passed('out', 'USDC', '50', minutes(3), hash('9'), { with: '0xdoor' })];

@@ -5,6 +5,7 @@
  *   long btc risk 200 stop 44200 target 2r · btc half off, stop to entry · flip eth · close everything except sol
  */
 import type { Dec, Draft, Market, MarketId, Problem, Said, Size } from '../../plug';
+import { AT_ONCE, laterIn } from '../../base/command/lines';
 import { shelf } from '../../base/command/markets';
 import { plain } from '../../base/command/match';
 import { coinOf as shortName, passedWords } from '../orders/words';
@@ -748,6 +749,17 @@ export function say(
   if (notWord) {
     problems.length = 0;
     return no('account', `A line with “${(notWord as Token).text.toLowerCase()}” does nothing here.`);
+  }
+  const later = laterIn(line);
+  if (
+    later.length &&
+    (verbs.length || stopAim !== undefined || targetAim !== undefined) &&
+    !verbs.some(({ v }) => v === 'withdraw' || v === 'cancel')
+  ) {
+    problems.length = 0;
+    const gone = new Set(tk.filter((t) => later.some((x) => t.at >= x.at && t.end <= x.at + x.text.length)));
+    for (const t of gone) t.means = 'not possible here';
+    return no('account', `${AT_ONCE.title}. ${AT_ONCE.note(later)}`, cut(gone));
   }
   if (problems.length) return done(null);
   const joined = verbs.map((v) => v.v).filter((v, k, l) => l.indexOf(v) === k);

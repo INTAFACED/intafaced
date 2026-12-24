@@ -4,7 +4,7 @@
  */
 import { sumOf, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
-import type { Known, Live, MarketId, Time, Trade } from '../../plug';
+import type { Holding, Known, Live, MarketId, Plug, Position, Time, Trade } from '../../plug';
 import type { CopiedPast, CopyNow } from '../../plug/copy';
 import type { Reading } from '../../plug/reading';
 import * as account from '../account';
@@ -15,6 +15,7 @@ import type { Row } from '../money/activity';
 import { everyEnded } from '../money/rooms';
 import { answer } from '../money/then';
 import { stillOf, wholeAt } from '../orders/so-far';
+import { tradesCoins } from '../orders/words';
 import { derive, has, kept, live, LOADING, map, type Answer, type Store } from '../store';
 import * as recent from '../trades';
 import type { Ended, Untold } from '../trades-of';
@@ -25,9 +26,13 @@ import { foundLately, lastTrade, type Weeks } from './lately';
 import { foundOpen, type Open } from './open';
 import * as say from './words';
 
-/** What trades and funding came to, the same lines and the same sums as Activity shows. Null: what one of them cost isn't known in dollars. */
+/**
+ * What trades and funding came to, the same lines and the same sums as Activity shows. A coin that was bought or sold is no trade: Activity tells it
+ * apart, and what it made isn't always known. Null: what one of them cost isn't known in dollars.
+ */
 export function bookedOf(rows: readonly Row[]): Booked | null {
-  const own = rows.filter((one) => one.group !== 'money');
+  const isCoin = (one: Row) => one.group !== 'money' && one.market !== null && tradesCoins(one.market);
+  const own = rows.filter((one) => one.group !== 'money' && !isCoin(one));
   if (!own.length || own.some((one) => one.uncounted !== null)) return null;
   const by = new Map<MarketId, Scaled[]>();
   for (const one of own) if (one.market !== null) by.set(one.market, [...(by.get(one.market) ?? []), one.closed, one.paid, one.cost]);
@@ -37,6 +42,7 @@ export function bookedOf(rows: readonly Row[]): Booked | null {
     fees: -sumOf(own.map((one) => one.cost)),
     moving: -sumOf(rows.filter((one) => one.group === 'money').map((one) => one.cost)),
     by: new Map([...by].map(([market, sums]) => [market, sumOf(sums)])),
+    coins: rows.some(isCoin),
   };
 }
 
@@ -143,8 +149,10 @@ export const fromOf = kept(({ cut, came, ...lists }: Listed): From => {
   const known = [cut ? first : null, came?.from ?? null, first !== null && paid !== null && paid > first ? paid : null].filter(
     (one) => one !== null,
   );
-  const start = known.length ? Math.max(...known) : null;
-  return { ...lists, ...(start === null ? {} : fromStart(lists.ended, lists.untold, start)), start, left: (came?.left ?? 0) > 0 };
+  const whole = known.length ? Math.max(...known) : null;
+  // it begins with a fill, so that every sentence names the same day as "1,940 fills since 13 May"
+  const start = whole === null ? null : (firstFill(lists.rows.filter((one) => one.at >= whole)) ?? whole);
+  return { ...lists, ...(whole === null ? {} : fromStart(lists.ended, lists.untold, whole)), start, left: (came?.left ?? 0) > 0 };
 });
 
 // ---------------------------------------------------------------- what stands open
@@ -154,6 +162,14 @@ const openingIn = ({ orders, positions, markets }: HurtAccount): Open['opening']
     const mark = positions.some((one) => one.symbol === market) ? null : markets?.find((one) => one.symbol === market)?.mark;
     return mark?.known ? [{ market, mark: mark.value }] : [];
   });
+const weakIn = (risk: HurtAccount, market: MarketId, fills: Parameters<typeof coverOf>[2]): ReturnType<Open['weak']> => {
+  const position = risk.positions.find((one) => one.symbol === market);
+  if (!position) return null;
+  const { kind, not } = coverOf(position, risk, fills);
+  return kind !== 'whole' && (not?.worth === 'late' || not?.worth === 'limit') ? { why: not.worth, price: not.price } : null;
+};
+const movesIn = (days: Answer<Readonly<Record<MarketId, Parameters<typeof daysOf>[0]>>>, market: MarketId) =>
+  has(days) && days.value[market] ? daysOf(days.value[market]).moves : null;
 const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   const orders = account.openOrders(get);
   // whether a trade has a stop comes first of all, so nothing is said before the orders have answered, or didn't
@@ -167,21 +183,50 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
     opening: has(risk) ? openingIn(risk.value) : [],
     settling: !has(coins) && coins.missing === 'loading',
     whatIf: (prices) => whatIf(prices),
-    weak(market) {
-      const position = has(risk) ? risk.value.positions.find((one) => one.symbol === market) : undefined;
-      if (!has(risk) || !position) return null;
-      const { kind, not } = coverOf(position, risk.value, fills);
-      return kind !== 'whole' && (not?.worth === 'late' || not?.worth === 'limit') ? { why: not.worth, price: not.price } : null;
-    },
+    weak: (market) => (has(risk) ? weakIn(risk.value, market, fills) : null),
     atEntry(market) {
       const position = has(risk) ? risk.value.positions.find((one) => one.symbol === market) : undefined;
       const sum = position && 'value' in sums ? stillOf(sums.value.get(market), position) : null;
       const bps = account.leaveBps(get, market);
       return position && sum && bps !== null ? wholeAt(position, sum, position.entryPrice, bps) : null;
     },
-    moves: (market) => (has(days) && days.value[market] ? daysOf(days.value[market]).moves : null),
+    moves: (market) => movesIn(days, market),
   }));
 });
+
+/** An account that was only read, as it stood then: a public one, before it is copied. */
+export interface ReadAccount {
+  readonly at: Time;
+  readonly trades: readonly Position[];
+  readonly coins: readonly Holding[];
+  /** The same positions with their orders, which `whatIf` is made from as well. */
+  readonly account: HurtAccount;
+  readonly whatIf: Plug['whatIf'];
+}
+/** The same sentences about it, from the same sums: `first` is the one to open with. Its past isn't known until the copy brings it. */
+export const readingOf = ({ at, trades, coins, account: read, whatIf: would }: ReadAccount): Live<Reading> =>
+  live(
+    () => '',
+    (get) => {
+      const [days, opening] = [get(everyDay), openingIn(read)];
+      const adding = (read.orders ?? []).filter(
+        (one) => adds(one, read.positions) && !read.positions.some((held) => held.symbol === one.symbol),
+      );
+      // an order that would open a trade where no price is known leaves out what becomes of everything
+      const whole = adding.every((one) => opening.some(({ market }) => market === one.symbol));
+      const all = foundOpen({
+        trades,
+        coins,
+        opening,
+        whatIf: would,
+        weak: (market) => (trades.find((one) => one.market === market)?.guardsRead === 'known' ? weakIn(read, market, null) : null),
+        atEntry: () => null,
+        moves: (market) => movesIn(days, market),
+      }).filter((one) => whole || one.id !== 'if everything moves');
+      const past = { state: 'unread' as const, fills: 0, trades: 0, since: null, words: say.WITH_COPY };
+      return { at, value: { first: all[0] ?? null, all, best: all.slice(0, 5), past } };
+    },
+  );
 
 /** `start`: what a trade came to that was opened before it isn't known. */
 const lastOf = kept((all: { trades: readonly Trade[]; untold: readonly Untold[]; start: Time; day: string }) => {
@@ -209,8 +254,8 @@ export function pastOf(now: Answer<Made>, before: Before): Reading['past'] {
   const { rows } = now.value.from;
   const { length: trades } = now.value.weeks.facts;
   const [fills, since] = [rows.filter((one) => one.group === 'trades').length, firstFill(rows)];
-  // it came along, and the lists that hold it are being read again
-  if (fills === 0 && before !== null && before.trades > 0) return { state: 'reading', ...none, words: '' };
+  // it came along, and the lists that hold it are being read again: the last days come first, and the rest a moment later
+  if (before !== null && fills < before.trades) return { state: 'reading', ...none, words: '' };
   const reach = say.pastWords({ fills, since });
   if (before?.state === 'missing' && trades < ENOUGH) return { state: 'unread', fills, trades, since, words: before.words };
   if (before?.funding && since !== null && before.funding > since && trades < ENOUGH)

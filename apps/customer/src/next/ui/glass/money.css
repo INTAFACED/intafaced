@@ -768,6 +768,7 @@
   position: absolute;
   display: flex;
   justify-content: space-between;
+  gap: 4px;
   align-items: flex-start;
   height: 24px;
   margin-top: -18px;
@@ -1493,8 +1494,10 @@
     font-weight: 480;
     color: var(--w1);
     text-align: right;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 16px;
+    padding: 5px 0;
   }
   & b i {
     font-style: normal;
@@ -1721,6 +1724,8 @@
 }
 .money .mo-in .words {
   padding: 2px 0 0;
+  font-size: 11px;
+  line-height: 14px;
   color: var(--w3);
 }
 .money .mo-line {

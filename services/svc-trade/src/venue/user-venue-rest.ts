@@ -815,13 +815,13 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       const venue = await d.venue();
       if (!venue.arrivals)
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no credit list' });
-      return venue.arrivals(a);
+      return venue.arrivals(a, true);
     },
     '/api/v1/venue/departures': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.departures)
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no list of sends out' });
-      return venue.departures(a);
+      return venue.departures(a, true);
     },
     '/api/v1/venue/own-moves': async (d, _q, { account: a }) => {
       const venue = await d.venue();
@@ -831,7 +831,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'not_offered',
           detail: 'this venue publishes no list of moves to sub-accounts and vaults',
         });
-      return venue.ownMoves(a);
+      return venue.ownMoves(a, true);
     },
     '/api/v1/venue/withdrawal-terms': async (d, q, { account: a }) => {
       if (!q.asset || !/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,12})?$/.test(q.asset)) throw new VenueWireError('asset is required');

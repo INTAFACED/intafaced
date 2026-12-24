@@ -258,6 +258,12 @@
 .activity .a-fig.down {
   color: var(--down);
 }
+/* How much of a block is seen while another trade shines. It is in the block's colour and no opacity: of that the browser makes a layer for every one of a thousand blocks. */
+@property --seen {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
 /* The line in the middle is nothing won, nothing lost. */
 .activity .a-blocks {
   position: absolute;
@@ -283,22 +289,23 @@
     flex: 0 1 auto;
     min-width: 1px;
     height: 100%;
-    transition: opacity 0.2s;
   }
   & b {
     position: absolute;
     left: 0;
     right: 0;
     border-radius: 2.5px;
-    transition: filter 0.2s;
+    transition:
+      --seen 0.2s,
+      filter 0.2s;
   }
   & .up b {
     bottom: calc(100% - var(--zero));
-    background: linear-gradient(rgba(var(--u), 0.88), rgba(var(--u), 0.66));
+    background: linear-gradient(rgba(var(--u), calc(0.88 * var(--seen))), rgba(var(--u), calc(0.66 * var(--seen))));
   }
   & .down b {
     top: var(--zero);
-    background: linear-gradient(rgba(var(--d), 0.7), rgba(var(--d), 0.88));
+    background: linear-gradient(rgba(var(--d), calc(0.7 * var(--seen))), rgba(var(--d), calc(0.88 * var(--seen))));
   }
   &.hours {
     & i {
@@ -309,6 +316,7 @@
       position: absolute;
       left: 50%;
       translate: -50% 0;
+      transition: opacity 0.2s;
       & .coin,
       & svg,
       & img {
@@ -351,10 +359,18 @@
       color: var(--w4);
     }
   }
-  &.lit i:not(.on) {
+}
+.activity .a-days.lit .a-blocks {
+  & i:not(.on) b {
+    --seen: 0.18;
+  }
+  & .face {
     opacity: 0.18;
   }
-  &.lit .on b {
+  & i:not(.on) > .face {
+    opacity: calc(0.18 * 0.18);
+  }
+  & .on b {
     filter: brightness(1.14);
   }
 }

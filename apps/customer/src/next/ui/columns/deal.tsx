@@ -3,9 +3,10 @@ import { useContext, useEffect, useMemo } from 'react';
 import { add, cmp, mul, round, sub } from '../../base/dec.ts';
 import type { Dec, Live, Market, MarketId, Position } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
-import { askedOf, saidOf, standsOf, sumOf, type Said } from './deal-words.ts';
-import { HouseIs, cash, many, priced, useCol, useKnown, useMarket, usePlug } from './kit.tsx';
+import { askedOf, at as priceAt, saidOf, standsOf, sumOf, type Said } from './deal-words.ts';
+import { HouseIs, cash, many, useCol, useKnown, useMarket, usePlug } from './kit.tsx';
 import { baseOf } from './trail.ts';
+import { useTyped } from './typed.ts';
 
 export interface Told {
   live: Live<Deal> | undefined;
@@ -34,7 +35,12 @@ export function useDeal(market: MarketId, id: string | null): Told {
   useEffect(() => {
     if (own && own !== id) house.open(lane, at - 1, '', { k: 'deal', market, id: own });
   }, [own, id, market, house, lane, at]);
-  const said = useMemo(() => (d ? d.steps.map((s) => saidOf(s, d, b, m)) : []), [d, b, m]),
+  const typed = useTyped(),
+    said = useMemo(() => (d ? d.steps.map((s) => saidOf(s, d, b, m)) : []), [d, b, m]).map((s) => ({
+      ...s,
+      // Of the first order it stands with what was asked for.
+      typed: s.id === d?.id ? null : typed(s.id),
+    })),
     sum = d ? sumOf(d, p?.profit ?? null) : [],
     a = d?.asked;
   const covers = p?.stop?.covers,
@@ -63,9 +69,10 @@ export function useDeal(market: MarketId, id: string | null): Told {
           : null,
     asked: a
       ? [
+          ...(typed(d!.id) ? [{ name: 'You typed', value: `“${typed(d!.id)}”` }] : []),
           { name: d!.side === 'short' ? 'Short' : 'Long', value: askedOf(a, b, m) },
-          { name: 'Stop', value: a.stop ? priced(m, a.stop) : 'none' },
-          { name: 'Target', value: a.target ? priced(m, a.target) : 'none' },
+          { name: 'Stop', value: a.stop ? priceAt(m, a.stop) : a.partly ? 'not known' : 'none' },
+          { name: 'Target', value: a.target ? priceAt(m, a.target) : a.partly ? 'not known' : 'none' },
           ...(a.leverage ? [{ name: 'Leverage', value: `${many(a.leverage)}×` }] : []),
         ]
       : [],

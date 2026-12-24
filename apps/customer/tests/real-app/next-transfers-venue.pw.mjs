@@ -42,12 +42,12 @@ test('move dollars to trading and back once, matching the review to the chain an
     expect(show(equity)).toBe(total);
     await expect(page.getByRole('button', { name: /^Dollars in trading/ }).getByText(/^\$/)).toHaveText(show(withdrawable), wait);
   };
-  const receipt = async (expected, fee) => {
+  const receipt = async (lead, expected, fee) => {
     const panel = page.getByRole('region', { name: 'Move, send, add' });
-    await expect(panel.getByRole('heading', { name: 'It arrived' })).toBeVisible({ timeout: 60_000 });
+    await expect(panel.getByRole('heading', { name: lead, exact: true })).toBeVisible({ timeout: 60_000 });
     const fact = (name) => panel.getByText(name, { exact: true }).locator('..').locator('b');
     await expect(fact('Arrived')).toHaveText(expected);
-    await expect(fact('Costs')).toHaveText(fee);
+    await expect(fact('Fee')).toHaveText(fee);
     await panel.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(panel.getByRole('tab', { name: 'Move', exact: true })).toBeVisible(wait);
   };
@@ -78,7 +78,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     expect(await read('/deposits')).toMatchObject([{ asset: 'USDC', amount: '25', status: 'credited', txHash: sent[0].hash }]);
   await credited();
   expect(await chainUsd(owner)).toBe(before - 25_000_000n);
-  await receipt('$25.00', 'Nothing');
+  await receipt('Arrived in trading', '$25.00', 'The network’s own');
   await open('$1,025.00');
   await move(false);
   const code = page.getByRole('textbox', { name: 'The six digits from your authenticator' });
@@ -87,7 +87,7 @@ test('move dollars to trading and back once, matching the review to the chain an
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect.poll(dollars, { timeout: 60_000 }).toBe('1014');
   await expect.poll(() => chainUsd(owner), { timeout: 60_000 }).toBe(before - 25_000_000n + 9_750_000n);
-  await receipt('$9.75', '$1.25');
+  await receipt('Arrived in your wallet', '$9.75', '$1.25');
   await open('$1,014.00');
   await credited();
   expect(sent).toHaveLength(1);
@@ -142,7 +142,9 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await mineBlocks(2);
   expect(await chainTransfers(browserWallet.sends[0].hash)).toEqual([{ token: TOKEN_USD.address, to: friend, value: 4_270_000n }]);
   const receipt = page.getByRole('region', { name: 'Move, send, add' });
-  await expect(receipt.getByRole('heading', { name: 'It arrived' })).toBeVisible({ timeout: 60_000 });
+  await expect(receipt.getByRole('heading', { name: `${friend.slice(0, 6)}…${friend.slice(-4)} received` })).toBeVisible({
+    timeout: 60_000,
+  });
   await expect(receipt.getByText('Arrived', { exact: true }).locator('..').locator('strong')).toHaveText('$4.27');
   await page.reload();
   await expectFront(page, 'next');

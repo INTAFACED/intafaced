@@ -71,4 +71,34 @@ it('never says that something went through before the exchange did', () => {
     more: '1 SOL at 61.00 · fee $0.06 · 1 SOL left',
     figure: '0.9',
   });
+  // Half of 0.97 is 0.48, because the exchange takes whole steps only.
+  const part = (size: string, left: string) =>
+    saidOf(order({ did: 'made smaller', size, left, price: '61' }), deal({}), 'SOL', { ...m, sizeStep: '0.01' }).words;
+  expect([part('0.48', '0.49'), part('0.4', '0.57')]).toEqual(['Closed half', 'Closed a part']);
+});
+
+// Catches: "0.96 SOL at –" for a fill whose price is known, while its market is still being read (seen on the beta).
+it('says a known price before the market is read', () => {
+  const said = saidOf(order({ did: 'opened', size: '0.96', price: '61.873', fee: '0.03' }), deal({}), 'SOL', null);
+  expect(said.more).toBe('0.96 SOL at 61.873 · fee $0.03');
+});
+
+// Catches: "Fees −$0.06" over steps that say $0.03, $0.02 and $0.02, for a trade that paid $0.0535 (0.96 SOL at 0.045 %, seen on the beta).
+it('says what was paid, so that the steps come to the fees and the lines to what came out', () => {
+  const at = (id: string, fee: string, more: Partial<DealOrder>) => order({ id, price: '61.873', fee, ...more });
+  const steps = [
+    at('a', '0.026729', { did: 'opened', size: '0.96', left: '0.96' }),
+    at('b', '0.013372', { did: 'made smaller', size: '0.48', left: '0.48', brings: '0.003908' }),
+    at('c', '0.013364', { did: 'closed', size: '0.48', left: '0', brings: '-0.013364' }),
+  ];
+  const d = deal({ is: 'closed', closedAt: 1, made: '0.01728', fees: '0.053465', funding: '0', net: '-0.036185', steps });
+  expect(steps.map((s) => saidOf(s, d, 'SOL', m).more.match(/fee (\S+)/)![1])).toEqual(['$0.0267', '$0.0134', '$0.0134']);
+  expect(sumOf(d, null).map((x) => x.says)).toEqual(['+$0.0173', '−$0.0535', '$0.00', '−$0.0362']);
+  // Cents, where they add up; more digits only where rounding would hide one.
+  const one = (made: string, net: string) =>
+    sumOf(deal({ is: 'closed', closedAt: 1, made, fees: '5.424', funding: '0', net }), null).map((x) => x.says);
+  expect(one('120.361', '114.937')).toEqual(['+$120.36', '−$5.42', '$0.00', '+$114.94']);
+  expect(one('120.364', '114.94')).toEqual(['+$120.36', '−$5.42', '$0.00', '+$114.94']);
+  expect(one('120.359', '114.935')).toEqual(['+$120.36', '−$5.42', '$0.00', '+$114.94']);
+  expect(one('120.355', '114.931')).toEqual(['+$120.355', '−$5.424', '$0.00', '+$114.931']);
 });

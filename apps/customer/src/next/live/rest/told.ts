@@ -71,6 +71,9 @@ export const valueOf = <T>(one: Pick<Live<T>, 'read'>): T | null => {
 };
 const scaled = (amount: Dec | null | undefined) => dec(amount) ?? ZERO;
 export const isAbove = (amount: Dec | null | undefined): boolean => scaled(amount) > ZERO;
+/** What was paid or made is told to the nearest cent, in a title and in its lines, as every other screen writes the same sum. */
+const cent = (amount: Dec): Dec => str(roundScaled(scaled(amount), 2));
+const was = (amount: Dec): string => usd(cent(amount));
 const usd = (amount: Dec): string => (scaled(amount) < ZERO ? `−$${cents(amount).slice(1)}` : `$${cents(amount)}`);
 const total = (amounts: readonly Dec[]): Dec => str(sumOf(amounts.map(scaled)));
 const share = (amount: Dec): string => `${toFixedString(roundScaled(times(scaled(amount), 100n * SCALE), 1), 1)}%`;
@@ -266,11 +269,11 @@ function costs(reads: ToldReads, topic: Topic | null, kind: 'fees' | 'funding', 
   const title = none
     ? `No fees ${span.words}`
     : kind === 'fees'
-      ? `${usd(fees)} in fees ${span.words}`
-      : `${usd(funding)} in funding ${span.words}`;
+      ? `${was(fees)} in fees ${span.words}`
+      : `${was(funding)} in funding ${span.words}`;
   const lines = [
-    { words: 'Fees', amount: fees },
-    { words: 'Funding', amount: funding },
+    { words: 'Fees', amount: cent(fees) },
+    { words: 'Funding', amount: cent(funding) },
   ];
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
@@ -292,7 +295,7 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
   }
   if (mine.length === 0) {
     const open = (valueOf(reads.positions) ?? []).slice(0, 3);
-    const lines = open.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, still open`, amount: one.profit }));
+    const lines = open.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, still open`, amount: cent(one.profit) }));
     return { title: `No trade of yours closed ${span.words}`, lines, go: DESK, topic: null, about: NOTHING };
   }
   const days: { words: string; amount: Dec | null }[] = [];
@@ -310,14 +313,14 @@ function closed(reads: ToldReads, span: Span, asked: string): Told | null {
   const lost = mine.filter((one) => scaled(one.result) < ZERO);
   const best = lost.length === 0 || /\b(best|good|well|won|winning)\b/i.test(asked);
   const says = [...(best ? mine : lost)].sort((a, b) => compare(scaled(a.result), scaled(b.result)) * (best ? -1 : 1)).slice(0, 3);
-  const made = scaled(sum) < ZERO ? `lost ${usd(sum).slice(1)}` : `made ${usd(sum)}`;
+  const made = scaled(sum) < ZERO ? `lost ${was(sum).slice(1)}` : `made ${was(sum)}`;
   const without = missing.length > 0 ? `, without ${missing.length} older` : '';
   return {
     title: `Your ${mine.length === 1 ? 'trade' : `${mine.length} trades`} ${made} ${span.words}${without}`,
     ...(days.length > 1 ? { days } : {}),
     lines: [
       ...notKnown,
-      ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: one.result })),
+      ...says.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, ${day(one.closedAt, true)}`, amount: cent(one.result) })),
     ],
     go: DESK,
     topic: null,
@@ -329,8 +332,8 @@ function today(reads: ToldReads): Told | null {
   const [now, open] = [valueOf(reads.account)?.today, valueOf(reads.positions)];
   if (!now || !open) return null;
   const worst = [...open].sort((a, b) => compare(scaled(a.profit), scaled(b.profit))).slice(0, 4);
-  const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: one.profit }));
-  return { title: `${usd(now.change)} in 24 hours`, lines: laid(lines), go: DESK, topic: null, about: NOTHING };
+  const lines = worst.map((one) => ({ words: `${coinOf(one.market)} ${one.side}, open`, amount: cent(one.profit) }));
+  return { title: `${was(now.change)} in 24 hours`, lines: laid(lines), go: DESK, topic: null, about: NOTHING };
 }
 
 /** For somebody with nothing open: the same question, asked of a trade of 100 dollars at the price and the fees of now. Nothing is sent. */

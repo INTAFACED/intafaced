@@ -19,6 +19,7 @@ export {
   type VenueUp,
   type VenueVaultHoldings,
 } from './venue-api';
+export { worthOf } from './screen/futures/risk-amount';
 export { bpsToPercent, perpetualsDiffer, rateShown } from './venue/fee-rates';
 export {
   useAsOfText,

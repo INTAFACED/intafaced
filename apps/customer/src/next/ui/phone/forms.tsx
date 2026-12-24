@@ -520,7 +520,16 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         ? [{ price: stopAt, word: 'Stop', kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
         : []),
       ...(targetAt ? [{ price: targetAt, word: 'Target', kind: edit === 'target' ? ('new' as const) : ('target' as const) }] : []),
-      ...(limit ? [{ price: limit, word: up ? 'Buy here' : 'Sell here', kind: 'new' as const }] : []),
+      // Only the price that is being set has a handle: the finger moves that one, wherever it is put.
+      ...(limit
+        ? [
+            {
+              price: limit,
+              word: up ? 'Buy here' : 'Sell here',
+              kind: edit === 'price' ? ('new' as const) : up ? ('buy' as const) : ('sell' as const),
+            },
+          ]
+        : []),
     ],
     [marks, stopAt, targetAt, edit, limit, up],
   );
@@ -559,7 +568,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           market={market}
         />
         <Amount
-          label={byRisk ? 'You can lose' : 'Worth'}
+          label={byRisk ? 'Loss at the stop' : 'Worth'}
           unit="$"
           text={text}
           set={set}
@@ -1551,7 +1560,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
         off={!ready}
         step={step}
         press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-        note={way?.most ? <>{cash(way.most)} can go</> : undefined}
+        note={way?.most ? <>{`${cash(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
         answer={
           bad?.weight === 'stops' ? (
             plain(bad.words)
@@ -1678,7 +1687,7 @@ export function SendForm({
         note={
           way?.most ? (
             <>
-              {usd ? cash(way.most) : `${many(way.most)} ${asset}`} can go, from {PLACE[from]}
+              {usd ? `${cash(way.most)} USDC` : `${many(way.most)} ${asset}`} available in {PLACE[from]}
             </>
           ) : undefined
         }

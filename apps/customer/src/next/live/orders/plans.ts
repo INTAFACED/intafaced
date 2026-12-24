@@ -80,6 +80,18 @@ const total = (amounts: readonly (string | null | undefined)[]): string | null =
   return each.some((one) => one === null) ? null : str(each.reduce<bigint>((sum, one) => add(sum, one!), ZERO));
 };
 
+/** The account once all of them are done: what each of them changes, added up. Null as soon as one of them isn't known. */
+function afterAll(plans: readonly Plan[]): Preview['after'] {
+  const of = (key: keyof Preview['after']): string | null => {
+    const each = plans.map(({ preview: { before, after } }) => [dec(before[key]), dec(after[key])] as const);
+    if (each.some(([was, is]) => was === null || is === null)) return null;
+    const all = each.reduce<bigint>((sum, [was, is]) => sum + (is! - was!), each[0]![0]!);
+    // Read a moment apart, the account can say less than its trades together; then nobody knows.
+    return key === 'marginUsed' && all < ZERO ? null : str(all);
+  };
+  return { equity: of('equity'), free: of('free'), marginUsed: of('marginUsed') };
+}
+
 /** What one review says about all of it. A market that refuses is named with its reason, and the others still go. */
 export function together(
   draft: Wide,
@@ -146,6 +158,7 @@ export function together(
       ifTarget: null,
       earns: earned === null || !closing ? undefined : { amount: earned, whole },
       fromEntry: undefined,
+      ...(closing ? { after: afterAll(plans) } : {}),
     },
   };
 }

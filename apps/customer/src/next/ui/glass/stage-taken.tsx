@@ -37,7 +37,9 @@ export function TakenForm(): JSX.Element {
     lines: t
       ? [
           line('new:at', t.entry, 'Their entry', 'entry'),
-          ...(stopAt ? [line('new:stop', stopAt, stop.most ? `Stop ${makes(stop.most)}` : 'Stop', 'stop', free ? x.put : undefined)] : []),
+          ...(stopAt
+            ? [line('new:stop', stopAt, stop.makes ? `Stop ${makes(stop.makes)}` : 'Stop', 'stop', free ? x.put : undefined)]
+            : []),
           ...(t.target ? [line('new:target', t.target, target.makes ? `Target ${makes(target.makes)}` : 'Target', 'target')] : []),
         ]
       : [],
@@ -84,7 +86,7 @@ export function TakenForm(): JSX.Element {
       {taking.is === 'open' ? (
         <>
           <Big
-            label="You can lose"
+            label="Loss at the stop"
             dollars
             value={x.share ? (x.risk ?? '') : x.text}
             set={(p) => {
@@ -97,7 +99,7 @@ export function TakenForm(): JSX.Element {
           <Picks label="How much of what you trade with" of={SHARES} on={x.share ?? ''} set={x.pick} />
           {x.needs ? <Small label="Your stop" dollars value={x.stop} set={x.put} go={review} placeholder="or press on the chart" /> : null}
           <Tell name={stop.at ? `If the stop at ${priced(m, stop.at)} fires` : 'If the stop fires'}>
-            {stop.most ? <span className={tone(stop.most)}>{makes(stop.most)}</span> : '–'}
+            {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
           </Tell>
           {t.target ? (
             <Tell name="At the target">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Tell>

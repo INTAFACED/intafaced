@@ -94,10 +94,10 @@ export const tone = (of: Dec | null | undefined, places = 2): string => {
   const s = sign(round(a, places, 'half-up'));
   return s > 0 ? 'up' : s < 0 ? 'down' : '';
 };
-export function cash(of: Dec | null | undefined, plus = false): string {
+export function cash(of: Dec | null | undefined, plus = false, places = 2): string {
   const a = seen(of);
   if (a === null) return '–';
-  const t = f.money(a, { plus });
+  const t = f.money(a, { plus, places });
   return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
 }
 /** A gain or a loss in whole dollars from a hundred on. Below it the cents count. */
@@ -172,6 +172,22 @@ export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): J
     return n ? Math.round(Math.abs(Number(to) / n - 1) * 1000) / 10 : null;
   });
   return <span>{p === null || p === undefined ? '–' : p >= 100 ? '>99%' : `${p.toFixed(1)}%`}</span>;
+});
+/** The same with its direction, which no side and no kind of exit tells for certain: "6.1% below now". */
+export const Off = memo(function Off({ id, to }: { id: MarketId; to: Dec }): JSX.Element {
+  const p = quoteOf(id, false, (q) => {
+    const n = toPixel(q.mark);
+    return n ? Math.round((Number(to) / n - 1) * 1000) / 10 : null;
+  });
+  return (
+    <span>
+      {p === null || p === undefined
+        ? '–'
+        : p === 0
+          ? 'at the price now'
+          : `${Math.abs(p) >= 100 ? '>99' : Math.abs(p).toFixed(1)}% ${p < 0 ? 'below' : 'above'} now`}
+    </span>
+  );
 });
 /** What a price did since another moment. */
 export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec }): JSX.Element {
@@ -592,15 +608,6 @@ export function amountSaid(t: string, symbol: string | undefined): { n: Dec | nu
     coins = !!word && word === symbol?.toLowerCase();
   if (word && !coins && !/^(\$|usdc?|dollars?)$/.test(word)) return { n: null, in: null };
   return { n, in: m?.[1] || (word && !coins) ? 'dollars' : coins ? 'coins' : null };
-}
-/** The latest value, but only once the hand rests: for what is asked of the engine. */
-export function useRest<T>(value: T, ms = 160): T {
-  const [v, set] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => set(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 export function useSize<E extends HTMLElement>(): [React.RefObject<E | null>, { w: number; h: number }] {
   const ref = useRef<E>(null),

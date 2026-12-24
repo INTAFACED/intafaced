@@ -3,6 +3,7 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
+import { booked } from '../columns/cents.ts';
 import { Did, summed } from '../columns/state.tsx';
 import {
   Face,
@@ -411,9 +412,9 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
         ) : null}
         <Fact n="On" v={`${day(l.at)}, ${hour(l.at)}`} />
         {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? cash(l.amount!)} /> : null}
-        <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? cash(neg(l.fee), true) : 'Nothing'} />
+        <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? booked(neg(l.fee), true) : 'Nothing'} />
         <Fact
-          n="What it changed in all you have"
+          n={l.words.endsWith(' sold') ? 'What it made you since you bought it' : 'What it changed in all you have'}
           v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : cash(l.effect, true)}
         />
         {l.proof ? (

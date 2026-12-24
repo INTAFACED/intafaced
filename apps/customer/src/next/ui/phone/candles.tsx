@@ -7,7 +7,7 @@ import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '
 import { day, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { DOWN, UP, round, tint, useLook } from '../glass/tone.ts';
-import type { Seen } from './finger.tsx';
+import { lineOf, type Seen } from './finger.tsx';
 
 const color = (k: Mark['kind']): string =>
   k === 'target' || k === 'buy'
@@ -116,7 +116,8 @@ export const PhoneCandles = memo(function PhoneCandles({
       y = (v: number): number => snap(low - ((v - lo) / (hi - lo || 1)) * (low - top)),
       x = (i: number): number => snap(plot - (bars.length - i) * pitch + (pitch - body) / 2);
     geo.current = { lo, hi, top, bottom: low };
-    (el as { seen?: Seen }).seen = { lo, hi, top, bottom: low, plot, pitch, bars, still, again };
+    const seen: Seen = { lo, hi, top, bottom: low, plot, pitch, bars, grip: null, still, again };
+    (el as { seen?: Seen }).seen = seen;
     // the days
     g.textAlign = 'left';
     let lastX = -1e9;
@@ -137,10 +138,12 @@ export const PhoneCandles = memo(function PhoneCandles({
       g.fillStyle = DIM;
       g.fillText(span === '1D' ? hour(t) : span === '1Y' ? dateWords(d, { month: 'short' }) : day(t), x(i) + body / 2, bottom + 12);
     }
+    /** The one line a finger can move, the same that it looks for. */
+    const hand = lineOf(marks);
     // what is written at the right, each line with room for itself
     const tags = [
-      ...marks.map((q) => ({ v: toPixel(q.price), word: q.word, color: color(q.kind), kind: q.kind as string })),
-      { v: now, word: '', color: '#fff', kind: 'last' },
+      ...marks.map((q) => ({ v: toPixel(q.price), word: q.word, color: color(q.kind), kind: q.kind as string, hand: q === hand })),
+      { v: now, word: '', color: '#fff', kind: 'last', hand: false },
     ]
       .map((q) => ({ ...q, at: q.v > hi ? head : q.v < lo ? bottom - 10 : y(q.v), out: q.v > hi ? '↑ ' : q.v < lo ? '↓ ' : '' }))
       .sort((a, b) => a.at - b.at);
@@ -269,7 +272,7 @@ export const PhoneCandles = memo(function PhoneCandles({
         text = words(q.v, m);
       g.fillStyle = q.color;
       g.font = last || fresh ? '620 11px Glass, sans-serif' : '540 11px Glass, sans-serif';
-      const grip = fresh && (!!drag || !!grips),
+      const grip = q.hand && (!!drag || !!grips),
         w = g.measureText(text).width + (grip ? 27 : 14),
         X = W - 9 - w;
       g.beginPath();
@@ -288,6 +291,7 @@ export const PhoneCandles = memo(function PhoneCandles({
       g.fillText(text, W - 16, Y + 0.5);
       // What says that it can be dragged stands in the price itself, beside every candle.
       if (grip) {
+        seen.grip = { left: X, top: Y - 11, bottom: Y + 11 };
         const c = X + 10.5;
         g.strokeStyle = tint('g1');
         g.lineWidth = 1.4;
@@ -308,6 +312,7 @@ export const PhoneCandles = memo(function PhoneCandles({
         const s = `${q.out}${q.word}`,
           ww = g.measureText(s).width;
         if (q.out) {
+          if (grip && seen.grip) seen.grip.left = X - 12 - ww;
           g.globalAlpha = 0.86;
           g.fillStyle = tint('g1');
           g.beginPath();

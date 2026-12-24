@@ -310,3 +310,23 @@ it('throws the switch of what we tell somebody, and opens no page for it', async
   await vi.waitFor(() => expect(order).toHaveBeenCalledWith({ do: 'tell me about', id: 'orders', way: 'app', on: false }));
   expect(page).not.toHaveBeenCalled();
 });
+
+// Catches: "use my trades" on Home answering with the trades that are open, or offering a question that no window there can ask.
+it('asks for the address on the line itself where there is no window, and takes it from there', async () => {
+  const address = `0x${'7'.repeat(40)}`;
+  const read = vi.fn(async () => ({ at: 'failed', why: 'nothing there', words: 'Nothing there.', others: [], made: null }) as const);
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live({ at: 'none' }), read });
+  const box = new Command(partial<Plug>({ ...plug, copy }), { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  for (const said of ['use my trades', 'copy my trades', 'import my hyperliquid account']) {
+    box.type(said);
+    expect(box.read().rows[0], said).toMatchObject({ title: 'Use my trades' });
+  }
+  box.run(box.read().rows[0]);
+  expect(box.read()).toMatchObject({ step: 'list', text: 'use the trades of ' });
+  expect(box.read().rows[0]).toMatchObject({ title: 'Paste the account’s public address here' });
+  box.type(`${box.read().text}${address}`);
+  expect(box.read().rows.map(({ title }) => title)).toEqual(['Use its trades as play money']);
+  box.run(box.read().rows[0]);
+  await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
+});

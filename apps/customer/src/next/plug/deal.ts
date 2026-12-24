@@ -33,6 +33,8 @@ interface Common {
 export interface DealAsk {
   size: Dec | null;
   price: Dec | null;
+  /** Only the exchange's list tells of it, and that doesn't say whether a stop or a target went with it: null is then not known, and not none. */
+  readonly partly?: true;
 }
 /** An order that opened it, made it larger or smaller, or closed it. `at` is when it first filled, and of one that filled nothing when it was sent. */
 export interface DealOrder extends Common {

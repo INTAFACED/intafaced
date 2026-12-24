@@ -11,8 +11,8 @@ import { factsOf } from './facts';
 import { before, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
-import { beforeOf, inPieces, pastOf, workedOut, fromOf } from './index';
-import { everythingWords } from './words';
+import { beforeOf, inPieces, pastOf, workedOut, fromOf, readingOf, type ReadAccount } from './index';
+import { costsWords, everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const NOW = new Date(2026, 11, 24, 18).getTime();
@@ -151,7 +151,7 @@ describe('the last weeks', () => {
     const [best, fees] = foundLately(weeks, NOW);
     expect([best?.words, best?.at, best?.trades]).toEqual(['Your best trade this month: XRP long, +$1,576.19.', on(9), ['b']]);
     expect(best?.figures.map((one) => one.amount)).toEqual(['1576.19', '1577.69', '-1.5', '0']);
-    expect(fees?.words).toBe('You paid $7.26 in fees this week.');
+    expect(fees?.words).toBe('You paid $7.25 in fees this week.');
   });
   // Catches: "your best trade" while the best one may be among those that nobody can tell or that the exchange no longer lists.
   it('names no best trade of a month that wasn’t read whole', () => {
@@ -227,7 +227,12 @@ it('never says that nobody traded while the past of a copy is still coming, or n
     beforeOf({ is: 'known', at: NOW, value: copied({ state, trades: 0, from: null, funding: null, left: 0, words: 'It gave none.' }) });
   expect(pastOf(nothing, past('coming')).state).toBe('reading');
   expect(pastOf(nothing, beforeOf({ is: 'loading' })).state).toBe('reading');
-  expect(pastOf(nothing, { state: 'here', trades: 1612, from: null, funding: null, left: 0, words: '' }).state).toBe('reading');
+  const [here, days] = [
+    { state: 'here' as const, trades: 3, from: null, funding: null, left: 0, words: '' },
+    [fill(on(22), '-1'), fill(on(23), '-1')],
+  ];
+  const listed = (rows: Row[]) => ({ at: NOW, value: { ...nothing.value, from: { rows } as never } });
+  expect([[], days, [fill(on(3), '-1'), ...days]].map((rows) => pastOf(listed(rows), here).state)).toEqual(['reading', 'reading', 'few']);
   expect(pastOf(nothing, past('missing'))).toMatchObject({ state: 'unread', words: 'It gave none.' });
   for (const none of [past('here'), beforeOf({ is: 'known', at: NOW, value: copied(null) }), beforeOf(null)])
     expect(pastOf(nothing, none)).toMatchObject({ state: 'few', words: expect.stringMatching(/^No closed trade yet\./) });
@@ -254,8 +259,8 @@ it('names the start and no ranking where older trades are missing', async () => 
   const ranked = ['coin that carries', 'coin that costs', 'few losses', 'few wins', 'given back'];
   expect(ids(all)).toContain('coin that costs');
   expect(ids(later).filter((id) => ranked.includes(id))).toEqual([]);
-  expect(all.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down, /);
-  expect(later.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down since 1 Dec, /);
+  expect(all.find((one) => one.id === 'costs')?.words).toMatch(/^Your trades lost \$200\.00\. \$\d+\.\d\d of it is fees\.$/);
+  expect(later.find((one) => one.id === 'costs')?.words).toMatch(/^Your trades lost \$200\.00 since 1 Dec\. /);
   expect(later.find((one) => one.id === 'liquidations')?.words).toBe(
     'Nine of your trades since 1 Dec ended in a liquidation. They cost $270.00, 100% of all you lost in that time.',
   );
@@ -276,10 +281,26 @@ it('counts only what was opened once the funding is known, and says from when th
     });
   expect(of({})).toMatchObject({ start: null, left: false, untold: [] });
   const known = of({ funding: on(4, 0) });
-  expect([known.start, known.ended.length, known.untold.length]).toEqual([on(4, 0), 24, 6]);
+  // the first fill after it, so that no sentence names an earlier day than "24 fills since 4 Dec"
+  expect([known.start, known.ended.length, known.untold.length]).toEqual([on(4), 24, 6]);
   const made = await workedOut(known, () => false);
   // 24 trades with 10.50 before a fee of 1.50 each: nothing of the 3,000 lost before that
-  expect(made?.habits.find((one) => one.id === 'costs')?.figures.map((one) => one.amount)).toEqual(['252', '-36', '0', '216']);
+  const costs = made?.habits.find((one) => one.id === 'costs');
+  expect(costs?.figures.map((one) => one.amount)).toEqual(['252', '-36', '0', '216']);
+
+  // funding that came in: "$100.00 of the $50.00 is fees" is no sentence
+  const paid = { made: dec('-10')!, fees: dec('100')!, funding: dec('60')!, left: dec('-50')!, since: null };
+  expect(costsWords(paid)).toBe('Your trades lost $50.00. They paid $100.00 in fees, and funding brought $60.00.');
+
+  // a coin is no trade: what it made isn't always known, so neither that nor its fee is in the sum, and the sentence says so
+  const coin = { ...fill(on(5), '-7'), market: 'HYPE-USDC' };
+  const sold = [partial<Row>({ ...coin, closed: dec('900')!, sold: dec('900')! }), partial<Row>({ ...coin, blind: 'HYPE' })];
+  const beside = await workedOut({ ...known, rows: [...rows, ...sold] }, () => false);
+  expect(beside?.habits.find((one) => one.id === 'costs')).toMatchObject({
+    words: costs?.words,
+    figures: costs?.figures,
+    how: expect.stringContaining('The coins you bought and sold aren’t counted in'),
+  });
   expect(foundLately((await workedOut(of({ left: 2 }), () => false))!.weeks, NOW)).toEqual([]);
 
   const none = await workedOut(of({ funding: NOW }), () => false);
@@ -287,4 +308,47 @@ it('counts only what was opened once the funding is known, and says from when th
     state: 'unread',
     words: 'What you paid in funding is known only since 24 Dec, so older trades can’t be counted.',
   });
+});
+
+// Catches: a screen writing a sentence of its own about an account that was read and not copied yet, which says something else a second later.
+it('says the same about an account that was only read, and nothing that isn’t known of it', () => {
+  const row = (symbol: string) => ({ symbol, side: 'short', size: '2', entryPrice: '50000', markPrice: '45000' });
+  const short = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'short',
+    mark: '45000',
+    value: '90000',
+    stop: null,
+    guardsRead: 'known',
+    liquidation: null,
+  });
+  const read = (part: Partial<ReadAccount>, orders: object[] = []) => {
+    const known = readingOf({
+      at: NOW,
+      trades: [short],
+      coins: [],
+      account: partial<ReadAccount['account']>({
+        positions: ['BTC-PERP', 'SOL-PERP'].map(row) as never,
+        orders: orders as never,
+        protections: [],
+      }),
+      whatIf: () => partial<WhatIf>({ change: '-4500', positions: [{ market: 'BTC-PERP', profit: '-4500', ends: null }] }),
+      ...part,
+    }).read();
+    return known.is === 'known' ? known.value : null;
+  };
+  expect(read({})?.first).toMatchObject({
+    words: 'Your BTC short has no stop. A 5% rise costs about $4,500.',
+    stands: 'Your BTC short has no stop.',
+  });
+  expect(read({})?.past).toMatchObject({ state: 'unread', words: 'What was traded before comes along with the copy.' });
+  const two = { trades: [short, { ...short, market: 'SOL-PERP' }] };
+  expect(read(two)?.all.map((one) => [one.id, one.stands])).toEqual([
+    ['no stop', 'Your BTC short has no stop.'],
+    ['if everything moves', ''],
+  ]);
+  // an order elsewhere opens a trade on the way, at a price that isn't known
+  const opens = { symbol: 'ETH-PERP', side: 'buy', status: 'open', remaining: '2', reduceOnly: false, price: '2000' };
+  expect(read(two, [opens])?.all.map((one) => one.id)).toEqual(['no stop']);
+  expect(read({ trades: [{ ...short, guardsRead: 'unknown' }] })?.first?.id).not.toBe('no stop');
 });
