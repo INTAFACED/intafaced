@@ -52,7 +52,8 @@ body {
   font:
     460 12.5px/18px Glass,
     system-ui,
-    sans-serif;
+    sans-serif,
+    Keys;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.002em;
   -webkit-font-smoothing: antialiased;
@@ -153,7 +154,8 @@ body {
   & kbd {
     font:
       500 10.5px/16px Glass,
-      sans-serif;
+      sans-serif,
+      Keys;
     color: var(--w3);
     padding: 0 5px;
     min-width: 17px;

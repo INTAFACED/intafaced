@@ -35,7 +35,8 @@ body {
   font:
     450 12px/1.32 Inter,
     system-ui,
-    sans-serif;
+    sans-serif,
+    Keys;
   letter-spacing: -0.005em;
   font-feature-settings:
     'tnum' 1,
