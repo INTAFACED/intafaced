@@ -5,7 +5,7 @@ import { nextVenue, wallet } from './next-venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
-import { expectFront, openToTrade } from './next-front.mjs';
+import { expectFront, numbersIn, openToTrade } from './next-front.mjs';
 const run = nextVenue('split');
 const wait = { timeout: 30000 };
 const symbol = 'ETH-PERP';
@@ -15,7 +15,7 @@ function cash(value) {
   return (value < 0n ? '−' : '+') + '$' + cents / 100n + '.' + String(cents % 100n).padStart(2, '0');
 }
 // Catches one reversing fill charged in full on both trades, or assigned to just one of them.
-test('J-portfolio-18 #5 Activity divides one sale between the long it closed and the short it opened', async ({ page }) => {
+test('J-portfolio-18 #5 and #8 one reversal across pages, five fills and three closed trades', async ({ page }) => {
   test.setTimeout(210000);
   page.setDefaultTimeout(30000);
   const { owner, privateKey } = await wallet(symbol);
@@ -101,7 +101,27 @@ test('J-portfolio-18 #5 Activity divides one sale between the long it closed and
     expect(end).toMatch(/\d+:\d\d/);
     expect(start).toBe(end);
     await sold(third, '0.2', toUnits(soldAll.realisedPnl) - fee(soldAll));
-    await expect(results).toHaveCount(3, wait);
+    // Activity lists executions, including the two buys that only opened positions. The trading summary counts round trips.
+    await expect(results).toHaveCount(original.length, wait);
+    for (const hit of original) {
+      const verb = hit.side === 'sell' ? 'sold' : 'bought';
+      const row = results.filter({ hasText: verb }).filter({ hasText: hit.amount + ' at ' });
+      await expect(row).toHaveCount(1, wait);
+      await expect.poll(async () => toUnits(numbersIn((await row.innerText()).split(' at ')[1])[0]), wait).toBe(toUnits(hit.price));
+    }
+    const closedTrades = page
+      .getByRole('region', { name: 'What trading made', exact: true })
+      .getByRole('button', { name: /^ETH (long|short)/ });
+    await expect(closedTrades).toHaveCount(3, wait);
+    for (const [side, net] of [
+      ['long', long],
+      ['short', turned],
+      ['long', third],
+    ]) {
+      await expect(
+        page.getByRole('region', { name: 'What trading made', exact: true }).getByRole('button', { name: 'ETH ' + side + ' ' + cash(net) }),
+      ).toHaveCount(1, wait);
+    }
   } finally {
     await pageSize(null);
   }
