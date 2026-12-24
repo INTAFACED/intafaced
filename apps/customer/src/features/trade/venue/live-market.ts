@@ -103,6 +103,9 @@ export function createLiveMarket(
 ): LiveMarket {
   const subs = new Map<string, Sub>();
   const asks = new Map<string, string[]>();
+  const pendingSub = new Map<string, Sub>();
+  const pendingUnsub = new Map<string, Sub>();
+  let flushQueued = false;
   const now = options.now ?? Date.now;
   let stop: (() => void) | null = null;
   let send: ((data: string) => void) | null = null;
@@ -132,6 +135,29 @@ export function createLiveMarket(
       list.map((s) => keyOf(s.channel)),
     );
     write({ op: 'subscribe', id, channels: list.map((s) => wireOf(s.channel)) });
+  };
+  const flushWire = () => {
+    flushQueued = false;
+    if (!send) {
+      pendingSub.clear();
+      pendingUnsub.clear();
+      return;
+    }
+    if (pendingUnsub.size > 0) {
+      const channels = [...pendingUnsub.values()].map((s) => wireOf(s.channel));
+      pendingUnsub.clear();
+      write({ op: 'unsubscribe', channels });
+    }
+    if (pendingSub.size > 0) {
+      const list = [...pendingSub.values()].filter((s) => subs.get(keyOf(s.channel)) === s);
+      pendingSub.clear();
+      subscribe(list);
+    }
+  };
+  const scheduleWire = () => {
+    if (flushQueued) return;
+    flushQueued = true;
+    queueMicrotask(flushWire);
   };
   const down = (sub: Sub) => {
     sub.depth?.invalidate();
@@ -226,6 +252,8 @@ export function createLiveMarket(
   const lost = () => {
     send = null;
     asks.clear();
+    pendingSub.clear();
+    pendingUnsub.clear();
     for (const sub of subs.values()) {
       sub.marketId = null;
       down(sub);
@@ -294,9 +322,19 @@ export function createLiveMarket(
       const key = keyOf(channel);
       let sub = subs.get(key);
       if (!sub) {
-        sub = { channel, watchers: new Set(), marketId: null, depth: null, last: null };
-        subs.set(key, sub);
-        subscribe([sub]);
+        const reused = pendingUnsub.get(key);
+        if (reused) {
+          pendingUnsub.delete(key);
+          sub = reused;
+          subs.set(key, sub);
+        } else {
+          sub = { channel, watchers: new Set(), marketId: null, depth: null, last: null };
+          subs.set(key, sub);
+          if (send) {
+            pendingSub.set(key, sub);
+            scheduleWire();
+          }
+        }
       }
       sub.watchers.add(watcher);
       if (sub.last) watcher.update(sub.last);
@@ -306,7 +344,12 @@ export function createLiveMarket(
         own.watchers.delete(watcher);
         if (own.watchers.size > 0 || subs.get(key) !== own) return;
         subs.delete(key);
-        if (send) write({ op: 'unsubscribe', channels: [wireOf(own.channel)] });
+        if (pendingSub.delete(key)) {
+          // Never sent subscribe yet: skip unsubscribe too.
+        } else if (send) {
+          pendingUnsub.set(key, own);
+          scheduleWire();
+        }
         if (subs.size > 0) return;
         linger = setTimeout(() => {
           if (subs.size > 0) return;

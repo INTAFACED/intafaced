@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { isServiceNotConnected, type ApiClient, type ApiResult } from '../../shared/api';
 import { useSession } from '../session';
-import { venueApi, type VenueStatus } from './venue-api';
+import { noteVenueStatusFlight, venueApi, type VenueStatus } from './venue-api';
 
 export type VenueMode =
   | { mode: 'off'; unread?: true }
@@ -20,6 +20,7 @@ const isAbsent = (result: ApiResult<VenueStatus>): boolean =>
   result.ok || result.reason === 'not_mounted' || result.reason === 'not_supported' || isServiceNotConnected(result.code);
 
 interface SharedEntry {
+  readonly api: ApiClient;
   readonly venue: ReturnType<typeof venueApi>;
   readonly listeners: Set<() => void>;
   readonly reload: () => void;
@@ -67,7 +68,9 @@ function runRead(entry: SharedEntry) {
   stopWork(entry);
   const controller = new AbortController();
   entry.controller = controller;
-  void entry.venue.status(controller.signal).then((result) => {
+  const pending = entry.venue.status(controller.signal);
+  noteVenueStatusFlight(entry.api, pending);
+  void pending.then((result) => {
     if (controller.signal.aborted || entry.controller !== controller) return;
     entry.controller = null;
     if (isTransient(result)) {
@@ -117,6 +120,7 @@ function entryFor(api: ApiClient, userId: string): SharedEntry {
   let entry = map.get(userId);
   if (!entry) {
     const created: SharedEntry = {
+      api,
       venue: venueApi(api),
       listeners: new Set(),
       reload: () => {
