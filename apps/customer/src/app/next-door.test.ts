@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { pastTheDoor } from '../next/places';
 import { FOR_EVERYBODY, FRONT_MEMORY, remembersNext } from './front';
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -8,7 +9,7 @@ const closed = vi.fn();
 const waits = vi.fn();
 const waited = vi.fn();
 const standBy = (askNow: () => void) => (waits(askNow), waited);
-vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy, comeAlong: () => undefined }));
+vi.mock('../next/boot', () => ({ open: () => (opened(), closed), standBy, comeAlong: () => undefined, pastTheDoor }));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -95,6 +96,25 @@ it('stays after a sign-out, and is there for whoever comes back to this browser'
   expect(localStorage.getItem(FRONT_MEMORY)).toBe('next');
 });
 
+// Catches: somebody who signs in at the new front's door, isn't on the list, and stands at the old sign-in page although they are in.
+it.each([
+  ['?redirect=/trade?tab=favorites', '/trade?tab=favorites'],
+  ['?redirect=https://elsewhere.invalid/', '/home'],
+  ['', '/home'],
+])('leads on whoever signs in at this door and gets the old front (%s)', async (search, to) => {
+  const replace = vi.fn();
+  vi.stubGlobal('location', { pathname: '/login', search, origin: 'https://here.invalid', reload, replace });
+  server(refused);
+  const { askForNext } = await import('./next-door');
+  await askForNext();
+  expect(opened).toHaveBeenCalledOnce();
+  const { pageSession } = await import('../features/session/page-session');
+  pageSession.commit({ accessToken: 'a', expiresAt: new Date(Date.now() + 900_000).toISOString(), userId: USER } as never);
+  await vi.waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith(to));
+  expect(reload).not.toHaveBeenCalled();
+  expect(remembersNext()).toBe(false);
+});
+
 // Catches: a sign-out that the page's own reload cuts off, so that the person is still signed in afterwards.
 it('leaves after a sign-out only when the server has heard of it, where this browser may not keep it', async () => {
   server(() => session({ front: 'next' }));
@@ -126,7 +146,7 @@ it('asks again after a sign-out when nobody has said yet what a visitor gets', a
 // Catches: a page that stands empty until the sign-in has answered, and only then begins to fetch the screens.
 it('fetches the files while the server is still asked, and opens nothing before its yes', async () => {
   const fetched = vi.fn();
-  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed), standBy }));
+  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed), standBy, pastTheDoor }));
   let answer: (one: Response) => void = () => undefined;
   server(() => new Promise<Response>((done) => (answer = done)) as never);
   const done = (await import('./next-door')).askForNext();
@@ -212,7 +232,7 @@ it('starts again with the new front when it could not open', async () => {
     throw new Error('TEST: its file is gone');
   });
   vi.stubGlobal('reportError', vi.fn());
-  vi.doMock('../next/boot', () => ({ open: refuse, standBy, comeAlong: () => undefined }));
+  vi.doMock('../next/boot', () => ({ open: refuse, standBy, comeAlong: () => undefined, pastTheDoor }));
   await (await import('./next-door')).askForNext();
   expect(refuse).toHaveBeenCalledOnce();
   expect(reload).toHaveBeenCalledOnce();

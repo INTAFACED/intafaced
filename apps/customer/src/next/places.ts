@@ -143,6 +143,10 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   return later('nothing');
 }
 
+/** Where somebody goes on who is signed in already and stands at the door; null anywhere else. */
+export const pastTheDoor = (at: Pick<Location, 'pathname' | 'search' | 'origin'>): string | null =>
+  visitAt(at).room === 'door' ? (backFrom(at) ?? '/home') : null;
+
 export function hrefOf(to: Visit): string {
   if (to.room === 'coin') return to.part ? NEXT_COIN + encodeURIComponent(to.part) : PATHS.home;
   if (to.room === 'deal')

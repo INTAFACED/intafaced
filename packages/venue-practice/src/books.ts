@@ -18,6 +18,8 @@ const KEPT_MS = 30 * 60_000;
 /** After a round that found too few. */
 const AGAIN_MS = 60_000;
 const LOOKED_AT_MOST = 60;
+/** So many more are looked at for one whose trades matter, once there are enough that would do. */
+const BETTER_MOST = 15;
 const AT_ONCE = 2;
 /** Whoever trades one of these now may be anybody. Together they are what most books here are made of. */
 const WHERE = ['HYPE', 'SOL', 'XRP', 'DOGE', 'SUI', 'LINK', 'AAVE', 'xyz:NVDA', 'xyz:TSLA', 'xyz:GOLD'] as const;
@@ -33,6 +35,10 @@ export const suits = ({ positions, orders, here, steady, leftInAll }: AccountFou
   orders.length <= 20 &&
   here >= SMALLEST &&
   here <= LARGEST;
+
+/** Its trades are what the account is about: three of them are more than a crumb, and together they are at least half of what it is worth. */
+const matters = ({ positions, here }: AccountFound): boolean =>
+  positions.filter(({ value }) => value * 200n >= here).length >= 3 && positions.reduce((all, { value }) => all + value, 0n) * 2n >= here;
 
 const withoutStop = ({ positions, orders }: AccountFound): number =>
   positions.filter(({ symbol }) => !orders.some((o) => o.symbol === symbol && o.kind === 'stop')).length;
@@ -76,20 +82,26 @@ export class BorrowedBooks {
     this.picking = true;
     try {
       const [coins, traders] = await Promise.all([this.reads.coins(), this.reads.traders(WHERE)]);
-      const found: typeof this.books = [];
+      const found: ((typeof this.books)[number] & { readonly good: boolean })[] = [];
+      const best = () => [...found.filter(({ good }) => good), ...found.filter(({ good }) => !good)].slice(0, BOOKS);
+      // Nobody waits for the end of the round while there is nothing to offer.
+      const none = this.books.length === 0;
+      let better = BETTER_MOST;
+      const enough = () => found.filter(({ good }) => good).length >= BOOKS || (found.length >= BOOKS && better-- <= 0);
       const left = traders.filter((address) => !this.deps.ours(address)).slice(0, LOOKED_AT_MOST);
       const lookOn = async (): Promise<void> => {
-        for (let address = left.shift(); address !== undefined && found.length < BOOKS; address = left.shift()) {
+        for (let address = left.shift(); address !== undefined && !enough(); address = left.shift()) {
           const real = await this.reads.account(address).catch(() => null);
           const one = real && this.deps.look({ address, shown: false, real, coins, volume: null, record: null });
-          if (!one || !suits(one) || found.length >= BOOKS) continue;
+          if (!one || !suits(one)) continue;
           const markets = one.positions.map(({ symbol }) => symbol);
           const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };
-          found.push({ address, book });
+          found.push({ address, book, good: matters(one) });
+          if (none) this.books = best();
         }
       };
       await Promise.all(Array.from({ length: AT_ONCE }, lookOn));
-      if (found.length > 0) this.books = found;
+      if (found.length > 0) this.books = best();
     } catch (error) {
       this.deps.warn(`no borrowed book was picked: ${error instanceof Error ? error.message : String(error)}`);
     }

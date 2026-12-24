@@ -11,6 +11,9 @@ import { begin, comeAlong, Front, takeDown } from './front';
 import { openPlug } from './live';
 import { takeMailLink } from './live/door/mail-links';
 
+/** For somebody the old front serves who signed in at the door here. */
+export { pastTheDoor } from './places';
+
 /**
  * Every figure of the plug in plain words, at `/home?plain`: the browser walk reads there what no room shows yet, such as what the
  * money did. Nothing leads a person to it, and it leaves once the walk reads the Money room.

@@ -47,7 +47,7 @@ import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, madeWallet, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
-import { derive, LOADING, map, perKey, type Answer } from './store';
+import { derive, has, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
@@ -343,7 +343,14 @@ const copied = forVisitors({
     const now = get(account.who);
     return 'value' in now ? now.value.as : null;
   }),
-  theirs: ownCopy,
+  theirs: {
+    ...ownCopy,
+    stands: derive((get): Known<boolean> => {
+      const [now, coins] = [get(ownCopy.now), account.balances(get)];
+      const made = 'value' in now && now.value.at === 'copied' ? now.value.made.copied : null;
+      return { is: 'known', value: made !== null && has(coins) && coins.at >= made, at: Date.now() };
+    }),
+  },
   owner,
 });
 

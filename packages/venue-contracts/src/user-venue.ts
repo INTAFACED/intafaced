@@ -596,6 +596,8 @@ export interface UserVenueFill {
   readonly builderFee: Amount;
   readonly feeAsset: string;
   readonly realisedPnl: Amount | null;
+  /** Gross result the venue actually booked, before fees, when it differs from the result at its displayed entry price. */
+  readonly settledPnl?: Amount;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
   /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
@@ -1756,7 +1758,8 @@ export interface UserVenue {
   builderTotals?(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>>;
   builderClaims?(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>>;
   builderAccountMode?(builder: string): Promise<AsOf<VenueBuilderAccountMode>>;
-  agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>>;
+  /** `now`: asked of the venue itself, never answered from what was read before. */
+  agents(account: UserVenueAccount, now?: boolean): Promise<AsOf<readonly UserVenueAgent[]>>;
   leverage(account: UserVenueAccount, symbol: string, opts?: { readonly fresh?: boolean }): Promise<AsOf<UserVenueLeverage | null>>;
 
   leverageChange?(

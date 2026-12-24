@@ -4,7 +4,6 @@ import { isRecord } from '@intafaced/contracts/guards';
 import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
 import { isSessionKeyName, SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
-import { keccak256, stringToHex } from 'viem';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
@@ -67,7 +66,6 @@ type FieldDef = { readonly name: string; readonly type: string };
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/i;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-const REVOKE_STAND_IN_MS = 24n * 60n * 60n * 1000n;
 const MAX_UINT64 = 0xffffffffffffffffn;
 
 const HL_DOMAIN_FIELDS: readonly FieldDef[] = [
@@ -171,10 +169,6 @@ function matchesPercentBps(maxFeeRate: string, maxFeeBps: string): boolean {
   return percent !== null && bps !== null && percent * 100n === bps;
 }
 
-function keylessStandIn(revoked: string, nonce: string): string {
-  return `0x${keccak256(stringToHex(`intafaced hyperliquid revoked agent ${revoked.toLowerCase()} ${nonce}`)).slice(-40)}`;
-}
-
 function matchesHyperliquid(
   domain: Record<string, unknown>,
   types: unknown,
@@ -202,11 +196,11 @@ function matchesHyperliquid(
         isSessionKeyName(message.agentName)
       );
     }
-    const standIn = keylessStandIn(expected.agentAddress, nonce.toString());
+    // Nobody's address under the session's own name: that is how the exchange ends the key that has it.
     return (
-      sameAddress(message.agentAddress, standIn) &&
+      sameAddress(message.agentAddress, ZERO_ADDRESS) &&
       SESSION_KEY_NAMES.includes(expected.agentName) &&
-      message.agentName === `${expected.agentName} valid_until ${(nonce + REVOKE_STAND_IN_MS).toString()}`
+      message.agentName === expected.agentName
     );
   }
 

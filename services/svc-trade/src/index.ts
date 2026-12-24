@@ -212,7 +212,6 @@ installAgentKeyConfinement(app, {
   confined: (principal) => isConfinedAgentKey(agentConnectionStore, principal),
 });
 retainRawBody(app);
-registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 const botVerification = loadBotVerificationPolicy({
   TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
   TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
@@ -245,6 +244,7 @@ const stepUp = createStepUpCheck({
     : null,
 });
 const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s, doorS2s });
+registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
   userVenueDoors,
   userVenue,

@@ -34,6 +34,7 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { add, cmp, mul, toPixel } from '../../base/dec';
 import { asMeant, stopPrice, valid } from './parts/plan';
+import { useMeant } from '../columns/meant.ts';
 import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
@@ -640,6 +641,7 @@ function Receipt({
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
+    press = useMeant(stepped && step ? step.words : '', false, () => (stepped && step ? void step.start() : again?.())),
     late = out.result === 'refused' && !!again && LATE.has(out.code);
   if (out.result !== 'accepted')
     return (
@@ -653,7 +655,7 @@ function Receipt({
               : 'Check the order before trying again.'}
         </p>
         {stepped || late ? (
-          <button className="primary" onClick={stepped && step ? () => void step.start() : again}>
+          <button className="primary" {...press}>
             {stepped && step ? step.words : 'Review again'}
           </button>
         ) : (

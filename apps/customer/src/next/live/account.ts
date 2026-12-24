@@ -376,8 +376,8 @@ const kept = own(
     return now.ok ? { ok: true, data: { value: now.data.protections, asOf: new Date().toISOString() } } : now;
   },
 );
-/** The account as the sums about risk need it. Without its positions or its orders nobody can say what is protected. */
-export const atRisk = (get: Get): Answer<HurtAccount> => {
+/** The account as the sums about risk need it, one for all of them. Without its positions or its orders nobody can say what is protected. */
+export const risked = derive((get): Answer<HurtAccount> => {
   const [how, now] = [orNull(mode(get)), orNull(summary(get))];
   const [stops, markets] = [orNull(kept(get)), orNull(get(ownListing))];
   const open = openOrders(get);
@@ -392,7 +392,7 @@ export const atRisk = (get: Get): Answer<HurtAccount> => {
     mode: how?.mode ?? null,
     crossAvailable: now?.crossAvailable?.known ? now.crossAvailable.value : null,
   }));
-};
+});
 const everywhere = derive((get): Whole | null => {
   const [held, rests] = [orNull(heldPositions(get)), orNull(openOrders(get))];
   const listed = orNull(get(ownListing))?.map((one) => one.symbol) ?? null;

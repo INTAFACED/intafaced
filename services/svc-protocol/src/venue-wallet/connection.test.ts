@@ -418,6 +418,30 @@ describe('venueWallet.* mounted', () => {
     expect((await alice.venueWallet.status()).made).toEqual({ address: OTHER.address, status: 'live' });
   });
 
+  // Catches: an account closed over a wallet that nobody can open any more
+  it('venueWallet.walletsOf tells svc-trade alone which wallets a person has, and whether they kept a second way into ours', async () => {
+    const store = new MemoryEmbeddedWalletStore();
+    const row = { userId: ALICE, idempotencyKey: `wallet:embedded:${ALICE}`, provider: 'turnkey' as const, providerWalletId: 'w' };
+    await store.insert({ ...row, address: OTHER.address, test: false, createdAt: new Date(0) });
+    const embedded: EmbeddedWalletRouterDeps = {
+      store,
+      setting: () => ({ kind: 'unset' }),
+      paid: new MemoryPaidSignatureStore(),
+      paidCeiling: () => 1,
+    };
+    await expect(caller(deps(), signedIn(ALICE), embedded).venueWallet.walletsOf({ userId: ALICE })).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    const trade = caller(deps(), serviceCtx('svc-trade'), embedded);
+    await expect(trade.venueWallet.walletsOf({ userId: ALICE })).resolves.toEqual({
+      made: { address: OTHER.address, test: false, keptAt: null },
+      connected: [],
+    });
+    await store.markBackedUp(ALICE, new Date(5_000));
+    expect((await trade.venueWallet.walletsOf({ userId: ALICE })).made?.keptAt).toBe('1970-01-01T00:00:05.000Z');
+    await expect(trade.venueWallet.walletsOf({ userId: BOB })).resolves.toEqual({ made: null, connected: [] });
+  });
+
   it('venueWallet.screen is service-only (svc-trade), screens unconnected addresses, and refuses listed or blank lists (#12774)', async () => {
     let list = walletSanctionsFromSetting(LISTED.address, 'test');
     const d = deps({ sanctions: () => list });

@@ -37,6 +37,7 @@ import {
   PERP_COLLATERAL_ASSET,
   PERP_QUOTE,
   AGENT_EXPIRY_MAX_MS,
+  NO_ACCOUNT,
   WITHDRAW_DECIMALS,
   amt,
   arr,
@@ -109,7 +110,6 @@ export const AGENT_NAME_WITH_EXPIRY_MAX_LENGTH = 15;
 
 export const SUB_ACCOUNT_NAME_MAX_LENGTH = 16;
 const EXPIRY_IN_NAME = / valid_until \d+$/;
-const REVOKE_STAND_IN_MS = 24 * 60 * 60 * 1000;
 
 export function keylessStandIn(revoked: string, nonce: string): string {
   return `0x${keccak256(toHex(`intafaced hyperliquid revoked agent ${revoked.toLowerCase()} ${nonce}`)).slice(-40)}`;
@@ -1068,8 +1068,9 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           'HyperliquidTransaction:ApproveAgent',
           'approveAgent',
           {
-            agentAddress: keylessStandIn(address, nonce),
-            agentName: name === '' ? '' : `${name} valid_until ${Number(nonce) + REVOKE_STAND_IN_MS}`,
+            // One without a name can only be replaced.
+            agentAddress: name === '' ? keylessStandIn(address, nonce) : NO_ACCOUNT,
+            agentName: name,
           },
           'nonce',
         );
@@ -1134,13 +1135,15 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     this.checkAccount(prepared.account);
     assertSignerMaySign(prepared.account, prepared.signer, prepared.intent);
     if (prepared.intent.kind === 'revoke_agent') {
-      const standIn = keylessStandIn(prepared.intent.agentAddress, prepared.nonce);
-      const agents = await this.agents(prepared.account);
-      if (agents.value.some((a) => a.address === standIn)) {
+      const ended = prepared.intent.agentAddress.toLowerCase();
+      const agents = await this.agents(prepared.account, true);
+      // It is over already: this very revoke landed before, or the person ended it at the exchange.
+      if (!agents.value.some((a) => a.address === ended)) {
         const typed = prepared.typedData;
+        const by = isApproveAgentTypedData(typed) ? String(typed.message.agentAddress).toLowerCase() : null;
         if (
           !isApproveAgentTypedData(typed) ||
-          String(typed.message.agentAddress).toLowerCase() !== standIn ||
+          (by !== NO_ACCOUNT && by !== keylessStandIn(ended, prepared.nonce)) ||
           String(typed.message.nonce) !== prepared.nonce ||
           typedDataDigest(typed).toLowerCase() !== prepared.digest.toLowerCase() ||
           (await recoverTypedDataSigner(typed, signature.signature)) !== prepared.signer.address.toLowerCase()

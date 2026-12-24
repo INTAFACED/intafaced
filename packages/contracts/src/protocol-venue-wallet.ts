@@ -71,5 +71,15 @@ export const protocolVenueWalletScreenOutputSchema = z.object({
   clear: z.literal(true),
 });
 
+/**
+ * Every wallet a person has with us, for the look before their account closes. `made` is the one that was made for them here: `keptAt` says
+ * when they took a second way into it, and null means that only this account opens it. `test` holds play money only.
+ */
+export const protocolVenueWalletsOfInputSchema = z.object({ userId: z.string().uuid() });
+export const protocolVenueWalletsOfOutputSchema = z.object({
+  made: z.object({ address, test: z.boolean(), keptAt: z.iso.datetime().nullable() }).nullable(),
+  connected: z.array(address),
+});
+
 export type ProtocolVenueWalletConnection = z.infer<typeof protocolVenueWalletConnectionSchema>;
 export type ProtocolVenueWalletMade = z.infer<typeof protocolVenueWalletMadeSchema>;

@@ -208,6 +208,32 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   const partly = plug(trade('BTC-PERP', 'long', { trigger: '49000', covers: '0.4' }));
   expect(title(partly, risk)).toBe('Your BTC long has a stop that doesn’t close all of it');
   expect(asked(partly, risk, false)?.lines[0]?.text).toBe('its stop closes only 40%');
+  // Catches: "6 of your 7 trades can lose about $2,318.93" over four of them, which come to $1,901.11 (seen on the beta).
+  const eight = plug(...Array.from({ length: 8 }, (_, i) => trade(`T${i}-PERP`, 'long', { trigger: String(49000 + i * 100) })));
+  expect(title(eight, risk)).toBe('From now, your trades can lose about $5,200.00 down to their stops');
+  expect(asked(eight, risk, false)?.lines.map((l) => l.text)).toEqual([
+    '−$1,000.00',
+    '−$900.00',
+    '−$800.00',
+    '−$700.00',
+    '−$600.00',
+    '−$1,200.00',
+  ]);
+  expect(asked(eight, risk, false)?.lines.at(-1)?.words).toBe('3 more trades, to their stops');
+  // Catches: a seventh line, which no screen draws: the coins without a stop were the first to go.
+  const many = Array.from({ length: 6 }, (_, i) => trade(`T${i}-PERP`, 'long', { trigger: '49000' })),
+    full = {
+      ...plug(...many, trade('A-PERP', 'long', null), trade('B-PERP', 'short', null)),
+      holdings: live([partial<Holding>({ asset: 'ETH', name: 'Ethereum', where: 'wallet', amount: '1', value: '3000' })]),
+    };
+  expect(asked(full, risk, false)?.lines.map((l) => `${l.words}: ${l.text}`)).toEqual([
+    'A long has no stop: up to $50,000.00',
+    'B short has no stop: no limit',
+    'T0 long, to its stop: −$1,000.00',
+    'T1 long, to its stop: −$1,000.00',
+    '4 more trades, to their stops: −$4,000.00',
+    'Your coins have no stop, worth: $3,000.00',
+  ]);
   const two = plug(trade('BTC-PERP', 'long', null), trade('other:BTC-PERP', 'short', null));
   expect(title(two, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you make $0.00');
   expect(asked(two, risk, false)?.lines.map((l) => l.text)).toEqual(['up to $50,000.00', 'no limit']);

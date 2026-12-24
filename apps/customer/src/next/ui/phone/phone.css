@@ -992,6 +992,42 @@ body {
     bottom: 0;
   }
 }
+/* All of the trades together, as the last line under them. */
+.ph .together {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 16px 0;
+  padding: 9px 0 7px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.15);
+  & .sum {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    font-size: 13px;
+    font-weight: 580;
+    line-height: 17px;
+  }
+  & small {
+    display: block;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--w3);
+    text-wrap: balance;
+  }
+  & .old {
+    color: var(--w3);
+  }
+  & .press {
+    flex: none;
+    width: auto;
+    --bh: 36px;
+    --bf: 13px;
+    --bp: 12px;
+  }
+}
 .ph .others .ln b {
   color: var(--w2);
 }
@@ -1504,7 +1540,9 @@ body {
     color: var(--w3);
     opacity: 1;
   }
+  /* above the bar's own touch area, or a finger never reaches the cross */
   & .clear {
+    position: relative;
     width: 40px;
     height: 42px;
     display: grid;

@@ -589,6 +589,7 @@ export class PracticeEngine {
       builderFee,
       feeAsset: ASSET,
       realisedPnl: booked.pnl,
+      ...(booked.pnl !== null && booked.pnl !== booked.settledPnl ? { settledPnl: booked.settledPnl } : {}),
       filledAt: tx.now,
       positionBefore: booked.before,
     };
