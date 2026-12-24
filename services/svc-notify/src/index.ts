@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
@@ -87,6 +88,7 @@ registerProcessHooks(
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
+  backoff: databaseRetrySeconds,
   idle_timeout: 30,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'notify,public', application_name: env.SERVICE_NAME },

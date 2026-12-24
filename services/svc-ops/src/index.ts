@@ -1,6 +1,7 @@
 import { createArchiveClient } from './outreach/archive-publication.js';
 import Fastify from 'fastify';
 import { createHash } from 'node:crypto';
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { migrateOutreach } from './db/migrate.js';
 import { OutreachCrm } from './outreach/crm.js';
@@ -61,6 +62,7 @@ const poolMax = Number(process.env.OPS_DATABASE_POOL_MAX);
 if (process.env.DATABASE_URL && Number.isInteger(poolMax) && poolMax > 0) {
   const candidate = postgres(process.env.DATABASE_URL, {
     max: poolMax,
+    backoff: databaseRetrySeconds,
     idle_timeout: 30,
     onnotice: () => undefined,
     connection: { application_name: 'ops', statement_timeout: 15000 },

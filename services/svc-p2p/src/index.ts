@@ -1,5 +1,6 @@
 import Fastify from 'fastify';
 import { createProtocolEscrowReader, parseContractEscrowTokens } from './contract-escrow.js';
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { buildEdgeContext } from './edge-context.js';
@@ -68,6 +69,7 @@ const testAgeDoor = testAgeDoorOpen(process.env);
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
+  backoff: databaseRetrySeconds,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'p2p,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,

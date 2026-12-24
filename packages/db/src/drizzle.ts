@@ -2,6 +2,7 @@
 import { timestamp } from 'drizzle-orm/pg-core';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres, { type Sql } from 'postgres';
+import { databaseRetrySeconds } from './connection.js';
 
 export const createdAt = () => timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow();
 export const updatedAt = () => timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow();
@@ -35,6 +36,7 @@ export function createDb<TSchema extends Record<string, unknown>>(options: DbOpt
       idle_in_transaction_session_timeout: options.idleInTransactionTimeoutMs ?? 60_000,
     },
     connect_timeout: 10,
+    backoff: databaseRetrySeconds,
     idle_timeout: options.idleTimeoutSeconds ?? 30,
     onnotice: options.onNotice ?? (() => undefined),
   });
