@@ -60,10 +60,13 @@ const server = http2.createSecureServer({ key: fs.readFileSync(key), cert: fs.re
       const parts = [];
       got.on('data', (part) => parts.push(part));
       got.on('end', () => {
-        const all = zlib.gzipSync(Buffer.concat(parts), { level: 5 });
-        if (file) packed.set(file, all);
-        res.writeHead(200, headers);
-        res.end(all);
+        // beside the others: packing one answer must not hold back the next
+        zlib.gzip(Buffer.concat(parts), { level: 5 }, (failed, all) => {
+          if (failed || res.destroyed) return void res.destroy();
+          if (file) packed.set(file, all);
+          res.writeHead(200, headers);
+          res.end(all);
+        });
       });
     },
   );

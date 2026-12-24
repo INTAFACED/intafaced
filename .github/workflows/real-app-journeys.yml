@@ -130,6 +130,7 @@ jobs:
       - name: Fill the account
         env:
           LOCAL_STACK_USER_VENUE: 'off'
+          NODE_OPTIONS: ${{ matrix.part == 'services' && '--inspect-port=0' || '' }}
         run: |
           mkdir -p "$LOCAL_STACK_STATE" && mv ruler-market "$LOCAL_STACK_STATE/ruler-market"
           node tooling/scripts/local-test-stack.mjs start --no-admin
@@ -189,10 +190,10 @@ jobs:
           node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
           sleep 60
           node tooling/ruler/services.mjs ruler-out/services quiet 25 | tee -a ruler-out/services.txt
-          for screen in home/phone desk/mac; do node tooling/ruler/full-account.mjs price $screen | tee -a ruler-out/price.txt; done
-          node tooling/ruler/full-account.mjs hold home/phone --for 130 --every 4 &
+          for screen in home/mac desk/mac; do node tooling/ruler/full-account.mjs price $screen | tee -a ruler-out/price.txt; done
+          node tooling/ruler/full-account.mjs hold home/mac --for 190 --every 5 &
           sleep 25
-          node tooling/ruler/services.mjs ruler-out/services opening-home 20 4 | tee -a ruler-out/services.txt
+          node tooling/ruler/services.mjs ruler-out/services opening-home 20 6 | tee -a ruler-out/services.txt
           wait
           for screen in home/mac desk/mac; do
             node tooling/ruler/full-account.mjs hold $screen --for 60 &
