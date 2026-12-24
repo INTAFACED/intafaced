@@ -392,6 +392,10 @@ const { remembered, start: remember } = createRemembered({
     return address ?? (unknown ? null : '');
   },
   venue: (get) => get(venueStatus).up?.venue.id ?? null,
+  account(get) {
+    const { address } = get(owner);
+    return address === null ? null : get(account.standing(address));
+  },
 });
 const copied = { ...withVisitors, history: copyHistory(ownCopy.now, remembered) };
 const seenAccount = remembered('account', money.drawnAccount, {

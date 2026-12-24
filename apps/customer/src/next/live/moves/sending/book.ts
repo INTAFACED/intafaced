@@ -23,6 +23,8 @@ const entrySchema = z.object({
   /** Out of Spending: what the wallet signed. A lost answer is asked for again with the very same. */
   signature: z.string().nullable().default(null),
   owner: z.string().min(1),
+  /** Which of the accounts behind that address it was about, where the exchange says it. A copy takes the place of the one before it. */
+  account: z.string().nullable().default(null),
   /** As the exchange names it, and as a person does. */
   asset: z.string(),
   coin: z.string(),
@@ -74,6 +76,12 @@ const entrySchema = z.object({
   doubt: z.boolean(),
 });
 export type Entry = z.infer<typeof entrySchema>;
+/**
+ * Whether a move is one of the account that stands behind its address now. What left or came to the one before is told where that one stands: the
+ * copy in its place never sent it, and would wait for it for ever.
+ */
+export const ofAccount = (one: Pick<Entry, 'kind' | 'account'>, stands: string | null): boolean =>
+  (one.kind !== 'withdraw' && one.kind !== 'deposit') || one.account === null || stands === null || one.account === stands;
 
 /** What was written down is there and can't be read: nobody knows what is out, so nothing may be sent. */
 export class BookUnread extends Error {}

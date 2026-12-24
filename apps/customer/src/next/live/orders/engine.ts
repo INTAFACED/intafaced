@@ -30,6 +30,7 @@ import {
 } from '../../../features/trade/plain';
 import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { accountTurn as stands, clearsWithAccount } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Allow, Offered } from '../access';
@@ -64,7 +65,18 @@ import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, t
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
-import { EXCHANGE_AWAY, MOVE_UNFINISHED, TRADING_FIRST, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
+import {
+  ANOTHER_ACCOUNT,
+  EXCHANGE_AWAY,
+  MOVE_UNFINISHED,
+  TRADING_FIRST,
+  clock,
+  coinOf,
+  notSent,
+  refusedAs,
+  shown,
+  type Refusal,
+} from './words';
 
 /** A review speaks for half a minute, like the desk's own. */
 const REVIEW_MS = 30_000;
@@ -116,6 +128,8 @@ interface Made {
   readonly words: string;
   readonly turn: number;
   readonly owner: string;
+  /** Which of the accounts behind that address it was judged on: a copy may have taken its place since, or it came back. */
+  readonly stands: number;
   /** When our service judged it, by its own clock: the same order signed after that, on whatever device, isn't sent again. */
   readonly judgedAt: string | null;
   /** What was written down last before something left this browser. Null while nothing has. */
@@ -304,6 +318,12 @@ export function createOrders(deps: OrdersDeps) {
 
   /** What every market's decision shares (the account, its orders, the list) is asked once for all that are only looked at. */
   const shared = new Map<string, { at: number; answer: Promise<unknown> }>();
+  // What any of these says about the account before is over at once, also before anybody looks again.
+  clearsWithAccount(() => {
+    for (const memory of [known, began, older, own, shared]) memory.clear();
+    paid = null;
+    return () => looks.set({ is: 'known', value: 0, at: Date.now() });
+  });
   const once = <T extends object>(from: T, owner: string, had = shared, lives = SHARED_MS): T =>
     new Proxy(from, {
       get(target, name) {
@@ -362,8 +382,9 @@ export function createOrders(deps: OrdersDeps) {
       const n = looks.read();
       looks.set({ is: 'known', value: n.is === 'known' ? n.value + 1 : 1, at: Date.now() });
     };
+    const stood = stands(owner);
     // The first figures don't wait for what only a review needs.
-    const early = (facts: Facts) => (known.get(market)?.owner === owner ? undefined : show(facts));
+    const early = (facts: Facts) => (known.get(market)?.owner === owner || stands(owner) !== stood ? undefined : show(facts));
     underway.set(market, (underway.get(market) ?? 0) + 1);
     const answer = await readFacts(
       {
@@ -375,13 +396,15 @@ export function createOrders(deps: OrdersDeps) {
       market,
       early,
     ).finally(() => underway.set(market, underway.get(market)! - 1));
+    // Another account came to stand there meanwhile: these figures may be of both.
+    if (stands(owner) !== stood) return { ok: false as const, refusal: ANOTHER_ACCOUNT };
     if (answer.ok) show(answer.facts);
     return answer;
   };
 
   /** Trades that began before the account's own reads: read once, and kept for as long as the position is the same one. */
   const older = new Map<string, { asked: number; sum: SoFar | null }>();
-  const olderKey = ({ owner, market }: Facts) => `${owner} ${market.symbol}`;
+  const olderKey = ({ owner, market }: Facts) => `${owner} ${stands(owner)} ${market.symbol}`;
   const withSums = (facts: Facts): Facts => {
     const position = positionIn(facts);
     const sum = position && (stillOf(soFar?.(facts.market.symbol), position) ?? stillOf(older.get(olderKey(facts))?.sum, position));
@@ -391,9 +414,10 @@ export function createOrders(deps: OrdersDeps) {
     const position = positionIn(facts);
     const known = withSums(facts);
     if (!position || known.soFar) return known;
+    const key = olderKey(facts);
     // Without it a figure is missing, never the order.
     const sum = await readSoFar(venue(), facts.owner, position).catch(() => null);
-    older.set(olderKey(facts), { asked: Date.now(), sum });
+    older.set(key, { asked: Date.now(), sum });
     return withSums(facts);
   };
 
@@ -405,10 +429,11 @@ export function createOrders(deps: OrdersDeps) {
   };
   const readMargin = async (facts: Facts): Promise<Facts> => {
     if (positionIn(facts)?.marginMode !== 'isolated') return facts;
+    const key = olderKey(facts);
     const answer = await venue()
       .isolatedMargin(facts.owner, { symbol: facts.market.symbol })
       .catch(() => null);
-    own.set(olderKey(facts), { asked: Date.now(), now: answer?.ok ? answer.data.value : null });
+    own.set(key, { asked: Date.now(), now: answer?.ok ? answer.data.value : null });
     return withMargin(facts);
   };
 
@@ -539,6 +564,7 @@ export function createOrders(deps: OrdersDeps) {
   ): Promise<Ready | { readonly ok: false; readonly refusal: Refusal; readonly quote?: string }> {
     const no = (why: Refusal, facts?: Facts) => ({ ok: false as const, refusal: why, quote: facts?.market.quoteAsset });
     const { owner } = acting();
+    const stood = owner ? stands(owner) : 0;
     const all = closesAll(draft);
     const does = doesOf(draft);
     let turn = 0;
@@ -620,7 +646,7 @@ export function createOrders(deps: OrdersDeps) {
       }
     const full = await noRoom(plan, facts);
     if (full) return no(full, facts);
-    return { ok: true, made: { draft, plan, words: plan.words, turn, owner: owner!, judgedAt }, facts, from };
+    return { ok: true, made: { draft, plan, words: plan.words, turn, owner: owner!, stands: stood, judgedAt }, facts, from };
   }
 
   /** Every new order of a move, judged by our service and the exchange. One that they refuse, or that the exchange would
@@ -916,6 +942,7 @@ export function createOrders(deps: OrdersDeps) {
     const holdsHere = holdBook(mine.owner, box);
     if (acting().owner !== mine.owner)
       return refused({ refused: 'next.other_wallet', words: 'Another wallet is connected now. Nothing was sent. Review it again.' });
+    if (stands(mine.owner) !== mine.stands) return refused({ ...ANOTHER_ACCOUNT, words: `${ANOTHER_ACCOUNT.words} Nothing was sent.` });
     try {
       const held = closesAll(mine.draft) ? null : holdsHere.of(market);
       if (held) return refused(heldBack(held));

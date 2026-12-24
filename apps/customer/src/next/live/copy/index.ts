@@ -7,6 +7,7 @@ import {
   ACCOUNT_COPY_TAKE,
   ACCOUNT_LOOK_BOOKS,
 } from '@intafaced/contracts/trade-account-copy-procedures';
+import { accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
@@ -134,6 +135,9 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
   /** A newer press, or another person, makes every older answer late. */
   let turn = 0;
   let watching = 0;
+  /** The last change of the account behind this address that was looked into, and how many presses are on their way. */
+  let changedAt = 0;
+  let pressing = 0;
 
   const say = (value: CopyNow) => now.set({ is: 'known', value: (last = value), at: Date.now() });
   const notSent = (words: string) => say({ at: 'failed', why: 'not sent', words, others: [], made: view && madeOf(view) });
@@ -174,8 +178,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     }
   }
 
-  /** Asks how far it is until nothing more happens by itself. */
-  async function follow(mine: number, of: string): Promise<void> {
+  /** Asks how far it is until nothing more happens by itself. `most`: so many lost answers in a row are the end of it. */
+  async function follow(mine: number, of: string, most = view ? LOST_MOST : 1): Promise<void> {
     for (let lost = 0; ;) {
       const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
       if (mine !== turn) return;
@@ -183,7 +187,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
         lost = 0;
         show(answer.data);
         if (!running(answer.data)) return;
-      } else if ((lost += 1) >= LOST_MOST || !view) {
+      } else if ((lost += 1) >= most) {
+        coming(false);
         if (pressed) notSent(NOT_SENT);
         else now.set({ is: 'unknown', why: NOT_SENT });
         return;
@@ -210,10 +215,11 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
       return last;
     }
     const mine = ++turn;
+    pressing += 1;
     const answer = await send(api(), of);
-    if (mine !== turn) return null;
-    if (answer.ok) show(answer.data);
-    if (!answer.ok || ((how === 'read' || how === 'copy') && running(answer.data))) await follow(mine, of);
+    if (mine === turn && answer.ok) show(answer.data);
+    if (mine === turn && (!answer.ok || ((how === 'read' || how === 'copy') && running(answer.data)))) await follow(mine, of);
+    pressing -= 1;
     if (mine !== turn) return null;
     if (!answer.ok && last.at !== 'failed' && !(view && arrived(view))) {
       // What they were asked, or the copy they wanted to clear, still stands there for another press.
@@ -225,18 +231,29 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     return last;
   }
 
-  /** Another person signed in, or another wallet: what was known belongs to somebody else. */
+  /**
+   * Another person signed in, or another wallet: what was known belongs to somebody else. The same when another tab or device copied an account or
+   * cleared one: until our service has said what stands here now, nobody knows whether its past is still on its way. A press hears that by itself.
+   */
   function look(): void {
     const { address } = owner.read();
-    if (address === whose) return;
-    whose = address;
+    const changes = address === null ? 0 : accountTurn(address);
+    const elsewhere = address === whose;
+    if (elsewhere) {
+      if (address === null || changes === changedAt || pressing > 0) return;
+      changedAt = changes;
+      if (view?.stands === accountStanding(address)) return;
+    }
+    [whose, changedAt] = [address, changes];
     view = null;
     pressed = null;
     last = { at: 'none' };
     const mine = ++turn;
-    coming(false);
+    coming(elsewhere);
     now.set({ is: 'loading' } satisfies Known<CopyNow>);
-    if (address !== null) void follow(mine, address).then(() => (mine === turn ? awaitPast(mine, address) : undefined));
+    if (address === null) return;
+    const most = elsewhere ? LOST_MOST : 1;
+    void follow(mine, address, most).then(() => (mine === turn ? awaitPast(mine, address) : undefined));
   }
 
   const books = cell<readonly Book[]>();
@@ -274,7 +291,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
       read: now.read,
       watch(onChange) {
         if (watching++ === 0) {
-          stop = owner.watch(look);
+          const stops = [owner.watch(look), watchAccountTurns(look)];
+          stop = () => stops.forEach((one) => one());
           look();
         }
         const own = now.watch(onChange);
