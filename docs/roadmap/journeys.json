@@ -1,113 +1,14 @@
 [
   {
-    "id": "J-agents-01",
-    "title": "Find an agent, check what it may do, and run it once",
-    "module": "agents",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-agents-02",
-    "title": "Set my spending limits and see that a run I cannot pay for never starts",
-    "module": "agents",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-agents-08",
-    "title": "Give an agent an allowance and access I can revoke, and let it place an order I can see",
-    "module": "agents",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true }
-    ]
-  },
-  {
-    "id": "J-agents-21",
-    "title": "I let my own AI assistant trade on a capped account I can revoke",
-    "module": "agents",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": true },
-      { "n": 10, "money": true },
-      { "n": 11, "money": false },
-      { "n": 12, "money": true },
-      { "n": 13, "money": true },
-      { "n": 14, "money": true },
-      { "n": 15, "money": false },
-      { "n": 16, "money": false },
-      { "n": 17, "money": false },
-      { "n": 18, "money": true },
-      { "n": 19, "money": false }
-    ]
-  },
-  {
-    "id": "J-bank-31",
-    "title": "I pay myself from my trading",
-    "module": "bank",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
     "id": "J-cex-spot-01",
     "title": "I sign up, get verified, fund my venue account from my wallet, trade on the desk, see my result, and withdraw back to my wallet",
     "module": "cex-spot",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": true },
-      { "n": 10, "money": false },
-      { "n": 11, "money": true },
-      { "n": 12, "money": true }
+      {
+        "n": 12,
+        "money": true
+      }
     ]
   },
   {
@@ -116,31 +17,22 @@
     "module": "cex-spot",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true }
-    ]
-  },
-  {
-    "id": "J-cex-spot-03",
-    "title": "I place market orders and every time in force, and know what each one does before I send it",
-    "module": "cex-spot",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false },
-      { "n": 8, "money": true },
-      { "n": 9, "money": false }
+      {
+        "n": 1,
+        "money": true
+      },
+      {
+        "n": 3,
+        "money": true
+      },
+      {
+        "n": 7,
+        "money": true
+      },
+      {
+        "n": 8,
+        "money": true
+      }
     ]
   },
   {
@@ -149,14 +41,10 @@
     "module": "cex-spot",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true }
+      {
+        "n": 8,
+        "money": true
+      }
     ]
   },
   {
@@ -165,35 +53,10 @@
     "module": "cex-spot",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": true },
-      { "n": 10, "money": true }
-    ]
-  },
-  {
-    "id": "J-cex-spot-10",
-    "title": "I see what I pay, what tier I am in, and how to get cheaper",
-    "module": "cex-spot",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": true },
-      { "n": 10, "money": false },
-      { "n": 11, "money": false }
+      {
+        "n": 3,
+        "money": true
+      }
     ]
   },
   {
@@ -202,46 +65,10 @@
     "module": "cex-spot",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false },
-      { "n": 10, "money": false },
-      { "n": 11, "money": false }
-    ]
-  },
-  {
-    "id": "J-cex-spot-15",
-    "title": "I build a trading bot against the API",
-    "module": "cex-spot",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false },
-      { "n": 10, "money": false }
-    ]
-  },
-  {
-    "id": "J-cex-spot-18",
-    "title": "I look up a customer's routed order",
-    "module": "cex-spot",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 5, "money": false }
+      {
+        "n": 3,
+        "money": true
+      }
     ]
   },
   {
@@ -250,16 +77,10 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false },
-      { "n": 10, "money": false }
+      {
+        "n": 2,
+        "money": false
+      }
     ]
   },
   {
@@ -268,26 +89,10 @@
     "module": "charts-desk",
     "order": 2,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-charts-desk-12",
-    "title": "I screen the market for what fits my rules and save the screen",
-    "module": "charts-desk",
-    "order": 3,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false }
+      {
+        "n": 2,
+        "money": false
+      }
     ]
   },
   {
@@ -296,15 +101,10 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": true },
-      { "n": 9, "money": false }
+      {
+        "n": 2,
+        "money": false
+      }
     ]
   },
   {
@@ -313,12 +113,10 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false }
+      {
+        "n": 1,
+        "money": true
+      }
     ]
   },
   {
@@ -327,24 +125,10 @@
     "module": "charts-desk",
     "order": 2,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false }
-    ]
-  },
-  {
-    "id": "J-charts-desk-21",
-    "title": "My fills and margin warnings reach me on Telegram, and I check my positions and P&L there without being able to trade",
-    "module": "charts-desk",
-    "order": 2,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false }
+      {
+        "n": 4,
+        "money": false
+      }
     ]
   },
   {
@@ -353,13 +137,14 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
+      {
+        "n": 2,
+        "money": false
+      },
+      {
+        "n": 3,
+        "money": true
+      }
     ]
   },
   {
@@ -368,13 +153,10 @@
     "module": "charts-desk",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false }
+      {
+        "n": 4,
+        "money": false
+      }
     ]
   },
   {
@@ -383,33 +165,10 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false },
-      { "n": 8, "money": true },
-      { "n": 9, "money": true },
-      { "n": 10, "money": true },
-      { "n": 11, "money": true }
-    ]
-  },
-  {
-    "id": "J-derivatives-02",
-    "title": "I size a trade and check my risk before I open it",
-    "module": "derivatives",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false }
+      {
+        "n": 10,
+        "money": true
+      }
     ]
   },
   {
@@ -418,31 +177,10 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": false },
-      { "n": 10, "money": true }
-    ]
-  },
-  {
-    "id": "J-derivatives-04",
-    "title": "I manage futures orders in the orders room, and learn which order controls each venue offers",
-    "module": "derivatives",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false }
+      {
+        "n": 4,
+        "money": false
+      }
     ]
   },
   {
@@ -451,13 +189,14 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true }
+      {
+        "n": 4,
+        "money": false
+      },
+      {
+        "n": 5,
+        "money": true
+      }
     ]
   },
   {
@@ -466,28 +205,14 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-derivatives-07",
-    "title": "I understand a liquidation on the venue and its aftermath: fee, insurance fund and auto-deleveraging",
-    "module": "derivatives",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true, "waits": "Hyperliquid publishes no deleverage notice (intafaced#14514)" },
-      { "n": 7, "money": true, "waits": "Hyperliquid publishes no liquidation or deleverage feed (intafaced#14514)" }
+      {
+        "n": 2,
+        "money": true
+      },
+      {
+        "n": 4,
+        "money": true
+      }
     ]
   },
   {
@@ -496,38 +221,10 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false }
-    ]
-  },
-  {
-    "id": "J-derivatives-12",
-    "title": "I see my derivatives fees, VIP level, account summary and bills",
-    "module": "derivatives",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false }
-    ]
-  },
-  {
-    "id": "J-derivatives-17",
-    "title": "I reconcile the builder fees the venues report against the ledger",
-    "module": "derivatives",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false }
+      {
+        "n": 3,
+        "money": true
+      }
     ]
   },
   {
@@ -536,11 +233,10 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true }
+      {
+        "n": 3,
+        "money": false
+      }
     ]
   },
   {
@@ -549,36 +245,18 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": true },
-      { "n": 10, "money": true },
-      { "n": 11, "money": true },
-      { "n": 12, "money": true },
-      { "n": 13, "money": true },
-      { "n": 14, "money": true }
-    ]
-  },
-  {
-    "id": "J-derivatives-26",
-    "title": "My spending money stays untouched when my cross account is liquidated",
-    "module": "derivatives",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": false }
+      {
+        "n": 2,
+        "money": true
+      },
+      {
+        "n": 3,
+        "money": false
+      },
+      {
+        "n": 4,
+        "money": true
+      }
     ]
   },
   {
@@ -587,32 +265,10 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": false },
-      { "n": 9, "money": true, "waits": "Hyperliquid publishes no record of what a halt settled (intafaced#14474)" },
-      { "n": 10, "money": true, "waits": "Hyperliquid publishes no split event (intafaced#14474)" }
-    ]
-  },
-  {
-    "id": "J-derivatives-28",
-    "title": "My order goes to the best venue I can sign for",
-    "module": "derivatives",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 8, "money": true },
-      { "n": 9, "money": false }
+      {
+        "n": 5,
+        "money": false
+      }
     ]
   },
   {
@@ -621,32 +277,10 @@
     "module": "derivatives",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": false },
-      { "n": 10, "money": true },
-      { "n": 11, "money": true }
-    ]
-  },
-  {
-    "id": "J-derivatives-32",
-    "title": "I set and move my stop and target by dragging them on the chart, and move my stop to breakeven in one press",
-    "module": "derivatives",
-    "order": 2,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": true }
+      {
+        "n": 10,
+        "money": true
+      }
     ]
   },
   {
@@ -655,12 +289,10 @@
     "module": "derivatives",
     "order": 2,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true }
+      {
+        "n": 4,
+        "money": true
+      }
     ]
   },
   {
@@ -669,12 +301,10 @@
     "module": "derivatives",
     "order": 2,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true }
+      {
+        "n": 1,
+        "money": true
+      }
     ]
   },
   {
@@ -683,49 +313,14 @@
     "module": "derivatives",
     "order": 2,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": false },
-      { "n": 10, "money": true }
-    ]
-  },
-  {
-    "id": "J-developer-03",
-    "title": "Create a live trading key with only the permissions it needs",
-    "module": "developer",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false }
-    ]
-  },
-  {
-    "id": "J-developer-05",
-    "title": "Place an order over the API without ever doubling it",
-    "module": "developer",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true }
+      {
+        "n": 4,
+        "money": true
+      },
+      {
+        "n": 6,
+        "money": false
+      }
     ]
   },
   {
@@ -734,14 +329,10 @@
     "module": "home-ia",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false }
+      {
+        "n": 9,
+        "money": false
+      }
     ]
   },
   {
@@ -750,13 +341,10 @@
     "module": "home-ia",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 8, "money": false }
+      {
+        "n": 4,
+        "money": false
+      }
     ]
   },
   {
@@ -765,11 +353,10 @@
     "module": "home-ia",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false }
+      {
+        "n": 1,
+        "money": false
+      }
     ]
   },
   {
@@ -778,15 +365,18 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": false }
+      {
+        "n": 2,
+        "money": false
+      },
+      {
+        "n": 5,
+        "money": false
+      },
+      {
+        "n": 9,
+        "money": false
+      }
     ]
   },
   {
@@ -795,14 +385,30 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": true }
+      {
+        "n": 2,
+        "money": false
+      },
+      {
+        "n": 3,
+        "money": false
+      },
+      {
+        "n": 4,
+        "money": true
+      },
+      {
+        "n": 5,
+        "money": false
+      },
+      {
+        "n": 6,
+        "money": false
+      },
+      {
+        "n": 8,
+        "money": true
+      }
     ]
   },
   {
@@ -811,13 +417,26 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
+      {
+        "n": 1,
+        "money": false
+      },
+      {
+        "n": 2,
+        "money": false
+      },
+      {
+        "n": 4,
+        "money": false
+      },
+      {
+        "n": 5,
+        "money": false
+      },
+      {
+        "n": 7,
+        "money": false
+      }
     ]
   },
   {
@@ -826,14 +445,10 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false }
+      {
+        "n": 5,
+        "money": false
+      }
     ]
   },
   {
@@ -842,13 +457,14 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
+      {
+        "n": 4,
+        "money": false
+      },
+      {
+        "n": 7,
+        "money": false
+      }
     ]
   },
   {
@@ -857,12 +473,10 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false }
+      {
+        "n": 5,
+        "money": false
+      }
     ]
   },
   {
@@ -871,8 +485,10 @@
     "module": "identity",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false }
+      {
+        "n": 1,
+        "money": false
+      }
     ]
   },
   {
@@ -881,12 +497,30 @@
     "module": "ops-console",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false }
+      {
+        "n": 1,
+        "money": false
+      },
+      {
+        "n": 2,
+        "money": false
+      },
+      {
+        "n": 3,
+        "money": true
+      },
+      {
+        "n": 4,
+        "money": false
+      },
+      {
+        "n": 5,
+        "money": false
+      },
+      {
+        "n": 6,
+        "money": false
+      }
     ]
   },
   {
@@ -895,16 +529,46 @@
     "module": "ops-console",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": true },
-      { "n": 10, "money": false }
+      {
+        "n": 1,
+        "money": false
+      },
+      {
+        "n": 2,
+        "money": false
+      },
+      {
+        "n": 3,
+        "money": false
+      },
+      {
+        "n": 4,
+        "money": false
+      },
+      {
+        "n": 5,
+        "money": false
+      },
+      {
+        "n": 6,
+        "money": false
+      },
+      {
+        "n": 7,
+        "money": false
+      },
+      {
+        "n": 8,
+        "money": false
+      },
+      {
+        "n": 9,
+        "money": true
+      },
+      {
+        "n": 10,
+        "money": false
+      }
     ]
   },
   {
@@ -913,14 +577,38 @@
     "module": "ops-console",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true }
+      {
+        "n": 1,
+        "money": true
+      },
+      {
+        "n": 2,
+        "money": false
+      },
+      {
+        "n": 3,
+        "money": true
+      },
+      {
+        "n": 4,
+        "money": true
+      },
+      {
+        "n": 5,
+        "money": true
+      },
+      {
+        "n": 6,
+        "money": true
+      },
+      {
+        "n": 7,
+        "money": true
+      },
+      {
+        "n": 8,
+        "money": true
+      }
     ]
   },
   {
@@ -929,24 +617,22 @@
     "module": "ops-console",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false }
-    ]
-  },
-  {
-    "id": "J-p2p-21",
-    "title": "Trade with a contract escrow instead of the ledger escrow",
-    "module": "p2p",
-    "order": 1,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true }
+      {
+        "n": 1,
+        "money": false
+      },
+      {
+        "n": 2,
+        "money": false
+      },
+      {
+        "n": 3,
+        "money": false
+      },
+      {
+        "n": 4,
+        "money": false
+      }
     ]
   },
   {
@@ -955,45 +641,10 @@
     "module": "portfolio",
     "order": 1,
     "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false }
-    ]
-  },
-  {
-    "id": "J-portfolio-02",
-    "title": "I see what my trades made or lost",
-    "module": "portfolio",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-portfolio-03",
-    "title": "I find any movement of my money, open its detail, and annotate it",
-    "module": "portfolio",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false }
+      {
+        "n": 3,
+        "money": true
+      }
     ]
   },
   {
@@ -1002,47 +653,10 @@
     "module": "portfolio",
     "order": 2,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false },
-      { "n": 8, "money": true }
-    ]
-  },
-  {
-    "id": "J-portfolio-19",
-    "title": "I see what my trading made beside what it would have made had I kept my own rules",
-    "module": "portfolio",
-    "order": 2,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true }
-    ]
-  },
-  {
-    "id": "J-support-public-20",
-    "title": "Handle a money question without moving money",
-    "module": "support-public",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false },
-      { "n": 8, "money": false },
-      { "n": 9, "money": true }
+      {
+        "n": 5,
+        "money": true
+      }
     ]
   },
   {
@@ -1051,38 +665,10 @@
     "module": "wallet",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true },
-      { "n": 6, "money": false },
-      { "n": 7, "money": false }
-    ]
-  },
-  {
-    "id": "J-wallet-09",
-    "title": "I connect my own wallet and fund my venue account from it",
-    "module": "wallet",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": true },
-      { "n": 3, "money": true },
-      { "n": 4, "money": false },
-      { "n": 5, "money": true }
-    ]
-  },
-  {
-    "id": "J-wallet-13",
-    "title": "I freeze everything in an emergency",
-    "module": "wallet",
-    "order": 1,
-    "steps": [
-      { "n": 1, "money": false },
-      { "n": 2, "money": false },
-      { "n": 3, "money": false },
-      { "n": 4, "money": false }
+      {
+        "n": 4,
+        "money": false
+      }
     ]
   },
   {
@@ -1091,14 +677,10 @@
     "module": "wallet",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": true },
-      { "n": 7, "money": false },
-      { "n": 8, "money": true }
+      {
+        "n": 2,
+        "money": true
+      }
     ]
   },
   {
@@ -1107,44 +689,10 @@
     "module": "wallet",
     "order": 1,
     "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": true },
-      { "n": 3, "money": false },
-      { "n": 4, "money": true },
-      { "n": 5, "money": false },
-      { "n": 6, "money": false }
-    ]
-  },
-  {
-    "id": "J-wallet-26",
-    "title": "When my week's profit hits my target, I'm offered a withdrawal to my own cold wallet, ready to sign",
-    "module": "wallet",
-    "order": 2,
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true }
-    ]
-  },
-  {
-    "id": "J-wallet-27",
-    "title": "I turn on a post-quantum account, so only my post-quantum signature can move my money out",
-    "module": "wallet",
-    "order": 2,
-    "after": "launch",
-    "steps": [
-      { "n": 1, "money": true },
-      { "n": 2, "money": false },
-      { "n": 3, "money": true },
-      { "n": 4, "money": true },
-      { "n": 5, "money": true },
-      { "n": 6, "money": true },
-      { "n": 7, "money": true },
-      { "n": 8, "money": true },
-      { "n": 9, "money": true }
+      {
+        "n": 3,
+        "money": false
+      }
     ]
   }
 ]
