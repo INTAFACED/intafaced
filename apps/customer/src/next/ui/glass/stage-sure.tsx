@@ -9,6 +9,7 @@ import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
+import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { marginDone, marginRows } from '../columns/margin.ts';
 import {
@@ -541,6 +542,14 @@ function AfterStep({ draft }: { draft: Draft }): JSX.Element {
     </Press>
   );
 }
+/** After "close everything": the way to what is still open, by a new review of only that. */
+function CloseRest({ rest }: { rest: ReturnType<typeof useLeftOpen> }): JSX.Element | null {
+  const after = useAfter(),
+    plug = usePlug();
+  return rest ? (
+    <Press press={() => after({ k: 'sure', draft: rest }, null)}>Close {rest.only!.map((x) => baseOf(plug, x)).join(', ')}</Press>
+  ) : null;
+}
 /** What the engine said later about an answer that was lost, in its own words. */
 const Later = ({ told }: { told: ReturnType<typeof useLost>['told'] }): JSX.Element => (
   <>
@@ -593,6 +602,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     made = useMade(draft, out),
     r = made.record,
     { told, left, clear, title: ofAll } = useParts(draft, out, since),
+    rest = useLeftOpen(draft, out, since),
     deal = dealAfter(draft, out),
     turned = useTurned(draft, since);
   if (out.result !== 'accepted')
@@ -613,6 +623,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
         )}
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
         {out.result === 'refused' ? <AfterStep draft={draft} /> : null}
+        <CloseRest rest={rest} />
         {coin ? <Line to={coin} face={<Face of={b} />} name={`Look at ${m?.name ?? b}`} /> : null}
       </div>
     );
@@ -717,6 +728,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
           ),
         )}
       </Slip>
+      <CloseRest rest={rest} />
       <div className="from-here">
         {plug.deal && deal ? <Line to={deal} face={<Sign of="chart" />} name="This trade, from its first order on" /> : null}
         {coin ? <Line to={coin} face={<Face of={b} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} /> : null}

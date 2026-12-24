@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { cmp, div, round, sub, toStep } from '../../../base/dec';
 import type { Dec, Draft, Live, Market, MarketId, Plug, Position, Refused, Side } from '../../../plug';
+import { useMeant } from '../../columns/meant.ts';
 import { base, cash, Pair, pct, price, stamp, tone, units, useFeed, usePlug, useQuote, useShell, val } from '../core';
 import { Field, Window } from '../look';
 import { coverage } from '../protection';
@@ -145,7 +146,8 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
     [said, say] = useState(''),
     [busy, wait] = useState(false);
   // Closing this window forgets the link, so a step that is missing, such as opening the wallet, is taken from here.
-  const step = val(useFeed(p.who))?.next;
+  const step = val(useFeed(p.who))?.next,
+    go = useMeant(step?.words ?? '', false, () => void step?.start());
   useFeed(p.positions);
   const { side, taking } = t,
     risk = typed ?? (equity ? round(div(equity, '100', 'floor'), 0, 'floor') : ''),
@@ -218,7 +220,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
           <p className="warn">{taking.words}</p>
           {step && !taking.own && (
             <div className="orderAction">
-              <button type="button" className={'cta ' + side} onClick={() => void step.start()}>
+              <button type="button" className={'cta ' + side} {...go}>
                 {step.words}
               </button>
             </div>
@@ -275,11 +277,11 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             ) : null}
             <div className="orderAction">
               {step ? (
-                <button type="button" className={'cta ' + side} onClick={() => void step.start()}>
+                <button type="button" className={'cta ' + side} {...go}>
                   {step.words}
                 </button>
               ) : (
-                <button type="submit" className={'cta ' + side} disabled={!!problem || !v?.size || busy}>
+                <button type="submit" className={'cta ' + side} disabled={!!problem || !v?.size || busy} onPointerDown={go.onPointerDown}>
                   {busy ? (
                     'Reading their trade again…'
                   ) : (

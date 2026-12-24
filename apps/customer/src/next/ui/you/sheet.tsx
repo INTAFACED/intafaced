@@ -4,7 +4,9 @@ import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { Act } from '../columns/trail.ts';
 import { useOpens } from '../phone/opens.ts';
 import { Press } from './bits.tsx';
+import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
+import { Letter, Letters } from './letters.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
@@ -34,6 +36,12 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <Keys go={go} />
         ) : act.do === 'telling' ? (
           <Telling />
+        ) : act.do === 'letters' ? (
+          <Letters phone go={go} />
+        ) : act.do === 'letter' ? (
+          <Letter phone id={act.id ?? ''} go={on} />
+        ) : act.do === 'close account' ? (
+          <Closing phone back={back} go={on} />
         ) : (
           <AccountForm act={act} phone back={back} go={on} />
         )}

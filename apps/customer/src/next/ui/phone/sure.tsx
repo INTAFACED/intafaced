@@ -22,6 +22,7 @@ import { costs, gets, makes } from './cents.ts';
 import { exact } from './forms.tsx';
 import { afterLift, useOpens } from './opens.ts';
 import { askReview, useOn, useStill } from '../columns/kept.ts';
+import { useMeant } from '../columns/meant.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
 const TITLE = (d: Draft, b: string, spot: boolean): string => {
@@ -56,11 +57,14 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
 };
 
 /** What has to be allowed first stands where the hold would stand. */
-const StepBar = ({ step }: { step: Step }): JSX.Element => (
-  <button type="button" className="go" onClick={() => void step.start()}>
-    {step.words}
-  </button>
-);
+function StepBar({ step }: { step: Step }): JSX.Element {
+  const go = useMeant(step.words, false, () => void step.start(), true);
+  return (
+    <button type="button" className="go" {...go}>
+      {step.words}
+    </button>
+  );
+}
 /** Under the title, from the press on. */
 const SAYS = {
   checking: 'Checking the price and your account once more',
@@ -246,9 +250,10 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
                   ['Free to use', v.before.free, v.after.free],
                   ['Set aside', v.before.marginUsed, v.after.marginUsed],
                 ] as const
-              ).map(([w, a1, z]) => (
-                <BeforeAfter key={w} name={w} a={a1} z={z} />
-              ))}
+              ).map(([w, a1, z]) =>
+                // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
+                m?.kind === 'spot' && z === null ? null : <BeforeAfter key={w} name={w} a={a1} z={z} />,
+              )}
             </>
           )}
         </div>

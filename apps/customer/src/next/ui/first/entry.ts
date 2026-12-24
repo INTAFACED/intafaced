@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
-import type { Plug } from '../../plug.ts';
+import type { Live, Plug } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { useWould } from '../glass/would.ts';
 
@@ -24,6 +24,8 @@ export function useExample(plug: Plug) {
   if (copy?.at === 'read' || copy?.at === 'reading') return 'Find a market';
   return live.is !== 'known' ? 'Find a market' : live.value.length ? 'what if everything falls 10%' : (idea(plug) ?? 'Find a market');
 }
+
+const NOT_YET: Live<boolean> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
 
 /** Open the ordinary line at either edge of the page. No command is run. */
 const lines = new WeakMap<Plug, (text: string) => void>();
@@ -98,10 +100,7 @@ export function useFirst() {
     const state = plug.account.read();
     return !!stamp && state.is === 'known' && state.at >= stamp;
   });
-  const held = usePart(plug.holdings, () => {
-    const state = plug.holdings.read();
-    return !!stamp && state.is === 'known' && state.at >= stamp;
-  });
+  const held = usePart(copy?.stands ?? NOT_YET, (yes) => yes);
   const resting = usePart(plug.orders, () => {
     const state = plug.orders.read();
     return !!stamp && state.is === 'known' && state.at >= stamp;

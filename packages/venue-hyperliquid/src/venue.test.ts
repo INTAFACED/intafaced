@@ -66,6 +66,7 @@ const agentKey = testKey('agent');
 const strangerKey = testKey('stranger');
 const OWNER = ownerKey.address.toLowerCase();
 const AGENT = agentKey.address.toLowerCase();
+const NOBODY = `0x${'0'.repeat(40)}`;
 const account: UserVenueAccount = { venueId: HL_TESTNET_VENUE_ID, owner: OWNER, subAccount: null };
 const ownerSigner: VenueSigner = { role: 'owner', address: OWNER };
 const agentSigner: VenueSigner = { role: 'agent', address: AGENT };
@@ -617,35 +618,37 @@ describe('prepare builds exactly what the wallet signs', () => {
     expect((longest.typedData as UserSignedTypedData).message.agentName).toMatch(/^x valid_until \d+$/);
   });
 
-  it("revoke_agent approves, under the agent's own name, a keyless address new to this revoke that lapses in a day", async () => {
+  // Hyperliquid's test network, 25 Dec 2026: the zero address under a name takes that one off the list at once, and another name has its
+  // place some 7 seconds later. An address nobody holds, which was approved here before, kept the place for as long as it was valid.
+  it("revoke_agent names the zero address under the agent's own name, which ends it and frees its place; one without a name is replaced", async () => {
     const fake = fakeVenue();
     fake.info.extraAgents = () => [{ name: `trading-session valid_until ${NOW + 3_600_000}`, address: AGENT, validUntil: NOW + 3_600_000 }];
     const venue = venueWith(fake);
     const revoke = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
     const message = (revoke.typedData as UserSignedTypedData).message;
     expect((revoke.typedData as UserSignedTypedData).primaryType).toBe('HyperliquidTransaction:ApproveAgent');
-    expect(message.agentAddress).toBe(keylessStandIn(AGENT, revoke.nonce));
+    expect(message.agentAddress).toBe(NOBODY);
     expect(keylessStandIn('0x00000000000000000000000000000000000000a1', '1762646400000')).toBe(
       '0x81ac6ec1caafeda86fe627ea69432025ca9610af',
     );
-    expect(message.agentAddress).not.toBe(AGENT);
-    expect(message.agentName).toBe(`trading-session valid_until ${Number(revoke.nonce) + 86_400_000}`);
+    expect(message.agentName).toBe('trading-session');
     const outcome = await venue.submit(revoke, await sign(ownerKey, revoke));
     expect(outcome).toMatchObject({ definite: true, accepted: true });
-    expect(fake.exchangeBodies[0]!.action).toMatchObject({ type: 'approveAgent', agentAddress: keylessStandIn(AGENT, revoke.nonce) });
-    fake.info.extraAgents = () => [
-      { name: `trading-session valid_until ${NOW + 86_400_000}`, address: keylessStandIn(AGENT, revoke.nonce), validUntil: null },
-    ];
+    expect(fake.exchangeBodies[0]!.action).toMatchObject({ type: 'approveAgent', agentAddress: NOBODY, agentName: 'trading-session' });
+    fake.info.extraAgents = () => [];
     expect(await venue.submit(revoke, await sign(ownerKey, revoke))).toMatchObject({ definite: true, accepted: true });
     expect(fake.exchangeBodies).toHaveLength(1);
     await refusedWith(venue.submit(revoke, { ...(await sign(strangerKey, revoke)), signedBy: OWNER }), 'signature_mismatch');
     expect(fake.exchangeBodies).toHaveLength(1);
     fake.info.extraAgents = () => [{ name: `trading-session valid_until ${NOW + 3_600_000}`, address: AGENT, validUntil: NOW + 3_600_000 }];
     const again = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
-    expect((again.typedData as UserSignedTypedData).message.agentAddress).not.toBe(message.agentAddress);
+    expect(again.digest).not.toBe(revoke.digest);
     fake.info.extraAgents = () => [{ name: '', address: AGENT, validUntil: null }];
     const unnamed = await venue.prepare(account, ownerSigner, { kind: 'revoke_agent', agentAddress: AGENT });
-    expect((unnamed.typedData as UserSignedTypedData).message.agentName).toBe('');
+    expect((unnamed.typedData as UserSignedTypedData).message).toMatchObject({
+      agentAddress: keylessStandIn(AGENT, unnamed.nonce),
+      agentName: '',
+    });
     await refusedWith(
       venue.prepare({ ...account, subAccount: '0x1719884eb866cb12b2287399b15f7db5e7d775ea' }, ownerSigner, {
         kind: 'revoke_agent',
@@ -654,6 +657,25 @@ describe('prepare builds exactly what the wallet signs', () => {
       'not_offered',
     );
     await refusedWith(venue.prepare(account, agentSigner, { kind: 'revoke_agent', agentAddress: AGENT }), 'agent_not_permitted');
+  });
+
+  // Catches: a person ends one at the exchange itself to make room, and for half an hour still hears that every place is taken.
+  it('the list of agents is kept for half an hour, and asked again when somebody has to know it now', async () => {
+    const fake = fakeVenue();
+    const venue = new HyperliquidTestnetUserVenue({
+      appEnv: 'test',
+      fetch: fake.fetch,
+      clock: () => new Date(NOW),
+      shareReads: true,
+      keepMs: { extraAgents: 1_800_000 },
+    });
+    const names = async (now?: boolean) => (await venue.agents(account, now)).value.map((one) => one.name);
+    fake.info.extraAgents = () => [{ name: 'trading-session', address: AGENT, validUntil: NOW + 3_600_000 }];
+    expect(await names()).toEqual(['trading-session']);
+    fake.info.extraAgents = () => [];
+    expect(await names()).toEqual(['trading-session']);
+    expect(await names(true)).toEqual([]);
+    expect(await names()).toEqual([]);
   });
 
   it('approveBuilderFee and approveAgent: the testnet typed data; a nameless agent and a revoke of no agent refuse', async () => {
