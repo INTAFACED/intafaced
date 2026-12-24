@@ -434,7 +434,7 @@ export function MoneyRoom(): JSX.Element {
         figure={
           <>
             {main}
-            {cents ? <i>.{cents}</i> : null}
+            {cents ? <i>{`.${cents}`}</i> : null}
           </>
         }
       >

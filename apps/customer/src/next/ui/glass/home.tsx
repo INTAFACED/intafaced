@@ -600,7 +600,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
       <Face of={asset} />
       <span className="name">
         <span>{name}</span>
-        <small>
+        <small data-own>
           {has ? (
             then ? (
               <>

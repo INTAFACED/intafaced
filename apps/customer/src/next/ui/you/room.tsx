@@ -38,6 +38,12 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
               <Ways go={go} />
             </div>
           </Pane>
+          <Pane className="y-log" label="Sign-ins and changes">
+            <Title more={me ? <span className="dim">{me.handle}</span> : null}>Sign-ins and changes</Title>
+            <div className="list">
+              <Log />
+            </div>
+          </Pane>
           <Pane className="y-wrong-pane" label={broken ? 'One thing after another' : 'If something is wrong'}>
             <Title>{broken ? 'One thing after another' : 'If something is wrong'}</Title>
             <Trouble go={go} />
@@ -54,12 +60,6 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
             <Title>You</Title>
             <div className="list">
               <You go={go} />
-            </div>
-          </Pane>
-          <Pane className="y-log" label="Sign-ins and changes">
-            <Title more={me ? <span className="dim">{me.handle}</span> : null}>Sign-ins and changes</Title>
-            <div className="list">
-              <Log />
             </div>
           </Pane>
         </div>

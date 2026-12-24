@@ -31,6 +31,18 @@
     color: var(--w1);
   }
 }
+/* the top row's dots are grey and push to the right; this one says that something is new */
+.me > button i.y-new {
+  margin: 0;
+  margin-inline-start: 7px;
+  background: rgb(var(--u));
+  &.urgent {
+    width: 4px;
+    height: 11px;
+    border-radius: 1.5px;
+    background: rgb(var(--d));
+  }
+}
 .ph .me > .me-eye {
   width: 40px;
   height: 44px;

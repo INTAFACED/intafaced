@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cover, openVeil, STAYS_OPEN } from './veil';
+import { cover, openVeil, STAYS_OPEN, uncovered } from './veil';
 
 let root: Root, box: HTMLElement, wanted: boolean, tell: () => void, lift: () => void;
 const show = (what: ReactNode) => act(async () => root.render(what));
@@ -50,9 +50,64 @@ describe('hidden amounts', () => {
     expect(box.querySelector('h1')!.getAttribute('aria-label')).toBe('You have $22,345.67');
   });
 
+  // Catches: what was still readable on the beta with everything hidden: the cents of the big total, and sizes that stand without their coin.
+  it('covers the cents behind a sum and a size without its coin', async () => {
+    await turn(true);
+    const Sum = ({ whole, cents }: { whole: string; cents: string }) => (
+      <strong>
+        {whole}
+        <i>{`.${cents}`}</i>
+      </strong>
+    );
+    await show(<Sum whole="$9,999" cents="85" />);
+    expect(box.textContent).not.toMatch(/\d/);
+    await show(<Sum whole="$9,999" cents="91" />);
+    expect(box.textContent).not.toMatch(/\d/);
+    await turn(false);
+    expect(box.textContent).toBe('$9,999.91');
+    expect(
+      [
+        '0.0381 at 1,567.3',
+        'Long 0.001',
+        'short 0.5, its stop',
+        'Sell 1,200',
+        '0.2 done',
+        '5 USDe',
+        '0.4 wstETH',
+        'fee 0.0239. 10,090,160 is still open.',
+      ].map(cover),
+    ).toEqual([
+      '•••• at 1,567.3',
+      'Long ••••',
+      'short ••••, its stop',
+      'Sell ••••',
+      '•••• done',
+      '•••• USDe',
+      '•••• wstETH',
+      'fee ••••. •••• is still open.',
+    ]);
+  });
+
   it('leaves prices, percentages, times and what the whole market trades', async () => {
-    const line = '48,415.5 now, +2.50% since 14:05 UTC, 40x, 3 trades';
-    expect(cover(line)).toBe(line);
+    for (const line of [
+      '48,415.5 now, +2.50% since 14:05 UTC, 40x, 3 trades',
+      'Long 3×, bought at 48,260',
+      'S&P 500 SP500',
+      '0 of 1 won',
+      'a fee of 0.045%',
+      uncovered('Volume $637M'),
+    ])
+      expect(cover(line)).toBe(line);
+    const Tile = () => (
+      <p>
+        <b>S&P 500</b> <small>SP500</small>
+        <span>7,394.8</span> <span>US shares</span>
+      </p>
+    );
+    await show(<Tile />);
+    await turn(true);
+    expect(box.textContent).toBe('S&P 500 SP5007,394.8 US shares');
+    await turn(false);
     await show(<p data-open>${'2.04B'} traded</p>);
     await turn(true);
     expect(box.textContent).toBe('$2.04B traded');

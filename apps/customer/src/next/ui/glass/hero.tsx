@@ -82,7 +82,7 @@ function Total({ span }: { span: Span }): JSX.Element {
         ) : (
           <>
             {whole}
-            {cents ? <i>.{cents}</i> : null}
+            {cents ? <i>{`.${cents}`}</i> : null}
           </>
         )}
       </strong>

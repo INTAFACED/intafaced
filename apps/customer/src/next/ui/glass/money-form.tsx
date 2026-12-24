@@ -356,7 +356,7 @@ export function Form({ t, set }: { t: Till; set: Set }): JSX.Element {
     if (d && ok) open('go', { k: 'suremoney', draft: d }, true);
   };
   return (
-    <div className="m-form">
+    <div className="m-form" data-open={(t.mode !== 'add' && t.text !== '') || undefined}>
       <Lens<Mode>
         of={[
           ['move', 'Move'],

@@ -206,7 +206,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               id={`own:${h.where}`}
               to={{ k: 'place', where: h.where }}
               name={h.where === 'wallet' ? 'In your wallet' : h.where === 'trading' ? 'In trading' : 'In spending'}
-              a={many(h.amount)}
+              a={<span data-own>{many(h.amount)}</span>}
               b={cash(h.value)}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
@@ -513,8 +513,12 @@ export function Moves({
           {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
             <Fact
-              name="A long of $1,000 costs a day"
-              b={<span className={tone(`${-Number(r.carry)}`)}>{cash(String(-Number(r.carry)), true)}</span>}
+              name={<span data-open>A long of $1,000 costs a day</span>}
+              b={
+                <span data-open className={tone(`${-Number(r.carry)}`)}>
+                  {cash(String(-Number(r.carry)), true)}
+                </span>
+              }
               c=""
             />
           ) : null}

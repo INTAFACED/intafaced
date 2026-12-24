@@ -318,7 +318,9 @@ export function Costs(): JSX.Element {
           ) : null}
           {fees?.next ? (
             <div className="co-line">
-              <span className="name dim">Cheaper from {cash(fees.next.volume).split('.')[0]}</span>
+              <span className="name dim" data-open>
+                Cheaper from {cash(fees.next.volume).split('.')[0]}
+              </span>
               <span className="n">{rate(fees.next.now)}</span>
               <span className="n">{rate(fees.next.waits)}</span>
             </div>
@@ -338,7 +340,9 @@ export function Costs(): JSX.Element {
                     {END[x.from]} to {END[x.to]!.toLowerCase()}
                     {twice(x) && x.network ? <small>on {x.network}</small> : null}
                   </span>
-                  <span className="n">{x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : 'free'}</span>
+                  <span className="n" data-open>
+                    {x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : 'free'}
+                  </span>
                   <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>
                 </div>
               ))}

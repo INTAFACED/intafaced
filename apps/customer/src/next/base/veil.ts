@@ -9,24 +9,38 @@
 import { useSyncExternalStore } from 'react';
 
 const DOTS = '••••';
+/** Stands where cents stood behind the dots: nothing to see, and no word that a screen writes itself. */
+const GONE = '\u200b';
 /** Where amounts are confirmed. */
-export const STAYS_OPEN = ['form', 'm-form', 'review', 'sure', 'receipt'] as const;
+export const STAYS_OPEN = ['form', 'review', 'sure', 'receipt'] as const;
 const OPEN = ['[data-open]', 'textarea', 'script', 'style', ...STAYS_OPEN.map((name) => `.${name}`)].join();
 /** What somebody hears or sees of an element besides its text. */
 const SAID = ['aria-label', 'aria-valuetext', 'title', 'placeholder'] as const;
 
 const FIGURE = String.raw`\d(?:[\d,]*\d)?(?:\.\d+)?`;
-/** The short name of a coin. Hours, measures and the zones of a clock are written alike and are none. */
-const COIN = String.raw`(?!(?:UTC|GMT|AM|PM|TP|SL|PNL|ROE|APR|APY|MAX|MIN|TOP|OF)\b)k?[A-Z][A-Z0-9]{1,11}\b`;
+/** The short name of a coin. Hours, measures, countries and the zones of a clock are written alike and are none. */
+const COIN = String.raw`(?!(?:UTC|GMT|AM|PM|TP|SL|PNL|ROE|APR|APY|MAX|MIN|TOP|OF|US|USA|EU|UK|AI|ETF)\b)(?:[a-z]{0,3}[A-Z][A-Z0-9]{1,11}e?|1INCH|0G|[SWFG])\b`;
+/** Names with a figure of their own: "S&P 500". */
+const NAMED = String.raw`(?<!\b(?:S&P|Tech|Russell|Nikkei|Dow|DAX|Stoxx|Nasdaq|Hang Seng)\s)`;
+const ALONE = String.raw`(?<![\d.,:$/A-Za-z])`;
 const MONEY = new RegExp(String.raw`(\$\s?)${FIGURE}[KMBT]?`, 'g');
-const COINS = new RegExp(String.raw`(?<![\d.,:$/A-Za-z])${FIGURE}[KMB]?(?=\s?${COIN})`, 'g');
+const COINS = new RegExp(String.raw`${ALONE}${NAMED}${FIGURE}[KMB]?(?=\s?${COIN})`, 'g');
+/** An amount whose coin is said elsewhere: "0.5 at 1,560", "0.5 done", "Long 0.5", "fee 0.02". A share and how often a trade is lifted ("Long 3×") are none. */
+const SIZES = new RegExp(
+  String.raw`${ALONE}${FIGURE}(?=\s(?:at\s[\d$]|done\b|filled\b|is\sstill\sopen))|(?<=\b(?:long|short|buy|sell|bought|sold|fees?)\s)${FIGURE}(?![\d.,]*\s?[×x%])`,
+  'gi',
+);
 const STARTS_WITH_COIN = new RegExp(String.raw`^\s*${COIN}`);
 const FIRST = new RegExp(String.raw`^(\s*[+−-]?)${FIGURE}[KMBT]?`);
-const LAST = new RegExp(String.raw`(?<![\d.,:$/A-Za-z])${FIGURE}[KMB]?(\s*)$`);
+/** A figure with nothing beside it but its sign. */
+const ONLY = new RegExp(String.raw`^(\s*[+−-]?)${FIGURE}[KMB]?(\s*)$`);
+/** The cents of a sum, written smaller behind it. */
+const CENTS = /^\s*\.\d+\s*$/;
 const EVERY = new RegExp(FIGURE, 'g');
 
 /** A line of words with its amounts covered. */
-export const cover = (words: string): string => (/\d/.test(words) ? words.replace(MONEY, `$1${DOTS}`).replace(COINS, DOTS) : words);
+export const cover = (words: string): string =>
+  /\d/.test(words) ? words.replace(MONEY, `$1${DOTS}`).replace(COINS, DOTS).replace(SIZES, DOTS) : words;
 
 // ---------------------------------------------------------------- what stands beside a figure
 
@@ -35,7 +49,7 @@ const INLINE: ReadonlySet<string> = new Set(['SPAN', 'B', 'I', 'EM', 'STRONG', '
 function beside(text: Text, way: 'previousSibling' | 'nextSibling'): string {
   const next = (from: Node): string | null => {
     for (let one = from[way]; one; one = one[way]) {
-      const words = one.nodeType === Node.COMMENT_NODE ? '' : (one.textContent ?? '');
+      const words = one.nodeType === Node.COMMENT_NODE ? '' : (one.textContent ?? '').replace(GONE, '');
       if (words.trim()) return words;
     }
     return null;
@@ -48,9 +62,11 @@ function beside(text: Text, way: 'previousSibling' | 'nextSibling'): string {
 function coverText(text: Text, raw: string, own: boolean): string {
   if (!/\d/.test(raw)) return raw;
   if (own) return raw.replace(EVERY, DOTS);
+  const before = beside(text, 'previousSibling');
+  if (CENTS.test(raw) && /\$\s*(?:••••|[\d,]+)\s*$/.test(before)) return GONE;
   let words = cover(raw);
-  if (FIRST.test(words) && /\$\s*$/.test(beside(text, 'previousSibling'))) words = words.replace(FIRST, `$1${DOTS}`);
-  if (LAST.test(words) && STARTS_WITH_COIN.test(beside(text, 'nextSibling'))) words = words.replace(LAST, `${DOTS}$1`);
+  if (FIRST.test(words) && /\$\s*$/.test(before)) words = words.replace(FIRST, `$1${DOTS}`);
+  if (ONLY.test(words) && STARTS_WITH_COIN.test(beside(text, 'nextSibling'))) words = words.replace(ONLY, `$1${DOTS}$2`);
   return words;
 }
 
@@ -165,6 +181,8 @@ export const veil = {
 export function useCovered(words: string): string {
   return useSyncExternalStore(veil.watch, veil.on) ? cover(words) : words;
 }
+/** For a figure of the whole market that is painted: on a canvas nothing can say `data-open`. A mark nobody sees keeps it from being covered. */
+export const uncovered = (words: string): string => words.replace(/\$/g, '$\u200b');
 /** Lays the veil whenever the person wants it, from before the first draw. What it returns takes it away. */
 export function openVeil(wants: { read(): boolean; watch(tell: () => void): () => void }): () => void {
   const look = (): void => turn(wants.read());
