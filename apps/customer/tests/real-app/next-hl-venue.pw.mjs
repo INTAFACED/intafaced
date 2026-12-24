@@ -159,8 +159,8 @@ async function reviewedAndSent(page, one, figures) {
 /** With nothing open the figures stand still, so the page and the exchange are the same to the last digit. */
 async function honestAccount(page, owner) {
   const off = async () => {
-    const [shown, { equity, withdrawable }] = await Promise.all([accountShown(page), exchange.account(owner)]);
-    return Object.entries({ equity, free: withdrawable }).flatMap(([name, value]) =>
+    const [shown, held] = await Promise.all([accountShown(page), exchange.account(owner)]);
+    return Object.entries(held).flatMap(([name, value]) =>
       shown[name] !== null && sameDecimal(shown[name], value) ? [] : [`${name} ${shown[name]}, at the exchange ${value}`],
     );
   };

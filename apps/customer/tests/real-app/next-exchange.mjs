@@ -15,7 +15,8 @@ const sum = (all, of) => all.reduce((n, one) => n + toUnits(of(one)), 0n);
 const hyperliquid = {
   async account(user) {
     const state = await info({ type: 'clearinghouseState', user });
-    return { equity: state.marginSummary.accountValue, withdrawable: state.withdrawable };
+    // External: its `withdrawable` is what nothing stands on. The dollar a withdrawal costs is not taken off there.
+    return { equity: state.marginSummary.accountValue, free: state.withdrawable };
   },
   async positions(user) {
     const { assetPositions } = await info({ type: 'clearinghouseState', user });
@@ -66,8 +67,8 @@ const hyperliquid = {
 
 const simulator = {
   async account(owner) {
-    const { equity, withdrawable } = (await venueRecord(owner, '/account-summary')).value;
-    return { equity, withdrawable };
+    const { equity, free } = (await venueRecord(owner, '/account-summary')).value;
+    return { equity, free };
   },
   async positions(owner) {
     return (await venueRecord(owner, '/positions')).value.map((p) => ({
