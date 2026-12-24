@@ -18,4 +18,4 @@ the mark and oracle price, the funding rate and the candles. It can only read.
   markets go first, then the chart somebody asked for last. What is left reads ahead: a year of days of every market, and every
   timeframe of the 100 most traded. A chart that has to wait says `busy` and when to ask again, and its read goes on.
 - **The reader of public accounts asks through this line too** (`room`), a third of the budget at most, so many copies at once never hold up a
-  chart.
+  chart. What was on an account before the copy takes less of it, and goes before everything that is read ahead: its owner waits for it.

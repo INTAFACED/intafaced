@@ -17,6 +17,8 @@ const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
 /** What the reader of public accounts may ask of it in a minute, a third at most. It waits here like every other read. */
 const BESIDE_WEIGHT = 400;
+/** What was on such an account before takes this much of it at most, so that whoever has one read always finds room. */
+const BESIDE_LATER_WEIGHT = 250;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
 const TURNS: readonly ReadTurn[] = ['first', 'person', 'later'];
@@ -72,12 +74,14 @@ export class InfoLine {
 
   /** The other reader at this internet address asks something of this weight: first its own share has to have room, then the line. */
   async room(weight: number, turn: ReadTurn): Promise<void> {
-    for (let waitMs = this.beside.waitMs(weight, BESIDE_WEIGHT); waitMs > 0; waitMs = this.beside.waitMs(weight, BESIDE_WEIGHT)) {
+    const most = turn === 'later' ? BESIDE_LATER_WEIGHT : BESIDE_WEIGHT;
+    for (let waitMs = this.beside.waitMs(weight, most); waitMs > 0; waitMs = this.beside.waitMs(weight, most)) {
       await new Promise((ready) => setTimeout(ready, waitMs).unref?.());
       if (this.closed) break;
     }
     this.beside.spend(weight);
-    await this.queue(null, weight, turn).answer;
+    // Somebody waits for all of it. Behind what this reader reads ahead it would come half an hour after a restart.
+    await this.queue(null, weight, turn === 'later' ? 'person' : turn).answer;
   }
 
   /** The exchange turned it away for asking too often. That holds for everybody here. */

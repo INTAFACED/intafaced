@@ -30,3 +30,22 @@ it('copies of public accounts take a third of what may be asked at most, and a c
   expect(let_in).toBe(100);
   line.close();
 });
+
+// Catches: "your past trades are still being read" for half an hour, because after a restart a year of every market is read ahead first.
+it('what was on an account before it was copied goes before what is read ahead, and leaves room for whoever copies next', async () => {
+  const fetchImpl: ReaderFetch = async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => '[]' });
+  const line = new InfoLine(fetchImpl, Date.now);
+  const gone = () => undefined;
+  for (let i = 0; i < 300; i += 1)
+    void line.ask({ type: 'candleSnapshot', coin: `C${i}`, interval: '1d', startMs: 0, endMs: 1 }, 'later').answer.catch(gone);
+  await vi.advanceTimersByTimeAsync(1_000);
+  let past = 0;
+  for (let i = 0; i < 50; i += 1) void line.room(20, 'later').then(() => (past += 1), gone);
+  await vi.advanceTimersByTimeAsync(55_000);
+  expect(past).toBe(12);
+  const next = vi.fn();
+  void line.room(60, 'person').then(next, gone);
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(next).toHaveBeenCalledTimes(1);
+  line.close();
+});
