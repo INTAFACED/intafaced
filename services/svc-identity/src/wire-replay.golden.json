@@ -628,6 +628,11 @@
       "caller": "public"
     },
     {
+      "path": "auth.outerLogin",
+      "type": "mutation",
+      "caller": "public"
+    },
+    {
       "path": "auth.ownerProofOptions",
       "type": "mutation",
       "caller": "person"

@@ -544,6 +544,10 @@
       "sample": "{\"provider\":\"1\"}",
       "sample-nulls": "{\"provider\":null}"
     },
+    "auth.outerLogin": {
+      "sample": "{}",
+      "sample-nulls": "{}"
+    },
     "auth.ownerProofOptions": {
       "sample": "null",
       "sample-nulls": "null"
