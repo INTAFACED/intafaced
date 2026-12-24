@@ -20,6 +20,7 @@ import { createDaily } from './daily';
 import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
+import * as money from './money';
 import { createLasts, type Counted } from './lasts';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
@@ -139,7 +140,7 @@ const typed: SayDeps = {
   account: account.account,
   positions: account.positions,
   orders: account.orders,
-  holdings: account.holdings,
+  holdings: money.holdings,
   watchlist,
   setting: (id) => orders.seen(id)?.leverage ?? null,
   lastRisk: () => {
@@ -253,10 +254,10 @@ const plug: Plug = {
   },
   prints: market.prints,
   candles: market.candles,
-  account: account.account,
+  account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? EVERYTHING : account.worth(range)),
   change: () => CHANGE,
-  holdings: account.holdings,
+  holdings: money.holdings,
   positions: account.positions,
   orders: account.orders,
   fills: account.fills,
