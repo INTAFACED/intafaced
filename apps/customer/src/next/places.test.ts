@@ -134,8 +134,7 @@ describe('the addresses of the account', () => {
   });
   // Catches: a link in a mail that opens a sentence instead of doing what it says.
   it('leave to today’s app only what a mail’s link does there', () => {
-    for (const href of ['/support/guest/verify', '/status/unsubscribe'])
-      expect(drawnAt(href)).toBe(false);
+    for (const href of ['/support/guest/verify', '/status/unsubscribe']) expect(drawnAt(href)).toBe(false);
     for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/agents', '/status', '/no/such/page'])
       expect(drawnAt(href)).toBe(true);
   });

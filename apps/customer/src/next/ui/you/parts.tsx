@@ -2,6 +2,7 @@
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
+import { firstLook } from '../../base/first-look.ts';
 import { useNow } from '../../base/use-live.ts';
 import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -609,15 +610,21 @@ const toldOf = ({ ways, about }: Told): string => {
 };
 /** `apart`: who may act for them stands in a card of its own beside this one. */
 export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Element {
+  const { plug, home } = useContext(HouseIs),
+    who = useKnown(plug.who),
+    copy = plug.copy;
   const look = useLook(),
     hidden = useHidden(),
     acting = useActing(),
-    p = usePlug().person,
+    p = plug.person,
     telling = useKnown(p?.telling);
   return (
     <div className="y-rows">
       <Name go={go} />
       <Wallet />
+      {home && copy && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet ? (
+        <Row face="eye" name="First look" more="Open the starting screen on Home" press={() => firstLook(copy, home)} />
+      ) : null}
       {p?.keys && !apart ? (
         <Row
           face="key"

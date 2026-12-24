@@ -261,12 +261,13 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
       times,
       open: (_lane, at, _id, page) => open(page, at),
       desk: () => {},
+      home: () => visit('home'),
       ...(leave ? { leave } : {}),
       ...(out ? { out } : {}),
       ...(href ? { href } : {}),
       finds: { use: () => ({}) as never, pick: () => {}, say: () => {} },
     }),
-    [plug, open, times, leave, out, href],
+    [plug, open, times, leave, out, href, visit],
   );
 
   // ---- the dock draws together when the page is pushed up, and opens when it comes down. No page is drawn again for it.
