@@ -559,7 +559,11 @@ function found(
           ? {
               sum: <DraftSum draft={draft} />,
               ...(draft.do === 'protect'
-                ? { foot: 'What the trade makes there is counted from where you got in. Nothing is sent yet.' }
+                ? {
+                    foot: ['stop', 'target'].some((end) => aheadAt(plug.preview(draft), end as 'stop' | 'target'))
+                      ? 'What the trade still brings there is counted from the price of now. Nothing is sent yet.'
+                      : 'What the trade makes there is counted from where you got in. Nothing is sent yet.',
+                  }
                 : {}),
             }
           : page?.k === 'suremoney' || page?.k === 'suresell'
