@@ -299,7 +299,7 @@ function OrderTicket({ m }: { m: Market }) {
               }}
             >
               <Icon name="coin" />
-              {m.kind === 'spot' ? (s === 'long' ? 'Buy' : 'Sell') : s === 'long' ? 'Buy / Long, tried first' : 'Sell / Short'}
+              {m.kind === 'spot' ? (s === 'long' ? 'Buy' : 'Sell') : s === 'long' ? 'Buy / Long, tried live' : 'Sell / Short'}
             </button>
           ))}
         </div>
