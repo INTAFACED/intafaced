@@ -446,7 +446,7 @@ function WorkspaceApp({
   if (meant) {
     setUnread(null);
     if (meant.market !== unread) setPlace({ page: 'desk', market: meant.market });
-    if (!meant.known) say({ words: `No market has the name in this address. This is ${called(meant.market)}.`, good: false });
+    if (!meant.known) say({ words: `No market has the name in this address, so ${called(meant.market)} opened.`, good: false });
   }
   // Good news has been read after a moment; what went wrong stays until somebody has seen it.
   useEffect(() => {
