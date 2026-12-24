@@ -3364,7 +3364,7 @@ export class UserVenueDoor {
     if (CANCEL_INTENTS.has(intent.kind)) {
       // Our engines send the same signed cancel again until it is answered, so theirs keeps the venue's full window.
       if (!personPresses(caller) || !(await this.signedByThePerson(principal, { signer }))) return undefined;
-      return new Date(earliest(this.deps.now().getTime() + CANCEL_LANDS_WITHIN_MS[signer.role], deadlineAt)!);
+      return new Date(Math.min(this.deps.now().getTime() + CANCEL_LANDS_WITHIN_MS[signer.role], deadlineAt ?? Number.POSITIVE_INFINITY));
     }
     if (!ORDER_INTENTS.has(intent.kind)) return undefined;
     const symbols = intent.kind === 'place_orders' ? intent.orders.map((o) => o.symbol) : 'symbol' in intent ? [intent.symbol] : [];
