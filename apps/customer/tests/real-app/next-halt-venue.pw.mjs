@@ -62,6 +62,11 @@ test('J-cex-spot-02 #8 an exchange or operator halt names who stopped the order 
   };
   const calls = doorCalls(page);
   for (const byExchange of [true, false]) {
+    // The second scenario starts after the exchange resumes trading. Read the market afresh on this tab.
+    if (!byExchange) {
+      await page.goto('/trade');
+      await expectFront(page, 'next');
+    }
     await review('54000');
     await hold.click({ delay: 1200 });
     await expect.poll(orders, wait).toHaveLength(1);
