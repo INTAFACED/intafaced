@@ -391,8 +391,8 @@ jobs:
       - name: Sign in, buy, close
         env:
           JOURNEY_FILES: ${{ matrix.walk.file }}
-        # Without the new front's two tests that neither buy nor close. A shard runs them too, so a new name here only costs time.
-        run: bash tooling/ci/journey-shard.sh journeys --grep-invert "an order that waits gets another price|an account that can.t be read"
+        # Without the new front's three tests that neither buy nor close. A shard runs them too, so a new name there only costs time.
+        run: bash tooling/ci/journey-shard.sh journeys --grep-invert "an order that waits gets another price|an account that can.t be read|a browser whose sign-in is gone signs in again"
       - name: Keep the pictures
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
