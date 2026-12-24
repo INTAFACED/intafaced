@@ -36,8 +36,8 @@ test('buy a coin and sell part of it from Markets, matching each review and both
       .click({ timeout: 30_000 });
     const typed = buy ? '200' : '0.001';
     await page.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ }).fill(typed);
-    await button('Review').click({ timeout: 30_000 });
-    const hold = button(buy ? /^Hold to buy BTC$/i : /^Hold to sell .*BTC$/i);
+    await page.getByRole('button', { name: /^Review\b/ }).click({ timeout: 30_000 });
+    const hold = button(buy ? /^Hold to buy .*BTC/i : /^Hold to sell .*BTC/i);
     await expect(hold).toBeEnabled({ timeout: 30_000 });
     const size = page.getByText('Size', { exact: true }).locator('..').locator('b');
     await expect(size).toHaveText(/^[0-9.]+ BTC$/);
