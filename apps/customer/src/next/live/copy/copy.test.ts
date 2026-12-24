@@ -197,7 +197,10 @@ it('an account that was only read has its own line, with what is in it', () => {
   const history = [day(60, '0'), day(40, '900.5'), day(8, '7000'), day(3, '7100'), day(0, '7050')];
   const others = [{ name: 'second', address: ME }];
   const read = historyOf({ found: { ...found!, elsewhere: '120', history }, others })!;
-  expect(read.words).toBe('Deposits and withdrawals move it too, vaults and staking are in it, your other accounts aren’t.');
+  expect(read.words).toBe('Deposits and withdrawals affect this line. Includes vaults and staking. Excludes other accounts.');
+  expect(historyOf({ found: { ...found!, elsewhere: '0', history }, others })?.words).toBe(
+    'Deposits and withdrawals affect this line. Excludes other accounts.',
+  );
   expect(read.points.map(({ v, gap }) => [v, gap ?? false])).toEqual([
     [0, false],
     [900.5, true],

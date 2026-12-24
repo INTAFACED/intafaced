@@ -381,7 +381,7 @@ function Past({ history }: { history: NonNullable<import('../../plug/copy.ts').F
       </div>
       <div className="ft-axis">
         <span>{date(first.t)}</span>
-        <span>At read</span>
+        <span>{date(last.t)}</span>
       </div>
     </div>
   );
