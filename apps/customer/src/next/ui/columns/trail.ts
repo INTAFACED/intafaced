@@ -32,8 +32,10 @@ export type Page =
       id: string;
       market: MarketId;
       side: 'long' | 'short';
-      /** What a sentence said already: in dollars, how many times, and where it ends well. */ amount?: string;
+      /** What a sentence said already: in dollars, how many times, the price it waits for, and where it ends. */ amount?: string;
       lever?: number;
+      at?: Dec;
+      stop?: Dec;
       target?: Dec;
     }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }

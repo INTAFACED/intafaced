@@ -140,6 +140,8 @@ export function TradeForm({
   side: first,
   amount: said,
   lever: times,
+  at: waits,
+  stop: end,
   target: goal,
 }: {
   id: string;
@@ -147,6 +149,8 @@ export function TradeForm({
   side: 'long' | 'short';
   amount?: string;
   lever?: number;
+  at?: Dec;
+  stop?: Dec;
   target?: Dec;
 }): JSX.Element {
   const plug = usePlug(),
@@ -159,7 +163,7 @@ export function TradeForm({
     [side, turn] = useState(first),
     [text, write] = useState(said ?? ''),
     [pulled, pull] = useState<number | null>(times ?? null),
-    [stop, put] = useState(''),
+    [stop, put] = useState<string>(end ?? ''),
     [target, aim] = useState<string>(goal ?? ''),
     up = side === 'long',
     [asked, ask, back] = useAsk<Draft>(),
@@ -187,8 +191,8 @@ export function TradeForm({
     same = mine?.side === side ? mine : null,
     against = mine && !same ? mine : null,
     ends = whole && !!against,
-    [when, wait] = useState<When>('now'),
-    [rest, lay] = useState(''),
+    [when, wait] = useState<When>(waits ? 'at' : 'now'),
+    [rest, lay] = useState<string>(waits ?? ''),
     /** What it waits for. */ limit = when === 'at' ? good(rest) : null,
     from = limit ?? mark,
     amount = ends ? share(against, 1) : good(text),
