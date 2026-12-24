@@ -61,7 +61,7 @@ const poolMax = Number(process.env.OPS_DATABASE_POOL_MAX);
 if (process.env.DATABASE_URL && Number.isInteger(poolMax) && poolMax > 0) {
   const candidate = postgres(process.env.DATABASE_URL, {
     max: poolMax,
-    idle_timeout: 60,
+    idle_timeout: 30,
     onnotice: () => undefined,
     connection: { application_name: 'ops', statement_timeout: 15000 },
   });
@@ -289,7 +289,7 @@ function startAdaptiveTimer(opts: AdaptiveTimerOptions): { wake: () => void; sto
 
 const notificationTimer = startAdaptiveTimer({
   baseMs: 1000,
-  maxIdleMs: 30_000,
+  maxIdleMs: 90_000,
   run: async () => {
     if (!notificationWorker) return false;
     let processed = 0;
@@ -327,7 +327,7 @@ await attachReconciliationBus();
 
 const relayTimer = startAdaptiveTimer({
   baseMs: 3000,
-  maxIdleMs: 30_000,
+  maxIdleMs: 90_000,
   run: async () => {
     const bus = reconciliationBus;
     if (!crmSql || !bus) return false;
@@ -340,7 +340,7 @@ const relayTimer = startAdaptiveTimer({
 
 const reconciliationTimer = startAdaptiveTimer({
   baseMs: 5000,
-  maxIdleMs: 15_000,
+  maxIdleMs: 75_000,
   run: async () => {
     if (!reconciliationAlerts) return false;
     try {
@@ -374,7 +374,7 @@ retentionTimer.unref();
 
 const reversalTimer = startAdaptiveTimer({
   baseMs: 5000,
-  maxIdleMs: 30_000,
+  maxIdleMs: 90_000,
   run: async () => {
     if (!ledgerReversals.active) return false;
     return (await ledgerReversals.resolve()) > 0;

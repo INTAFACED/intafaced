@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,11 +28,13 @@ export function copyCoins() {
     configurePreviewServer(server) {
       serve(server.middlewares);
     },
-    generateBundle() {
-      if (!existsSync(COINS_DIR)) return;
+    writeBundle({ dir }) {
+      if (!dir || !existsSync(COINS_DIR)) return;
+      const outDir = join(dir, 'coins');
+      mkdirSync(outDir, { recursive: true });
       for (const name of readdirSync(COINS_DIR)) {
         if (!/\.(?:svg|webp|png)$/.test(name)) continue;
-        this.emitFile({ type: 'asset', fileName: `coins/${name}`, source: readFileSync(join(COINS_DIR, name)) });
+        copyFileSync(join(COINS_DIR, name), join(outDir, name));
       }
     },
   };
