@@ -126,6 +126,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       plug,
       open,
       times,
+      ...(leave ? { leave } : {}),
       ...(elsewhere ? { elsewhere } : {}),
       ...(href ? { href } : {}),
       desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),

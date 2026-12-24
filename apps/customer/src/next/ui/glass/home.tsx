@@ -113,7 +113,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   const need = reading?.snapshot ? [] : needs(plug),
     holdings = known(seenOf(plug).holdings.read()),
     positions = known(plug.positions.read()),
-    visits = useVisits(under),
+    visits = useVisits(under) && !reading,
     next = reading?.snapshot ? [] : soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
@@ -136,8 +136,8 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   return (
     <div className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
       {visits ? (
-        <Pane className="hero" label="The market today" edge={20}>
-          <Today />
+        <Pane className={first.copy ? 'hero ft-entry' : 'hero'} label="The market today" edge={20}>
+          {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
         </Pane>
       ) : reading ? (
         <Pane className="hero" label="Everything you have" edge={20}>

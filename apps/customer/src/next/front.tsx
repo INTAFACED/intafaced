@@ -219,7 +219,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const leave = useCallback(
     (to: Visit) => {
       // It leads back to where they are now.
-      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location)));
+      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)));
       const at = whereIs(to);
       go(at, () => history.pushState(null, '', hrefOf(at)));
     },

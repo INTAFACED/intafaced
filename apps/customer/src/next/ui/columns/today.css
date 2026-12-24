@@ -1,5 +1,6 @@
-/* The market of today, one bar for each market. The words above it stand on the measures of the total they make room for. */
-.td {
+/* The market of today, one bar for each market. The words above it stand on the measures of the total they make room for.
+   Each room takes every margin away first, so the ones here are said more strongly than that, whatever file comes last. */
+:is(.glass, .ph) .td {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -87,7 +88,7 @@
     bottom: 0;
   }
 }
-.td-why {
+:is(.glass, .ph) .td-why {
   margin: auto;
   padding: 22px;
   color: var(--w3);

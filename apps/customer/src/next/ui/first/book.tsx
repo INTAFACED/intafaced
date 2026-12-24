@@ -150,12 +150,13 @@ function useAccount(first: First, source: Plug) {
     info,
   };
 }
-const ReadingIs = createContext<ReturnType<typeof useAccount> | null>(null);
+/** `enter`: opens the door over this page. */
+const ReadingIs = createContext<(ReturnType<typeof useAccount> & { enter(part?: string): void }) | null>(null);
 export const useReading = () => useContext(ReadingIs);
 
 function Reading({ first, source, children }: { first: First; source: Plug; children: ReactNode }) {
   const house = useContext(HouseIs),
-    r = useAccount(first, source);
+    r = { ...useAccount(first, source), enter: (part?: string) => house.leave?.({ room: 'door', ...(part ? { part } : {}) }) };
   const select = (id: string) => {
     const trade = known(source.positions.read())?.find((p) => idOf(source, p.market) === id);
     if (trade) r.choose(trade.market);
@@ -216,7 +217,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
         <span>
           {label}
           {time ? ' · ' + hour(time) : ''}
-          {snapshot ? (read?.asks ? ' · Read only' : '') : ' · Play money'}
+          {snapshot ? (read?.asks || read?.visiting ? ' · Read only' : '') : ' · Play money'}
         </span>
         <div className="ft-row ft-modes">
           {!snapshot && focus ? (
@@ -307,7 +308,9 @@ function Acceptance() {
       ) : info.line ? (
         <small>{info.line}</small>
       ) : null}
-      {read?.refused ? (
+      {read?.visiting ? (
+        <Keep />
+      ) : read?.refused ? (
         <p role="alert">{read.refused}</p>
       ) : read?.asks ? (
         <>
@@ -329,6 +332,40 @@ function Acceptance() {
         <p role="status">Opening your practice account…</p>
       ) : null}
     </div>
+  );
+}
+
+/** Read by somebody without an account: the door opens over it, and once they are through, it becomes their own by itself. */
+function Keep() {
+  const { first, original, enter } = useReading()!;
+  const who = useKnown(original.who),
+    next = who?.next;
+  if (first.visitor)
+    return (
+      <>
+        <small>
+          Nothing is saved yet. With an account it’s yours to trade, in play money
+          {first.now?.at === 'read' && first.now.found.address ? ', and we keep the address with it.' : '.'}
+        </small>
+        <div className="ft-row ft-keep">
+          <button type="button" className="press" onClick={() => void first.copy?.copy().then(() => enter('new'))}>
+            Make an account to keep it
+          </button>
+          <button type="button" className="ft-link" onClick={() => void first.copy?.copy().then(() => enter())}>
+            Sign in
+          </button>
+        </div>
+      </>
+    );
+  return next?.wallet ? (
+    <>
+      <small>{who?.blocked} Then this is yours, in play money.</small>
+      <button type="button" className="press" onClick={() => void next.start()}>
+        {next.words}
+      </button>
+    </>
+  ) : (
+    <p role="status">Opening your practice account…</p>
   );
 }
 

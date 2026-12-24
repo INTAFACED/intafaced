@@ -1,5 +1,5 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
 import type { Plug } from '../../plug.ts';
@@ -42,6 +42,8 @@ export function showLine(plug: Plug, text: string) {
 export function useFirst() {
   const plug = usePlug(),
     who = useKnown(plug.who);
+  // The list of markets says whether this is the practice exchange, so once it is there this looks again.
+  usePart(plug.markets, (all) => all.length > 0);
   const account = usePart(plug.account, (a) => a.everything !== undefined && a.inTrading !== null);
   const holdings = usePart(plug.holdings, (h) => h.every((x) => x.asset === 'USDC' && !x.onItsWay));
   const trades = usePart(plug.positions, (ps) => ps.length);
@@ -55,7 +57,10 @@ export function useFirst() {
   const now = useKnown(copy?.now);
   const [page, set] = useState<'begin' | 'show' | 'edit' | 'no'>('begin');
   const asking = useWould((w) => w.key);
-  const available = plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet && !!copy;
+  /** Without an account they read one all the same. What they read comes along through the door, and stays until it is their own copy. */
+  const visitor = who?.as === 'visitor',
+    carried = now?.at === 'read' && !!now.visiting;
+  const available = plug.mode === 'practice' && !!copy && (visitor || carried || (who?.as === 'person' && !who.next?.wallet));
   const newAccount =
     account.is === 'known' &&
     account.value &&
@@ -78,7 +83,11 @@ export function useFirst() {
     account.value &&
     !gaps?.some((g) => g.id === 'trading');
   const visible =
-    available && (page === 'show' || page === 'edit' || (page === 'begin' && !dismissed && newAccount && (!copy || now?.at === 'none')));
+    available &&
+    (visitor ||
+      page === 'show' ||
+      page === 'edit' ||
+      (page === 'begin' && (carried || (!dismissed && newAccount && (!copy || now?.at === 'none')))));
   // A fresh read may reach us before the practice exchange has reloaded. The former book cannot stand in for the copy.
   const stamp = now?.at === 'copied' ? now.made.copied : 0;
   const current = usePart(plug.positions, () => {
@@ -111,19 +120,28 @@ export function useFirst() {
     refreshed.value;
   const active = visible && page !== 'edit' && (now?.at === 'read' || now?.at === 'copied');
   const leave = useCallback(() => {
+    // Nobody keeps what a visitor read. Closing it ends it, and the way to the next one stands there again.
+    if (visitor) return void copy?.clear();
     set('no');
     saved?.set(true);
-  }, [saved]);
+  }, [saved, visitor, copy]);
   const back = useCallback(() => {
     set('edit');
   }, []);
+  // Another person begins anew. Somebody who comes through the door with what they read goes on with it, also once their name is known.
+  const as = who?.as,
+    name = who?.name ?? null,
+    before = useRef({ as, name, plug });
   useEffect(() => {
-    set('begin');
-  }, [who?.name, plug]);
+    const was = before.current;
+    before.current = { as, name: name ?? (as === 'person' ? was.name : null), plug };
+    if (carried) set('show');
+    else if (plug !== was.plug || (was.as === 'person' && as === 'visitor') || (was.name && name && was.name !== name)) set('begin');
+  }, [as, name, plug, carried]);
   useEffect(() => {
     if (!visible) return;
     const close = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.palette.open,.dock.typing,.stage,.sh')) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.palette.open,.dock.typing,.stage,.sh,.dr')) return;
       leave();
     };
     window.addEventListener('keydown', close);
@@ -138,6 +156,7 @@ export function useFirst() {
     copied,
     ready,
     available,
+    visitor,
     leave,
     back,
     open: () => set('show'),
