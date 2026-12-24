@@ -14,6 +14,9 @@ const SAID_MS = 4_000;
 /** The line that says a list is empty is no row: whoever presses where it stood aims at what came. */
 const ROWS = 'tbody > tr:not([data-empty]), ul > li';
 const KEYS = 'button, label, [role="checkbox"]';
+/** A tick sends nothing and is seen at once, so it needs no guard against a list that moved. */
+const TICK = 'label, [role="checkbox"]';
+const WINDOW = 'dialog, [role$="dialog"]';
 
 /** Where the rows stood on the screen, up to the last moment that was seen. */
 interface Sight {
@@ -22,8 +25,19 @@ interface Sight {
   until: number;
 }
 
+/**
+ * The row of this list that something stands in. A row can hold a list of its own, such as an order's fills, and a window is drawn inside
+ * the row it was opened from: their lines are no rows here, so they may come and go without the list having moved.
+ */
+function rowOver(list: Element | null, on: Element): Element | null {
+  if (!list || on.closest(WINDOW)) return null;
+  let row: Element | null = null;
+  for (let up = on.closest(ROWS); up && list.contains(up); up = up.parentElement?.closest(ROWS) ?? null) row = up;
+  return row;
+}
+
 function sightOf(list: Element): Sight {
-  const rows = [...list.querySelectorAll(ROWS)];
+  const rows = [...list.querySelectorAll(ROWS)].filter((row) => rowOver(list, row) === row);
   let scrolled = 0;
   for (let up = rows[0]?.parentElement; up; up = up.parentElement) scrolled += up.scrollTop;
   return {
@@ -88,11 +102,8 @@ export function useStillRows<Row>(
     else if (held?.order !== order) setHeld({ by, order, keys });
     else if (held.by !== by) setHeld({ ...held, by });
   };
-  /** A review is drawn inside the row it was opened from. Whoever is in it is not on the list, and its keys are never refused here. */
-  const rowOf = (target: EventTarget | null) => {
-    const row = target instanceof Element && !target.closest('dialog, [role$="dialog"]') ? target.closest(ROWS) : null;
-    return row && at.current?.contains(row) ? row : null;
-  };
+  /** Whoever is in a review is not on the list, and its keys are never refused here. */
+  const rowOf = (target: EventTarget | null) => (target instanceof Element ? rowOver(at.current, target) : null);
   const byFocus = (on: Element | null): By | null => (!rowOf(on) ? null : on!.matches(':focus-visible') ? 'focus' : 'order');
 
   /** A finger always says when it lifts, and while it presses a browser needn't call that hovering. */
@@ -163,7 +174,7 @@ export function useStillRows<Row>(
         const on = keyAt(event.target);
         if (!on) return;
         if (on.row.hasAttribute('data-gone')) refuse(on.key, t('Row gone press'));
-        else if (stoodThere(on.row, event.clientY)) refuse(on.key, t('List moved'));
+        else if (!on.key.matches(TICK) && stoodThere(on.row, event.clientY)) refuse(on.key, t('List moved'));
         if (refused.current) event.stopPropagation();
       },
       onMouseDownCapture: (event: MouseEvent) => {

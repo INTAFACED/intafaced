@@ -121,21 +121,23 @@ async function atTheDesk(page) {
 /** One list of the desk. Where several share a place, its tab is pressed first, as a person does. */
 async function listOf(page, name) {
   const called = new RegExp(`^${name}`);
-  const alone = page.locator('section.ledger').filter({ has: page.locator('.head > b', { hasText: called }) });
+  // A list that isn't in front stays in the page, hidden, with a copy of the tabs: only what a person sees counts.
+  const alone = page.locator('section.ledger:visible').filter({ has: page.locator('.head > b', { hasText: called }) });
   // Read by the page's own marks: a receipt that lies over the desk hides what stands behind it from a search by role.
-  const tab = page.locator('[role="tab"]').filter({ hasText: called });
+  const tab = page.locator('[role="tab"]:visible').filter({ hasText: called });
   if ((await tab.count()) === 0) return alone;
   if ((await tab.getAttribute('aria-selected')) !== 'true') {
     await windowsAway(page);
     await tab.click();
   }
-  return page.locator('section.ledger').filter({ has: page.locator('[role="tab"][aria-selected="true"]', { hasText: called }) });
+  return page.locator('section.ledger:visible').filter({ has: page.locator('[role="tab"][aria-selected="true"]', { hasText: called }) });
 }
 /** A list as the page shows it: its rows, `none` when its head counts none, `unknown` when it can't say, null while it reads. */
 async function listShown(page, name, amounts = {}) {
   const list = await listOf(page, name);
   if ((await list.count()) === 0) return null;
-  const rows = await list.locator('tbody tr').all();
+  // Below or in place of its rows the desk shows other tables, such as what fits in the account.
+  const rows = await list.locator('table:is(.openPositions, .openOrders) > tbody > tr').all();
   if (rows.length > 0)
     return Promise.all(
       rows.map(async (row) => {
