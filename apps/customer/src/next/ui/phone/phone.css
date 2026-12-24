@@ -2868,7 +2868,7 @@ body {
     font-style: normal;
     font-weight: 540;
   }
-  & header .x {
+  & header .t-shut {
     width: 44px;
     height: 44px;
     display: grid;
@@ -2937,7 +2937,7 @@ body {
     color: var(--warn);
   }
 }
-.ph .c-bar .two {
+.ph .c-bar .act {
   flex-direction: column;
   gap: 0;
   line-height: 16px;

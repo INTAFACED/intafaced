@@ -159,7 +159,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
           At <b>{priced(main, at)}</b>
         </span>
         <i className={tone(x.move)}>{pct(x.move)}</i>
-        <button type="button" className="x" aria-label="Take the line away" onClick={shut}>
+        <button type="button" className="t-shut" aria-label="Take the line away" onClick={shut}>
           <svg viewBox="0 0 16 16" aria-hidden>
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
@@ -270,7 +270,7 @@ function Acts({ a, market, at, price, or }: Where & { at: number; price: Dec; or
     all.push({
       word: `${x.side === 'long' ? 'Long' : 'Short'}, wrong here`,
       ...(x.fresh?.size ? { says: `${many(x.fresh.size, 5)} ${a.symbol}, ${cash(x.risk && mul(x.risk, '-1', 'half-up'), true)}` } : {}),
-      page: { k: 'trade', id: a.id, market, side: x.side, stop: x.stop, risk: x.risk ?? '' },
+      page: { k: 'trade', id: a.id, market, side: x.side, stop: x.stop, risk: '' },
       main: true,
     });
   if (!x.mark) return or;
@@ -281,7 +281,7 @@ function Acts({ a, market, at, price, or }: Where & { at: number; price: Dec; or
         <button
           key={word}
           type="button"
-          className={`two${main ? ' main' : ''}`}
+          className={`act${main ? ' main' : ''}`}
           onClick={() => {
             tick(4);
             open(page, at);

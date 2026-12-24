@@ -203,7 +203,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       look(x, y);
     };
     const stop = (t: { clientX: number; clientY: number } | null, e: Event): void => {
-      const tapped = !!t && !moved && !grabbed && !flows && !!(latest.current.drag ?? latest.current.point) && e.timeStamp - t0 < 350;
+      const tapped = !!t && !moved && !grabbed && !flows && !!(latest.current.drag ?? latest.current.point) && e.timeStamp - t0 < 500;
       rest();
       if (tapped) {
         const [x, y] = at(t);
