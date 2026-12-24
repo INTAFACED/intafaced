@@ -6,7 +6,7 @@ import { baseOf, coinOf } from '../columns/trail.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
 import { toldOf } from '../glass/stage-told.ts';
 import { leadsTo } from '../glass/asked.tsx';
-import { Risk } from './risk.tsx';
+import { Stop } from './risk.tsx';
 import { showLine, type First } from './entry.ts';
 import type { Found } from './copy.ts';
 
@@ -27,7 +27,7 @@ function Before({ first, found, Pane }: { first: First; found: Found; Pane: Pane
   const step = first.now?.at === 'read' ? first.now : null,
     plug = usePlug();
   return (
-    <div className="first ft-book">
+    <div className="ft-first ft-book">
       <Pane label="Account preview" className="ft-overview">
         <div className="ft-row">
           <h2>Read only · {hour(found.at)}</h2>
@@ -35,7 +35,7 @@ function Before({ first, found, Pane }: { first: First; found: Found; Pane: Pane
             Back to Home
           </button>
         </div>
-        <strong>{cash(found.here)}</strong>
+        <strong>{cash(found.there)}</strong>
         <p>
           {found.trades.length} positions · {found.orders.length} orders · {found.coins.length} coins
         </p>
@@ -160,6 +160,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
   const [move, change] = useState(exposed ? (exposed.side === 'long' ? -5 : 5) : -10),
     [asset, select] = useState(''),
     [walking, ask] = useState(false),
+    [editing, edit] = useState(false),
     [clear, confirm] = useState(false);
   const hedge = trades.find(
     (p) => p.side === 'short' && p.target && coins.some((c) => c.asset === baseOf(source, p.market) && cmp(c.amount, '0') > 0),
@@ -177,13 +178,14 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
     source.positions.read().is !== 'known' ||
     source.holdings.read().is !== 'known';
   const answer = !unavailable && move ? toldOf(source, query) : null;
-  const walk = walking && !sample ? toldOf(plug, 'Can I walk away?') : null;
+  const walk = trades.length && !sample ? toldOf(plug, 'Can I walk away?') : null;
   const to = walk ? leadsTo(walk) : null;
   const made = first.now?.at === 'copied' ? first.now.made : null;
   const go = (p: Position) => (phone ? open('', coinOf(plug, p.market)) : house.desk(p.market));
   const time = sample?.time ?? made?.at;
   const label = sample ? 'Sample account' : made?.address ? 'Hyperliquid' : 'Borrowed account';
   const title = 'Account value';
+  const tryStop = focus && bare.includes(focus) ? focus : null;
   const target = lead ? baseOf(source, lead.market) : null;
   const actions = (
     <div className="ft-row ft-modes">
@@ -198,7 +200,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
     </div>
   );
   return (
-    <div className="first ft-book">
+    <div className="ft-first ft-book">
       <Pane className="ft-overview" label={label}>
         <div className="ft-row">
           <b>
@@ -243,7 +245,15 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
             <div className="ft-select">
               <div className="ft-row">
                 <h2>What if</h2>
-                <select aria-label="Move prices for" value={market} onChange={(e) => select(e.target.value)}>
+                <select
+                  aria-label="Move prices for"
+                  value={market}
+                  onChange={(e) => {
+                    edit(false);
+                    ask(false);
+                    select(e.target.value);
+                  }}
+                >
                   <option value="all">Everything</option>
                   {trades.map((p) => (
                     <option key={p.market} value={p.market}>
@@ -290,7 +300,19 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
               <p>The short ends at its target. The coins keep falling.</p>
             ) : null}
             <small>Estimate before closing fees. Shared margin can cause earlier liquidation.</small>
-            {!sample && move ? (
+            {tryStop ? (
+              <button
+                type="button"
+                className="ft-query"
+                onClick={() => {
+                  ask(false);
+                  edit(true);
+                }}
+              >
+                <span>Try a stop on {baseOf(source, tryStop.market)}</span>
+                <b>On chart ↗</b>
+              </button>
+            ) : !sample && move && answer?.lines.length ? (
               <button
                 type="button"
                 className="ft-link"
@@ -306,7 +328,9 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
         </div>
       </Pane>
       <Pane className="ft-next" label="What could happen">
-        {walking ? (
+        {editing && tryStop ? (
+          <Stop key={tryStop.market} source={source} trade={tryStop} onBack={() => edit(false)} />
+        ) : walking ? (
           <>
             <div className="ft-row">
               <h2>Can I walk away?</h2>
@@ -316,8 +340,9 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
             </div>
             {sample ? (
               <>
-                <strong>{exposed ? baseOf(source, exposed.market) + ' has no stop' : 'Check the exits'}</strong>
-                <p>A stop can be tried on the chart below.</p>
+                <p>
+                  {bare.length} of {trades.length} open trades without a stop.
+                </p>
               </>
             ) : (
               <>
@@ -330,7 +355,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
                 ) : null}
               </>
             )}
-            {lead && target ? <Risk key={lead.market} first={target} initial={lead.side} /> : null}
+            {sample && exposed ? <Stop key={exposed.market} source={source} trade={exposed} onBack={() => ask(false)} /> : null}
           </>
         ) : (
           <>
@@ -348,13 +373,15 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
                 }}
               />
             ) : null}
-            <button type="button" className="ft-query" onClick={() => ask(true)}>
-              <span>Can I walk away?</span>
-              <b>Check exits ↗</b>
-            </button>
+            {(sample && exposed) || (walk && /\d/.test(walk.title + walk.lines.map((l) => l.text).join())) ? (
+              <button type="button" className="ft-query" onClick={() => ask(true)}>
+                <span>Can I walk away?</span>
+                <b>Check exits ↗</b>
+              </button>
+            ) : null}
           </>
         )}
-        {lead ? (
+        {lead && !walking && !editing ? (
           <button type="button" className="press quiet" onClick={() => go(lead)}>
             {phone ? 'Open ' + target : 'Open ' + target + ' on Desk'}
             {sample ? ' · Your account' : ''}
@@ -384,6 +411,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
               key={p.market}
               aria-pressed={p === focus}
               onClick={() => {
+                edit(false);
                 select(p.market);
                 ask(false);
               }}
@@ -399,7 +427,9 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
               </span>
               <span>{many(p.size, 10)}</span>
               <span>{priced(m, p.entry)}</span>
-              <span>{p.stop ? priced(m, p.stop.trigger) : p.guardsRead === 'unknown' ? 'Unknown' : 'No stop'}</span>
+              <span>
+                {p.stop ? priced(m, p.stop.trigger) : p.guardsRead === 'unknown' || p.guardsRead === 'old' ? 'Unknown' : 'No stop'}
+              </span>
               <span>{priced(m, p.target?.trigger)}</span>
               <b className={tone(p.profit)}>{cash(p.profit, true)}</b>
             </button>

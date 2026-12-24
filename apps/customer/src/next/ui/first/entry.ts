@@ -1,5 +1,5 @@
 /** The invitation is about a known, untouched practice account. A previous visit or a partial read is never evidence of that. */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import { isZero } from '../../base/dec.ts';
 import type { Known, Plug, Position } from '../../plug.ts';
@@ -78,15 +78,15 @@ export function useFirst() {
   const visible = available && (page === 'show' || (page === 'begin' && !dismissed && newAccount && (!copy || now?.at === 'none')));
   const copied = visible && now?.at === 'copied' && !!ready;
   const active = visible && (now?.at === 'read' || now?.at === 'copied' || !!book);
-  const leave = () => {
+  const leave = useCallback(() => {
     read(null);
     set('no');
     saved?.set(true);
-  };
-  const back = () => {
+  }, [saved]);
+  const back = useCallback(() => {
     read(null);
     set('show');
-  };
+  }, []);
   useEffect(() => {
     read(null);
     set('begin');
@@ -100,7 +100,7 @@ export function useFirst() {
     };
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
-  }, [visible, book, saved]);
+  }, [visible, book, leave, back]);
   return {
     visible: !!visible && !asking,
     active: !!active && !asking,

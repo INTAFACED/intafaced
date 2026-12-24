@@ -269,7 +269,7 @@ function starts(plug: Plug): Entry[] {
     ...(first
       ? [['can I walk away?', 'Check your exits for the next 24 hours.']]
       : [['tell me when eth hits 1600', 'It rings while this page is open.']]),
-    ['what if everything falls 10%', 'What your trades would make or lose.'],
+    ...(first ? [['what if everything falls 10%', 'What your trades would make or lose.']] : []),
   ] as [string, string][])
     out.push({
       key: `say:${say}`,
@@ -822,7 +822,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <div className="a-none">
                 <p>{s.loading ? 'Reading…' : 'I don’t understand that yet. Say it like one of these:'}</p>
                 <div>
-                  {[suggestion, 'what if everything falls 10%', 'tell me when eth hits 1600'].map((w) => (
+                  {[suggestion, 'ETH', 'Markets'].map((w) => (
                     <button
                       key={w}
                       type="button"

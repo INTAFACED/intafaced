@@ -50,107 +50,130 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
       paste(v);
       return;
     }
-    if (!copy) {
-      warn('This preview uses the sample below. Your address stays here.');
-      return;
-    }
-    if (busy) return;
+    if (!copy || busy) return;
     warn('');
     first.open();
     copy.read({ address: v });
   };
   return (
-    <div className="first ft-start">
+    <div className="ft-first ft-start">
       <div className="ft-intro">
         <div className="ft-row">
-          <h2>Your trades, in play money</h2>
+          <h2>{copy ? 'Your trades, in play money' : 'See what a move costs'}</h2>
           <button type="button" className="ft-link" onClick={first.leave}>
             Skip
           </button>
         </div>
-        <p>Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.</p>
-        <form
-          autoComplete="off"
-          onSubmit={(e) => {
-            e.preventDefault();
-            read();
-          }}
-        >
-          <div className="ft-input">
-            <input
-              aria-label="Public Hyperliquid address"
-              ref={input}
-              disabled={!copy}
-              placeholder="Public address   0x…"
-              autoCorrect="off"
+        {copy ? (
+          <>
+            <p>Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.</p>
+            <form
               autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              onPaste={(e) => {
+              onSubmit={(e) => {
                 e.preventDefault();
-                paste(e.clipboardData.getData('text/plain'));
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                paste(e.dataTransfer.getData('text/plain'));
-              }}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v && !/^(?:0|0x[0-9a-f]{0,40})$/i.test(v)) paste(v);
-                else warn('');
-              }}
-            />
-            {phone && copy ? (
-              <button
-                type="button"
-                className="ft-link"
-                onClick={async () => {
-                  try {
-                    paste(await navigator.clipboard.readText());
-                  } catch {
-                    input.current?.focus();
-                    warn('Touch and hold the field, then choose Paste.');
-                  }
-                }}
-              >
-                Paste
-              </button>
-            ) : null}
-          </div>
-          <button className="press" disabled={busy || !copy} type="submit">
-            {reading ? 'Reading…' : 'Read account'}
-          </button>
-        </form>
-        <div className="ft-row">
-          <small>{copy ? 'Saved with your copy. No wallet connection.' : 'Preview · Try the sample below. No address needed.'}</small>
-          <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
-            Find my address
-          </button>
-        </div>
-        {help ? <p>In Hyperliquid, open the account menu and copy the 0x address for the account you trade with.</p> : null}
-        <div className="ft-alt">
-          {book && copy ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                first.open();
-                copy.read({ book: book.id });
+                read();
               }}
             >
-              <b>Borrow a public account</b>
-              <small>
-                {book.words}
-                {book.noStop ? ' · ' + book.noStop + ' without a stop' : ''}
-              </small>
+              <div className="ft-input">
+                <input
+                  aria-label="Public Hyperliquid address"
+                  ref={input}
+                  disabled={busy}
+                  placeholder="Public address   0x…"
+                  autoCorrect="off"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  onPaste={(e) => {
+                    e.preventDefault();
+                    paste(e.clipboardData.getData('text/plain'));
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    paste(e.dataTransfer.getData('text/plain'));
+                  }}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v && !/^(?:0|0x[0-9a-f]{0,40})$/i.test(v)) paste(v);
+                    else warn('');
+                  }}
+                />
+                {phone ? (
+                  <button
+                    type="button"
+                    className="ft-link"
+                    onClick={async () => {
+                      try {
+                        paste(await navigator.clipboard.readText());
+                      } catch {
+                        input.current?.focus();
+                        warn('Touch and hold the field, then choose Paste.');
+                      }
+                    }}
+                  >
+                    Paste
+                  </button>
+                ) : null}
+              </div>
+              <button className="press" disabled={busy} type="submit">
+                {reading ? 'Reading…' : 'Read account'}
+              </button>
+            </form>
+            <div className="ft-row">
+              <small>{'Address saved with your copy. No wallet connection.'}</small>
+              <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
+                Find my address
+              </button>
+            </div>
+            {help ? <p>In Hyperliquid, open the account menu and copy the 0x address for the account you trade with.</p> : null}
+            <div className="ft-alt">
+              {book && copy ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    first.open();
+                    copy.read({ book: book.id });
+                  }}
+                >
+                  <b>Borrow a public account</b>
+                  <small>
+                    {book.words}
+                    {book.noStop ? ' · ' + book.noStop + ' without a stop' : ''}
+                  </small>
+                </button>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <>
+            <p>Three trades at current prices. Move the market and see what happens to each one.</p>
+            <div className="ft-demo">
+              <div className="ft-row">
+                <span>
+                  BTC <small>Short · 8×</small>
+                </span>
+                <b>0.49 BTC</b>
+              </div>
+              <div className="ft-row">
+                <span>
+                  ETH <small>Long · 3×</small>
+                </span>
+                <b>6.3 ETH</b>
+              </div>
+              <div className="ft-row">
+                <span>
+                  SOL <small>Long · 2× · No stop</small>
+                </span>
+                <b>51 SOL</b>
+              </div>
+            </div>
+            <button type="button" className="press" disabled={busy} onClick={() => void sample()}>
+              {busy ? 'Opening…' : 'Try a sample account'}
             </button>
-          ) : !copy ? (
-            <button type="button" disabled={busy} onClick={() => void sample()}>
-              <b>Try a sample account</b>
-              <small>BTC, ETH, SOL · 3 open · 1 without a stop</small>
-            </button>
-          ) : null}
-        </div>
+            <small>Preview only · Your own trades stay as they are.</small>
+          </>
+        )}
         {why || now?.at === 'failed' || reading ? (
           <p role="status">
             {why ||
@@ -171,7 +194,7 @@ export function Balance({ children }: { children?: ReactNode }) {
     account = useKnown(plug.account),
     who = useKnown(plug.who);
   return (
-    <div className="first ft-balance">
+    <div className="ft-first ft-balance">
       <div className="ft-row">
         <h2>Play money</h2>
         {children}

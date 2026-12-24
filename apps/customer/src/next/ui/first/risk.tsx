@@ -1,10 +1,11 @@
 /** Move the stop and the size changes underneath it. Size, loss and fee all come from search's own order preview. */
 import { useMemo, useState, type PointerEvent } from 'react';
-import { cmp, div, mul, round, sub, toPixel } from '../../base/dec.ts';
+import { add, cmp, mul, round, sub, toPixel, toStep } from '../../base/dec.ts';
 import { atStop } from '../../base/exits.ts';
-import type { Candle, MarketId, Side } from '../../plug.ts';
+import type { Candle, MarketId, Plug, Position, Side } from '../../plug.ts';
 import { useLive } from '../../base/use-live.ts';
-import { Face, cash, many, pct, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { Face, cash, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { idOf } from '../columns/trail.ts';
 import { reached } from '../desk/chart/noise.ts';
 import { amount, showLine } from './entry.ts';
 
@@ -143,8 +144,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
   const read = can ? plug.preview(draft) : null;
   const stop = can ? draft.stop : null,
     mark = quote.is === 'known' ? quote.value.mark : null;
-  const share = stop && mark && cmp(mark, '0') > 0 ? Math.abs(toPixel(div(sub(stop, mark), mark, 'half-up'))) : dist / 100;
-  const count = day ? reached(day, '1d', side === 'long' ? 'down' : 'up', share, Date.now()) : null;
+  const count = day ? reached(day, '1d', side === 'long' ? 'down' : 'up', dist / 100, Date.now()) : null;
   const issue = input?.problems.find((p) => p.weight === 'stops') ?? read?.problems.find((p) => p.weight === 'stops');
   return (
     <div className="ft-risk">
@@ -221,11 +221,7 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
           </span>
         </div>
         <p>
-          {!good ? (
-            'Enter your risk in dollars.'
-          ) : issue ? (
-            issue.words
-          ) : count?.of ? (
+          {count?.of ? (
             <>
               {coin} {side === 'long' ? 'fell' : 'rose'} {dist}% from the day’s open on{' '}
               <b>
@@ -236,11 +232,95 @@ export function Risk({ first = 'ETH', initial = 'long' }: { first?: string; init
             'Reading past moves…'
           )}
         </p>
+        <small role="status">{!good ? 'Enter your risk in dollars.' : issue?.words}</small>
         <button type="button" className="ft-query" disabled={!good} onClick={() => showLine(plug, query)}>
           <span>{good ? query : 'Enter an amount'}</span>
           <b>Preview ↗</b>
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The trade is already open. Changing its hypothetical exit must never resize it or open a fresh one. */
+export function Stop({ source, trade, onBack }: { source: Plug; trade: Position; onBack: () => void }) {
+  const plug = usePlug(),
+    open = useOpen(),
+    m = useMarket(trade.market);
+  const candles = useKnown(useMemo(() => plug.candles(trade.market, '1h'), [plug, trade.market]));
+  const [distance, move] = useState(2);
+  const side = trade.side,
+    mark = trade.mark,
+    down = side === 'long';
+  const fraction = mul(distance.toString(), '0.01', 'half-up');
+  const level = mul(mark, down ? sub('1', fraction) : add('1', fraction), 'half-up');
+  const stop = m ? toStep(level, m.priceStep(level), 'half-up') : null;
+  const valid = stop && cmp(stop, '0') > 0 && (down ? cmp(stop, mark) < 0 : cmp(stop, mark) > 0);
+  const result = valid ? source.whatIf({ [trade.market]: stop }).positions.find((p) => p.market === trade.market) : null;
+  const before =
+    result?.ends === 'liquidation' ||
+    (stop && trade.liquidation && (down ? cmp(stop, trade.liquidation) <= 0 : cmp(stop, trade.liquidation) >= 0));
+  const symbol = m?.base ?? trade.market;
+  return (
+    <div className="ft-stop-edit">
+      <div className="ft-row">
+        <h2>
+          {symbol} {side} · {many(trade.size, 10)} {symbol}
+        </h2>
+        <button type="button" className="ft-link" onClick={onBack}>
+          Back
+        </button>
+      </div>
+      <div className="ft-row">
+        <small>Drag the stop · 1h</small>
+        <small>Mark {priced(m, mark)}</small>
+      </div>
+      {candles?.length && cmp(mark, '0') > 0 ? (
+        <Tape rows={candles} mark={mark} side={side} dist={distance} onChange={move} />
+      ) : (
+        <p>Reading {symbol} prices…</p>
+      )}
+      <div className="ft-row">
+        <b>Stop {priced(m, stop)}</b>
+        <input
+          type="range"
+          aria-label="Move the stop"
+          aria-valuetext={distance + '%'}
+          min={0.2}
+          max={7}
+          step={0.1}
+          value={distance}
+          onChange={(e) => move(e.target.valueAsNumber)}
+        />
+        <span>{distance}%</span>
+      </div>
+      <div role="status">
+        {before ? (
+          <p>Liquidation could come before this stop.</p>
+        ) : result ? (
+          <div className="ft-row">
+            <span>At this price · before fees</span>
+            <b className={tone(result.profit)}>{cash(result.profit, true)}</b>
+          </div>
+        ) : (
+          <small>Waiting for a valid stop price.</small>
+        )}
+      </div>
+      {source === plug ? (
+        <button
+          type="button"
+          className="press"
+          disabled={!result || !!before}
+          onClick={() => {
+            if (stop && result && !before)
+              open('', { k: 'exit', market: trade.market, id: idOf(plug, trade.market), what: 'stop', at: stop });
+          }}
+        >
+          Review stop
+        </button>
+      ) : (
+        <small>Preview only · No order will be placed.</small>
+      )}
     </div>
   );
 }
