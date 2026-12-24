@@ -247,6 +247,29 @@ describe('what the service is asked to keep', () => {
   });
 
   // Catches: "Makes 189.24" for a close at 60,000 while the price stood at 50,000, and a stop over the market it would buy at.
+  it.each([
+    ['if btc drops by $1000, close half', 'BTC falls to 45,000'],
+    ['if btc drops $1000, close half', 'BTC falls to 45,000'],
+    ['if btc drops 1k close half', 'BTC falls to 45,000'],
+    ['close half btc if it rises by 1500', 'BTC rises to 47,500'],
+    ['if btc drops by 20000, close half', 'BTC falls to 26,000'],
+    ['if btc drops to 20000, close half', 'BTC falls to 20,000'],
+    ['if btc drops 44000, close half', 'BTC falls to 44,000'],
+    ['if btc goes down to 44k, close half', 'BTC falls to 44,000'],
+    ['if btc drops 5%, close half', 'BTC falls to 43,700'],
+  ])('takes a fall by an amount as an amount, and a fall to a price as a price: %s', (line, words) => {
+    expect(world().page().waits.look(line, 'BTC-PERP')).toMatchObject({ words, problem: null });
+  });
+
+  it('asks when a number could be the price as well as the distance', () => {
+    expect(world().page().waits.look('if btc drops 20000, close half', 'BTC-PERP')).toMatchObject({
+      ask: null,
+      problem: 'To 20,000, or by 20,000?',
+      next: ['if btc drops by 20000, close half', 'if btc drops to 20000, close half'],
+    });
+    expect(world().page().waits.look('if btc drops by 50000, close half', 'BTC-PERP')).toMatchObject({ ask: null });
+  });
+
   it('works out a candle’s close at the price now when that is past the line already, and at the line when it isn’t', async () => {
     const { state, page } = world();
     const at: string[] = [];
