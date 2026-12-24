@@ -239,6 +239,7 @@ import * as m_trade_profit_lock_procedures from './trade-profit-lock-procedures.
 import * as m_trade_recurring_procedures from './trade-recurring-procedures.js';
 import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
 import * as m_trade_risk_alerts_procedures from './trade-risk-alerts-procedures.js';
+import * as m_trade_shared_trades_procedures from './trade-shared-trades-procedures.js';
 import * as m_trade_signals_procedures from './trade-signals-procedures.js';
 import * as m_trade_staff_access_procedures from './trade-staff-access-procedures.js';
 import * as m_trade_venue_action_procedures from './trade-venue-action-procedures.js';
@@ -2085,6 +2086,11 @@ const part_trade_risk_alerts_procedures: readonly ProcedureRecord[] = [
   m_trade_risk_alerts_procedures.RISK_ALERTS_LIST,
 ];
 
+const part_trade_shared_trades_procedures: readonly ProcedureRecord[] = [
+  m_trade_shared_trades_procedures.SHARED_TRADE_SHARE,
+  m_trade_shared_trades_procedures.SHARED_TRADE_READ,
+];
+
 const part_trade_signals_procedures: readonly ProcedureRecord[] = [
   m_trade_signals_procedures.TRADE_SIGNALS_WEBHOOKS_CREATE,
   m_trade_signals_procedures.TRADE_SIGNALS_WEBHOOKS_LIST,
@@ -2352,6 +2358,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,
+  ...part_trade_shared_trades_procedures,
   ...part_trade_signals_procedures,
   ...part_trade_staff_access_procedures,
   ...part_trade_venue_action_procedures,

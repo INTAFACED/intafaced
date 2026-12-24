@@ -47,7 +47,7 @@ export interface Shared {
   /** The link this page was opened with, until `forget`. */
   came: Live<string | null>;
   forget(): void;
-  /** A link to one of the own trades. Whoever has it can look up the whole public account. Null: the exchange's record doesn't hold its opening. */
+  /** A link to one of the own trades. On an exchange with public accounts whoever has it can look up the whole account; on practice money it shows only this trade. Null: the exchange's record doesn't hold its opening. */
   link(of: OwnTrade): Live<string | null>;
   /** The trade behind a link, read again while somebody watches. `unknown` says why there is none to show. */
   trade(link: string): Live<SharedTrade>;

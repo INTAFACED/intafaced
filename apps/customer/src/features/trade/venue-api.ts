@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
 import type { WalletRead, WalletReader } from './venue/wallet-reads';
+import { SHARED_TRADE_READ, SHARED_TRADE_SHARE } from '@intafaced/contracts/trade-shared-trades-procedures';
 import { ENTRY_EXITS_LIST } from '@intafaced/contracts/trade-entry-exits-procedures';
 import { VENUE_ACTION_RELEASE } from '@intafaced/contracts/trade-venue-action-procedures';
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
@@ -732,6 +733,8 @@ export function venueApi(api: ApiClient) {
     release: (actionKey: string) => api.call(VENUE_ACTION_RELEASE, { actionKey }, { keepalive: true }),
     protections: (owner: string, signal?: AbortSignal) => read('/protections', protectionListSchema, { owner }, signal),
     entryExits: (owner: string, signal?: AbortSignal) => api.call(ENTRY_EXITS_LIST, { owner }, { signal }),
+    shareTrade: (own: z.input<(typeof SHARED_TRADE_SHARE)['input']>, signal?: AbortSignal) => api.call(SHARED_TRADE_SHARE, own, { signal }),
+    sharedTrade: (code: string, signal?: AbortSignal) => api.call(SHARED_TRADE_READ, { code }, { signal }),
     createProtection: (input: ProtectionRequest, wait?: HoldWait) =>
       throughHeldReads(() => write('/protections', protectionCreatedSchema, input), wait),
     cancelProtection: (id: string) => api.rest(`/venue/protections/${encodeURIComponent(id)}`, protectionViewSchema, { method: 'DELETE' }),
