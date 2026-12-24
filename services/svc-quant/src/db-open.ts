@@ -1,7 +1,7 @@
 import postgres, { type Sql } from 'postgres';
 import { QUANT_DATABASE_POOL_MAX_UNSET, QUANT_DATABASE_URL_UNSET, QuantError } from './errors.js';
 
-export type QuantDbEnv = { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined };
+export type QuantDbEnv = { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined; sql?: Sql | undefined };
 type QuantDbUnsetCode = typeof QUANT_DATABASE_URL_UNSET | typeof QUANT_DATABASE_POOL_MAX_UNSET;
 
 export const noopQuantClose = async (): Promise<void> => undefined;
@@ -33,12 +33,18 @@ export function resolveQuantDb(
   return { ok: true, url, pool };
 }
 
+export function acquireQuantPool(env: QuantDbEnv, db: { url: string; pool: number }): { sql: Sql; close: () => Promise<void> } {
+  if (env.sql) return { sql: env.sql, close: noopQuantClose };
+  const sql = postgres(db.url, { max: db.pool, idle_timeout: 15, onnotice: () => undefined });
+  return { sql, close: () => sql.end({ timeout: 5 }) };
+}
+
 export function openQuantRepository<T extends object>(
   env: QuantDbEnv,
   create: (sql: Sql) => T,
 ): { repository: T; close: () => Promise<void> } {
   const db = resolveQuantDb(env);
   if (!db.ok) return { repository: refuseQuantRepository<T>(db.code, db.detail), close: noopQuantClose };
-  const sql = postgres(db.url, { max: db.pool, onnotice: () => undefined });
-  return { repository: create(sql), close: () => sql.end({ timeout: 5 }) };
+  const { sql, close } = acquireQuantPool(env, db);
+  return { repository: create(sql), close };
 }
