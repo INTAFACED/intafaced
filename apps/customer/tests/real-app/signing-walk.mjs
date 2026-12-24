@@ -225,7 +225,10 @@ export async function withdrawalWalk(page, { kind, exchange, owner, amount, conn
   const prepared = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/prepare' && r.request().method() === 'POST');
   await confirm.getByLabel('Code from your authenticator app', { exact: true }).fill((await nextCode(totp, secret, step)).code);
   await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
-  const { nonce } = (await (await prepared).json()).prepared;
+  const asked = await prepared;
+  // Before anything is signed: the slow way pays out too, but the exchange lists it minutes later, and it costs most of the amount.
+  expect(asked.request().postDataJSON().intent, 'the app takes the fast way out, as on the beta').toHaveProperty('route.chainId');
+  const { nonce } = (await asked.json()).prepared;
   await continueInWallet(page);
   const receipt = page.getByTestId('move-receipt');
   await expect(receipt).toContainText(PAYS_ON[kind], { timeout: SHOWS });
