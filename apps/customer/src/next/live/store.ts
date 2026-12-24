@@ -114,6 +114,18 @@ export function kept<F extends object, R>(work: (from: F) => R): (from: F) => R 
   };
 }
 
+/** Works something out once for each object it is made from, and forgets it with that object. For what an object says that never changes. */
+export function perObject<K extends object, R>(work: (of: K) => R): (of: K) => R {
+  const made = new WeakMap<K, { readonly is: R }>();
+  return (of) => {
+    const known = made.get(of);
+    if (known) return known.is;
+    const one = { is: work(of) };
+    made.set(of, one);
+    return one.is;
+  };
+}
+
 /** One of a kind for each key, so that everybody who asks for the same market or wallet shares it. */
 export function perKey<T>(make: (key: string) => T): (key: string) => T {
   const kept = new Map<string, T>();
