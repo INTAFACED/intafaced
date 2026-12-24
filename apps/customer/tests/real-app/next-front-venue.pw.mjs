@@ -233,16 +233,26 @@ test('only an account on the server’s list gets the new front, stays signed in
   await expectFront(page, 'today');
 });
 
-// Catches: a browser that used the new front and lost its sign-in finding no way back in: the desk drawn at the sign-in page too, or
-// a button that leads nowhere (#17252). The unit tests of the door press nothing and draw no page.
-test('with the new front open to everybody, a browser whose sign-in is gone signs in again', async ({ page }) => {
+// Catches: a browser that was never here getting today's screens or today's sign-in page; and one that used the new front and lost its
+// sign-in finding no way back in: the desk drawn at the sign-in page too, or a button that leads nowhere (#17252). The unit tests of
+// the door press nothing and draw no page.
+test('with the new front open to everybody, a new browser gets in, and a browser whose sign-in is gone signs in again', async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const { listed, other } = run.read();
   restartWithSetting('identity', FRONT, 'everyone');
   try {
-    await signIn(page, other, '/verification');
-    await page.goto('/home');
+    await page.goto('/');
     await expectFront(page, 'next');
+    // From a page that only today's app has, the way in is the new one too.
+    await page.goto('/help');
+    await expectFront(page, 'today');
+    await page.goto('/login?redirect=/home');
+    await expectFront(page, 'next');
+    await signInThere(page, other);
+    await expectFront(page, 'next');
+    await expectSignedIn(page, other);
 
     // The cookies go and the browser's memory of the new front stays.
     await signOutBrowser(page.context());

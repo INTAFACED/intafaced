@@ -1,13 +1,15 @@
 import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-procedures';
 import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
 import { createApiClient } from '../shared/api';
-import { couldNotOpen, FROM_A_LINK, rememberNext } from './front';
+import { couldNotOpen, FOR_EVERYBODY, FROM_A_LINK, rememberNext } from './front';
 
 async function toTheOldFront(): Promise<void> {
   // `signOut` tells the page before it has its own promise: one turn later it has
   await Promise.resolve();
   await signedOut();
   rememberNext(false);
+  // Where the new front is for everybody the page asks again by itself: after a no it has to rest, or it would load for ever.
+  if (document.documentElement.hasAttribute(FOR_EVERYBODY)) couldNotOpen();
   location.reload();
 }
 
