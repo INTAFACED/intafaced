@@ -498,9 +498,15 @@ async function signUpAndSignIn() {
   const email = `${handle}@local-test.invalid`;
   const password = `TEST-${crypto.randomBytes(9).toString('base64url')}-9a`;
 
+  const authHeaders = {
+    'content-type': 'application/json',
+    origin: CUSTOMER_ORIGIN,
+    cookie: `ifc_dk=${LOCAL_TEST_DEVICE_KEY}`,
+  };
+
   const reqCode = await fetchJson(`${CUSTOMER_ORIGIN}/api/identity/trpc/auth.loginCodeRequest`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({ identifier: email }),
   });
   if (reqCode.status !== 200) throw new Error(`loginCodeRequest failed: ${reqCode.status} ${JSON.stringify(reqCode.body).slice(0, 200)}`);
@@ -516,7 +522,7 @@ async function signUpAndSignIn() {
 
   const withCode = await fetchJson(`${CUSTOMER_ORIGIN}/api/identity/trpc/auth.loginWithCode`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({ flowId, code }),
   });
   if (withCode.status !== 200 || withCode.body?.result?.data?.next !== 'about_you') {
@@ -526,7 +532,7 @@ async function signUpAndSignIn() {
 
   const finished = await fetchJson(`${CUSTOMER_ORIGIN}/api/identity/trpc/auth.signUpFinish`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: authHeaders,
     body: JSON.stringify({
       flowId: opened.flowId,
       ticket: opened.ticket,
@@ -553,7 +559,11 @@ async function verifySignIn(who) {
   await page.text();
   const login = await fetchJson(`${CUSTOMER_ORIGIN}/api/identity/trpc/auth.login`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      origin: CUSTOMER_ORIGIN,
+      cookie: `ifc_dk=${LOCAL_TEST_DEVICE_KEY}`,
+    },
     body: JSON.stringify({ deviceKey: LOCAL_TEST_DEVICE_KEY, identifier: who.email, password: who.password }),
   });
   const token = login.body?.result?.data?.accessToken;
