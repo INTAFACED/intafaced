@@ -157,6 +157,24 @@ describe('an account', () => {
     expect((await w.venue.departures(ann.account)).value.map((d) => f(d.amount))).toEqual(['4000']);
   });
 
+  // Catches: a screen that can't tell how much may leave and so lets nothing go, or an amount named that the exchange then refuses.
+  it('says how much may leave while a trade stands: all of that goes, and not a cent more', async () => {
+    const w = btc();
+    expect(taken(await send(w, ann, market('buy', { amount: '0.05', price: '101000' })))).toBe(true);
+    const may = (await w.venue.accountSummary(ann.account)).value.withdrawable!;
+    expect(may > a('0') && may < a('10000')).toBe(true);
+    const out = (amount: ReturnType<typeof a>) => ({
+      kind: 'withdraw' as const,
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount,
+      destination: ann.wallet.address,
+      withdrawalKey: key('withdraw'),
+    });
+    expect(refusal(await send(w, ann, out(may + a('0.01'))))).toBe('insufficient_balance');
+    expect(taken(await send(w, ann, out(may)))).toBe(true);
+    expect((await w.venue.accountSummary(ann.account)).value.withdrawable).toBe(a('0'));
+  });
+
   // Catches: a deposit counted while it is still on its way, never credited, or credited again after a restart.
   it('counts a deposit that takes days on the day it arrives, once', async () => {
     const w = btc();
