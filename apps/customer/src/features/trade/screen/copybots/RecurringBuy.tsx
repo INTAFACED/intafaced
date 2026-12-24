@@ -17,7 +17,7 @@ import { stamp } from '../../../../shared/time';
 import { createRoomApi, type RoomApi } from './api';
 import { roomCopy } from './copy';
 import { failed, type Failure, newRequestKey } from './guard';
-import { PermissionPrompt, agentRows, approveBuilder } from './GridVenue';
+import { PermissionPrompt, agentRows, approveBuilder } from './AgentPermission';
 import { InfoNote, RefusalNote } from './notes';
 import { KitDialog, KitState, typedDecimal } from '../kit-parts';
 

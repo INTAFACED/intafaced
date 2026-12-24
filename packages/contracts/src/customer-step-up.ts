@@ -136,17 +136,6 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     fixed: {},
   },
   {
-    scope: 'trade.step_up.bots.grid.withdrawProfit',
-    purpose: 'bots.grid.withdrawProfit',
-    clientFields: ['botId', 'requestId', 'asset', 'amount'],
-    amountField: 'amount',
-    targetField: 'botId',
-    targetRequired: true,
-    emptyOk: [],
-    decimalFields: ['amount'],
-    fixed: {},
-  },
-  {
     scope: 'trade.step_up.venue.withdraw',
     purpose: 'venue.withdraw',
     clientFields: ['withdrawalKey', 'owner', 'subAccount', 'asset', 'amount', 'destination'],

@@ -61,26 +61,6 @@
       "value": "1000",
       "note": "LOCAL TEST ONLY, not an owner decision: the most chart control changes one audit export holds (J-charts-desk-19 #4). Blank refuses trade.chart_feed.export_row_limit_unset; more rows refuse trade.chart_feed.export_over_limit."
     },
-    "TRADE_GRID_COUNT_MIN": {
-      "service": "trade",
-      "value": "2",
-      "note": "TEST lowest grid count a spot grid bot may use: 2, the structural floor (two levels to trade between), so a count of 1 is refused (trade.bots_grid_count_out_of_range)."
-    },
-    "TRADE_GRID_COUNT_MAX": {
-      "service": "trade",
-      "value": "100",
-      "note": "TEST highest grid count a spot grid bot may use: 100, so the journeys' 20 grids plan inside the range."
-    },
-    "TRADE_GRID_BOUNDS_MAX_DISTANCE_BPS": {
-      "service": "trade",
-      "value": "1000",
-      "note": "TEST distance each grid bound may sit from the market price when a bot is created: 1000 bps (10%), so the journeys' ranges about 5% from the TEST mid are accepted and a bound beyond 10% is refused (trade.bots_grid_bounds_out_of_band)."
-    },
-    "TRADE_BOTS_WITHDRAW_DAILY_CAP": {
-      "service": "trade",
-      "value": "{\"USDT\":\"0.50\"}",
-      "note": "TEST daily cap on grid bot profit withdrawals per account: 0.50 USDT a UTC day, so J-copy-bots-otc-14 #7 sees 1.00 refused (trade.bots_withdraw_cap_exceeded) and a smaller withdrawal pass."
-    },
     "TRADE_RECURRING_TOPUP_CAP": {
       "service": "trade",
       "value": "{\"USDC\":\"100\"}",

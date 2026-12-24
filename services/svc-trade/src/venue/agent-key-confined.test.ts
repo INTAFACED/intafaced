@@ -5,7 +5,6 @@ import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { router } from '@intafaced/contracts/trpc';
 import { attachAlgoRestRoutes } from '../algo/algo-rest.js';
-import { gridRouter } from '../grid/router.js';
 import { attachLiveRunRoutes } from '../quant/live-run/rest.js';
 import { attachRecurringRestRoutes } from '../recurring/recurring-rest.js';
 import { recurringRouter } from '../recurring/router.js';
@@ -143,7 +142,6 @@ async function mount(confined: (p: Principal) => Promise<boolean>) {
   const trpcRouter = router({
     bots: router({
       recurring: recurringRouter(recorder('trpc.recurring', calls) as never),
-      grid: gridRouter(recorder('trpc.venueGrid', calls) as never),
     }),
     autoTopUp: autoTopUpRouter(recorder('trpc.autoTopUp', calls) as never),
     dailyLoss: dailyLossRouter(recorder('trpc.dailyLoss', calls) as never),
@@ -228,11 +226,10 @@ const REFUSED_REQUESTS = [
     },
   },
   { method: 'GET' as const, url: '/trpc/bots.recurring.list' },
-  { method: 'POST' as const, url: '/trpc/bots.grid.create', payload: {} },
   { method: 'POST' as const, url: '/trpc/autoTopUp.set', payload: { owner: OWNER, symbol: 'BTC-PERP' } },
   { method: 'POST' as const, url: '/trpc/dailyLoss.set', payload: { owner: OWNER, amount: '50' } },
   { method: 'POST' as const, url: '/trpc/profitLock.set', payload: { owner: OWNER, address: OWNER } },
-  { method: 'GET' as const, url: '/trpc/bots.recurring.list,bots.grid.list?batch=1' },
+  { method: 'GET' as const, url: '/trpc/bots.recurring.list,bots.recurring.list?batch=1' },
   { method: 'GET' as const, url: AGENT_ORDERS_PATH },
   { method: 'POST' as const, url: '/api/v1/not-a-real-route', payload: {} },
 ] as const;
