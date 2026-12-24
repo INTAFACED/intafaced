@@ -112,7 +112,7 @@ const EntryExitRow = z
   }));
 const Rows = EntryExitRow.array();
 
-const EMPTY_CACHE_MS = 10_000;
+const EMPTY_CACHE_MS = 30_000;
 
 export class SqlEntryExitStore implements EntryExitStore {
   private waitingEmptyUntil = 0;

@@ -1,4 +1,4 @@
-import { createJobHost, type JobHost } from '../futures/job-host.js';
+import { createJobHost, noteJobIdle, type JobHost } from '../futures/job-host.js';
 import type { SqlHistoryDatasets } from './history-datasets.js';
 import type { SqlVenueHistory, VenueTapeLevel, VenueTapePrint } from './venue-history.js';
 
@@ -103,6 +103,7 @@ export function startHistoryJobs(deps: HistoryJobsDeps): HistoryJobsHandle {
         lastBuildDay = day;
         lastBuildCheckAt = res.at.getTime();
       }
+      if (res.kept === 0 && res.built === 0) noteJobIdle(15_000);
     });
   }
   return { host, stop: () => host.stopAll() };

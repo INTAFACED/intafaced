@@ -214,7 +214,7 @@ const offerOf = (r: OfferRow): ProfitLockOffer => ({
   publishedAt: r.published_at,
 });
 
-const EMPTY_CACHE_MS = 10_000;
+const EMPTY_CACHE_MS = 30_000;
 
 export class SqlProfitLockStore implements ProfitLockStore {
   private allEmptyUntil = 0;

@@ -1,5 +1,6 @@
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
+import { noteJobIdle } from '../futures/job-host.js';
 import { requireOperator } from './common.js';
 import { readChartScalars } from './chart-owner-values.js';
 
@@ -132,7 +133,10 @@ export interface FeedWatchResult {
 export async function runFeedWatchTick(sql: Sql, now: Date = new Date()): Promise<FeedWatchResult> {
   const ages = await readAges(sql);
   const boundarySeconds = ages.staleSeconds;
-  if (boundarySeconds === null) return { checked: 0, drops: 0, reconnects: 0, boundaryUnset: true };
+  if (boundarySeconds === null) {
+    noteJobIdle(30_000);
+    return { checked: 0, drops: 0, reconnects: 0, boundaryUnset: true };
+  }
   const rows = await readTicks(sql);
   let drops = 0;
   let reconnects = 0;
@@ -169,5 +173,6 @@ export async function runFeedWatchTick(sql: Sql, now: Date = new Date()): Promis
     if (wrote === 'drop') drops += 1;
     if (wrote === 'reconnect') reconnects += 1;
   }
+  if (checked === 0 && drops === 0 && reconnects === 0) noteJobIdle(30_000);
   return { checked, drops, reconnects, boundaryUnset: false };
 }

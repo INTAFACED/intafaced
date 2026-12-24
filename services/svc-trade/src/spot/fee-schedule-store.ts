@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import { wakeJob } from '../futures/job-host.js';
 import { parseFeeScheduleJson, type OwnerFeeSchedule } from './fee-schedule.js';
 
 export interface FeeScheduleVersionRow {
@@ -23,7 +24,7 @@ interface VersionDbRow {
   created_at: Date;
 }
 
-const DEFAULT_FEE_SCHEDULE_CACHE_MS = 5_000;
+const DEFAULT_FEE_SCHEDULE_CACHE_MS = 30_000;
 
 interface CachedFeeScheduleWindow {
   readonly row: { version: string; schedule: Record<string, unknown> } | null;
@@ -46,6 +47,7 @@ const parsedScheduleCache = new WeakMap<object, OwnerFeeSchedule>();
 export function invalidateFeeScheduleCache(sql: Sql): void {
   feeScheduleEpoch.set(sql, (feeScheduleEpoch.get(sql) ?? 0) + 1);
   feeScheduleCache.delete(sql);
+  wakeJob('spot.fee_tier_snapshot');
 }
 
 const feeVersionLabel = (version: string): string => `v${version}`;
