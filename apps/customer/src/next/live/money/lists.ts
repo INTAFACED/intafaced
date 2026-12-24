@@ -8,7 +8,7 @@ import type { ApiResult } from '../../../shared/api';
 import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueStatus } from '../services';
-import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { all, derive, has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import { movedOf, type Arrived, type Departed, type Moved, type Passed } from './moved';
 import { mine, spending } from './reads';
 
@@ -184,6 +184,26 @@ export function passages(get: Get): { name: string; now: Answer<Passage> }[] {
 // ---------------------------------------------------------------- Spending
 
 const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MOVES_LIST, { limit: 100 }, { signal }), 15_000);
+
+/** Where money is on its way and what came or left last, without the long lists of trades. Every list has to answer: otherwise "nothing is on its way" isn't known. */
+export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
+  const { address } = get(owner);
+  const own = spending(get) === null ? { value: [], at: Date.now() } : ownMoves(get);
+  return all([arrived(get), landings(get), left(get), departed(get), own], (came, coming, went, sent, bank) =>
+    movedOf({
+      address: low(address),
+      fills: [],
+      funding: [],
+      arrivals: came,
+      landings: coming,
+      left: went,
+      departed: sent,
+      passed: [],
+      own: bank,
+      door: null,
+    }),
+  );
+});
 
 // ---------------------------------------------------------------- all of them
 

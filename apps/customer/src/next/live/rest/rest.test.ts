@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Account, Event, Fill, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
-import type { Place } from '../../plug/money';
+import type { Move, Place } from '../../plug/money';
 import { cell, type Cell } from '../cell';
+import { movedOf, type Landing } from '../money/moved';
+import { movesOf } from '../money/moves';
 import { untoldOf, type Untold } from '../trades-of';
 import { answersFrom } from './index';
 import { spanOf } from './when';
@@ -27,6 +29,7 @@ function world() {
     untold: cell<readonly Untold[]>(known([])),
     fills: cell<readonly Fill[]>(known([])),
     events: cell<readonly Event[]>(known([])),
+    moves: cell<readonly Move[]>(known([])),
     places: cell<readonly Place[]>(NOT_READ),
     mayLeave: cell<string>(NOT_READ),
     markets: cell<readonly Market[]>(known([])),
@@ -62,6 +65,7 @@ describe('questions about the own account', () => {
       reads.trades,
       reads.fills,
       reads.events,
+      reads.moves,
     ] as never;
     for (const one of all) one.set(NOT_READ);
     for (const asked of [
@@ -111,6 +115,30 @@ describe('questions about the own account', () => {
     expect(asks.read()).toMatchObject({ value: expect.arrayContaining(['Are my positions protected?']) });
     reads.positions.set(known([long('SOL-PERP', { stop: stop() })]));
     expect(told('are my positions protected?')?.title).toBe('Every position has a stop');
+  });
+
+  // Catches: "No transfer is on its way" while a deposit waits for the network, so that somebody sends it a second time.
+  it('finds a deposit that is still being confirmed, and says when one was not credited', () => {
+    const { reads, told, asks } = world();
+    const landing = (status: Landing['status']): readonly Move[] => {
+      const one: Landing = { txHash: '0xa', asset: 'USDC', amount: '25.5', status, seenAt: new Date(NOW - 60_000).toISOString() };
+      const none = { fills: [], funding: [], arrivals: [], left: [], departed: [], passed: [], own: [], door: null };
+      return movesOf(movedOf({ ...none, address: '0x1', landings: [one] }), NOW);
+    };
+    reads.moves.set(known(landing('confirming')));
+    expect(told('where is my deposit?')).toMatchObject({
+      title: 'One transfer is on its way',
+      lines: [{ text: '25.5 USDC' }, { words: 'Where it is', text: 'On its way to your trading account.' }],
+      about: { kind: 'move', id: 'deposit:0xa' },
+    });
+    expect(asks.read()).toMatchObject({ value: expect.arrayContaining(['Where is my deposit?']) });
+    reads.moves.set(known(landing('not_credited')));
+    expect(told('where is my deposit?')).toMatchObject({
+      title: 'Your last transfer was not credited',
+      lines: [{ bad: true }, { bad: true }],
+    });
+    reads.moves.set(known([]));
+    expect(told('where is my deposit?')?.title).toBe('No transfer is on its way');
   });
 
   // Catches: a loss that closed yesterday left out of "your trades made $X", because its position was opened before the fills we read.

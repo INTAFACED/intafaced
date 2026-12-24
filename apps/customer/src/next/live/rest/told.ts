@@ -25,7 +25,7 @@ import type {
   Trade,
   Who,
 } from '../../plug';
-import type { Place } from '../../plug/money';
+import type { Move, Place } from '../../plug/money';
 import type { Told, Topic } from '../../plug/rest';
 import { cents, coinOf, shown } from '../orders/words';
 import type { Untold } from '../trades-of';
@@ -43,6 +43,8 @@ export interface ToldReads {
   untold: Live<readonly Untold[]>;
   fills: Live<readonly Fill[]>;
   events: Live<readonly Event[]>;
+  /** As the money rooms tell them: open ones first, then the newest. */
+  moves: Live<readonly Move[]>;
   places: Live<readonly Place[]>;
   mayLeave: Live<Dec>;
   markets: Live<readonly Market[]>;
@@ -214,20 +216,32 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
 
+/** It left and nobody has seen it arrive. */
+export const isUnderWay = (one: Move): boolean => one.endedAt === null;
+
 function moves(reads: ToldReads, topic: Topic | null): Told | null {
-  const all = valueOf(reads.events)?.filter((one) => one.what === 'deposit' || one.what === 'withdrawal' || one.what === 'transfer');
+  const all = valueOf(reads.moves);
   if (!all) return null;
-  const coming = all.filter((one) => one.state === 'on its way');
-  const lines = (coming.length > 0 ? coming : all)
-    .slice(0, 5)
-    .map((one): Line => ({ words: `${one.words}, ${day(one.at)}`, ...(one.amount ? { amount: one.amount } : { text: one.state }) }));
+  const coming = all.filter(isUnderWay);
+  const [last] = all;
+  const lines = (coming.length > 0 ? coming : all).slice(0, 5).flatMap((one): Line[] => {
+    const lost = one.state === 'not credited' || one.state === 'came back';
+    return [
+      { words: `${one.words}, ${day(one.startedAt)}`, text: `${shown(one.amount)} ${one.asset}`, ...(lost ? { bad: true } : {}) },
+      ...(isUnderWay(one) || lost ? [{ words: 'Where it is', text: one.problem ?? one.now.words, ...(lost ? { bad: true } : {}) }] : []),
+    ];
+  });
   const title =
     coming.length === 1
       ? 'One transfer is on its way'
       : coming.length > 1
         ? `${coming.length} transfers are on their way`
-        : 'No transfer is on its way';
-  return { title, lines, go: MONEY, topic, about: { kind: 'move', id: coming[0]?.id ?? null } };
+        : last?.state === 'not credited'
+          ? 'Your last transfer was not credited'
+          : last?.state === 'came back'
+            ? 'Your last transfer didn’t go through'
+            : 'No transfer is on its way';
+  return { title, lines, go: MONEY, topic, about: { kind: 'move', id: (coming[0] ?? last)?.id ?? null } };
 }
 
 /** The week that ends today: what "how am I doing" means while no other time is named. */
