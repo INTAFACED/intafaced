@@ -231,10 +231,9 @@ export const fewWinsWords = (one: { many: number; won: Scaled; without: Scaled }
 export const backWords = (one: { top: Scaled; at: number; gone: Scaled; by: number }) =>
   `By ${dayDate(one.at)} your trades were up ${money(one.top)}. By ${dayDate(one.by)} ${money(one.gone)} of it was gone.`;
 export const liquidatedWords = (one: { trades: number; lost: Scaled; part: Scaled; since: number | null }) =>
-  reaching(
-    one.since,
-    `${Count(one.trades)} of your trades ended in a liquidation. ${one.trades === 1 ? 'It' : 'They'} cost ${money(one.lost)}, ${share(one.part)} of all you lost.`,
-  );
+  `${Count(one.trades)} of your trades${one.since === null ? '' : ` ${sinceWords(one.since)}`} ended in a liquidation. ${
+    one.trades === 1 ? 'It' : 'They'
+  } cost ${money(one.lost)}, ${share(one.part)} of all you lost${one.since === null ? '' : ' in that time'}.`;
 
 // ---------------------------------------------------------------- how far the past reaches
 
@@ -263,6 +262,7 @@ export const HOW = {
   closed: (n: number) => `${numbered(n, 'closed trade')}, with their fees and funding.`,
   compared: (n: number, of: number) =>
     `${shown(String(n))} of ${numbered(of, 'closed trade')}, with their fees and funding. It was so in the older half of them and in the newer one.`,
+  added: (n: number, of: number) => `${HOW.compared(n, of)} At least a quarter of each was added while it was behind.`,
   middle: (n: number) => `The middle one of each, out of ${numbered(n, 'closed trade')}.`,
   rates: (fees: Scaled) => `In the trades you closed. What was opened at the market’s price cost ${money(fees)} in fees.`,
 } as const;
