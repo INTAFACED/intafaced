@@ -343,7 +343,10 @@ function Keep() {
   if (first.visitor)
     return (
       <>
-        <small>Nothing is saved yet. With an account here it is yours to trade, in play money.</small>
+        <small>
+          Nothing is saved yet. With an account it’s yours to trade, in play money
+          {first.now?.at === 'read' && first.now.found.address ? ', and we keep the address with it.' : '.'}
+        </small>
         <div className="ft-row ft-keep">
           <button type="button" className="press" onClick={() => void first.copy?.copy().then(() => enter('new'))}>
             Make an account to keep it

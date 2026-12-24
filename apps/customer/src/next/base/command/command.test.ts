@@ -216,6 +216,31 @@ it('asks on the line itself where the box has no window, and only the next press
   await vi.waitFor(() => expect(clear.mock.calls).toEqual([[false], [true]]));
 });
 
+// Catches: somebody without an account asked to put a copy in place of an account they don't have, again after every yes, with no way on.
+it('shows a visitor the account behind a typed address on Home, and asks them nothing', async () => {
+  const address = `0x${'9'.repeat(40)}`;
+  const found = partial<Found>({ address, at: 1 });
+  const read = vi.fn(async (): Promise<CopyNow> => ({ at: 'read', found, asks: null, refused: null, made: null, visiting: true }));
+  const visit = vi.fn();
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live<CopyNow>({ at: 'none' }), read });
+  const box = new Command(partial<Plug>({ ...plug, copy, who: live({ as: 'visitor', name: null, blocked: null }) }), {
+    here: () => null,
+    open: () => undefined,
+    owns: true,
+    visit,
+  });
+  for (const typed of [address, `use the trades of ${address}`]) {
+    visit.mockClear();
+    box.open();
+    box.type(typed);
+    expect(box.read().rows.map((one) => one.title)).not.toContain('Use its trades as play money');
+    box.run(box.read().rows.find((one) => one.title === 'See it on Home as yours'));
+    await vi.waitFor(() => expect(visit).toHaveBeenCalledWith({ room: 'home' }));
+    expect(box.read()).toMatchObject({ open: false, ask: null });
+  }
+  expect(read).toHaveBeenCalledWith({ address });
+});
+
 // Catches: a pasted key that only trades is read as another address, so the yes to it stood under every address typed after it and copied the wrong one.
 it('offers the yes to a reading only under the address it was sent for', async () => {
   const [key, other] = [`0x${'5'.repeat(40)}`, `0x${'6'.repeat(40)}`];
