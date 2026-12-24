@@ -60,7 +60,7 @@ export const TRADE_WORK_ITEMS = defineProcedure({
   service: 'svc-trade',
   module: 'trade',
   access: { caller: 'signedIn' },
-  refusals: { 'trade.margin_use_levels_unset': 'SERVICE_UNAVAILABLE' },
+  refusals: { 'trade.margin_use_levels_unset': 'SERVICE_UNAVAILABLE', 'trade.margin_use_unread': 'SERVICE_UNAVAILABLE' },
   accept: accept('trade'),
   samples: [{ verdict: 'accept' }],
 });

@@ -30,6 +30,8 @@ const schema = serviceEnvSchema
       /** External: Hyperliquid's test network limits reads to 1200 weight a minute per IP. */
       TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      /** How long the week's profit that a profit lock read stands before it is read again (src/venue/profit-lock.ts). 0 reads it on every pass. */
+      TRADE_PROFIT_LOCK_READ_EVERY_MS: z.coerce.number().int().min(0).default(0),
       /** How often one listed market's day of hourly candles is read ahead (src/venue/venue-day-lines.ts). Blank reads none ahead. */
       TRADE_VENUE_DAY_LINES_PACE_MS: z.string().default(''),
       /** NO DEFAULT trade.wallet_watch_unset */
