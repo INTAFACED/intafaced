@@ -1070,7 +1070,7 @@ body {
 @media (min-width: 1701px) and (max-width: 1800px) {
   .home .have {
     & .way {
-      width: 72px;
+      width: 62px;
     }
     & .n {
       width: 80px;
@@ -1124,6 +1124,114 @@ body {
   }
   .home .trades .trade > .name {
     flex-basis: 104px;
+  }
+}
+/* In a narrow card a name stays whole: first what a coin made today steps back (the card of the last 24 hours says it), and of a trade the way to its ends. */
+.home .own {
+  container: own/inline-size;
+}
+.home .mid {
+  container: mid/size;
+}
+@container own (max-width: 400px) {
+  .home .coins .have .made {
+    width: 70px;
+  }
+}
+@container own (max-width: 374px) {
+  .home .coins .have .made,
+  .home .offer .have .far {
+    display: none;
+  }
+  .home .offer .have .n {
+    width: 72px;
+  }
+}
+@container mid (max-width: 386px) {
+  .home .trades .track {
+    display: none;
+  }
+  .home .trades .trade > .name {
+    flex: 1 1 0;
+  }
+}
+/* Two rows of small charts under the trades only where both fit: none is cut off by the window. */
+@media (max-width: 1560px) {
+  @container mid (max-height: 440px) {
+    .home .trades:has(.trade:nth-child(3)) ~ .watch {
+      flex: 1 0 92px;
+      & > :nth-child(n + 3) {
+        display: none;
+      }
+    }
+  }
+  @container mid (max-height: 395px) {
+    .home .trades:has(.trade:nth-child(2)) ~ .watch {
+      flex: 1 0 92px;
+      & > :nth-child(n + 3) {
+        display: none;
+      }
+    }
+  }
+  @container mid (max-height: 345px) {
+    .home .trades ~ .watch {
+      flex: 1 0 92px;
+      & > :nth-child(n + 3) {
+        display: none;
+      }
+    }
+  }
+}
+@media (max-width: 1240px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) 320px;
+  }
+  .home .while .n + .far,
+  .home .movers .way {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .glass .bar {
+    justify-content: flex-start;
+    padding-left: 84px;
+  }
+  .home .hero-head strong {
+    font-size: 30px;
+  }
+}
+/* Half a screen: the side column lies under the rest instead of taking half of it. Home never scrolls, because the glass under it stands still. */
+@media (max-width: 1020px) {
+  .home {
+    grid-template: minmax(0, 33%) minmax(0, 1fr) minmax(0, 0.8fr) / minmax(0, 1fr) minmax(0, 1.04fr);
+    grid-template-areas: 'hero hero' 'mid coins' 'aside aside';
+  }
+  .home .aside {
+    flex-direction: row;
+    & > * {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    & > .while,
+    & > .movers :is(.far, .title .dim) {
+      display: none;
+    }
+    & .need .name small {
+      white-space: normal;
+    }
+  }
+}
+/* Low as well: of the side column only what needs the person stays, two of them at a time, and open trades come before the small charts. */
+@media (max-width: 1020px) and (max-height: 899px) {
+  .home {
+    grid-template-rows: minmax(0, 42%) minmax(0, 1fr) auto;
+  }
+  .home .aside > :is(.coming, .movers),
+  .home .trades ~ .watch {
+    display: none;
+  }
+  .home .needs .list {
+    max-height: calc(2 * var(--need-height));
   }
 }
 .home .watch {
