@@ -283,6 +283,18 @@ describe('whose money it is', () => {
     expect(change('1W', 'everything').read()).toEqual({ is: 'unknown', why: 'Your deposits at the exchange couldn’t be read.' });
   });
 
+  // Catches: Home without its line, its day and its week for everybody, because the moves on one network that holds nothing couldn't be read (#17416).
+  it('still says what changed without a network that holds nothing, names it once, and books no statement', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set('passage', no);
+    const [then, { moneyWith }] = [await import('./then'), await import('./rooms')];
+    const [change, worth] = [then.change('1W', 'everything').read(), then.worth('1W', 'everything').read()];
+    expect(change).toMatchObject({ is: 'known', value: { from: '0', to: '1020.5', deposits: '1000', trading: '20.5' } });
+    expect('value' in change && change.value.note?.match(/Base Sepolia/g)).toHaveLength(1);
+    expect('value' in worth && worth.value.map((one) => one.v)).toEqual([0, 1000, 1020.5]);
+    expect(moneyWith().statements.read()).toMatchObject({ is: 'unknown' });
+  });
   // Catches: a calendar of what each day made going blank because the list of deposits didn't answer, which no day's result needs.
   it('still says what each day made while only the deposits are silent', async () => {
     account('0xann', 'ann', '1020.5');

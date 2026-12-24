@@ -180,13 +180,20 @@ export const pastFor = perKey((key) => {
     const parts: readonly Answer<unknown>[] = [lists, seen, now, held, all, ...written];
     for (const one of parts) if (!has(one)) return one;
     if (!has(lists) || !has(seen) || !has(now) || !has(held) || !has(all)) return LOADING;
-    const gap = lists.value.gaps.find((one) => of !== 'trading' || one.of === 'trading');
+    // Where nothing lies now, whatever came in has gone again, and moving money makes nothing: the rest is still true without that network.
+    // A statement also lists what came in and went, so it needs every list.
+    const empty = lists.value.gaps.filter((one) => of === 'everything' && one.chainId !== undefined && !holdsOn(get, one.chainId));
+    const gap = lists.value.gaps.find((one) => (of !== 'trading' || one.of === 'trading') && !empty.includes(one));
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
     const { everything, holdings } = seen.value;
     // what may leave a place is another question than what lies there
     const unread = seen.value.gaps
       .filter((one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-'))
+      .map((one) => `${one.words}, so it isn’t counted here.`);
+    // a network whose coins couldn't be read either is named already
+    const silentMoves = empty
+      .filter((one) => wallet(get).some(({ chainId, coins }) => chainId === one.chainId && has(coins)))
       .map((one) => `${one.words}, so it isn’t counted here.`);
     const equity = dec(account.worthNow(now.value));
     if (equity === null || (of !== 'trading' && everything === null))
@@ -252,7 +259,7 @@ export const pastFor = perKey((key) => {
       paid,
       // a place that nobody can read isn't in the total, and so not in its change either
       notes: [
-        ...(of === 'trading' ? [] : unread),
+        ...(of === 'trading' ? [] : [...unread, ...silentMoves]),
         ...(silent ? [without ? WITHOUT_SPENDING : SPENDING_AS_NOW] : []),
         ...(moved.some((one) => one.kind === 'apart') ? ['Money in a sub-account or a vault isn’t counted here.'] : []),
       ],
