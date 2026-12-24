@@ -26,6 +26,7 @@ import {
   judgeOpen,
   judgeProtect,
   leverageFor,
+  leveragePreview,
   protectionIn,
   standing,
   stopsOn,
@@ -569,7 +570,24 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
   const step = leverageStep(f, { symbol: market.symbol, leverageBps, marginMode: draft.marginMode });
   return {
     ok: true,
-    plan: { market: market.symbol, preview: blank(f), words: step.words, steps: [step], spends: true, closes: false, again: () => null },
+    plan: {
+      market: market.symbol,
+      preview: leveragePreview(f),
+      words: step.words,
+      steps: [step],
+      spends: true,
+      closes: false,
+      again: (now) => {
+        const held = positionIn(f),
+          current = positionIn(now);
+        return same(held, current) &&
+          held?.margin === current?.margin &&
+          held?.marginMode === current?.marginMode &&
+          held?.leverageBps === current?.leverageBps
+          ? null
+          : CHANGED;
+      },
+    },
   };
 }
 
