@@ -68,12 +68,79 @@ const BESIDE = /^(The .+?) was sent at .+? and has no answer yet: we are asking 
 /** Said while the new stop or target, or taking off the old one, has no answer. */
 export const BOTH_MAY_REST = 'Until then the old one may still rest beside the new one.';
 
+/** How an order stands whose answer came late (`as-it-stands.ts`). */
+export type Stands =
+  | { readonly is: 'as answered' | 'not known' }
+  | {
+      readonly is: 'open' | 'over';
+      readonly order: Pick<VenueOrder, 'amount' | 'price' | 'filled' | 'averagePrice' | 'status' | 'trigger'>;
+    }
+  /** It is no longer among those that wait. `asked`: the list that says how it ended doesn't have it yet. */
+  | { readonly is: 'gone'; readonly asked: boolean };
+type Sent = NonNullable<Told['order']>;
+
+const roleOf = ({ role }: { readonly role: string }): 'stop' | 'target' => (/stop/.test(role) ? 'stop' : 'target');
+/** The words for one that ended before all of it filled. */
+const ENDED: Readonly<Record<string, string>> = { canceled: 'was cancelled', expired: 'expired', rejected: 'was turned down' };
+
+/** What is known of an order that did reach the exchange, as it stands. */
+export function orderWords(market: string, sent: Pick<Sent, 'side' | 'amount' | 'price' | 'trigger'>, stands: Stands): string {
+  const coin = coinOf(market);
+  const ended = stands.is === 'over' ? (ENDED[stands.order.status] ?? null) : null;
+  const checked = 'How it stands now is being checked.';
+  if (sent.trigger) {
+    const says = `The ${roleOf(sent.trigger)} in ${coin} at ${shown(sent.trigger.price)} did reach the exchange`;
+    if (stands.is === 'open') return `${says} and stands there.`;
+    if (stands.is === 'over') return `${says}, and ${ended ?? 'has gone off'} since.`;
+    return `${says}.${stands.is === 'gone' ? ' It no longer stands there.' : stands.is === 'not known' ? ` ${checked}` : ''}`;
+  }
+  const lead = 'Your order did reach the exchange';
+  if (stands.is === 'open' || stands.is === 'over') {
+    const { amount, price, averagePrice, filled } = stands.order;
+    const what = `${shown(amount)} ${coin} at ${shown(price)}`;
+    const did = sent.side === 'buy' ? 'bought' : 'sold';
+    if ((dec(filled) ?? ZERO) === ZERO)
+      return stands.is === 'open' ? `${lead} and rests there: ${what}.` : `${lead} and ${ended ?? 'is over'}: ${what}. Nothing was ${did}.`;
+    const part = dec(filled) !== dec(amount);
+    const rest = !part ? '' : stands.is === 'open' ? ' The rest still waits there.' : ended ? ` The rest ${ended}.` : '';
+    return `${lead}: ${did} ${shown(filled)} of ${shown(amount)} ${coin}${averagePrice ? ` at ${shown(averagePrice)}` : ''}.${rest}`;
+  }
+  const says = `${lead}: ${shown(sent.amount)} ${coin} at ${shown(sent.price)}.`;
+  return stands.is === 'gone'
+    ? `${says} It no longer waits there.${stands.asked ? ' How it ended is being checked.' : ''}`
+    : `${says} ${checked}`;
+}
+
 /** What became of something that had no answer. `stays`: the order it was to take the place of, which still rests. */
-export function became(held: Held, found: Exclude<Found, { is: 'waiting' }>, stays: VenueOrder | null = null): string {
+export function became(
+  held: Held,
+  found: Exclude<Found, { is: 'waiting' }>,
+  stays: VenueOrder | null = null,
+): Pick<Told, 'words' | 'order' | 'beside'> {
   const says = endOf(held, found);
-  if (!stays?.trigger) return says;
-  const role = /stop/.test(stays.trigger.role) ? 'stop' : 'target';
-  return `${says} The old ${role} at ${shown(stays.trigger.price)} still rests beside it. Cancel that one if only the new one should stay.`;
+  const order = found.is === 'reached' ? found.order : null;
+  const id = order?.venueClientOrderId ?? order?.venueOrderId;
+  const { after = [] } = held;
+  // one that is over already is told for good, and of a single step around an order only that step is told
+  const waits = order?.status === 'open' && id && !BESIDE.test(held.words);
+  const { side, amount, price, trigger } = order ?? {};
+  const kept: Pick<Told, 'order'> =
+    waits && side && amount && price
+      ? {
+          order: {
+            id,
+            side,
+            amount,
+            price,
+            ...(trigger ? { trigger: { role: trigger.role, price: trigger.price } } : {}),
+            unsent: after.join(' '),
+          },
+        }
+      : {};
+  const old = stays?.venueClientOrderId ?? stays?.venueOrderId;
+  if (!stays?.trigger || !old) return { words: says, ...kept };
+  const words = `The old ${roleOf(stays.trigger)} at ${shown(stays.trigger.price)} still rests beside it. Cancel that one if only the new one should stay.`;
+  return { words: `${says} ${words}`, ...kept, beside: { id: old, words } };
 }
 
 /** The order itself is there, with nothing left to send or to cancel: whoever sent it has nothing to do. */
@@ -102,17 +169,13 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
   const unsent = after.map((one) => ` ${one}`).join('');
   if (!order) return `What was sent in ${coin} did reach the exchange.${unsent}`;
   if (didNothing(order)) return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
-  if (order.trigger)
-    return `The ${/stop/.test(order.trigger.role) ? 'stop' : 'target'} in ${coin} at ${shown(order.trigger.price)} did reach the exchange.${unsent}`;
-  if ((dec(order.filled) ?? ZERO) === ZERO)
-    return `Your order did reach the exchange and rests there: ${shown(order.amount)} ${coin} at ${shown(order.price)}.${unsent}`;
-  const at = order.averagePrice ? ` at ${shown(order.averagePrice)}` : '';
-  return `Your order did reach the exchange: ${order.side === 'buy' ? 'bought' : 'sold'} ${shown(order.filled)} of ${shown(order.amount)} ${coin}${at}.${unsent}`;
+  const stands: Stands = order.trigger ? { is: 'as answered' } : { is: order.status === 'open' ? 'open' : 'over', order };
+  return `${orderWords(market, { ...order, trigger: order.trigger ?? undefined }, stands)}${unsent}`;
 }
 
-/** The same, also for what today's desk found out: it keeps no words. */
-export const toldWords = ({ market, since, words, reached }: Told): string =>
-  words ||
+/** The same, also for what today's desk found out: it keeps no words. One from before its order was kept can't be looked up, so it never says "rests". */
+export const toldWords = ({ market, since, words, reached, order }: Told): string =>
+  (order ? words : words.replace(/^(Your order did reach the exchange) and rests there:/, '$1:')) ||
   (reached
     ? `What was sent in ${coinOf(market)} at ${clock(since)} did reach the exchange.`
     : `What was sent in ${coinOf(market)} at ${clock(since)} bought and sold nothing.`);
