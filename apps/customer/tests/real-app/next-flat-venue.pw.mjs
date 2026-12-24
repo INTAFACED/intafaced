@@ -1,6 +1,8 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
 import { nextVenue, wallet, START } from './next-venue.mjs';
+import { privateKeyToAccount } from 'viem/accounts';
+import { signedOnVenue, venueNow } from './venue-door.mjs';
 import { venueRecord } from './venue.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 import { afterClosing } from './next-balances.mjs';
@@ -30,6 +32,12 @@ test('J-derivatives-05 #5 one review closes opposite positions once and cancels 
   test.setTimeout(320_000);
   page.setDefaultTimeout(30_000);
   const { owner, privateKey } = await wallet(long.market);
+  await signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), {
+    kind: 'update_leverage',
+    symbol: short.market,
+    leverageBps: 50_000,
+    marginMode: 'isolated',
+  });
   await openToTrade(page, run.read().listed, privateKey);
   const record = async (path, more) => (await venueRecord(owner, path, more)).value;
   const current = () => record('/positions');
