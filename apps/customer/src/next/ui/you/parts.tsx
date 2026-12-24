@@ -95,7 +95,7 @@ export function Stranger(): JSX.Element | null {
           </span>
         </span>
         {STOPS.map(([k, w]) => (
-          <small key={k}>{w.replace('-', '\u2011')}</small>
+          <small key={k}>{w.replace('-', '\u2011').replace('everything', 'every\u00ADthing')}</small>
         ))}
       </header>
       {all.map((r) => {
