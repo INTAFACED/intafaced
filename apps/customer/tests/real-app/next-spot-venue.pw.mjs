@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { coinsOnRecord } from './next-coins.mjs';
 
-import { expectFront, openToTrade } from './next-front.mjs';
+import { CHOOSE, chooseWallet, expectFront, openToTrade } from './next-front.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 
 const run = nextVenue('spot');
@@ -34,7 +34,7 @@ test('buy a coin and sell part of it from Markets, matching each review and both
 
       await page.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ }).fill(typed);
       const confirm = page.getByRole('button', { name: /^Review\b/, disabled: false });
-      const choices = ['Open your wallet', 'Allow trading', 'Agree to the fee', 'Allow stops'];
+      const choices = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
       for (let step = 0; step <= choices.length; step++) {
         const next = async () => {
           if (await confirm.isVisible()) return confirm;
@@ -59,6 +59,7 @@ test('buy a coin and sell part of it from Markets, matching each review and both
           break;
         }
         await choice.grant.click();
+        if (choice.name === CHOOSE) await chooseWallet(page);
         granted.add(choice.name);
       }
       const hold = button(buy ? /^Hold to buy .*BTC/i : /^Hold to sell .*BTC/i);

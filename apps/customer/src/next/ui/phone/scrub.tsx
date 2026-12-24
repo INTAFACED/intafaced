@@ -25,6 +25,7 @@ import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
 import { EDGE, SWIPES, tick } from './touch.ts';
 import { useKept, useOn } from '../columns/kept.ts';
+import { useOutside } from '../columns/outside.ts';
 
 const PAST = 0.58,
   ROOM = 36,
@@ -121,6 +122,7 @@ export function Scrub(): JSX.Element {
     if (x < then + ROOM || !ahead) return { is: 'now' };
     return { is: 'if', move: Math.max(-REACH, Math.min(REACH, Math.round((((x - then - ROOM) / ahead) * 2 * REACH - REACH) * 200) / 200)) };
   };
+  const came = useOutside();
   const pts = useMemo<readonly Point[]>(() => {
     const from = Date.now() - ms;
     return (points ?? []).filter((p) => p.t >= from && p.v > 0);
@@ -151,7 +153,7 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, past, pts, plug, inked, turn, away, under, l], () => {
+  useOn([w, then, past, pts, plug, came, inked, turn, away, under, l], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -210,8 +212,8 @@ export function Scrub(): JSX.Element {
       const taken: [number, number][] = [];
       // Money that came in is not a win: it is written where it happened.
       if (!away)
-        for (const e of known(plug.events.read()) ?? []) {
-          if (e.what !== 'deposit' || !e.amount || e.at < Date.now() - ms || / in transit /.test(e.words)) continue;
+        for (const e of came) {
+          if (e.what !== 'deposit' || !e.amount || e.at < Date.now() - ms) continue;
           const X = here - ((Date.now() - e.at) / ms) * here;
           g.save();
           g.setLineDash([2, 3]);

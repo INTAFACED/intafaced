@@ -273,13 +273,26 @@ export interface SendingJoins {
   readonly whileAsked: <T>(store: { read(): T; watch(onChange: () => void): () => void }) => () => T;
 }
 
+const atWork = (() => {
+  let id: string | null = null;
+  const watchers = new Set<() => void>();
+  return {
+    read: () => id,
+    watch: (onChange: () => void) => (watchers.add(onChange), () => void watchers.delete(onChange)),
+    set(next: string | null) {
+      id = next;
+      watchers.forEach((one) => one());
+    },
+  };
+})();
+
 /** The moves this browser wrote down, the open ones first. Those the exchange lists too are told with what it says. */
 const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Row[]> => {
   const now = get(mine);
   if (now === null) return { missing: 'unread', why: UNKEPT.why };
   if (now.length === 0) return { value: [], at: Date.now() };
   const [out, into] = [account.withdrawals(get), account.deposits(get)];
-  const called = names(get);
+  const [called, busy] = [names(get), get(atWork)];
   const value = now.map((one) =>
     rowOf(
       one,
@@ -289,6 +302,7 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
       },
       Date.now(),
       one.to === null ? null : called.get(one.to.toLowerCase()),
+      one.id === busy,
     ),
   );
   value.sort(
@@ -346,6 +360,7 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
       ),
     },
     moved: reloadAllVenueReads,
+    works: atWork.set,
     book: (address) => books(address.toLowerCase()),
   });
   return { money: { preview, review, send, reply }, rows, verified: level, coins, start };

@@ -11,13 +11,15 @@ import { MemoryFreezeRead } from '../quant/live-run/ports.js';
 import { InMemoryRecurringStore } from '../recurring/store.js';
 import { RecurringBuys } from '../recurring/recurring-buys.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze } from '../self-freeze-events.js';
+import { InMemoryEntryExitStore } from './entry-exit-store.js';
+import { VenueEntryExits } from './entry-exits.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { InMemoryEngineProtectionStore } from './protection-store.js';
 import { VenueProtections } from './protections.js';
 import { InMemorySpotConditionalStore } from './spot-conditional-store.js';
 import { VenueSpotConditionals } from './spot-conditionals.js';
-import { InMemoryServerAgentKeyStore, SERVER_AGENT_RENEW_BEFORE_MS, SERVER_AGENT_TTL_MS } from './server-agent-keys.js';
+import { InMemoryServerAgentKeyStore, SERVER_AGENT_RENEW_BEFORE_MS, SERVER_AGENT_TTL_MS, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -408,7 +410,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
     const before = await agents();
     await spot.prepareAgent(person, owner);
-    expect((await keys.list({ userId: USER, venueId, owner, kind: 'spot-orders' })).map((k) => k.status)).toEqual([
+    expect((await keys.list({ userId: USER, venueId, owner, kind: 'protections' })).map((k) => k.status)).toEqual([
       'active',
       'pending_renewal',
     ]);
@@ -417,5 +419,149 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     freeze.frozenUsers.add(USER);
     await spot.applySelfFreeze(USER);
     expect(await resting()).toEqual([]);
+  });
+
+  describe('the stops on trades and on coins sign with one agent', () => {
+    const both = () => {
+      const gates = { liveTier: async () => 'full' as const, freeze, now: () => clock };
+      const exits = new VenueEntryExits({
+        ...gates,
+        door,
+        store: new InMemoryEntryExitStore(),
+        keys: new ServerAgentKeys({ store: keys, keySeed: SEED, now: () => clock }),
+        notices: { failed: async () => {} },
+        closeSlippageBps: 500,
+      });
+      const waitingExits = (userId: string, of: string) => exits.waitingFor(userId, of);
+      const base = { ...gates, door, keys, keySeed: SEED, waitingExits };
+      const protections: VenueProtections = new VenueProtections({
+        ...base,
+        entryExits: exits,
+        store: new InMemoryEngineProtectionStore(),
+        sharedWith: () => [spot],
+        closeSlippageBps: 500,
+      });
+      const spot: VenueSpotConditionals = new VenueSpotConditionals({
+        ...base,
+        store: new InMemorySpotConditionalStore(),
+        sharedWith: () => [protections],
+      });
+      return { protections, spot, exits };
+    };
+    const device = async (agentName: string) =>
+      signAndSend(
+        await door.prepare(
+          person,
+          {
+            owner,
+            signer: { role: 'owner', address: owner },
+            intent: { kind: 'approve_agent', agentAddress: key(id('device')).address.toLowerCase(), agentName, validUntil: null },
+            actionKey: `session:${owner}:${id('s')}`,
+          },
+          { sessionKey: true },
+        ),
+      );
+    const coinStop = { side: 'sell', quantity: '1', kind: 'stop_market', triggerPrice: '9' };
+    const trail = { symbol: ETH, kind: 'trailing_stop', side: 'sell', quantity: '0.1', trailingDistance: '100', triggerSource: 'mark' };
+
+    // Catches: a person who trades on a Mac and a phone and allowed stops has used the exchange's three places, so a stop on a coin could never be allowed.
+    it.each(['protections', 'spot'] as const)(
+      'beside two devices one permission covers both, and taken back at the %s side it ends both',
+      async (side) => {
+        await openIsolatedEthLong();
+        const { protections, spot } = both();
+        await device('trade-session');
+        await device('trade-session2');
+        await signAndSend(await protections.prepareAgent(person, owner));
+        expect(await names()).toEqual(['protections', 'trade-session', 'trade-session2']);
+        expect(await spot.agent(person, owner)).toMatchObject({ approved: true, agentName: 'protections' });
+
+        await spot.create(person, { owner, symbol: sym, ...coinStop, clientOrderId: id('coin') }, REGION);
+        await protections.create(person, { owner, ...trail, clientOrderId: id('trail') }, REGION);
+        for (const one of [spot, protections]) expect(await one.agent(person, owner)).toMatchObject({ activeUses: 1, otherUses: 1 });
+
+        const taken = await { protections, spot }[side].revokeAgent(person, owner);
+        const left = [...(await spot.list(person, owner)), ...(await protections.list(person, owner))];
+        expect(left.map((one) => [one.status, one.cancelReason])).toEqual([
+          ['cancelled', 'agent_revoked'],
+          ['cancelled', 'agent_revoked'],
+        ]);
+        await signAndSend(taken.revoke!);
+        expect(await names()).toEqual(['trade-session', 'trade-session2']);
+      },
+    );
+
+    // Catches: a person takes it back on the page of their coins, reads that nothing runs under it, and the stop of a futures order that still waits is never set.
+    it('names the stops of orders that have not filled at both sides, also when nothing else runs', async () => {
+      const { protections, spot, exits } = both();
+      await signAndSend(await protections.prepareAgent(person, owner));
+      const waits = { userId: USER, venueId, owner, entryKey: id('entry'), symbol: ETH, side: 'sell', region: REGION } as const;
+      await exits.save({ ...waits, clientKey: id('stop'), kind: 'stop_loss', triggerPrice: a('90'), triggerSource: 'mark' });
+      for (const one of [spot, protections])
+        expect(await one.agent(person, owner)).toMatchObject({ activeUses: 0, otherUses: 0, waitingExits: 1 });
+      // It isn't cancelled with the permission: it stays on the list, and is set once that is given again.
+      await spot.revokeAgent(person, owner);
+      expect((await exits.list(person, owner)).exits).toMatchObject([{ kind: 'stop_loss', status: 'waiting' }]);
+    });
+
+    const old = async () =>
+      signAndSend(
+        (
+          await new ServerAgentKeys({ store: keys, keySeed: SEED, now: () => clock }).prepareApproval({
+            door,
+            principal: person,
+            kind: 'spot-orders',
+            owner,
+          })
+        ).answer,
+      );
+    const names = async () => (await agents()).map((one) => one.name).sort();
+
+    it('one approved under its old name still sells, and a freeze ends it too', async () => {
+      const { spot } = both();
+      await old();
+      const sell = () =>
+        spot.sendAsAgent(
+          { userId: USER, owner, region: REGION },
+          {
+            kind: 'place_order',
+            symbol: sym,
+            side: 'sell',
+            type: 'market',
+            amount: a('1'),
+            price: a('9.8'),
+            timeInForce: 'IOC',
+            reduceOnly: false,
+            clientOrderKey: `spot-cond:${owner}:${id('old')}`,
+            builderFee: null,
+          },
+        );
+      const had = await free(baseAsset);
+      expect(await sell()).toMatchObject({ kind: 'done' });
+      expect(await free(baseAsset)).toBe(sub(had, a('1')));
+      await spot.applySelfFreeze(USER);
+      expect(await sell()).toMatchObject({ kind: 'refused' });
+      expect(await free(baseAsset)).toBe(sub(had, a('1')));
+    });
+
+    // Catches: the old agent keeps one of the three places, while the page neither shows it nor offers to take it back.
+    it('one approved under its old name is shown and taken back by itself, after the shared one', async () => {
+      await openIsolatedEthLong();
+      const { protections, spot } = both();
+      await old();
+      expect(await spot.agent(person, owner)).toMatchObject({ approved: true, agentName: 'spot-orders' });
+      await spot.create(person, { owner, symbol: sym, ...coinStop, clientOrderId: id('coin') }, REGION);
+      await signAndSend(await protections.prepareAgent(person, owner));
+      await protections.create(person, { owner, ...trail, clientOrderId: id('trail') }, REGION);
+
+      // both are there: taking back the one that signs leaves the other, and each names what ends with it
+      expect(await protections.agent(person, owner)).toMatchObject({ activeUses: 1, otherUses: 1 });
+      await signAndSend((await protections.revokeAgent(person, owner)).revoke!);
+      expect((await spot.list(person, owner))[0]).toMatchObject({ status: 'cancelled', cancelReason: 'agent_revoked' });
+      expect(await names()).toEqual(['spot-orders']);
+      expect(await spot.agent(person, owner)).toMatchObject({ approved: true, agentName: 'spot-orders', activeUses: 0, otherUses: 0 });
+      await signAndSend((await spot.revokeAgent(person, owner)).revoke!);
+      expect(await names()).toEqual([]);
+    });
   });
 });

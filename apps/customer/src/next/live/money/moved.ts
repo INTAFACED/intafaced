@@ -275,8 +275,8 @@ export function movedOf(all: Lists): Moved[] {
       to: from ? 'trading' : null,
       what: from ? 'transfer' : 'deposit',
       state: 'done',
-      words: `${asset} ${one.kind === 'deposit' ? 'deposited' : 'received'}`,
-      more: from ? 'From your wallet to trading' : null,
+      words: `${asset} ${from ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
+      more: from ? 'From your wallet' : null,
       asset,
       amount: one.amount,
       where: 'trading',
@@ -374,6 +374,9 @@ export function movedOf(all: Lists): Moved[] {
     const never = one.state === 'failed' || one.asking;
     const paid = add(one.fee.inside, one.fee.beside);
     const lands = came ? of(came.amount) : (one.lands ?? one.gross);
+    const state =
+      one.state === 'failed' ? 'failed' : one.state === 'pending' || (spent && waiting.has(low(one.ref))) ? 'on its way' : 'done';
+    const place = spent ? 'Spending' : 'your wallet';
     out.push({
       ...plain,
       id: one.id,
@@ -381,9 +384,10 @@ export function movedOf(all: Lists): Moved[] {
       kind: own ? 'own' : 'out',
       to: own ? end : null,
       what: own ? 'transfer' : 'withdrawal',
-      state: one.state === 'failed' ? 'failed' : one.state === 'pending' || (spent && waiting.has(low(one.ref))) ? 'on its way' : 'done',
-      words: `${one.asset} withdrawn`,
-      more: own ? `From trading to ${spent ? 'Spending' : 'your wallet'}` : one.to ? `To ${short(one.to)}` : null,
+      state,
+      // named after where it went, as every other move between the person's own places is
+      words: `${one.asset} ${own && state === 'done' ? `moved to ${place}` : 'withdrawn'}`,
+      more: own ? (state === 'done' ? 'From trading' : `From trading to ${place}`) : one.to ? `To ${short(one.to)}` : null,
       asset: one.asset,
       amount: str(own ? lands : -one.gross),
       where: 'trading',
@@ -491,7 +495,8 @@ export function movedOf(all: Lists): Moved[] {
                 : 'From your wallet'
               : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset,
-        amount: str(amount),
+        // a move between one's own places takes nothing away, so it has no minus
+        amount: str(door && !swap && amount < ZERO ? -amount : amount),
         where: 'wallet',
         other: door || swap ? null : one.with,
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way

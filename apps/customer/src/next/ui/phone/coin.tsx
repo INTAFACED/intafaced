@@ -113,6 +113,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         ['Close part', { k: 'close', id: a.id, market, share: '0.5' }],
         ['Target', { k: 'exit', id: a.id, market, what: 'target' }],
         ['Turn around', sure({ do: 'flip', market })],
+        ...(plug.shared ? [['Share', { k: 'share', market }] as [string, Page]] : []),
         ['Alert', { k: 'alert', id: a.id, market: a.main }],
       ]
     : [...own.slice(3), ['Alert', { k: 'alert', id: a.id, market: a.main }]];

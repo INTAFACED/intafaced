@@ -22,6 +22,7 @@ import {
   lineOf,
   NO_WALLET,
   NOT_SENT,
+  pastOf,
   REFUSED,
   RESTLESS,
   turnedOf,
@@ -42,6 +43,9 @@ const BOOKS_MS = 3_000;
 const BOOKS_LATER_MS = 60_000;
 /** While it is being read, and while the copy is made behind it. */
 const EVERY_MS = 300;
+/** The past comes some seconds behind the copy, or minutes when many people copy. Nobody waits for it. */
+const PAST_EVERY_MS = 2_000;
+const PAST_ASKED_MOST = 150;
 /** One answer that got lost says nothing. So many in a row do. */
 const LOST_MOST = 5;
 
@@ -91,8 +95,9 @@ type Press = 'read' | 'copy' | 'clear';
 
 function madeOf({ reading, copy }: View): Copied | null {
   if (!copy) return null;
-  const { positions: trades, orders, coins, copiedAt } = copy;
-  return { ...sourceOf(copy, reading?.id === copy.reading ? reading : null), copied: Date.parse(copiedAt), trades, orders, coins };
+  const { positions: trades, orders, coins, copiedAt, past } = copy;
+  const of = reading?.id === copy.reading ? reading : null;
+  return { ...sourceOf(copy, of), copied: Date.parse(copiedAt), trades, orders, coins, past: past && pastOf(past) };
 }
 
 /** `pressed`: the last press on this page. Without one, a reading that failed on an earlier visit is no news any more. */
@@ -133,6 +138,19 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     say(nowOf(next, pressed));
     if (before && before.stands !== next.stands) changed();
   };
+
+  /** Once it is there, everything that shows the past is read again. */
+  async function awaitPast(mine: number, of: string): Promise<void> {
+    for (let asked = 0; asked < PAST_ASKED_MOST && view?.copy?.past?.state === 'coming'; asked++) {
+      await new Promise((go) => setTimeout(go, PAST_EVERY_MS));
+      if (mine !== turn) return;
+      const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
+      if (mine !== turn) return;
+      if (!answer.ok || answer.data.copy?.past?.state === 'coming') continue;
+      show(answer.data);
+      changed();
+    }
+  }
 
   /** Asks how far it is until nothing more happens by itself. */
   async function follow(mine: number, of: string): Promise<void> {
@@ -180,6 +198,7 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
       if ((how === 'copy' && last.at === 'read') || (how === 'clear' && last.at === 'copied')) say({ ...last, refused: NOT_SENT });
       else notSent(NOT_SENT);
     }
+    void awaitPast(mine, of);
     return last;
   }
 
@@ -193,7 +212,7 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     last = { at: 'none' };
     const mine = ++turn;
     now.set({ is: 'loading' } satisfies Known<CopyNow>);
-    if (address !== null) void follow(mine, address);
+    if (address !== null) void follow(mine, address).then(() => (mine === turn ? awaitPast(mine, address) : undefined));
   }
 
   const books = cell<readonly Book[]>();

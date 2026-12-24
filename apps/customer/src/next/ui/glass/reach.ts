@@ -2,7 +2,8 @@
 import { useMemo } from 'react';
 import type { Point } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
-import { add, round } from '../../base/dec.ts';
+import { add } from '../../base/dec.ts';
+import { madeBy } from '../../base/made.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Counted, Dec } from '../../plug.ts';
 import { forPeople } from '../columns/state.tsx';
@@ -29,7 +30,7 @@ export const notYet = (why: string, what = 'This'): string =>
 export function useMadeInADay(of: Counted | null): Dec | null {
   const plug = usePlug(),
     c = useKnown(of ? plug.change('1D', of) : undefined);
-  return c ? round(add(c.trading, c.coins, c.funding, c.fees), 2, 'half-up') : null;
+  return c ? madeBy(c) : null;
 }
 /** What the span on the line brought. "Today" is the calendar day, as in Activity, so the last 24 hours never carry that name. Money that was added or taken out is no gain and no loss, so it is never in it; the share counts it as money that was there. */
 const SAYS: Record<Span, string> = { day: 'in 24h', week: 'in a week', month: 'in a month', quarter: 'in 3 months', year: 'in a year' };

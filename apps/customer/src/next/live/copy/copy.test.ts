@@ -28,7 +28,7 @@ const found: Reading['found'] = { ...source, dollars: '7000', positions: [], ord
 const reading: Reading = { id: '1-1', state: 'reading', ahead: 0, failure: null, byKey: false, others: [], found: null };
 const done: Reading = { ...reading, state: 'done', found };
 const none: View = { reading: null, stands: '1', traded: false, copy: null, refused: null };
-const copy = { ...source, reading: '1-1', copiedAt: '2026-12-24T12:00:01.000Z', positions: 0, orders: 0, coins: 0 };
+const copy = { ...source, reading: '1-1', copiedAt: '2026-12-24T12:00:01.000Z', positions: 0, orders: 0, coins: 0, past: null };
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -162,4 +162,20 @@ it('a lost answer is looked up and never sent again, and it is never "empty"', a
   void said.part.read({ address: THERE });
   await pass();
   expect(said.seen.at(-1)).toMatchObject({ why: 'nothing there', words: expect.stringContaining('1 other account') });
+});
+
+// Catches: Activity without somebody's old trades until they open the page again, or a page that asks for them for ever.
+it('the past comes behind the copy, and once it is there everything is read again', async () => {
+  const coming = { state: 'coming' as const, trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
+  const here = { ...coming, state: 'here' as const, trades: 1612, tradesFrom: '2026-10-29T12:00:00.000Z', left: 3 };
+  const made = (past: NonNullable<View['copy']>['past']): View => ({ ...none, reading: done, stands: '2', copy: { ...copy, past } });
+  const { part, sent, seen, changed } = page([none, made(coming), made(coming), made(here)]);
+  await pass();
+  expect(await part.read({ address: THERE })).toMatchObject({ made: { past: { state: 'coming' } } });
+  await pass(30_000);
+  expect(seen.at(-1)).toMatchObject({
+    made: { past: { trades: 1612, words: '1,612 past trades came along, from 29 Oct on. 3 in coins we don’t have yet didn’t.' } },
+  });
+  expect(changed).toHaveBeenCalledTimes(2);
+  expect(sent).toHaveLength(4);
 });

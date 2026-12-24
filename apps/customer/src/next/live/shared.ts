@@ -3,6 +3,7 @@
  * may have run is today's desk's own code (`features/trade/take`). Nothing is ordered here: what comes out is a draft for the one review.
  */
 import { foundOf, isLink, isMine, type Found as Behind } from '../../features/trade/take/found';
+import { isIdea, packIdea, readIdea } from '../../features/trade/take/idea';
 import { codeOf } from '../../features/trade/take/own';
 import { samePlace, termsOf, type BestRead } from '../../features/trade/take/plan';
 import type { SharedTrade as Theirs } from '../../features/trade/take/record';
@@ -36,6 +37,7 @@ const codeIn = (link: string): string => (link.includes(MARK) ? link.slice(link.
 
 const unread = (why: string): Answer<never> => ({ missing: 'unread', why });
 const NOT_ON_RECORD = 'This isn’t the trade on record. The link was changed or cut short. Ask for a new one.';
+const CUT_SHORT = 'This link was changed or cut short, so nothing in it counts. Ask for a new one.';
 const WHY = {
   not_on_record: NOT_ON_RECORD,
   too_far_back: 'The exchange no longer keeps a record that goes back to its opening.',
@@ -47,8 +49,10 @@ const STEP = {
   'sign-in': 'Sign in to see this trade on the exchange’s record.',
   verify: 'Confirm your email to see this trade on the exchange’s record.',
 } as const;
+const TO_TAKE = { 'sign-in': 'Sign in to take this trade.', verify: 'Confirm your email to take this trade.' } as const;
 const no = (refused: string, words: string): Refused => ({ refused, words });
 const NOT_READ = no('next.shared_unread', 'Their record couldn’t be read again, so there is nothing to review. Try again.');
+const NO_PRICE = no('next.shared_unread', 'The price or your account couldn’t be read again, so there is nothing to review. Try again.');
 const CHANGED = no('next.shared_changed', 'Their trade or your account just changed. Look again before you review.');
 
 const holds = (rows: readonly VenuePosition[], market: string) => rows.some((one) => one.symbol === market && dec(one.size) !== ZERO);
@@ -63,6 +67,8 @@ interface Seen {
   readonly barred: Refused | null;
   /** The reader's own trade, open or over. */
   readonly own: boolean;
+  /** False: the link says all of it itself, and nobody's record stands behind it. */
+  readonly onRecord: boolean;
 }
 /** Null: the account isn't read yet, so nobody may say that it is free. */
 type Mine = { readonly address: string | null; readonly held: readonly VenuePosition[] | null };
@@ -79,7 +85,7 @@ function barredBy(found: FoundTrade, { address, held }: Mine): Refused | null {
 }
 
 /** The worst price and the stop it goes with, or why it can't be taken like this. */
-function agreed({ market, found, best, barred }: Seen, ownStop: string): { worst: string; stop: string } | Refused {
+function agreed({ market, found, best, barred, onRecord }: Seen, ownStop: string): { worst: string; stop: string } | Refused {
   if (barred) return barred;
   const theirs = found.trade;
   const { offer, own, limit, stop } = termsOf(theirs, ownStop, market, best);
@@ -92,7 +98,12 @@ function agreed({ market, found, best, barred }: Seen, ownStop: string): { worst
     );
   if (best === null || offer?.is === 'no_price') return no('next.no_price', 'The price can’t be read right now. We keep trying.');
   if (stop === '')
-    return no('next.shared_needs_stop', 'They may have a stop that the exchange doesn’t show. Yours needs one here: set it.');
+    return no(
+      'next.shared_needs_stop',
+      onRecord
+        ? 'They may have a stop that the exchange doesn’t show. Yours needs one here: set it.'
+        : 'It was sent without a stop. Yours needs one: set it.',
+    );
   if (own?.is === 'too_late')
     return no(
       'next.shared_stop_near',
@@ -111,11 +122,14 @@ const takingOf = (seen: Seen): Taking => {
 };
 
 const shownOf = (seen: Seen): SharedTrade => {
+  const { onRecord } = seen;
   const { trade, gotOut } = seen.found;
-  const { openedAt, closedAt, since, ...rest } = trade;
+  const { openedAt, closedAt, since, size, ...rest } = trade;
   return {
     ...rest,
-    openedAt: Date.parse(openedAt),
+    onRecord,
+    size: onRecord ? size : null,
+    openedAt: onRecord ? Date.parse(openedAt) : null,
     closedAt: closedAt === null ? null : Date.parse(closedAt),
     since: since === null ? null : { ...since, at: Date.parse(since.at) },
     gotOut,
@@ -136,6 +150,7 @@ function draftOf(seen: Seen, how: TakeHow): Draft | Refused {
     size: { in: 'risk', amount: how.risk },
     kind: 'market',
     price: now.worst,
+    ...(how.leverage ? { leverage: how.leverage } : {}),
     stop: now.stop,
     target: theirs.target ?? 'none',
   };
@@ -155,9 +170,11 @@ export function createShared(deps: SharedDeps): Shared {
 
   const seen = perKey((code): Store<Answer<Seen>> =>
     derive((get): Answer<Seen> => {
-      if (!isLink(code)) return unread(NOT_ON_RECORD);
+      const plain = readIdea(code) !== null;
+      if (!isLink(code)) return unread(isIdea(code) ? CUT_SHORT : NOT_ON_RECORD);
+      // Somebody's record is for who signed in. A link that names nobody has nothing to hide, so a visitor sees the trade and is told what to do.
       const first = get(step);
-      if (first) return unread(STEP[first]);
+      if (first && !plain) return unread(STEP[first]);
       const here = get(venueId);
       const listed = markets(get);
       if (!has(listed)) return listed;
@@ -180,10 +197,13 @@ export function createShared(deps: SharedDeps): Shared {
           market,
           best: price.failure ? null : price.data,
           barred:
-            unknown && found.trade.closedAt === null
-              ? no('next.account_unread', 'Still reading your own positions.')
-              : barredBy(found, mine),
+            first !== null
+              ? no('next.no_wallet', TO_TAKE[first])
+              : unknown && found.trade.closedAt === null
+                ? no('next.account_unread', 'Still reading your own positions.')
+                : barredBy(found, mine),
           own: address !== null && isMine(found, address),
+          onRecord: !plain,
         },
       };
     }),
@@ -225,36 +245,40 @@ export function createShared(deps: SharedDeps): Shared {
   return {
     came: derive((get): Known<string | null> => ({ is: 'known', value: get(code), at: 0 })),
     forget: dropSharedTrade,
+    plain(of) {
+      const code = packIdea(of);
+      return code === null ? null : `${location.origin}${sharedTradePath(code).replace(/^[^#]*/, '/home')}`;
+    },
     link: ({ market, side, openedAt, closedAt }) => linkOf(JSON.stringify({ market, side, openedAt, closedAt })),
     trade: (link) => trades(codeIn(link)),
     draft(link, how) {
       const now = seen(codeIn(link)).read();
       if (!has(now)) return no('next.shared_unread', now.missing === 'unread' ? now.why : 'Reading this trade from the exchange’s record.');
-      return now.late ? NOT_READ : draftOf(now.value, how);
+      return now.late ? (now.value.onRecord ? NOT_READ : NO_PRICE) : draftOf(now.value, how);
     },
     async take(link, how) {
       const asked = codeIn(link);
-      const { risk, stop } = how;
       const before = seen(asked).read();
       if (!has(before)) return NOT_READ;
-      const { found, market } = before.value;
+      const { found, market, onRecord } = before.value;
+      const failed = onRecord ? NOT_READ : NO_PRICE;
       const { address } = owner.read();
       const here = venueId.read();
-      if (address === null || here === null) return draftOf(before.value, { risk, stop });
+      if (address === null || here === null || step.read() !== null) return draftOf(before.value, how);
       const from = venue();
       const answers = await Promise.all([
         foundOf(from, asked, { here, fresh: true }),
         from.bestPrices(market.symbol),
         from.positions(address),
       ]).catch(() => null);
-      if (answers === null) return NOT_READ;
+      if (answers === null) return failed;
       const [record, price, held] = answers;
-      if (!record.ok || !price.ok || !held.ok) return NOT_READ;
+      if (!record.ok || !price.ok || !held.ok) return failed;
       const now = record.data;
       if (now.is === 'unread') return NOT_READ;
       if (now.is !== 'trade' || !samePlace(now.trade, found.trade) || owner.read().address !== address) return CHANGED;
       const mine = { address, held: held.data.value };
-      return draftOf({ found: now, market, best: price.data, barred: barredBy(now, mine), own: isMine(now, address) }, { risk, stop });
+      return draftOf({ found: now, market, best: price.data, barred: barredBy(now, mine), own: isMine(now, address), onRecord }, how);
     },
   };
 }

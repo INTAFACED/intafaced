@@ -9,6 +9,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { Guard } from '../columns/guard.tsx';
 import { Times } from '../columns/times.tsx';
 import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
+import { useArrives } from '../columns/taken.ts';
 import { Tuner, useTuner } from '../glass/tuner.tsx';
 import { Would, WouldIs } from '../glass/would.ts';
 import { Dock, type Room } from './dock.tsx';
@@ -29,6 +30,7 @@ let ids = 1;
 const FORM = new Set<Any['k']>([
   'swap',
   'trade',
+  'taken',
   'exit',
   'close',
   'sell',
@@ -222,6 +224,11 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
       });
     },
     [visit, shut, elsewhere, leave],
+  );
+  useArrives(
+    plug,
+    live.some((x) => x.page.k === 'taken'),
+    () => open({ k: 'taken' }),
   );
   // One line runs through the page: the total, every trade and every coin stand at the moment the thumb is on.
   const times = useMemo(() => new Times(plug), [plug]);

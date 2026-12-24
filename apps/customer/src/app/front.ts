@@ -16,9 +16,17 @@ export const ASKING = 'data-front-asking';
  */
 export const FROM_A_LINK = /^\/(confirm-email|freeze\/confirm|support\/guest)(\/|$)/;
 
+/**
+ * Our server puts this on every page while the new front is for everybody: then a browser that was never here asks too, visitors
+ * included. It opens nothing by itself either: whoever asks still hears it from the server.
+ */
+export const FOR_EVERYBODY = 'data-front-for-everybody';
+
+/** Whether this browser asks for the new front before it draws. The head script in `boot.ts` decides the same. */
 export function remembersNext(): boolean {
   try {
-    return localStorage.getItem(FRONT_MEMORY) === 'next';
+    if (localStorage.getItem(FRONT_MEMORY) === 'next') return true;
+    return document.documentElement.hasAttribute(FOR_EVERYBODY) && !rests();
   } catch {
     return false;
   }
@@ -41,8 +49,8 @@ export function loadPage(to: string, replace: boolean): void {
 }
 
 /** When the new front last couldn't open in this tab, such as when one of its files didn't come. */
-const COULD_NOT_OPEN = 'intafaced.front.could-not-open';
-const LET_IT_REST_MS = 60_000;
+export const COULD_NOT_OPEN = 'intafaced.front.could-not-open';
+export const LET_IT_REST_MS = 60_000;
 export function couldNotOpen(): void {
   try {
     sessionStorage.setItem(COULD_NOT_OPEN, String(Date.now()));

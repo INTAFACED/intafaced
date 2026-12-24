@@ -8,7 +8,7 @@ import { signIn } from './desk.mjs';
 import { api, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
-import { expectFront, signInThere } from './next-front.mjs';
+import { CHOOSE, chooseWallet, expectFront, openWallet, signInThere } from './next-front.mjs';
 import { nextVenue, wallet, START, FRONT } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
 
@@ -28,7 +28,7 @@ const coin = async (page) => {
 };
 
 async function allow(sheet, until, asked, browserWallet) {
-  const names = ['Open your wallet', 'Allow trading', 'Agree to the fee', 'Allow stops'];
+  const names = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   const next = async () => {
     if ((await until.isVisible()) && (await until.isEnabled())) return 'ready';
     for (const name of names) {
@@ -49,15 +49,28 @@ async function allow(sheet, until, asked, browserWallet) {
     const grant = button(sheet, choice);
     // A late reply may replace the prompt as it scrolls into view. Only count a tap that was delivered.
     const before = browserWallet?.requests.length;
+    let sent = false;
     try {
       // The action bar changes in place as the sheet scrolls. Check actionability without sending a touch.
       await grant.tap({ trial: true, timeout: 5000 });
+      sent = true;
       await grant.tap({ timeout: 5000 });
       asked.add(choice);
     } catch (e) {
-      if ((await grant.isVisible()) || (await next()) === null) throw e;
-      continue;
+      // On a slow machine what follows a prompt that is gone comes after more than one look: the page still reads. It has to come, or
+      // this is the failure of the tap.
+      const follows = async () => !(await grant.isVisible()) && (await next()) !== null;
+      await expect
+        .poll(follows, { timeout: 30_000 })
+        .toBe(true)
+        .catch(() => {
+          throw e;
+        });
+      // Only a tap that was performed counts: then a second prompt for the same permission fails.
+      if (!sent || !/performing tap action/.test(e.message)) continue;
+      asked.add(choice);
     }
+    if (choice === CHOOSE) await chooseWallet(until.page(), 'tap');
     if (choice === 'Agree to the fee' && browserWallet) {
       await expect
         .poll(() => browserWallet.requests.length, { timeout: 30_000, message: 'The fee prompt reaches the wallet exactly once' })
@@ -131,10 +144,10 @@ test('on the phone a short keeps its stop and target until closed and the three 
   expect(await entries()).toBe(1);
 });
 
-async function openWallet(page) {
+async function openAtHome(page) {
   await page.goto('/home');
   await expectFront(page, 'next');
-  await page.getByRole('button', { name: /^Open your wallet/ }).tap();
+  await openWallet(page, 'tap');
   await expect(page.getByRole('region', { name: 'What you own' }).getByText('Dollars in trading', { exact: true })).toBeVisible({
     timeout: 30_000,
   });
@@ -148,16 +161,17 @@ test('on the phone a coin stays in trading and only the part reviewed is sold', 
   const browserWallet = await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
   const { listed } = run.read();
   restartWithSetting('identity', FRONT, 'everyone');
-  // First visit records the new front. Keep that preference and expire just the session.
-  await signIn(page, listed, '/verification');
-  await page.goto('/home');
+  // The first visit, in a browser that was never here. Keep what it remembers and expire just the session.
+  await page.goto('/login?redirect=/home');
   await expectFront(page, 'next');
+  await signInThere(page, listed);
+  await expect(namedAccount(page, listed.handle)).toBeVisible({ timeout: 30_000 });
   await signOutBrowser(page.context());
   await page.goto('/login?redirect=/home');
   await expectFront(page, 'next');
   await signInThere(page, listed);
   await expect(namedAccount(page, listed.handle)).toBeVisible({ timeout: 30_000 });
-  await openWallet(page);
+  await openAtHome(page);
   await coinsOnRecord(
     page,
     owner,
@@ -233,7 +247,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
     const sheet = page.getByRole('dialog').filter({ has: page.getByText('It arrived', { exact: true }) });
     await expect(fact(sheet, 'Arrived').getByText(amount, { exact: true })).toHaveText(amount, wait);
   };
-  await openWallet(page);
+  await openAtHome(page);
   await money('$1,000.00');
   await choose(true);
   await expect.poll(() => browserWallet.sends[0]?.hash, wait).toBeTruthy();

@@ -50,6 +50,15 @@ it('asks only the closed list, and nothing a caller adds travels with it', () =>
     type: 'userAbstraction',
     user: ADDRESS,
   });
+  expect(
+    (['fills', 'slices', 'funding'] as const).map((of) =>
+      JSON.parse(questionBody({ of, address: ADDRESS, ...extra, ...(of === 'funding' ? { sinceMs: 5 } : {}) } as Question)),
+    ),
+  ).toEqual([
+    { type: 'userFills', user: ADDRESS, aggregateByTime: true },
+    { type: 'userTwapSliceFills', user: ADDRESS },
+    { type: 'userFunding', user: ADDRESS, startTime: 5 },
+  ]);
   expect(JSON.parse(streamMessage('subscribe', { of: 'leverage', address: ADDRESS, coin: 'BTC', ...extra } as Stream))).toEqual({
     method: 'subscribe',
     subscription: { type: 'activeAssetData', user: ADDRESS, coin: 'BTC' },

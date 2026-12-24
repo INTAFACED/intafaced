@@ -85,9 +85,9 @@ describe('the list of what happened', () => {
 
   it('tells a move between a person’s own places as what it cost, and nothing more', () => {
     const own = ask({ what: 'money' }).lines.filter((one) => one.what === 'transfer');
-    expect(own.map((one) => [one.words, one.effect, one.fee])).toEqual([
-      ['USDC withdrawn', '-1', '1'],
-      ['USDC deposited', '0', '0'],
+    expect(own.map((one) => [one.words, one.more, one.effect, one.fee])).toEqual([
+      ['USDC moved to your wallet', 'From trading', '-1', '1'],
+      ['USDC moved to trading', 'From your wallet', '0', '0'],
     ]);
   });
 

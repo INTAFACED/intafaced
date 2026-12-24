@@ -2,8 +2,9 @@ import { useChange } from '../change';
 import { newYork, usListed } from '../sessions';
 import { EquityCurve } from './Equity';
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Candle, Market, MarketId } from '../../../plug';
+import type { Candle, Change, Live, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
+import { madeBy } from '../../../base/made';
 import {
   Tick,
   base,
@@ -100,15 +101,20 @@ export function Strip({ m }: { m: Market }) {
     </section>
   );
 }
+const NOT_ASKED: Live<Change> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 export function Wallet() {
   const { popup } = useShell(),
     p = usePlug(),
     online = useOnline(),
     a = useFeed(p.account),
     v = val(a),
-    lies = v && inTrading(v);
-  const history = useFeed(useMemo(() => p.worth('1D'), [p])),
-    points = val(history);
+    lies = v && inTrading(v),
+    // with coins beside the dollars, the dollars alone would tell a coin that was bought as a loss
+    coins = !!v && !!lies?.all && cmp(lies.all, v.equity) !== 0;
+  const history = useFeed(useMemo(() => p.worth('1D', coins ? 'place' : 'trading'), [p, coins])),
+    points = val(history),
+    day = val(useFeed(useMemo(() => (coins ? p.change('1D', 'place') : NOT_ASKED), [p, coins]))),
+    made = !lies?.all ? null : coins ? day && madeBy(day) : v?.today?.change;
   const visitor = val(useFeed(p.who))?.as === 'visitor',
     { look, message, busy } = useLook();
   const [address, type] = useState('');
@@ -131,9 +137,7 @@ export function Wallet() {
           {v && (
             <>
               <strong>{lies!.all === null ? '…' : <Cash of={lies!.all} />}</strong>
-              <small>
-                <b className={tone(v.today?.change)}>{cash(v.today?.change, true)}</b> · 24h
-              </small>
+              <small>{made === null || (coins && made === undefined) ? '…' : <b className={tone(made)}>{cash(made, true)}</b>} · 24h</small>
               {visitor && p.look && p.mode !== 'watching' ? (
                 <form
                   className="watchAddress"
@@ -168,7 +172,7 @@ export function Wallet() {
                     </>
                   ) : (
                     <>
-                      <EquityCurve points={points} equity={v.equity} change={v.today?.change} />
+                      <EquityCurve points={points} equity={lies!.all ?? v.equity} change={made} />
                       {history.is === 'old' && <State of={history} />}
                     </>
                   )}

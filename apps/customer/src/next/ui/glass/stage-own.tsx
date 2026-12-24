@@ -25,6 +25,7 @@ import {
   useMarket,
   usePlug,
   when,
+  rough,
 } from '../columns/kit.tsx';
 import { inWallet, sells } from '../columns/can.ts';
 import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
@@ -289,6 +290,11 @@ export function TradeCard({
             <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } })}>
               Close
             </button>
+            {plug.shared ? (
+              <button type="button" onClick={() => go({ k: 'share', market })}>
+                Share
+              </button>
+            ) : null}
           </nav>
         )}
       </div>
@@ -457,8 +463,6 @@ export function Could({
   );
 }
 
-/** Whole dollars from a hundred on. Below it the cents count. */
-const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? cash(d, true).split('.')[0]! : cash(d, true));
 /** Every trade that is over, as one small bar: up when it won. */
 function Did({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),

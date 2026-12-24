@@ -46,9 +46,9 @@ async function world(opts: { refuseArrivals?: boolean } = {}) {
   const venue = new Proxy(sim, {
     get(target, key) {
       if (key === 'fills')
-        return (...args: Parameters<UserVenue['fills']>) => {
+        return (...[account, since]: Parameters<UserVenue['fills']>) => {
           reads.fills++;
-          return target.fills(...args);
+          return target.fills(account, since);
         };
       if (key === 'markets')
         return (...args: Parameters<UserVenue['markets']>) => {

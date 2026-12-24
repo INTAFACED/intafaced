@@ -3,14 +3,19 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bootScript } from './boot';
+import { ASKING, couldNotOpen, FOR_EVERYBODY, FRONT_MEMORY, remembersNext } from './front';
+import { inNext } from './next-paths';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = document.documentElement;
 
 afterEach(() => {
   vi.useRealTimers();
-  html.removeAttribute('data-boot');
+  vi.unstubAllGlobals();
+  for (const name of ['data-boot', 'data-product', ASKING, FOR_EVERYBODY]) html.removeAttribute(name);
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe('index.html and the frame', () => {
@@ -19,4 +24,24 @@ describe('index.html and the frame', () => {
   it('keeps the no-eval setting ahead of the app module', () => {
     expect(source).toMatch(/<script src="\/assets\/no-eval-v1\.js"><\/script>\s*<script type="module"/);
   });
+});
+
+// Catches: a browser that was never here getting today's screens, or today's sign-in page, once the new front is for everybody; and
+// the opposite: anybody getting the new one while it is for a few. The head script and the app have to decide the same.
+it.each([
+  ['a new browser at Home', '/home', { everybody: true }, true],
+  ['a new browser at the sign-in page', '/login', { everybody: true }, true],
+  ['a new browser that makes an account', '/register', { everybody: true }, true],
+  ['a new browser at a page only today’s app has', '/verification', { everybody: true }, false],
+  ['a browser that just heard a no', '/home', { everybody: true, no: true }, false],
+  ['a new browser while the new front is for a few', '/home', {}, false],
+  ['a browser that had it before', '/home', { memory: true }, true],
+])('the page decides before it draws for %s', (_who, pathname, is: { everybody?: boolean; no?: boolean; memory?: boolean }, asks) => {
+  vi.stubGlobal('location', { pathname, search: '' });
+  if (is.everybody) html.setAttribute(FOR_EVERYBODY, '');
+  if (is.memory) localStorage.setItem(FRONT_MEMORY, 'next');
+  if (is.no) couldNotOpen();
+  new Function(bootScript([]))();
+  expect(html.hasAttribute(ASKING)).toBe(asks);
+  expect(remembersNext() && inNext(pathname)).toBe(asks);
 });

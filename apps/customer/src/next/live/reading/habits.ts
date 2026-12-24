@@ -26,6 +26,8 @@ export interface Past {
   readonly facts: readonly Fact[];
   /** Null: a fee was paid in a coin whose price then isn't known, so nobody can add them up. */
   readonly booked: Booked | null;
+  /** There were older trades, and the list begins here. Null: these are all. */
+  readonly since: Time | null;
 }
 /**
  * `stake`: what it is about in money, above zero, measured against all that their trades won and lost. `theme`: two of one theme say the same thing
@@ -118,7 +120,7 @@ const costs: Kind = (past) => {
   return found(past, {
     id: 'costs',
     theme: 'costs',
-    words: say.costsWords({ made, fees, funding, left }),
+    words: say.costsWords({ made, fees, funding, left, since: past.since }),
     how: say.bookedHow(booked.moving),
     figures: [usd('Made before costs', made), usd('Fees', -fees), usd('Funding', funding), usd('Left', left)],
     good: false,
@@ -239,7 +241,7 @@ const side: Kind = (past) => {
   return found(past, {
     id: 'side',
     theme: 'side',
-    words: say.sideWords({ made, plus, minus }),
+    words: say.sideWords({ made, plus, minus, since: past.since }),
     how: compared(past, bad),
     figures: [usd(made === 'long' ? 'Longs' : 'Shorts', plus), usd(made === 'long' ? 'Shorts' : 'Longs', minus)],
     good: false,
@@ -317,12 +319,14 @@ const losersLonger: Kind = (past) => {
 
 const PAUSE = 30;
 /** For each trade the one that closed last before it was opened. The facts stand by the time they closed. */
-function before(facts: readonly Fact[]): Map<Fact, Fact> {
+export function before(facts: readonly Fact[]): Map<Fact, Fact> {
   const last = new Map<Fact, Fact>();
   let at = 0;
-  for (const one of [...facts].sort((a, b) => a.from - b.from)) {
+  for (const [place, one] of [...facts.entries()].sort(([, a], [, b]) => a.from - b.from)) {
     while (at < facts.length && facts[at]!.to <= one.from) at += 1;
-    if (at > 0) last.set(one, facts[at - 1]!);
+    // a trade that closed in the moment it was opened is not the one before itself
+    const was = facts[Math.min(at, place) - 1];
+    if (was) last.set(one, was);
   }
   return last;
 }
@@ -639,7 +643,7 @@ const liquidations: Kind = (past) => {
   return found(past, {
     id: 'liquidations',
     theme: 'liquidated',
-    words: say.liquidatedWords({ trades: group.length, lost: sum, part: share }),
+    words: say.liquidatedWords({ trades: group.length, lost: sum, part: share, since: past.since }),
     how: closed(past),
     figures: [usd('Liquidated', sum), part('Of all you lost', share), many('Trades', group.length)],
     good: false,
@@ -672,3 +676,6 @@ export const KINDS: readonly Kind[] = [
   givenBack,
   liquidations,
 ];
+/** What says which one is the most, or how high somebody once stood: an older trade that isn't here could make it wrong. */
+const RANKED: ReadonlySet<Kind> = new Set([carries, eats, fewLosses, fewWins, givenBack]);
+export const LATER_KINDS: readonly Kind[] = KINDS.filter((one) => !RANKED.has(one));

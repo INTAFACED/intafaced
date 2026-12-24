@@ -6,6 +6,9 @@ import { traceSheet } from './sheet-trace.mjs';
 import { scanQr } from './qr-read.mjs';
 import { askAddPasskey, askAuthenticatorSetup, openSecurity, setUpAuthenticator } from './security-room.mjs';
 
+/** Today's whole security page. `/uc/safe` itself is the new front's own account room for whoever has the new front. */
+const SECURITY = '/uc/safe/all';
+
 // Passkeys belong to the stack's relying party, `localhost` (an IP address cannot be one), so these steps use the
 // customer app at http://localhost:3210 and Chromium's virtual authenticator in place of a device.
 export const PASSKEY_ORIGIN = stackUrl('customer', 'localhost');
@@ -48,7 +51,7 @@ async function confirmSecondFactorStepUp(page, stepUp) {
 
 /** Adds a passkey from Security, as the signed-in person would. Pass `stepUp` when the account already has a factor. */
 export async function addPasskey(page, stepUp) {
-  await page.goto('/uc/safe');
+  await page.goto(SECURITY);
   await askAddPasskey(page);
   if (stepUp) await confirmSecondFactorStepUp(page, stepUp);
   // The passkey, its names and what it is for are in the Passkeys sheet, which stays open for the caller.
@@ -63,7 +66,7 @@ export async function addAuthenticator(page, totp, stepUp) {
   const trace = traceSession(page);
   let sheet;
   try {
-    await page.goto('/uc/safe');
+    await page.goto(SECURITY);
     sheet = await traceSheet(setUpAuthenticator(page));
     await askAuthenticatorSetup(page);
   } catch (err) {
@@ -71,7 +74,7 @@ export async function addAuthenticator(page, totp, stepUp) {
       .getByRole('heading', { name: 'Sign in to continue', exact: true })
       .isVisible()
       .catch(() => 'unknown');
-    err.message += `\nsigned out on the page: ${signedOut}\nsession answers since /uc/safe opened:\n${await trace.read()}`;
+    err.message += `\nsigned out on the page: ${signedOut}\nsession answers since ${SECURITY} opened:\n${await trace.read()}`;
     if (sheet) err.message += `\nthe page since the press was readied:\n${await sheet.read()}`;
     throw err;
   } finally {

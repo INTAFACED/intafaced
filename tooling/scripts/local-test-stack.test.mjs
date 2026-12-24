@@ -664,6 +664,11 @@ try {
   for (const state of [down[3], 'HALTED (x)']) assert.equal(healthAllOk([['svc-ledger', 1, 1, state]]), false, state);
   assert.equal(portDecision({ owned: false, healthy: false, portInUse: true }), 'refuse', 'a stranger on the port is never ours');
   assert.equal(bannerSiteDecision({ owned: true, status: 200, text: '<body></body>' }), 'restart', 'a page without the TEST banner');
+  const { pageForEverybody } = await import('./local-test-site.mjs');
+  const page = '<html lang="en"><head></head></html>';
+  assert.match(pageForEverybody(page, { LOCAL_STACK_NEXT_FRONT: 'everyone' }), /^<html data-front-for-everybody lang="en">/);
+  for (const few of [{}, { LOCAL_STACK_NEXT_FRONT: '11111111-1111-4111-8111-111111111111' }])
+    assert.equal(pageForEverybody(page, few), page, 'a list of people gives strangers nothing');
   const venue = (env) => testVenueEnv({ kind: 'sim', hl: {}, venueId: '', chain: null, env }).TEST_VENUE_STRICT;
   assert.equal(venue({}), 'on', 'the TEST venue refuses what the real one refuses');
 }

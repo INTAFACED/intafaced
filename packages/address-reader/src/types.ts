@@ -108,6 +108,49 @@ export interface RealSubAccount {
   readonly address: string;
 }
 
+/** One order that was filled, or a part of it. */
+export interface RealFill {
+  readonly id: string;
+  readonly orderId: string;
+  readonly coin: string;
+  readonly side: 'buy' | 'sell';
+  readonly price: Amount;
+  readonly size: Amount;
+  /** What was held before it, below zero for a short. */
+  readonly before: Amount;
+  /** What it made without fees. Null: it closed nothing. */
+  readonly made: Amount | null;
+  readonly taker: boolean;
+  /** All fees together, in `feeCoin`. Below zero: it was paid for. */
+  readonly fee: Amount;
+  readonly feeCoin: string;
+  readonly atMs: number;
+}
+
+/** What holding a position cost or brought. The exchange sums older ones up to a day each. */
+export interface RealFunding {
+  readonly coin: string;
+  /** Below zero for a short. */
+  readonly size: Amount;
+  readonly rate: Amount;
+  /** Below zero: it was paid. */
+  readonly amount: Amount;
+  readonly atMs: number;
+}
+
+/** What the exchange counted for the address at one moment, vaults and staking too. `made` counts up to now, so it ends at zero. */
+export interface RealPoint {
+  readonly atMs: number;
+  readonly worth: Amount;
+  readonly made: Amount;
+}
+
+/** The oldest line first. `fromMs`: from here on nothing is missing. Null: there never was more. */
+export interface RealLines<T> {
+  readonly fromMs: number | null;
+  readonly lines: readonly T[];
+}
+
 /** How this reader takes its part of what one internet address may ask. It is counted together with the prices everybody uses. */
 export interface Allowance {
   /** Waits until this much more may be asked. */

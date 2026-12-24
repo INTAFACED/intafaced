@@ -33,7 +33,7 @@ import {
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
 import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, pageAt, type Page } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from './asked.tsx';
 import { GoIs } from './read-told.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
@@ -314,7 +314,7 @@ function found(
     q = text.trim().toLowerCase(),
     /** These words mean what was done last, and never a coin that sounds like them. */ last = /^(undo|again|repeat)$/.test(q);
   // A question gets its answer from his own account, before anything that only shares a word with it.
-  const clear = groups.some((g) => g.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line'))),
+  const clear = groups.some((g) => understood(g.rows)),
     told = asked(plug, text, clear),
     forms = told || clear ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),

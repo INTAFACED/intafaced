@@ -124,7 +124,7 @@ test(`${J} #6 places an algo order through the algo API: created, amended, cance
   const s = state();
   const call = (method, path, body) => withKey(s.key, { method, path, body });
   const agent = (await (await api(s.who)).get(`/api/v1/venue/spot-agent?owner=${s.owner}`)).body;
-  expect(agent, 'the TEST setup approved the spot-order key').toMatchObject({ approved: true, agentName: 'spot-orders' });
+  expect(agent, 'the TEST setup approved the spot-order key').toMatchObject({ approved: true, agentName: 'protections' });
   const balancesBefore = (await venueRecord(s.owner, '/balances')).value;
   const ledgerBefore = await ledgerView(s.who);
   // A buy whose trigger is twice the last trade on the file's own market: it waits, sending nothing, for as long as this

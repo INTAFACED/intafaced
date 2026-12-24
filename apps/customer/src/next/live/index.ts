@@ -19,6 +19,7 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createDaily } from './daily';
+import { createDeal } from './deal';
 import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
@@ -35,7 +36,7 @@ import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
 import { coinOf } from './orders/words';
 import { createRest } from './rest';
-import { reading } from './reading';
+import { createReading } from './reading';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -376,6 +377,7 @@ const plug: Plug = {
   fills: account.fills,
   trades,
   records,
+  deal: createDeal(orders),
   past: account.past,
   events: account.events,
   dangers: risk.dangers,
@@ -394,7 +396,7 @@ const plug: Plug = {
   },
   lasts: lasting.lasts,
   usualStop,
-  reading,
+  reading: createReading(() => (access.status()?.venue.practice ? copied.now : undefined)),
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);

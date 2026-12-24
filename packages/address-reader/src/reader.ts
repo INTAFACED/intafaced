@@ -12,6 +12,8 @@ import {
   readAddress,
   streamMessage,
   tradersOf,
+  LINES_FOR_ONE,
+  LINES_MOST,
   weightOf,
   type AccountNews,
   type AddressFetch,
@@ -24,8 +26,12 @@ import {
   type Allowance,
   type RealAccount,
   type RealCoins,
+  type RealFill,
+  type RealFunding,
   type RealLeverage,
+  type RealLines,
   type RealMoney,
+  type RealPoint,
   type RealRole,
   type RealSubAccount,
 } from './types.js';
@@ -48,6 +54,9 @@ const HELD_MS = 10_000;
 /** Markets with an order and no position, whose leverage is asked for. Beyond them an order opens with the exchange's own first one. */
 const LEVERAGES = 50;
 const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
+
+/** 6,000 lines: one open trade for eight months, or ten of them for 25 days. */
+const FUNDING_ASKED_MOST = 12;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -135,15 +144,19 @@ export class AddressReader {
     this.line.close();
   }
 
-  private async ask(question: Question): Promise<Json> {
+  private async ask(question: Question, turn: 'person' | 'later' = 'person'): Promise<Json> {
     const { allowance } = this.options;
     for (let tries = 0; ; tries++) {
-      await allowance.room(weightOf(question), 'person');
+      await allowance.room(weightOf(question), turn);
       const { status, answer } = await ask(this.fetchImpl, question).catch((error: unknown) => {
         if (error instanceof AddressReaderError) throw error;
         throw new AddressReaderError('down', `${question.of} got no answer: ${messageOf(error)}`);
       });
-      if (answer !== undefined) return answer;
+      if (answer !== undefined) {
+        const more = Array.isArray(answer) && Object.hasOwn(LINES_MOST, question.of) ? Math.ceil(answer.length / LINES_FOR_ONE) : 0;
+        if (more) await allowance.room(more, turn);
+        return answer;
+      }
       if (status === 429) allowance.held(HELD_MS);
       if (status !== 429 || tries > 0) throw new AddressReaderError('down', `${question.of} answered HTTP ${status}`);
     }
@@ -207,6 +220,40 @@ export class AddressReader {
   /** What the exchange counts for the address in all, vaults and staking too. */
   total(address: string): Promise<Amount> {
     return this.parsed(this.ask({ of: 'total', address }), read.totalOf);
+  }
+
+  /**
+   * The fills the exchange still tells of. Nobody waits for the past, so it asks after everybody who does wait. An order that is
+   * worked off in slices is told in a list of its own, and the past begins where both lists tell everything.
+   */
+  async fills(address: string): Promise<RealLines<RealFill>> {
+    const told = [];
+    for (const of of ['fills', 'slices'] as const) {
+      const lines = await this.parsed(this.ask({ of, address }, 'later'), read.fillsOf);
+      // A full answer ends somewhere among the fills of its first moment.
+      told.push({ lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 });
+    }
+    const fromMs = Math.max(...told.map((list) => list.fromMs));
+    const lines = told.flatMap((list) => list.lines).filter(({ atMs }) => atMs >= fromMs);
+    return { fromMs: fromMs || null, lines: lines.sort((a, b) => a.atMs - b.atMs) };
+  }
+
+  /** What holding positions cost since then. An account with so many that the newest are out of reach has none here: a sum with a hole is wrong. */
+  async funding(address: string, sinceMs: number): Promise<RealLines<RealFunding>> {
+    const found = new Map<string, RealFunding>();
+    let from = sinceMs;
+    for (let asked = 0; asked < FUNDING_ASKED_MOST; asked++) {
+      const lines = await this.parsed(this.ask({ of: 'funding', address, sinceMs: from }, 'later'), read.fundingOf);
+      for (const one of lines) found.set(`${one.coin}:${one.atMs}`, one);
+      if (lines.length < LINES_MOST.funding) return { fromMs: sinceMs, lines: [...found.values()] };
+      from = Math.max(from + 1, lines.at(-1)?.atMs ?? from);
+    }
+    return { fromMs: this.clock(), lines: [] };
+  }
+
+  /** What the exchange counted for the address over time, the oldest first. */
+  points(address: string): Promise<readonly RealPoint[]> {
+    return this.parsed(this.ask({ of: 'total', address }, 'later'), read.pointsOf);
   }
 
   /** The whole account at one moment: read until two readings agree. Two people who ask for the same one get the same reading. */

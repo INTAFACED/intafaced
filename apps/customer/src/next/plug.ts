@@ -9,6 +9,7 @@
  * or removes one alone: this file is the same in the app and in the design ground.
  */
 import type { CopyPart } from './plug/copy.ts';
+import type { Deal } from './plug/deal.ts';
 import type { MarketsPart } from './plug/markets.ts';
 import type { Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
@@ -572,6 +573,8 @@ export interface Problem {
   words: string;
   /** `stops` means it can't be reviewed. `warns` is shown and can be accepted. */
   weight: 'stops' | 'warns';
+  /** What is missing is on its way: nothing is wrong with what was typed, and nobody has to fill anything in. */
+  reading?: true;
   /** The size is too big: this much, in the quote currency, fits now. One press may take it. */
   fits?: Dec;
   /** What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. */
@@ -884,6 +887,11 @@ export interface Plug {
   trades?: Live<readonly Trade[]>; // newest first
   /** Every order of the last seven days that filled something, and every other one that the exchange still lists. The newest first. */
   records?: Live<readonly OrderRecord[]>;
+  /**
+   * One trade of a market from its first order until it is flat. `id` is any order, fill, stop or target of it, and `Deal.id` is the one of its address.
+   * Null: what is open there now, else what was sent last, else the last one that ended.
+   */
+  deal?(market: MarketId, id: string | null): Live<Deal>;
   past?: Live<readonly Past[]>; // orders that are over, newest first
   /** The latest opening first. */
   beside?: Live<readonly Beside[]>;

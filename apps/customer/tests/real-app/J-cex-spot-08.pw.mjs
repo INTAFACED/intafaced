@@ -316,7 +316,7 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
   await continueInWallet(page);
   await expect(permission.getByRole('status')).toHaveText('Approved on the venue.', { timeout: 15_000 });
   const agent = (await (await api(s.account)).get(`/api/v1/venue/spot-agent?owner=${s.owner}`)).body;
-  expect(agent).toMatchObject({ approved: true, agentName: 'spot-orders' });
+  expect(agent).toMatchObject({ approved: true, agentName: 'protections' });
   expect((await venueRecord(s.owner, '/agents')).value.map((a) => a.address.toLowerCase())).toContain(agent.agentAddress);
 
   // A sell stop-limit of 1: triggers at 95, sells no lower than 94.
@@ -685,7 +685,7 @@ test(`${J} #6 a buyer takes the take-profit leg: it fills on the venue, the stop
     await expect(cell(page, clientId, 'where')).toHaveText(ENGINE);
     // On our engine under the agent permission: both legs signed by the agent key the venue lists for the person.
     const agent = (await (await api(s.account)).get(`/api/v1/venue/spot-agent?owner=${s.owner}`)).body;
-    expect(agent).toMatchObject({ approved: true, agentName: 'spot-orders' });
+    expect(agent).toMatchObject({ approved: true, agentName: 'protections' });
     expect((await venueRecord(s.owner, '/agents')).value.map((a) => a.address.toLowerCase())).toContain(agent.agentAddress);
     const placed = await conditional(s, clientId);
     expect(placed).toMatchObject({ kind: 'oco', restsOn: 'engine', label: ENGINE, agentPermission: { agentAddress: agent.agentAddress } });

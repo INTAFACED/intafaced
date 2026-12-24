@@ -801,7 +801,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       const since = new Date(q.since ?? '');
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
       const venue = await d.venue();
-      const read = await venue.fills(a, since);
+      const read = await venue.fills(a, since, true);
       return q.origins === 'true' ? withOrigins(venue, a, read) : read;
     },
     '/api/v1/venue/deposits': async (d, _q, { account: a }) => {
@@ -1009,7 +1009,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           code: 'not_offered',
           detail: `${venue.venue.displayName} reports no funding payments`,
         });
-      return venue.fundingPayments(a, since);
+      return venue.fundingPayments(a, since, true);
     },
     '/api/v1/venue/scheduled-cancel': async (d, _q, { account: a, principal: p }) => {
       const venue = await d.venue();

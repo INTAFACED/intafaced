@@ -164,6 +164,13 @@ export class VenueEntryExits {
     };
   }
 
+  /** How many stops and targets wait for their entry to fill. Once it does, the agent has to be allowed to set them. */
+  async waitingFor(userId: string, owner: string): Promise<number> {
+    const { venueId, owner: of } = await this.deps.door.account(owner);
+    const rows = await this.deps.store.listForOwner({ userId, venueId, owner: of }, this.deps.now());
+    return rows.filter((row) => row.status === 'waiting').length;
+  }
+
   async tick(): Promise<void> {
     const entries = new Map<string, EntryExit[]>();
     for (const row of await this.deps.store.waiting()) {

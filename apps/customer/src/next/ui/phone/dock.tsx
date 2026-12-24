@@ -23,7 +23,7 @@ import type { MarketId, Plug } from '../../plug.ts';
 import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known, pageAt, repairs, type Page } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from '../glass/asked.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
@@ -204,13 +204,7 @@ export function Dock({
     on = typed.rows[at];
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
   const told = useKept([typed.open, typed.text, typed.rows], () =>
-    exact >= 0 || !typed.open
-      ? null
-      : asked(
-          plug,
-          typed.text,
-          typed.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line')),
-        ),
+    exact >= 0 || !typed.open ? null : asked(plug, typed.text, understood(typed.rows)),
   );
   const move = typed.open && !told ? whatIf(typed.text) : null,
     lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
