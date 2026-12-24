@@ -16,7 +16,6 @@ permissions:
   contents: read
 env:
   TURBO_TELEMETRY_DISABLED: 1
-  MARKET_KEY: ruler-market-v1
 
 jobs:
   record:
@@ -32,7 +31,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ruler-market
-          key: ${{ env.MARKET_KEY }}
+          key: ruler-market-${{ runner.os }}-1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.have.outputs.cache-hit != 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
