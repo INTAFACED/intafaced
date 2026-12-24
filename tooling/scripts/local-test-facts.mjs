@@ -14,7 +14,7 @@ export function localStackState(home = os.homedir(), env = process.env) {
 }
 
 export const CHECKOUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const SLOTS = [0, 1, 2, 3];
+export const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 const STACK_RULE = JSON.parse(fs.readFileSync(new URL('./stack-slots.json', import.meta.url), 'utf8'));
 export const SHARED_SLOTS = Object.freeze([...STACK_RULE.shared]);
 if (![...SHARED_SLOTS, STACK_RULE.beta].every((s) => SLOTS.includes(s))) throw new Error('stack-slots.json names a slot with no ports');
@@ -73,10 +73,11 @@ export function slotClaims(home = os.homedir()) {
 }
 
 export function claimSlot(slot, { state, pid = process.pid, owner = null, home = os.homedir() }) {
+  const now = slotClaims(home).find((c) => c.slot === slot);
+  if (!now) return false;
   const file = slotFile(slot, home);
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const mine = JSON.stringify({ repo: CHECKOUT, pid, state, takenAt: new Date().toISOString(), ...(owner ? { owner } : {}) });
-  const now = slotClaims(home)[slot];
   if (now.claim?.repo === CHECKOUT) {
     fs.writeFileSync(file, mine, { mode: 0o600 });
     return true;
@@ -98,8 +99,8 @@ export function claimSlot(slot, { state, pid = process.pid, owner = null, home =
 }
 
 export function dropClaim(slot, claim, home = os.homedir()) {
-  const now = slotClaims(home)[slot];
-  if (now.live || !now.claim || now.claim.repo !== claim.repo || now.claim.pid !== claim.pid) return false;
+  const now = slotClaims(home).find((c) => c.slot === slot);
+  if (!now || now.live || !now.claim || now.claim.repo !== claim.repo || now.claim.pid !== claim.pid) return false;
   fs.rmSync(slotFile(slot, home), { force: true });
   return true;
 }
@@ -110,7 +111,7 @@ export function releaseSlot(home = os.homedir()) {
 
 export function localStackSlot(env = process.env, home = os.homedir()) {
   if (env.LOCAL_STACK_SLOT !== undefined) {
-    if (!/^[0-3]$/.test(env.LOCAL_STACK_SLOT)) throw new Error('LOCAL_STACK_SLOT must be 0, 1, 2 or 3');
+    if (!/^([0-9]|1[0-5])$/.test(env.LOCAL_STACK_SLOT)) throw new Error('LOCAL_STACK_SLOT must be an integer from 0 to 15');
     return Number(env.LOCAL_STACK_SLOT);
   }
   return slotClaims(home).find((c) => c.claim?.repo === CHECKOUT)?.slot ?? 0;
@@ -119,8 +120,8 @@ export function anotherCheckoutsStack(env = process.env, home = os.homedir()) {
   if (env.LOCAL_STACK_SLOT !== undefined || env.LOCAL_STACK_STATE !== undefined) return null;
   const claims = slotClaims(home);
   if (claims.some((c) => c.claim?.repo === CHECKOUT)) return null;
-  const zero = claims[0];
-  if (!zero.claim || !zero.live || zero.claim.repo === CHECKOUT) return null;
+  const zero = claims.find((c) => c.slot === 0);
+  if (!zero?.claim || !zero.live || zero.claim.repo === CHECKOUT) return null;
   const free = claims.filter((c) => SHARED_SLOTS.includes(c.slot) && !(c.claim && c.live)).map((c) => c.slot);
   return (
     `refusing: this checkout has no stack of its own, and slot 0 is ${zero.claim.repo}'s (pid ${zero.claim.pid}). ` +
@@ -169,12 +170,39 @@ const BASE_PORTS = {
 const BASE_HOOK_PORTS = { alert: 14590, developer: 14591 };
 const BASE_CHAIN_PORTS = { gate: 14530, anvil: 14531, control: 14532, secondGate: 14533, secondAnvil: 14534, relay: 14535 };
 
+const BLOCK_BASE = 22000;
+const BLOCK_STRIDE = 500;
+const BLOCK_STACK_OFFSETS = (() => {
+  const offsets = { edge: 0 };
+  let next = 1;
+  for (const name of Object.keys(BASE_PORTS)) {
+    if (name === 'edge') continue;
+    offsets[name] = next++;
+  }
+  if (next > 40) throw new Error(`BASE_PORTS exceeds 40 entries (${next}) for compact slot blocks`);
+  return offsets;
+})();
+const BLOCK_HOOK_OFFSETS = Object.fromEntries(Object.keys(BASE_HOOK_PORTS).map((name, i) => [name, 40 + i]));
+if (Object.keys(BASE_HOOK_PORTS).length > 10) throw new Error('BASE_HOOK_PORTS exceeds 10 entries for compact slot blocks');
+const BLOCK_CHAIN_OFFSETS = Object.fromEntries(Object.keys(BASE_CHAIN_PORTS).map((name, i) => [name, 50 + i]));
+if (Object.keys(BASE_CHAIN_PORTS).length > 350) throw new Error('BASE_CHAIN_PORTS exceeds 350 entries for compact slot blocks');
+
 export function slotPorts(slot) {
-  const shift = (ports) => Object.fromEntries(Object.entries(ports).map(([name, port]) => [name, port + 1000 * slot]));
+  if (!SLOTS.includes(slot)) throw new Error(`slot must be an integer from 0 to 15, got ${slot}`);
+  if (slot <= 3) {
+    const shift = (ports) => Object.fromEntries(Object.entries(ports).map(([name, port]) => [name, port + 1000 * slot]));
+    return {
+      stack: shift(BASE_PORTS),
+      hooks: shift(BASE_HOOK_PORTS),
+      chain: shift(BASE_CHAIN_PORTS),
+    };
+  }
+  const base = BLOCK_BASE + (slot - 4) * BLOCK_STRIDE;
+  const fromOffsets = (offsets) => Object.fromEntries(Object.entries(offsets).map(([name, offset]) => [name, base + offset]));
   return {
-    stack: shift(BASE_PORTS),
-    hooks: shift(BASE_HOOK_PORTS),
-    chain: shift(BASE_CHAIN_PORTS),
+    stack: fromOffsets(BLOCK_STACK_OFFSETS),
+    hooks: fromOffsets(BLOCK_HOOK_OFFSETS),
+    chain: fromOffsets(BLOCK_CHAIN_OFFSETS),
   };
 }
 const SLOT = localStackSlot();
