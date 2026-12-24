@@ -178,8 +178,14 @@ export function isScheduleOpen(schedule: TradingSchedule, at: Date = new Date())
 
 const WEEK_MINUTES = 7 * 1440;
 
+/** The change found last for each schedule. It stays the next one for every moment from the one it was looked for until it comes. */
+const foundLast = new WeakMap<TradingSchedule, { from: number; open: boolean; at: number }>();
+
 export function nextScheduleTransition(schedule: TradingSchedule, from: Date = new Date()): { open: boolean; at: Date } | null {
   if (schedule.kind === 'continuous') return null;
+
+  const known = foundLast.get(schedule);
+  if (known && from.getTime() >= known.from && from.getTime() < known.at) return { open: known.open, at: new Date(known.at) };
 
   const start = isScheduleOpen(schedule, from);
   const limit = WEEK_MINUTES + 2 * 1440;
@@ -187,7 +193,10 @@ export function nextScheduleTransition(schedule: TradingSchedule, from: Date = n
 
   for (let step = 1; step <= limit; step++) {
     const at = new Date(startOfReadMinute + step * 60_000);
-    if (isScheduleOpen(schedule, at) !== start) return { open: !start, at };
+    if (isScheduleOpen(schedule, at) !== start) {
+      foundLast.set(schedule, { from: from.getTime(), open: !start, at: at.getTime() });
+      return { open: !start, at };
+    }
   }
 
   return null;
