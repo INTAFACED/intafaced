@@ -3,8 +3,7 @@ import { readdirSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFileSync, spawn } from 'node:child_process';
-import { building } from '../ci/phase.mjs';
+import { spawn } from 'node:child_process';
 
 const ROOT = process.cwd();
 const DIR = join(ROOT, 'tooling');
@@ -18,26 +17,6 @@ const AT_ONCE = Math.max(1, Math.min(4, availableParallelism()));
 export const runsAlone = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: alone.'));
 const runsFirst = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: first.'));
 const SLOW_MS = 25_000;
-
-// Until the launch a change to product files and notes alone runs only the files marked `// tooling-tests: always.`: these
-// test our own tools, and main runs them all right after the merge (project-state decision PR #5549). The walks count as
-// ours. `changed`: null when nobody could say, and then everything runs.
-export const runsAlways = (text) => text.split('\n', 12).some((l) => l.startsWith('// tooling-tests: always.'));
-const PRODUCT = /^(?:apps|services|packages|crates)\/(?!customer\/tests\/)|\.md$/;
-export const forChange = (files, changed, textOf, early = building) =>
-  early && changed?.length && changed.every((f) => PRODUCT.test(f)) ? files.filter((f) => runsAlways(textOf(f))) : files;
-function changedSince(argv = process.argv.slice(2)) {
-  const at = argv.indexOf('--changed-since');
-  if (at < 0) return null;
-  try {
-    const args = ['diff', '--name-only', '--no-renames', '-z', argv[at + 1], 'HEAD'];
-    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 })
-      .split('\0')
-      .filter(Boolean);
-  } catch {
-    return null;
-  }
-}
 
 export function testFiles(dir = DIR) {
   const found = [];
@@ -279,16 +258,15 @@ async function main() {
   }
   const filesIdx = process.argv.indexOf('--files');
   const explicit = filesIdx >= 0 ? process.argv.slice(filesIdx + 1).filter(Boolean) : null;
-  const textOf = (f) => readFileSync(join(ROOT, f), 'utf8');
-  const allFiles = explicit?.length ? explicit : forChange(testFiles(), changedSince(), textOf);
+  const allFiles = explicit?.length ? explicit : testFiles();
   if (allFiles.length === 0) {
     console.error(`TOOLING TESTS FAILED — no tooling/**/*.test.mjs under ${ROOT}. NOTHING WAS RUN.`);
     process.exit(1);
   }
   stopAllOnSignal();
   const started = Date.now();
-  const allAlone = allFiles.filter((f) => runsAlone(textOf(f)));
-  const allFirst = allFiles.filter((f) => runsFirst(textOf(f)));
+  const allAlone = allFiles.filter((f) => runsAlone(readFileSync(join(ROOT, f), 'utf8')));
+  const allFirst = allFiles.filter((f) => runsFirst(readFileSync(join(ROOT, f), 'utf8')));
   const files = shard && !explicit ? shardFiles(allFiles, shard.index, shard.total, { alone: allAlone, first: allFirst }) : allFiles;
   const alone = files.filter((f) => allAlone.includes(f));
   const first = files.filter((f) => allFirst.includes(f));

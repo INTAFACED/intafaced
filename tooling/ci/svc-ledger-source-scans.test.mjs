@@ -1,4 +1,3 @@
-// tooling-tests: always. It reads the ledger's own source: one book, no second balance.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';

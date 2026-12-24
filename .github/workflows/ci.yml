@@ -65,11 +65,10 @@ jobs:
         timeout-minutes: 10 # a hung gate stops here
         run: pnpm gates --without-tooling-tests
       # A step here and no job of its own: setting a machine up took longer than the tests. The merge seal asks for it by name.
-      # Until the launch a change to product files alone runs only the tests marked for it, and main runs them all right after.
       - name: Tooling tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
-        run: node tooling/scripts/tooling-tests.mjs ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '' }}
+        run: node tooling/scripts/tooling-tests.mjs
 
   rules:
     name: Rules from main
