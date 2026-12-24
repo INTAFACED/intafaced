@@ -1,6 +1,6 @@
 /**
  * What may place orders for this person without asking them each time, because their wallet allowed it: this device, and the stops we set for them.
- * Every device gets a permission of its own, so a lost one can lose it from here.
+ * Every device gets a permission of its own, and the service names only the one of the device that asks.
  * Neither can take money out. The exchange keeps both, so it is asked, and what it hasn't answered is never told as "nobody".
  */
 import type { Known, Live, Refused } from '../../plug';
@@ -13,13 +13,11 @@ export interface Trading {
   readonly now: Store<Known<Access>>;
   /** Whether the exchange is reachable at all: without it `now` stays unanswered. */
   readonly up: Store<Known<unknown>>;
-  end(what: Given['what'], session?: string): Promise<Refused | null>;
+  end(what: Given['what']): Promise<Refused | null>;
 }
 type End = Extract<PersonOrder, { do: 'stop trading for me' }>;
 const NO_WALLET = 'No wallet is connected in this browser, so what it allowed can’t be seen here.';
-const NOT_PROVED = 'Your wallet isn’t connected to your account now, so what it allowed can’t be seen here. The next order connects it.';
 const OF: Readonly<Record<Given['what'], Trader['id']>> = { trading: 'app', stops: 'stops' };
-const deviceOf = (session: string): string => session.slice(0, session.lastIndexOf('.'));
 
 export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Get) => Read<T>) => Live<T> }): {
   traders: Live<readonly Trader[]>;
@@ -28,9 +26,9 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
 } {
   const { trading } = deps,
     isEnd = (order: PersonOrder): order is End => order.do === 'stop trading for me',
-    access = (): Access | null => {
+    given = (): readonly Given[] | null => {
       const now = trading.now.read();
-      return 'value' in now ? now.value : null;
+      return 'value' in now ? now.value.given : null;
     };
   return {
     traders: deps.mine((get) => {
@@ -40,42 +38,18 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
       if (!('value' in now)) return LOADING;
       if (!now.value.wallet) return { missing: 'unread', why: NO_WALLET };
       if (!now.value.given) return LOADING;
-      if (!now.value.elsewhere) return { missing: 'unread', why: NOT_PROVED };
       return {
-        value: [
-          ...now.value.given.map(({ what, until, here, uses }) => ({
-            id: OF[what],
-            device: null,
-            signedIn: null,
-            ends: until,
-            here,
-            uses,
-          })),
-          ...now.value.elsewhere.map(({ session, until, signedIn }) => ({
-            id: session,
-            device: deviceOf(session),
-            signedIn,
-            ends: until,
-            here: false,
-            uses: 0,
-          })),
-        ],
+        value: now.value.given.map(({ what, until, here, uses }) => ({ id: OF[what], ends: until, here, uses })),
         at: now.at,
         ...(now.is === 'old' || up.is === 'old' ? { late: true } : {}),
       };
     }),
     before(order) {
       if (!isEnd(order)) return null;
-      const { given = null, elsewhere = null } = access() ?? {},
-        one = given?.find(({ what }) => OF[what] === order.id),
-        other = elsewhere?.some(({ session }) => session === order.id);
+      const all = given(),
+        one = all?.find(({ what }) => OF[what] === order.id);
       // Not read is no "it is over": then the press asks, and says what it found.
-      if (given && elsewhere && !one && !other) return { refused: 'It has no permission any more.', takes: [] };
-      if (other || (order.id !== 'app' && order.id !== 'stops'))
-        return {
-          refused: null,
-          takes: ['That device has to ask your wallet again before its next order.', 'Your open trades, orders and stops stay.'],
-        };
+      if (all && !one) return { refused: 'It has no permission any more.', takes: [] };
       if (order.id === 'app')
         return {
           refused: null,
@@ -91,14 +65,13 @@ export function createTraders(deps: { trading: Trading; mine: <T>(work: (get: Ge
     },
     order(order) {
       if (!isEnd(order)) return null;
-      const { id } = order,
-        [work, words] =
-          id === 'stops'
-            ? [trading.end('stops'), 'The stops’ permission has ended.']
-            : id === 'app'
-              ? [trading.end('trading'), 'This device can’t send orders any more.']
-              : [trading.end('trading', id), 'That device can’t send orders any more.'];
-      return work.then((no): Answer => (no ? { result: 'refused', code: no.refused, words: no.words } : done(words)));
+      return trading
+        .end(order.id === 'app' ? 'trading' : 'stops')
+        .then((no): Answer =>
+          no
+            ? { result: 'refused', code: no.refused, words: no.words }
+            : done(order.id === 'app' ? 'This device can’t send orders any more.' : 'The stops’ permission has ended.'),
+        );
     },
   };
 }

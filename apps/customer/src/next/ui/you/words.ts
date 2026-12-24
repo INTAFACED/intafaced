@@ -276,13 +276,9 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
       });
     case 'stop trading for me':
       return one(
-        id === 'stops'
-          ? 'Take the stops’ permission back'
-          : id === 'app'
-            ? 'Take this device’s permission back'
-            : 'Take the other device’s permission back',
+        id === 'stops' ? 'Take the stops’ permission back' : 'Take this device’s permission back',
         'Hold to take it back',
-        () => ({ do: 'stop trading for me', id }),
+        () => ({ do: 'stop trading for me', id: id === 'stops' ? 'stops' : 'app' }),
         {
           lead: 'Your wallet signs it, as it did when you allowed it.',
           grave: true,

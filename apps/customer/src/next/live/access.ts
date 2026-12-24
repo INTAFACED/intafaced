@@ -52,14 +52,6 @@ export interface Given {
   /** How many exits stand on it right now. Null: nobody could say. */
   readonly uses: number | null;
 }
-/** What another device of theirs was allowed. Every device has a permission of its own. */
-export interface Elsewhere {
-  /** The sign-in it belongs to, a dot, and which one of that sign-in's. */
-  readonly session: string;
-  readonly until: number | null;
-  /** False: signed out there, so we take no order from it any more. Null: nobody could say. */
-  readonly signedIn: boolean | null;
-}
 export interface Access {
   readonly wallet: string | null;
   readonly missing: readonly { readonly what: Allow; readonly words: string }[];
@@ -67,8 +59,6 @@ export interface Access {
   readonly unsure: boolean;
   /** Null: not answered yet, or no wallet is here to ask about, so nobody can say that there is none. */
   readonly given: readonly Given[] | null;
-  /** Null: not answered yet, or our service hasn't seen this wallet's proof, so it didn't look. */
-  readonly elsewhere: readonly Elsewhere[] | null;
 }
 
 export const ALLOW: Readonly<Record<Allow, string>> = {
@@ -142,7 +132,6 @@ export function createAccess(person: Person, wallet: Wallet) {
     at: Record<Allow, number>;
     /** Absent: not answered yet. Null: nothing was allowed. */
     given: { [K in Given['what']]?: Given | null };
-    elsewhere: readonly Elsewhere[] | null;
   } | null = null;
   const asks: Record<Allow, number> = { trading: 0, fee: 0, stops: 0 };
   /** The last question whose answer counts: whatever was asked up to it, and answers later, is out of date. */
@@ -152,11 +141,7 @@ export function createAccess(person: Person, wallet: Wallet) {
   async function allowed(what: Allow, on: VenueUp, userId: string, mine: string, late: () => boolean): Promise<boolean | null> {
     const venue = venueApi(person.api());
     if (what === 'trading') {
-      if (!byKey()) {
-        gave(userId, mine, 'trading', null);
-        others(userId, mine, []);
-        return true;
-      }
+      if (!byKey()) return true;
       const answer = await createTradingSessionApi(person.api()).session(mine);
       if (late()) return null;
       if (!answer.ok) return current ? session().live !== null : null;
@@ -165,12 +150,6 @@ export function createAccess(person: Person, wallet: Wallet) {
       held = bindLiveKey(userId, current, held) ?? (await joinLiveSession(userId, current, held)) ?? held;
       const here = session().live !== null;
       gave(userId, mine, 'trading', current?.state === 'live' ? { what, until: endOf(current.validUntil), here, uses: 0 } : null);
-      others(
-        userId,
-        mine,
-        answer.data.elsewhere?.map(({ sessionId, validUntil, signedIn }) => ({ session: sessionId, until: endOf(validUntil), signedIn })) ??
-          null,
-      );
       return here;
     }
     if (what === 'fee') {
@@ -187,9 +166,6 @@ export function createAccess(person: Person, wallet: Wallet) {
   const whose = (userId: string, mine: string) => `${userId} ${mine}`;
   function gave(userId: string, mine: string, what: Given['what'], one: Given | null): void {
     if (of?.who === whose(userId, mine)) of.given[what] = one;
-  }
-  function others(userId: string, mine: string, all: readonly Elsewhere[] | null): void {
-    if (of?.who === whose(userId, mine)) of.elsewhere = all;
   }
   /** `given`: the wallet just gave this permission, so a yes also counts over every question that is still open. */
   async function learn(what: Allow, on: VenueUp, userId: string, mine: string, given = false): Promise<boolean | null> {
@@ -208,15 +184,10 @@ export function createAccess(person: Person, wallet: Wallet) {
     const {
       has,
       given: { trading, stops },
-      elsewhere,
     } = of;
     const missing = ALL.filter((what) => has[what] === false).map((what) => ({ what, words: ALLOW[what] }));
     const given = trading === undefined || stops === undefined ? null : [trading, stops].filter((one) => one !== null);
-    now.set({
-      is: 'known',
-      value: { wallet: mine, missing, unsure: ALL.some((what) => has[what] === null), given, elsewhere },
-      at: Date.now(),
-    });
+    now.set({ is: 'known', value: { wallet: mine, missing, unsure: ALL.some((what) => has[what] === null), given }, at: Date.now() });
   }
 
   /** One look at a time; whoever asks meanwhile waits for that one. */
@@ -243,14 +214,10 @@ export function createAccess(person: Person, wallet: Wallet) {
     const userId = person.userId();
     if (!on) return;
     if (!mine || !userId)
-      return now.set({
-        is: 'known',
-        value: { wallet: wallet.address(), missing: [], unsure: true, given: null, elsewhere: null },
-        at: Date.now(),
-      });
+      return now.set({ is: 'known', value: { wallet: wallet.address(), missing: [], unsure: true, given: null }, at: Date.now() });
     const who = whose(userId, mine);
     if (of?.who !== who) {
-      of = { who, has: { trading: null, fee: null, stops: null }, at: { trading: 0, fee: 0, stops: 0 }, given: {}, elsewhere: null };
+      of = { who, has: { trading: null, fee: null, stops: null }, at: { trading: 0, fee: 0, stops: 0 }, given: {} };
       current = null;
       held = null;
     }
@@ -321,9 +288,9 @@ export function createAccess(person: Person, wallet: Wallet) {
 
   /**
    * Takes back what the wallet allowed. The wallet signs that too. What stands on the exchange stays there, so the stops' own permission stays as
-   * long as an exit needs it: without it nobody would place that exit. `session`: the one of another device, by its name in `elsewhere`.
+   * long as an exit needs it: without it nobody would place that exit.
    */
-  async function end(what: Given['what'], session?: string): Promise<Refused | null> {
+  async function end(what: Given['what']): Promise<Refused | null> {
     const mine = owner();
     const userId = person.userId();
     const on = status();
@@ -331,7 +298,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     const venue = venueApi(person.api());
     const taken = async (): Promise<Refused | null> => {
       if (what === 'trading') {
-        const asked = await createTradingSessionApi(person.api()).end(mine, session);
+        const asked = await createTradingSessionApi(person.api()).end(mine);
         if (!asked.ok) return refusedAs(asked);
         const step = preparedAnswerSchema.safeParse(asked.data);
         if (!step.success)
@@ -354,14 +321,13 @@ export function createAccess(person: Person, wallet: Wallet) {
     };
     const no = await taken();
     if (no) return no;
-    const over = () => (session === undefined ? of?.given[what] === null : of?.elsewhere?.some((one) => one.session === session) === false);
     for (let tries = 0; tries < 20; tries += 1) {
       if (tries > 0) await new Promise((go) => setTimeout(go, 700));
       await learn(what, on, userId, mine);
-      if (over()) break;
+      if (of?.given[what] === null) break;
     }
     tell(userId, mine);
-    return over()
+    return of?.given[what] === null
       ? null
       : { refused: 'next.not_confirmed', words: 'The exchange hasn’t confirmed yet that it ended. Look again in a minute.' };
   }

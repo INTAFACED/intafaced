@@ -6,9 +6,8 @@ import { createAccess } from './access';
 const OWNER = '0x00000000000000000000000000000000000000aa';
 
 /** An exchange that answers everything at once, except what the test holds back: whether this tab may trade. */
-function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[] = []) {
+function stand(stops: Record<string, unknown> = {}) {
   const asked: string[] = [];
-  const ended: unknown[] = [];
   const waiting: { answer: (allowed: boolean) => void }[] = [];
   let agent = '';
   const said = (path: string, body: unknown): unknown => {
@@ -19,7 +18,7 @@ function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[
       return new Promise((go) => {
         const answer = (allowed: boolean) => {
           const current = { sessionId: 's1', actionKey: 'k1', agentAddress: agent, validUntil: null, state: 'live' };
-          go({ venueId: 'TEST', owner: OWNER, current: allowed ? current : null, elsewhere, asOf: '' });
+          go({ venueId: 'TEST', owner: OWNER, current: allowed ? current : null, asOf: '' });
         };
         waiting.push({ answer });
       });
@@ -34,10 +33,6 @@ function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[
       return { actionKey: 'k1', reused: false, signed: false, lastOutcome: null, sessionId: 's1', prepared };
     }
     if (path.includes('submit')) return { outcome: { definite: true, accepted: true, order: null } };
-    if (path === '/venue/session/end') {
-      ended.push(body);
-      return null;
-    }
     return { approved: true, ...stops };
   };
   const api: ApiClient = {
@@ -54,7 +49,7 @@ function stand(stops: Record<string, unknown> = {}, elsewhere: readonly unknown[
     const now = access.now.read();
     return 'value' in now ? now.value.missing.map((one) => one.what) : null;
   };
-  return { access, sign, waiting, missing, asked, ended };
+  return { access, sign, waiting, missing, asked };
 }
 
 describe('a permission that was just given', () => {
@@ -118,21 +113,5 @@ describe('taking back what the stops may do', () => {
     expect(await access.end('stops')).toMatchObject({ refused: code });
     expect(sign).not.toHaveBeenCalled();
     expect(asked.filter((path) => /revoke|submit/.test(path))).toEqual([]);
-  });
-});
-
-describe('the permissions of the other devices', () => {
-  // Catches: the wrong device losing its permission: the one that asks, instead of the lost phone that was named.
-  it('are named from the service’s answer, and the end goes out for exactly the one that was meant', async () => {
-    const { access, waiting, ended } = stand({}, [{ sessionId: 'phone.2', startedAt: '', validUntil: null, signedIn: false }]);
-    const look = access.look();
-    await vi.waitFor(() => expect(waiting).toHaveLength(1));
-    waiting[0]!.answer(true);
-    await look;
-    const now = access.now.read();
-    expect('value' in now && now.value.elsewhere).toEqual([{ session: 'phone.2', until: null, signedIn: false }]);
-    await access.end('trading', 'phone.2');
-    await access.end('trading');
-    expect(ended).toEqual([{ owner: OWNER, sessionId: 'phone.2' }, { owner: OWNER }]);
   });
 });
