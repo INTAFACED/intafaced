@@ -161,6 +161,70 @@ describe("an order's reads when the page has spent the room", () => {
   });
 });
 
+describe('a read whose caller left while it waited for room', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Catches: a read whose page gave up still taking the room the next person waits for (#17297), and one person's leaving
+  // stopping a read or the market listing that somebody else shares; the caller sees the same timeout, so only what is sent shows it.
+  it('is not sent, unless somebody else waits for the same one', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-24T00:00:00.000Z') });
+    let caller: AbortSignal | null = null;
+    const sent: string[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { type, user } = JSON.parse(init.body) as { type: string; user?: string };
+      sent.push(user === undefined ? type : `${type} ${user}`);
+      const listing = type === 'meta' ? { universe: [] } : { tokens: [], universe: [] };
+      return { ok: true, status: 200, text: async () => JSON.stringify(type === 'allMids' ? {} : user === undefined ? listing : []) };
+    };
+    const venue = new Probe({
+      appEnv: 'test',
+      fetch,
+      shareReads: true,
+      lane: () => 'person',
+      caller: () => caller,
+      budget: { limit: 100, background: 20, backgroundFloor: 0, orderFloor: 0, perAccount: 100, waitMs: 8_000 },
+    });
+    const fill = async () => {
+      for (let i = 0; i < 5; i += 1) await venue.read({ type: 'frontendOpenOrders', user: `0xf${i}` });
+      sent.length = 0;
+      await vi.advanceTimersByTimeAsync(55_000);
+    };
+    const readBy = (from: AbortController | null, user: string) => {
+      caller = from?.signal ?? null;
+      return venue.read({ type: 'frontendOpenOrders', user }).then(
+        () => 'answered',
+        (error: Error) => error.message,
+      );
+    };
+
+    await fill();
+    const [first, second] = [new AbortController(), new AbortController()];
+    const reads = [readBy(first, '0xa'), readBy(second, '0xb'), readBy(new AbortController(), '0xb'), readBy(null, '0xc')];
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(sent).toEqual([]);
+    first.abort();
+    second.abort();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(sent).toEqual(['frontendOpenOrders 0xb', 'frontendOpenOrders 0xc']);
+    expect(await Promise.all(reads)).toEqual([expect.stringContaining('nobody waits for it'), 'answered', 'answered', 'answered']);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await fill();
+    const asked = new AbortController();
+    caller = asked.signal;
+    const left = venue.mids().catch(() => 'left');
+    caller = null;
+    const stays = venue.mids();
+    await vi.advanceTimersByTimeAsync(1_000);
+    asked.abort();
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect((await stays).value.size).toBe(0);
+    await left;
+  });
+});
+
 describe('the market listing while the venue does not answer', () => {
   // Catches: every caller asking for the listing again right after it failed, which spends the room that orders, positions and fills are read with (#17160); types see a refusal either way, and the budget's tests only count what they are given.
   it('many callers cost a few reads a minute, an order still asks for itself, and the listing is back soon after the venue is', async () => {

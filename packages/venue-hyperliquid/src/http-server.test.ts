@@ -1,9 +1,17 @@
+import http from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { keccak256, toHex, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { decodeVenueWire, encodeVenueWire, type PreparedVenueAction } from '@intafaced/venue-contracts';
-import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID, startHyperliquidVenueServer, userVenueAnswerJson } from './http-server.js';
+import { decodeVenueWire, encodeVenueWire, VENUE_LANE_HEADER, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import {
+  answerUserVenue,
+  HL_TESTNET_WALLET_CHAIN_ID,
+  requestCaller,
+  startHyperliquidVenueServer,
+  userVenueAnswerJson,
+  userVenueHandler,
+} from './http-server.js';
 import { typedDataDigest, type UserSignedTypedData } from './signing.js';
 import { NotRecordedError, parseRecording, replayRecording } from './recorded.js';
 import { loadOrderRecording, RECORDED_ORDER_ACCOUNT, RECORDED_ORDER_NOW_MS } from './recorded-order.js';
@@ -383,5 +391,48 @@ describe('a user-signed action over HTTP', () => {
     expect(submitted).toBe(200);
     expect(outcome).toMatchObject({ definite: true, accepted: true });
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('a caller that hangs up before its answer', () => {
+  const owner = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+  const ask = (url: string, path: string, body: unknown, signal: AbortSignal = AbortSignal.timeout(10_000)) =>
+    globalThis
+      .fetch(`${url}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', [VENUE_LANE_HEADER]: 'person' },
+        body: JSON.stringify(encodeVenueWire(body)),
+        signal,
+      })
+      .then(
+        (res) => res.status,
+        () => 'left',
+      );
+  const orders = (url: string, n: number, signal?: AbortSignal) =>
+    ask(url, '/open-orders', { account: { owner: owner(n), subAccount: null } }, signal);
+
+  // Catches: an order dropped halfway because svc-trade stopped waiting for its answer; every other case waits for the answer.
+  it('an order on its way knows nothing of it, and a read does', async () => {
+    const callers = new Map<string, AbortSignal | null>();
+    const never = (name: string) => () => {
+      callers.set(name, requestCaller());
+      return new Promise<never>(() => {});
+    };
+    const venue = Object.assign(recorded(), { submit: never('submit'), openOrders: never('read') });
+    const server = http.createServer(userVenueHandler(venue, info));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    try {
+      const signal = AbortSignal.timeout(300);
+      expect(await Promise.all([ask(url, '/submit', { prepared: {}, signature: {} }, signal), orders(url, 1, signal)])).toEqual([
+        'left',
+        'left',
+      ]);
+      await expect.poll(() => callers.get('read')?.aborted).toBe(true);
+      expect(callers.get('submit')).toBeNull();
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
