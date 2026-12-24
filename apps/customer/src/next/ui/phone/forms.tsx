@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type 
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
+import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
@@ -44,6 +45,9 @@ import { Finger } from './finger.tsx';
 import { useOpens, useTyping } from './opens.ts';
 import { placeOf } from './place.ts';
 import { tick } from './touch.ts';
+import { useOften } from './often.ts';
+import { FIRST_LEVER } from './there.tsx';
+import type { Page } from '../columns/trail.ts';
 import { useKept } from '../columns/kept.ts';
 import { Why } from '../columns/state.tsx';
 
@@ -129,6 +133,29 @@ function Top({ face, name, sub, market }: { face: ReactNode; name: string; sub: 
     </div>
   );
 }
+/** What the amount means: what the trade is worth, or what it may lose. */
+const By = ({ on, turn }: { on: 'worth' | 'risk'; turn(to: 'worth' | 'risk'): void }): JSX.Element => (
+  <span className="f-by">
+    {(
+      [
+        ['worth', 'Worth'],
+        ['risk', 'Can lose'],
+      ] as const
+    ).map(([k, w]) => (
+      <button
+        key={k}
+        type="button"
+        aria-pressed={on === k}
+        onClick={(e) => {
+          e.preventDefault();
+          turn(k);
+        }}
+      >
+        {w}
+      </button>
+    ))}
+  </span>
+);
 /** The one amount. A press on a share writes nothing in the field: the figure it means stands there in grey until somebody types. */
 function Amount({
   label,
@@ -141,8 +168,10 @@ function Amount({
   means,
   wrong,
   have,
+  tabs,
 }: {
   label: string;
+  /** Instead of the label, where the amount can mean one of two things. */ tabs?: ReactNode;
   text: string;
   set(t: string): void;
   unit: string;
@@ -158,9 +187,10 @@ function Amount({
   return (
     <>
       <label className={`f-amount${wrong ? ' wrong' : ''}`}>
-        <span>{label}</span>
+        {tabs ?? <span>{label}</span>}
         <input
           ref={ref}
+          aria-label={label}
           value={share ? '' : n.value}
           placeholder={share ? (means ?? '…') : '0'}
           data-meant={share ? '' : undefined}
@@ -385,8 +415,9 @@ function Whens({
 }
 const WAITS = 'It waits until the price is there. Nothing is traded before that.';
 // ---------------------------------------------------------------- long and short
-export function TradeForm({ id, market, side, at }: { id: string; market: MarketId; side: 'long' | 'short'; at: number }): JSX.Element {
-  const plug = usePlug(),
+export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; at: number }): JSX.Element {
+  const { id, market, side } = page,
+    plug = usePlug(),
     a = useAsset(id),
     m = useMarket(market),
     open = useOpens(),
@@ -395,17 +426,20 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
     marks = useMarks(a);
   const most = m?.maxLeverage || 1,
     up = side === 'long',
-    [text, set] = useState(''),
+    [text, set] = useState(page.risk || page.amount || ''),
     [share, pick] = useState<string | null>(null),
-    [pulled, pull] = useState('');
+    [pulled, pull] = useState(page.lever ? String(page.lever) : ''),
+    [by, count] = useState<'worth' | 'risk'>(page.risk === undefined ? 'worth' : 'risk');
   // Added to a trade he has already, its own leverage, stop and target stay unless he changes them. Against one, the order first makes that one smaller.
   const mine = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     same = mine?.side === side ? mine : null,
     against = mine && !same ? mine : null,
-    lever = pulled || String(Math.min(most, same ? Number(same.leverage) : 5)),
-    amount = share ? null : good(text);
-  const [kind, when] = useState<When>('now'),
-    [wanted, wait] = useState(''),
+    lever = pulled || String(Math.min(most, same ? Number(same.leverage) : FIRST_LEVER)),
+    amount = share ? null : good(text),
+    // Against a trade of the other side an amount says how much of that one goes: what it may lose has no meaning there.
+    byRisk = by === 'risk' && !against;
+  const [kind, when] = useState<When>(page.at ? 'at' : 'now'),
+    [wanted, wait] = useState(page.at ?? ''),
     limit = kind === 'at' ? good(wanted) : null,
     from = limit && mark ? ((up ? cmp(limit, mark) < 0 : cmp(limit, mark) > 0) ? limit : mark) : mark;
   // Up to its worth, at the price it is traded at, it closes that part of the trade: it can never turn into one of the other side while the price moves.
@@ -414,8 +448,8 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
     part: Dec | null = !less ? null : (share ?? (amount ? min(div(amount, worth!, 'ceil'), '1') : null)),
     other = against?.side;
   useEffect(() => pick(null), [other]);
-  const [stop, put] = useState<string | null>(null),
-    [target, aim] = useState<string | null>(null),
+  const [stop, put] = useState<string | null>(page.stop ?? null),
+    [target, aim] = useState<string | null>(page.target ?? null),
     [edit, turn] = useState<'price' | 'stop' | 'target'>('stop'),
     better = (): string => away(mark, m, 0.02, up),
     whenTo = (k: When): void => {
@@ -440,7 +474,18 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
     const edge = away(than, m, 0.002, below);
     return edge && (below ? cmp(p, edge) > 0 : cmp(p, edge) < 0) ? edge : p;
   };
-  const size: Size | null = amount ? { in: 'quote', amount } : share ? { in: 'free', amount: share } : null;
+  // As a share of what they trade with. Nothing typed and nothing picked is the first of them, as it was where they came from.
+  const part_ = byRisk ? (share ?? (text === '' ? FIRST_RISK : null)) : null,
+    risk = byRisk ? (part_ ? riskOf(account, part_) : amount) : null;
+  const size: Size | null = byRisk
+    ? risk
+      ? { in: 'risk', amount: risk }
+      : null
+    : amount
+      ? { in: 'quote', amount }
+      : share
+        ? { in: 'free', amount: share }
+        : null;
   const how = limit ? { kind: 'limit' as const, price: limit } : { kind: 'market' as const };
   const draft: Draft | null =
     kind === 'at' && !limit
@@ -467,7 +512,17 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
     [marks, stopAt, targetAt, edit, limit, up],
   );
   const s = atStop(v),
-    t = atTarget(v);
+    t = atTarget(v),
+    often = useOften(a?.name ?? a?.symbol ?? id, market, side, from, stopAt === 'none' ? null : stopAt),
+    turnTo = (to: 'worth' | 'risk'): void => {
+      if (to === by) return;
+      tick(4);
+      count(to);
+      pick(null);
+      set('');
+      // What it may lose is counted to its stop, so there has to be one.
+      if (to === 'risk' && stop === 'none') put(null);
+    };
   return (
     <>
       <div className="sh-body">
@@ -491,12 +546,14 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
           market={market}
         />
         <Amount
-          label="Worth"
+          label={byRisk ? 'You can lose' : 'Worth'}
           unit="$"
           text={text}
           set={set}
-          share={share}
+          share={part_ ?? share}
           pick={pick}
+          {...(against ? {} : { tabs: <By on={by} turn={turnTo} /> })}
+          {...(byRisk ? { shares: RISKS.map((x) => [pct(x, 1, false).replace('.0%', '%'), x] as const) } : {})}
           {...(against
             ? {
                 shares: [
@@ -506,7 +563,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                 ] as const,
               }
             : {})}
-          means={v?.value ? cash(v.value) : null}
+          means={byRisk ? (risk ? cash(risk) : null) : v?.value ? cash(v.value) : null}
           wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
         <Whens
@@ -567,7 +624,14 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                   edit === 'price' ? (
                     <>{far(limit, mark)} from now</>
                   ) : edit === 'stop' ? (
-                    s ? (
+                    byRisk && v?.size ? (
+                      <>
+                        <b>
+                          {many(v.size, 5)} {a?.symbol}
+                        </b>
+                        {often ? ` · ${often.hits} of ${often.of} days` : ''}
+                      </>
+                    ) : s ? (
                       <>
                         if it fires <b className={tone(s)}>{makes(s)}</b>
                       </>
@@ -587,7 +651,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                   )
                 }
               >
-                <PhoneCandles market={market} m={m} span="1D" marks={lines} height={150} drag={GRIP} />
+                <PhoneCandles market={market} m={m} span="1D" marks={lines} height={byRisk ? 190 : 150} drag={GRIP} />
               </Finger>
             </div>
             {edit === 'price' ? (
@@ -599,7 +663,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                   ['3%', away(from, m, 0.03, up)],
                   ['5%', away(from, m, 0.05, up)],
                   ['8%', away(from, m, 0.08, up)],
-                  ...(same?.stop ? [] : [['None', 'none'] as const]),
+                  ...(same?.stop || byRisk ? [] : [['None', 'none'] as const]),
                 ]}
                 on={stopAt ?? ''}
                 set={put}
@@ -618,6 +682,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                 near
               />
             )}
+            {often && edit === 'stop' ? <p className="f-say">{often.words}</p> : null}
           </>
         )}
         <div className="facts">
