@@ -234,3 +234,17 @@ test('a trade that isn’t in the list yet is not known yet, and never closed', 
   expect(seen(half, { left: null }, [long])).toBe('SOL is closed');
   expect(box.textContent).not.toContain('Protected now');
 });
+
+// Catches: "The exchange is too slow right now" with "Allow stops" as the only button: a permission that is missing elsewhere mends nothing here.
+test('a refusal offers the order again, and a missing step only where nothing works without it', () => {
+  const missing = (next: object) =>
+      ({ who: cell({ as: 'person', name: null, blocked: 'TEST', next: { start: async () => {}, ...next } }) }) as Partial<Plug>,
+    buttons = (): string[] => [...box.querySelectorAll('button')].map((x) => x.textContent!.replace('↵', '').trim()),
+    close = { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' } as Draft,
+    slow = { result: 'refused', code: 'next.too_slow', words: 'The exchange is too slow right now. Nothing was sent.' } as Outcome;
+  show(close, slow, missing({ words: 'Allow stops' }));
+  expect(buttons()).toContain('Review it again');
+  expect(buttons()).not.toContain('Allow stops');
+  show(close, slow, missing({ words: 'Open your wallet', wallet: true }));
+  expect(buttons()).toContain('Open your wallet');
+});

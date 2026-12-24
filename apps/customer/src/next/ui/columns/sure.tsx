@@ -140,7 +140,7 @@ export const GOING = { checking: 'Checking…', sending: 'Sending…', sent: 'Se
 export const leaving = (left: () => void): Underway => ({ stop: new AbortController().signal, left });
 export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
-    step = useStep(),
+    first = useStep('wallet'),
     open = useOpen(),
     { from } = useCol(),
     [state, turn] = useState<Going>('read'),
@@ -148,7 +148,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    { r, no, awake } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
+    { r, no, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
   // An order book that nobody watched has no price to promise.
   useEffect(() => {
     if (!market) return;
