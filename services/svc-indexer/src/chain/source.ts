@@ -108,12 +108,17 @@ export interface ChainTx {
   readonly logs: readonly ChainTxLog[];
 }
 
+export interface BlockAtOptions {
+  /** True when the caller already verified chainId and venue deployment in the same sync pass. */
+  readonly verified?: boolean;
+}
+
 export interface ChainSource {
   readonly chainId: number;
 
   head(): Promise<ChainHead | null>;
 
-  blockAt(height: number): Promise<ChainBlock | null>;
+  blockAt(height: number, options?: BlockAtOptions): Promise<ChainBlock | null>;
 }
 
 export class ChainDataError extends Error {

@@ -1,6 +1,6 @@
 import { createPublicClient, defineChain, http } from 'viem';
 import type { Address, Hex, PublicClient } from 'viem';
-import { assertValidBlock, type ChainBlock, type ChainHead, type ChainSource, type ChainToken } from '../source.js';
+import { assertValidBlock, type BlockAtOptions, type ChainBlock, type ChainHead, type ChainSource, type ChainToken } from '../source.js';
 import { decodeVenueLogs, type RawLog } from './decode.js';
 import { ChainUnavailableError, classifyChainError, isBlockNotFound, isZeroAddress, rpcUrlForShow } from './availability.js';
 import { lookupExplorerTx, readBlockTransactions, transactionHashes } from './explorer-txs.js';
@@ -75,6 +75,12 @@ const TRACE_TIMEOUT_MS = 30_000;
 
 const TRACE_MAX_BYTES = 32 * 1024 * 1024;
 
+const EMPTY_BLOOM_RE = /^0x0+$/;
+
+function isEmptyBloom(bloom: string | null | undefined): boolean {
+  return typeof bloom === 'string' && bloom.length === 514 && EMPTY_BLOOM_RE.test(bloom);
+}
+
 export class EvmChainSource implements ChainSource {
   readonly chainId: number;
   readonly rpcUrl: string;
@@ -86,6 +92,11 @@ export class EvmChainSource implements ChainSource {
   readonly #traceClient: PublicClient;
 
   readonly #traceAttempts = new TraceAttempts();
+
+  #lastHeadBlock: {
+    readonly height: number;
+    readonly header: Awaited<ReturnType<PublicClient['getBlock']>>;
+  } | null = null;
 
   constructor(config: EvmChainSourceConfig) {
     if (!config.rpcUrl) {
@@ -114,7 +125,11 @@ export class EvmChainSource implements ChainSource {
     });
     this.client = createPublicClient({
       chain,
-      transport: http(config.rpcUrl, { timeout: config.requestTimeoutMs ?? 10_000, retryCount: 0 }),
+      transport: http(config.rpcUrl, {
+        timeout: config.requestTimeoutMs ?? 10_000,
+        retryCount: 0,
+        batch: { batchSize: 16, wait: 0 },
+      }),
     }) as PublicClient;
     this.#tokens = new TokenMetaReader(this.client, this.rpcUrl);
     this.#traceClient = createPublicClient({
@@ -164,37 +179,54 @@ export class EvmChainSource implements ChainSource {
   }
 
   async head(): Promise<ChainHead | null> {
-    await this.assertChainId();
-    await this.#verifyVenue();
+    this.#lastHeadBlock = null;
+    const [chainCheck, venueCheck, blockCheck] = await Promise.allSettled([
+      this.assertChainId(),
+      this.#verifyVenue(),
+      this.#read('head', 'indexer.chain.head', async () => this.client.getBlock({ blockTag: 'latest' })),
+    ]);
+    if (chainCheck.status === 'rejected') throw chainCheck.reason;
+    if (venueCheck.status === 'rejected') throw venueCheck.reason;
+    if (blockCheck.status === 'rejected') throw blockCheck.reason;
 
-    const block = await this.#read('head', 'indexer.chain.head', async () => this.client.getBlock({ blockTag: 'latest' }));
+    const block = blockCheck.value;
     if (block.hash === null) {
       throw new ChainUnavailableError(
         'indexer.malformed_block',
         `The node at ${this.rpcUrl} returned a head block with no hash. Nothing is projectable from that.`,
       );
     }
-    return { height: heightOf(block.number, this.rpcUrl), hash: block.hash.toLowerCase() };
+    const height = heightOf(block.number, this.rpcUrl);
+    const hash = block.hash.toLowerCase();
+    this.#lastHeadBlock = { height, header: block };
+    return { height, hash };
   }
 
-  async blockAt(height: number): Promise<ChainBlock | null> {
+  async blockAt(height: number, options?: BlockAtOptions): Promise<ChainBlock | null> {
     if (!Number.isSafeInteger(height) || height < 0) {
       throw new ChainUnavailableError('indexer.malformed_block', `blockAt(${height}): height must be a non-negative integer`);
     }
-    await this.assertChainId();
-    await this.#verifyVenue();
-
-    let header;
-    try {
-      header = await withSpan('indexer.chain.getBlock', async () =>
-        this.client.getBlock({ blockNumber: BigInt(height), includeTransactions: false }),
-      );
-    } catch (err) {
-      if (isBlockNotFound(err)) return null;
-      throw classifyChainError(err, `blockAt(${height})`, this.rpcUrl);
+    if (!options?.verified) {
+      await this.assertChainId();
+      await this.#verifyVenue();
     }
 
-    if (header.hash === null) return null;
+    let header: Awaited<ReturnType<PublicClient['getBlock']>>;
+    if (options?.verified && this.#lastHeadBlock && this.#lastHeadBlock.height === height) {
+      header = this.#lastHeadBlock.header;
+      this.#lastHeadBlock = null;
+    } else {
+      try {
+        header = await withSpan('indexer.chain.getBlock', async () =>
+          this.client.getBlock({ blockNumber: BigInt(height), includeTransactions: false }),
+        );
+      } catch (err) {
+        if (isBlockNotFound(err)) return null;
+        throw classifyChainError(err, `blockAt(${height})`, this.rpcUrl);
+      }
+    }
+
+    if (header.hash === null || header.number === null) return null;
     const hash = header.hash.toLowerCase() as Hex;
 
     const observedHeight = heightOf(header.number, this.rpcUrl);
@@ -205,10 +237,13 @@ export class EvmChainSource implements ChainSource {
       );
     }
 
-    const logs = (await this.#read(`logsFor(${hash})`, 'indexer.chain.getLogs', async () =>
-      this.client.getLogs({ address: this.venue, blockHash: hash }),
-    )) as unknown as RawLog[];
-    assertLogsBoundToBlock(logs, { hash, venue: this.venue, height, rpcUrl: this.rpcUrl });
+    const skipLogs = Boolean(options?.verified) && header.transactions.length === 0 && isEmptyBloom(header.logsBloom);
+    const logs: readonly RawLog[] = skipLogs
+      ? []
+      : await this.#read(`logsFor(${hash})`, 'indexer.chain.getLogs', async () =>
+          this.client.getLogs({ address: this.venue, blockHash: hash }),
+        );
+    if (logs.length > 0) assertLogsBoundToBlock(logs, { hash, venue: this.venue, height, rpcUrl: this.rpcUrl });
 
     const hashes = transactionHashes(header.transactions, hash, this.rpcUrl);
     const transactions = hashes.length === 0 ? [] : await readBlockTransactions(this.client, hashes, hash, this.rpcUrl);
