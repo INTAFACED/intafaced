@@ -267,6 +267,19 @@ describe('today’s desk and the new front share one memory of an order without 
     expect(await actions.run(order('again'))).toMatchObject({ kind: 'refused', code: 'trade.venue_order_arrived' });
   });
 
+  // Catches: what became of an order from before the account was noted, told on a copy that was made since.
+  it('tells nothing of which nobody can say whose it was, and still says it before the same goes out again', () => {
+    const who = `0x${'2'.repeat(40)}`;
+    const book = holdBook(who);
+    const early = fromTheNewFront('early');
+    book.put(early);
+    book.settle(early, null, { reached: true, words: 'It arrived.' });
+    expect(book.told()).toMatchObject([{ review: 'r1' }]);
+    accountHeard(who, { venueId: VENUE, account: '2', asOf: new Date().toISOString() });
+    expect(book.told()).toEqual([]);
+    expect(book.unsaid('desk', { market: 'BTC-PERP', does: 'open', review: '' })).toMatchObject({ review: 'r1' });
+  });
+
   // Catches: the answer about a lost order that comes from the account that has just taken the place of its own, taken for the truth about it.
   it('takes no answer about a lost order from another account than its own', async () => {
     const world = exchange();
