@@ -84,6 +84,8 @@ const told = derive((get): Answer<Told> => {
   const { fills, funding, moved } = lists.value;
   const { ended, trades, untold } = counted({ fills, funding });
   const late = !get(settled);
+  // while nothing is there yet, "nothing has happened" would be wrong
+  if (late && moved.length === 0) return LOADING;
   return {
     ...lists,
     value: {
