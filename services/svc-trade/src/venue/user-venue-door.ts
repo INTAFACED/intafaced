@@ -90,6 +90,8 @@ import {
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
   type VenueCandleQuery,
+  type VenuePastPrices,
+  pastPricesOf,
   orderWorthAtMost,
   withOwnOrderLabel,
   triggerChangeRule,
@@ -1918,6 +1920,25 @@ export class UserVenueDoor {
     const { symbol: _, interval: _interval, ...wish } = read;
     const query = wish.since || wish.openBefore || wish.soFar ? wish : wish.limit;
     return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
+  }
+
+  /**
+   * The newest candles of several markets in one answer. One that isn't listed or can't be read right now is left out: whoever
+   * needs it asks for its own candles and hears why.
+   */
+  async pastPrices(ask: PastPricesAsk): Promise<{ readonly asOf: Date; readonly value: readonly VenuePastPrices[] }> {
+    const venue = await this.venue();
+    const now = this.deps.now();
+    const shown = await this.deps.listings.shown(venue.venue.id, now);
+    const symbols = [...new Set(ask.symbols)].filter((symbol) => shown.has(symbol));
+    if (requestLane() === 'person') for (const symbol of symbols) this.lookedAt.set(symbol, now.getTime());
+    try {
+      if (venue.pastPrices) return await venue.pastPrices(symbols, ask.every, ask.count);
+    } catch (err) {
+      if (!(err instanceof VenueRefusalError)) throw err;
+      if (err.refusal.code !== 'not_offered') return { asOf: now, value: [] };
+    }
+    return pastPricesOneByOne(venue, { ...ask, symbols }, now);
   }
 
   async chartMarkets() {
@@ -4254,6 +4275,41 @@ export class UserVenueDoor {
       await this.deps.store.releaseSend(userId, row.businessKey);
     }
   }
+}
+
+interface PastPricesAsk {
+  readonly symbols: readonly string[];
+  readonly every: VenueCandleInterval;
+  readonly count: number;
+}
+/** As many as an exchange is asked for at once. */
+const AT_ONCE = 4;
+/** The same from an exchange that tells of one market at a time. */
+async function pastPricesOneByOne(venue: UserVenue, { symbols, every, count }: PastPricesAsk, now: Date) {
+  const left = [...symbols];
+  const value: VenuePastPrices[] = [];
+  let asOf = now;
+  const work = async () => {
+    for (let symbol = left.shift(); symbol !== undefined; symbol = left.shift()) {
+      try {
+        const read = await venue.candles?.(symbol, every, count);
+        if (!read) return;
+        if (read.asOf < asOf) asOf = read.asOf;
+        const bars = read.value.map((c) => ({
+          openMs: c.openAt.getTime(),
+          open: formatAmount(c.openPrice),
+          high: formatAmount(c.highPrice),
+          low: formatAmount(c.lowPrice),
+          close: formatAmount(c.closePrice),
+        }));
+        value.push(pastPricesOf(symbol, every, bars));
+      } catch (err) {
+        if (!(err instanceof VenueRefusalError)) throw err;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, work));
+  return { asOf, value };
 }
 
 function annualised(rate: Amount, intervalSeconds: number | null): Amount | null {

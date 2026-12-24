@@ -224,6 +224,7 @@ import * as m_trade_options_procedures from './trade-options-procedures.js';
 import * as m_trade_options_volume_procedures from './trade-options-volume-procedures.js';
 import * as m_trade_otc_procedures from './trade-otc-procedures.js';
 import * as m_trade_own_agents_procedures from './trade-own-agents-procedures.js';
+import * as m_trade_past_prices_procedures from './trade-past-prices-procedures.js';
 import * as m_trade_profit_lock_procedures from './trade-profit-lock-procedures.js';
 import * as m_trade_recurring_procedures from './trade-recurring-procedures.js';
 import * as m_trade_rfq_procedures from './trade-rfq-procedures.js';
@@ -1937,6 +1938,8 @@ const part_trade_own_agents_procedures: readonly ProcedureRecord[] = [
   m_trade_own_agents_procedures.OWN_AGENTS_PLAN_STOP,
 ];
 
+const part_trade_past_prices_procedures: readonly ProcedureRecord[] = [m_trade_past_prices_procedures.TRADE_PAST_PRICES];
+
 const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [
   m_trade_profit_lock_procedures.PROFIT_LOCK_GET,
   m_trade_profit_lock_procedures.PROFIT_LOCK_SET,
@@ -2225,6 +2228,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
   ...part_trade_own_agents_procedures,
+  ...part_trade_past_prices_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,

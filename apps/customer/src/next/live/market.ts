@@ -1,4 +1,5 @@
 import { venueBookReadSchema, type VenueCandle } from '@intafaced/contracts/trade-venue-door';
+import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
 import { dec, str, times, ZERO } from '../../data/decimal';
 import {
   venueMarketStatesSource,
@@ -12,6 +13,7 @@ import type { VenueMarket } from '../../features/trade/venue-api';
 import { liveBest, liveBook, liveCandles, liveTape } from '../../features/trade/venue/live-updates';
 import { candlesOf as linesOf } from '../../data/venue-day-lines';
 import { coinFullName } from '../../shared/coin-names';
+import type { ApiResult } from '../../shared/api';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
@@ -20,6 +22,7 @@ import { cell } from './cell';
 import { coinPrice, dayMove, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
 import { derive, has, live, map, perKey, type Answer, type Get } from './store';
+import { together } from './together';
 
 /** As many rows as the desk has room for on a large screen. */
 const BOOK_DEPTH = 20;
@@ -300,10 +303,28 @@ function candleRead(symbol: string, step: string) {
 /** External: Hyperliquid weighs a read of these at 26, and our service answers it from then on for everybody without asking again. */
 const PAST_CANDLES = 372;
 const PAST_MS = 300_000;
-/** A market's candles for a sum or a line about the past: further back than a chart asks, and after all that a person looks at. */
-export const pastCandles = perKey((key) => {
+type PastRead = ApiResult<{ readonly asOf: string; readonly value: PastPrices | readonly VenueCandle[] }>;
+const pastOf = perKey((step) =>
+  together<PastRead>(
+    async (symbols, signal) => {
+      const every = PAST_STEPS.find((one) => one === step);
+      if (!every) return null;
+      const all = await api.read().call(TRADE_PAST_PRICES, { symbols: [...symbols], every, count: PAST_CANDLES }, { signal });
+      if (!all.ok) return null;
+      const { asOf, markets } = all.data;
+      return new Map(Object.entries(markets).map(([symbol, value]) => [symbol, { ok: true, data: { asOf, value } }]));
+    },
+    (symbol, signal) => inTurn(() => venue.read().candles(symbol, step, PAST_CANDLES, signal), false),
+    MOST_PAST_MARKETS,
+  ),
+);
+/**
+ * What a market cost for a sum or a line about the past: further back than a chart asks. A page asks for twenty markets at once, and they come in
+ * one answer; one that isn't in it comes as its own candles, after all that a person looks at.
+ */
+export const pastPrices = perKey((key) => {
   const [symbol = '', step = ''] = key.split(' ');
-  return read(`next-past:${key}`, (signal) => inTurn(() => venue.read().candles(symbol, step, PAST_CANDLES, signal), false), PAST_MS);
+  return read(`next-past:${key}`, (signal) => pastOf(step)(symbol, signal), PAST_MS);
 });
 /** The newest candle with the price of now in it. */
 function upToNow(rows: readonly Candle[], price: Dec | null | undefined): readonly Candle[] {
