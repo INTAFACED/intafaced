@@ -1,0 +1,137 @@
+diff --git a/packages/venue-hyperliquid/src/core.ts b/packages/venue-hyperliquid/src/core.ts
+index c93a660..7208c95 100644
+--- a/packages/venue-hyperliquid/src/core.ts
++++ b/packages/venue-hyperliquid/src/core.ts
+@@ -14,7 +14,7 @@ import {
+ } from '@intafaced/venue-contracts';
+ import { AccountFeed, type AccountMove } from './account-feed.js';
+ import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+-import { deployedMarketTerms } from './fee-rates.js';
++import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
+ import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
+ import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
+ import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
+@@ -756,9 +756,13 @@ export abstract class HyperliquidCore {
+       });
+     }
+     list.push(...(await this.readDexMarkets(tokens)));
+-    for (const p of arr(spot.universe, 'spotMeta.universe')) {
++    const pairs = arr(spot.universe, 'spotMeta.universe').map((p) => {
+       const pair = obj(p, 'spot pair');
+       const [b, q] = arr(pair.tokens, 'pair tokens').map((x) => int(x, 'pair token'));
++      return { pair, b, q };
++    });
++    const quoteCoins = new Set(pairs.map(({ q }) => q));
++    for (const { pair, b, q } of pairs) {
+       const base = tokens.get(b!);
+       const quote = tokens.get(q!);
+       if (!base || !quote) continue;
+@@ -773,7 +777,7 @@ export abstract class HyperliquidCore {
+         maxLeverage: null,
+         onlyIsolated: false,
+         marginTiers: null,
+-        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
++        feeTerms: spotPairTerms({ base: base.name, quote: quote.name, baseQuotes: quoteCoins.has(b) }),
+         dex: null,
+         canonical: pair.isCanonical === true,
+       });
+diff --git a/packages/venue-hyperliquid/src/fee-rates.ts b/packages/venue-hyperliquid/src/fee-rates.ts
+index 5e9382d..9b6a5ef 100644
+--- a/packages/venue-hyperliquid/src/fee-rates.ts
++++ b/packages/venue-hyperliquid/src/fee-rates.ts
+@@ -1,5 +1,5 @@
+ import { add, compare, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+-import { marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
++import { ACCOUNT_RATE_TERMS, marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
+ import { rateToBps } from './wire.js';
+ import type { Json } from './wire-json.js';
+ 
+@@ -7,6 +7,14 @@ const ONE = parseAmount('1');
+ const TWO = parseAmount('2');
+ const GROWTH_MODE_TIMES = parseAmount('0.1');
+ const MAX_DEPLOYER_FEE_SCALE = parseAmount('10');
++const QUOTE_PAIR_TIMES = parseAmount('0.2');
++
++/**
++ * External: the quote coins that aren't "aligned". An aligned one makes a taker's fee lower and a rebate larger, the venue's info
++ * endpoint doesn't say which are, and one can become aligned or stop. These can't: an aligned coin is minted only on the HyperEVM
++ * (Hyperliquid's aligned-quote-assets page), and public fills of 23 and 24 Dec 2026 paid the account's own rate.
++ */
++const NEVER_ALIGNED: ReadonlySet<string> = new Set(['USDC', 'USDT0', 'USDE']);
+ 
+ function decimalOf(raw: Json | undefined): Amount | null {
+   if (typeof raw !== 'string') return null;
+@@ -34,6 +42,18 @@ export function deployedMarketTerms(market: { readonly [key: string]: Json }): M
+   return { known: true, value: { feeTimes: mul(growth, deployed, 'ceil'), rebateTimes: growth } };
+ }
+ 
++/**
++ * External: what a spot pair charges of the account's spot rate: a fifth, of a fee and of a rebate, when both its coins are quote coins
++ * on the venue, and the rate itself otherwise (Hyperliquid's "Fee formula for developers", equal to the fees of public fills on 23 and
++ * 24 Dec 2026). The venue names no quote coins, but only one can quote a pair, and it stays one: so `baseQuotes` says whether the base
++ * quotes a listed pair. A quote coin that may be aligned leaves the terms not known.
++ */
++export function spotPairTerms(pair: { base: string; quote: string; baseQuotes: boolean }): MaybeKnown<UserVenueFeeTerms> {
++  if (!NEVER_ALIGNED.has(pair.quote)) return { known: false };
++  const bothQuoteCoins = pair.baseQuotes || NEVER_ALIGNED.has(pair.base);
++  return { known: true, value: bothQuoteCoins ? { feeTimes: QUOTE_PAIR_TIMES, rebateTimes: QUOTE_PAIR_TIMES } : ACCOUNT_RATE_TERMS };
++}
++
+ /**
+  * External: the account's own rates from `userFees`, before a market's terms. `activeReferralDiscount` isn't in the `user*Rate` figures:
+  * the venue takes it off a fee, never off a rebate (the same formula). One that can't be read leaves every rate not known.
+diff --git a/packages/venue-hyperliquid/src/venue.test.ts b/packages/venue-hyperliquid/src/venue.test.ts
+index 59cccc1..7b71e23 100644
+--- a/packages/venue-hyperliquid/src/venue.test.ts
++++ b/packages/venue-hyperliquid/src/venue.test.ts
+@@ -1120,6 +1120,50 @@ describe('preview reads the venue and sends nothing', () => {
+     expect(fake.exchangeBodies).toHaveLength(0);
+   });
+ 
++  // Catches: one spot rate shown on every pair, five times too much on a pair of two dollar coins (#16784); each figure is a plausible
++  // fee, so nothing else sees it. The shares are what the exchange took of an account's own rate on public fills of 23 and 24 December 2026.
++  it('a spot pair of two quote coins charges a fifth of the account’s rate, and one quoted in a coin that may be aligned is not known', async () => {
++    const coins = ['USDC', 'HYPE', 'USDT0', 'USDE', 'USDH'];
++    const listed = async (fees: Record<string, string>) => {
++      const fake = fakeVenue();
++      fake.info.userFees = () => fees;
++      fake.info.l2Book = book([['1', '500']], []);
++      fake.info.spotMeta = () => ({
++        tokens: coins.map((name, index) => ({ name, szDecimals: 2, weiDecimals: 8, index })),
++        universe: ['USDE/USDC', 'USDT0/USDC', 'USDH/USDC', 'HYPE/USDC', 'HYPE/USDT0', 'HYPE/USDH'].map((pair, index) => ({
++          name: `@${index}`,
++          tokens: pair.split('/').map((name) => coins.indexOf(name)),
++          index,
++        })),
++      });
++      const venue = venueWith(fake);
++      const rates = (await venue.markets(account)).value
++        .filter((m) => m.kind === 'spot')
++        .map((m) => [m.symbol, ...[m.takerFeeBps, m.makerFeeBps].map((r) => (r.known ? formatAmount(r.value) : 'unknown'))]);
++      return { venue, rates };
++    };
++    const plain = await listed(FEES);
++    expect(plain.rates).toEqual([
++      ['USDE-USDC', '1.4', '0.8'],
++      ['USDT0-USDC', '1.4', '0.8'],
++      ['USDH-USDC', '1.4', '0.8'],
++      ['HYPE-USDC', '7', '4'],
++      ['HYPE-USDT0', '7', '4'],
++      ['HYPE-USDH', 'unknown', 'unknown'],
++    ]);
++    const referred = await listed({ ...FEES, userSpotAddRate: '-0.00001', activeReferralDiscount: '0.04' });
++    expect(referred.rates.slice(1, 5)).toEqual([
++      ['USDT0-USDC', '1.344', '-0.02'],
++      ['USDH-USDC', '1.344', '-0.02'],
++      ['HYPE-USDC', '6.72', '-0.1'],
++      ['HYPE-USDT0', '6.72', '-0.1'],
++    ]);
++    const reviewed = async (symbol: string) =>
++      (await plain.venue.preview(account, order({ symbol, side: 'sell', type: 'market', amount: a('100'), price: a('1') }))).value;
++    expect((await reviewed('USDE-USDC')).venueFee).toEqual({ known: true, value: { asset: 'USDC', amount: a('0.014') } });
++    expect((await reviewed('HYPE-USDH')).venueFee).toEqual({ known: false });
++  });
++
+   it('only the part of a perp order that opens or adds to a position needs margin (#13022)', async () => {
+     const fake = fakeVenue();
+     fake.info.userFees = () => FEES;
