@@ -287,6 +287,92 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
     });
   });
 
+  // Catches: every look paying for the account's mode, or for its fills each time a price moves its open position, which spends
+  // the room other people's notices are read with (#17251); and a fill or a deposit missed by the cheaper look. All of it is well typed.
+  it('a quiet account costs one glance, a moving price no fills, and a fill listed late is still told once', async () => {
+    let now = Date.UTC(2026, 11, 24, 4, 0, 0);
+    const account: UserVenueAccount = { venueId: 'test-venue', owner: '0x00000000000000000000000000000000000000f1', subAccount: null };
+    const asOf = <T>(value: T): AsOf<T> => ({ venueId: account.venueId, value, asOf: new Date(now) });
+    const held = { spot: a('50'), settled: a('100'), positions: a('0') };
+    const perps = () => held.settled + held.positions;
+    let fills: UserVenueFill[] = [];
+    let asked: string[] = [];
+    const reads =
+      <T>(name: string, value: () => T) =>
+      async () => {
+        asked.push(name);
+        return asOf(value());
+      };
+    const row = (asset: string, total: bigint) => ({ asset, free: total, locked: a('0'), total });
+    const published: VenueBalanceChange[] = [];
+    const notices: VenueFillNotice[] = [];
+    const watch = new VenueBalanceWatch({
+      venue: async () =>
+        partial<UserVenue>({
+          venue: partial<UserVenue['venue']>({ id: account.venueId }),
+          markets: async () => asOf([partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual' })]),
+          balanceGlance: reads('glance', () => ({
+            spot: [{ asset: 'USDC', total: held.spot }],
+            perps: { asset: 'USDC-PERP', total: perps(), settled: held.settled },
+          })),
+          balances: reads('balances', () => [row('USDC', held.spot), row('USDC-PERP', perps())]),
+          arrivals: reads('arrivals', () => []),
+          fills: reads('fills', () => fills),
+        }),
+      accounts: async () => [{ userId: USER, owner: account.owner, subAccount: null }],
+      store: new InMemoryBalanceWatchStore(),
+      publish: async (_userId, change) => void published.push(change),
+      publishFill: async (_userId, notice) => void notices.push(notice),
+      now: () => new Date(now),
+    });
+    const look = async () => {
+      asked = [];
+      now += 15_000;
+      expect(await watch.tick()).toMatchObject({ read: 1, failed: 0 });
+      return asked;
+    };
+    const everything = ['glance', 'balances', 'arrivals', 'fills'];
+
+    expect(await look()).toEqual(everything);
+    expect(await look()).toEqual(['glance']);
+    expect(await look()).toEqual(['glance']);
+    expect(await look()).toEqual(everything);
+    expect(await look()).toEqual(['glance']);
+
+    held.settled = a('-900.5');
+    held.positions = a('1000');
+    expect(await look()).toEqual(everything);
+    expect(notices).toEqual([]);
+    fills = [
+      partial<UserVenueFill>({
+        fillId: 'late',
+        symbol: 'BTC-PERP',
+        side: 'buy',
+        price: a('100000'),
+        amount: a('0.01'),
+        venueFee: a('0.5'),
+        builderFee: a('0'),
+        feeAsset: 'USDC',
+        realisedPnl: null,
+        filledAt: new Date(now),
+        positionBefore: a('0'),
+      }),
+    ];
+    held.positions = a('1001');
+    expect(await look()).toEqual(['glance', 'balances']);
+    expect(published.at(-1)).toMatchObject({ asset: 'USDC-PERP', source: 'other', change: '1', total: '100.5' });
+    expect(await look()).toEqual(['glance']);
+    expect(await look()).toEqual(everything);
+    expect(notices).toMatchObject([{ symbol: 'BTC-PERP', side: 'buy', amount: '0.01' }]);
+    held.positions = a('1002');
+    expect(await look()).toEqual(['glance', 'balances']);
+
+    held.spot = a('75');
+    expect(await look()).toEqual(everything);
+    expect(published.filter((c) => c.asset === 'USDC')).toMatchObject([{ change: '25', total: '75' }]);
+    expect(notices).toHaveLength(1);
+  });
+
   it('tells each person whose wallet signed for the account, and no one else', async () => {
     const w = await world();
     w.setUsers([USER, OTHER_USER]);

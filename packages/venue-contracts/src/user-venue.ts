@@ -736,6 +736,18 @@ export interface UserVenueCrossMargin {
   readonly rule: string;
 }
 
+/** What an account holds, without saying how it counts: enough to see that nothing moved, and never a balance to show a person. */
+export interface UserVenueBalanceGlance {
+  readonly spot: readonly { readonly asset: string; readonly total: Amount }[];
+  readonly perps: {
+    /** The name `balances` gives this money where the account keeps it apart. */
+    readonly asset: string;
+    readonly total: Amount;
+    /** The part a moving price leaves alone: a fill, a fee, funding or a transfer changes it. Null: the venue doesn't say. */
+    readonly settled: Amount | null;
+  };
+}
+
 export interface UserVenueAccountMode {
   readonly mode: VenueAccountMode | null;
   readonly spot: readonly UserVenueBalance[] | null;
@@ -1688,6 +1700,8 @@ export interface UserVenue {
   submit(prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome>;
 
   balances(account: UserVenueAccount): Promise<AsOf<readonly UserVenueBalance[]>>;
+  /** A look that costs less than `balances`, for a job that only has to know whether something moved. */
+  balanceGlance?(account: UserVenueAccount): Promise<AsOf<UserVenueBalanceGlance>>;
   openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>>;
   orderByClientId(account: UserVenueAccount, venueClientOrderId: string): Promise<AsOf<UserVenueOrder | null>>;
   fills(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFill[]>>;
