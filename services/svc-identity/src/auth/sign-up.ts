@@ -237,20 +237,31 @@ function accountWriter(deps: SignUpDeps, input: Pick<SignUpDetails, 'dateOfBirth
   };
 }
 
+type TestPerson = { readonly country: string; readonly dateOfBirth: string };
+
 /**
- * An account for an address that passed the outer login. The TEST person's answers go through the same age, country and
- * list checks as anybody's, so a blank list refuses here too. It has no password; a password reset gives it one.
+ * The TEST person's answers, for an address whose owner passed the outer login. They go through the same age, country and
+ * list checks as anybody's, so a blank list refuses here too. Nobody knows the password; a password reset gives one.
  */
+export const testPersonDetails = (email: string, person: TestPerson): SignUpDetails => ({
+  ...person,
+  email,
+  password: randomBytes(32).toString('base64url'),
+  usPerson: false,
+  accountType: 'individual',
+});
+
+/** An account for an address that passed the outer login. */
 export async function openOuterLoginAccount(
   deps: SignUpDeps,
-  { email, person }: { readonly email: string; readonly person: { readonly country: string; readonly dateOfBirth: string } },
+  { email, person }: { readonly email: string; readonly person: TestPerson },
   create: CreateAccount,
 ): Promise<{ userId: string; account: SignUpAccount }> {
   const now = deps.now();
-  const details: SignUpDetails = { ...person, email, password: '', usPerson: false, accountType: 'individual' };
+  const details = testPersonDetails(email, person);
   const country = assertEligible(deps, details, now);
   const handle = `trader_${randomBytes(6).toString('hex')}`;
-  const account: SignUpAccount = { handle, email, passwordHash: await hashPassword(randomBytes(32).toString('base64url')), country };
+  const account: SignUpAccount = { handle, email, passwordHash: await hashPassword(details.password), country };
   const write = accountWriter(deps, details, now);
   const userId = await transaction(deps.sql, async (tx) => write(tx, await create(tx, account)), { isolation: 'read committed' });
   return { userId, account };

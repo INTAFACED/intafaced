@@ -13,6 +13,7 @@ import {
   IDENTITY_AUTH_OUTER_LOGIN,
   IDENTITY_AUTH_SELF_FREEZE_STATUS,
   IDENTITY_AUTH_SIGN_UP_FINISH,
+  IDENTITY_AUTH_SIGN_UP_SHORT,
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
@@ -247,7 +248,13 @@ export function createDoor(deps: DoorDeps): AtDoor {
       answer = await ask();
     if (mine !== turn) return NONE_DUE;
     if (answer.ok && 'next' in answer.data) {
-      isNew({ email: was.name, flowId: answer.data.flowId, ticket: answer.data.ticket });
+      const who = { email: was.name, flowId: answer.data.flowId, ticket: answer.data.ticket };
+      // Behind the beta's login that code was all we need. Anywhere else they tell us about themselves first.
+      const at = await deps.api().call(IDENTITY_AUTH_SIGN_UP_SHORT, { ...who, ...(inviteToken ? { inviteToken } : {}) });
+      const open = at.ok && 'next' in at.data ? null : await opened(at as In, mine);
+      if (open) return open;
+      if (mine !== turn) return NONE_DUE;
+      isNew(who);
       return done('This address is new here.');
     }
     return take(answer as In, { name: was.name, field: 'code', from: 'code', again: (totp) => ask(totp) as Promise<In> });
@@ -272,6 +279,22 @@ export function createDoor(deps: DoorDeps): AtDoor {
         if (mine === turn && answer.ok && answer.data.breachedList === 'unset')
           rules(`${RULE} We can’t check it against lists of stolen ones here.`);
       });
+  }
+  /** What became of asking for an account. Null: there is none, and the answer says why. */
+  async function opened(answer: ApiResult<Session & { accountType?: unknown; trading?: unknown }>, mine: number): Promise<Answer | null> {
+    if (answer.ok) {
+      const { accountType: _type, trading: _trading, ...session } = answer.data;
+      if (validAuthSession(session)) {
+        deps.arrive(session);
+        await Promise.race([deps.wallet(), pause(NEW_WALLET_MS)]);
+        return isIn({ new: true });
+      }
+    }
+    if (!answer.ok && !mayHaveHappened(answer)) return null;
+    await deps.look();
+    if (deps.signedIn()) return isIn({ new: true });
+    if (mine === turn) toName('No answer came, so your account may be open already. Sign in with your address.');
+    return NONE_DUE;
   }
   async function tellAbout(it: Extract<DoorOrder, { do: 'tell about you' }>): Promise<Answer> {
     const who = fresh,
@@ -301,21 +324,9 @@ export function createDoor(deps: DoorDeps): AtDoor {
       accountType: 'individual',
       ...(inviteToken ? { inviteToken } : {}),
     });
-    if (answer.ok) {
-      const { accountType: _type, trading: _trading, ...session } = answer.data;
-      if (validAuthSession(session)) {
-        deps.arrive(session);
-        await Promise.race([deps.wallet(), pause(NEW_WALLET_MS)]);
-        return isIn({ new: true });
-      }
-    }
-    if (answer.ok || mayHaveHappened(answer)) {
-      await deps.look();
-      if (deps.signedIn()) return isIn({ new: true });
-      if (mine === turn) toName('No answer came, so your account may be open already. Sign in with your address.');
-      return NONE_DUE;
-    }
-    if (mine !== turn) return NONE_DUE;
+    const open = await opened(answer, mine);
+    if (open) return open;
+    if (mine !== turn || answer.ok) return NONE_DUE;
     const said = noAccount(answer);
     if (AGAIN.has(answer.code ?? '')) toName(said.result === 'refused' ? said.words : undefined);
     return said;

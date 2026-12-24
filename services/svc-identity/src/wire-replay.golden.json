@@ -515,6 +515,11 @@
       "caller": "public"
     },
     {
+      "path": "auth.signUpShort",
+      "type": "mutation",
+      "caller": "public"
+    },
+    {
       "path": "auth.stepUp",
       "type": "mutation"
     },
