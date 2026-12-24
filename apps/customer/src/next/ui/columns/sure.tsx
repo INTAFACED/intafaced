@@ -284,21 +284,27 @@ function BeforeAfter({ rows }: { rows: readonly (readonly [string, Dec | null, D
   );
 }
 
-/** A lost answer. The engine asks until it knows, and this page says it as soon as it does: watching it here also counts as having heard it. */
+/**
+ * A lost answer. The engine asks until it knows, and this page says it as soon as it does: watching it here also counts as having heard it.
+ * What came back may be about a step before the order, or about one market of several, so only the engine's own sentence says what happened:
+ * the heading says whether an answer is there, and never that something went through.
+ */
 function Lost({ market, b, words, since }: { market: MarketId | null; b: string; words: string; since: number }): JSX.Element {
   const plug = usePlug(),
+    holds = useKnown(plug.holds),
     told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since),
-    found = told.find((x) => x.market === market) ?? (market ? null : told[0]);
+    waits = !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
+    all = !waits && told.some((x) => !market || x.market === market);
   return (
     <>
       <Head
-        face={<Sign of={found?.reached ? 'check' : 'warn'} />}
-        name={!found ? 'No answer yet' : found.reached ? 'It did go through' : 'It didn’t go through'}
-        sub={found ? timeWords(found.at, { hour: '2-digit', minute: '2-digit' }) : 'We are finding out'}
+        face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />}
+        name={all ? 'There is an answer now' : told.length && !market ? 'Not every answer is here yet' : 'No answer yet'}
+        sub={all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'We are finding out'}
       />
       <div className="body">
         <div role="status">
-          {found ? null : <Words warn>{plain(words)}</Words>}
+          {all ? null : <Words warn>{plain(words)}</Words>}
           {told.map((x) => (
             <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
               {plain(x.words)}
