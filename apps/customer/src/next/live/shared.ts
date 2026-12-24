@@ -61,6 +61,8 @@ interface Seen {
   readonly best: BestRead | null;
   /** Why this reader can't take it whatever the price does; null when they can. */
   readonly barred: Refused | null;
+  /** The reader's own trade, open or over. */
+  readonly own: boolean;
 }
 /** Null: the account isn't read yet, so nobody may say that it is free. */
 type Mine = { readonly address: string | null; readonly held: readonly VenuePosition[] | null };
@@ -103,7 +105,7 @@ function agreed({ market, found, best, barred }: Seen, ownStop: string): { worst
 const takingOf = (seen: Seen): Taking => {
   const now = agreed(seen, '');
   if (!('refused' in now)) return { is: 'open', worst: now.worst, needsStop: false };
-  if (now.refused !== 'next.shared_needs_stop') return { is: 'no', words: now.words };
+  if (now.refused !== 'next.shared_needs_stop') return { is: 'no', words: now.words, ...(seen.own ? { own: true } : {}) };
   const { offer } = termsOf(seen.found.trade, '', seen.market, seen.best);
   return { is: 'open', worst: offer?.is === 'open' ? offer.limit : null, needsStop: true };
 };
@@ -181,6 +183,7 @@ export function createShared(deps: SharedDeps): Shared {
             unknown && found.trade.closedAt === null
               ? no('next.account_unread', 'Still reading your own positions.')
               : barredBy(found, mine),
+          own: address !== null && isMine(found, address),
         },
       };
     }),
@@ -251,7 +254,7 @@ export function createShared(deps: SharedDeps): Shared {
       if (now.is === 'unread') return NOT_READ;
       if (now.is !== 'trade' || !samePlace(now.trade, found.trade) || owner.read().address !== address) return CHANGED;
       const mine = { address, held: held.data.value };
-      return draftOf({ found: now, market, best: price.data, barred: barredBy(now, mine) }, { risk, stop });
+      return draftOf({ found: now, market, best: price.data, barred: barredBy(now, mine), own: isMine(now, address) }, { risk, stop });
     },
   };
 }
