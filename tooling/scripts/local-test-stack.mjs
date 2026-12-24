@@ -569,8 +569,6 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
       units.push({ name: 'test-venue-b', env: testVenuePart('test-venue-b').env });
     }
   }
-  // A walk switches these on while the stack runs. The host knows their addresses from its start, so that restarts only trade.
-  units.push({ name: 'test-venues', env: { TEST_VENUE_URL: urlOf('test-venue'), TEST_VENUE_B_URL: urlOf('test-venue-b') } });
   if (extraUnit) units.push(extraUnit);
   return units;
 }
