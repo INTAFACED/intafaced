@@ -43,7 +43,10 @@ test('J-cex-spot-02 #7 read the new terms and confirm again when a seller arrive
   const fee = page.getByText('Fee', { exact: true }).locator('..').locator('b');
   const size = page.getByText('Size', { exact: true }).locator('..').locator('b');
   const hold = button(page, /^Hold to buy .*BTC/i);
-  await button(page, /^Review\b/).click();
+  const check = button(page, /^Review\b/);
+  await expect(check).toBeEnabled(wait);
+  await check.focus();
+  await page.keyboard.press('Enter');
   await expect(hold).toBeEnabled(wait);
   await expect(size).toHaveText('0.01 BTC', wait);
   const maker = await fee.innerText();
