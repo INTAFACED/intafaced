@@ -4,6 +4,7 @@ import type { Known } from '../../plug';
 import type { MarketsPart } from '../../plug/markets';
 import * as account from '../account';
 import * as market from '../market';
+import { holdings } from '../money';
 import { owner, userId } from '../services';
 import { derive, type Store } from '../store';
 import { trades } from '../trades';
@@ -33,7 +34,7 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
   part: MarketPart & Pick<MarketsPart, 'away' | 'todo'>;
   start(): () => void;
 } {
-  const { positions, holdings, fills, past } = account;
+  const { positions, fills, past } = account;
   const { markets, quotes, prices } = market;
   const candles = (id: string) => market.candles(id, '1d');
   const part = createMarkets({ markets, quotes, prices, days: everyDay, hours: everyHour, candles, positions, trades, now: Date.now });
@@ -45,7 +46,7 @@ export function createDay({ lists, alerts, holds, waits }: Pick<MarketsPart, 'li
     theirs: () => [
       ...rowsOf(lists).flatMap((one) => one.markets),
       ...rowsOf(positions).map((one) => one.market),
-      ...rowsOf(holdings).flatMap((one) => (PAR_ASSETS.has(one.asset) ? [] : [`${one.asset}-USDC`])),
+      ...rowsOf(holdings).flatMap((one) => (PAR_ASSETS.has(one.asset) ? [] : [`${one.asset}-USDC`, one.asset])),
     ],
     now: Date.now,
     page,
