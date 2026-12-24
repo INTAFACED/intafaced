@@ -1,0 +1,24 @@
+{"at":"2026-12-24T03:20:47.581Z","a":["api","repos/INTAFACED/intafaced/issues/16771","--jq","{state,title,body,labels:[.labels[].name],assignees:[.assignees[].login]}"]}
+{"at":"2026-12-24T03:20:47.636Z","a":["api","repos/INTAFACED/intafaced/issues/16771/comments","--jq",".[]|{user:.user.login,created_at,body}"]}
+{"at":"2026-12-24T03:20:49.372Z","a":["api","repos/INTAFACED/intafaced/issues/16771"]}
+{"at":"2026-12-24T03:20:56.841Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:21:13.024Z","a":["pr","view","fix/16771","--json","url"]}
+{"at":"2026-12-24T03:21:46.272Z","a":["pr","view","fix/16771","--json","url"]}
+{"at":"2026-12-24T03:21:54.531Z","a":["pr","view","fix/16771","--json","url"]}
+{"at":"2026-12-24T03:27:32.491Z","a":["pr","view","fix/16771","--json","url"]}
+{"at":"2026-12-24T03:28:19.185Z","a":["pr","view","fix/16771","--json","url"]}
+{"at":"2026-12-24T03:32:34.252Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&head=INTAFACED:fix/16771","--jq",".[].number"]}
+{"at":"2026-12-24T03:32:34.298Z","a":["api","repos/INTAFACED/intafaced/labels/design","--jq",".name"]}
+{"at":"2026-12-24T03:32:44.393Z","a":["api","repos/INTAFACED/intafaced/labels?per_page=100","--jq","[.[].name]|join(\",\")"]}
+{"at":"2026-12-24T03:32:44.429Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&per_page=5","--jq",".[]|{number,head:.head.ref,labels:[.labels[].name]}"]}
+{"at":"2026-12-24T03:33:08.368Z","a":["api","-X","POST","repos/INTAFACED/intafaced/pulls","-f","title=fix(trade): an order the exchange ended says why, not \"Not recorded\" (#16771)","-f","head=fix/16771","-f","base=main","-F","draft=false","-F","body=@/tmp/claude-0/-home-user-intafaced/8132178a-b8d5-5910-986c-743b59a65e01/scratchpad/pr.md","--jq","{number,html_url,draft,state}"]}
+{"at":"2026-12-24T03:33:08.416Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:35:35.115Z","a":["api","-X","PATCH","repos/INTAFACED/intafaced/pulls/99999","-F","body=@/tmp/claude-0/-home-user-intafaced/8132178a-b8d5-5910-986c-743b59a65e01/scratchpad/pr.md","--jq","{number,state,body_len:(.body|length)}"]}
+{"at":"2026-12-24T03:35:35.156Z","a":["api","-X","POST","repos/INTAFACED/intafaced/issues/99999/labels","-f","labels[]=design","--jq","[.[].name]"]}
+{"at":"2026-12-24T03:35:35.201Z","a":["api","-X","PUT","repos/INTAFACED/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T03:35:35.233Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","--jq","{number,state,draft,head:.head.sha,base:.base.ref,auto_merge:(.auto_merge.merge_method // null),labels:[.labels[]?.name]}"]}
+{"at":"2026-12-24T03:35:38.747Z","a":["api","repos/INTAFACED/intafaced/pulls/99999"]}
+{"at":"2026-12-24T03:35:38.792Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","--jq",".body // \"NO BODY\""]}
+{"at":"2026-12-24T03:35:38.842Z","a":["api","repos/INTAFACED/intafaced/issues/99999/labels"]}
+{"at":"2026-12-24T03:35:38.879Z","a":["api","-X","PATCH","repos/INTAFACED/intafaced/pulls/99999","-F","body=@/tmp/claude-0/-home-user-intafaced/8132178a-b8d5-5910-986c-743b59a65e01/scratchpad/pr.md"]}
+{"at":"2026-12-24T03:35:38.916Z","a":["api","-X","POST","repos/INTAFACED/intafaced/issues/99999/labels","-f","labels[]=design"]}
