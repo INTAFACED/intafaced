@@ -8,7 +8,7 @@ import { openLocalTestAttachments, withTestLimits } from './local-test-attachmen
 import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { SupportError, SupportService } from './support-service.js';
-import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
+import { founderApproves, withApprovalIds } from './settings-approval.fixture.js';
 
 const authConfig = {
   secret: 'a-support-attachment-settings-test-secret-long-enough',
@@ -42,7 +42,6 @@ async function desk(deployment: { store?: boolean; scanner?: boolean } = { store
       maxCount: null,
     },
     new MemoryStaffBook(),
-    undefined,
     null,
     undefined,
     undefined,
@@ -52,7 +51,7 @@ async function desk(deployment: { store?: boolean; scanner?: boolean } = { store
     undefined,
     settings,
   );
-  const router = createSupportRouter(support, undefined, support, undefined, settings, undefined, founderApproves());
+  const router = createSupportRouter(support, undefined, support, undefined, settings, founderApproves());
   const as = async (userId: string | null, scopes = ['support:ops', 'support:read', 'support:write']) =>
     withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const lead = await as(LEAD);

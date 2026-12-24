@@ -10,14 +10,6 @@ export function supportTrpcError(err: SupportError): TRPCError {
   if (err.code === 'support.not_found' || err.code === 'support.claim.not_found') {
     return new TRPCError({ code: 'NOT_FOUND', message });
   }
-  if (err.code.startsWith('support.chat_')) {
-    if (err.code === 'support.chat_not_found') return new TRPCError({ code: 'NOT_FOUND', message });
-    if (err.code === 'support.chat_rate_limited') return new TRPCError({ code: 'TOO_MANY_REQUESTS', message });
-    if (err.code === 'support.chat_already_accepted' || err.code === 'support.chat_message_conflict')
-      return new TRPCError({ code: 'CONFLICT', message });
-    if (err.code === 'support.chat_prechat_invalid') return new TRPCError({ code: 'BAD_REQUEST', message });
-    return new TRPCError({ code: 'PRECONDITION_FAILED', message });
-  }
   if (err.code === 'support.claim.already_claimed' || err.code === 'support.kb_revision_stale' || err.code === 'support.already_rated') {
     return new TRPCError({ code: 'CONFLICT', message });
   }
@@ -34,7 +26,6 @@ export function supportTrpcError(err: SupportError): TRPCError {
     err.code === 'support.kb.not_published' ||
     err.code === 'support.kb_version_unknown' ||
     err.code === 'support.identity_grounding_unwired' ||
-    err.code === 'support.order.user_mismatch' ||
     err.code === 'support.link_record_not_owned' ||
     err.code === 'support.link_record_unverifiable' ||
     err.code === 'support.settle.refused' ||
@@ -71,7 +62,6 @@ export function supportTrpcError(err: SupportError): TRPCError {
     err.code === 'support.feedback_rate_limit_unset' ||
     err.code === 'support.comment_cap_unset' ||
     err.code === 'support.comment_cap_reached' ||
-    err.code === 'support.assistant_model_unset' ||
     err.code === 'support.kb_section_unknown' ||
     err.code === 'support.fraud_route_unset' ||
     err.code === 'support.fraud_route_missing' ||
@@ -113,7 +103,6 @@ export function supportTrpcError(err: SupportError): TRPCError {
   ) {
     return new TRPCError({ code: 'CONFLICT', message });
   }
-  if (err.code === 'support.charts_lookup_unaudited') return new TRPCError({ code: 'SERVICE_UNAVAILABLE', message });
   if (err.code === 'support.release.not_found' || err.code === 'support.assign.not_found' || err.code === 'support.group_unknown') {
     return new TRPCError({ code: 'NOT_FOUND', message });
   }

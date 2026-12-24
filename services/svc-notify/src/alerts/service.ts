@@ -1,15 +1,9 @@
-import type { AlertEngineHealth, AlertOpsReader, AlertSweepFailure, AlertSweepRecord } from './ops-health.js';
 import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
 import { WAIT_ANSWERED, WAIT_MOVED, type AlertWait } from '@intafaced/contracts/alert-wait';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
-import {
-  evaluatePortfolioAlert,
-  evaluatePriceAlert,
-  evaluateUnpublishedKind as unpublishedKindOutcome,
-  evaluateWhaleAlert,
-} from './evaluate.js';
+import { evaluatePriceAlert, evaluateWhaleAlert } from './evaluate.js';
 import { AlertQuotaReachedError, AlertValidationError, assertAlertPriceSource, type AlertStore, type WaitSaid } from './store.js';
 import {
   MemoryAlertTriggerLog,
@@ -83,7 +77,6 @@ import {
   type MarkSource,
   type PriceAlert,
   type SourcedAlertKind,
-  type UnpublishedAlertKind,
 } from './types.js';
 
 const NOTIFY_PRICE_UNSET = 'notify.price_unset' as const;
@@ -362,8 +355,6 @@ function firedSide(markPrice: string, alert: Pick<PriceAlert, 'targetPrice' | 'd
   return cmp === 0 ? alert.direction : cmp < 0 ? 'below' : 'above';
 }
 
-const NOTIFY_ALERT_OPS_UNWIRED = 'notify.alert_ops_unwired' as const;
-
 export type AlertEvaluationStatus = {
   readonly markSource: 'dark' | 'live';
   readonly canFire: boolean;
@@ -390,13 +381,6 @@ export type EvaluateMarketReport = {
     readonly outcome: AlertEvalOutcome;
     readonly notificationId: string | null;
   }[];
-};
-
-export type EvaluateAlertReport = {
-  readonly alert: PriceAlert | null;
-  readonly outcome: AlertEvalOutcome;
-  readonly evaluation: AlertEvaluationStatus;
-  readonly notificationId: string | null;
 };
 
 export function quotaLimitError(err: unknown): unknown {
@@ -687,14 +671,6 @@ export class AlertService {
     throw new AlertKindUnpublishedError(input.kind);
   }
 
-  evaluatePortfolio(): AlertEvalOutcome {
-    return evaluatePortfolioAlert();
-  }
-
-  evaluateUnpublishedKind(kind: UnpublishedAlertKind): AlertEvalOutcome {
-    return unpublishedKindOutcome(kind);
-  }
-
   list(userId: string, limit?: number): Promise<readonly PriceAlert[]> {
     return this.store.list(userId, limit);
   }
@@ -864,31 +840,6 @@ export class AlertService {
   }
 
   async evaluateDueAlerts(at: Date = new Date()): Promise<AlertSweepReport> {
-    const startedAt = new Date();
-    try {
-      const report = await this.evaluateDuePass(at);
-      this.lastSweep = { startedAt, finishedAt: new Date(), report };
-      return report;
-    } catch (err) {
-      this.lastSweepFailure = { at: new Date(), message: err instanceof Error ? err.message : String(err) };
-      throw err;
-    }
-  }
-
-  private lastSweep: AlertSweepRecord | null = null;
-  private lastSweepFailure: AlertSweepFailure | null = null;
-  private opsReader: AlertOpsReader | null = null;
-
-  attachOpsReader(reader: AlertOpsReader): void {
-    this.opsReader = reader;
-  }
-
-  async opsHealth(now: Date = new Date()): Promise<AlertEngineHealth> {
-    if (!this.opsReader) throw new Error(NOTIFY_ALERT_OPS_UNWIRED);
-    return this.opsReader.health({ record: this.lastSweep, failure: this.lastSweepFailure, intervalMs: ALERT_SWEEP_INTERVAL_MS }, now);
-  }
-
-  private async evaluateDuePass(at: Date): Promise<AlertSweepReport> {
     await this.store.expireDue(at);
     const { triggerLogDays } = await this.ownerLimits();
     if (triggerLogDays !== null) {
@@ -971,44 +922,6 @@ export class AlertService {
       marketId,
       mark: quote.kind === 'ok' ? quote.price : null,
       results,
-    };
-  }
-
-  async evaluateAlert(userId: string, alertId: string, at: Date = new Date()): Promise<EvaluateAlertReport> {
-    await this.store.expireDue(at);
-    const alert = await this.store.get(userId, alertId);
-    if (!alert) {
-      return {
-        alert: null,
-        outcome: { kind: 'refuse', code: 'alert.not_active', detail: 'alert.not_found' },
-        evaluation: this.evaluationStatus(),
-        notificationId: null,
-      };
-    }
-    const evaluation =
-      alert.kind === 'whale'
-        ? this.whaleEvaluationStatus()
-        : marketKindOf(alert) === 'venue'
-          ? this.venueEvaluationStatus()
-          : this.evaluationStatus();
-    const route = quoteRoute(alert);
-    const marketKind = marketKindOf(alert);
-    const quote =
-      route.kind === 'whale'
-        ? await this.sourcedWhaleQuote(alert.marketId, at)
-        : route.kind === 'side'
-          ? sideQuote((await this.sourcedBook({ marketId: alert.marketId, marketKind }, [route.side], at)).sides, route.side)
-          : await this.sourcedQuote(alert.marketId, at, marketKind);
-    const applied =
-      isWaiting(alert) && alert.status === 'active'
-        ? await this.applyWait(alert, { mark: quote, at, candles: this.venueMarks.candles, here: await this.venueMarks.exchange() })
-        : await this.applyEvaluation(alert, quote, at);
-    const refreshed = (await this.store.get(userId, alertId)) ?? alert;
-    return {
-      alert: refreshed,
-      outcome: applied.outcome,
-      evaluation,
-      notificationId: applied.notificationId,
     };
   }
 

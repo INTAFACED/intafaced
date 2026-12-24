@@ -12,7 +12,6 @@ import type { ChannelTarget, DeliveryRecord, DeliveryStore, TargetStore } from '
 import type { Notification } from './store.js';
 import { withNotifySpan } from './tracing.js';
 import { EMPTY_MUTE_PREFS, isChannelMuted, type ChannelMutePrefs, type MuteableChannel, type NotifySeverity } from './preferences/mute.js';
-import type { OutOfAppPlan } from './preferences/gate.js';
 
 const MAILED_KINDS: ReadonlySet<string> = new Set(['support.rate_request']);
 
@@ -24,11 +23,9 @@ export interface DispatchOptions {
   readonly planOutOfApp?: (input: {
     userId: string;
     kind: string;
-    notificationId: string;
     channel: MuteableChannel;
     severity: NotifySeverity;
-  }) => Promise<OutOfAppPlan>;
-  readonly loadNotification?: (userId: string, notificationId: string) => Promise<Notification | null>;
+  }) => Promise<'send' | 'muted'>;
   readonly recipientHealth?: RecipientHealthPort;
 }
 
@@ -45,7 +42,7 @@ export interface RecipientHealthPort {
 
 export interface ChannelOutcome {
   readonly channel: ChannelId;
-  readonly status: 'accepted' | 'refused' | 'failed' | 'abandoned' | 'already_accepted' | 'held' | 'waiting';
+  readonly status: 'accepted' | 'refused' | 'failed' | 'abandoned' | 'already_accepted' | 'waiting';
   readonly code: RefusalCode | null;
   readonly detail: string | null;
   readonly retryable: boolean;
@@ -182,16 +179,11 @@ export class NotificationDispatcher {
             const plan = await this.options.planOutOfApp({
               userId: notification.userId,
               kind: notification.kind,
-              notificationId: notification.id,
               channel: channel as MuteableChannel,
               severity: notification.severity,
             });
             if (plan === 'muted') {
               outcomes.push(await this.refuse(notification, channel, 'channel.muted'));
-              continue;
-            }
-            if (plan === 'hold') {
-              outcomes.push({ channel, status: 'held', code: null, detail: null, retryable: false });
               continue;
             }
           }
@@ -212,40 +204,6 @@ export class NotificationDispatcher {
         return { notificationId: notification.id, outcomes, retry };
       },
     );
-  }
-
-  async releaseHeld(userId: string, notificationId: string, channel: MuteableChannel): Promise<ChannelOutcome> {
-    const load = this.options.loadNotification;
-    if (!load) throw new Error('notify.release_held_loader_unset');
-    const notification = await load(userId, notificationId);
-    if (!notification) throw new Error('notify.release_held_notification_missing');
-
-    const verified = await this.targets.verified(notification.userId);
-    const target = verified.find((row) => row.channel === channel);
-
-    if (!this.options.outOfAppEnabled || (this.options.disabledChannels && (await this.options.disabledChannels()).has(channel))) {
-      return this.refuse(notification, channel, 'channel.disabled', target ? null : 'no confirmed address on this channel');
-    }
-
-    if (!target) {
-      const unverified = new Set(await this.targets.unverifiedChannels(notification.userId));
-      const code = unverified.has(channel) ? 'channel.target_unverified' : 'channel.no_target';
-      return this.refuse(notification, channel, code);
-    }
-
-    if (this.options.recipientHealth && notification.severity !== 'critical') {
-      const q = await this.options.recipientHealth.quarantineOf(notification.userId, channel, target.address).catch(() => null);
-      if (q) return this.refuse(notification, channel, 'channel.recipient_quarantined', q.reason);
-    }
-
-    if (this.options.mutePrefsOf) {
-      const prefs = await this.options.mutePrefsOf(notification.userId);
-      if (isChannelMuted(prefs ?? EMPTY_MUTE_PREFS, channel, notification.severity)) {
-        return this.refuse(notification, channel, 'channel.muted');
-      }
-    }
-
-    return this.attempt(notification, channel, target.address, target.locale);
   }
 
   private async waitUnsent(notification: Notification, channel: ChannelId, detail: string | null): Promise<ChannelOutcome> {

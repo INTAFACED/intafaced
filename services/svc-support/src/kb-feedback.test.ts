@@ -1,21 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { isPersonalText, QUESTION_WORDS } from '@intafaced/contracts/personal-text';
 import { BIP39_ENGLISH } from '@intafaced/contracts/bip39-english';
+import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 import { SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
-function clocked(kb: {
-  feedbackRateLimit?: number | null;
-  feedbackRateWindowSeconds?: number | null;
-  assistantModel?: string | null;
-  searchQueryMax?: number | null;
-}) {
+function clocked(kb: { feedbackRateLimit?: number | null; feedbackRateWindowSeconds?: number | null; searchQueryMax?: number | null }) {
   let now = new Date('2026-10-23T00:00:00.000Z');
+  const store = new MemorySupportStore();
   const support = new SupportService(
-    undefined,
-    undefined,
+    store,
     undefined,
     undefined,
     undefined,
@@ -32,6 +28,7 @@ function clocked(kb: {
   );
   return {
     support,
+    store,
     advance(ms: number) {
       now = new Date(now.getTime() + ms);
     },
@@ -50,7 +47,7 @@ async function publish(support: SupportService, id: string, tags?: string[]) {
 
 describe('article feedback and search logs (SP-kb-03)', () => {
   it('refuses a comment holding a card number or a recovery phrase, and stores no vote and no request (#10355)', async () => {
-    const { support } = clocked({ feedbackRateLimit: 10, feedbackRateWindowSeconds: 3600 });
+    const { support, store } = clocked({ feedbackRateLimit: 10, feedbackRateWindowSeconds: 3600 });
     await publish(support, 'kb-fb-secret');
     const phrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
     for (const [i, comment] of ['My card 4111 1111 1111 1111 did not work', `my phrase: ${phrase}`].entries()) {
@@ -68,16 +65,16 @@ describe('article feedback and search logs (SP-kb-03)', () => {
       }
     }
     expect(await support.listMyTickets({ userId: USER, limit: 10 })).toEqual([]);
-    expect(await support.kbFeedbackSummary({ limit: 10 })).toEqual([]);
+    expect(store).toMatchObject({ feedback: new Map() });
   });
 
   it('keeps a search nobody answered, and never one that names or opens an account', async () => {
-    const { support } = clocked({});
+    const { support, store } = clocked({});
     const phrase = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
     for (const q of [`0x${'1a'.repeat(20)}`, 'ab'.repeat(32), phrase, 'someone@example.com'])
       expect(await support.searchKb(q, { limit: 10 })).toEqual([]);
     await support.searchKb('zebra crossing', { limit: 10 });
-    expect((await support.kbSearchMisses({ limit: 10 })).map(({ query }) => query)).toEqual(['zebra crossing']);
+    expect(store).toMatchObject({ searchMisses: [{ query: 'zebra crossing' }] });
   });
 
   // Catches: a recovery phrase taken for a question because one of its words is thought to be a question's.

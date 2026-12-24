@@ -1,4 +1,4 @@
-/** What the desk uses of the day around it: a person's lists and price alerts. What this front doesn't read yet says so. */
+/** What the front uses of the day around it: the market, a person's lists and price alerts. What it doesn't read yet says so. */
 import type { Live, Refused } from '../plug';
 import type { MarketsPart } from '../plug/markets';
 import { derive, type Store } from './store';
@@ -10,10 +10,8 @@ const unread: Live<never> = { read: () => nothing, watch: () => () => undefined 
 
 export function createDaily({
   userId,
-  lists,
-  alerts,
-  swap,
-}: { readonly userId: Store<string | null> } & Pick<MarketsPart, 'lists' | 'alerts' | 'swap'>): MarketsPart {
+  ...read
+}: { readonly userId: Store<string | null> } & Omit<MarketsPart, 'may' | 'inbox'>): MarketsPart {
   const may: MarketsPart['may'] = derive((get) => {
     const own = get(userId) !== null;
     const kept = own ? ('account' as const) : ('sign in' as const);
@@ -24,16 +22,8 @@ export function createDaily({
     };
   });
   return {
+    ...read,
     may,
-    lists,
-    alerts,
-    assets: unread,
-    asset: () => unread,
-    find: () => [],
-    moved: () => unread,
-    away: unread,
     inbox: { ...unread, mark: async () => REFUSED, older: async () => false, arrives: () => () => undefined },
-    todo: unread,
-    swap,
   };
 }

@@ -15,7 +15,6 @@ import type {
   SupportMergePreview,
   SupportMergeResult,
   SupportAttachmentStatus,
-  SupportAwaitingMine,
   SupportTicketLifecycle,
   SupportTicketProperties,
   SupportTicketPropertyChange,
@@ -38,7 +37,6 @@ import {
 } from '@intafaced/contracts/support';
 import { SUPPORT_ATTACHMENT_DOWNLOAD_TYPE, SUPPORT_ATTACHMENT_KEYS } from '@intafaced/contracts/support-attachments';
 import { SUPPORT_BULK_CAP_KEY, supportBulkKey } from '@intafaced/contracts/support-bulk';
-import { supportKbBodyProblem, supportKbTitleProblem } from '@intafaced/contracts/support-kb-library';
 import { supportMacroUnfilled } from '@intafaced/contracts/support-macros';
 import type {
   CreateTicketInput,
@@ -79,16 +77,7 @@ import {
   type ScanVerdict,
 } from './attachments.js';
 import { MemoryAttachmentSettingsBook, type AttachmentSettingsBook } from './attachment-settings.js';
-import {
-  assertKbArticle,
-  assertKbTopic,
-  getKb,
-  KbCatalogError,
-  namesVendor,
-  relatedPublished,
-  searchKb,
-  toPublicKb,
-} from './kb-catalog.js';
+import { assertKbArticle, assertKbTopic, getKb, KbCatalogError, relatedPublished, searchKb, toPublicKb } from './kb-catalog.js';
 import { isTerminal } from './lifecycle.js';
 import {
   OperatorQueueLimitUnsetError,
@@ -118,40 +107,25 @@ import { SUPPORT_SETTLE_REFUSE, checkSupportSettlement, type SupportForbiddenSet
 import {
   FEEDBACK_COMMENT_MAX,
   SEARCH_QUERY_CONTRACT_MAX,
-  SUPPORT_ASSISTANT_MODEL_UNSET,
   SUPPORT_FEEDBACK_RATE_EXCEEDED,
   SUPPORT_FEEDBACK_RATE_LIMIT_UNSET,
   SUPPORT_FEEDBACK_REQUEST_INVALID,
   SUPPORT_SEARCH_QUERY_TOO_LONG,
-  readerActorId,
 } from './kb-feedback.js';
 import {
   MemorySupportStore,
   newerByOthers,
   type AttachmentMeta,
-  type KbFeedbackCount,
   type KbFeedbackVote,
-  type KbSearchMiss,
   type KbUse,
-  type KbAudienceChange,
   type SupportStore,
   type TicketRating,
 } from './store.js';
-import {
-  DarkTicketOrderSource,
-  SUPPORT_ORDER_USER_MISMATCH,
-  supportOrderSnapshotSchema,
-  type TicketOrderRead,
-  type TicketOrderSource,
-} from './ticket-order.js';
 import { MemoryLifecycleBook, type LifecycleBook } from './ticket-lifecycle.js';
 import { MemoryRatingRequestBook, RatingRequestOutbox } from './rating-request.js';
 import { MemoryPropertiesBook, normaliseLabels, type PropertiesBook } from './desk-properties.js';
 import { MemoryGroupBook, deskCanSee, type DeskGroup, type DeskViewer, type GroupBook, type GroupLogEntry } from './desk-groups.js';
 import { withSupportSpan } from './tracing.js';
-import { UNWIRED_CHARTS_SOURCES, type ChartsAlertsSource, type DeskLayoutsSource } from './charts-lookup.js';
-import type { SupportChartsLookup } from '@intafaced/contracts';
-import { chartsLookupNote } from '@intafaced/contracts/support-charts-lookup';
 import { findCommentSecret, SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 
 const INVALID = Symbol('invalid');
@@ -315,7 +289,6 @@ export class SupportService implements SupportContract {
     private readonly accounts: AccountStateSource = new DarkAccountState(),
     private readonly attachments: AttachmentDesk = UNCONFIGURED_ATTACHMENTS,
     private readonly staff: StaffBook = new MemoryStaffBook(),
-    private readonly orders: TicketOrderSource = new DarkTicketOrderSource(),
     private readonly heartbeatWindowSeconds: number | null = null,
     private readonly now: () => Date = () => new Date(),
     private readonly groups: GroupBook = new MemoryGroupBook(),
@@ -328,12 +301,10 @@ export class SupportService implements SupportContract {
     private readonly kbDesk: {
       feedbackRateLimit?: number | null;
       feedbackRateWindowSeconds?: number | null;
-      assistantModel?: string | null;
       searchQueryMax?: number | null;
     } = {
       feedbackRateLimit: null,
       feedbackRateWindowSeconds: null,
-      assistantModel: null,
       searchQueryMax: null,
     },
     private readonly commentCap: number | null = null,
@@ -592,14 +563,6 @@ export class SupportService implements SupportContract {
     }));
   }
 
-  async awaitingMine(input: { userId: string }): Promise<SupportAwaitingMine> {
-    return withSupportSpan('support.awaitingMine', { op: 'awaitingMine' }, async () => {
-      const waiting = await this.lifecycle.awaitingCustomer(await this.store.openIdsByUser(input.userId));
-      const first = waiting[0];
-      return { count: waiting.length, longestWaiting: first ? { ticketId: first.ticketId, since: first.since } : null };
-    });
-  }
-
   async listAllTickets(options: { limit?: number; filter?: unknown; sort?: unknown; q?: string } = {}): Promise<SupportTicket[]> {
     return withSupportSpan('support.listAllTickets', { op: 'listAllTickets' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
@@ -815,93 +778,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  private charts: { readonly alerts: ChartsAlertsSource; readonly layouts: DeskLayoutsSource } = UNWIRED_CHARTS_SOURCES;
-  useChartsSources(sources: { readonly alerts: ChartsAlertsSource; readonly layouts: DeskLayoutsSource }): void {
-    this.charts = sources;
-  }
-
-  async readChartsLookup(input: { operatorId: string; ticketId: string }): Promise<SupportChartsLookup> {
-    return withSupportSpan('support.readChartsLookup', { op: 'readChartsLookup' }, async (span) => {
-      await this.assertDeskVisible(input.operatorId, input.ticketId);
-      const ticket = await this.store.findById(input.ticketId);
-      if (!ticket) throw ticketNotFound();
-      span.setAttribute('intafaced.support.ticket_id', ticket.id);
-
-      let row: SupportTicketEvent;
-      try {
-        row = await this.store.appendEvent({
-          ticketId: ticket.id,
-          kind: 'charts_lookup',
-          actorId: input.operatorId,
-          actorRole: 'operator',
-          note: chartsLookupNote(ticket.userId),
-        });
-      } catch {
-        throw new SupportError('the lookup was not recorded, so nothing was read', 'support.charts_lookup_unaudited');
-      }
-
-      const [alerts, layouts] = await Promise.all([
-        this.charts.alerts.alertsOf(ticket.userId),
-        this.charts.layouts.layoutsOf(ticket.userId),
-      ]);
-      span.setAttribute('intafaced.support.charts_alerts', alerts.status);
-      span.setAttribute('intafaced.support.charts_layouts', layouts.status);
-      return {
-        ticketId: ticket.id,
-        audit: { sequence: row.sequence, agentId: row.actorId, customerId: ticket.userId, at: row.occurredAt },
-        alerts:
-          alerts.status === 'read'
-            ? { status: 'read', items: alerts.data.alerts, more: alerts.data.more, history: alerts.data.history }
-            : { status: 'unread', reason: alerts.reason },
-        layouts:
-          layouts.status === 'read'
-            ? { status: 'read', items: layouts.data.layouts, active: layouts.data.active }
-            : { status: 'unread', reason: layouts.reason },
-      };
-    });
-  }
-
-  async readTicketOrder(input: { operatorId: string; ticketId: string; orderId: string }): Promise<TicketOrderRead> {
-    return withSupportSpan('support.readTicketOrder', { op: 'readTicketOrder' }, async (span) => {
-      await this.assertDeskVisible(input.operatorId, input.ticketId);
-      const ticket = await this.store.findById(input.ticketId);
-      if (!ticket) throw ticketNotFound();
-
-      span.setAttribute('intafaced.support.ticket_id', ticket.id);
-      const result = await this.orders.read(input.orderId);
-      if (result.kind === 'missing' || result.kind === 'fee_mixed') {
-        span.setAttribute('intafaced.support.order_read', 'unknown');
-        return { outcome: 'unknown', orderId: input.orderId, reason: 'trade_silent', cancelled: false };
-      }
-      if (result.kind === 'unknown') {
-        span.setAttribute('intafaced.support.order_read', 'unknown');
-        return { outcome: 'unknown', orderId: input.orderId, reason: result.reason, cancelled: false };
-      }
-
-      const parsed = supportOrderSnapshotSchema.safeParse(result.order);
-      if (!parsed.success || parsed.data.orderId !== input.orderId) {
-        span.setAttribute('intafaced.support.order_read', 'unknown');
-        return { outcome: 'unknown', orderId: input.orderId, reason: 'trade_silent', cancelled: false };
-      }
-      if (parsed.data.userId !== ticket.userId) {
-        span.setAttribute('intafaced.support.order_read', 'user_mismatch');
-        throw new SupportError('order user is not the ticket user', SUPPORT_ORDER_USER_MISMATCH);
-      }
-
-      span.setAttribute('intafaced.support.order_read', parsed.data.status);
-      return {
-        outcome: 'read',
-        orderId: parsed.data.orderId,
-        status: parsed.data.status,
-        symbol: parsed.data.symbol,
-        side: parsed.data.side,
-        filledQuantity: parsed.data.filledQuantity,
-        feeAsset: parsed.data.feeAsset,
-        feeAmount: parsed.data.feeAmount,
-      };
-    });
-  }
-
   async escalate(input: { operatorId: string } & EscalateTicketInput): Promise<SupportCaseFile> {
     return withSupportSpan('support.escalate', { op: 'escalate' }, async (span) => {
       refuseCommentSecret(input.summary);
@@ -1055,10 +931,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  async listKbAudienceChanges(articleId: string): Promise<KbAudienceChange[]> {
-    return withSupportSpan('support.kbAudienceChanges', { op: 'kbAudienceChanges' }, () => this.store.listKbAudienceChanges(articleId));
-  }
-
   async publishKb(input: {
     id: string;
     titleKey: string;
@@ -1094,25 +966,6 @@ export class SupportService implements SupportContract {
       throw new SupportError('KB article refused', result.reason === 'vendor' ? 'support.kb_vendor_name' : 'support.kb_invalid');
     }
     return toPublicKb(result.article);
-  }
-
-  async publishKbText(input: {
-    id: string;
-    title: string;
-    body: string;
-    language: string;
-    sectionId: string;
-    tags?: readonly string[] | null;
-    baseRevision: number;
-  }): Promise<SupportKbArticle> {
-    const titleProblem = supportKbTitleProblem(input.title);
-    if (titleProblem) throw new SupportError('KB title refused', titleProblem);
-    const bodyProblem = supportKbBodyProblem(input.body);
-    if (bodyProblem) throw new SupportError('KB body refused', bodyProblem);
-    if (namesVendor(`${input.title} ${input.body} ${(input.tags ?? []).join(' ')}`)) {
-      throw new SupportError('KB text must stay vendor-clean', 'support.kb_vendor_name');
-    }
-    throw new SupportError('typed text is published through review', 'support.kb_review_required');
   }
 
   async listKbVisible(viewer: SupportKbViewer = ANONYMOUS_KB_VIEWER): Promise<SupportKbArticle[]> {
@@ -1236,14 +1089,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  async peekNext(viewerId?: string): Promise<QueueEntry | null> {
-    return withSupportSpan('support.peekNext', { op: 'peekNext' }, async () => {
-      const tickets = await this.visibleTickets(viewerId, await this.store.listAll());
-      const next = assignNext(tickets, { recovery: await this.recoveryLinks() });
-      return next ? ((await this.withResponseDue([next]))[0] ?? null) : null;
-    });
-  }
-
   async claimForOperator(input: { operatorId: string; ticketId: string }): Promise<SupportTicket> {
     return withSupportSpan('support.claimForOperator', { op: 'claimForOperator' }, async (span) => {
       await this.assertDeskVisible(
@@ -1283,27 +1128,6 @@ export class SupportService implements SupportContract {
         skipped.add(next.ticketId);
       }
     });
-  }
-
-  async queueMetrics(viewerId?: string): Promise<{
-    asOf: string;
-    total: number;
-    open: number;
-    pending: number;
-    onHold: number;
-    resolved: number;
-    closed: number;
-    unassigned: number;
-    claimed: number;
-  }> {
-    const tickets = await this.visibleTickets(viewerId, await this.store.listAll());
-    const counts = { open: 0, pending: 0, onHold: 0, resolved: 0, closed: 0, unassigned: 0, claimed: 0 };
-    for (const ticket of tickets) {
-      counts[ticket.status === 'on_hold' ? 'onHold' : ticket.status] += 1;
-      if ((ticket.status === 'open' || ticket.status === 'pending') && ticket.assigneeId === null) counts.unassigned += 1;
-      if ((ticket.status === 'open' || ticket.status === 'pending') && ticket.assigneeId !== null) counts.claimed += 1;
-    }
-    return { asOf: new Date().toISOString(), total: tickets.length, ...counts };
   }
 
   async ratedTicketIds(userId: string): Promise<string[]> {
@@ -2113,18 +1937,6 @@ export class SupportService implements SupportContract {
     });
   }
 
-  async attachment(input: { userId: string; attachmentId: string; asOperator?: boolean }): Promise<AttachmentMeta> {
-    return withSupportSpan('support.attachment', { op: 'attachment' }, async () => {
-      const result = await this.store.readAttachment({
-        userId: input.userId,
-        attachmentId: input.attachmentId,
-        asOperator: input.asOperator === true,
-      });
-      if (result.status === 'refuse') throw ticketNotFound();
-      return result.attachment;
-    });
-  }
-
   async kbFeedback(input: {
     userId: string;
     id: string;
@@ -2143,37 +1955,9 @@ export class SupportService implements SupportContract {
     return limit != null && windowSeconds != null ? { limit, windowSeconds } : 'unset';
   }
 
-  async kbFeedbackPublic(input: {
-    readerToken: string;
-    id: string;
-    helpful: boolean;
-    clientRequestId: string;
-  }): Promise<{ articleId: string; version: number; helpful: boolean }> {
-    const vote = await this.recordFeedback({
-      userId: readerActorId(input.readerToken),
-      id: input.id,
-      helpful: input.helpful,
-      clientRequestId: input.clientRequestId,
-      viewer: ANONYMOUS_KB_VIEWER,
-      rate: this.feedbackRate(),
-    });
-    return { articleId: vote.articleId, version: vote.version, helpful: vote.helpful };
-  }
-
-  async kbFeedbackSummary(input: { limit?: number } = {}): Promise<KbFeedbackCount[]> {
-    const limit = assertListKbLimit(input.limit);
-    return this.store.listKbFeedbackSummary(limit);
-  }
-
   async kbNeedsSignIn(id: string, viewer: SupportKbViewer): Promise<boolean> {
     const article = await this.store.getPublishedKb(id);
     return article?.audience === 'signed_in' && !kbAudienceVisibleTo(article.audience, viewer);
-  }
-
-  async kbSearchMisses(input: { limit?: number } = {}): Promise<KbSearchMiss[]> {
-    const limit = assertListKbLimit(input.limit);
-    if (this.pendingSearchMisses.size > 0) await Promise.all(this.pendingSearchMisses);
-    return this.store.listSearchMisses(limit);
   }
 
   async kbSearchClick(input: {
@@ -2202,13 +1986,6 @@ export class SupportService implements SupportContract {
       at: this.now().toISOString(),
     });
     return { recorded: true };
-  }
-
-  async kbAnswer(query: string, options: { limit?: number; viewer?: SupportKbViewer } = {}): Promise<{ sources: SupportKbArticle[] }> {
-    if (!this.kbDesk.assistantModel?.trim()) {
-      throw new SupportError('the assistant model is not set', SUPPORT_ASSISTANT_MODEL_UNSET);
-    }
-    return { sources: await this.searchKb(query, options) };
   }
 
   private async recordFeedback(input: {

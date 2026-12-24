@@ -153,7 +153,6 @@ import * as m_notify_nav_metrics_procedures from './notify-nav-metrics-procedure
 import * as m_notify_notify_procedures from './notify-notify-procedures.js';
 import * as m_notify_procedures from './notify-procedures.js';
 import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconciliation-alert-feed-procedures.js';
-import * as m_notify_security_page_procedures from './notify-security-page-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
@@ -196,13 +195,6 @@ import * as m_quant_team_procedures from './quant-team-procedures.js';
 import * as m_quant_template_procedures from './quant-template-procedures.js';
 import * as m_quant_tier_procedures from './quant-tier-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
-import * as m_support_awaiting_mine_procedures from './support-awaiting-mine-procedures.js';
-import * as m_support_chat_availability_procedures from './support-chat-availability-procedures.js';
-import * as m_support_chat_close_procedures from './support-chat-close-procedures.js';
-import * as m_support_chat_continue_by_email_procedures from './support-chat-continue-by-email-procedures.js';
-import * as m_support_chat_open_procedures from './support-chat-open-procedures.js';
-import * as m_support_chat_poll_procedures from './support-chat-poll-procedures.js';
-import * as m_support_chat_send_procedures from './support-chat-send-procedures.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
 import * as m_support_desk_procedures from './support-desk-procedures.js';
 import * as m_support_desk_settings_procedures from './support-desk-settings-procedures.js';
@@ -216,7 +208,6 @@ import * as m_support_list_queue_procedures from './support-list-queue-procedure
 import * as m_support_official_channels_procedures from './support-official-channels-procedures.js';
 import * as m_support_read_grants from './support-read-grants.js';
 import * as m_support_safety_procedures from './support-safety-procedures.js';
-import * as m_support_ticket_charts_lookup_procedures from './support-ticket-charts-lookup-procedures.js';
 import * as m_support_views_list_procedures from './support-views-list-procedures.js';
 import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
@@ -1284,7 +1275,6 @@ const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_NOTICES,
   m_notify_notify_procedures.NOTIFY_MUTE_PREFS,
   m_notify_notify_procedures.NOTIFY_SET_MUTE,
-  m_notify_notify_procedures.NOTIFY_FUNDING_NOTICES,
   m_notify_notify_procedures.NOTIFY_NOTICE,
   m_notify_notify_procedures.NOTIFY_NOTICE_STATUS,
   m_notify_notify_procedures.NOTIFY_ALERTS,
@@ -1292,7 +1282,6 @@ const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_CREATE_WAIT,
   m_notify_notify_procedures.NOTIFY_ANSWER_WAIT,
   m_notify_notify_procedures.NOTIFY_CANCEL_ALERT,
-  m_notify_notify_procedures.NOTIFY_EVALUATE_ALERT,
   m_notify_notify_procedures.NOTIFY_CATEGORY_PREFS,
   m_notify_notify_procedures.NOTIFY_SET_CATEGORY_PREF,
   m_notify_notify_procedures.NOTIFY_UPDATE_ALERT,
@@ -1326,11 +1315,6 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
 
 const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord[] = [
   m_notify_reconciliation_alert_feed_procedures.NOTIFY_RECONCILIATION_ALERT_FEED_LIST,
-];
-
-const part_notify_security_page_procedures: readonly ProcedureRecord[] = [
-  m_notify_security_page_procedures.NOTIFY_SECURITY_PAGE_READ,
-  m_notify_security_page_procedures.NOTIFY_SECURITY_PAGE_RECORD,
 ];
 
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
@@ -1767,24 +1751,6 @@ const part_support_account_freeze: readonly ProcedureRecord[] = [
   m_support_account_freeze.SUPPORT_ACCOUNT_FREEZE_RECORDS,
 ];
 
-const part_support_awaiting_mine_procedures: readonly ProcedureRecord[] = [m_support_awaiting_mine_procedures.SUPPORT_AWAITING_MINE];
-
-const part_support_chat_availability_procedures: readonly ProcedureRecord[] = [
-  m_support_chat_availability_procedures.SUPPORT_CHAT_AVAILABILITY,
-];
-
-const part_support_chat_close_procedures: readonly ProcedureRecord[] = [m_support_chat_close_procedures.SUPPORT_CHAT_CLOSE];
-
-const part_support_chat_continue_by_email_procedures: readonly ProcedureRecord[] = [
-  m_support_chat_continue_by_email_procedures.SUPPORT_CHAT_CONTINUE_BY_EMAIL,
-];
-
-const part_support_chat_open_procedures: readonly ProcedureRecord[] = [m_support_chat_open_procedures.SUPPORT_CHAT_OPEN];
-
-const part_support_chat_poll_procedures: readonly ProcedureRecord[] = [m_support_chat_poll_procedures.SUPPORT_CHAT_POLL];
-
-const part_support_chat_send_procedures: readonly ProcedureRecord[] = [m_support_chat_send_procedures.SUPPORT_CHAT_SEND];
-
 const part_support_customer_procedures: readonly ProcedureRecord[] = [
   m_support_customer_procedures.SUPPORT_CATEGORIES,
   m_support_customer_procedures.SUPPORT_CREATE,
@@ -1921,17 +1887,7 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   m_support_read_grants.SUPPORT_LINKED_RECORDS_READ,
 ];
 
-const part_support_safety_procedures: readonly ProcedureRecord[] = [
-  m_support_safety_procedures.SUPPORT_SAFETY_MINE,
-  m_support_safety_procedures.SUPPORT_SAFETY_MULE_POLICY,
-  m_support_safety_procedures.SUPPORT_SAFETY_COMPLAIN,
-  m_support_safety_procedures.SUPPORT_SAFETY_REPORT_BEREAVEMENT,
-  m_support_safety_procedures.SUPPORT_SAFETY_REPORT_SCAM,
-];
-
-const part_support_ticket_charts_lookup_procedures: readonly ProcedureRecord[] = [
-  m_support_ticket_charts_lookup_procedures.SUPPORT_TICKET_CHARTS_LOOKUP,
-];
+const part_support_safety_procedures: readonly ProcedureRecord[] = [m_support_safety_procedures.SUPPORT_SAFETY_MULE_POLICY];
 
 const part_support_views_list_procedures: readonly ProcedureRecord[] = [m_support_views_list_procedures.SUPPORT_VIEWS_LIST];
 
@@ -2308,7 +2264,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
-  ...part_notify_security_page_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alerts_procedures,
@@ -2351,13 +2306,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_quant_template_procedures,
   ...part_quant_tier_procedures,
   ...part_support_account_freeze,
-  ...part_support_awaiting_mine_procedures,
-  ...part_support_chat_availability_procedures,
-  ...part_support_chat_close_procedures,
-  ...part_support_chat_continue_by_email_procedures,
-  ...part_support_chat_open_procedures,
-  ...part_support_chat_poll_procedures,
-  ...part_support_chat_send_procedures,
   ...part_support_customer_procedures,
   ...part_support_desk_procedures,
   ...part_support_desk_settings_procedures,
@@ -2371,7 +2319,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_official_channels_procedures,
   ...part_support_read_grants,
   ...part_support_safety_procedures,
-  ...part_support_ticket_charts_lookup_procedures,
   ...part_support_views_list_procedures,
   ...part_support_views_save_procedures,
   ...part_tax_procedures,

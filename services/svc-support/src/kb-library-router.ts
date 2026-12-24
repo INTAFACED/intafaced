@@ -2,10 +2,8 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
 import type { SupportKbArticle, SupportKbLibrary } from '@intafaced/contracts';
-import { supportKbArticleSchema } from '@intafaced/contracts/support';
 import {
   supportKbLibraryNameProblem,
-  supportKbPublishTextInputSchema,
   supportKbSaveCategoryInputSchema,
   supportKbSaveSectionInputSchema,
   SUPPORT_KB_CATEGORY_UNKNOWN,
@@ -78,7 +76,7 @@ const inlineSchema2 = z.object({
 
 export function kbLibraryProcedures(
   book: KbLibraryBook,
-  support: Pick<SupportService, 'listKbVisible' | 'listKbUse' | 'publishKbText' | 'kbNeedsSignIn'>,
+  support: Pick<SupportService, 'listKbVisible' | 'listKbUse' | 'kbNeedsSignIn'>,
   helpCentreOpen: Gate,
   mapError: (err: unknown) => never,
 ) {
@@ -225,21 +223,6 @@ export function kbLibraryProcedures(
         } catch (err) {
           if (err instanceof KbCategoryUnknownError) throw new TRPCError({ code: 'NOT_FOUND', message: SUPPORT_KB_CATEGORY_UNKNOWN });
           throw err;
-        }
-      }),
-
-    kbPublishText: scopedProcedure('support:ops')
-      .input(supportKbPublishTextInputSchema)
-      .output(supportKbArticleSchema)
-      .mutation(async ({ ctx, input }) => {
-        requireSupportOps(ctx.principal!);
-        if (!(await openSection(book, input.sectionId))) {
-          throw new TRPCError({ code: 'PRECONDITION_FAILED', message: SUPPORT_KB_SECTION_UNKNOWN });
-        }
-        try {
-          return await support.publishKbText(input);
-        } catch (err) {
-          mapError(err);
         }
       }),
   };

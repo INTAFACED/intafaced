@@ -2,24 +2,18 @@ import postgres from 'postgres';
 import { createIdentityWithdrawalFreezeClient, WithdrawalFreezes } from './withdrawal-freeze.js';
 import { AccountFreezes, createIdentityAccountFreezeClient } from './account-freeze.js';
 import { SqlLinkBook, TicketLinks } from './ticket-links.js';
-import { createHmac } from 'node:crypto';
-import { createChatProfileClient, SqlChatBook, SupportChat } from './chat.js';
 import { officialChannelsFromEnv } from './official-channels.js';
 import { GuestRequests } from './guest-requests.js';
-import { createIdentityLayoutsClient, createNotifyChartsClient } from './charts-lookup.js';
 import { createGuestVerificationClient } from './guest-verification-client.js';
 import { edgeTrustFromEnv } from '@intafaced/config';
-import { createBankScamTransferClient } from '@intafaced/contracts/bank-scam-transfer';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { env } from './env.js';
 import { createAccountStateClient } from './account-state.js';
-import { createTicketOrderClient, DarkTicketOrderSource } from './ticket-order.js';
 import { createSupportHttpApp } from './http-app.js';
 import { SqlContactBook } from './contact-channels.js';
 import { SqlAttachmentSettingsBook } from './attachment-settings.js';
 import { SqlResponseTargetBook } from './response-targets.js';
-import { SqlSurveyBook } from './survey-settings.js';
 import { SqlHelpCentreBook } from './help-centre.js';
 import { RequestForms, SqlFormsStore } from './request-forms.js';
 import { SqlKbLibraryBook } from './kb-library.js';
@@ -33,7 +27,6 @@ import { DeskMacros, SqlMacroBook } from './desk-macros.js';
 import { SqlPropertiesBook } from './desk-properties.js';
 import { SqlLifecycleBook } from './ticket-lifecycle.js';
 import { JetStreamEventBus } from '@intafaced/events';
-import { createIdentityChatMail, NO_CHAT_MAIL } from './chat-email.js';
 import { eventRatingRequestSink, RatingRequestOutbox, SqlRatingRequestBook } from './rating-request.js';
 import { SqlStaffBook } from './desk-staff.js';
 import { UNCONFIGURED_ATTACHMENTS } from './attachments.js';
@@ -50,7 +43,6 @@ import {
   ReadGrants,
   SqlReadGrantBook,
 } from './read-grants.js';
-import { SafetyCases, SqlSafetyBook } from './safety-cases.js';
 import { createTicketKbLoopObserver } from './ticket-kb-loop-observation.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
@@ -107,9 +99,6 @@ await sql`SELECT uploaded_by FROM support.ticket_attachments LIMIT 1`.catch((cau
 
 await sql`SELECT 1 FROM support.attachment_settings_log LIMIT 1`.catch((cause) => {
   throw new Error('support.attachment_settings_log is missing — run its migrations before starting svc-support', { cause });
-});
-await sql`SELECT 1 FROM support.survey_log LIMIT 1`.catch((cause) => {
-  throw new Error('support.survey_log is missing — run its migrations before starting svc-support', { cause });
 });
 await sql`SELECT 1 FROM support.help_centre_log LIMIT 1`.catch((cause) => {
   throw new Error('support.help_centre_log is missing — run its migrations before starting svc-support', { cause });
@@ -184,7 +173,6 @@ const store = new PostgresSupportStore(sql);
 const s2s = s2sFromEnv(env, 'svc-support');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const accounts = createAccountStateClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey);
-const orders = env.TRADE_URL ? createTicketOrderClient(env.TRADE_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : new DarkTicketOrderSource();
 const testAttachments = openLocalTestAttachments({
   appEnv: process.env.APP_ENV,
   store: env.SUPPORT_ATTACHMENT_STORE,
@@ -200,7 +188,6 @@ const support = new SupportService(
   accounts,
   { ...UNCONFIGURED_ATTACHMENTS, store: testAttachments.store, scanner: testAttachments.scanner },
   staffBook,
-  orders,
   env.STAFF_HEARTBEAT_WINDOW_SECONDS ?? null,
   undefined,
   groupBook,
@@ -213,7 +200,6 @@ const support = new SupportService(
   {
     feedbackRateLimit: env.SUPPORT_FEEDBACK_RATE_LIMIT ?? null,
     feedbackRateWindowSeconds: env.SUPPORT_FEEDBACK_RATE_WINDOW_SECONDS ?? null,
-    assistantModel: env.SUPPORT_ASSISTANT_MODEL ?? null,
     searchQueryMax: env.SUPPORT_SEARCH_QUERY_MAX ?? null,
   },
   env.SUPPORT_COMMENT_CAP ?? null,
@@ -245,26 +231,6 @@ const routing = new DeskRouting(
   env.STAFF_HEARTBEAT_WINDOW_SECONDS ?? null,
   env.SUPPORT_ROUTING_SWEEP_SECONDS ?? null,
 );
-const contactBook = new SqlContactBook(sql);
-const chat = new SupportChat(
-  new SqlChatBook(sql),
-  support,
-  createChatProfileClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey),
-  {
-    rateLimit: env.SUPPORT_CHAT_RATE_LIMIT ?? null,
-    rateWindowSeconds: env.SUPPORT_CHAT_RATE_WINDOW_SECONDS ?? null,
-    identityTtlSeconds: env.SUPPORT_CHAT_IDENTITY_TTL_SECONDS ?? null,
-    prechatFields: env.SUPPORT_CHAT_PRECHAT_FIELDS,
-    addressKey: env.SUPPORT_GUEST_ADDRESS_KEY ?? null,
-    retentionDays: env.SUPPORT_GUEST_RETENTION_DAYS ?? null,
-    guestRateLimit: env.SUPPORT_GUEST_RATE_LIMIT ?? null,
-    guestRateWindowSeconds: env.SUPPORT_GUEST_RATE_WINDOW_SECONDS ?? null,
-    claimSecret: createHmac('sha256', env.INTERNAL_SERVICE_SECRET).update('svc-support.chat.v1').digest('hex'),
-  },
-  async () => (await contactBook.get()).chatHours,
-  undefined,
-  env.SUPPORT_CHAT_EMAIL === 'identity' ? createIdentityChatMail(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : NO_CHAT_MAIL,
-);
 const loop = createTicketKbLoopObserver();
 const linkBook = new SqlLinkBook(sql);
 const checkBook = new SqlCheckBook(sql);
@@ -279,17 +245,12 @@ const links = new TicketLinks(
 );
 support.useRecoveryLinks(() => links.recoveryTickets());
 support.useResponseTargets(new SqlResponseTargetBook(sql));
-support.useChartsSources({
-  alerts: createNotifyChartsClient({ notifyUrl: env.NOTIFY_URL, secret: env.NOTIFY_SUPPORT_SERVICE_SECRET, s2s: s2sKey }),
-  layouts: createIdentityLayoutsClient({ identityUrl: env.IDENTITY_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
-});
 const appRouter = createSupportRouter(
   support,
   loop,
   support,
-  contactBook,
+  new SqlContactBook(sql),
   attachmentSettings,
-  new SqlSurveyBook(sql, undefined, env.SUPPORT_SURVEY_CAP ?? null),
   createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey),
   new SqlHelpCentreBook(sql),
   new SqlKbLibraryBook(sql),
@@ -297,18 +258,9 @@ const appRouter = createSupportRouter(
   new DeskMacros(new SqlMacroBook(sql), support, env.SUPPORT_MACRO_SHORTCODE_MIN ?? null),
   new KbAuthoring(store, new SqlKbReviewBook(sql)),
   guests,
-  env.SUPPORT_KB_SEGMENT_CAP ?? null,
   new VerificationChecks(checkBook, support, env.SUPPORT_VERIFICATION_ATTEMPTS ?? null),
   officialChannelsFromEnv(env.SUPPORT_OFFICIAL_CHANNELS),
-  new SafetyCases(
-    new SqlSafetyBook(sql),
-    support,
-    env.SUPPORT_COMPLAINT_RESPONSE_DAYS ?? null,
-    undefined,
-    createBankScamTransferClient({ bankUrl: env.BANK_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
-    env.SUPPORT_MULE_POLICY ?? null,
-  ),
-  chat,
+  env.SUPPORT_MULE_POLICY ?? null,
   routing,
   new WithdrawalFreezes(support, createIdentityWithdrawalFreezeClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)),
   links,
@@ -356,7 +308,6 @@ sweep();
 const sweepTimer = setInterval(sweep, 60_000);
 const eraseGuests = (): void => {
   void guests.eraseDue().catch((err: unknown) => app.log.warn({ err }, 'guest erase sweep failed'));
-  void chat.eraseDue().catch((err: unknown) => app.log.warn({ err }, 'chat enquiry erase sweep failed'));
 };
 eraseGuests();
 const guestTimer = setInterval(eraseGuests, 3_600_000);

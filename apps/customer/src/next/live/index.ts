@@ -24,6 +24,7 @@ import * as money from './money';
 import { moneyWith } from './money/rooms';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
+import { createDay } from './markets/day';
 import { createMoves } from './moves';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
@@ -235,6 +236,7 @@ const waiting = createWaits({
   send: orders.send,
   from: [orders.looks],
 });
+const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
 const plug: Plug = {
@@ -285,7 +287,7 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
-  daily: createDaily({ userId, lists, alerts, swap: coins.swap }),
+  daily: createDaily({ userId, lists, alerts, swap: coins.swap, ...day.part }),
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send: (reviewed) =>
     (coins.made(reviewed) ? coins.send(reviewed) : waiting.send(reviewed)).then((answer) => {
@@ -299,7 +301,7 @@ const plug: Plug = {
 export function openPlug(): { plug: Plug; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [startWallet(), access.start(), orders.start(), waiting.start()];
+  const stops = [startWallet(), access.start(), orders.start(), waiting.start(), day.start()];
   return {
     plug,
     stop() {

@@ -147,7 +147,6 @@ export interface SupportStore {
   createTicket(input: CreateTicketRow): Promise<SupportTicket>;
   createTicketOnce(input: CreateTicketOnceRow): Promise<SupportTicket>;
   listByUser(userId: string, options?: { limit?: number }): Promise<SupportTicket[]>;
-  openIdsByUser(userId: string): Promise<string[]>;
   listAll(options?: { limit?: number }): Promise<SupportTicket[]>;
   findById(ticketId: string): Promise<SupportTicket | null>;
   addComment(input: AddCommentInput): Promise<AddCommentResult>;
@@ -173,7 +172,6 @@ export interface SupportStore {
   getKbDraft(id: string, revision: number): Promise<KbDraft | null>;
   listKbHistory(id: string): Promise<KbHistoryRow[]>;
   publishKbDraft(input: { id: string; revision: number }): Promise<PublishKbDraftResult>;
-  listKbAudienceChanges(articleId: string): Promise<KbAudienceChange[]>;
   closeByOwner(input: { userId: string; ticketId: string; clientRequestId: string }): Promise<CloseByOwnerResult>;
   rateByOwner(input: {
     userId: string;
@@ -203,9 +201,7 @@ export interface SupportStore {
   listScanningAttachments(limit: number): Promise<AttachmentMeta[]>;
   listAttachmentsFor(ticketId: string, limit: number): Promise<AttachmentMeta[]>;
   recordKbFeedback(input: RecordKbFeedbackInput): Promise<RecordFeedbackResult>;
-  listKbFeedbackSummary(limit: number): Promise<KbFeedbackCount[]>;
   recordSearchMiss(input: { query: string; at: string }): Promise<void>;
-  listSearchMisses(limit: number): Promise<KbSearchMiss[]>;
   listKbUse(): Promise<KbUse[]>;
   hasSearchClick(clientRequestId: string): Promise<boolean>;
   recordSearchClick(input: { query: string; articleId: string; clientRequestId: string; at: string }): Promise<void>;
@@ -319,13 +315,6 @@ export type RecordKbFeedbackInput = {
   openRequest?: boolean;
   rate?: KbFeedbackRate | 'unset';
   now?: string;
-};
-
-export type KbFeedbackCount = {
-  articleId: string;
-  version: number;
-  helpful: number;
-  unhelpful: number;
 };
 
 export type KbUse = { articleId: string; uses: number };
@@ -887,12 +876,6 @@ export class MemorySupportStore implements SupportStore {
     return options?.limit === undefined ? rows : rows.slice(0, options.limit);
   }
 
-  async openIdsByUser(userId: string): Promise<string[]> {
-    return [...this.tickets.values()]
-      .filter((t) => t.userId === userId && t.status !== 'resolved' && t.status !== 'closed')
-      .map((t) => t.id);
-  }
-
   async listAll(options?: { limit?: number }): Promise<SupportTicket[]> {
     const rows = [...this.tickets.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return options?.limit === undefined ? rows : rows.slice(0, options.limit);
@@ -1428,10 +1411,6 @@ export class MemorySupportStore implements SupportStore {
     return { status: 'ok', article: { ...article } };
   }
 
-  async listKbAudienceChanges(articleId: string): Promise<KbAudienceChange[]> {
-    return this.kbAudienceChanges.filter((c) => c.articleId === articleId).map((c) => ({ ...c }));
-  }
-
   private receiptKey(procedure: string, actorId: string, clientRequestId: string): string {
     return `${procedure}\0${actorId}\0${clientRequestId}`;
   }
@@ -1652,24 +1631,8 @@ export class MemorySupportStore implements SupportStore {
     return ok;
   }
 
-  async listKbFeedbackSummary(limit: number): Promise<KbFeedbackCount[]> {
-    const grouped = new Map<string, KbFeedbackCount>();
-    for (const row of this.feedback.values()) {
-      const key = `${row.articleId}\0${row.version}`;
-      const current = grouped.get(key) ?? { articleId: row.articleId, version: row.version, helpful: 0, unhelpful: 0 };
-      if (row.helpful) current.helpful += 1;
-      else current.unhelpful += 1;
-      grouped.set(key, current);
-    }
-    return [...grouped.values()].sort((a, b) => a.articleId.localeCompare(b.articleId) || a.version - b.version).slice(0, limit);
-  }
-
   async recordSearchMiss(input: { query: string; at: string }): Promise<void> {
     this.searchMisses.push({ query: input.query, at: input.at, resultCount: 0 });
-  }
-
-  async listSearchMisses(limit: number): Promise<KbSearchMiss[]> {
-    return [...this.searchMisses].reverse().slice(0, limit);
   }
 
   async listKbUse(): Promise<KbUse[]> {
@@ -1730,21 +1693,10 @@ const KbHistoryPgRow = z.object({
   created_at: z.date(),
   source_revision: z.number().nullable(),
 });
-const KbAudienceChangeRow = z.object({
-  article_id: z.string(),
-  from_audience: supportKbAudienceSchema,
-  to_audience: supportKbAudienceSchema,
-  from_revision: z.number(),
-  to_revision: z.number(),
-  actor_id: z.string(),
-  created_at: z.date(),
-});
 const RatedTicketRow = z.object({ ticket_id: z.string() });
 const KbHeadRow = z.object({ revision: z.number(), published: z.boolean() });
 const KbVoteRow = z.object({ helpful: z.boolean(), ticket_id: z.string().nullable() });
 const KbUseRow = z.object({ article_id: z.string(), uses: z.number() });
-const KbFeedbackSummaryRow = z.object({ article_id: z.string(), version: z.number(), helpful: z.number(), unhelpful: z.number() });
-const SearchMissRow = z.object({ query: z.string(), created_at: z.date() });
 
 const DEFAULT_KB_CACHE_MS = 10_000;
 
@@ -1839,15 +1791,6 @@ export class PostgresSupportStore implements SupportStore {
       `;
       return ticket;
     });
-  }
-
-  async openIdsByUser(userId: string): Promise<string[]> {
-    const rows = IdRow.array().parse(
-      await this.sql`
-      SELECT id FROM support.tickets WHERE user_id = ${userId} AND status NOT IN ('resolved', 'closed')
-    `,
-    );
-    return rows.map((r) => r.id);
   }
 
   async listByUser(userId: string, options?: { limit?: number }): Promise<SupportTicket[]> {
@@ -2875,24 +2818,6 @@ export class PostgresSupportStore implements SupportStore {
     });
   }
 
-  async listKbAudienceChanges(articleId: string): Promise<KbAudienceChange[]> {
-    const rows = KbAudienceChangeRow.array().parse(
-      await this.sql`
-      SELECT article_id, from_audience, to_audience, from_revision, to_revision, actor_id, created_at
-      FROM support.kb_audience_changes WHERE article_id = ${articleId} ORDER BY to_revision
-    `,
-    );
-    return rows.map((r) => ({
-      articleId: r.article_id,
-      fromAudience: r.from_audience,
-      toAudience: r.to_audience,
-      fromRevision: Number(r.from_revision),
-      toRevision: Number(r.to_revision),
-      actorId: r.actor_id,
-      createdAt: toIso(r.created_at),
-    }));
-  }
-
   async readReceipt(procedure: string, actorId: string, clientRequestId: string): Promise<unknown | null> {
     const rows = AnyReceiptRow.array().parse(
       await this.sql`
@@ -3299,42 +3224,11 @@ export class PostgresSupportStore implements SupportStore {
     });
   }
 
-  async listKbFeedbackSummary(limit: number): Promise<KbFeedbackCount[]> {
-    const rows = KbFeedbackSummaryRow.array().parse(
-      await this.sql`
-      SELECT article_id, version,
-        count(*) FILTER (WHERE helpful)::int AS helpful,
-        count(*) FILTER (WHERE NOT helpful)::int AS unhelpful
-      FROM support.kb_feedback
-      GROUP BY article_id, version
-      ORDER BY article_id, version
-      LIMIT ${limit}
-    `,
-    );
-    return rows.map((row) => ({
-      articleId: row.article_id,
-      version: Number(row.version),
-      helpful: Number(row.helpful),
-      unhelpful: Number(row.unhelpful),
-    }));
-  }
-
   async recordSearchMiss(input: { query: string; at: string }): Promise<void> {
     await this.sql`
       INSERT INTO support.kb_search_misses (query, result_count, created_at)
       VALUES (${input.query}, 0, ${input.at}::timestamptz)
     `;
-  }
-
-  async listSearchMisses(limit: number): Promise<KbSearchMiss[]> {
-    const rows = SearchMissRow.array().parse(
-      await this.sql`
-      SELECT query, created_at FROM support.kb_search_misses
-      ORDER BY created_at DESC, id DESC
-      LIMIT ${limit}
-    `,
-    );
-    return rows.map((row) => ({ query: row.query, at: toIso(row.created_at), resultCount: 0 as const }));
   }
 
   async listKbUse(): Promise<KbUse[]> {
