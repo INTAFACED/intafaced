@@ -16,7 +16,7 @@
   /* The one thing to do, all of it in these lines: the plate, the light that comes over it under the pointer, the plate while it is pressed, what a hold
      fills up with, and the line, brightest at its top like the edge of every glass. */
   --main: rgb(8, 27, 23);
-  --main-lit: rgba(var(--u), 0.1);
+  --main-lit: rgba(var(--u), 0.09);
   --main-down: rgb(34, 72, 61);
   --main-full: rgb(33, 79, 66);
   --line-top: 1;
@@ -203,17 +203,22 @@
   --bi: var(--t1);
   --ground: var(--main);
   border: 1px solid transparent;
-  background:
-    radial-gradient(circle farthest-side at var(--x, 50%) var(--y, 50%), var(--main-lit) calc(var(--wake) - 70%), transparent var(--wake))
-      padding-box,
-    linear-gradient(var(--ground), var(--ground)) padding-box,
-    radial-gradient(circle farthest-side at var(--x, 50%) var(--y, 50%), rgb(var(--bi)) calc(var(--wake) - 50%), transparent var(--wake))
-      border-box,
-    linear-gradient(rgba(var(--bi), var(--line-top)), rgba(var(--bi), var(--line-foot))) border-box,
-    linear-gradient(var(--ground), var(--ground)) border-box;
   color: #fff;
   font-weight: 620;
   transition: --wake 0.24s cubic-bezier(0.3, 0, 0.2, 1);
+  &,
+  &:hover,
+  &:active,
+  button:active & {
+    background:
+      radial-gradient(circle farthest-side at var(--x, 50%) var(--y, 50%), var(--main-lit) calc(var(--wake) - 70%), transparent var(--wake))
+        padding-box,
+      linear-gradient(var(--ground), var(--ground)) padding-box,
+      radial-gradient(circle farthest-side at var(--x, 50%) var(--y, 50%), rgb(var(--bi)) calc(var(--wake) - 50%), transparent var(--wake))
+        border-box,
+      linear-gradient(rgba(var(--bi), var(--line-top)), rgba(var(--bi), var(--line-foot))) border-box,
+      linear-gradient(var(--ground), var(--ground)) border-box;
+  }
   @media (hover: hover) {
     &:hover,
     button:hover & {

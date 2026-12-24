@@ -143,8 +143,8 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     }),
     [plug, open, times, cmd, leave, elsewhere, href, visit],
   );
-  // The strip of colours lies over everything, so Escape takes it away first.
   useWake();
+  // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
   useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
   useStageKeys(!under && !tuner && !trail.length, () => times.line.now());
