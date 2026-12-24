@@ -486,9 +486,17 @@ describe('whose money it is', () => {
     expect(day()).toBe('loading');
     for (const [key, one] of w.readings) {
       const now = one.read() as { data?: unknown };
-      if (/0xann/.test(key) && now.data) one.set({ ...now, at: Date.now() + 1 });
+      // the exchange's clock, seconds behind this one
+      if (/0xann/.test(key) && now.data) one.set({ ...now, at: Date.now() - 5_000 });
     }
     expect([day(), coins()]).toEqual(['known', ['0', '14.16']]);
+
+    // somebody else, or another wallet, waits for nobody's past
+    pastComes(true);
+    expect(day()).toBe('loading');
+    w.owner.set({ address: '0xben', unknown: false });
+    const { settled } = await import('./settled');
+    expect(settled.read()).toBe(true);
   });
   // Catches: thirteen coins read one after another, so that a month's line came after half a minute.
   it('asks for the prices of every coin at once', async () => {

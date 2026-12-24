@@ -11,37 +11,41 @@ import { tradingReads } from './lists';
 interface Stands {
   /** Counts up with every account that comes to stand here, and with its past. */
   readonly turn: number;
-  /** What was read before this moment is about another account, or doesn't hold its past. */
-  readonly since: Time;
+  /** The person and the wallet it is about: nobody else waits for it. */
+  readonly whose: string;
+  /** When each list was read last as that happened: an answer about the account before, or without its past. The exchange's clock, never the browser's. */
+  readonly before: readonly (Time | null)[] | null;
   /** Its past is still on its way. */
   readonly coming: boolean;
 }
-let now: Stands = { turn: 0, since: 0, coming: false };
+const reads = (get: Get) => [account.historyOf(get, 'day'), account.historyOf(get, 'all'), ...tradingReads(get)];
+const now: Get = (one) => one.read();
+
+let last: Stands = { turn: 0, whose: '', before: null, coming: false };
 const watchers = new Set<() => void>();
 const stands: Store<Stands> = {
-  read: () => now,
+  read: () => last,
   watch(onChange) {
     watchers.add(onChange);
     return () => void watchers.delete(onChange);
   },
 };
-function say(next: Omit<Stands, 'turn'>): void {
-  now = { ...next, turn: now.turn + 1 };
+function say(next: Pick<Stands, 'before' | 'coming'>): void {
+  last = { ...next, whose: account.whose(now), turn: last.turn + 1 };
   for (const tell of watchers) tell();
 }
 /** `coming`: the past of a copy is still being read. */
 export function pastComes(coming: boolean): void {
-  if (coming !== now.coming) say({ since: now.since, coming });
+  if (coming !== last.coming) say({ before: last.before, coming });
 }
 /** Another account stands here now, or its past has come. Everything is read again after this. */
-export const standsAnew = (): void => say({ since: Date.now(), coming: now.coming });
+export const standsAnew = (): void => say({ before: reads(now).map((one) => (has(one) ? one.at : null)), coming: last.coming });
 
 /** Whose account it is and which one: an answer about the one before goes with it. */
 export const whichOne = (get: Get): string => `${account.whose(get)}:${get(stands).turn}`;
 export const settled: Store<boolean> = derive((get) => {
-  const { since, coming } = get(stands);
+  const { whose, before, coming } = get(stands);
+  if (whose !== account.whose(get)) return true;
   if (coming) return false;
-  if (since === 0) return true;
-  const reads = [account.historyOf(get, 'day'), account.historyOf(get, 'all'), ...tradingReads(get)];
-  return reads.every((one) => (has(one) ? one.at >= since : one.missing !== 'loading'));
+  return before === null || reads(get).every((one, i) => (has(one) ? one.at !== before[i] : one.missing !== 'loading'));
 });
