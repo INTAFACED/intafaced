@@ -223,7 +223,7 @@ it('takes the price a coin has to come to out of the sentence, and never for how
     expect([line, opens(line).typed['at']]).toEqual([line, undefined]);
     expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
   }
-  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin of yours has no stop or target here yet: this leaves them out.');
+  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin gets its stop and its target once it is yours: this leaves them out.');
 });
 
 // Catches: "long doge risk 200 stop 0.047 target 2r" turned into a form that asked "Say how much" while its market was still being read (#17636).

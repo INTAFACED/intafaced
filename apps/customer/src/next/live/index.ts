@@ -31,6 +31,7 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
+import { withFailed } from './moves/owned';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
@@ -99,7 +100,22 @@ const offer = (what: Allow) => {
   const waiting = 'value' in asked && asked.value.waiting;
   return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => access.allow(what)) };
 };
-const { coins, sending } = createMoves({ access, offer, changed: orders.lookAgain, waiting: orders.preview });
+const {
+  coins,
+  stops: coinStops,
+  owned,
+  sending,
+} = createMoves({
+  access,
+  offer,
+  turnedDown() {
+    const now = step.read();
+    return 'value' in now ? now.value.refused : null;
+  },
+  changed: orders.lookAgain,
+  waiting: orders.preview,
+  holdings: then.holdings,
+});
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
   const now = get(account.who);
@@ -369,6 +385,7 @@ const plug: Plug = {
   changeSince: then.changeSince,
   began: then.began,
   holdings: then.holdings,
+  owned,
   seen,
   money: withMoves(moneyWith(sending.money), sending),
   /** Only play money can be a copy. */
@@ -383,7 +400,7 @@ const plug: Plug = {
   deal: createDeal(orders),
   past: account.past,
   events: account.events,
-  dangers: risk.dangers,
+  dangers: withFailed(risk.dangers, owned),
   dangersWith: risk.dangersWith,
   leaving: risk.leaving,
   shared,
@@ -393,6 +410,7 @@ const plug: Plug = {
   watchlist,
   kept,
   preview(draft) {
+    if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
     if (coins.isMine(draft)) return opensFirst(coins.preview(draft));
     lasting.shown(draft);
     return opensFirst(orders.preview(draft));
@@ -421,8 +439,12 @@ const plug: Plug = {
     readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
   }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
-  review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
+  review(draft) {
+    if (coinStops.isMine(draft)) return coinStops.review(draft);
+    return coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft));
+  },
   send(reviewed, underway) {
+    if (coinStops.made(reviewed)) return coinStops.send(reviewed, underway);
     const coin = coins.made(reviewed);
     // A coin's own way out can't be stopped from here.
     if (coin) underway?.left();

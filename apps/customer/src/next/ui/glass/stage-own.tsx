@@ -2,8 +2,9 @@
 import { memo, useContext, useMemo, type JSX, type ReactNode } from 'react';
 import { add, mul, neg, toStep, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
+import { heldIn, type Held } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Exit, Holding, MarketId } from '../../plug.ts';
+import type { Dec, Holding, MarketId } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { sharesOf } from '../columns/home.tsx';
 import {
@@ -32,7 +33,7 @@ import { inWallet, sells } from '../columns/can.ts';
 import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Track } from './parts.tsx';
-import { Group, Line, Tell } from './stage-parts.tsx';
+import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { Why } from '../columns/state.tsx';
 
 const WHERE = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' } as const;
@@ -175,6 +176,8 @@ const bought = (all: readonly Holding[]): boolean => all.every((h) => h.bought &
 function Has({ a }: { a: Asset }): JSX.Element {
   const plug = usePlug(),
     go = useGo(),
+    coin = (useKnown(plug.owned) ?? []).find((x) => x.asset === a.symbol),
+    h = coin ? heldIn(coin.market, { positions: null, owned: [coin] }) : null,
     m = useMarket(a.main),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === a.symbol && !h.onItsWay),
     sum = (of: (h: (typeof mine)[number]) => Dec | null | undefined): Dec | null =>
@@ -208,7 +211,72 @@ function Has({ a }: { a: Asset }): JSX.Element {
           </button>
         ))}
       </div>
+      {h ? (
+        <div className="t-ends">
+          <End h={h} a={a} what="stop" />
+          <End h={h} a={a} what="target" />
+        </div>
+      ) : null}
+      {coin?.failed ? (
+        <Say warn>{`Your stop at ${priced(m, coin.failed.stop)} was reached and it didn’t sell. ${plain(coin.failed.words)}`}</Say>
+      ) : null}
     </Group>
+  );
+}
+
+/** One of the two ends of what he has: where it is and what it brings. A press on it moves it. */
+function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JSX.Element {
+  const go = useGo(),
+    m = useMarket(h.market),
+    e = h[what],
+    brings = atExit(e) ?? (h.coin ? (e?.open ?? null) : null),
+    /** What a coin cost isn't always known. Then its price is the figure. */ bare = !!e && h.coin && brings === null,
+    none = !e && !(what === 'stop' && h.read === 'unknown');
+  return (
+    <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market: h.market, what })}>
+      <span>
+        {what === 'stop' ? 'Stop' : 'Target'}
+        {e && !bare ? (
+          <>
+            {' '}
+            <b>{priced(m, e.trigger)}</b>
+          </>
+        ) : null}
+      </span>
+      <strong className={e ? tone(brings) : what === 'stop' && none ? 'warn' : ''}>
+        {bare ? (
+          priced(m, e.trigger)
+        ) : e ? (
+          <>
+            {cash(brings, true)} <i>from entry</i>
+          </>
+        ) : none ? (
+          what === 'stop' ? (
+            'Set a stop'
+          ) : (
+            'Set a target'
+          )
+        ) : (
+          'Not known'
+        )}
+      </strong>
+      <small>
+        {e ? (
+          <>
+            <Off id={h.market} to={e.trigger} />
+            {h.coin && e.covers ? `, ${pct(e.covers, 0, false)} of it` : ''}
+          </>
+        ) : none ? (
+          what === 'stop' ? (
+            'all of it can go'
+          ) : (
+            'none yet'
+          )
+        ) : (
+          ''
+        )}
+      </small>
+    </button>
   );
 }
 
@@ -227,53 +295,7 @@ export function TradeCard({
     p = known(useLive(plug.positions))?.find((x) => x.market === market),
     m = useMarket(market);
   if (!p || !a) return null;
-  const end = (what: 'stop' | 'target', e: Exit | null): JSX.Element => {
-    const brings = atExit(e),
-      none = !e && !(what === 'stop' && p.guardsRead === 'unknown');
-    return (
-      <button type="button" className={`t-end${none ? ' none' : ''}`} onClick={() => go({ k: 'exit', id: a.id, market, what })}>
-        <span>
-          {what === 'stop' ? 'Stop' : 'Target'}
-          {e ? (
-            <>
-              {' '}
-              <b>{priced(m, e.trigger)}</b>
-            </>
-          ) : null}
-        </span>
-        <strong className={e ? tone(brings) : what === 'stop' && none ? 'warn' : ''}>
-          {e ? (
-            <>
-              {cash(brings, true)} <i>from entry</i>
-            </>
-          ) : none ? (
-            what === 'stop' ? (
-              'Set a stop'
-            ) : (
-              'Set a target'
-            )
-          ) : (
-            'Not known'
-          )}
-        </strong>
-        <small>
-          {e ? (
-            <>
-              <Off id={market} to={e.trigger} />
-            </>
-          ) : none ? (
-            what === 'stop' ? (
-              'all of it can go'
-            ) : (
-              'none yet'
-            )
-          ) : (
-            ''
-          )}
-        </small>
-      </button>
-    );
-  };
+  const h = heldIn(market, { positions: [p], owned: null })!;
   const cell = (n: string, v: ReactNode, t = ''): JSX.Element => (
     <div>
       <dt>{n}</dt>
@@ -315,8 +337,8 @@ export function TradeCard({
         <>
           <Track id={market} />
           <div className="t-ends">
-            {end('stop', p.stop)}
-            {end('target', p.target)}
+            <End h={h} a={a} what="stop" />
+            <End h={h} a={a} what="target" />
           </div>
         </>
       )}

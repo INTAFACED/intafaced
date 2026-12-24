@@ -258,6 +258,20 @@ describe('must not act on a misreading', () => {
   refuses('close hype short', /no HYPE.* short/, [], { as: 'owner' });
   refuses('close hype long', /no HYPE.* long/, [], { as: 'owner' });
   reads('close hype', { do: 'close', market: 'HYPE-USDC', share: '1', kind: 'market' }, { as: 'owner' });
+  // The stop of a coin is watched for its owner; its target is an order to sell that waits.
+  for (const line of ['stop on my hype at 60', 'hype stop 60', 'stop hype 60', 'set stop on hype at 60'])
+    reads(line, { do: 'protect', market: 'HYPE-USDC', stop: '60', target: 'keep' }, { as: 'owner' });
+  reads('hype stop to entry', { do: 'protect', market: 'HYPE-USDC', stop: 'entry', target: 'keep' }, { as: 'owner' });
+  reads('hype stop none', { do: 'protect', market: 'HYPE-USDC', stop: 'none', target: 'keep' }, { as: 'owner' });
+  reads('target on hype at 70', { do: 'close', market: 'HYPE-USDC', share: '1', kind: 'limit', price: '70' }, { as: 'owner' });
+  refuses('hype stop 60 target 70', /one after the other/, [], { as: 'owner' });
+  refuses('hype stop', /stop price/, [{ do: 'protect', market: 'HYPE-USDC' }], { as: 'owner' });
+  // Both the coin and a position in it: it asks which.
+  refuses('stop on my hype at 60', /futures or HYPE the coin/, [
+    { do: 'protect', market: 'HYPE-PERP', stop: '60' },
+    { do: 'protect', market: 'HYPE-USDC', stop: '60' },
+  ]);
+  reads('stop on my btc at 44000', { do: 'protect', market: 'BTC-PERP', stop: '44000', target: 'keep' });
   // Cancel takes both sides of a market, so one side alone is refused.
   refuses('cancel shorts', /all of them/i);
   refuses('cancel all longs', /all of them/i);
@@ -866,6 +880,10 @@ describe('is right, and has to stay right', () => {
   reads('half of btc off, stop 44500', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: '44500' });
   reads('cancel all', { do: 'cancel', orders: 'all' });
   reads('move stop to entry', { do: 'protect', market: 'BTC-PERP', stop: entry, target: 'keep' }, { here: 'BTC-PERP' });
+  // An order that waits stays: only the stop, or only the target, was named.
+  reads('cancel my btc stop', { do: 'protect', market: 'BTC-PERP', stop: 'none', target: 'keep' });
+  reads('cancel the target on btc', { do: 'protect', market: 'BTC-PERP', stop: 'keep', target: 'none' });
+  refuses('cancel my btc stop at 44000', /no stop/i);
   reads('stop to entry', { do: 'protect', market: 'BTC-PERP', stop: entry, target: 'keep' }, { here: 'BTC-PERP' });
   reads('sl 44100 tp 47000', { do: 'protect', market: 'BTC-PERP', stop: '44100', target: '47000' }, { here: 'BTC-PERP' });
   reads('long btc risk 200 stop 44100 no target', {

@@ -1,5 +1,6 @@
 /** The last thing a person changed, wherever they did it: in a form, on a chart or by a sentence. So that "undo" always speaks about that one. */
 import type { Draft, MarketId, Outcome, Plug } from '../../plug.ts';
+import { heldIn } from '../held.ts';
 import { marketsOf, val, type Undo } from './rows.ts';
 
 export interface Did {
@@ -18,7 +19,8 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
     base = 'market' in d && d.market ? (by.get(d.market)?.base ?? d.market) : '',
     at = (id: MarketId) => val(plug.positions.read())?.find((p) => p.market === id);
   if (d.do === 'protect') {
-    const p = at(d.market),
+    const held = () => heldIn(d.market, { positions: val(plug.positions.read()), owned: plug.owned ? val(plug.owned.read()) : null }),
+      p = held(),
       stop = p?.stop?.trigger ?? 'none',
       target = p?.target?.trigger ?? 'none';
     if (!p) return null;
@@ -29,7 +31,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
         draft: { do: 'protect', market: d.market, stop: d.stop === 'keep' ? 'keep' : stop, target: d.target === 'keep' ? 'keep' : target },
       },
       still: () => {
-        const n = at(d.market);
+        const n = held();
         return !!n && n.side === p.side && ((n.stop?.trigger ?? 'none') !== stop || (n.target?.trigger ?? 'none') !== target);
       },
     };

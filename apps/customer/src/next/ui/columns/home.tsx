@@ -5,7 +5,7 @@ import { memo, type JSX } from 'react';
 import { add, cmp, mul, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Live, MarketId, Order, Plug, Position } from '../../plug.ts';
+import type { Dec, Live, MarketId, Order, Owned, Plug, Position } from '../../plug.ts';
 import {
   Away,
   Face,
@@ -123,6 +123,19 @@ export function soon(plug: Plug): Soon[] {
           at: e.trigger,
           brings: atExit(e),
         });
+  // The target of a coin is a sale that waits, and stands with the orders.
+  for (const x of known(plug.owned?.read()) ?? [])
+    if (x.stop)
+      out.push({
+        id: `stop:${x.market}`,
+        near: far(x.market, x.stop.trigger),
+        market: x.market,
+        face: face(x.market),
+        name: `${x.asset} you own, stop`,
+        page: { k: 'exit', id: idOf(plug, x.market), market: x.market, what: 'stop' },
+        at: x.stop.trigger,
+        brings: atExit(x.stop),
+      });
   for (const o of orders)
     if (o.role !== 'stop' && o.role !== 'target') {
       const at = o.price ?? o.trigger;
@@ -176,6 +189,7 @@ const NONE: Live<null> = { read: () => ({ is: 'unknown', why: '' }), watch: () =
 const useLines = (plug: Plug): void => {
   usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
+  usePart(plug.owned ?? (NONE as never), (all: readonly Owned[]) => all.map((x) => x.market + (x.stop?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);

@@ -306,7 +306,7 @@ function CoinIs({
       turn(to);
       cut(WAY[to][0] === l ? null : l);
     };
-  const [pulled, pull] = useState<{ kind: 'stop' | 'target'; price: Dec } | null>(null);
+  const [pulled, pull] = useState<{ kind: 'stop' | 'target'; of: MarketId; price: Dec } | null>(null);
   useEffect(() => pull(null), [marks, id, free]);
   const lines = useMemo<readonly Line[]>(
     () =>
@@ -321,13 +321,13 @@ function CoinIs({
             ? { open: () => house.open('stage', 0, '', { k: 'deal', market: mine, id: null }) }
             : {}),
         };
-        if (!free || !mine || (x.kind !== 'stop' && x.kind !== 'target')) return line;
-        const kind = x.kind;
+        if (!free || !x.of || (x.kind !== 'stop' && x.kind !== 'target')) return line;
+        const { kind, of } = x;
         return {
           ...line,
-          ...(pulled?.kind === kind ? { price: pulled.price, bright: true } : {}),
-          drag: (price) => pull({ kind, price }),
-          drop: (price) => house.open('stage', 0, '', { k: 'exit', id, market: mine, what: kind, at: price }),
+          ...(pulled?.kind === kind && pulled.of === of ? { price: pulled.price, bright: true } : {}),
+          drag: (price) => pull({ kind, of, price }),
+          drop: (price) => house.open('stage', 0, '', { k: 'exit', id, market: of, what: kind, at: price }),
         };
       }),
     [shown, marks, free, mine, pulled, id, house, plug],

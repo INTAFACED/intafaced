@@ -3,14 +3,29 @@ import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, atStop, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, useMade, worthOf, type Made } from '../columns/made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
 import { useMarks } from '../columns/coin.tsx';
-import { Face, Sign, cash, day, many, plain, priced, tone, useAsset, useKnown, useMarket, usePlug, useStep } from '../columns/kit.tsx';
+import {
+  Face,
+  Sign,
+  cash,
+  day,
+  many,
+  plain,
+  priced,
+  tone,
+  useAsset,
+  useHeld,
+  useKnown,
+  useMarket,
+  usePlug,
+  useStep,
+} from '../columns/kit.tsx';
 import { dealAfter, tellPressed, trades } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
 import { GOING, arrives, guarded, leaving, priceIs, useCuts, useLost, useParts, useReview, type Going } from '../columns/sure.tsx';
@@ -175,13 +190,14 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
     [state, turn] = useState<Going>('read'),
     sent = useRef<string | null>(null);
   const had = useRef(false),
-    step = useStep();
+    first = useStep();
   useGoing(state === 'checking' || state === 'sending');
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    { r, no, awake } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
+    { r, no, awake, step = first } = useReview<Draft, Reviewed>(draft, (d) => plug.review(d), state !== 'read');
   if (state === 'read') had.current = !!market && !!known(plug.positions.read())?.some((p) => p.market === market);
+  const guards = m?.kind === 'spot' && draft.do === 'protect';
   // An order book that nobody watched has no price to promise.
   useEffect(() => {
     if (!market) return;
@@ -286,7 +302,17 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
           ) : null}
           {v.worst && draft.do !== 'protect' ? <Tell name="Never worse than">{priced(m, v.worst)}</Tell> : null}
           {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
-          {v.arrives ? <Tell name="You get">{arrives(v.arrives)}</Tell> : null}
+          {guards && v.size && v.exits?.stop ? (
+            <Tell name="It sells">
+              {many(v.size, 8)} {b}
+            </Tell>
+          ) : null}
+          {v.arrives ? <Tell name={guards ? 'You get about' : 'You get'}>{arrives(v.arrives)}</Tell> : null}
+          {guards && atStop(v) ? (
+            <Tell name="Against what it cost">
+              <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
+            </Tell>
+          ) : null}
           {v.liquidation.after || v.noLiquidationAfter ? (
             <Tell name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Tell>
           ) : null}
@@ -539,6 +565,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    held = useHeld(market ?? ''),
     coin = market ? coinOf(plug, market) : null,
     made = useMade(draft, out),
     r = made.record,
@@ -601,10 +628,10 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
         : draft.stop !== 'keep'
           ? draft.stop === 'none'
             ? null
-            : p?.stop
+            : held?.stop
           : draft.target === 'none'
             ? null
-            : p?.target;
+            : held?.target;
   return (
     <div className="form receipt">
       {coin?.k === 'coin' ? <Beside id={coin.id} market={market!} /> : null}

@@ -3,7 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { dateWords } from '../columns/locale.ts';
-import { add, cmp, sub, toPixel } from '../../base/dec.ts';
+import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
@@ -186,7 +186,7 @@ const WORDS: readonly (readonly [RegExp, string, string])[] = [
     'Perps',
     'Trades on a price that never run out. You own the trade, not the coin, and you can go long or short.',
   ],
-  [/\bspot\b/, 'Spot', 'Buying the coin itself. It is yours, without leverage and without a stop.'],
+  [/\bspot\b/, 'Spot', 'Buying the coin itself. It is yours, without leverage. It can have a stop and a target too.'],
 ];
 const wordIs = (t: string): Asked | null => {
   if (!/^(what('?s| is| are| does)|whats|explain|define|meaning of|how (do|does|is))\b/.test(t) || /\b(i|my|me)\b/.test(t)) return null;
@@ -771,7 +771,11 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     bare = all.filter((p) => !p.stop && p.guardsRead === 'known'),
     dark = all.filter((p) => !p.stop && p.guardsRead !== 'known'),
     v = sum(held.map((p) => at(p))),
-    owned = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && (!a || h.asset === a.symbol)),
+    lying = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && (!a || h.asset === a.symbol)),
+    /** The coins in trading whose stop sells all of them. What lies elsewhere has none. */ guarded = (
+      known(plug.owned?.read()) ?? []
+    ).filter((x) => x.stop && x.stop.covers === undefined && x.value && (!a || x.asset === a.symbol)),
+    owned = lying.filter((h) => h.where !== 'trading' || !guarded.some((x) => x.asset === h.asset)),
     coins = sum(owned.map((h) => h.value));
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     title = !all.length
@@ -802,7 +806,18 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         .sort((x, y) => at(x)! - at(y)!)
         .slice(0, coins ? 4 : 5)
         .map((p) => gain(`${baseOf(plug, p.market)} ${p.side}, to its stop`, at(p)!)),
-      ...(coins ? [says(a ? `The ${a.symbol} you own has no stop` : 'Your coins have no stop, worth', usd(coins, false))] : []),
+      ...guarded.map((x) => {
+        const name = `${x.asset} you own, to its stop`;
+        return x.value === null ? says(name, 'not known') : gain(name, toPixel(sub(mul(x.stop!.trigger, x.size, 'half-up'), x.value)));
+      }),
+      ...(coins
+        ? [
+            says(
+              a ? `The ${a.symbol} you own has no stop` : `Your ${guarded.length ? 'other ' : ''}coins have no stop, worth`,
+              usd(coins, false),
+            ),
+          ]
+        : []),
       ...unpriced(owned.filter((h) => h.value === null && cmp(h.amount, '0') > 0).map((h) => h.asset)),
     ].slice(0, 7),
     bare[0]

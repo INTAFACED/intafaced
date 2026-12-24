@@ -38,18 +38,18 @@ const AGAIN_MS = 4000;
 export function askReview<R extends object>(
   ask: () => Promise<R | Refused>,
   wait: number,
-  heard: { got(r: R): void; not(words: string): void; again(): void },
+  heard: { got(r: R): void; not(words: string, next?: Refused['next']): void; again(): void },
 ): () => void {
   let on = true,
     t: ReturnType<typeof setTimeout>;
-  const not = (words: string): void => {
+  const not = (words: string, next?: Refused['next']): void => {
     if (!on) return;
-    heard.not(words);
+    heard.not(words, next);
     t = setTimeout(heard.again, AGAIN_MS);
   };
   t = setTimeout(() => {
     ask().then(
-      (x) => ('refused' in x ? not(x.words) : on && heard.got(x)),
+      (x) => ('refused' in x ? not(x.words, x.next) : on && heard.got(x)),
       () => not('No answer. Try again.'),
     );
   }, wait);
