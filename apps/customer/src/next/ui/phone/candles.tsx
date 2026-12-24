@@ -116,7 +116,8 @@ export const PhoneCandles = memo(function PhoneCandles({
       y = (v: number): number => snap(low - ((v - lo) / (hi - lo || 1)) * (low - top)),
       x = (i: number): number => snap(plot - (bars.length - i) * pitch + (pitch - body) / 2);
     geo.current = { lo, hi, top, bottom: low };
-    (el as { seen?: Seen }).seen = { lo, hi, top, bottom: low, plot, pitch, bars, still, again };
+    const seen: Seen = { lo, hi, top, bottom: low, plot, pitch, bars, grip: null, still, again };
+    (el as { seen?: Seen }).seen = seen;
     // the days
     g.textAlign = 'left';
     let lastX = -1e9;
@@ -288,6 +289,7 @@ export const PhoneCandles = memo(function PhoneCandles({
       g.fillText(text, W - 16, Y + 0.5);
       // What says that it can be dragged stands in the price itself, beside every candle.
       if (grip) {
+        seen.grip = { left: X, top: Y - 11, bottom: Y + 11 };
         const c = X + 10.5;
         g.strokeStyle = tint('g1');
         g.lineWidth = 1.4;
@@ -308,6 +310,7 @@ export const PhoneCandles = memo(function PhoneCandles({
         const s = `${q.out}${q.word}`,
           ww = g.measureText(s).width;
         if (q.out) {
+          if (grip && seen.grip) seen.grip.left = X - 12 - ww;
           g.globalAlpha = 0.86;
           g.fillStyle = tint('g1');
           g.beginPath();
