@@ -1,0 +1,98 @@
+diff --git a/tooling/lint/oxlint-plugin-garden/source-text-test-rule.js b/tooling/lint/oxlint-plugin-garden/source-text-test-rule.js
+index e0e57ec4..98d31946 100644
+--- a/tooling/lint/oxlint-plugin-garden/source-text-test-rule.js
++++ b/tooling/lint/oxlint-plugin-garden/source-text-test-rule.js
+@@ -14,6 +14,10 @@ const FIX =
+ 
+ const TEMP = '\u0000temp';
+ const TEMP_CALLS = new Set(['mkdtempSync', 'mkdtemp', 'tmpdir']);
++const PATH_CALLS = new Set(['join', 'resolve', 'normalize', 'dirname', 'fileURLToPath', 'URL', 'realpathSync', 'decodeURIComponent']);
++const upOnly = (parts) => parts.every((p) => p === '.' || p === '..');
++const isMeta = (node, name) =>
++  node?.type === 'MemberExpression' && !node.computed && node.object?.type === 'MetaProperty' && node.property?.name === name;
+ const at = (node) => node.range?.[0] ?? node.start ?? 0;
+ function scopeOf(node) {
+   for (let p = node.parent; p; p = p.parent)
+@@ -26,6 +30,17 @@ function declOf(consts, name, use) {
+   return best?.init ?? null;
+ }
+ 
++function isOwnFile(node, consts, depth = 0) {
++  if (!node || depth > 4) return false;
++  if (isMeta(node, 'filename') || isMeta(node, 'url')) return true;
++  if (node.type === 'Identifier') return isOwnFile(declOf(consts, node.name, at(node)), consts, depth + 1);
++  if (node.type === 'MemberExpression')
++    return !node.computed && node.property?.name === 'pathname' && isOwnFile(node.object, consts, depth);
++  if (node.type !== 'CallExpression' && node.type !== 'NewExpression') return false;
++  const callee = node.callee?.type === 'MemberExpression' ? node.callee.property?.name : node.callee?.name;
++  return (callee === 'fileURLToPath' || callee === 'URL') && node.arguments.length === 1 && isOwnFile(node.arguments[0], consts, depth);
++}
++
+ function pieces(node, consts, depth = 0) {
+   if (!node || depth > 4) return [];
+   switch (node.type) {
+@@ -39,13 +54,18 @@ function pieces(node, consts, depth = 0) {
+     case 'NewExpression': {
+       const callee = node.callee?.type === 'MemberExpression' ? node.callee.property?.name : node.callee?.name;
+       if (TEMP_CALLS.has(callee)) return [TEMP];
+-      return node.arguments.flatMap((a) => pieces(a, consts, depth));
++      if (callee === 'dirname' && isOwnFile(node.arguments[0], consts)) return ['.'];
++      const parts = node.arguments.flatMap((a) => pieces(a, consts, depth));
++      if (!parts.length || !upOnly(parts)) return parts;
++      if (callee === 'dirname') return [...parts, '..'];
++      return PATH_CALLS.has(callee) ? parts : [];
+     }
+     case 'Identifier': {
+       const init = declOf(consts, node.name, at(node));
+       return init ? pieces(init, consts, depth + 1) : [];
+     }
+     case 'MemberExpression':
++      if (isMeta(node, 'dirname')) return ['.'];
+       return !node.computed && node.property?.name === 'pathname' ? pieces(node.object, consts, depth) : [];
+     case 'TSAsExpression':
+     case 'TSNonNullExpression':
+@@ -90,7 +110,8 @@ const noSourceTextTest = {
+             code &&
+             ((SRC_TREE.test(where) && (CODE_EXT.test(name) || !ANY_EXT.test(name))) ||
+               (TOOLING_TREE.test(where) && nearTooling && CODE_EXT.test(name)));
+-          if (source) context.report({ node, message: `this test reads source text (\`${path}\`): ${FIX}` });
++          if (source)
++            context.report({ node, message: `this test reads source text (\`${path.replace(/^(?:\.\/)+(?=.)/u, '')}\`): ${FIX}` });
+         }
+       },
+     };
+diff --git a/tooling/lint/oxlint-plugin-garden/source-text-test-rule.test.mjs b/tooling/lint/oxlint-plugin-garden/source-text-test-rule.test.mjs
+index ce487825..ecb3dab3 100644
+--- a/tooling/lint/oxlint-plugin-garden/source-text-test-rule.test.mjs
++++ b/tooling/lint/oxlint-plugin-garden/source-text-test-rule.test.mjs
+@@ -59,6 +59,9 @@ test('every way a test reads source text fires and names the fix', skip, () => {
+       "const l = readFileSync(join(here, name), 'utf8');",
+       "const src = fileURLToPath(new URL('..', import.meta.url));",
+       "const m = readFileSync(join(src, 'cards', name), 'utf8');",
++      "const n = readFileSync(join(import.meta.dirname, name), 'utf8');",
++      "const o = readFileSync(join(HERE, name), 'utf8');",
++      "const p = readFileSync(join(dirname(import.meta.filename), name), 'utf8');",
+     ].join('\n'),
+     [TOOLING_TEST]: [
+       HEAD,
+@@ -70,8 +73,8 @@ test('every way a test reads source text fires and names the fix', skip, () => {
+     ].join('\n'),
+   });
+   const { total, files } = countOf(diagnostics, RULE);
+-  assert.deepEqual(files, { [SERVICE_TEST]: 8, [TOOLING_TEST]: 5 });
+-  assert.equal(total, 13);
++  assert.deepEqual(files, { [SERVICE_TEST]: 11, [TOOLING_TEST]: 5 });
++  assert.equal(total, 16);
+   for (const d of diagnostics.filter((x) => x.code === 'garden(no-source-text-test)'))
+     assert.match(d.message, /call the code and assert on its answer/u);
+ });
+@@ -87,6 +90,9 @@ test('data files, a tooling folder or fixture, a path under an unknown root and
+       "const p = readFileSync(join(HERE, '..', '..', 'package.json'), 'utf8');",
+       "const s = readFileSync(join(ROOT, 'services/svc-bank/src/fixtures/card.json'), 'utf8');",
+       'const v = readFileSync(somePath, "utf8");',
++      "const t = readFileSync(join(import.meta.dirname, 'card.json'), 'utf8');",
++      "const u = readFileSync(join(dirname(dirname(HERE)), name), 'utf8');",
++      "const q = readFileSync(join(assetsOf(import.meta.dirname), name), 'utf8');",
+     ].join('\n'),
+     [TOOLING_TEST]: [
+       HEAD,
