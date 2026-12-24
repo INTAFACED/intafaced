@@ -1,6 +1,6 @@
 ---
 name: verify-intafaced
-description: Drive INTAFACED's customer app on this checkout's own test stack, the way a person does, and keep pictures of what happened. Use it to see a visible change work before you push, instead of starting the stack by hand or writing a one-off browser script.
+description: Drive INTAFACED's customer app on this checkout's own test stack, the way a person does, and keep pictures of what happened. Use it when the preview link can't show your change, because a service changed too, instead of starting the stack by hand or writing a one-off browser script.
 ---
 
 # See your change work in the running app

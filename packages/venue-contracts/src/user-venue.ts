@@ -1038,6 +1038,21 @@ export interface UserVenueDeparture {
   readonly nonce?: string;
 }
 
+/** Money between the account and a sub-account of its owner, or a vault: it left or reached the account, and nobody else got it or sent it. */
+export interface UserVenueOwnMove {
+  readonly moveId: string;
+  readonly with: 'sub_account' | 'vault';
+  /** `in`: it reached the account that was asked about. */
+  readonly direction: 'in' | 'out';
+  readonly asset: string;
+  readonly amount: Amount;
+  /** The address of the other account or of the vault. */
+  readonly place: string;
+  readonly movedAt: Date;
+  /** What the venue kept on top of `amount`, in `asset`. */
+  readonly accountFee?: Amount;
+}
+
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
   if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`deposit chain id must be a positive integer, got ${chainId}`);
   if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) throw new Error(`deposit tx hash must be 0x and 64 hex, got ${JSON.stringify(txHash)}`);
@@ -1690,6 +1705,8 @@ export interface UserVenue {
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
   arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
   departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
+  /** What `arrivals` and `departures` leave out: moves to and from sub-accounts and vaults. */
+  ownMoves?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>>;
   marketMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>>;
   settlements?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueSettlement[]>>;
   fundingPayments?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueFundingPayment[]>>;

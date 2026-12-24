@@ -218,8 +218,52 @@ function mostThatFits(draft: Open, f: Facts): { steps: bigint; step: Scaled; non
   return { steps: none ? low + 1n : low, step, none };
 }
 
-/** Every rule for a new order, in the order a person can fix them. Pure: the same facts give the same answer. */
+/** The stop that the price meets first on the position an order adds to, and whether the stops there are for all of it. */
+function oldStop(draft: Open, f: Facts): { readonly at: string; readonly was: 'all' | 'part' } | null {
+  const held = positionIn(f);
+  if (!held || held.side !== draft.side) return null;
+  const { parts, bare } = standing(held, f.orders, 'stop_loss');
+  return parts[0] ? { at: canonical(parts[0].at), was: bare > ZERO ? 'part' : 'all' } : null;
+}
+
+/**
+ * Every rule for a new order, in the order a person can fix them. Pure: the same facts give the same answer.
+ *
+ * A stop keeps the size it was placed with, so what an order adds has none. With `cover` the order is judged both ways, and the old stop
+ * goes along as a stop of the order's own: signed together, so the added part is never open without it. Where nobody chose it and it can't
+ * stand there, the order stays as it was written, and the reason is said.
+ */
 export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  const old = draft.cover === undefined ? null : oldStop(draft, f);
+  const own = draft.stop !== 'none';
+  if (!old || (own && dec(draft.stop) !== dec(old.at))) return judgeAmount(draft, f, depth);
+  const bare = judgeAmount({ ...draft, stop: 'none' }, f, depth);
+  const along = judgeAmount({ ...draft, stop: old.at }, f, depth);
+  const { stops } = bare.preview;
+  // An old stop that is for more than is open covers what comes back too.
+  if (stops && stops.covers === stops.of) return own ? along : bare;
+  const known = new Set(bare.problems.map((one) => one.code));
+  const hinder = along.problems.find((one) => one.weight === 'stops' && !known.has(one.code));
+  const wanted = own || draft.cover === 'yes';
+  const taken = wanted || (draft.cover === 'as meant' && old.was === 'all' && !hinder);
+  const judged = taken ? along : bare;
+  const adds = judged.preview.size;
+  if (adds === null) return judged;
+  const why =
+    taken || !hinder
+      ? {}
+      : { why: hinder.code === WRONG_SIDE ? `Your stop at ${shown(old.at)} would fire before this order fills.` : hinder.words };
+  const say = (preview: Preview): Preview => ({ ...preview, cover: { stop: old.at, adds, was: old.was, taken, ...why } });
+  const { order } = judged;
+  return {
+    ...judged,
+    order: order && { ...order, ending: (end) => say(order.ending(end)) },
+    preview: say(judged.preview),
+  };
+}
+
+/** The same, with its stop fixed. */
+function judgeAmount(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   if (draft.size.in !== 'free') return judgeSized(draft, f, depth);
   const share = dec(draft.size.amount) ?? ZERO;
   const good = share > ZERO && share <= SCALE;
@@ -391,7 +435,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     else if (exitWrongSide(side, kind, at, against))
       stops(
         field,
-        'trade.protection_wrong_side',
+        WRONG_SIDE,
         `For a ${draft.side}, the ${name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
       );
     else exits.push([kind, canonical(at)]);
@@ -769,6 +813,7 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
 }
 
 export const PAST_END = 'next.stop_past_liquidation';
+const WRONG_SIDE = 'trade.protection_wrong_side';
 /** An order with a price of its own that goes through at once. */
 export const PASSED = 'next.price_passed';
 export const pastEnd = (liquidation: string): string =>
@@ -914,8 +959,7 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: st
   if (!onStep(wanted, priceStepOf(market, wanted)))
     return no('trade.exit.off_step', `Prices in ${coin} move in steps of ${shown(priceStepOf(market, wanted))}.`);
   if (mark === null) return no('trade.no_reference_price', `The price of ${coin} isn't known right now, so a ${name} can't be checked.`);
-  if (exitWrongSide(entry, role, wanted, mark))
-    return no('trade.protection_wrong_side', `The ${name} would fire at once: the price is ${shown(mark)} now.`);
+  if (exitWrongSide(entry, role, wanted, mark)) return no(WRONG_SIDE, `The ${name} would fire at once: the price is ${shown(mark)} now.`);
   if (role === 'stop_loss' && stopPastLiquidation({ side: entry, stop: wanted, liquidation, reduceOnly: false }))
     return no(PAST_END, pastEnd(liquidation ?? ''));
   const at = canonical(wanted);

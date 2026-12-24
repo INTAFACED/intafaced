@@ -30,7 +30,7 @@ Publishes `intafaced.identity.user.created`, `intafaced.identity.kyc.approved` a
 
 ## Ledger
 
-Holds no balances and never calls svc-ledger. A partner's commission is recorded and shown as held (`ledger.custody_layer_off`), and nothing pays it: the payout went to a customer's balance, so it left the code (project-state decision PR #5488; it waits in git at the tag `before-purge-2026-12-22`). `affiliates.accrue` walks the tree only under owner-published law (D26-P1-O2): unset is `affiliate.accrual.rates_unset`, per-call tiers `affiliate.accrual.invent_refused`.
+Holds no balances and never calls svc-ledger. A partner's commission is recorded as held (`ledger.custody_layer_off`), and nothing pays it: the payout went to a customer's balance, so it left the code (project-state decision PR #5488; it waits in git at the tag `before-purge-2026-12-22`). `POST /internal/affiliates/accrue` walks the tree only under owner-published law (D26-P1-O2): unset is `affiliate.accrual.rates_unset`, and a call can't bring its own rates.
 
 `awardXp` locks the user's `rank_state` row `FOR UPDATE` before any write; inserting the XP event first made concurrent awards abort each other.
 

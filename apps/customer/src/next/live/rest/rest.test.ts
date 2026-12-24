@@ -123,7 +123,7 @@ describe('questions about the own account', () => {
     const { reads, told, asks } = world();
     const landing = (status: Landing['status']): readonly Move[] => {
       const one: Landing = { txHash: '0xa', asset: 'USDC', amount: '25.5', status, seenAt: new Date(NOW - 60_000).toISOString() };
-      const none = { fills: [], funding: [], arrivals: [], left: [], departed: [], passed: [], own: [], door: null };
+      const none = { fills: [], funding: [], arrivals: [], left: [], departed: [], apart: [], passed: [], own: [], door: null };
       return movesOf(movedOf({ ...none, address: '0x1', landings: [one] }), NOW);
     };
     reads.moves.set(known(landing('confirming')));

@@ -34,7 +34,7 @@ import type { ApiClient } from '../../../shared/api';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short } from '../../plug';
 import type { Allow } from '../access';
 import { cell } from '../cell';
-import { compare, dec, str, sub, ZERO } from './amounts';
+import { compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import {
@@ -55,7 +55,7 @@ import { asExchange } from './ends';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, leftovers, stillOpen, type Plan, type Step } from './plan';
 import { answered, closedAll, isWide, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
-import { blank, covered, judgeClose, judgeOpen, judgeProtect } from './rules';
+import { blank, covered, judgeClose, judgeOpen, judgeProtect, PAST_END } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import { EXCHANGE_AWAY, MOVE_UNFINISHED, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
@@ -146,6 +146,7 @@ const turnedDown = (why: Refusal): Extract<Sent, { is: 'refused' }> => ({ is: 'r
 /** External: how an exchange turns down an order that may only wait, as in "Post only order would have immediately matched". */
 const WOULD_TRADE = /post.only|asked only to rest/i;
 const pause = () => new Promise((resolve) => setTimeout(resolve, 700));
+const least = (a: Scaled, b: Scaled): Scaled => (compare(a, b) < 0 ? a : b);
 /** The exchange doesn't know that order any more, or it was over already. */
 const GONE = new Set(['unknown_order', 'order_final']);
 /** What a step that never went out leaves undone. An order is what was asked for, so its absence is always said. */
@@ -473,10 +474,23 @@ export function createOrders(deps: OrdersDeps) {
         if (!judged.ok) return no(notSent({ kind: 'refused', code: judged.code, message: judged.message, beforeWallet: true })!, facts);
         judgedAt = judged.data.asOf;
         const said = asExchange(plan, step, judged.data.value);
+        if ('refused' in said && said.refused === PAST_END && draft.do === 'open' && draft.stop === 'none' && draft.cover === 'as meant') {
+          // Nobody chose that stop, and the exchange says it can't stand there: the order is the one that was written, and hears why.
+          const bare = await prepare({ ...draft, cover: 'no' }, market, reads);
+          return bare.ok ? { ...bare, made: withWhy(bare.made, said.words) } : bare;
+        }
         if ('refused' in said) return no(said, facts);
         plan = said;
       }
     return { ok: true, made: { draft, plan, words: plan.words, turn, owner: owner!, judgedAt }, facts, from };
+  }
+
+  /** The old stop doesn't go along, and this is why. */
+  function withWhy<T extends { readonly plan: Plan; readonly words: string }>(made: T, why: string): T {
+    const { cover } = made.plan.preview;
+    if (!cover) return made;
+    const plan = { ...made.plan, preview: { ...made.plan.preview, cover: { ...cover, why } }, words: `${made.plan.words} ${why}` };
+    return { ...made, plan, words: plan.words };
   }
 
   /** What the person reads and confirms. Only what this makes can be sent. */
@@ -752,13 +766,15 @@ export function createOrders(deps: OrdersDeps) {
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again.
     const after = reads ? null : await read(market);
     const position = after?.ok ? positionIn(after.facts) : null;
-    const isProtected = after?.ok ? position !== null && covered(position, after.facts.orders) : (main.protected ?? false);
+    // Its own stop says nothing about what was open before: while that can't be read, nobody says that all of it is covered.
+    const alone = mine.plan.preview.effect !== 'adds' && main.protected === true;
+    const isProtected = after?.ok ? position !== null && covered(position, after.facts.orders) : alone;
     return {
       result: 'accepted',
       filled: main.filled,
       price: main.price,
       orders: main.ids,
-      protected: isProtected || (position === null && main.protected === true),
+      protected: isProtected || (position === null && alone),
       ...(parts.length > 1 ? { parts } : {}),
     };
   }
@@ -977,7 +993,9 @@ export function createOrders(deps: OrdersDeps) {
     }
     // The exchange took the order and turned its stop down. The person asked for that stop, so it is set at once on its own.
     const again = await positionNow(market);
-    const size = again ? stillOpen(again.position, again.orders) : null;
+    const bare = again ? dec(stillOpen(again.position, again.orders)) : null;
+    // No more than this order bought: what had no stop before was left without one by its owner.
+    const size = bare === null ? null : str(least(bare, dec(exits.filled) ?? bare));
     if (size === null) return { ...answered, protected: again !== null, parts: [part(words, 'done'), ...lines] };
     const side = intent.side === 'buy' ? 'sell' : 'buy';
     const set = await placeExit({ do: 'exit', words: '', role: 'stop_loss', side, size, at: stop.trigger, symbol: market }, note);
