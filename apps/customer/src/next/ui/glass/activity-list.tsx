@@ -25,7 +25,7 @@ const wordsOf = (l: Line): ReactNode => {
   if (c)
     return (
       <>
-        {c.way === 'bought' ? 'Bought' : 'Sold'} {many(c.size.replace(/,/g, ''), 5)} {c.asset}
+        {c.way === 'bought' ? 'Bought' : 'Sold'} {many(c.size.replace(/,/g, ''))} {c.asset}
         <small>at {c.at}</small>
       </>
     );
@@ -39,7 +39,7 @@ const wordsOf = (l: Line): ReactNode => {
             ? `for ${more}`
             : plain(l.more!).replace(
                 /^([\d.,]+) at ([\d.]+)$/,
-                (_, a: string, p: string) => `${many(a, 4)} at ${numberWords(Number(p), { maximumFractionDigits: 6 })}`,
+                (_, a: string, p: string) => `${many(a)} at ${numberWords(Number(p), { maximumFractionDigits: 6 })}`,
               )}
         </small>
       ) : null}
