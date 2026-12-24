@@ -138,6 +138,41 @@ export function perKey<T>(make: (key: string) => T): (key: string) => T {
   };
 }
 
+/** How many answers that nobody watches any more stay for whoever comes back to them. */
+const LATELY = 20;
+/** The same for questions that somebody types, of which there is no end: what is watched stays, and of the rest only the last few. */
+export function perKeyLately<T extends Store<unknown>>(make: (key: string) => T, most = LATELY): (key: string) => T {
+  const kept = new Map<string, { is: T; watched: number }>();
+  return (key) => {
+    const known = kept.get(key);
+    // the one asked for last stands last
+    kept.delete(key);
+    if (known) {
+      kept.set(key, known);
+      return known.is;
+    }
+    const own = make(key);
+    const one = { is: own, watched: 0 };
+    one.is = {
+      ...own,
+      watch(onChange) {
+        one.watched += 1;
+        const off = own.watch(onChange);
+        let on = true;
+        return () => {
+          if (on) one.watched -= 1;
+          on = false;
+          off();
+        };
+      },
+    };
+    const idle = [...kept].filter(([, { watched }]) => watched === 0);
+    for (const [old] of idle.slice(0, Math.max(0, idle.length - most + 1))) kept.delete(old);
+    kept.set(key, one);
+    return one.is;
+  };
+}
+
 /** What one reading of the services says. `late`: this is the last good answer, and the newest read failed. */
 export type Answer<T> = { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string };
 
