@@ -127,4 +127,40 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   const live = line(/^Buy [\d,.]+\. Arrows/);
   await expect(live).toHaveCount(1, wait);
   await expect.poll(async () => toUnits(numbersIn(await live.getAttribute('aria-label'))[0]), wait).toBe(toUnits(moved));
+  // J-charts-desk-15 #4. Find the draggable line by its pointer and displayed price, without assuming a particular scale.
+  const point = await chart.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const x = rect.left + rect.width / 3;
+    for (let y = Math.floor(rect.bottom) - 16; y > rect.top; y -= 3) {
+      el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', bubbles: true }));
+      if (getComputedStyle(el.parentElement).cursor === 'ns-resize') return { x, y };
+    }
+    return null;
+  });
+  expect(point).not.toBeNull();
+  await page.mouse.move(point.x, point.y);
+  const label = page.getByRole('status').filter({ hasText: 'Buy' }).filter({ hasText: 'Drag to move it' });
+  await expect(label).toBeVisible(wait);
+  await expect.poll(async () => toUnits(numbersIn(await label.innerText())[0]), wait).toBe(toUnits(moved));
+  const start = writes().length;
+  await page.mouse.down();
+  await page.mouse.move(point.x, point.y - 16, { steps: 6 });
+  const choice = page.getByRole('status').filter({ hasText: 'Buy' }).filter({ hasNotText: 'Drag to move it' });
+  await expect(choice).toBeVisible(wait);
+  const dragged = toUnits(numbersIn(await choice.innerText())[0]);
+  expect(dragged).toBeGreaterThan(toUnits(moved));
+  expect(dragged).toBeLessThan(toUnits('2999'));
+  await page.mouse.up();
+  await expect(dialog.getByRole('button', { name: /^Confirm / })).toBeEnabled(wait);
+  await expect.poll(async () => numbersIn(await dialog.innerText()).map(toUnits), wait).toContain(dragged);
+  expect(writes()).toHaveLength(start);
+  expect(await entries()).toEqual(after);
+  await confirm();
+  const last = await entries();
+  expect(last).toMatchObject([{ symbol: market, side: 'buy', status: 'open' }]);
+  expect(toUnits(last[0].price)).toBe(dragged);
+  expect(toUnits(last[0].remaining)).toBe(toUnits(size));
+  const prior = (await read('/order-history')).find((h) => h.order.venueOrderId === after[0].venueOrderId);
+  expect(prior.order.status).toBe('canceled');
+  await expect.poll(async () => toUnits(numbersIn(await live.getAttribute('aria-label'))[0]), wait).toBe(dragged);
 });
