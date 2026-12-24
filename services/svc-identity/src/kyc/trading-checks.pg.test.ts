@@ -178,17 +178,22 @@ if (!available) {
 
     it('the beta lets an account in at the open level, at sign-in and on every request, and what is on record stays', async () => {
       const userId = await person();
-      const [session] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${userId} LIMIT 1`;
-      const told = async (openLevel: 'full' | null) => {
+      const told = async (openLevel: 'full' | null, who = userId) => {
+        const [session] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${who} LIMIT 1`;
         auth.useOpenLevel(openLevel);
         const controls = new FounderControls(db.sql, null, { openLevel });
-        const request = await controls.currentAuthority({ userId, credential: { kind: 'session', sessionId: session!.id } });
-        return [(await auth.sessionTier(userId)).tier, request.status === 'eligible' && request.account.kycTier];
+        const request = await controls.currentAuthority({ userId: who, credential: { kind: 'session', sessionId: session!.id } });
+        return [(await auth.sessionTier(who)).tier, request.status === 'eligible' && request.account.kycTier];
       };
       expect(await told('full')).toEqual(['full', 'full']);
       expect(await auth.kycTier(userId)).toBe('none');
       expect(await records(userId)).toEqual([]);
       expect(await told(null)).toEqual(['none', 'none']);
+
+      const listed = await person('1970-01-01');
+      expect((await desk().run(listed, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true })).outcome).toBe('held');
+      expect(await told('full', listed)).toEqual(['none', 'none']);
+      auth.useOpenLevel(null);
     });
 
     it('a request submitted before a sanctions hit, or after the held record is rejected, still cannot be approved while held', async () => {

@@ -1969,7 +1969,11 @@ export class FounderControls {
         account: {
           userId: input.userId,
           status: 'active',
-          kycTier: openedLevel(row.kyc_tier ?? 'none', this.options.openLevel ?? null),
+          kycTier: await openedLevel(this.sql, {
+            userId: input.userId,
+            recorded: row.kyc_tier ?? 'none',
+            openLevel: this.options.openLevel ?? null,
+          }),
           archived: Boolean(row.user_archived),
         },
         credential: { kind: ref.kind, ownership: { id: row.cred_id, userId: row.cred_user_id, revoked: false } },

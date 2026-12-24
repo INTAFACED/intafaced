@@ -2852,7 +2852,7 @@ export class AuthService {
     sql: Queryable = this.sql,
   ): Promise<{ tier: 'none' | 'basic' | 'full' | 'institutional'; tradingCleared: boolean }> {
     const recorded = await this.recordedTier(userId, sql);
-    return { ...recorded, tier: openedLevel(recorded.tier, this.openLevel) };
+    return { ...recorded, tier: await openedLevel(sql, { userId, recorded: recorded.tier, openLevel: this.openLevel }) };
   }
 
   private async recordedTier(
