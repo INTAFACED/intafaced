@@ -164,8 +164,11 @@ export const costsWords = (one: { made: Scaled; fees: Scaled; funding: Scaled; l
       `Your trades made ${money(one.made)} before costs. ${took} of it, ${share((cost * SCALE) / one.made)}${more}.`,
     );
   if (one.made > ZERO)
-    return reaching(one.since, `Your trades made ${money(one.made)} before costs. ${took}${more}, so you are down ${money(one.left)}.`);
-  return `Of the ${money(one.left)} you are down${one.since === null ? '' : ` ${sinceWords(one.since)}`}, ${money(cost)} is ${both ? 'fees and funding' : 'fees'}.`;
+    return reaching(one.since, `Your trades made ${money(one.made)} before costs. ${took}${more}, so they lost ${money(one.left)}.`);
+  const lost = `Your trades lost ${money(one.left)}${one.since === null ? '' : ` ${sinceWords(one.since)}`}.`;
+  // funding that came in makes the loss smaller, so the fees can be more than what is left of it
+  if (one.funding > ZERO) return `${lost} They paid ${money(cost)} in fees, and funding brought ${money(one.funding)}.`;
+  return `${lost} ${money(cost)} of it is ${both ? 'fees and funding' : 'fees'}.`;
 };
 export const quickWords = (one: { minutes: number; before: Scaled; after: Scaled }) =>
   `Trades you closed within ${one.minutes} minutes made ${money(one.before)} before fees, and lost ${money(one.after)} after them.`;
@@ -177,11 +180,11 @@ export const marketWords = (one: { part: Scaled; paid: Scaled; less: Scaled }) =
 export const carriesWords = (one: { coin: string; made: Scaled; rest: Scaled; whole: Scaled }) =>
   one.rest < ZERO
     ? `${one.coin} made you ${money(one.made)}. Everything else together lost ${money(one.rest)}.`
-    : `${one.coin} made ${money(one.made)} of the ${money(one.whole)} you made.`;
+    : `${one.coin} made ${money(one.made)} of the ${money(one.whole)} your trades made.`;
 export const eatsWords = (one: { coin: string; lost: Scaled; rest: Scaled; whole: Scaled; trades: number }) =>
   one.rest > ZERO
     ? `${one.coin} cost you ${money(one.lost)} over ${some(one.trades, 'trade')}. Everything else together made ${money(one.rest)}.`
-    : `${one.coin} is ${money(one.lost)} of the ${money(one.whole)} you are down.`;
+    : `${one.coin} is ${money(one.lost)} of the ${money(one.whole)} your trades lost.`;
 const SIDES: Record<Side, string> = { long: 'longs', short: 'shorts' };
 export const sideWords = (one: { made: Side; plus: Scaled; minus: Scaled; since: number | null }) =>
   reaching(
@@ -243,9 +246,11 @@ export const WITH_COPY = 'What was traded before comes along with the copy.';
 /** What a trade came to holds the funding it paid, so without that it isn't told. */
 export const fundingWords = (at: number) => `What you paid in funding is known only ${sinceWords(at)}, so older trades can’t be counted.`;
 
-/** `moving`: what it cost to move money. */
-export const bookedHow = (moving: Scaled) =>
-  moving > ZERO ? `${HOW.booked} There the ${money(moving)} for moving money is among the fees too.` : HOW.booked;
+/** `moving`: what it cost to move money. `coins`: some were bought or sold, which is no trade and in none of the sums. */
+export const bookedHow = (one: { moving: Scaled; coins: boolean }) =>
+  `${HOW.booked}${one.moving > ZERO ? ` There the ${money(one.moving)} for moving money is among the fees too.` : ''}${
+    one.coins ? ' The coins you bought and sold aren’t counted in, and neither are their fees.' : ''
+  }`;
 /** How it was counted. */
 export const HOW = {
   late: 'The exchange would close the trade by force before the price gets to the stop.',
