@@ -2,7 +2,7 @@
  * A price somebody points at on the chart of a coin, and what it means for them: everything they have and their trade as they would be there, and
  * what they can do at it. Who has no trade there touched the place where they'd be wrong: that sizes one. Every sum is the engine's, asked the way the desk asks.
  */
-import { useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { useEffect, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import { ifMoved } from '../../base/if-moved.ts';
 import { FIRST_RISK, riskOf } from '../../base/risk.ts';
@@ -10,7 +10,7 @@ import { totalOf } from '../../base/total.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Order, Position, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import { cash, many, pct, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { cash, many, pct, plain, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import { usePartOnly } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { atPoint, endWords, growing, onTheWay } from '../desk/chart/point.ts';
@@ -133,8 +133,25 @@ function Says({ a, market, at }: Where & { at: Dec }): JSX.Element {
 }
 
 export function There({ a, market, spot }: Where & { spot: Spot }): JSX.Element {
-  const at = useSpot(spot);
-  const trades = useKnown(usePlug().positions);
+  const plug = usePlug(),
+    at = useSpot(spot),
+    points = at !== null,
+    trades = useKnown(plug.positions);
+  // The market's rules are read while the page opens, and its book from the first touch on, so that a touch is answered at once. Looking ahead never acts.
+  useEffect(() => {
+    if (market)
+      plug.preview({
+        do: 'open',
+        market,
+        side: 'long',
+        size: { in: 'quote', amount: '100' },
+        kind: 'market',
+        leverage: '1',
+        stop: 'none',
+        target: 'none',
+      });
+  }, [plug, market]);
+  useEffect(() => (market && points ? plug.book(market).watch(() => {}) : undefined), [plug, market, points]);
   if (at) return <Card a={a} market={market} at={at} shut={() => spot.set(null)} />;
   return (
     <p className="t-ask">
@@ -149,6 +166,9 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
     { row, mine, there, mark, m } = x,
     main = useMarket(a.main),
     often = useOften(a.name ?? a.symbol, market ?? a.main, x.side, mark, row ? null : at),
+    /** Not what is missing before anything can be sent: that is said where it is sent. */ refused = x.fresh?.problems.find(
+      (p) => p.weight === 'stops' && !p.next,
+    ),
     fired = mine?.ends ?? null,
     room = row?.liquidation && !fired ? div(abs(sub(at, row.liquidation)), at, 'half-up') : null,
     own = mine ? (fired ? (mine.whole ?? mine.profit) : mine.profit) : null;
@@ -232,6 +252,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
           With a stop there, your waiting {row!.side === 'long' ? 'buys' : 'sells'} add {makes(x.does.more)}.
         </p>
       ) : null}
+      {!there && refused ? <p className="warn">{plain(refused.words)}</p> : null}
       {often ? <p>{often.words}</p> : null}
     </section>
   );
