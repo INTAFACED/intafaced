@@ -1,6 +1,8 @@
 /** The line of an account that was only read, as `Plug.worth` gives Home its own: `worth: worthOf(found)` in the plug of such an account. */
 import type { Known, Live, Plug, Point, Range } from '../../plug';
-import type { Found } from '../../plug/copy';
+import type { CopyNow, Found } from '../../plug/copy';
+import type { createRemembered } from '../remembered';
+import { derive } from '../store';
 import { sinceRange } from '../money/past';
 
 const NOT_KNOWN = 'What it was worth before isn’t known';
@@ -18,4 +20,32 @@ export function worthOf({ history, at }: Pick<Found, 'history' | 'at'>): Plug['w
     lines.set(range, known);
     return known;
   };
+}
+
+/** A return visit needs the first day and peak, even when only the practice trades are left on the server.
+ * The existing last-seen cache checks person, wallet and venue, and clears on sign-out. Keep no address or trade here.
+ */
+export function copyHistory(now: Live<CopyNow>, remember: ReturnType<typeof createRemembered>['remembered']): Live<Found['history']> {
+  type Line = { copied: number; from: number; history: Found['history'] };
+  const line = derive((get): Known<Line> => {
+    const current = get(now);
+    if (!('value' in current)) return current;
+    const copy = current.value.at === 'copied' && current.value.made.address ? current.value : null;
+    return {
+      ...current,
+      value: { copied: copy?.made.copied ?? 0, from: copy?.made.at ?? 0, history: copy?.found?.history ?? null },
+    };
+  });
+  const seen = remember('copy-line', line, {
+    // A cleared, borrowed or forgotten account overwrites the previous line. A late answer for the same copy keeps it.
+    keep: (one) => (one.copied && !one.history ? null : one),
+    fill: (_get, one, last) => (!one.history && one.copied && one.copied === last.copied && one.from === last.from ? last : null),
+  });
+  return derive((get): Known<Found['history']> => {
+    // Never offer an old line while the server is still finding out which copy is here.
+    const current = get(line);
+    if (!('value' in current)) return current;
+    const answer = get(seen);
+    return 'value' in answer ? { ...answer, value: answer.value.history } : answer;
+  });
 }

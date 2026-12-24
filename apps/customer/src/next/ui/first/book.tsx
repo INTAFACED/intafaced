@@ -402,7 +402,8 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
   useEffect(() => {
     if (found?.history || !info?.address || info.address !== previous?.address) keep(found);
   }, [found, info?.address, previous?.address]);
-  const history = found?.history ?? (info?.address && info.address === previous?.address ? previous.history : null);
+  const saved = useKnown(made?.address ? original.copy?.history : undefined);
+  const history = found?.history ?? (info?.address && info.address === previous?.address ? previous.history : null) ?? saved;
   const read = history && history.points.length >= 2 ? history : null;
   // A new practice account can initially have just one point. Never replace the read with a shorter line
   // or with the previous practice account's values while the copy is being confirmed.
@@ -450,11 +451,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
               </>
             ) : empty ? (
               'No open trades or coins'
-            ) : every ? (
-              'If every price moves'
-            ) : (
-              'If only ' + symbol + ' moves'
-            )}
+            ) : null}
           </p>
         </div>
         {empty ? null : (
@@ -472,7 +469,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
                   change(null);
                 }}
               >
-                {every ? symbol + ' only' : 'If every price moves'}
+                {every ? 'Move ' + symbol + ' only' : 'Move all prices'}
               </button>
             ) : null}
             {project ? (
@@ -488,6 +485,7 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
           {record ? <Past history={record} /> : null}
           {knownLine ? (
             <div className="ft-forecast">
+              <span className="ft-caption">{every ? 'If every price moves' : 'If only ' + symbol + ' moves'}</span>
               <div
                 className="ft-bend"
                 role="slider"

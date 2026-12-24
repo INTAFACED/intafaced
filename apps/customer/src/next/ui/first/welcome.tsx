@@ -41,10 +41,10 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
     void copy.read({ address: v });
   };
   return (
-    <div className="ft-first ft-start">
+    <div className={beside === undefined ? 'ft-first ft-start' : 'ft-first ft-start ft-visitor'}>
       <div className="ft-intro">
         <div className="ft-row">
-          <h2>{beside === undefined ? 'Your trades, in play money' : 'See your own account here'}</h2>
+          <h2>{beside === undefined ? 'Your trades, in play money' : 'What could a 5% move cost you?'}</h2>
           {beside === undefined ? (
             <button type="button" className="ft-link" onClick={first.leave}>
               Skip
@@ -55,7 +55,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
         <p>
           {beside === undefined
             ? 'Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.'
-            : 'Paste your public Hyperliquid address to see your positions, coins and orders. No sign-in needed.'}
+            : 'Paste your public Hyperliquid address to see your trades, orders and coins. No sign-in needed.'}
         </p>
         <form
           autoComplete="off"

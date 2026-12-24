@@ -349,12 +349,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       <Top plug={reading?.original ?? plug} visitor={stranger} />
       {visits ? (
         <>
-          <Today />
           {first.copy ? (
             <Pane label="Your own account" className="ft-entry">
               <Welcome first={first} phone beside={null} />
             </Pane>
           ) : null}
+          <Today />
         </>
       ) : reading ? (
         <>
