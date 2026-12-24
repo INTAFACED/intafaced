@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
+import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
@@ -95,10 +96,10 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     wake(false);
     if (!r) return;
     const t = setTimeout(() => wake(true), 450),
-      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+      end = renew(r.until, () => again((n) => n + 1));
     return () => {
       clearTimeout(t);
-      clearTimeout(end);
+      end();
     };
   }, [r]);
   useOn([no, turn], () => {
@@ -275,10 +276,10 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     wake(false);
     if (!r) return;
     const t = setTimeout(() => wake(true), 450),
-      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+      end = renew(r.until, () => again((n) => n + 1));
     return () => {
       clearTimeout(t);
-      clearTimeout(end);
+      end();
     };
   }, [r]);
   const v = r?.preview,
@@ -463,10 +464,10 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
     wake(false);
     if (!r) return;
     const t = setTimeout(() => wake(true), 450),
-      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+      end = renew(r.until, () => again((n) => n + 1));
     return () => {
       clearTimeout(t);
-      clearTimeout(end);
+      end();
     };
   }, [r]);
   useOn([no, turn], () => {
