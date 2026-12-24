@@ -28,6 +28,7 @@ import {
   cash,
   Engine,
   Icon,
+  inTrading,
   Pair,
   Shell,
   State,
@@ -117,6 +118,7 @@ function AccountBox() {
   const p = usePlug(),
     s = useFeed(p.account),
     a = val(s),
+    lies = a && inTrading(a),
     { go, popup, connected, out } = useShell(),
     name = val(useFeed(p.who))?.name;
   const { look, busy, message } = useLook(),
@@ -126,7 +128,12 @@ function AccountBox() {
       <Buffered of={s}>
         {a && (
           <>
-            <h2>{cash(a.equity)}</h2>
+            <h2>{lies!.all === null ? '…' : cash(lies!.all)}</h2>
+            {lies!.parts.map(([name, amount]) => (
+              <Pair key={name} name={name}>
+                {cash(amount)}
+              </Pair>
+            ))}
             <Pair name="Available">{cash(a.free)}</Pair>
             <Pair name="Margin used">{cash(a.marginUsed)}</Pair>
             <Pair name="Open P&L">{cash(a.openProfit, true)}</Pair>

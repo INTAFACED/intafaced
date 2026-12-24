@@ -1,7 +1,7 @@
 // What a box would show, small and live, before you put it on the desk.
 import { toPixel } from '../../../base/dec.ts';
 import { useMemo } from 'react';
-import { cash, pct, price, tone, useFeed, useMarket, usePlug, useQuote, useShell, val } from '../core';
+import { cash, inTrading, pct, price, tone, useFeed, useMarket, usePlug, useQuote, useShell, val } from '../core';
 import { Spark, useBars } from '../chart';
 
 export const WHY: Record<string, string> = {
@@ -74,7 +74,7 @@ const Watched = () => {
 };
 const Money = () => {
   const a = val(useFeed(usePlug().account));
-  return a ? <b>{cash(a.equity)}</b> : null;
+  return a ? <b>{cash(inTrading(a).all)}</b> : null;
 };
 const Open = () => {
   const a = val(useFeed(usePlug().account));

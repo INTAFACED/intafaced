@@ -1,7 +1,8 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { afterEach, expect, it, vi } from 'vitest';
-import type { Account, Draft, Live, Market, Plug, Quote } from '../../plug.ts';
+import type { Account, Draft, Live, Market, Order, Plug, Quote } from '../../plug.ts';
 import { Command } from './command.ts';
+import { did } from './did.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const ETH = partial<Market>({ id: 'ETH-PERP', base: 'ETH', quote: 'USDC', name: 'Ethereum', kind: 'perp', group: 'crypto', open: true });
@@ -68,4 +69,42 @@ it('lists each market once before a letter is typed', () => {
     .groups.find((g) => g.title === 'Markets')
     ?.rows.map((r) => r.id);
   expect(listed).toEqual(['market:BTC-PERP', 'market:SOL-PERP', 'market:XRP-PERP']);
+});
+
+// Catches: "undo" telling somebody that an order was cancelled when they only looked at the review and closed it, so that they place it a second time;
+// the box remembers what it could take back before the review is sent, and types can't tell the two apart.
+it('says after a review that was never sent that there is nothing to undo', () => {
+  const waits = partial<Order>({
+      id: '1',
+      market: 'ETH-PERP',
+      side: 'buy',
+      kind: 'limit',
+      price: '2000',
+      size: '0.5',
+      filled: '0',
+    }),
+    draft: Draft = { do: 'cancel', orders: ['1'], market: 'ETH-PERP' },
+    mine = {
+      ...plug,
+      markets: live([{ ...ETH, sizeStep: '0.01', priceStep: () => '0.1' }]),
+      orders: live([waits]),
+      say: (line: string) => ({ draft: line === 'cancel it' ? draft : null, parts: [], problems: [], next: [] }),
+    },
+    review = vi.fn(),
+    told = vi.fn(),
+    box = new Command(mine, { here: () => 'ETH-PERP', open: () => undefined, review });
+  vi.stubGlobal('reportError', told);
+  box.open();
+  box.type('cancel it');
+  box.run(box.read().rows[0]!);
+  expect(review).toHaveBeenCalledWith(draft);
+  box.open();
+  box.type('undo');
+  expect(box.read().rows.map((r) => r.title)).toContain('Nothing to undo');
+
+  did(mine, { words: 'Close half of ETH', undo: null });
+  box.type('undo ');
+  box.type('undo');
+  expect(box.read().rows.map((r) => r.title)).toContain('“Close half of ETH” can’t be undone');
+  expect(told).not.toHaveBeenCalled();
 });

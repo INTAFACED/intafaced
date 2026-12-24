@@ -1,0 +1,146 @@
+/**
+ * The page that holds the products: Home with its rooms, the desk, and on a phone the phone. One of them stands at a time, and each takes up
+ * where its step of the browser's history left off, so Back, a reload and a link all open the same thing.
+ */
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { signOut } from '../features/session/page-session';
+import type { Visit } from './base/house';
+import { holdViewport } from './base/larger-text';
+import { openSize } from './base/size';
+import { openWay, type Way } from './desk-way';
+import { drawn, hrefOf, visitAt } from './places';
+import type { Plug } from './plug';
+
+type Product = 'desk' | 'home' | 'phone';
+const LOADS = {
+  desk: () => import('./ui/desk'),
+  home: () => import('./ui/glass'),
+  phone: () => import('./ui/phone'),
+};
+const Desk = lazy(LOADS.desk),
+  Home = lazy(LOADS.home),
+  Phone = lazy(LOADS.phone);
+
+/** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
+const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
+const NARROW = 600;
+const PHONE_PAGE = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
+/** A phone stays one when it is turned on its side; a window that is drawn narrow becomes one. */
+const small = (): boolean => Math.min(screen.width, screen.height) < NARROW || innerWidth < NARROW;
+const productOf = (at: Visit): Product => (small() ? 'phone' : at.room === 'desk' ? 'desk' : 'home');
+
+/** On Home a digit belongs to the amount that is open, never to the size of the page. */
+const typing = (): boolean => document.querySelector('.glass [data-main]') !== null;
+let standing: { is: Product; end(): void } | null = null;
+/** Sets the page up for a product before its first draw, so that nothing jumps. */
+function setUp(is: Product): void {
+  if (standing?.is === is) return;
+  standing?.end();
+  document.documentElement.toggleAttribute('data-phone', is === 'phone');
+  standing = {
+    is,
+    end: is === 'phone' ? holdViewport(PHONE_PAGE) : openSize(is, FIRST[is], is === 'home' ? typing : undefined),
+  };
+}
+export function takeDown(): void {
+  standing?.end();
+  standing = null;
+  document.documentElement.removeAttribute('data-phone');
+}
+
+// ---------------------------------------------------------------- the page
+
+/** The door hears it and takes this front away. */
+const leaveAccount = (): void => void signOut();
+/** Signing in is still a page of today's app: the door lets a visitor through to it, and it leads back to this address. */
+const toSignIn = (): void =>
+  location.assign(`/login?${new URLSearchParams({ redirect: location.pathname + location.search + location.hash })}`);
+/** Whether today's app has the place: nothing here draws it yet. */
+const elsewhere = (at: Visit): boolean => !drawn(at);
+
+export function Front({ plug }: { plug: Plug }) {
+  const [now, stand] = useState(() => {
+    const at = visitAt(location);
+    return { at, is: productOf(at) };
+  });
+  const between = useRef<Way | null>(null);
+  useEffect(() => {
+    const it = openWay();
+    between.current = it;
+    return () => it.close();
+  }, []);
+  const ahead = useCallback((room: Visit['room']): void => {
+    void (room === 'desk' ? LOADS.desk() : LOADS.home()).catch(() => undefined);
+  }, []);
+  const go = useCallback((at: Visit, step: () => void) => {
+    const is = productOf(at);
+    // The next product is there before the page changes, so nobody looks at an empty one.
+    void LOADS[is]().then(() => {
+      const change = (): void => {
+        step();
+        setUp(is);
+        flushSync(() => stand({ at, is }));
+      };
+      const was = standing?.is,
+        way = was === 'home' && is === 'desk' ? 'in' : was === 'desk' && is === 'home' ? 'out' : null;
+      if (!way || !between.current?.go(way, change)) change();
+    }, reportError);
+  }, []);
+  const leave = useCallback(
+    (to: Visit) => {
+      if (to.room === 'door') return toSignIn();
+      if (!drawn(to)) return location.assign(hrefOf(to));
+      go(to, () => history.pushState(null, '', hrefOf(to)));
+    },
+    [go],
+  );
+  /** The address follows the desk's market. It stays one step of the browser's back, and whatever else it says stays in it. */
+  const here = useCallback((at: Visit) => {
+    if (at.market) {
+      const url = new URL(location.href);
+      url.searchParams.set('symbol', at.market);
+      history.replaceState(history.state, '', url);
+    }
+    stand((was) => ({ ...was, at }));
+  }, []);
+  useEffect(() => {
+    // Home and the phone walk their own steps; this hears only a step from one product to another.
+    const back = (): void => {
+      const at = visitAt(location),
+        is = productOf(at);
+      if (is !== standing?.is) go(at, () => undefined);
+    };
+    let wide = innerWidth;
+    const resized = (): void => {
+      const was = wide;
+      wide = innerWidth;
+      if (was < NARROW !== wide < NARROW) back();
+    };
+    window.addEventListener('popstate', back);
+    window.addEventListener('resize', resized);
+    return () => {
+      window.removeEventListener('popstate', back);
+      window.removeEventListener('resize', resized);
+    };
+  }, [go]);
+  const house = useMemo(() => ({ plug, leave, out: leaveAccount }), [plug, leave]);
+  return (
+    <Suspense fallback={null}>
+      {now.is === 'desk' ? (
+        <Desk {...house} version={1} bolder at={now.at} here={here} />
+      ) : now.is === 'phone' ? (
+        <Phone {...house} at={now.at} href={hrefOf} elsewhere={elsewhere} />
+      ) : (
+        <Home {...house} at={now.at} href={hrefOf} elsewhere={elsewhere} ahead={ahead} />
+      )}
+    </Suspense>
+  );
+}
+
+/** What the page needs first is asked for before anything is drawn. */
+export function begin(): void {
+  const is = productOf(visitAt(location));
+  setUp(is);
+  void LOADS[is]().catch(() => undefined);
+}

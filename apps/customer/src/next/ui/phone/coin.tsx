@@ -1,0 +1,339 @@
+/** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
+import { cmp, neg, toPixel } from '../../base/dec.ts';
+import { useEffect, useState, type JSX } from 'react';
+import { atExit } from '../../base/exits.ts';
+import { short } from '../../base/format.ts';
+import { usePart } from '../../base/use-live.ts';
+import type { Draft } from '../../plug.ts';
+import type { Asset } from '../../plug/markets.ts';
+import type { Span } from '../columns/chart.tsx';
+import { inWallet } from '../columns/can.ts';
+import { Moves, Yours, useMarks } from '../columns/coin.tsx';
+import { Face, Moved, Price, Sign, cash, pct, plain, priced, tone, useAsset, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
+import { isLeft, leave, mayLeave, useLeft } from '../columns/left.ts';
+import { Why } from '../columns/state.tsx';
+import { known, type Page } from '../columns/trail.ts';
+import { Lens, Track } from '../glass/parts.tsx';
+import { PhoneCandles } from './candles.tsx';
+import { Finger } from './finger.tsx';
+import { useOpens, type Any } from './opens.ts';
+import { apart, placeOf } from './place.ts';
+import { RollPrice } from './roll.tsx';
+
+const SPANS: readonly (readonly [Span, string])[] = [
+  ['1D', 'Day'],
+  ['1W', 'Week'],
+  ['1M', 'Month'],
+  ['1Y', 'Year'],
+];
+/** A long phone gives its chart more. */
+const HIGH = Math.round(Math.max(220, Math.min(300, innerHeight * 0.29)));
+const GROUP: Record<string, string> = {
+  crypto: 'coin',
+  stock: 'share',
+  index: 'index',
+  metal: 'metal',
+  commodity: 'raw material',
+  currency: 'currency',
+};
+
+export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
+  const a = useAsset(id),
+    m = useMarket(a?.main),
+    marks = useMarks(a),
+    [span, set] = useState<Span>('1D'),
+    [more, turn] = useState(false),
+    open = useOpens(),
+    plug = usePlug(),
+    row = useKnown(plug.daily?.board)?.rows[a?.id ?? id];
+  const mine = usePart(plug.positions, (all) => {
+      const x = all.find((y) => !!a?.markets.includes(y.market));
+      return x ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.guardsRead ?? ''}` : null;
+    }),
+    p = known(mine),
+    blind = mine.is === 'unknown';
+  const here = known(
+    usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'trading' && cmp(x.amount, '0') > 0)),
+  );
+  const wallet = known(
+    usePart(plug.holdings, (all) => all.some((x) => x.asset === a?.symbol && x.where === 'wallet' && cmp(x.amount, '0') > 0)),
+  );
+  const lo = known(usePart(plug.quote(a?.main ?? ''), (x) => x.low24h)),
+    hi = known(usePart(plug.quote(a?.main ?? ''), (x) => x.high24h)),
+    day = usePart(plug.quote(a?.main ?? ''), (x) => x.change24h);
+  // A touch anywhere else puts the further presses away.
+  useEffect(() => {
+    if (!more) return;
+    const away_ = (e: PointerEvent): void => {
+      if (!(e.target as Element | null)?.closest('.c-acts')) turn(false);
+    };
+    addEventListener('pointerdown', away_, true);
+    return () => removeEventListener('pointerdown', away_, true);
+  }, [more]);
+  if (!a)
+    return (
+      <div className="sh-body">
+        <div className="c-head">
+          <b>{id}</b>
+        </div>
+        <Why what="This market" of={[plug.daily?.asset(id)]} none="This market isn’t traded here." />
+      </div>
+    );
+  const [market, , stop, guards] = p ? p.split('|') : [],
+    go = (page: Any): void => open(page, at),
+    sure = (draft: Draft): Page => ({ k: 'sure', draft });
+  // Who has a trade here already adds to that one or makes it smaller, in the place where it lies.
+  const own: [string, Any, string?][] = [
+    ...(a.own ? [['Buy', { k: 'swap', id: a.id, way: 'buy' }, market ? '' : 'main'] as [string, Page, string]] : []),
+    ...((here && a.own) || (wallet && plug.money?.sale) ? [['Sell', { k: 'sell', id: a.id }] as [string, Any]] : []),
+    ['Long', { k: 'trade', id: a.id, market: market ?? a.main, side: 'long' }, a.own || market ? '' : 'main'],
+    ['Short', { k: 'trade', id: a.id, market: market ?? a.main, side: 'short' }],
+  ];
+  const acts: [string, Any, string?][] = market
+    ? [
+        [
+          stop ? 'Move stop' : 'Set stop',
+          { k: 'exit', id: a.id, market, what: 'stop' },
+          /* bright only when it is certain that there is none */ stop || guards === 'unknown' ? '' : 'main',
+        ],
+        ['Close half', { k: 'close', id: a.id, market, share: '0.5' }],
+        ['Close', { k: 'close', id: a.id, market, share: '1' }],
+      ]
+    : own.slice(0, 3);
+  const rest: [string, Any, string?][] = market
+    ? [
+        ...own,
+        ['Target', { k: 'exit', id: a.id, market, what: 'target' }],
+        ['Turn around', sure({ do: 'flip', market })],
+        ['Alert', { k: 'alert', id: a.id, market: a.main }],
+      ]
+    : [...own.slice(3), ['Alert', { k: 'alert', id: a.id, market: a.main }]];
+  const cells: [string, string, string][] = [
+    ['Week', pct(row?.week, 1), tone(row?.week, 3)],
+    ['Month', pct(row?.month, 1), tone(row?.month, 3)],
+    ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
+    ['Usual day', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
+    ['Today', row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
+    ['Traded', row?.volume ? `$${short(row.volume)}` : '–', ''],
+    ['From its top', row?.top ? pct(row.top.below, 0) : '–', ''],
+    ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
+  ];
+  return (
+    <>
+      <div className="sh-body">
+        <div className="c-head">
+          <span className="c-face">
+            <Face of={a.symbol} share={a.group === 'stock'} />
+          </span>
+          <span className="c-name">
+            <b>{a.name ?? a.symbol}</b>
+            <small>
+              {a.symbol}, {GROUP[a.group] ?? ''} {apart(plug, a)}
+            </small>
+          </span>
+        </div>
+        <div className="c-now">
+          <strong>{day.is === 'unknown' ? 'No price right now' : <RollPrice id={a.main} />}</strong>
+          {known(day) ? (
+            <small>
+              <Moved live id={a.main} /> today
+            </small>
+          ) : null}
+          <span>
+            {lo && hi ? (
+              <>
+                <small>{priced(m, lo)}</small>
+                <Between id={a.main} />
+                <small>{priced(m, hi)}</small>
+              </>
+            ) : null}
+          </span>
+        </div>
+        <Risk a={a} at={at} />
+        <div className="c-chart">
+          <Finger m={m} marks={marks} span={span}>
+            <PhoneCandles market={a.main} m={m} span={span} marks={marks} height={HIGH} />
+          </Finger>
+        </div>
+        <div className="spans">
+          <Lens<Span> of={SPANS} on={span} set={set} label="How far back" />
+        </div>
+        <dl className="cells">
+          {cells.map(([w, v, t]) => (
+            <div key={w}>
+              <dt>{w}</dt>
+              <dd className={t}>{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {market ? (
+          <Mine a={a} market={market} />
+        ) : blind ? (
+          <p className="words">Your trades can’t be read right now. One may be open here.</p>
+        ) : null}
+        {wallet && !here && !plug.money?.sale ? <p className="words">{inWallet(a.symbol)}</p> : null}
+        <Yours a={a} rows={40} />
+        <Moves a={a} said />
+        <div className="sh-end tall" />
+      </div>
+      <div className="c-acts nodrag">
+        {more ? (
+          <div className="c-more float">
+            {rest.map(([w, page, k]) => (
+              <button
+                key={w}
+                type="button"
+                className={k === 'main' ? '' : (k ?? '')}
+                onClick={() => {
+                  go(page);
+                  turn(false);
+                }}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="c-bar float">
+          {acts.map(([w, page, k]) => (
+            <button key={w} type="button" className={k ?? ''} onClick={() => go(page)}>
+              {w}
+            </button>
+          ))}
+          <button type="button" className={`dots${more ? ' on' : ''}`} aria-label="More" aria-expanded={more} onClick={() => turn(!more)}>
+            {more ? (
+              <svg viewBox="0 0 16 16" aria-hidden>
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 16 16" aria-hidden>
+                <path d="M3.500 8h.01M8 8h.01M12.500 8h.01" />
+              </svg>
+            )}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+/** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */
+const ELSEWHERE = new Set(['no stop', 'stop', 'one way', 'slip', 'away']);
+function Risk({ a, at }: { a: Asset; at: number }): JSX.Element | null {
+  useLeft();
+  const plug = usePlug(),
+    open = useOpens(),
+    all = (useKnown(plug.dangers) ?? []).filter(
+      (d) => !isLeft(d) && d.market && a.markets.includes(d.market) && !d.draft && !ELSEWHERE.has(d.kind),
+    );
+  if (!all.length) return null;
+  return (
+    <>
+      {all.map((d) => {
+        const f = d.fix;
+        return (
+          <div key={d.kind} className="risk">
+            <Sign of="warn" />
+            <p>{plain(d.words)}</p>
+            {f ? (
+              <button
+                type="button"
+                onClick={() =>
+                  open(
+                    f.do === 'protect' && f.stop !== 'keep' && f.stop !== 'none' && f.stop !== 'entry'
+                      ? { k: 'exit', id: a.id, market: d.market!, what: 'stop', at: f.stop }
+                      : { k: 'sure', draft: f },
+                    at,
+                  )
+                }
+              >
+                {f.do === 'close'
+                  ? f.share === '0.5'
+                    ? 'Close half'
+                    : 'Make it smaller'
+                  : f.do === 'protect'
+                    ? 'Better stop'
+                    : 'Repair it'}
+              </button>
+            ) : null}
+            {mayLeave(d) ? (
+              <button type="button" className="quiet" onClick={() => leave(d)}>
+                Leave it
+              </button>
+            ) : null}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+/** Once the page is pushed up its name and its price stay in sight, beside the button that closes it. */
+export function CoinSlim({ id }: { id: string }): JSX.Element | null {
+  const a = useAsset(id),
+    m = useMarket(a?.main);
+  if (!a) return null;
+  return (
+    <>
+      <Face of={a.symbol} share={a.group === 'stock'} />
+      <b>{a.name ?? a.symbol}</b>
+      <span>
+        {m?.quote === 'USDC' ? '$' : ''}
+        <Price live id={a.main} />
+      </span>
+      <small>
+        <Moved live id={a.main} />
+      </small>
+    </>
+  );
+}
+/** Where the price stands between the lowest and the highest of the day. */
+function Between({ id }: { id: string }): JSX.Element {
+  const at = known(
+    usePart(usePlug().quote(id), (q) => {
+      const lo = Number(q.low24h),
+        hi = Number(q.high24h);
+      return hi > lo ? Math.round(Math.max(0, Math.min(1, (toPixel(q.mark) - lo) / (hi - lo))) * 1000) / 10 : null;
+    }),
+  );
+  return <i className="day">{at === null ? null : <b style={{ left: `${at}%` }} />}</i>;
+}
+function Mine({ a, market }: { a: Asset; market: string }): JSX.Element | null {
+  const plug = usePlug(),
+    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
+  if (!p) return null;
+  return (
+    <div className={p.guardsRead === 'unknown' ? 'own-trade unread' : 'own-trade'}>
+      <div>
+        <b>
+          <span className={p.side}>{p.side === 'long' ? 'Long' : 'Short'}</span> {p.leverage}× {placeOf(plug, a, market)}
+        </b>
+        <span>
+          <strong className={tone(p.profit)}>{cash(p.profit, true)}</strong>
+          <small className={tone(p.share, 3)}>{pct(p.share, 1)}</small>
+        </span>
+      </div>
+      <Track id={market} />
+      {p.stop || p.target ? (
+        <p>
+          <span>
+            {p.stop ? (
+              <>
+                Stop <b className={tone(atExit(p.stop))}>{cash(atExit(p.stop), true)}</b>
+              </>
+            ) : (
+              ''
+            )}
+          </span>
+          <span>
+            {p.target ? (
+              <>
+                Target <b className={tone(atExit(p.target))}>{cash(atExit(p.target), true)}</b>
+              </>
+            ) : (
+              ''
+            )}
+          </span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
