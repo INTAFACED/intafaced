@@ -69,6 +69,7 @@ test('J-cex-spot-01 #12 one signed withdrawal from verification through pending,
   const expected = start - amount - fee;
   let nonce;
   const record = async (status) => {
+    await expect.poll(async () => (await read('/withdrawal', { nonce }))?.status, wait).toBe(status);
     const w = await read('/withdrawal', { nonce });
     expect(w).toMatchObject({ status, asset: 'USDC', destination: owner, fee: { known: true }, networkFee: { known: true } });
     expect([w.amount, w.fee.value, w.networkFee.value].map(toUnits)).toEqual([amount, fee, network]);
@@ -97,10 +98,22 @@ test('J-cex-spot-01 #12 one signed withdrawal from verification through pending,
     expect(signed()).toBe(asked);
     expect(sends.length).toBe(0);
     expect(await free()).toBe(start);
-    const prepared = page.waitForResponse((r) => r.url().endsWith('/venue/prepare') && r.ok());
+    const prepared = page.waitForResponse(
+      (r) =>
+        r.url().endsWith('/venue/prepare') &&
+        r.ok() &&
+        r.request().method() === 'POST' &&
+        r.request().postDataJSON().intent?.kind === 'withdraw',
+    );
+    const submitted = page.waitForResponse((r) => r.url().endsWith('/venue/submit') && r.request().method() === 'POST');
     await code.fill((await nextCode(totp, auth.secret, login.step)).code);
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-    nonce = (await (await prepared).json()).prepared.nonce;
+    const withdrawal = await prepared;
+    expect(withdrawal.request().postDataJSON().owner === owner).toBe(true);
+    nonce = (await withdrawal.json()).prepared.nonce;
+    const accepted = await submitted;
+    expect(accepted.ok()).toBe(true);
+    expect((await accepted.json()).outcome.accepted).toBe(true);
     expect(Boolean(nonce)).toBe(true);
     await expect(panel.getByRole('heading', { name: 'Should arrive in your wallet' })).toBeVisible(wait);
     await expect(panel).toContainText('$9.75');
