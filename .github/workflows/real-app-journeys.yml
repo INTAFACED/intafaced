@@ -26,12 +26,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The recording's name
+        id: market
+        run: echo "name=ruler-market-$RUNNER_OS-1" >> "$GITHUB_OUTPUT"
       - name: Is it there already
         id: have
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ruler-market
-          key: ruler-market-${{ runner.os }}-1
+          key: ${{ steps.market.outputs.name }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: steps.have.outputs.cache-hit != 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
