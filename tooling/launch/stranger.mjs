@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { totpNow } from '../scripts/local-founder-seed.mjs';
-import { MARKET, Person, deposit, onRecord, post } from './person.mjs';
+import { MARKET, Person, deposit, onRecord, opensWithLeverage, post } from './person.mjs';
 import { SITE } from './settings.mjs';
 import { ROOT, exchange, pause, run } from './stack.mjs';
 
@@ -151,6 +151,7 @@ export async function stranger({ note, fail, stay = false }) {
   page = first;
   await step('connects a wallet and may trade', async () => {
     await deposit(person.owner, '1000');
+    await opensWithLeverage(person);
     await page.goto(`${SITE}/trade/futures`);
     await front.expectFront(page, 'next');
     await front.readyToTrade(page);

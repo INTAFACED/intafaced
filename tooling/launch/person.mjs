@@ -15,6 +15,20 @@ export const deposit = async (owner, amount) => {
   const account = { venueId: venue.id, owner, subAccount: null };
   await exchange('/test/deposit', { account, asset: 'USDC', amount, depositRef: `${chainId}:0x${randomBytes(32).toString('hex')}:0` });
 };
+/** The real exchange opens an account with a leverage already set. Our simulator wants one signed first, so the wallet signs it there. */
+export async function opensWithLeverage({ owner, wallet }) {
+  const { venue } = await exchange('/venue');
+  const intent = { kind: 'update_leverage', symbol: MARKET, leverageBps: 50_000, marginMode: 'isolated' };
+  const prepared = await exchange('/prepare', {
+    account: { venueId: venue.id, owner, subAccount: null },
+    signer: { role: 'owner', address: owner },
+    intent,
+  });
+  const { domain, types, primaryType, message } = prepared.typedData;
+  const signature = await wallet.signTypedData({ domain, types, primaryType, message });
+  const sent = await exchange('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: owner } });
+  if (!sent.accepted) throw new Error(`the exchange sets no leverage: ${JSON.stringify(sent).slice(0, 300)}`);
+}
 /** What the exchange itself has on record for a wallet. */
 export const onRecord = async (owner, path, more = {}) => {
   const { venue } = await exchange('/venue');
@@ -133,6 +147,7 @@ export class Person {
     const { message, challenge } = await protocol('challenge', { address: this.wallet.address, origin: SITE });
     await protocol('open', { challenge, signature: await this.wallet.signMessage({ message }) });
     await deposit(this.owner, amount);
+    await opensWithLeverage(this);
     await this.sign(
       await this.must('POST', '/api/v1/venue/session/start', { owner: this.owner, agentAddress: this.desk.address }),
       this.wallet,
@@ -140,10 +155,6 @@ export class Person {
     const { builder } = await this.must('GET', '/api/v1/venue/status');
     if (builder)
       await this.act({ kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps }, `launch:fee:${this.owner}`);
-    await this.byDesk(
-      { kind: 'update_leverage', symbol: MARKET, leverageBps: 50_000, marginMode: 'isolated' },
-      `launch:leverage:${this.owner}`,
-    );
     return this;
   }
   async byDesk(intent, actionKey) {

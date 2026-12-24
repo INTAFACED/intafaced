@@ -16,13 +16,10 @@ const hashOf = (body) =>
     .digest('hex')}`;
 
 /** The invitations go into the settings before the first start; only their hashes do. */
-export function invited({ own }) {
+export function invited({ env, own }) {
   const { codes, hashes, expiresAt } = generateInvites();
-  Object.assign(own['svc-identity'], {
-    IDENTITY_FOUNDER_INVITE_HASHES: hashes.join(','),
-    IDENTITY_FOUNDER_INVITE_EXPIRES_AT: expiresAt,
-    IDENTITY_FOUNDER_SESSION_SCOPES: 'admin:read,admin:write',
-  });
+  Object.assign(env, { IDENTITY_FOUNDER_INVITE_HASHES: hashes.join(','), IDENTITY_FOUNDER_INVITE_EXPIRES_AT: expiresAt });
+  own['svc-identity'].IDENTITY_FOUNDER_SESSION_SCOPES = 'admin:read,admin:write';
   return codes;
 }
 
@@ -37,7 +34,7 @@ export async function foundersOpen({ codes, symbols, note }) {
     who.authenticator = (await identity(who, 'totp.enrol', {})).secret;
     await identity(who, 'totp.confirm', { secret: who.authenticator, code: totpNow(who.authenticator) });
   }
-  appendFileSync(`${ROOT}/.env.d/svc-identity.env`, founders.map((who, i) => `${SLOTS[i]}=${who.userId}\n`).join(''));
+  appendFileSync(`${ROOT}/.env`, founders.map((who, i) => `${SLOTS[i]}=${who.userId}\n`).join(''));
   compose(['up', '-d', '--no-build', '--no-deps', 'svc-identity'], { quiet: true });
   const broken = await healthy(['svc-identity']);
   if (broken.length) throw new Error(`sign-in does not start with the two founders named: ${JSON.stringify(broken)}`);
