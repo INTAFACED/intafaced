@@ -104,7 +104,12 @@ const FundingCountdown = memo(function FundingCountdown({
           const el = ref.current;
           if (!el) return;
           const next = latest.current(Date.now());
-          if (el.textContent !== next) el.textContent = next;
+          const first = el.firstChild;
+          if (first && first.nodeType === 3 && el.childNodes.length === 1) {
+            if (first.nodeValue !== next) first.nodeValue = next;
+          } else if (el.textContent !== next) {
+            el.textContent = next;
+          }
         }, 1_000);
       },
       stop: () => {

@@ -47,11 +47,11 @@ function rest() {
 
 function paintOldest() {
   rest();
+  const ready: Waiting[] = [];
   for (const one of waiting) {
-    if (waitOf(one) > 0) continue;
-    paint(one);
-    break;
+    if (waitOf(one) === 0) ready.push(one);
   }
+  for (const one of ready) paint(one);
   book();
 }
 

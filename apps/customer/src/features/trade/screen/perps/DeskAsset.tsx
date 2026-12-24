@@ -52,7 +52,7 @@ export function DeskAsset({ market, toTicket }: { market: VenueMarket; toTicket:
   const [tab, setTab] = useState<Tab>(whos ? 'Whos trading' : 'Summary');
   useWhenSet<Tab>(whos ? 'Whos trading' : null, setTab);
   const { symbol } = market;
-  const read = useVenueTickers();
+  const read = useVenueTickers({ withMarks: false });
   const tickers = useMemo(() => deskPrices(read), [read]);
   const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[symbol] : undefined);
   const venue = useVenueApi();

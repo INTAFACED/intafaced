@@ -125,10 +125,15 @@ function Countdown({
       const el = element.current;
       if (!el) return;
       const next = clockRef.current.formatTime();
-      if (el.textContent !== next) {
+      const first = el.firstChild;
+      if (first && first.nodeType === 3 && el.childNodes.length === 1) {
+        if (first.nodeValue === next) return;
+        first.nodeValue = next;
+      } else {
+        if (el.textContent === next) return;
         el.textContent = next;
-        el.setAttribute('aria-label', clockRef.current.t('Candle closes in', { time: next }));
       }
+      el.setAttribute('aria-label', clockRef.current.t('Candle closes in', { time: next }));
     };
     return {
       start: () => {

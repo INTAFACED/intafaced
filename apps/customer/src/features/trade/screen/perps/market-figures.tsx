@@ -3,7 +3,7 @@ import { fmtAmount } from '../../../../data';
 import type { VenueMarket } from '../../venue-api';
 import { useTradingAddress, useVenueApi, VENUE_POLL_MS } from '../../venue/VenueKit';
 import { usePublicStep } from '../../venue/public-reads';
-import { useVenueRead } from '../../venue/shared-read';
+import { useAccountBalancePollMs, useAccountPollMs, useVenueRead } from '../../venue/shared-read';
 import { useInView } from '../../../../shared/in-view';
 import { displayAmount } from '../../../../shared/money';
 import { deskMarketsCopy } from './markets-copy';
@@ -64,14 +64,20 @@ export function useHeldMarkets(kind: DeskKind | null, listing: readonly VenueMar
   const owner = usePublicStep() === null ? address : null;
   const perps = owner !== null && kind !== 'spot';
   const spot = owner !== null && kind === 'spot';
+  const pollMs = useAccountPollMs(owner);
+  const balancePollMs = useAccountBalancePollMs(owner);
   const positions = useVenueRead(
     (signal) => (perps ? venue.positions(owner, signal) : Promise.resolve(null)),
     perps ? `p:${owner}:true` : null,
+    pollMs,
+    undefined,
     VENUE_POLL_MS,
   );
   const balances = useVenueRead(
     (signal) => (spot ? venue.balances(owner, signal) : Promise.resolve(null)),
     spot ? `b:${owner}` : null,
+    balancePollMs,
+    undefined,
     VENUE_POLL_MS,
   );
   return useMemo(

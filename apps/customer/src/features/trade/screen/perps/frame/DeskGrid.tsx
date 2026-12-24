@@ -8,10 +8,13 @@ import { useDeskDrag } from './desk-drag';
 export function usePanelBoxes() {
   const [boxes] = useState(() => new Map<string, HTMLDivElement>());
   return (key: string) => {
-    const box = boxes.get(key) ?? document.createElement('div');
-    box.className = 'pd-box';
-    box.dataset.box = key;
-    boxes.set(key, box);
+    let box = boxes.get(key);
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'pd-box';
+      box.dataset.box = key;
+      boxes.set(key, box);
+    }
     return box;
   };
 }
