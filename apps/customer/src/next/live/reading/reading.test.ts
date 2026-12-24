@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { add, dec, ZERO } from '../../../data/decimal';
 import type { Holding, Position, Trade, WhatIf } from '../../plug';
+import type { Copied, CopiedPast, CopyNow } from '../../plug/copy';
 import type { Finding } from '../../plug/reading';
 import type { Row } from '../money/activity';
 import type { Answer } from '../store';
@@ -10,7 +11,7 @@ import { factsOf } from './facts';
 import { before, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
-import { inPieces } from './index';
+import { beforeOf, inPieces, pastOf } from './index';
 import { everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -213,4 +214,20 @@ it('leaves the first sentence where it is when the past comes in', () => {
   expect(ids({ open: [stop!, even!], lately: [], habits: [] }, true)).toEqual(['no stop']);
   expect(ids({ open: [stop!, even!], lately: [], habits }, false)).toEqual(['no stop', 'costs', 'held', 'break even']);
   expect(ids({ open: [], lately: [last!], habits }, false)).toEqual(['last trade', 'costs', 'held']);
+});
+
+// Catches: "No closed trade yet" to somebody whose trades of the last months are still on their way behind the copy.
+it('never says that nobody traded while the past of a copy is still coming, or never came', () => {
+  const nothing: Parameters<typeof pastOf>[0] = {
+    at: NOW,
+    value: partial<{ from: never; weeks: never; habits: never }>({ from: { rows: [] } as never, weeks: { facts: [] } as never }),
+  };
+  const copied = (past: CopiedPast | null): CopyNow => partial<CopyNow>({ at: 'copied', made: partial<Copied>({ past }) });
+  const past = (state: CopiedPast['state']) =>
+    beforeOf({ is: 'known', at: NOW, value: copied({ state, trades: 0, from: null, words: 'It gave none.' }) });
+  expect(pastOf(nothing, past('coming')).state).toBe('reading');
+  expect(pastOf(nothing, beforeOf({ is: 'loading' })).state).toBe('reading');
+  expect(pastOf(nothing, past('missing'))).toMatchObject({ state: 'unread', words: 'It gave none.' });
+  for (const none of [past('here'), beforeOf({ is: 'known', at: NOW, value: copied(null) }), beforeOf(null)])
+    expect(pastOf(nothing, none)).toMatchObject({ state: 'few', words: expect.stringMatching(/^No closed trade yet\./) });
 });

@@ -4,7 +4,8 @@
  */
 import { sumOf, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
-import type { Live, MarketId, Trade } from '../../plug';
+import type { Known, Live, MarketId, Trade } from '../../plug';
+import type { CopiedPast, CopyNow } from '../../plug/copy';
 import type { Reading } from '../../plug/reading';
 import * as account from '../account';
 import { whatIf } from '../act';
@@ -113,12 +114,13 @@ export function inPieces(from: Store<Answer<From>>): Store<Answer<Made>> {
   });
 }
 const listed = kept((from: From): From => from);
-const past = inPieces(
-  derive((get): Answer<From> => {
-    const whose = account.whose(get);
-    return map(answer(get(everyEnded)), ({ ended, untold, rows, cut }) => listed({ whose, ended, untold, rows, cut }));
-  }),
-);
+/** What was traded before the account was copied from a public one. `loading`: nobody knows yet whether it is a copy. Null: nothing came along. */
+export type Before = CopiedPast | 'loading' | null;
+export function beforeOf(now: Known<CopyNow> | null): Before {
+  if (now === null || now.is === 'unknown') return null;
+  if (now.is === 'loading') return 'loading';
+  return now.value.at === 'none' ? null : (now.value.made?.past ?? null);
+}
 
 // ---------------------------------------------------------------- what stands open
 
@@ -164,37 +166,57 @@ const later = kept(({ made, day: _day }: { made: Made; day: string }) => {
   const trades = ended.map((one) => one.trade);
   return { last: lastTrade(trades, untold, Date.now()), weeks: foundLately(made.weeks, Date.now()) };
 });
-function pastOf(now: Answer<Made>): Reading['past'] {
+/** How far the past was read. What was traded before a copy comes some seconds behind it, so until then the account isn't "without a trade". */
+export function pastOf(now: Answer<Made>, before: Before): Reading['past'] {
   const none = { fills: 0, trades: 0, since: null };
+  if (before === 'loading' || before?.state === 'coming') return { state: 'reading', ...none, words: '' };
   if (!has(now)) return now.missing === 'loading' ? { state: 'reading', ...none, words: '' } : { state: 'unread', ...none, words: now.why };
   const { rows } = now.value.from;
   const { length: trades } = now.value.weeks.facts;
   const [fills, since] = [rows.filter((one) => one.group === 'trades').length, firstFill(rows)];
   const reach = say.pastWords({ fills, since });
+  if (before?.state === 'missing' && trades < ENOUGH) return { state: 'unread', fills, trades, since, words: before.words };
   return { state: trades < ENOUGH ? 'few' : 'read', fills, trades, since, words: trades < ENOUGH ? say.fewWords(trades, ENOUGH) : reach };
 }
-export const reading: Live<Reading> = live(account.whose, (get) => {
-  const made = get(past);
-  const [ended, untold] = [answer(get(recent.trades)), answer(get(recent.untold))];
-  const day = new Date().toDateString();
-  return map(get(open), (now) => {
-    const whole = has(made) ? later({ made: made.value, day }) : null;
-    // with nothing open: from the last days at once, and from the whole list where it ended or began before them
-    const soon = has(ended) && has(untold) ? lastOf({ trades: ended.value, untold: untold.value, day }) : null;
-    const last = now.trades.length === 0 ? (soon ?? whole?.last) : null;
-    const parts = {
-      open: foundOpen(now),
-      lately: [...(last ? [last] : []), ...(whole?.weeks ?? [])],
-      habits: has(made) ? made.value.habits : [],
-    };
-    const top = (now.trades.length === 0 ? parts.lately : parts.open)[0] ?? null;
-    // whether a short stands on a coin of theirs decides what is said about it
-    const waits = now.settling && !top?.urgent && now.trades.some((one) => one.side === 'short');
-    return {
-      first: waits ? null : top,
-      all: [...parts.open, ...parts.lately, ...parts.habits.map(plain)],
-      best: bestOf(parts, !has(made) && made.missing === 'loading'),
-      past: pastOf(made),
-    };
+/** `copy`: what stands here as a copy of a public account. Undefined where nothing can be copied. */
+export function createReading(copy: () => Live<CopyNow> | undefined): Live<Reading> {
+  const before = derive((get): Before => {
+    const now = copy();
+    return beforeOf(now ? get(now) : null);
   });
-});
+  const past = inPieces(
+    derive((get): Answer<From> => {
+      const whose = account.whose(get);
+      const came = get(before);
+      // what was traded before the copy may reach back less far than the account does
+      const later = came !== null && came !== 'loading' && came.from !== null;
+      return map(answer(get(everyEnded)), ({ ended, untold, rows, cut }) => listed({ whose, ended, untold, rows, cut: cut || later }));
+    }),
+  );
+  return live(account.whose, (get) => {
+    const made = get(past);
+    const reach = pastOf(made, get(before));
+    const [ended, untold] = [answer(get(recent.trades)), answer(get(recent.untold))];
+    const day = new Date().toDateString();
+    return map(get(open), (now) => {
+      const whole = has(made) ? later({ made: made.value, day }) : null;
+      // with nothing open: from the last days at once, and from the whole list where it ended or began before them
+      const soon = has(ended) && has(untold) ? lastOf({ trades: ended.value, untold: untold.value, day }) : null;
+      const last = now.trades.length === 0 ? (soon ?? whole?.last) : null;
+      const parts = {
+        open: foundOpen(now),
+        lately: [...(last ? [last] : []), ...(whole?.weeks ?? [])],
+        habits: has(made) ? made.value.habits : [],
+      };
+      const top = (now.trades.length === 0 ? parts.lately : parts.open)[0] ?? null;
+      // whether a short stands on a coin of theirs decides what is said about it
+      const waits = now.settling && !top?.urgent && now.trades.some((one) => one.side === 'short');
+      return {
+        first: waits ? null : top,
+        all: [...parts.open, ...parts.lately, ...parts.habits.map(plain)],
+        best: bestOf(parts, reach.state === 'reading'),
+        past: reach,
+      };
+    });
+  });
+}
