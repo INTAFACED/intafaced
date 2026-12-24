@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
-import { cancel, fillTicket, numbersIn, openToTrade, ordersShown, review, send, theTrade, windowsAway } from './next-front.mjs';
+import { fillTicket, numbersIn, openToTrade, ordersShown, review, send, theTrade, windowsAway } from './next-front.mjs';
 
 const run = nextVenue('boxes');
 const wait = { timeout: 30_000 };
@@ -16,7 +16,7 @@ const size = '0.2';
 async function place(action, prices) {
   const { sends, words } = await review(action);
   expect(sends, words).toBe(true);
-  for (const p of prices) expect(numbersIn(words), words).toContain(p);
+  for (const p of prices) expect(numbersIn(words).map(toUnits), words).toContain(toUnits(p));
   await send(action);
 }
 
@@ -51,9 +51,9 @@ test('J-charts-desk-24 #3 the Order box can go and come back without changing th
     await expect
       .poll(async () => {
         const seen = await ordersShown(page);
-        return Array.isArray(seen) ? seen.map((o) => o.price).sort() : seen;
+        return Array.isArray(seen) ? seen.map((o) => toUnits(o.price)).sort() : seen;
       }, wait)
-      .toEqual([stop, entry]);
+      .toEqual([toUnits(stop), toUnits(entry)]);
     expect(await orders()).toEqual(before);
   };
   await stillHere();
@@ -66,14 +66,15 @@ test('J-charts-desk-24 #3 the Order box can go and come back without changing th
   await stillHere();
   await button(page, 'Add a box').click();
   const gallery = dialog(page, 'Add a box');
-  const choose = (label) => gallery.getByRole('button', { name: new RegExp('^' + label + '(?: |$)') });
+  const choose = (label) => gallery.getByRole('button', { name: new RegExp('^' + label + '(?: |,|$)') });
   for (const label of ['Chart', 'Order book', 'Trades', 'Order Buy', 'Watchlist', 'Trading', 'Positions', 'Open orders'])
     await expect(choose(label)).toBeVisible(wait);
   await choose('Order Buy').click();
   await expect(gallery).toBeHidden();
   await expect(ticket).toBeVisible(wait);
   await stillHere();
-  await place(cancel(page, entry), [entry]);
+  const row = page.getByRole('row').filter({ has: button(page, '2,900.0') });
+  await place({ page, button: button(row, 'Cancel ETH limit'), list: 'Open orders' }, [entry]);
   await expect.poll(orders, wait).toEqual([]);
   await expect.poll(() => ordersShown(page), wait).toBe('none');
   expect((await venueRecord(owner, '/positions')).value).toEqual([]);
