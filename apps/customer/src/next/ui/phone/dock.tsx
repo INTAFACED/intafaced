@@ -21,7 +21,7 @@ import { Command, type Place, type Row as Found } from '../../base/command/index
 import type { MarketId, Plug } from '../../plug.ts';
 import { sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known, repairs, needs, pageAt, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, pageAt, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
