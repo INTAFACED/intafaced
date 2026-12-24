@@ -4,12 +4,12 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { SOME, useGap, useLeftOut, useWhy } from '../columns/state.tsx';
+import { SOME, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Account, Dec, Point } from '../../plug.ts';
-import { HouseIs, cash, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { HouseIs, cash, pct, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { useAt } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
@@ -62,7 +62,7 @@ export function Scrub(): JSX.Element {
     times = useContext(HouseIs).times!,
     line = times.line,
     stood = useRef<Dec | null>(null),
-    read = usePart(plug.account, (a) => {
+    read = usePart(seenOf(plug).account, (a) => {
       const v = whole(a),
         s = stood.current;
       return s !== null && Math.abs(Number(v) - Number(s)) < seeing(Number(v)) ? s : (stood.current = v);
@@ -75,7 +75,7 @@ export function Scrub(): JSX.Element {
     ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
     spans = useSpans(SPANS);
   // Who has only dollars has nothing that a price could move: the line takes the whole width, and less of the page.
-  const coins = known(usePart(plug.holdings, (h) => h.some((x) => x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
+  const coins = known(usePart(seenOf(plug).holdings, (h) => h.some((x) => x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
     trades = known(usePart(plug.positions, (p) => p.length > 0)),
     asked = useWould((t) => t.total) !== null,
     moves_ = coins !== false || trades !== false || asked,
@@ -486,12 +486,13 @@ function Words({
   leave(): void;
 }): JSX.Element {
   const plug = usePlug(),
-    read = usePart(plug.account, whole),
+    read = usePart(seenOf(plug).account, whole),
     lost = read.is === 'unknown',
     all = known(read),
-    part = known(usePart(plug.account, (a) => a.everything === undefined)) === true,
+    part = known(usePart(seenOf(plug).account, (a) => a.everything === undefined)) === true,
     why = useWhy('Your account', plug.account),
     out = useLeftOut(),
+    had = useHad(),
     gap = useGap(plug.account),
     total = all === null ? null : Number(all),
     would = useWould((t) => t.total),
@@ -523,7 +524,7 @@ function Words({
   const more = soon ? (
     <span>now {cash(all)}</span>
   ) : m.is === 'now' ? (
-    (why ?? out) ? (
+    had || (why ?? out) ? (
       <span>{why ?? out}</span>
     ) : (
       <Gains span={span} />
@@ -553,7 +554,7 @@ function Words({
   return (
     <>
       <div className="t-head">
-        <h1>{out && m.is === 'now' && !soon ? SOME : labelOf(m, span, soon, part)}</h1>
+        <h1>{(had ?? out) && m.is === 'now' && !soon ? (had ?? SOME) : labelOf(m, span, soon, part)}</h1>
         {m.is !== 'now' ? (
           <button type="button" className="t-now" onClick={leave}>
             Back to now

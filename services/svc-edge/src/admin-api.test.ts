@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
-import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts';
+import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
 import { createAdminApi, type LedgerOperatorCall } from './admin-api.js';
 import { stubApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { KillSwitchState } from './kill-switch.js';

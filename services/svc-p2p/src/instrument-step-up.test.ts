@@ -3,13 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import {
-  createEdgeContext,
-  encodePrincipal,
-  signPrincipalHeader,
-  type ActionApproval,
-  type ActionApprovalConsumeInput,
-} from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { p2pInstrumentDetailsDigest } from '@intafaced/contracts/p2p-rule-class';
 import type { Principal } from '@intafaced/auth';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';

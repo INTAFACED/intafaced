@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { issueAccessToken, SESSION_SCOPES, verifyAccessToken } from '@intafaced/auth';
-import { mergeRouters } from '@intafaced/contracts';
+import { mergeRouters } from '@intafaced/contracts/trpc';
 import { apiKeyCreateRequestId } from '@intafaced/contracts/api-keys';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';

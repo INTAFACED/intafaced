@@ -36,6 +36,17 @@ describe('one confirmation takes money out once', () => {
     expect([w.state.submits, w.state.prompts]).toEqual([1, 1]);
   });
 
+  // Catches: somebody without a passkey sent away to add one, where the service lets the money leave without it.
+  it('asks nobody who they are where the service doesn’t', async () => {
+    const w = world();
+    w.state.asksWho = false;
+    const tab = w.tab();
+    const made = await reviewed(tab);
+    expect(await tab.send(made)).toEqual({ result: 'accepted', move: made.id });
+    expect([w.proofs.length, w.paid.length, w.state.prompts]).toEqual([0, 1, 1]);
+    expect(w.row().move.steps.map((one) => one.words)).not.toContain('You confirm that it’s you');
+  });
+
   it('counts what the exchange takes beside it into the fee, and signs for the rest on the way that was read', async () => {
     const w = world();
     w.state.fast = [{ ...FAST }];

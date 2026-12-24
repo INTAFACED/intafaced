@@ -170,27 +170,38 @@ export function stripRoomNotesSource(id, code) {
 }
 
 export function stripRoomNotes(env = process.env) {
+  if (env.VITE_LOCAL_TEST) {
+    return { name: 'intafaced-strip-room-notes', apply: 'build', enforce: 'pre' };
+  }
   return {
     name: 'intafaced-strip-room-notes',
     apply: 'build',
     enforce: 'pre',
-    transform(code, id) {
-      if (env.VITE_LOCAL_TEST) return null;
-      const next = stripRoomNotesSource(id, code);
-      return next === null ? null : { code: next, map: null };
+    transform: {
+      filter: { id: ROOM_LISTS },
+      handler(code, id) {
+        const next = stripRoomNotesSource(id, code);
+        return next === null ? null : { code: next, map: null };
+      },
     },
   };
 }
 
 export function stripContracts(env = process.env) {
   const enabled = env.INTAFACED_STRIP_CONTRACTS !== '0';
+  if (!enabled) {
+    return { name: 'intafaced-strip-contracts', apply: 'build' };
+  }
   return {
     name: 'intafaced-strip-contracts',
     apply: 'build',
-    transform(code, id) {
-      if (!enabled || this.environment?.config.consumer === 'server') return null;
-      const next = stripContractsSource(id, code);
-      return next === null ? null : { code: next, map: null };
+    transform: {
+      filter: { id: CONTRACT_DIST },
+      handler(code, id) {
+        if (this.environment?.config.consumer === 'server') return null;
+        const next = stripContractsSource(id, code);
+        return next === null ? null : { code: next, map: null };
+      },
     },
   };
 }

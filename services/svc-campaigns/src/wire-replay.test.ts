@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { SCOPES, type Principal, type Scope } from '@intafaced/auth';
 import { z } from 'zod';
-import { createEdgeContext, encodePrincipal, procedureCallers, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { procedureCallers } from '@intafaced/contracts/trpc';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { registerTestAgeDoor } from '@intafaced/service-kit';
 
 for (const key of Object.keys(process.env))

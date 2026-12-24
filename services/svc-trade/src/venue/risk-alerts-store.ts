@@ -250,7 +250,7 @@ function one<T>(rows: readonly T[], what: string): T {
   return row;
 }
 
-const EMPTY_CACHE_MS = 10_000;
+const EMPTY_CACHE_MS = 30_000;
 
 export class SqlRiskAlertStore implements RiskAlertStore {
   private enabledEmptyUntil = 0;

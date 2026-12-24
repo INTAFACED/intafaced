@@ -77,7 +77,11 @@ export async function connectWhenAsked(page, connected, within = page) {
   await expect(connected).toBeVisible();
 }
 
-// The account sources live under the total. Keep checking the connected wallet and each figure at the caller.
+/**
+ * The account sources live under the total. Keep checking the connected wallet and each figure at the caller. It waits until
+ * every source is read: each one that comes in adds its coins to the table above, everything under it moves down, and a press
+ * on a source's link that is still down misses it (#17385).
+ */
 export async function openMoneyBreakdown(page) {
   const total = page.getByTestId('assets-total');
   await connectWhenAsked(page, total);
@@ -85,6 +89,7 @@ export async function openMoneyBreakdown(page) {
   await expect(fold).toBeVisible({ timeout: 30_000 });
   if ((await fold.getAttribute('open')) === null) await fold.locator(':scope > summary').click();
   await expect(fold).toHaveAttribute('open', '');
+  await expect(total.getByTestId('standing-prices')).not.toHaveAttribute('data-state', 'reading', { timeout: 30_000 });
 }
 
 /**

@@ -11,7 +11,7 @@ import {
   EDGE_SIGNATURE_HEADER,
   encodePrincipal,
   signPrincipalHeader,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/edge';
 import type { BacktestLake } from '../backtest/lake.js';
 import { QUANT_BACKTEST_SURFACE_REFUSED, QUANT_RUN_NOT_FOUND, QUANT_RUN_UNFINISHED, QUANT_STUDIO_NOT_FOUND } from '../errors.js';
 import { createQuantRouter } from '../router.js';

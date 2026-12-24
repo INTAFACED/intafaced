@@ -108,11 +108,16 @@ export interface SyncFailure {
 }
 
 const PRUNE_EVERY_BLOCKS = 30;
+const IDLE_POLL_MAX_MS = 5_000;
 const VERIFIED_PASS = { verified: true } as const;
 
 export class Indexer {
   #timer: NodeJS.Timeout | null = null;
   #running = false;
+  #started = false;
+  #baseIntervalMs = 0;
+  #currentIntervalMs = 0;
+  #idleStreak = 0;
   #halted: HaltState | null = null;
   #lastError: SyncFailure | null = null;
   #lastPrunedHorizon: number | null = null;
@@ -130,6 +135,11 @@ export class Indexer {
   resume(): void {
     this.#halted = null;
     this.#lastError = null;
+    if (this.#started && this.#currentIntervalMs > this.#baseIntervalMs) {
+      this.#idleStreak = 0;
+      this.#currentIntervalMs = this.#baseIntervalMs;
+      if (!this.#running) this.#schedule(0);
+    }
   }
 
   async sync(): Promise<SyncResult> {
@@ -348,24 +358,56 @@ export class Indexer {
     throw err;
   }
 
-  start(intervalMs: number): void {
-    if (this.#timer) return;
-    const tick = () => {
-      if (this.#running) return;
-      this.#running = true;
-      void withSpan('indexer.sync', () => this.sync())
-        .catch((err) => this.deps.onError?.(err, 'sync'))
-        .finally(() => {
-          this.#running = false;
-        });
-    };
-    this.#timer = setInterval(tick, intervalMs);
+  #schedule(delayMs: number): void {
+    if (!this.#started) return;
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => {
+      this.#timer = null;
+      this.#tick();
+    }, delayMs);
     this.#timer.unref?.();
-    tick();
+  }
+
+  #tick(): void {
+    if (!this.#started || this.#running) return;
+    this.#running = true;
+    const maxIdleMs = Math.max(this.#baseIntervalMs, IDLE_POLL_MAX_MS);
+    void withSpan('indexer.sync', () => this.sync())
+      .then(
+        (res) => {
+          const idle = res.blocksApplied === 0 && res.blocksOrphaned === 0 && res.reorgs === 0 && (res.caughtUp || res.idle !== null);
+          if (idle) {
+            this.#idleStreak += 1;
+            this.#currentIntervalMs = this.#idleStreak >= 2 ? Math.min(this.#currentIntervalMs * 2, maxIdleMs) : this.#baseIntervalMs;
+          } else {
+            this.#idleStreak = 0;
+            this.#currentIntervalMs = this.#baseIntervalMs;
+          }
+        },
+        (err: unknown) => {
+          this.deps.onError?.(err, 'sync');
+          this.#idleStreak = 0;
+          this.#currentIntervalMs = this.#baseIntervalMs;
+        },
+      )
+      .finally(() => {
+        this.#running = false;
+        if (this.#started) this.#schedule(this.#currentIntervalMs);
+      });
+  }
+
+  start(intervalMs: number): void {
+    if (this.#started) return;
+    this.#started = true;
+    this.#baseIntervalMs = intervalMs;
+    this.#currentIntervalMs = intervalMs;
+    this.#idleStreak = 0;
+    this.#tick();
   }
 
   stop(): void {
-    if (this.#timer) clearInterval(this.#timer);
+    this.#started = false;
+    if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
   }
 

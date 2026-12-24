@@ -2,7 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { router } from '@intafaced/contracts/trpc';
 import { attachAlgoRestRoutes } from '../algo/algo-rest.js';
 import { attachLiveRunRoutes } from '../quant/live-run/rest.js';

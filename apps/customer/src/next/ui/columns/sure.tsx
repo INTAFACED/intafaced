@@ -33,7 +33,8 @@ import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
 import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
-import { useOn } from './kept.ts';
+import { renew } from '../../base/use-hold.ts';
+import { askReview, useOn } from './kept.ts';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -59,43 +60,30 @@ export function useReview<D, R extends { until: number; id: string }>(
     key = JSON.stringify(draft);
   useOn([key, turn, still], () => {
     if (still) return;
-    let on = true;
-    const t = setTimeout(() => {
-      ask(draft).then(
-        (x) => {
-          if (!on) return;
-          if ('refused' in x) {
-            refuse(x.words);
-            set(null);
-          } else {
-            refuse(null);
-            set(x);
-          }
-        },
-        () => on && refuse('No answer. Try again.'),
-      );
-    }, 90);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
+    return askReview(() => ask(draft), 90, {
+      got(x) {
+        refuse(null);
+        set(x);
+      },
+      not(words) {
+        refuse(words);
+        set(null);
+      },
+      again: () => next((n) => n + 1),
+    });
   });
   // Long enough that a doubled press of Enter can't send what nobody has read.
   useEffect(() => {
     wake(false);
     if (!r) return;
     const t = setTimeout(() => wake(true), 450),
-      end = setTimeout(() => next((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+      // never under a hand that is already holding: that hold would end and send nothing
+      end = renew(r.until, () => next((n) => n + 1));
     return () => {
       clearTimeout(t);
-      clearTimeout(end);
+      end();
     };
   }, [r]);
-  useOn([no, turn], () => {
-    if (!no || still) return;
-    const t = setTimeout(() => next((n) => n + 1), 4000);
-    return () => clearTimeout(t);
-  });
   return { r, no, awake, again: () => next((n) => n + 1) };
 }
 const TITLE = (d: Draft, b: string): string => {

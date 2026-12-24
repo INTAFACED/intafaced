@@ -88,6 +88,12 @@ const short = ({ summary }: Facts): Short => ({
   marginUsed: summary?.usedMargin ?? null,
 });
 
+/** An account that isn't known stays unknown, and so does one that a cost nobody knows comes off. */
+const less = (from: string | null, by: string | null) =>
+  from === null || by === null ? null : str(sub(dec(from) ?? ZERO, dec(by) ?? ZERO));
+const more = (from: string | null, by: string | null) =>
+  from === null || by === null ? null : str(add(dec(from) ?? ZERO, dec(by) ?? ZERO));
+
 /** The account as it is, with nothing done to it. */
 export function blank(f: Facts): Preview {
   const held = positionIn(f);
@@ -541,11 +547,6 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   };
   const targets = grown('take_profit', null);
   const now = short(f);
-  /** An account that isn't known stays unknown, and so does one that a cost nobody knows comes off. */
-  const less = (from: string | null, by: string | null) =>
-    from === null || by === null ? null : str(sub(dec(from) ?? ZERO, dec(by) ?? ZERO));
-  const more = (from: string | null, by: string | null) =>
-    from === null || by === null ? null : str(add(dec(from) ?? ZERO, dec(by) ?? ZERO));
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
   const parts = figures?.venueFee && (builderBps === null || figures.builderFee) ? figures : null;
   const plain: Preview = {
@@ -764,6 +765,12 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   const wholeTrade = (left: Scaled | null) =>
     left === null || !sum || brings === null ? null : str(sumOf([dec(sum.net)!, rests ? ZERO : brings, left]));
   const stands = stays && standsOn(stays, f);
+  const fee = brings === null ? null : str(sub(dec(result)!, brings));
+  /** What was set aside for what closes, rounded down: nobody is told of a cent more to use than there is. */
+  // An isolated trade's margin may or may not hold its open result already, so nobody knows what of it comes free.
+  const aside = position.marginMode === 'isolated' ? null : dec(position.margin);
+  const freed = aside === null ? null : str(whole ? aside : (aside * dec(size)!) / dec(position.size)!);
+  const used = less(preview.before.marginUsed, freed);
   return {
     problems,
     order: problems.some((one) => one.weight === 'stops')
@@ -791,7 +798,18 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
       value: valueOf(size, at),
       price: at,
       worst: limit ? null : price,
-      fee: brings === null ? null : str(sub(dec(result)!, brings)),
+      fee,
+      // until it closes, one that waits for its price changes nothing
+      ...(rests
+        ? {}
+        : {
+            after: {
+              equity: less(preview.before.equity, fee),
+              free: more(less(preview.before.free, fee), freed),
+              // read a moment apart, the account can say less than the trade itself; then nobody knows
+              marginUsed: used?.startsWith('-') ? null : used,
+            },
+          }),
       liquidation: { ...preview.liquidation, after: whole && !rests ? null : preview.liquidation.before },
       exits: stands && { stop: to.stop_loss ?? stands.stop, target: to.take_profit ?? stands.target },
       ifStop: wholeTrade(atStop),

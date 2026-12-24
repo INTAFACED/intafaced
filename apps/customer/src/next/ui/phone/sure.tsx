@@ -3,8 +3,9 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
+import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
-import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { leave } from '../columns/left.ts';
@@ -13,9 +14,10 @@ import { useCuts } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
+import { costs, gets, makes } from './cents.ts';
 import { exact } from './forms.tsx';
 import { afterLift, useOpens } from './opens.ts';
-import { useOn } from '../columns/kept.ts';
+import { askReview, useOn } from '../columns/kept.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
 const TITLE = (d: Draft, b: string, spot: boolean): string => {
@@ -59,7 +61,8 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     open = useOpens(),
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
-    b = market ? baseOf(plug, market) : '';
+    b = market ? baseOf(plug, market) : '',
+    buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [r, set] = useState<Reviewed | null>(null),
     [no, refuse] = useState<string | null>(null),
     [awake, wake] = useState(false),
@@ -69,43 +72,29 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
   const key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    let on = true;
-    const t = setTimeout(() => {
-      plug.review(draft).then(
-        (x: Reviewed | Refused) => {
-          if (!on) return;
-          if ('refused' in x) {
-            refuse(x.words);
-            set(null);
-          } else {
-            refuse(null);
-            set(x);
-          }
-        },
-        () => on && refuse('No answer. Try again.'),
-      );
-    }, 60);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
+    return askReview(() => plug.review(draft), 60, {
+      got(x) {
+        refuse(null);
+        set(x);
+      },
+      not(words) {
+        refuse(words);
+        set(null);
+      },
+      again: () => again((n) => n + 1),
+    });
   });
   // A review can't be confirmed in its first moment, and is read again when its time is over.
   useEffect(() => {
     wake(false);
     if (!r) return;
     const t = setTimeout(() => wake(true), 450),
-      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+      end = renew(r.until, () => again((n) => n + 1));
     return () => {
       clearTimeout(t);
-      clearTimeout(end);
+      end();
     };
   }, [r]);
-  useOn([no, turn], () => {
-    if (!no || state !== 'read') return;
-    const t = setTimeout(() => again((n) => n + 1), 4000);
-    return () => clearTimeout(t);
-  });
   useEffect(() => {
     if (!market) return;
     const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
@@ -177,18 +166,18 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       {v ? (
         <div className="facts">
           {v.size && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Size', `${many(v.size, 8)} ${b}`) : null}
-          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', cash(v.value)) : null}
+          {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
           {v.price && draft.do !== 'protect' ? fact('Price you get', priced(m, v.price)) : null}
           {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
-          {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</span>) : null}
-          {v.fee ? fact('Fee', cash(v.fee)) : null}
+          {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}
+          {v.fee ? fact('Fee', costs(v.fee)) : null}
           {v.exits?.stop
-            ? fact(`Stop at ${priced(m, v.exits.stop)}`, <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>)
+            ? fact(`Stop at ${priced(m, v.exits.stop)}`, <span className={tone(atStop(v))}>{makes(atStop(v))}</span>)
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
           {v.exits?.target
-            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(atTarget(v))}>{cash(atTarget(v), true)}</span>)
+            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>)
             : null}
           {v.liquidation.after || v.noLiquidationAfter
             ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
@@ -250,35 +239,26 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    let on = true;
-    const t = setTimeout(() => {
-      money.review(draft).then(
-        (x) => {
-          if (!on) return;
-          if ('refused' in x) {
-            refuse(x.words);
-            set(null);
-          } else {
-            refuse(null);
-            set(x);
-          }
-        },
-        () => on && refuse('No answer. Try again.'),
-      );
-    }, 60);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
+    return askReview(() => money.review(draft), 60, {
+      got(x) {
+        refuse(null);
+        set(x);
+      },
+      not(words) {
+        refuse(words);
+        set(null);
+      },
+      again: () => again((n) => n + 1),
+    });
   });
   useEffect(() => {
     wake(false);
     if (!r) return;
     const t = setTimeout(() => wake(true), 450),
-      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+      end = renew(r.until, () => again((n) => n + 1));
     return () => {
       clearTimeout(t);
-      clearTimeout(end);
+      end();
     };
   }, [r]);
   const v = r?.preview,
@@ -438,42 +418,28 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
     key = JSON.stringify(ask);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    let on = true;
-    const t = setTimeout(() => {
-      sale.review(ask).then(
-        (x) => {
-          if (!on) return;
-          if ('refused' in x) {
-            refuse(x.words);
-            set(null);
-          } else {
-            refuse(null);
-            set(x);
-          }
-        },
-        () => on && refuse('No answer. Try again.'),
-      );
-    }, 60);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
+    return askReview(() => sale.review(ask), 60, {
+      got(x) {
+        refuse(null);
+        set(x);
+      },
+      not(words) {
+        refuse(words);
+        set(null);
+      },
+      again: () => again((n) => n + 1),
+    });
   });
   useEffect(() => {
     wake(false);
     if (!r) return;
     const t = setTimeout(() => wake(true), 450),
-      end = setTimeout(() => again((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+      end = renew(r.until, () => again((n) => n + 1));
     return () => {
       clearTimeout(t);
-      clearTimeout(end);
+      end();
     };
   }, [r]);
-  useOn([no, turn], () => {
-    if (!no || state !== 'read') return;
-    const t = setTimeout(() => again((n) => n + 1), 4000);
-    return () => clearTimeout(t);
-  });
   const go = (): void => {
     if (!r || !awake || state !== 'read' || once.current === r.id) return;
     once.current = r.id;
@@ -548,8 +514,8 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
           {fact('Leaves your wallet', `${many(s.amount, 8)} ${ask.asset}`)}
           {fact('Price you get', priced(m, s.price))}
           {fact('Worth', cash(s.value))}
-          {fact('Fee', cash(s.fee))}
-          {fact('You get', <b>{cash(s.gets)}</b>)}
+          {fact('Fee', costs(s.fee))}
+          {fact('You get', <b>{gets(s.gets)}</b>)}
           <div className="fct head">
             <span>Your wallet</span>
             <small>now</small>

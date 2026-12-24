@@ -1,7 +1,7 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import { createPublicClient, custom, getAddress, type Address } from 'viem';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import { createPqAccountRouter, type PqAccountRouterDeps } from './router.js';
 

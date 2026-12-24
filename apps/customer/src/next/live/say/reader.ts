@@ -58,6 +58,7 @@ const CLOSE = ['close', 'exit', 'out', ...SMALLER],
 const STOP = ['stop', 'stops', 'sl', 'stoploss', 'stop-loss'],
   TARGET = ['target', 'targets', 'tp', 'tps', 'takeprofit', 'take-profit'],
   ENTRY = ['entry', 'entries', 'enter', 'limit'];
+const WHOSE = ['of', 'my', 'the'];
 const ALL = ['everything', 'all'],
   BUT = ['except', 'but', 'besides'],
   NONE = ['none', 'no', 'without'];
@@ -652,6 +653,24 @@ export function say(
         i += k + 1;
       }
       continue;
+    }
+    if (w === 'all') {
+      // "close all eth", "sell all my eth": the whole of that one, where nothing else follows. With any other word it stays open which was meant.
+      const last = tk.at(-1)!;
+      if (
+        verbs.length === 1 &&
+        (verbs[0]!.v === 'close' || verbs[0]!.t.low === 'sell') &&
+        last.n === null &&
+        !KNOWN.includes(last.low) &&
+        called(last.low, book) &&
+        tk.slice(i, -1).every((x) => WHOSE.includes(x.low))
+      ) {
+        for (const x of tk.slice(i, -1)) x.means = '';
+        i = tk.length - 1;
+        has.share.push({ n: ONE, unit: '', uses: [t] });
+        t.means = 'all of it';
+        continue;
+      }
     }
     if (ALL.includes(w)) {
       everything = true;

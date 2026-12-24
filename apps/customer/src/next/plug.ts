@@ -754,6 +754,12 @@ export interface Plug {
    * recorded near that moment, so nobody knows. */
   since?(from: Time): Live<Dec | null>;
   holdings: Live<readonly Holding[]>;
+  /**
+   * What stood here at the last visit, as `old`, until the newest answers are there, and then those: so that a page has its figures at once.
+   * Only for drawing. What an order, a close or a payment holds is always worked out from `account` and `holdings`, which also say why
+   * something can't be read.
+   */
+  seen?: { readonly account: Live<Account>; readonly holdings: Live<readonly Holding[]> };
   positions: Live<readonly Position[]>;
   orders: Live<readonly Order[]>;
   fills: Live<readonly Fill[]>;

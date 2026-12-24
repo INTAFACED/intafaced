@@ -354,6 +354,11 @@ function runHost(stateDir) {
   globalThis.setTimeout = wrappedSetTimeout;
   globalThis.clearTimeout = wrappedClearTimeout;
 
+  // `fetch` keeps one set of connections for the whole process. Were its timers a service's own, stopping that service left its idle
+  // connections open until the other side cut them, and a request sent at that moment was lost: a sign-in got a 502 (#17388).
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (...args) => svcAls.run(undefined, () => realFetch(...args));
+
   // 5. Track every net.Server / http.Server opened inside a hosted service.
   const openSockets = new WeakMap();
   net.Server.prototype.listen = function trackedListen(...args) {
@@ -412,10 +417,10 @@ function runHost(stateDir) {
     if (typeof fn === 'function') runGc = fn;
   } catch {}
   let idleGcTimer = null;
+  let settledGcTimer = null;
   const compactHeap = () => {
     if (!runGc || shuttingDown) return;
     try {
-      runGc();
       runGc();
     } catch {}
   };
@@ -427,16 +432,13 @@ function runHost(stateDir) {
       compactHeap();
     }, 2_000);
     idleGcTimer.unref?.();
+    if (settledGcTimer) realClearTimeout(settledGcTimer);
+    settledGcTimer = realSetTimeout(() => {
+      settledGcTimer = null;
+      compactHeap();
+    }, 10_000);
+    settledGcTimer.unref?.();
   };
-  if (runGc) {
-    // Reclaim excess free V8 heap pages if idle/post-burst fragmentation exceeds 32 MB.
-    const periodicTrim = realSetInterval(() => {
-      if (shuttingDown) return;
-      const { heapTotal, heapUsed } = process.memoryUsage();
-      if (heapTotal - heapUsed > 32 * 1024 * 1024) compactHeap();
-    }, 45_000);
-    periodicTrim.unref?.();
-  }
 
   const loadHelperModules = () => {
     helperModulesPromise ??= Promise.all([
@@ -493,6 +495,12 @@ function runHost(stateDir) {
       if (ctx.customClose) {
         await svcAls.run(ctx, () => ctx.customClose());
       } else if (ctx.signals.SIGTERM.length > 0 || ctx.signals.SIGINT.length > 0) {
+        // Drop idle keep-alive sockets before SIGTERM so Fastify app.close() does not stall for Node's 5s keepAliveTimeout while active requests finish.
+        for (const server of ctx.servers) {
+          try {
+            server.closeIdleConnections?.();
+          } catch {}
+        }
         const sig = ctx.signals.SIGTERM.length > 0 ? 'SIGTERM' : 'SIGINT';
         void invokeHandlers(sig);
         await Promise.race([ctx.exitPromise, new Promise((resolve) => realSetTimeout(resolve, 8_000))]);

@@ -16,6 +16,24 @@ const SLIP = 14;
 /** How long a full button waits for late news of the hand, and how much the page may have lost before it does, both in ms. */
 const LATE = 1500,
   LOST = 80;
+/** How many buttons a hand is holding now. */
+let holds = 0;
+/** So long before a review is too old it is read again, in ms, and so long before that at the latest. */
+const EARLY = 1200,
+  LAST = 150;
+/**
+ * Has a review read again shortly before its time is over, but never under a hand that is already holding: that hold ends well within the time, and
+ * goes out as what was looked at. When the time is truly over it is read again all the same, which ends the hold. Gives back what stops it.
+ */
+export function renew(until: number, again: () => void, holding: () => boolean = () => holds > 0): () => void {
+  let timer: ReturnType<typeof setTimeout>;
+  const look = (): void => {
+    if (holding() && Date.now() < until - LAST) timer = setTimeout(look, 50);
+    else again();
+  };
+  timer = setTimeout(look, Math.max(1000, until - Date.now() - EARLY));
+  return () => clearTimeout(timer);
+}
 export interface Holding {
   held: boolean;
   on: {
@@ -103,9 +121,11 @@ export function useHold(off: boolean, go: () => void): Holding {
       addEventListener('pointercancel', up, true);
     }
     addEventListener('blur', stop);
+    holds += 1;
     now.current = {
       left,
       end: () => {
+        holds -= 1;
         cancelAnimationFrame(frame);
         clearTimeout(wait);
         removeEventListener('pointermove', move, true);

@@ -1076,10 +1076,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const r = this.risk(s);
     const isolated = r.positions.filter((p) => p.mode === 'isolated');
     const maintenance = isolated.reduce((sum, p) => add(sum, p.maintenance), r.crossMaintenance);
+    const free = atLeastZero(r.free);
     return this.priced(s, {
       asset: ASSET,
       equity: r.equity,
-      free: atLeastZero(r.free),
+      free,
+      // all that lies free may leave, and the fee comes out of what arrives
+      ...(this.paysOn ? { withdrawable: toMoney(free) } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, p.position.margin), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },

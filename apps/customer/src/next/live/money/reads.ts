@@ -26,6 +26,8 @@ import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 
+/** A read that failed is asked for again after this long, also one that is otherwise only asked for every minute: until then its place stands empty. */
+const FAILED_MS = 10_000;
 /** One read about the signed-in person, repeated while somebody watches it. The key holds who they are, so nobody gets another's answer. */
 export function mine<T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number): (get: Get) => Answer<T> {
   const of = perKey((user) =>
@@ -36,6 +38,8 @@ export function mine<T>(name: string, load: (signal: AbortSignal) => Promise<Api
         return now.ok ? { ok: true as const, data: { value: now.data, asOf: new Date().toISOString() } } : now;
       },
       everyMs,
+      undefined,
+      Math.min(everyMs, FAILED_MS),
     ),
   );
   return (get) => {

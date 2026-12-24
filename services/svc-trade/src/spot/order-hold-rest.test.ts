@@ -2,7 +2,7 @@ import Fastify from 'fastify';
 import { partial } from '@intafaced/service-kit/testing';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { orderSchema } from '@intafaced/exchange-contract';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
 import { fakeMarket } from '../public-rest.js';
