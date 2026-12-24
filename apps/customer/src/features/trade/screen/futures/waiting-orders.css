@@ -1,7 +1,0 @@
-/* The key keeps its whole target and hangs over the row's edges, so the row stays as high as the others. */
-[data-line='waiting-orders'] .lt-link {
-  display: inline-flex;
-  align-items: center;
-  margin-block: -0.25rem;
-  margin-inline-start: 0.375rem;
-}

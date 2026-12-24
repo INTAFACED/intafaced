@@ -1,2 +1,0 @@
-@import '../desktop/scale.css' (width >= 1024px);
-@import '../phone/scale.css' (width < 1024px);
