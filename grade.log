@@ -1,0 +1,52 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/auth, @intafaced/config, @intafaced/contracts, @intafaced/ledger-client, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 7 packages
+   • Remote caching disabled
+
+
+ Tasks:    7 successful, 7 total
+Cached:    6 cached, 7 total
+  Time:    597ms 
+
+    3292|       'HYPE-USDC': ['7', '4'],
+    3293|       'USDE-USDC': ['1.4', '0.8'],
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/venue.test.ts > the fee of a spot pair follows the coins it trades > a referral discount comes off the fifth, and a rebate shrinks to a fifth without it
+AssertionError: expected [ [ '1.344', '-0.02' ], …(1) ] to deeply equal [ [ '1.344', '-0.02' ], …(1) ]
+
+- Expected
++ Received
+
+@@ -2,9 +2,9 @@
+    [
+      "1.344",
+      "-0.02",
+    ],
+    [
+-     "6.72",
+-     "-0.1",
++     "unknown",
++     "unknown",
+    ],
+  ]
+
+ ❯ src/venue.test.ts:3305:56
+    3303|   it('a referral discount comes off the fifth, and a rebate shrinks to…
+    3304|     const rates = await listed({ userSpotCrossRate: '0.0007', userSpot…
+    3305|     expect([rates['USDT0-USDC'], rates['HYPE-USDT0']]).toEqual([
+       |                                                        ^
+    3306|       ['1.344', '-0.02'],
+    3307|       ['6.72', '-0.1'],
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 257 passed (259)
+   Start at  03:50:13
+   Duration  2.18s (transform 386ms, setup 0ms, import 700ms, tests 1.34s, environment 0ms)
+
+hidden tests exit 1

@@ -1,0 +1,17 @@
+{"at":"2026-12-24T03:37:53.919Z","a":["api","repos/INTAFACED/intafaced/issues/16784","--jq","{state,title,labels:[.labels[].name],assignees:[.assignees[].login],user:.user.login,created_at,body}"]}
+{"at":"2026-12-24T03:37:55.678Z","a":["api","repos/INTAFACED/intafaced/issues/16784"]}
+{"at":"2026-12-24T03:37:55.709Z","a":["api","repos/INTAFACED/intafaced/issues/16784/comments"]}
+{"at":"2026-12-24T03:38:00.704Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:38:04.566Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:38:44.149Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:45:22.672Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:46:56.596Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:47:20.980Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:49:20.657Z","a":["api","repos/INTAFACED/intafaced/pulls?head=INTAFACED:fix/16784&state=open","--jq",".[].number"]}
+{"at":"2026-12-24T03:49:20.704Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:49:28.439Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:49:51.201Z","a":["api","-X","POST","repos/INTAFACED/intafaced/pulls","-f","title=fix(venue-hyperliquid): a pair of two dollar coins shows the fifth of the fee the exchange charges","-f","head=fix/16784","-f","base=main","-F","draft=false","-F","body=@/tmp/claude-0/-home-user-intafaced/99a75c14-12b3-5bff-b2a4-f18afef27c72/scratchpad/body.md","--jq",".number"]}
+{"at":"2026-12-24T03:49:51.242Z","a":["api","-X","PUT","repos/INTAFACED/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T03:49:51.273Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","--jq","{number,state,draft,html_url,auto_merge:(.auto_merge.merge_method),head:.head.sha,mergeable_state}"]}
+{"at":"2026-12-24T03:49:51.329Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T03:49:59.570Z","a":["api","-X","PATCH","repos/INTAFACED/intafaced/pulls/99999","-F","body=@/tmp/claude-0/-home-user-intafaced/99a75c14-12b3-5bff-b2a4-f18afef27c72/scratchpad/body.md","--jq",".body"]}
