@@ -1,11 +1,11 @@
 ---
 name: verify-intafaced
-description: Drive INTAFACED's customer app on this checkout's own test stack, the way a person does, and keep pictures of what happened. Use it to see a visible change work before you push, instead of starting the stack by hand or writing a one-off browser script.
+description: Drive INTAFACED's customer app on this checkout's own test stack, the way a person does, and keep pictures of what happened. Use it when the preview link can't show your change, because a service changed too, instead of starting the stack by hand or writing a one-off browser script.
 ---
 
 # See your change work in the running app
 
-What you see here helps you, but it is never proof. A step counts when it passes in the Real-app journeys run on `main`. Never start a journey run yourself.
+What you see here helps you, but it is never proof. A step counts when it passes in the Real-app journeys run on `main`.
 
 Run these from the top of the checkout. Each one says what it does, and prints the fix when it refuses:
 
