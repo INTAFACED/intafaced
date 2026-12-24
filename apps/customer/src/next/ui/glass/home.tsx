@@ -18,6 +18,7 @@ import {
   many,
   marketsBy,
   pct,
+  plain,
   priced,
   seenOf,
   tone,
@@ -448,7 +449,7 @@ function While(): JSX.Element {
             {did.map((e) => (
               <Item key={e.id} to={{ k: 'line', id: e.id }} className="soon">
                 <Face of={baseOf(plug, e.market!)} share={share(plug, e.market!)} />
-                <span className="name dim">{swapped(plug, e) ?? e.words}</span>
+                <span className="name dim">{swapped(plug, e) ?? plain(e.words)}</span>
                 <span className="n far">{when(e.at)}</span>
               </Item>
             ))}
