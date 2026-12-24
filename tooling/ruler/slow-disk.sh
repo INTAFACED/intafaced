@@ -7,5 +7,7 @@ data="$LOCAL_STACK_STATE/data/postgres"
 { echo "fsync = on"; echo "synchronous_commit = on"; echo "commit_siblings = 0"; echo "commit_delay = $(($1 * 1000))"; } >> "$data/postgresql.auto.conf"
 kill -HUP "$(head -1 "$data/postmaster.pid")"
 sleep 1
+# more than 100 ms is refused by Postgres, and then nothing is slower
+[ "$1" -le 100 ]
 tail -5 "$LOCAL_STACK_STATE"/logs/postgres*.log 2>/dev/null || true
 echo "every commit takes $1 ms more"

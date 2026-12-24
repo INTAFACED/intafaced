@@ -147,12 +147,13 @@ jobs:
         if: startsWith(inputs.journeys, 'disk:')
         env:
           PART: ${{ matrix.part }}
+          RULER_AWAY: 65
         run: |
           read -r first second device <<<"$PART"
           front=$(ls -d "$HOME"/ruler-fronts/*/ | head -1)
           node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
           for turn in 1 2; do node tooling/ruler/full-account.mjs openings "$first/$device,$second/$device" --out "ruler-out/quick-$turn" > /dev/null; done
-          bash tooling/ruler/slow-disk.sh 150
+          bash tooling/ruler/slow-disk.sh 100
           for turn in 1 2; do node tooling/ruler/full-account.mjs openings "$first/$device,$second/$device" --out "ruler-out/slow-$turn" > /dev/null; done
       - name: Measure
         if: matrix.part != 'profile' && matrix.part != 'services' && !startsWith(inputs.journeys, 'disk:')

@@ -779,7 +779,8 @@ async function openings() {
     await page.goto(SCREENS[screen]);
     await wait(6_000);
     await page.goto('about:blank');
-    await wait(500);
+    // somebody who comes back after a while: what the services remember for a minute is over
+    await wait(1_000 * Number(process.env.RULER_AWAY || 0.5));
     const events = [];
     const take = ({ value }) => events.push(...value);
     cdp.on('Tracing.dataCollected', take);
