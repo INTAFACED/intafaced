@@ -4,7 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { SOME, useGap, useLeftOut, useWhy } from '../columns/state.tsx';
+import { COMES, SOME, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -492,6 +492,7 @@ function Words({
     part = known(usePart(plug.account, (a) => a.everything === undefined)) === true,
     why = useWhy('Your account', plug.account),
     out = useLeftOut(),
+    had = useHad(),
     gap = useGap(plug.account),
     total = all === null ? null : Number(all),
     would = useWould((t) => t.total),
@@ -523,7 +524,9 @@ function Words({
   const more = soon ? (
     <span>now {cash(all)}</span>
   ) : m.is === 'now' ? (
-    (why ?? out) ? (
+    had ? (
+      <span>{COMES}</span>
+    ) : (why ?? out) ? (
       <span>{why ?? out}</span>
     ) : (
       <Gains span={span} />
@@ -553,7 +556,7 @@ function Words({
   return (
     <>
       <div className="t-head">
-        <h1>{out && m.is === 'now' && !soon ? SOME : labelOf(m, span, soon, part)}</h1>
+        <h1>{(had ?? out) && m.is === 'now' && !soon ? (had ?? SOME) : labelOf(m, span, soon, part)}</h1>
         {m.is !== 'now' ? (
           <button type="button" className="t-now" onClick={leave}>
             Back to now

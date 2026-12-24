@@ -7,7 +7,7 @@ import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Account, Dec, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, marketsBy, pct, priced, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { SOME, Why, useGap, useLeftOut, useWhy } from '../columns/state.tsx';
+import { COMES, SOME, Why, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -59,6 +59,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     then = useWould((t) => t.total),
     why = useWhy('Your account', plug.account, plug.holdings),
     out = useLeftOut(),
+    had = useHad(),
     gap = useGap(plug.account),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
   return (
@@ -68,8 +69,8 @@ function Total({ span }: { span: Span }): JSX.Element {
           ? 'You would have'
           : at
             ? at.word
-            : out
-              ? SOME
+            : (had ?? out)
+              ? (had ?? SOME)
               : whole_ === false && !part
                 ? 'In your trading account'
                 : 'Everything you have'}
@@ -89,6 +90,8 @@ function Total({ span }: { span: Span }): JSX.Element {
           <span>now {cash(has)}</span>
         ) : at ? (
           <span className={at.tone}>{at.more}</span>
+        ) : had ? (
+          <span>{COMES}</span>
         ) : (why ?? out) ? (
           <span>{why ?? out}</span>
         ) : (
