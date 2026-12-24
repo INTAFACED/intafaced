@@ -1,0 +1,155 @@
+diff --git a/services/svc-trade/src/venue/agent-orders.test.ts b/services/svc-trade/src/venue/agent-orders.test.ts
+index de99a3e6..a0184d2f 100644
+--- a/services/svc-trade/src/venue/agent-orders.test.ts
++++ b/services/svc-trade/src/venue/agent-orders.test.ts
+@@ -50,14 +50,15 @@ async function sign(prepared: PreparedVenueAction) {
+   return { digest: prepared.digest, signature, signedBy: owner };
+ }
+ 
+-const VALUES = parseAgentAccountValues({
++const VALUE_ENV = {
+   TRADE_AGENT_ACCOUNT_CEILING: '500',
+   TRADE_AGENT_ACCOUNT_ASSET: 'USDC',
+   TRADE_AGENT_KEY_SEED: 'intafaced unit TEST agent orders seed',
+   TRADE_AGENT_MAX_ORDER_NOTIONAL: '1000',
+   TRADE_AGENT_WORST_PRICE_BPS: '200',
+   TRADE_AGENT_MARKETS: 'BTC-USDC,BTC-PERP',
+-});
++};
++const VALUES = parseAgentAccountValues(VALUE_ENV);
+ 
+ let n = 0;
+ const uuid = (tail: string) => {
+@@ -438,6 +439,61 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
+     expect(await orders.confined(assistant(frozenKeyId))).toBe(true);
+   });
+ 
++  // Catches: the daily-loss cap refusing the order that closes a position, so the person is left holding it (#16480); types, the signer's own cap and the venue all accept a close, and no other test here sets a daily-loss cap.
++  it('#16480: at its daily-loss cap an assistant opens nothing more, and still closes what it holds', async () => {
++    const { keyId, sub, account } = await connected(
++      parseAgentAccountValues({ ...VALUE_ENV, TRADE_AGENT_MAX_LEVERAGE: '5', TRADE_AGENT_MAX_DAILY_LOSS: '100' }),
++    );
++    const me = assistant(keyId);
++    const perp = (clientOrderId: string, over: Record<string, unknown>) => ({
++      clientOrderId,
++      symbol: 'BTC-PERP',
++      type: 'market',
++      amount: '0.0004',
++      timeInForce: 'IOC',
++      ...over,
++    });
++    const opening = { side: 'buy', price: '60100', leverage: '2' };
++    const copy = (side: 'buy' | 'sell', price: string) =>
++      orders.placeOnAccount(person, account.accountId, `copy:${uuid('c0')}`, {
++        symbol: 'BTC-USDC',
++        side,
++        amount: a('0.0002'),
++        price: a(price),
++        timeInForce: 'IOC',
++      });
++    const fee = await door.prepare(person, {
++      owner,
++      subAccount: account.subAccount,
++      signer: { role: 'owner', address: owner },
++      intent: { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') },
++      actionKey: `approve:${account.accountId}:builder`,
++    });
++    await door.submit(person, fee.actionKey, await sign(fee.prepared));
++    await orders.place(me, perp('perp-open', opening));
++    await orders.place(me, buy('spot-open', '0.0005'));
++    // The fees of those two fills already pass this cap.
++    await accounts.setLimits(person, account.accountId, { maxDailyLoss: '0.0001' });
++
++    for (const opens of [
++      () => orders.place(me, perp('perp-more', opening)),
++      () => orders.place(me, perp('perp-short', { side: 'sell', price: '59900', leverage: '2' })),
++      () => orders.place(me, buy('spot-more', '0.0001')),
++      () => copy('buy', '60100'),
++    ]) {
++      const e = await refusedAs(opens());
++      expect([e.code, e.status]).toEqual(['agents.daily_loss_cap_reached', 422]);
++    }
++
++    const closed = await orders.place(me, perp('perp-close', { side: 'sell', price: '59900', reduceOnly: true }));
++    expect([closed.state, closed.order?.filled]).toEqual(['accepted', a('0.0004')]);
++    expect((await sim.positions(sub)).value).toEqual([]);
++    const sold = await orders.place(me, { ...buy('spot-close', '0.0002', '59900'), side: 'sell' });
++    expect([sold.state, sold.order?.filled]).toEqual(['accepted', a('0.0002')]);
++    const copied = await copy('sell', '59900');
++    expect([copied.state, copied.order?.filled]).toEqual(['accepted', a('0.0002')]);
++  });
++
+   it('#12651: after a restart, a stored signed order with no definite answer still counts against the cap', async () => {
+     const { keyId, sub } = await connected();
+     sim.deposit(sub, 'USDC', a('200'), 'deposit:test:agent-orders:12651');
+diff --git a/services/svc-trade/src/venue/agent-orders.ts b/services/svc-trade/src/venue/agent-orders.ts
+index 3b2ff181..46e7c0c6 100644
+--- a/services/svc-trade/src/venue/agent-orders.ts
++++ b/services/svc-trade/src/venue/agent-orders.ts
+@@ -15,6 +15,7 @@ import {
+   type UpdateLeverageIntent,
+   type UserVenue,
+   type UserVenueAccount,
++  type UserVenueMarket,
+   type UserVenueOrder,
+   type VenueRefusal,
+   type VenueSignature,
+@@ -663,7 +664,7 @@ export class AgentOrders {
+       builderFee: null,
+     };
+     this.withinAccountLimits(a, intent, leverageBps);
+-    await this.withinDailyLoss(a, venue, sub);
++    await this.withinDailyLoss({ account: a, venue, sub, order: intent, kind: market.kind });
+     await this.notRevoked(principal, a);
+     const signer = this.signerFor(a, venue, seed);
+     const cap: AgentCap = { account: sub, agentAddress: a.agentAddress, asset: a.asset, cap: a.cap, validUntil: null, revokedAt: null };
+@@ -792,7 +793,7 @@ export class AgentOrders {
+       builderFee: null,
+     };
+     this.withinAccountLimits(account, intent, null);
+-    await this.withinDailyLoss(account, venue, sub);
++    await this.withinDailyLoss({ account, venue, sub, order: intent, kind: market.kind });
+     await this.notRevoked(principal, account);
+     const signer = this.signerFor(account, venue, seed);
+     const cap: AgentCap = {
+@@ -859,15 +860,29 @@ export class AgentOrders {
+     }
+   }
+ 
+-  private async withinDailyLoss(a: AgentAccountRecord, venue: UserVenue, sub: UserVenueAccount): Promise<void> {
++  private async withinDailyLoss({
++    account: a,
++    venue,
++    sub,
++    order,
++    kind,
++  }: {
++    readonly account: AgentAccountRecord;
++    readonly venue: UserVenue;
++    readonly sub: UserVenueAccount;
++    readonly order: PlaceUserOrderIntent;
++    readonly kind: UserVenueMarket['kind'];
++  }): Promise<void> {
+     const cap = a.limits.maxDailyLoss;
+     if (cap === null) return;
++    // The cap stops new risk only, by the rule of the person's own limit (DailyLossGuard): a reduce-only order or a spot sell closes.
++    if (order.reduceOnly || (kind === 'spot' && order.side === 'sell')) return;
+     const since = startOfUtcDay(this.deps.now());
+     const loss = dailyLossOf((await venue.fills(sub, since)).value, a.asset);
+     if (loss === null) {
+       throw new AgentAccountError(
+         'agents.daily_loss_uncounted',
+-        `this agent account's loss today (UTC) can't be counted in ${a.asset}: a fill paid its fee in an asset with no ${a.asset} price here, so your daily-loss cap of ${formatAmount(cap)} ${a.asset} can't be checked and no further order is placed today; open positions are left as they are`,
++        `this agent account's loss today (UTC) can't be counted in ${a.asset}: a fill paid its fee in an asset with no ${a.asset} price here, so your daily-loss cap of ${formatAmount(cap)} ${a.asset} can't be checked and no new opening order is placed today; open positions are left as they are, and orders that only close (reduce-only, or a spot sell) still go through`,
+         422,
+         { cap: formatAmount(cap), since: since.toISOString() },
+       );
+@@ -875,7 +890,7 @@ export class AgentOrders {
+     if (compare(loss, cap) >= 0) {
+       throw new AgentAccountError(
+         'agents.daily_loss_cap_reached',
+-        `this agent account has lost ${formatAmount(loss)} ${a.asset} today (UTC); your daily-loss cap for this assistant is ${formatAmount(cap)} ${a.asset}, so no further order is placed today; open positions are left as they are`,
++        `this agent account has lost ${formatAmount(loss)} ${a.asset} today (UTC); your daily-loss cap for this assistant is ${formatAmount(cap)} ${a.asset}, so no new opening order is placed today; open positions are left as they are, and orders that only close (reduce-only, or a spot sell) still go through`,
+         422,
+         { cap: formatAmount(cap), loss: formatAmount(loss), since: since.toISOString() },
+       );
