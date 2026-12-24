@@ -1169,7 +1169,7 @@ test(`${J} #5 opens Trades on the launch model: one row per trade with price, to
   page,
   stepPicture,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(900_000);
   const { account: who, walletKey, owner, multiOrder } = state();
   expect(multiOrder, '#3 recorded the multi-fill order').toBeTruthy();
 
@@ -1189,6 +1189,7 @@ test(`${J} #5 opens Trades on the launch model: one row per trade with price, to
   await connectWhenAsked(page, screen.locator(`[data-testid="money-act"][data-order="${multiOrder}"]`));
   await expect(page.getByRole('button', { name: 'Trades', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(activityRows(page)).toHaveCount(new Set(fills.map((f) => f.venueClientOrderId)).size, { timeout: 30_000 });
+  await measurePresses(page, { settle: true });
   // One tap inside, "Trade history".
   await openTradeLines(page, '/money/activity?tab=trades');
   const section = page.getByTestId('money-venue-trades');
@@ -1561,3 +1562,81 @@ test.afterAll(async () => {
   const s = run.read();
   if (s.account) await setPartner(s.account, { custody: 'on' }).catch(() => undefined);
 });
+
+// PROOF ONLY for #17351, never merged: loads Activity and presses "More" many times, and keeps what the page did around each press.
+async function measurePresses(page, { settle }) {
+  await page.addInitScript(() => {
+    const log = (window.__seen = []);
+    const at = () => Math.round(performance.now());
+    const ids = new WeakMap();
+    let next = 1;
+    const idOf = (el) => (el ? (ids.get(el) ?? (ids.set(el, next), next++)) : 0);
+    const more = () => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'More');
+    const yOf = (el) => (el ? Math.round(el.getBoundingClientRect().y) : null);
+    for (const type of ['pointerdown', 'pointerup', 'click'])
+      window.addEventListener(
+        type,
+        (e) =>
+          log.push([
+            at(),
+            type,
+            e.target.tagName,
+            String(e.target.closest?.('button')?.textContent.trim()).slice(0, 20),
+            'y',
+            Math.round(e.clientY),
+            'moreY',
+            yOf(more()),
+            'moreId',
+            idOf(more()),
+          ]),
+        true,
+      );
+    let last = '';
+    const look = () => {
+      const card = document.querySelector('[data-testid="money-card"]');
+      const now = JSON.stringify({
+        dialog: idOf(document.querySelector('[role="dialog"]')),
+        card: idOf(card),
+        read: card?.getAttribute('data-read') ?? null,
+        reading: Boolean(document.querySelector('[data-testid="money-reading"]')),
+        restoring: Boolean(document.querySelector('[data-wallet="restoring"]')),
+        more: idOf(more()),
+        moreY: yOf(more()),
+      });
+      if (now !== last) log.push([at(), 'page', (last = now)]);
+    };
+    new MutationObserver(look).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const missed = [];
+  const tally = {};
+  for (const rate of [1, 3, 6]) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+    tally[rate] = { presses: 0, missed: 0 };
+    for (let i = 0; i < 45; i += 1) {
+      await page.goto('/money/activity?tab=trades');
+      if (settle) await expect(activityList(page)).toHaveAttribute('data-read', 'all', { timeout: 30_000 });
+      await page
+        .getByRole('button', { name: /^(More|Filters)$/ })
+        .filter({ visible: true })
+        .click();
+      tally[rate].presses += 1;
+      const opened = await page
+        .getByRole('dialog', { name: 'Filters', exact: true })
+        .waitFor({ state: 'visible', timeout: 3_000 })
+        .then(
+          () => true,
+          () => false,
+        );
+      // Still there a moment later, or gone again?
+      if (opened) await page.waitForTimeout(150);
+      const stays = opened && (await page.getByRole('dialog', { name: 'Filters', exact: true }).isVisible());
+      if (stays) continue;
+      tally[rate].missed += 1;
+      if (missed.length < 6) missed.push({ rate, i, opened, seen: await page.evaluate(() => window.__seen) });
+    }
+  }
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  console.log(`MEASURED settle=${settle} ${JSON.stringify(tally)}`);
+  for (const one of missed) console.log(`MISSED ${JSON.stringify(one)}`);
+}
