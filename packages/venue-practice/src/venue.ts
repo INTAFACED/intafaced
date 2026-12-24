@@ -297,7 +297,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         oracleRule: { known: false },
         markRule: { known: true, value: "The real market's own mark price, live." },
         feed: known(p && { state: m.away ? 'stale' : 'live', lastOracleUpdateAt: p.at, staleRule: { known: true, value: STALE_RULE } }),
-        marginAccount: { known: false },
+        // One pot of practice money backs every market, also one of another list that has its own on the real exchange.
+        marginAccount: known(
+          m.dex === null ? null : { name: 'Practice margin', collateralAsset: ASSET, marginMode: m.onlyIsolated ? 'isolated' : 'cross' },
+        ),
         openInterest: known(p?.openInterest ? { size: p.openInterest, capSize: null } : null),
         lastEvent: { known: false },
         contractSize: { known: true, value: parseAmount('1') },

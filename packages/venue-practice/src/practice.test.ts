@@ -468,6 +468,18 @@ describe('when the real prices are away', () => {
 });
 
 describe('a position', () => {
+  // Catches: a person who holds a stock with a stop and is never told that they can go, because nobody says which money backs it.
+  it('in a stock says which money backs it: the one pot of practice money', async () => {
+    const listed = (await btc().venue.markets(null)).value;
+    const backs = (symbol: string) => listed.find((m) => m.symbol === symbol)?.marginAccount;
+    expect(backs('xyz:TSLA-PERP')).toEqual({
+      known: true,
+      value: { name: 'Practice margin', collateralAsset: 'USDC', marginMode: 'isolated' },
+    });
+    // A coin of the exchange's own list has no such account there either.
+    expect(backs(BTC)).toEqual({ known: false });
+  });
+
   // Catches: a liquidation at another price than the screen showed, and a debt left on the account.
   it('is liquidated at the price it showed, on the real book', async () => {
     const w = btc();
