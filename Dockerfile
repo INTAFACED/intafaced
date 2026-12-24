@@ -66,6 +66,7 @@ COPY apps/invitation/package.json            apps/invitation/
 COPY apps/mobile/package.json                apps/mobile/
 
 COPY packages/account-reader/package.json    packages/account-reader/
+COPY packages/address-reader/package.json    packages/address-reader/
 COPY packages/assistant-mcp/package.json     packages/assistant-mcp/
 COPY packages/auth/package.json              packages/auth/
 COPY packages/config/package.json            packages/config/

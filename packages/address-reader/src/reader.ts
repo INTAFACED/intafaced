@@ -1,0 +1,287 @@
+import type { Json } from '@intafaced/venue-hyperliquid/wire-json';
+import type { Amount } from '@intafaced/ledger-client/money';
+import * as read from './answers.js';
+import {
+  ask,
+  isMarket,
+  newsOf,
+  openLine,
+  platformFetch,
+  platformSocket,
+  readAddress,
+  streamMessage,
+  weightOf,
+  type AccountNews,
+  type AddressFetch,
+  type AddressSocket,
+  type Question,
+  type Stream,
+} from './door.js';
+import {
+  AddressReaderError,
+  type Allowance,
+  type RealAccount,
+  type RealCoins,
+  type RealLeverage,
+  type RealMoney,
+  type RealRole,
+  type RealSubAccount,
+} from './types.js';
+
+export interface AddressReaderOptions {
+  readonly allowance: Allowance;
+  readonly fetch?: AddressFetch;
+  readonly connect?: (url: string) => AddressSocket;
+  readonly clock?: () => number;
+}
+
+/** When an account isn't there after this long, the exchange doesn't answer. */
+const SILENT_MS = 8_000;
+/** An account that trades all the time never says the same twice: from here on its last reading counts. */
+const AGREE_MS = 3_000;
+const PRICES_KEPT_MS = 60_000;
+const LISTS_KEPT_MS = 3_600_000;
+const HELD_MS = 10_000;
+/** Markets with an order and no position, whose leverage is asked for. Beyond them an order opens with the exchange's own first one. */
+const LEVERAGES = 50;
+const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+type Part = (typeof PARTS)[number];
+type Round = Partial<Record<Part, Json>>;
+const isWhole = (round: Round): round is Required<Round> => PARTS.every((part) => round[part] !== undefined);
+
+interface Listening {
+  hear(news: AccountNews): void;
+  gone(): void;
+}
+
+/** Everybody who is being read shares one connection. It is there only while somebody is. */
+class Line {
+  private socket: AddressSocket | null = null;
+  private open: Promise<void> = Promise.resolve();
+  private readonly listening = new Map<string, Listening>();
+
+  constructor(private readonly connect: (url: string) => AddressSocket) {}
+
+  async join(address: string, who: Listening): Promise<void> {
+    this.listening.set(address, who);
+    if (this.socket === null) {
+      const socket = openLine(this.connect);
+      this.socket = socket;
+      this.open = new Promise((ready) => {
+        socket.onopen = () => ready();
+        socket.onclose = () => {
+          ready();
+          this.end(socket);
+        };
+      });
+      socket.onmessage = ({ data }) => {
+        const news = newsOf(data);
+        if (news) this.listening.get(news.address)?.hear(news);
+      };
+    }
+    await this.open;
+  }
+
+  say(method: 'subscribe' | 'unsubscribe', stream: Stream): void {
+    this.socket?.send(streamMessage(method, stream));
+  }
+
+  leave(address: string): void {
+    this.listening.delete(address);
+    if (this.listening.size === 0 && this.socket) this.end(this.socket);
+  }
+
+  private end(socket: AddressSocket): void {
+    if (this.socket !== socket) return;
+    this.socket = null;
+    const left = [...this.listening.values()];
+    this.listening.clear();
+    for (const who of left) who.gone();
+    socket.close();
+  }
+
+  close(): void {
+    if (this.socket) this.end(this.socket);
+  }
+}
+
+/** Reads one public account on the real exchange, and can do nothing else there. */
+export class AddressReader {
+  private readonly line: Line;
+  private readonly fetchImpl: AddressFetch;
+  private readonly clock: () => number;
+  private readonly kept = new Map<'coins' | 'lists', { readonly untilMs: number; readonly answer: Promise<Json> }>();
+
+  private readonly reading = new Map<string, Promise<RealAccount>>();
+
+  constructor(private readonly options: AddressReaderOptions) {
+    this.line = new Line(options.connect ?? platformSocket);
+    this.fetchImpl = options.fetch ?? platformFetch;
+    this.clock = options.clock ?? Date.now;
+  }
+
+  /** What somebody pasted, as an address. Null: it is none. */
+  static address(typed: unknown): string | null {
+    return readAddress(typed);
+  }
+
+  close(): void {
+    this.line.close();
+  }
+
+  private async ask(question: Question): Promise<Json> {
+    const { allowance } = this.options;
+    for (let tries = 0; ; tries++) {
+      await allowance.room(weightOf(question), 'person');
+      const { status, answer } = await ask(this.fetchImpl, question).catch((error: unknown) => {
+        if (error instanceof AddressReaderError) throw error;
+        throw new AddressReaderError('down', `${question.of} got no answer: ${messageOf(error)}`);
+      });
+      if (answer !== undefined) return answer;
+      if (status === 429) allowance.held(HELD_MS);
+      if (status !== 429 || tries > 0) throw new AddressReaderError('down', `${question.of} answered HTTP ${status}`);
+    }
+  }
+
+  private keep(of: 'coins' | 'lists', forMs: number): Promise<Json> {
+    const now = this.clock();
+    const before = this.kept.get(of);
+    if (before && before.untilMs > now) return before.answer;
+    const answer = this.ask({ of });
+    this.kept.set(of, { untilMs: now + forMs, answer });
+    answer.catch(() => this.kept.delete(of));
+    return answer;
+  }
+
+  private async parsed<T>(what: Promise<Json>, how: (answer: Json) => T): Promise<T> {
+    const answer = await what;
+    try {
+      return how(answer);
+    } catch (error) {
+      throw new AddressReaderError('unreadable', messageOf(error));
+    }
+  }
+
+  coins(): Promise<RealCoins> {
+    return this.parsed(this.keep('coins', PRICES_KEPT_MS), read.coinPricesOf);
+  }
+
+  role(address: string): Promise<RealRole> {
+    return this.parsed(this.ask({ of: 'role', address }), read.roleOf);
+  }
+
+  /** The other accounts of the same person. Their money is in none of this one's figures. */
+  others(address: string): Promise<readonly RealSubAccount[]> {
+    return this.parsed(this.ask({ of: 'others', address }), read.subAccountsOf);
+  }
+
+  /** What the account traded on each of the last days, for the fee it pays. */
+  volume(address: string): Promise<ReadonlyMap<string, Amount>> {
+    return this.parsed(this.ask({ of: 'volume', address }), read.volumeOf);
+  }
+
+  /** What the exchange counts for the address in all, vaults and staking too. */
+  total(address: string): Promise<Amount> {
+    return this.parsed(this.ask({ of: 'total', address }), read.totalOf);
+  }
+
+  /** The whole account at one moment: read until two readings agree. Two people who ask for the same one get the same reading. */
+  account(address: string): Promise<RealAccount> {
+    const running = this.reading.get(address) ?? this.read(address).finally(() => this.reading.delete(address));
+    this.reading.set(address, running);
+    return running;
+  }
+
+  private async read(address: string): Promise<RealAccount> {
+    const paidIn = this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
+    // It is awaited below. Until then a refusal has to wait there and not end the process.
+    paidIn.catch(() => undefined);
+    const leverage = new Map<string, RealLeverage>();
+    const streams = new Set<Stream>();
+    let round: Round = {};
+    let whole: ((round: Required<Round>) => void) | null = null;
+    let lost: (error: AddressReaderError) => void = () => undefined;
+    const gone = new Promise<never>((_, refuse) => (lost = refuse));
+    gone.catch(() => undefined);
+    const drop = (stream: Stream) => {
+      this.line.say('unsubscribe', stream);
+      streams.delete(stream);
+    };
+    const listen = (stream: Stream) => {
+      this.line.say('subscribe', stream);
+      streams.add(stream);
+    };
+    const next = (): Promise<Required<Round>> => {
+      round = {};
+      const answer = new Promise<Required<Round>>((take) => (whole = take));
+      for (const old of streams) if (old.of !== 'leverage') drop(old);
+      for (const of of PARTS) listen({ of, address });
+      return Promise.race([answer, gone]);
+    };
+    const silent = setTimeout(() => lost(new AddressReaderError('down', 'the exchange said nothing about the account')), SILENT_MS);
+    try {
+      await this.line.join(address, {
+        hear: ({ of, data }) => {
+          if (of === 'leverage') {
+            const set = read.leverageSet(data);
+            if (set) leverage.set(...set);
+            return;
+          }
+          round[of] = data;
+          if (isWhole(round)) whole?.(round);
+        },
+        gone: () => lost(new AddressReaderError('down', 'the connection to the exchange ended')),
+      });
+      const first = await next();
+      const tokens = await paidIn;
+      const said = await this.parsed(Promise.resolve(first.about), read.moneySaid);
+      const money = said ?? (await this.parsed(this.ask({ of: 'money', address }), read.moneyOf));
+      const until = this.clock() + AGREE_MS;
+      let before = this.putTogether(first, money, tokens);
+      this.leverages(before).forEach((coin) => listen({ of: 'leverage', address, coin }));
+      for (;;) {
+        const now = this.putTogether(await next(), money, tokens);
+        const steady = read.agree(before, now);
+        if (steady || this.clock() > until) return { ...now, leverage, steady };
+        before = now;
+      }
+    } finally {
+      clearTimeout(silent);
+      for (const stream of streams) drop(stream);
+      this.line.leave(address);
+    }
+  }
+
+  private leverages({ orders, lists }: Pick<RealAccount, 'orders' | 'lists'>): string[] {
+    const held = new Set(lists.flatMap(({ positions }) => positions.map(({ coin }) => coin)));
+    const waiting = orders.filter(({ coin, closesOnly }) => !closesOnly && !held.has(coin) && isMarket(coin));
+    return [...new Set(waiting.map(({ coin }) => coin))].slice(0, LEVERAGES);
+  }
+
+  private putTogether(
+    round: Required<Round>,
+    money: RealMoney,
+    tokens: ReadonlyMap<string, number>,
+  ): Omit<RealAccount, 'steady' | 'leverage'> {
+    try {
+      const { atMs, lists } = read.placesOf(round.places);
+      return {
+        money,
+        atMs,
+        lists: lists.map((list) => {
+          const token = tokens.get(list.list);
+          if (token === undefined) throw new Error('venue answer: nobody says what a market list is paid in');
+          return { ...list, token };
+        }),
+        coins: read.coinsOf(round.coins),
+        orders: read.ordersOf(round.orders),
+        sliced: read.slicedOf(round.sliced),
+      };
+    } catch (error) {
+      throw new AddressReaderError('unreadable', messageOf(error));
+    }
+  }
+}

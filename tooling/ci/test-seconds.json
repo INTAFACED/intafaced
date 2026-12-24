@@ -2,6 +2,7 @@
   "measured": "what each package's tests take on a CI machine, the slowest of ci.yml's runs 51488863090, 51489078229 and 51489582416; svc-protocol with its contract checks",
   "seconds": {
     "@intafaced/account-reader": 1,
+    "@intafaced/address-reader": 1,
     "@intafaced/admin": 10,
     "@intafaced/assistant-mcp": 1,
     "@intafaced/auth": 1,
