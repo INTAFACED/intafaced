@@ -2,7 +2,7 @@
 import { dec, type Scaled } from '../../../data/decimal';
 import type { Danger, Draft, Known, Live, MarketId, Preview } from '../../plug';
 import type { Leaving } from '../../plug/waits';
-import { account, atRisk, leaveBps, positions, readFills, whose } from '../account';
+import { account, leaveBps, positions, readFills, risked, whose } from '../account';
 import type { After } from '../act';
 import { markets, quotes } from '../market';
 import { derive, has, lingering, live, map, type Get } from '../store';
@@ -50,10 +50,10 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
     };
   };
   const reading: Get = (one) => one.read();
-  const dangers: Live<readonly Danger[]> = live(whose, (get) => map(atRisk(get), (own) => dangersOf(around(get, own))));
+  const dangers: Live<readonly Danger[]> = live(whose, (get) => map(get(risked), (own) => dangersOf(around(get, own))));
   const leaving: Live<Leaving> = lingering(
     live(whose, (get) =>
-      map(atRisk(get), (account) => {
+      map(get(risked), (account) => {
         const about = around(get, account);
         const own = readingOf(get, about);
         return { ...leavingOf(about), ...(own ? { walk: walkOf(own) } : {}) };
@@ -61,10 +61,9 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
     ),
     ON_THE_WAY_MS,
   );
-  const now = derive(atRisk);
   /** The account once this trade is through. Null: it isn't one, or what it does isn't all known. */
   const after = (draft: Draft | null | undefined): After | null => {
-    const own = now.read();
+    const own = risked.read();
     if (!has(own) || draft?.do !== 'open') return null;
     const then = preview(draft);
     const made = supposed(own.value, draft, then, setting(draft.market));
@@ -75,7 +74,7 @@ export function createRisk({ holds, preview, setting }: RiskDeps) {
     leaving,
     after,
     dangersWith(draft: Draft): readonly Danger[] {
-      const own = now.read();
+      const own = risked.read();
       if (!has(own)) return [];
       const base = around(reading, own.value);
       const then = after(draft);

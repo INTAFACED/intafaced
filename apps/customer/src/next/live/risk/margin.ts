@@ -20,6 +20,7 @@ import {
 import { fillOf, isOwnExit } from '../../../features/trade/screen/futures/pointed-path';
 import type { VenueOrder } from '../../../features/trade/venue-api';
 import { maintenanceMarginOf } from '@intafaced/venue-contracts';
+import { perObject } from '../store';
 
 export interface MarginThen {
   /** `unknown`: it can't be ruled out that it runs out. */
@@ -67,11 +68,14 @@ function metAt(leg: Leg, price: Scaled): Scaled | null {
 function fillsOf(leg: Leg, account: HurtAccount, all: boolean): Fills[] {
   if (leg.to === leg.mark) return [];
   const rises = leg.to > leg.mark;
-  const resting = (account.orders ?? []).flatMap((order) =>
-    order.symbol === leg.symbol && isLive(order) ? met(leg, order, rises, all) : [],
-  );
+  const resting = (known(account).live.get(leg.symbol) ?? []).flatMap((order) => met(leg, order, rises, all));
   // One that waits on our server fills only while that runs.
-  const ours = !all || !leg.member ? [] : exitsOf(leg.member.position, account).filter(({ worth }) => worth === 'server');
+  const ours =
+    !all || !leg.member
+      ? []
+      : known(account)
+          .exits(leg.member)
+          .filter(({ worth }) => worth === 'server');
   const long = leg.left > ZERO;
   return [
     ...resting,
@@ -174,31 +178,43 @@ function walk(pool: Pool, legs: readonly Leg[], account: HurtAccount, all: boole
   return { out: isOut(SCALE) ? first(at, SCALE) : null, blind };
 }
 
-/** A line of what everything would be worth asks this some sixty times about one and the same account. */
-const pools = new WeakMap<HurtAccount, readonly Pool[]>();
-function poolsIn(account: HurtAccount): readonly Pool[] {
-  const known = pools.get(account);
-  if (known) return known;
-  const made = poolsOf(account);
-  pools.set(account, made);
-  return made;
+/** The first one of each name, or null. */
+function perSymbol<T extends { readonly symbol: string }>(all: readonly T[]): (symbol: string) => T | null {
+  const by = new Map<string, T>();
+  for (const one of all) if (!by.has(one.symbol)) by.set(one.symbol, one);
+  return (symbol) => by.get(symbol) ?? null;
 }
-/** Whether something fills here that nobody can count on, so that a second look has another answer to give. */
-const doubtful = (pool: Pool, account: HurtAccount): boolean =>
-  pool.members.some(({ position }) =>
-    exitsOf(position, account).some(({ by, worth }) => by === 'stop' && (worth === 'limit' || worth === 'server')),
-  ) || (account.orders ?? []).some((one) => one.waitsForEntry === true);
+/** What no price changes. A line of what everything would be worth asks some sixty times about one and the same account. */
+const known = perObject((account: HurtAccount) => {
+  const orders = account.orders ?? [];
+  const live = new Map<string, VenueOrder[]>();
+  for (const one of orders) if (isLive(one)) live.set(one.symbol, [...(live.get(one.symbol) ?? []), one]);
+  const held = new Set(account.positions.map((one) => one.symbol));
+  const exits = perObject(({ position }: Member) => exitsOf(position, account));
+  const marketOf = perSymbol(account.markets ?? []);
+  return {
+    pools: poolsOf(account),
+    live,
+    exits,
+    marketOf,
+    /** Where an order waits that would open a trade. */
+    opening: [...new Set(orders.filter((one) => adds(one, account.positions)).map((one) => one.symbol))].filter((one) => !held.has(one)),
+    /** Whether something fills in this pool that nobody can count on, so that a second look has another answer to give. */
+    doubtful: perObject(
+      (pool: Pool): boolean =>
+        pool.members.some((member) => exits(member).some(({ by, worth }) => by === 'stop' && (worth === 'limit' || worth === 'server'))) ||
+        orders.some((one) => one.waitsForEntry === true),
+    ),
+  };
+});
 
 /** The margin of every open trade on the way to these prices, by market. A market without a price here stays where it is. */
 export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<string, string>>): ReadonlyMap<string, MarginThen> {
   const all = new Map<string, MarginThen>();
-  const marketOf = (symbol: string) => account.markets?.find((one) => one.symbol === symbol) ?? null;
+  const { pools, marketOf, doubtful } = known(account);
   const goes = (symbol: string, mark: Scaled): Scaled => dec(prices[symbol] ?? null) ?? mark;
-  const held = new Set(account.positions.map((one) => one.symbol));
-  const opening = [...new Set((account.orders ?? []).filter((one) => adds(one, account.positions)).map((one) => one.symbol))].filter(
-    (one) => !held.has(one) && prices[one] !== undefined,
-  );
-  for (const pool of poolsIn(account)) {
+  const opening = known(account).opening.filter((one) => prices[one] !== undefined);
+  for (const pool of pools) {
     const legs = (): Leg[] =>
       pool.members.map((member) => ({
         symbol: member.position.symbol,
@@ -236,7 +252,7 @@ export function marginOnTheWay(account: HurtAccount, prices: Readonly<Record<str
     const { out, blind } = walk(pool, mine, account, true);
     const others = more();
     const worse =
-      out === null && !blind && (others.length > 0 || doubtful(pool, account)) ? walk(pool, [...legs(), ...others], account, false) : null;
+      out === null && !blind && (others.length > 0 || doubtful(pool)) ? walk(pool, [...legs(), ...others], account, false) : null;
     const is = out !== null ? 'runs out' : blind || (worse && (worse.out !== null || worse.blind)) ? 'unknown' : 'holds';
     const at = new Map<string, string>();
     let kept: Scaled | null = null;
