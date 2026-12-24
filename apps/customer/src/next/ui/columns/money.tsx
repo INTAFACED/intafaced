@@ -718,8 +718,12 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
           />
         ))}
         <Part name="The sum" />
-        <Fact name={GONE.has(m.state) ? 'Left' : 'Leaves'}>{sum(m.amount)}</Fact>
-        <Fact name="Fee">{feeOf(m)}</Fact>
+        {m.from.where === 'outside' ? null : (
+          <>
+            <Fact name={GONE.has(m.state) ? 'Left' : 'Leaves'}>{sum(m.amount)}</Fact>
+            <Fact name="Fee">{feeOf(m)}</Fact>
+          </>
+        )}
         <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>{sum(m.arrives)}</Fact>
         {m.canStop && !m.endedAt ? (
           <Row id="stop" press={() => void reply('stop')} face={<Sign of="shut" />} name="Call it back" more="nothing has left yet" />

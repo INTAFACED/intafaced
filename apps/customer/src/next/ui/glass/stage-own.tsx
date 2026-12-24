@@ -8,6 +8,7 @@ import type { Asset } from '../../plug/markets.ts';
 import { sharesOf } from '../columns/home.tsx';
 import {
   Away,
+  Off,
   HouseIs,
   Left,
   Sign,
@@ -241,12 +242,24 @@ export function TradeCard({
           ) : null}
         </span>
         <strong className={e ? tone(brings) : what === 'stop' && none ? 'warn' : ''}>
-          {e ? cash(brings, true) : none ? (what === 'stop' ? 'Set a stop' : 'Set a target') : 'Not known'}
+          {e ? (
+            <>
+              {cash(brings, true)} <i>from entry</i>
+            </>
+          ) : none ? (
+            what === 'stop' ? (
+              'Set a stop'
+            ) : (
+              'Set a target'
+            )
+          ) : (
+            'Not known'
+          )}
         </strong>
         <small>
           {e ? (
             <>
-              <Away id={market} to={e.trigger} /> away
+              <Off id={market} to={e.trigger} />
             </>
           ) : none ? (
             what === 'stop' ? (
@@ -305,12 +318,11 @@ export function TradeCard({
             {end('stop', p.stop)}
             {end('target', p.target)}
           </div>
-          {p.stop || p.target ? <p className="t-from">Both are counted from where you got in, not from now.</p> : null}
         </>
       )}
       <dl className="cells">
         {cell('In at', priced(m, p.entry))}
-        {cell('Liquidation', p.liquidation ? priced(m, p.liquidation) : p.noLiquidation ? 'No price' : 'Not known')}
+        {cell('Liquidation', p.liquidation ? priced(m, p.liquidation) : p.noLiquidation ? 'None at this size' : 'Not known')}
         {p.carry && !quiet
           ? cell(
               'Next funding',
@@ -420,7 +432,7 @@ export const Usual = memo(function Usual({ a }: { a: Asset }): JSX.Element | nul
           </div>
         );
       })}
-      <p>The bar is where 8 of 10 ended.</p>
+      <p>Bar: the middle 80% of past moves</p>
     </Group>
   );
 });
@@ -474,18 +486,27 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
     trades = useMemo(() => (all ?? []).filter((t) => a.markets.includes(t.market)), [all, a]);
   if (!did?.trades) return null;
   const bars = trades.slice(0, 32).reverse(),
-    most = Math.max(1, ...bars.map((t) => Math.abs(Number(t.result))));
+    most = Math.max(1, ...bars.map((t) => Math.abs(Number(t.result)))),
+    /** With one trade its result is the sum, the best and the worst at once: it is said a single time, with its day. */
+    one = did.trades === 1 ? (trades[0] ?? null) : null;
+  const what = (t: (typeof trades)[number]): JSX.Element => (
+    <>
+      {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
+      <small>{t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}</small>
+    </>
+  );
   return (
-    <Group name="What it made you" more={`${did.trades} ended, ${did.won} won`} className="did">
+    <Group name="What it made you" more={one ? `1 ended, ${when(one.closedAt)}` : `${did.trades} ended, ${did.won} won`} className="did">
       <div className="g-lead">
         <strong className={tone(did.closed)}>{cash(did.closed, true)}</strong>
         <span>
-          {did.best ? (
+          {one ? what(one) : null}
+          {did.best && did.trades > 1 ? (
             <>
               best <b className={tone(did.best)}>{rough(did.best)}</b>
             </>
           ) : null}
-          {did.worst ? (
+          {did.worst && did.trades > 1 ? (
             <>
               worst <b className={tone(did.worst)}>{rough(did.worst)}</b>
             </>
@@ -510,19 +531,8 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
         </div>
       ) : null}
       <div className="did-list">
-        {trades.slice(0, 12).map((t) => (
-          <Tell
-            key={t.id}
-            name={
-              <>
-                {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
-                <small>
-                  {t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}
-                </small>
-              </>
-            }
-            was={when(t.closedAt)}
-          >
+        {(one ? [] : trades.slice(0, 12)).map((t) => (
+          <Tell key={t.id} name={what(t)} was={when(t.closedAt)}>
             <span className={tone(t.result)}>{cash(t.result, true)}</span>
           </Tell>
         ))}

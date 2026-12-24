@@ -503,7 +503,7 @@ export function MoneyRoom(): JSX.Element {
             to={{ k: 'place', where: p.where }}
             face={<Sign of={WHERE[p.where][1]} />}
             name={WHERE[p.where][0]}
-            sub={p.where === 'wallet' ? 'Only you' : `With ${p.keptBy}`}
+            sub={p.where === 'wallet' ? 'Only you' : p.keptBy}
             mid={
               <span className="fill">
                 <i style={{ width: Number(p.value) > 0 ? `${Math.max(1.5, (Number(p.value) / held) * 100)}%` : 0 }} />

@@ -549,6 +549,12 @@
       letter-spacing: -0.008em;
       color: var(--w1);
     }
+    & strong i {
+      font-style: normal;
+      font-size: 11px;
+      font-weight: 420;
+      color: var(--w3);
+    }
     & strong.up {
       color: var(--up);
     }
@@ -563,7 +569,6 @@
     }
   }
 }
-.glass .t-from,
 .glass .ends.read > p {
   font-size: 11px;
   line-height: 15px;
@@ -662,7 +667,7 @@
   & > p {
     font-size: 11px;
     line-height: 15px;
-    color: var(--w4);
+    color: var(--w2);
     padding-top: 3px;
   }
   & > header > span {

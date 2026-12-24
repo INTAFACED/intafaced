@@ -1067,8 +1067,12 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
       <div className="m-facts">
         <Fact name="From">{cap(endWords(m.from))}</Fact>
         <Fact name="To">{cap(endWords(m.to))}</Fact>
-        <Fact name={GONE.has(m.state) ? 'Left' : 'Leaves'}>{sumOf(m.asset, m.amount)}</Fact>
-        <Fact name="Fee">{feeOf(m)}</Fact>
+        {m.from.where === 'outside' ? null : (
+          <>
+            <Fact name={GONE.has(m.state) ? 'Left' : 'Leaves'}>{sumOf(m.asset, m.amount)}</Fact>
+            <Fact name="Fee">{feeOf(m)}</Fact>
+          </>
+        )}
         <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>
           <strong>{sumOf(m.asset, m.arrives)}</strong>
         </Fact>
