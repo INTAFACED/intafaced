@@ -40,38 +40,39 @@ const DEVICES = {
 };
 const HZ = 100;
 
-const stat = (pid) => {
-  try {
-    const text = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'),
-      f = text.slice(text.lastIndexOf(')') + 2).split(' ');
-    return { ppid: Number(f[1]), cpu: (Number(f[11]) + Number(f[12])) / HZ };
-  } catch {
-    return null;
+/** Every process with its parent, its processor seconds and its command. */
+function processes() {
+  const all = new Map();
+  if (process.platform === 'darwin') {
+    const text = execFileSync('ps', ['-A', '-ww', '-o', 'pid=,ppid=,time=,command='], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    for (const line of text.split('\n')) {
+      const m = /^\s*(\d+)\s+(\d+)\s+([\d:.]+)\s+(.*)$/.exec(line);
+      if (m)
+        all.set(Number(m[1]), { ppid: Number(m[2]), cpu: m[3].split(':').reduce((sum, part) => sum * 60 + Number(part), 0), line: m[4] });
+    }
+    return all;
   }
-};
-const allPids = () =>
-  fs
-    .readdirSync('/proc')
-    .filter((n) => /^\d+$/.test(n))
-    .map(Number);
+  for (const name of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(name)) continue;
+    try {
+      const text = fs.readFileSync(`/proc/${name}/stat`, 'utf8'),
+        f = text.slice(text.lastIndexOf(')') + 2).split(' ');
+      const line = fs.readFileSync(`/proc/${name}/cmdline`, 'utf8');
+      all.set(Number(name), { ppid: Number(f[1]), cpu: (Number(f[11]) + Number(f[12])) / HZ, line });
+    } catch {
+      // it ended meanwhile
+    }
+  }
+  return all;
+}
 /** Processor seconds of the browser, by kind of process. */
 function browserCpu() {
   const out = {};
-  for (const pid of allPids()) {
-    let line;
-    try {
-      line = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
-    } catch {
-      continue;
-    }
-    if (!line.includes(PROFILE)) {
-      const up = stat(pid);
-      if (!up || !browserCpu.of?.has(up.ppid)) continue;
-    }
+  for (const [pid, own] of processes()) {
+    if (!own.line.includes(PROFILE) && !browserCpu.of?.has(own.ppid)) continue;
     (browserCpu.of ??= new Set()).add(pid);
-    const kind = /--type=([a-z-]+)/.exec(line)?.[1] ?? 'browser',
-      own = stat(pid);
-    if (own) out[kind] = (out[kind] ?? 0) + own.cpu;
+    const kind = /--type=([a-z-]+)/.exec(own.line)?.[1] ?? 'browser';
+    out[kind] = (out[kind] ?? 0) + own.cpu;
   }
   return out;
 }
@@ -80,9 +81,7 @@ function servicesCpu() {
   const names = new Map(Object.entries(stackRecords(STATE)).map(([name, r]) => [r?.pid, name]));
   const roots = new Set(stackPids(STATE)),
     out = {};
-  const parents = new Map(allPids().map((pid) => [pid, stat(pid)]));
-  for (const [pid, own] of parents) {
-    if (!own) continue;
+  for (const [pid, own] of processes()) {
     const root = roots.has(pid) ? pid : roots.has(own.ppid) ? own.ppid : null;
     if (root === null) continue;
     const name = names.get(root) ?? 'postgres';
@@ -282,6 +281,12 @@ async function measure() {
   await cdp.send('Network.enable');
   const net = wire(cdp);
   const errors = [];
+  const chip = await page.evaluate(() => {
+    const gl = document.createElement('canvas').getContext('webgl2'),
+      ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    return gl ? String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'none';
+  });
+  console.log('draws with', chip);
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 200)));
   if (given('pictures', null)) fs.mkdirSync(given('pictures'), { recursive: true });
   const all = {};
@@ -355,6 +360,7 @@ async function measure() {
   const out = {
     sha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim(),
     at: new Date().toISOString(),
+    chip,
     restS,
     openS,
     quiet,
@@ -481,6 +487,71 @@ export function heaviest(profile, most = 40) {
   return { own: top(self), whole: top(total) };
 }
 
+/** Every thread's own processor time by what it did, from the browser's own trace: the drawing that a profile of the page's code can't see. */
+export function byThread(events, most = 14) {
+  const names = new Map(),
+    threads = new Map();
+  for (const e of events) {
+    if (e.name === 'thread_name') names.set(`${e.pid}/${e.tid}`, e.args.name);
+    if (e.ph !== 'X' || e.tdur === undefined) continue;
+    const key = `${e.pid}/${e.tid}`;
+    if (!threads.has(key)) threads.set(key, []);
+    threads.get(key).push(e);
+  }
+  const out = [];
+  for (const [key, list] of threads) {
+    list.sort((a, b) => a.ts - b.ts || b.dur - a.dur);
+    const own = new Map(),
+      open = [];
+    let all = 0;
+    for (const e of list) {
+      while (open.length && open.at(-1).ts + open.at(-1).dur <= e.ts) open.pop();
+      const up = open.at(-1);
+      const say = (of, us, n) => {
+        const was = own.get(of.name) ?? [0, 0];
+        own.set(of.name, [was[0] + us, was[1] + n]);
+      };
+      if (up) say(up, -e.tdur, 0);
+      else all += e.tdur;
+      say(e, e.tdur, 1);
+      open.push(e);
+    }
+    out.push({ thread: names.get(key) ?? key, pid: key.split('/')[0], ms: Math.round(all / 1000), own: [...own].sort((a, b) => b[1][0] - a[1][0]).slice(0, most).map(([name, [us, n]]) => [name, Math.round(us / 1000), n]) }); // prettier-ignore
+  }
+  return out.sort((a, b) => b.ms - a.ms);
+}
+
+async function trace() {
+  const kept = saved(),
+    folder = given('out', path.join(STATE, 'ruler-profiles')),
+    seconds = Number(given('rest', '6'));
+  fs.mkdirSync(folder, { recursive: true });
+  const one = await open(kept);
+  const { page, cdp, context } = one;
+  for (const what of rest[0].split(',')) {
+    const [screen, device] = what.split('/');
+    await as(one, device);
+    await page.goto(SCREENS[screen]);
+    await wait(12_000);
+    const events = [];
+    const take = ({ value }) => events.push(...value);
+    cdp.on('Tracing.dataCollected', take);
+    const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
+    const b0 = browserCpu();
+    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordAsMuchAsPossible', includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'cc', 'viz', 'gpu', 'toplevel', 'blink', '__metadata'], excludedCategories: ['*'] } }); // prettier-ignore
+    await wait(seconds * 1000);
+    const cpu = less(browserCpu(), b0);
+    await cdp.send('Tracing.end');
+    await done;
+    cdp.off('Tracing.dataCollected', take);
+    const threads = byThread(events).filter((t) => t.ms > 5);
+    const words = [`${what}, ${seconds} s at rest. Processor seconds by process: ${JSON.stringify(cpu)}`, ...threads.map((t) => `${String(t.ms).padStart(6)} ms  ${t.thread} (${t.pid})\n${t.own.map(([name, ms, n]) => `${String(ms).padStart(12)} ms ${String(n).padStart(6)}×  ${name}`).join('\n')}`)].join('\n'); // prettier-ignore
+    fs.writeFileSync(path.join(folder, `${screen}-${device}-trace.txt`), words);
+    console.log(words.slice(0, 1500));
+  }
+  await context.close();
+}
+
 async function profile() {
   const kept = JSON.parse(fs.readFileSync(KEPT, 'utf8'));
   const [screen, device] = rest[0].split('/');
@@ -521,6 +592,7 @@ else if (command === 'fill') await fill();
 else if (command === 'allow') await allow();
 else if (command === 'measure') await measure();
 else if (command === 'press') await press();
+else if (command === 'trace') await trace();
 else if (command === 'profile') await profile();
 else {
   console.error('full-account.mjs setup | measure | press | profile <screen>/<device>');

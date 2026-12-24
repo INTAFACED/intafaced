@@ -3,7 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 n=0
-for ref in ${1//,/ }; do
+refs=${1#mac:}
+refs=${refs#linux:}
+for ref in ${refs//,/ }; do
   n=$((n + 1))
   sha=$(git rev-parse --verify -q "origin/$ref^{commit}" || git rev-parse --verify "$ref^{commit}")
   git restore --source="$sha" --staged --worktree -- apps/customer

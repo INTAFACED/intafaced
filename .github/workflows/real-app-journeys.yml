@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       journeys:
-        description: '"record", or the refs to measure beside each other, separated by commas (a commit or a branch)'
+        description: '"record", or the refs to measure beside each other, separated by commas (a commit or a branch); mac: or linux: in front for only those machines'
         required: false
         default: ''
         type: string
@@ -62,7 +62,7 @@ jobs:
   # One stack, one filled account and the same recorded prices; each ref's front is served on it in turn, twice, so a slow machine is slow for all.
   measure:
     name: ${{ matrix.part }}
-    if: inputs.journeys != 'record'
+    if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'mac:')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -161,6 +161,7 @@ jobs:
         run: |
           for front in "$HOME"/ruler-fronts/*/; do
             node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
+            node tooling/ruler/full-account.mjs trace home/mac,desk/mac,coin/mac,markets/mac,home/phone,desk/phone --out "ruler-out/profiles/$(basename "$front")" > /dev/null
             for screen in home/mac desk/mac money/mac activity/mac coin/mac home/phone; do
               node tooling/ruler/full-account.mjs profile $screen --out "ruler-out/profiles/$(basename "$front")" > /dev/null
             done
@@ -171,6 +172,109 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: echo "name=ruler-${PART// /-}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ${{ steps.out.outputs.name }}
+          path: ruler-out
+          retention-days: 14
+      - name: What the stack said
+        if: failure()
+        run: tail -n 60 "$LOCAL_STACK_STATE"/logs/*.log | grep -vE 'incoming request|request completed' | cut -c1-300
+
+  # The same on a real Mac with a graphics chip: what an open page costs there. Linux machines have no chip and draw with the processor.
+  mac:
+    name: real mac ${{ matrix.part }}
+    if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:')
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [home desk mac, money activity mac, coin markets mac, home desk phone]
+    env:
+      LOCAL_STACK_PROFILE: launch-desk
+      LOCAL_STACK_TEST_MARKETS: 'off'
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: The database, the message bus and the test chain
+        run: |
+          df -h / && sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          brew list postgresql@16 > /dev/null 2>&1 || brew install postgresql@16
+          brew install nats-server foundry coreutils
+          ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+          {
+            echo "LOCAL_STACK_PG_BIN=$(brew --prefix postgresql@16)/bin"
+            echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state"
+            echo "LOCAL_STACK_NATS_BIN=$(command -v nats-server)"
+            echo "LOCAL_STACK_ANVIL_BIN=$(command -v anvil)"
+          } >> "$GITHUB_ENV"
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: The names of what is kept
+        id: names
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | shasum -a 256 | cut -c1-24)
+          { echo "bins=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.names.outputs.bins }}
+          restore-keys: ${{ steps.names.outputs.prefix }}
+      - name: The recorded market
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 51567082636 --name ruler-market --dir ruler-market
+      - name: The browser
+        run: node_modules/.bin/playwright install chromium
+      - name: Build the stack
+        run: node tooling/scripts/local-test-stack.mjs build --no-admin
+      - name: Build each front
+        env:
+          REFS: ${{ inputs.journeys }}
+        run: bash tooling/ruler/fronts.sh "$REFS"
+      - name: Fill the account
+        env:
+          LOCAL_STACK_USER_VENUE: 'off'
+        run: |
+          mkdir -p "$LOCAL_STACK_STATE" && mv ruler-market "$LOCAL_STACK_STATE/ruler-market"
+          node tooling/scripts/local-test-stack.mjs start --no-admin
+          bash tooling/ci/journey-shard.sh markets
+          mkdir -p ruler-out
+          node tooling/ruler/full-account.mjs setup || { cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/ 2>/dev/null; exit 1; }
+      - name: Measure
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          read -r first second device <<<"$PART"
+          for front in "$HOME"/ruler-fronts/*/; do
+            name=$(basename "$front")
+            node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
+            node tooling/ruler/full-account.mjs measure --only "$first/$device,$second/$device" --times 1 --rest 20 --open 8 \
+              --out "ruler-out/$name-$first-$device-1.json" --pictures "ruler-out/$name" | tee -a "ruler-out/$name.txt"
+            node tooling/ruler/full-account.mjs trace "$first/$device,$second/$device" --out "ruler-out/trace/$name" > /dev/null
+            node tooling/ruler/full-account.mjs press --only "$first/$device,$second/$device" --out "ruler-out/$name-$first-$device-press.json" | tee -a "ruler-out/$name-press.txt"
+          done
+      - name: A name for what it made
+        id: out
+        if: always()
+        env:
+          PART: ${{ matrix.part }}
+        run: echo "name=realmac-${PART// /-}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
