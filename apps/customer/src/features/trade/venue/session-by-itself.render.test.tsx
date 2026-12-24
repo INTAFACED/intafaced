@@ -15,6 +15,7 @@ let owner = '';
 let nth = 0;
 let held = '10';
 let starts: unknown[] = [];
+let current: unknown = null;
 let host: HTMLDivElement;
 let root: Root;
 const ok = (data: unknown) => Promise.resolve({ ok: true, data });
@@ -22,7 +23,7 @@ const balance = () => ({ asset: 'USDC', free: held, locked: '0', total: held });
 const api = {
   rest(path: string, _schema: unknown, options: { body?: unknown } = {}) {
     const at = path.split('?')[0];
-    if (at === '/venue/session') return ok({ venueId: 'test-hl', owner, current: null, asOf });
+    if (at === '/venue/session') return ok({ venueId: 'test-hl', owner, current, asOf });
     if (at === '/venue/balances') return ok({ venueId: 'test-hl', asOf, value: [balance()] });
     if (at === '/venue/session/start') starts.push(options.body);
     return Promise.resolve({ ok: false, reason: 'error', code: 'test.refused', message: 'TEST: not answered here' });
@@ -70,6 +71,7 @@ beforeEach(() => {
   owner = `0x${String((nth += 1)).padStart(40, '1')}`;
   held = '10';
   starts = [];
+  current = null;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -94,6 +96,25 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
     held = '0';
     await desk({ byItself: true });
     expect(starts).toEqual([]);
+  });
+
+  // Catches: "End trading session" undone at once, or at the next return to the page.
+  it('stays off after the person ended it, also when they come back', async () => {
+    current = {
+      sessionId: 's.1',
+      actionKey: 'session-key:1',
+      agentAddress: `0x${'2'.repeat(40)}`,
+      validUntil: null,
+      state: 'ended',
+      replacedBy: null,
+      refusal: null,
+    };
+    await desk({ byItself: true });
+    await comeBack();
+    expect(starts).toEqual([]);
+    current = null;
+    await comeBack();
+    expect(starts, 'a new sign-in starts its own').toHaveLength(1);
   });
 
   it('is never started for a wallet that asks its owner', async () => {

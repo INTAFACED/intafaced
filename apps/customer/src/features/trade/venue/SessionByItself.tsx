@@ -33,7 +33,8 @@ export function SessionByItself({ session, owner }: { session: DeskSession; owne
   const signs = wallet.status === 'connected' && wallet.address?.toLowerCase() === owner.toLowerCase() && wallet.guard?.ok === true;
   if (!signs || !signsByItself(wallet.connected) || !session.on || !session.read || session.approval) return null;
   const { line, offer } = sessionLine(session.current, session.held);
-  return offer === 'start' && line !== 'pending' ? <Starter session={session} owner={owner} /> : null;
+  // One the person ended stays ended until they press Start.
+  return offer === 'start' && line !== 'pending' && line !== 'ended' ? <Starter session={session} owner={owner} /> : null;
 }
 
 function Starter({ session, owner }: { session: DeskSession; owner: string }) {
