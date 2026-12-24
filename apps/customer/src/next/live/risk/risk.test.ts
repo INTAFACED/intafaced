@@ -103,6 +103,12 @@ describe('what can hurt', () => {
     ]);
     // no rate for leaving: the stop is there, its cost isn't said
     expect(said(own([position()], { orders: [stop('95')] }), { leaveBps: () => null })[1]).toMatchObject({ kind: 'stop', cost: null });
+    // Catches: "You can leave it alone" until the fee was read, over a stop that costs a third of the account (seen on the beta).
+    const large = own([position({ size: '100' })], { orders: [stop('97', '100')] });
+    expect(said(large, { leaveBps: () => null }).find((one) => one.kind === 'stop')).toMatchObject({
+      cost: null,
+      fix: { do: 'close', share: '0.5' },
+    });
     // an equity that wasn't read is no share of anything
     expect(said(own([position()]), { equity: null })[0]?.words).toBe('BTC has no stop. 9% lower · Liquidation: ≈−$10.00.');
   });
