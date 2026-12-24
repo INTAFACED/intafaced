@@ -32,6 +32,7 @@ import type { Swap, SwapAsk } from '../../plug/markets';
 import type { Allow } from '../access';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
+import { nearStep } from '../orders/so-far';
 import { clock, notSent, refusedAs, shown, type Refusal } from '../orders/words';
 import { asideWords, PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts, type Sized } from './coin-ask';
 import {
@@ -392,7 +393,7 @@ export function createCoins(deps: CoinsDeps) {
   }
 
   /** What a person would decide anew since the last review of the same thing. A tick isn't one. */
-  function changed(owner: string, draft: Draft, now: Figures, { base, quote }: ConvertPair): string[] {
+  function changed(owner: string, draft: Draft, now: Figures, { base, quote, tickSize }: ConvertPair): string[] {
     const name = JSON.stringify(draft);
     const was = last?.owner === owner && last.draft === name && Date.now() - last.at < FORGOTTEN_MS ? last.figures : null;
     if (!was) {
@@ -408,7 +409,9 @@ export function createCoins(deps: CoinsDeps) {
         ? [sub(was.limit, was.average), sub(now.average, was.average)]
         : [sub(was.average, was.limit), sub(was.average, now.average)];
     if (worse > ZERO && worse * 2n > room)
-      said.push(`The price went from ${shown(str(was.average))} to ${shown(str(now.average))} ${quote}.`);
+      said.push(
+        `The price went from ${shown(str(nearStep(was.average, { tickSize })))} to ${shown(str(nearStep(now.average, { tickSize })))} ${quote}.`,
+      );
     const [before, after] = [add(was.fees.venue, was.fees.own), add(now.fees.venue, now.fees.own)];
     const apart = after > before ? sub(after, before) : sub(before, after);
     if (apart * 20n > before) said.push(`The fee went from ${paysCents(before)} to ${paysCents(after)} ${quote}.`);
