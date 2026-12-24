@@ -52,7 +52,14 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
 
 /** What has to be allowed first stands where the hold would stand. */
 const StepBar = ({ step }: { step: Step }): JSX.Element => (
-  <button type="button" className="go" onClick={() => void step.start()}>
+  <button
+    type="button"
+    className="go"
+    onClick={() => {
+      (window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    step pressed ${step.words}`);
+      void step.start();
+    }}
+  >
     {step.words}
   </button>
 );

@@ -256,6 +256,10 @@ function GoBar({
 }): JSX.Element {
   const types = useTyping(),
     says = types && answer ? <b>{answer}</b> : note;
+  const now = `${step ? step.words : String(children)} off:${off} step:${!!step}`;
+  useEffect(() => {
+    (window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    bar says ${now}`);
+  }, [now]);
   return (
     <div className="f-go">
       {says ? <div className="f-note">{says}</div> : null}
@@ -265,6 +269,7 @@ function GoBar({
         aria-disabled={(!step && off) || undefined}
         onPointerDown={(e) => e.preventDefault()}
         onClick={() => {
+          (window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    bar pressed ${now}`);
           if (!step && off) return;
           (document.activeElement as HTMLElement | null)?.blur();
           if (step) void step.start();

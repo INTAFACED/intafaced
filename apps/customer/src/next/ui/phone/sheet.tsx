@@ -215,6 +215,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         was = high,
         by = h - was;
       high = h;
+      (window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    grew ${sheet.page.k} ${was}->${h} flying:${slide.flying} p:${slide.p.toFixed(1)}`);
       if (!by || aside || latest.current.out || box.classList.contains('typing')) return;
       if (slide.flying) {
         const v = slide.hold();
@@ -270,8 +271,10 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         side = false;
         return;
       }
+      (window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    touched ${sheet.page.k} flying:${slide.flying} out:${latest.current.out} p:${slide.p.toFixed(1)} swell:${!!swell} high:${high} is:${box.offsetHeight}`);
       if (slide.flying) {
         const v = slide.hold();
+        (window as unknown as { __taps?: string[] }).__taps?.push(`${Math.round(performance.now())}    held at ${slide.p.toFixed(1)} speed ${v.toFixed(2)}`);
         if (slide.p < 14) {
           fly(false, v);
           return;
