@@ -1,7 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import type { Context } from '@intafaced/contracts/trpc';
+import { partial } from '@intafaced/service-kit/testing';
 import type { AccountReading } from '@intafaced/venue-contracts';
 import { accountLookRouter, Lookers, type AccountCopyDoor } from './account-copy.js';
+
+type Venue = Awaited<ReturnType<AccountCopyDoor['venue']>>;
 
 const VISITOR = '11111111-1111-4111-8111-111111111111';
 const ADDRESS = `0x${'c0'.repeat(20)}`;
@@ -17,7 +20,8 @@ const reading: AccountReading = {
 
 function look(lookers = new Lookers()) {
   const visitorReading = vi.fn(async () => ({ venueId: 'practice', value: reading, asOf: new Date(), reportedAt: new Date() }));
-  const door = { venue: async () => ({ venue: { displayName: 'Practice' }, visitorReading }) } as unknown as AccountCopyDoor;
+  const venue = partial<Venue>({ venue: partial<Venue['venue']>({ displayName: 'Practice' }), visitorReading });
+  const door = partial<AccountCopyDoor>({ venue: async () => venue });
   const from = (callerIp?: string) =>
     accountLookRouter(door, lookers).createCaller({
       principal: null,
