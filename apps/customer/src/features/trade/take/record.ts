@@ -1,52 +1,15 @@
-import { fillChainFrom } from '@intafaced/venue-contracts';
-import { ZERO, dec, ratio, str, times, type Scaled } from '../../../data/decimal';
+import { averageOf, runEntry, runExit, tradeFiguresOf, tradeRunsOf, type TradeDeal, type TradeRun } from '@intafaced/venue-contracts';
+import { ZERO, dec, decOrNull, str } from '../../../data/decimal';
 import { VENUE_FILLS_KEPT, moneyUnit } from '../venue/venue-fill-result';
 import type { AccountRecord, VenueFill } from '../venue-api';
 import { restingExits } from '../screen/futures/exit-figures';
 import { stopOf } from '../screen/futures/position-urgency';
 import { shortPrice, type Claim } from './code';
 
-interface Deal {
-  readonly side: 'buy' | 'sell';
-  readonly amount: Scaled;
-  readonly price: Scaled;
-  readonly venueFee: Scaled;
-  readonly builderFee: Scaled;
-  readonly feeAsset: string;
-  readonly filledAt: Date;
-  readonly positionBefore: Scaled;
-}
+/** One trade of one market, from the fill that opened it to the one that left none of it. */
+export type Run = TradeRun & { readonly market: string };
 
-interface Step {
-  readonly at: number;
-  readonly goesIn: boolean;
-  readonly size: Scaled;
-  readonly held: Scaled;
-  readonly cost: Scaled;
-}
-
-/** One trade: from the fill that opened a position to the one that left none of it. */
-export interface Run {
-  readonly market: string;
-  readonly side: 'long' | 'short';
-  readonly openedAt: number;
-  closedAt: number | null;
-  /** A fill is missing after its opening, so nothing may be said about it. */
-  torn: boolean;
-  readonly steps: Step[];
-  held: Scaled;
-  cost: Scaled;
-  inSize: Scaled;
-  inCost: Scaled;
-  outSize: Scaled;
-  outCost: Scaled;
-  fees: Scaled;
-  readonly feeAssets: Set<string>;
-}
-
-const abs = (value: Scaled): Scaled => (value < ZERO ? -value : value);
-
-function dealOf(fill: VenueFill): Deal | null {
+function dealOf(fill: VenueFill): TradeDeal | null {
   const amount = dec(fill.amount);
   const price = dec(fill.price);
   const venueFee = dec(fill.venueFee);
@@ -66,110 +29,14 @@ function dealOf(fill: VenueFill): Deal | null {
   };
 }
 
-function chainOf(held: Scaled | null, moment: readonly Deal[]): Deal[] | null {
-  if (held !== null) return fillChainFrom(held, moment);
-  const starts = new Set(moment.map((d) => d.positionBefore));
-  const chains = [...starts].flatMap((start) => fillChainFrom(start, moment) ?? []);
-  return chains.length === moment.length ? chains : null;
-}
-
-function add(run: Run, deal: Deal, size: Scaled, goesIn: boolean): void {
-  const cost = times(size, deal.price);
-  if (goesIn) {
-    run.held += size;
-    run.cost += cost;
-    run.inSize += size;
-    run.inCost += cost;
-  } else {
-    run.cost -= size === run.held ? run.cost : (run.cost * size) / run.held;
-    run.held -= size;
-    run.outSize += size;
-    run.outCost += cost;
-  }
-  const paid = deal.venueFee + deal.builderFee;
-  run.fees += size === deal.amount ? paid : (paid * size) / deal.amount;
-  run.feeAssets.add(deal.feeAsset);
-  const at = deal.filledAt.getTime();
-  run.steps.push({ at, goesIn, size, held: run.held, cost: run.cost });
-  if (run.held === ZERO) run.closedAt = at;
-}
-
-/**
- * Every trade in one market whose opening is in these fills, oldest first. The exchange says what was held before each
- * fill: that proves an opening, puts the fills of one moment in order, and shows a gap.
- */
-export function runsOf(fills: readonly VenueFill[], market: string): Run[] {
-  const runs: Run[] = [];
-  const moments = new Map<number, (Deal | null)[]>();
-  for (const fill of fills) {
-    if (fill.symbol !== market) continue;
-    const at = Date.parse(fill.filledAt);
-    const same = moments.get(at);
-    if (same) same.push(dealOf(fill));
-    else moments.set(at, [dealOf(fill)]);
-  }
-  let open: Run | null = null;
-  let held: Scaled | null = null;
-  const tear = () => {
-    if (open) open.torn = true;
-    open = null;
-    held = null;
-  };
-  for (const [, deals] of [...moments].sort(([a], [b]) => a - b)) {
-    const moment = deals.filter((d) => d !== null);
-    if (moment.length < deals.length) {
-      tear();
-      continue;
-    }
-    let chain = chainOf(held, moment);
-    if (chain === null) {
-      tear();
-      chain = chainOf(null, moment);
-      if (chain === null) continue;
-    }
-    for (const deal of chain) {
-      const before = deal.positionBefore;
-      const buys = deal.side === 'buy';
-      const closing: Scaled = before !== ZERO && before > ZERO !== buys ? (deal.amount < abs(before) ? deal.amount : abs(before)) : ZERO;
-      const opening = deal.amount - closing;
-      if (open !== null && closing > ZERO) {
-        add(open, deal, closing, false);
-        if ((open as Run).closedAt !== null) open = null;
-      }
-      if (opening > ZERO) {
-        if (before === ZERO || closing > ZERO) {
-          open = {
-            market,
-            side: buys ? 'long' : 'short',
-            openedAt: deal.filledAt.getTime(),
-            closedAt: null,
-            torn: false,
-            steps: [],
-            held: ZERO,
-            cost: ZERO,
-            inSize: ZERO,
-            inCost: ZERO,
-            outSize: ZERO,
-            outCost: ZERO,
-            fees: ZERO,
-            feeAssets: new Set(),
-          };
-          runs.push(open);
-        }
-        if (open !== null) add(open, deal, opening, true);
-      }
-      held = before + (buys ? deal.amount : -deal.amount);
-    }
-  }
-  return runs;
-}
-
-const average = (cost: Scaled, size: Scaled): Scaled => ratio(cost, size) ?? ZERO;
-const entryOf = (run: Run): Scaled => (run.closedAt === null ? average(run.cost, run.held) : average(run.inCost, run.inSize));
-const exitOf = (run: Run): Scaled | null => (run.closedAt === null ? null : average(run.outCost, run.outSize));
+/** Every trade in one market whose opening is in these fills, oldest first. */
+export const runsOf = (fills: readonly VenueFill[], market: string): Run[] =>
+  tradeRunsOf(fills.filter((fill) => fill.symbol === market).map((fill) => ({ at: Date.parse(fill.filledAt), deal: dealOf(fill) }))).map(
+    (run) => ({ ...run, market }),
+  );
 
 export function claimOf(run: Run, whose: Pick<Claim, 'venue' | 'owner'>): Claim {
-  const exit = exitOf(run);
+  const exit = runExit(run);
   return {
     venue: whose.venue,
     owner: whose.owner.toLowerCase(),
@@ -177,7 +44,7 @@ export function claimOf(run: Run, whose: Pick<Claim, 'venue' | 'owner'>): Claim 
     side: run.side,
     openedAt: run.openedAt,
     size: str(run.closedAt === null ? run.held : run.outSize),
-    entry: shortPrice(entryOf(run)),
+    entry: shortPrice(runEntry(run)),
     exit: exit === null ? null : shortPrice(exit),
   };
 }
@@ -214,7 +81,7 @@ function momentOf(run: Run, claim: Claim): number {
     return was.exit === claim.exit && was.entry === claim.entry && was.size === claim.size ? run.steps.length - 1 : -1;
   }
   return run.steps.findLastIndex(
-    ({ held, cost }) => held > ZERO && str(held) === claim.size && shortPrice(average(cost, held)) === claim.entry,
+    ({ held, cost }) => held > ZERO && str(held) === claim.size && shortPrice(averageOf(cost, held)) === claim.entry,
   );
 }
 
@@ -228,15 +95,7 @@ export function lookUp(claim: Claim, record: AccountRecord): Looked {
   if (run.torn) return { is: 'unread' };
   if (at < 0) return { is: 'not_on_record' };
   if (open && (position === null || position.side !== run.side || dec(position.size) !== run.held)) return { is: 'unread' };
-  const after = claim.exit === null ? run.steps.slice(at + 1) : [];
-  const sum = (goesIn: boolean) => {
-    const total = after.reduce((all, step) => (step.goesIn === goesIn ? all + step.size : all), ZERO);
-    return total === ZERO ? null : str(total);
-  };
-  const afterFees = run.feeAssets.size === 1;
-  const made = run.side === 'long' ? run.outCost - run.inCost : run.inCost - run.outCost;
-  const result = open ? null : ratio(afterFees ? made - run.fees : made, run.inCost);
-  const exit = exitOf(run);
+  const figures = tradeFiguresOf(run, at);
   const held = open ? position : null;
   const stop = held && stopOf(held, { protections: [], fills: null, resting: record.openOrders });
   const targets = held ? restingExits(held, record.openOrders, 'take_profit').flatMap((o) => dec(o.trigger?.price) ?? []) : [];
@@ -248,12 +107,16 @@ export function lookUp(claim: Claim, record: AccountRecord): Looked {
       side: run.side,
       openedAt: new Date(run.openedAt).toISOString(),
       closedAt: run.closedAt === null ? null : new Date(run.closedAt).toISOString(),
-      size: str(open ? run.held : run.outSize),
-      entry: str(entryOf(run)),
-      exit: exit === null ? null : str(exit),
-      result: result === null ? null : str(result),
-      afterFees,
-      since: after.length === 0 ? null : { added: sum(true), closed: sum(false), at: new Date(after.at(-1)!.at).toISOString() },
+      size: str(figures.size),
+      entry: str(figures.entry),
+      exit: decOrNull(figures.exit),
+      result: decOrNull(figures.result),
+      afterFees: figures.afterFees,
+      since: figures.since && {
+        added: decOrNull(figures.since.added),
+        closed: decOrNull(figures.since.closed),
+        at: new Date(figures.since.at).toISOString(),
+      },
       stop: stop?.kind === 'set' ? { price: stop.price, part: stop.part, late: stop.late !== null } : null,
       target: nearest === undefined ? null : str(nearest),
     },
