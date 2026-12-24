@@ -275,6 +275,29 @@ it('keeps a known absence of a liquidation price distinct from missing margin da
   expect(move.positions[0]?.ends).toBeNull();
 });
 
+// Catches: "Your BTC long is open" on the read and "has no stop" on its copy a second later, because of an order that was left out in another market.
+it('only an order that was left out on the trade’s own coin could be its stop', async () => {
+  const { part, seen } = page([none, { ...none, reading }, { ...none, reading: done, traded: true, refused: 'has_traded' }]);
+  await pass();
+  void part.read({ address: THERE });
+  await pass();
+  const state = seen.find((s) => s.at === 'read');
+  if (!state || state.at !== 'read') throw new Error('no account read');
+  const { found } = state;
+  const about = { side: 'long', entry: '100', size: '10', value: '1000', leverage: '2', isolated: false } as const;
+  const trade = { ...about, margin: '500', result: '0', liquidation: null };
+  const left = (name: string) => [{ what: 'order' as const, name, worth: null, words: '' }];
+  const guards = (more: Partial<typeof found>) => {
+    const trades = ['BTC-PERP', 'SOL-PERP'].map((market) => ({ ...trade, market }));
+    const now = part.view({} as never, { ...found, trades, orders: [], left: [], leftInAll: 0, ...more }).positions.read();
+    return now.is === 'known' ? now.value.map((one) => one.guardsRead) : null;
+  };
+  expect(guards({ left: left('a coin'), leftInAll: 1 })).toEqual(['known', 'known']);
+  expect(guards({ left: left('SOL'), leftInAll: 1 })).toEqual(['known', 'unknown']);
+  // more was left out than is named, so it could be any of them
+  expect(guards({ leftInAll: 1 })).toEqual(['unknown', 'unknown']);
+});
+
 // An account with a sale resting above the mark keeps only the move up to its sale price for the part sold.
 it('carries the read account’s resting sale into a price scenario before the copy', async () => {
   const { part, seen } = page([none, { ...none, reading }, { ...none, reading: done, traded: true, refused: 'has_traded' }]);
