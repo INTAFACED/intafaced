@@ -23,6 +23,7 @@ import {
 } from './venue.mjs';
 import { shownDay, utcMinuteOf } from './clock.mjs';
 import { configureStatusPage, statusDefinition, statusRead } from './status-page.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 
 // J-cex-spot-14, in the running app (docs/roadmap/journeys.json): a pro trader knows whether a market is open, limited,
 // closing, new or risky before trading it, and never sends an order into a state that refuses it without being told
@@ -1266,9 +1267,10 @@ test(`${J} #9 /trade/analytics/:pair shows the aggressor differential and window
 
   const reads = [];
   page.on('response', async (r) => {
-    const url = new URL(r.url());
-    if (r.request().method() !== 'GET' || url.pathname !== '/api/v1/venue/analytics') return;
-    reads.push({ window: url.searchParams.get('window'), status: r.status(), body: await r.json().catch(() => null) });
+    const isRead = (url) => url.pathname === '/api/v1/venue/analytics';
+    if (r.request().method() !== 'GET' || !asksOf(r.url()).some(isRead)) return;
+    for (const { url, status, body } of await answersOf(r))
+      if (isRead(url)) reads.push({ window: url.searchParams.get('window'), status, body });
   });
   await openVenueDesk(page, who, `/trade/spot/${ana.symbol}`, walletKey);
   // Market analytics, /trade/analytics/:pair, opens the spot desk on this pair with its asset panel on Who's trading
