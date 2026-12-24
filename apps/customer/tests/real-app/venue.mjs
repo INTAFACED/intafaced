@@ -86,7 +86,9 @@ const hlLiveTrader = (env = process.env) => privateKeyToAccount(hlLiveKey(env));
  * A venue file that opts in to Hyperliquid's test network under its recording's name (hl-file-run.mjs
  * `hyperliquidFileRun`): live on main's daily run (.github/workflows/hl-venue-daily.yml finds the files that call this),
  * replayed strictly from its recording everywhere else, and on the TEST venue simulator until its first recording lands.
- * Returns `{ kind, key, trader }`: the wallet key the file signs with, null on the simulator (the file keeps its own).
+ * Returns `{ kind, key, trader, settings }`: the wallet key the file signs with, null on the simulator (the file keeps its
+ * own), and the settings the venue was started with. A file that restarts another service while the venue is on gives
+ * that restart `settings` too: without them the stack starts the venue again as another one, with no recording.
  */
 export function hyperliquidForThisFile(test, recording) {
   const run = hyperliquidFileRun(recording);
@@ -98,7 +100,7 @@ export function hyperliquidForThisFile(test, recording) {
       );
     });
   } else venueForThisFile(test, run.kind, { recording, trader: run.trader });
-  return run;
+  return { ...run, settings: { [SWITCH]: run.kind, ...hyperliquidFileSettings(run.kind, recording, run.trader) } };
 }
 
 /**
@@ -363,7 +365,8 @@ export function recordPerpDesk(test, venue, run, path) {
         newest = Date.now();
       });
       await openVenueDesk(page, account, path, venue.key);
-      const cells = page.getByTestId('venue-contract-list').locator('tbody tr[data-symbol] td');
+      // Only the cells drawn: a narrow list keeps its rank and extra figures hidden, and a hidden cell never comes on screen.
+      const cells = page.getByTestId('venue-contract-list').locator('tbody tr[data-symbol] td').filter({ visible: true });
       await expect(cells.first()).toBeVisible({ timeout: 30_000 });
       for (const cell of await cells.all()) await cell.scrollIntoViewIfNeeded();
       await expect
