@@ -24,7 +24,7 @@ test('J-cex-spot-02 #8 an exchange or operator halt names who stopped the order 
   const dollars = async () => (await read('/balances')).find((b) => b.asset === 'USDC');
   const free = await dollars();
   await openToTrade(page, run.read().listed, privateKey, 15000);
-  await button(page, 'Home').click();
+  await page.goto('/trade');
   await expectFront(page, 'next');
   const tab = (name) => page.getByRole('tab', { name, exact: true });
   const markets = async () => {
@@ -41,7 +41,15 @@ test('J-cex-spot-02 #8 an exchange or operator halt names who stopped the order 
     await tab('At a price').click();
     await page.getByRole('textbox', { name: /^At or below/ }).fill(price);
     await page.getByRole('textbox', { name: /^You pay/ }).fill('200');
-    await button(page, /^Review\b/).click();
+    const allow = button(page, /^Allow trading\b/);
+    const check = button(page, /^Review\b/);
+    await expect(allow.or(check)).toBeEnabled(wait);
+    if (await allow.isVisible()) {
+      await allow.click();
+      await expect(allow).toBeHidden(wait);
+    }
+    await expect(check).toBeEnabled(wait);
+    await check.click();
     await expect(hold).toBeEnabled(wait);
   };
   const ops = founders.ops();
