@@ -84,6 +84,17 @@ test('one shard, its artifact unpacked flat into shards/: its report is found an
   assert.deepEqual(r.merged.stats, ONE.stats);
 });
 
+test('a re-run of one shard: its newest result, in a folder, counts in place of the older one lying flat', () => {
+  const newest = report(2, [walk('J-pay-01.pw.mjs', [['J-pay-01 #1 pays', 'unexpected']])]);
+  const r = runStep(1, (shards) => {
+    put(shards, ONE);
+    put(join(shards, 'real-app-journeys-shard-1'), newest);
+  });
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.found, 'found=1\n');
+  assert.deepEqual(r.merged.suites, newest.suites);
+});
+
 test('several shards, each in its own folder: every walk, every count and every error of each is in the one report', () => {
   const r = runStep(
     3,

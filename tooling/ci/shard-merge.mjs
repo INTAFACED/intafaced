@@ -1,14 +1,19 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { isEntry } from '../scripts/is-entry.mjs';
 
-/** The reports that lie under `dir`, each shard's own `report.json`, whether or not its artifact got a folder of its own. */
-export const shardReports = (dir) =>
-  readdirSync(dir, { recursive: true })
-    .map(String)
-    .filter((f) => f === 'report.json' || f.endsWith('/report.json'))
-    .sort()
-    .map((f) => join(dir, f));
+/**
+ * Each shard's own `report.json` under `dir`. The only artifact of a run lies there without a folder of its own; a re-run's
+ * newest result (shard-download.mjs) comes in a folder, and then counts instead.
+ */
+export function shardReports(dir) {
+  const all = readdirSync(dir, { recursive: true })
+    .map((f) => String(f).split(sep).join('/'))
+    .filter((f) => /(^|\/)report\.json$/.test(f))
+    .sort();
+  const foldered = all.filter((f) => f.includes('/'));
+  return (foldered.length ? foldered : all).map((f) => join(dir, f));
+}
 
 /** One Playwright JSON report of several. A walk file runs whole on one machine, so its suite is in exactly one of them. */
 export function mergeReports(reports) {
