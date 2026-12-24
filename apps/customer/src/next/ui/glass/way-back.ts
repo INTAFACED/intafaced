@@ -36,16 +36,19 @@ export function standAt(at: Visit | undefined): Stand {
   const page = pageAt(at);
   return { room: at && ROOMS.has(at.room) ? (at.room as Room) : 'home', trail: page && (page.k !== 'account' || page.act) ? [page] : [] };
 }
-/** `href`: the address of a stand, where the house has addresses. */
-export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: Stand) => string): void {
+/** `href`: the address of a stand, where the house has addresses. `under`: the door lies over this page, and the address is its own. */
+export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: Stand) => string, under = false): void {
   const url = useRef(href);
   url.current = href;
   const put = useRef(restore);
   put.current = restore;
-  const way = useRef<{ all: { key: string; s: Stand }[]; at: number; mute: number }>({ all: [], at: 0, mute: 0 }),
+  const way = useRef<{ all: { key: string; s: Stand }[]; at: number; mute: number; under: boolean }>({ all: [], at: 0, mute: 0, under }),
     key = JSON.stringify(now);
-  useOn([key], () => {
-    const w = way.current;
+  useOn([key, under], () => {
+    const w = way.current,
+      through = w.under && !under;
+    w.under = under;
+    if (under) return;
     // After a reload the steps before this one still stand in the browser, so the count goes on from where it was.
     if (!w.all.length) {
       const n = Number((history.state as { glass?: number } | null)?.glass) || 0;
@@ -53,6 +56,13 @@ export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: S
       w.all[n] = { key, s: now };
       w.at = n;
       history.replaceState({ glass: n, s: now }, '', url.current?.(now));
+      return;
+    }
+    // They came through the door: the step it stood on is this page's next one now. The browser's own Back leads to a step that is known already.
+    if (through && typeof (history.state as { glass?: number } | null)?.glass !== 'number') {
+      w.all = [...w.all.slice(0, w.at + 1), { key, s: now }];
+      w.at++;
+      history.replaceState({ glass: w.at, s: now }, '', url.current?.(now));
       return;
     }
     const cur = w.all[w.at]!;

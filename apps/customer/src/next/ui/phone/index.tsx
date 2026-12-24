@@ -10,6 +10,7 @@ import { Guard } from '../columns/guard.tsx';
 import { Times } from '../columns/times.tsx';
 import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/taken.ts';
+import { useOnLayout } from '../columns/kept.ts';
 import { Tuner, useTuner } from '../glass/tuner.tsx';
 import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
@@ -73,7 +74,7 @@ function begin(at: Visit | undefined): { room: Room; page: Page | null; first: R
   return { room, page: pageAt(at), first: room, have: 0 };
 }
 
-export default function Phone({ plug, at, leave, out, href, elsewhere }: ProductProps): JSX.Element {
+export default function Phone({ plug, at, leave, out, href, elsewhere, under = false }: ProductProps): JSX.Element {
   const [begun] = useState(() => begin(at)),
     [stack, setStack] = useState<readonly Sheet[]>(() => (begun.page ? [{ id: ids++, page: begun.page, out: false } as Sheet] : [])),
     [room, walk] = useState<Room>(begun.room),
@@ -110,7 +111,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
     which = JSON.stringify(laid),
     first = begun.first,
     deep = live.length + (room === first ? 0 : 1),
-    steps = useRef({ have: begun.have, want: deep, busy: false }),
+    steps = useRef({ have: begun.have, want: deep, busy: false, begun: false, under }),
     stands = useRef({ room, over: laid });
   stands.current = { room, over: laid };
   const even = useCallback((): void => {
@@ -142,15 +143,27 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
     put(h.have, room, over, false);
   }, [first, href]);
   useEffect(() => {
-    steps.current.want = deep;
+    const h = steps.current,
+      through = h.under && !under;
+    h.under = under;
+    // While the door lies over this page the address is its own.
+    if (under) return;
+    // They came through it: the step it stood on is one more over the one they opened it from, and is gone back at once.
+    if (through && h.begun && !stepAt(history.state)) h.have++;
+    h.begun = true;
+    h.want = deep;
     even();
-  }, [deep, room, which, even]);
+  }, [deep, room, which, even, under]);
   useEffect(() => {
     const pop = (e: PopStateEvent): void => {
-      const to = stepAt(e.state);
-      if (!to) return;
-      const h = steps.current,
-        at = to.phone,
+      const to = stepAt(e.state),
+        h = steps.current;
+      // A step that isn't this page's: whatever it was on its way to, it isn't any more.
+      if (!to) {
+        h.busy = false;
+        return;
+      }
+      const at = to.phone,
         ours = h.busy;
       h.busy = false;
       h.have = at;
@@ -284,6 +297,18 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
     else delete b.dataset['pin'];
   }, []);
   const [tuner, tune] = useTuner();
+  // The page steps back under the door as under every sheet, and comes forward when that goes.
+  const lay = useRef<boolean | null>(null);
+  useOnLayout([under], () => {
+    const page = scene.current!,
+      way = depthOf(page),
+      was = lay.current;
+    lay.current = under;
+    if (live.length || under === (was ?? false)) return;
+    if (!under) way.go(1000, 0, 0, () => rest(page));
+    else if (was === null) way.set(0);
+    else way.go(0, 0, 0);
+  });
   /** What stands behind a sheet: the sheet below it that stays, or the page. Null while another sheet above it still holds that back. */
   const behind = (id: number): HTMLElement | null => {
     const s = all.current,
@@ -297,8 +322,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
     <HouseIs.Provider value={house}>
       <Opens.Provider value={open}>
         <WouldIs.Provider value={would}>
-          <div className={`ph${asks ? ' asks' : ''}`} ref={box}>
-            <div className={`scene${live.length ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
+          <div className={`ph${asks ? ' asks' : ''}`} ref={box} inert={under}>
+            <div className={`scene${live.length || under ? ' back' : ''}`} ref={scene} inert={live.length > 0}>
               <Pool held={live.length > 0} name={room} over={over}>
                 {[room, ...ALL.filter((r) => r !== room)].map((r) => (
                   <Activity key={r} mode={r === room ? 'visible' : 'hidden'}>
