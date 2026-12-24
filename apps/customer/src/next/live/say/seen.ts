@@ -39,7 +39,7 @@ export interface Look {
   /** The best prices, where they are known. */
   best(id: MarketId): { readonly bid: Amount | null; readonly ask: Amount | null };
   /** What a draft would do, by the engine that reviews it. Missing: a target in R is then as many times the way to the stop, before fees. */
-  preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget'>;
+  preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget' | 'problems'>;
 }
 
 export const parse = (one: string): Amount => parseAmount(one);
@@ -69,11 +69,13 @@ export function usd(one: Amount, quote = 'USDC'): string {
 
 /**
  * "target 2r": the first price on the market's step at which the trade makes at least that many times what it loses at its stop. Both are the
- * engine's own results with every fee in them, so 200 at risk is 400 made and not 317. `at` says where to begin and is the answer as long
- * as the engine can't say what the stop costs, or nothing is lost there.
+ * engine's own results with every fee in them, so 200 at risk is 400 made and not 317. `at` says where to begin and is the answer where
+ * nothing is lost at the stop, or the engine has read the market and can't say what the stop costs. Null: it is still reading, so nobody knows yet.
  */
-export function targetOf(look: Look, m: Market, at: Dec, up: boolean, r: Amount, aim: (target: Dec) => Draft): Dec {
+export function targetOf(look: Look, m: Market, at: Dec, up: boolean, r: Amount, aim: (target: Dec) => Draft): Dec | null {
   const from = parse(at);
+  const first = look.preview?.(aim(at));
+  if (first && !first.ifStop && first.problems.some((one) => one.field === 'market' && one.weight === 'stops')) return null;
   const results = (price: Amount): { lost: Amount; made: Amount } | null => {
     const p = look.preview?.(aim(text(price)));
     const [stop, target] = p?.ownIfTarget !== undefined ? [p.ownIfStop, p.ownIfTarget] : [p?.ifStop, p?.ifTarget];

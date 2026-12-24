@@ -1048,10 +1048,13 @@ export function say(
     return text(a.n);
   };
   /** The same trade with its target in R where that much is really made, fees paid. */
-  const paid = <D extends Draft>(draft: D, at: Dec | 'none' | 'keep', dir: Dir, aim: (target: Dec) => D): D =>
-    typeof targetAim === 'object' && targetAim?.unit === 'r' && at !== 'none' && at !== 'keep'
-      ? aim(targetOf(look, m!, at, dir === 1, targetAim.n, aim))
-      : draft;
+  const paid = <D extends Draft>(draft: D, at: Dec | 'none' | 'keep', dir: Dir, aim: (target: Dec | 'none') => D): D => {
+    if (typeof targetAim !== 'object' || targetAim?.unit !== 'r' || at === 'none' || at === 'keep') return draft;
+    const found = targetOf(look, m!, at, dir === 1, targetAim.n, aim);
+    // Twice the way to the stop is too near, so until the fees are read there is no target, and nothing that could be sent.
+    if (found === null) problems.push({ field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops' });
+    return aim(found ?? 'none');
+  };
   const nothing = (): Said =>
     no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
   if (verb === 'flip') {
