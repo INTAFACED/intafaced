@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import { createDb } from '@intafaced/db';
+import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';

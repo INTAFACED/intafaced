@@ -1,7 +1,7 @@
 import Fastify from 'fastify';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { LedgerError } from '@intafaced/ledger-client';
 import { partial } from '@intafaced/service-kit/testing';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from './private-rest.js';

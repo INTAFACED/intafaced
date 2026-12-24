@@ -96,13 +96,15 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           { k: 'exit', id: a.id, market, what: 'stop' },
           /* bright only when it is certain that there is none */ stop || guards === 'unknown' ? '' : 'main',
         ],
-        ['Close half', { k: 'close', id: a.id, market, share: '0.5' }],
-        ['Close', { k: 'close', id: a.id, market, share: '1' }],
+        // how much is said already: straight to the review, as from a row on Home and from what is typed
+        ['Close half', sure({ do: 'close', market, share: '0.5', kind: 'market' })],
+        ['Close', sure({ do: 'close', market, share: '1', kind: 'market' })],
       ]
     : own.slice(0, 3);
   const rest: [string, Any, string?][] = market
     ? [
         ...own,
+        ['Close part', { k: 'close', id: a.id, market, share: '0.5' }],
         ['Target', { k: 'exit', id: a.id, market, what: 'target' }],
         ['Turn around', sure({ do: 'flip', market })],
         ['Alert', { k: 'alert', id: a.id, market: a.main }],

@@ -3,8 +3,8 @@
  * Fills an account on the beta's play-money exchange with a trader's last three months, so that somebody who opens it sees a desk in full use.
  *   active-account.mjs read                   the real market's public past, once: its candles and funding, into the cache
  *   active-account.mjs fill --state <folder>  lives it again for each wallet named in ACTIVE_ACCOUNT_OWNERS (`<wallet>:<user id>`), and puts it
- *                                             into that stack's file. ACTIVE_ACCOUNT_PEOPLE names a file of whom money was sent to. With
- *                                             `--chain` the wallet and Spending hold on the TEST chain what the past sent there
+ *                                             into that stack's file. ACTIVE_ACCOUNT_PEOPLE names a file of whom money was sent to. What
+ *                                             it sent to the wallet and to Spending is put there by the beta's loop (active-account-kept.mjs)
  * That file belongs to one process, so the exchange stands still while `fill` runs. It works only on a test stack, which the beta is, and
  * the beta trades play money at real prices (project-state decision PR #5418). Whom it fills is said when it runs: no name and no address
  * stands in here. A filled account paid no builder fee and sent nothing through our trade service, so none of our figures counts its past.
@@ -18,7 +18,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { HL_TESTNET_WALLET_NODE, practiceAccountsFile } from '../scripts/local-test-venue.mjs';
 import { DAY, live, Past } from './active-account-life.mjs';
-import { landOnChain, LIVED_ROUTE, moneySteps, SPENDING, spendingOf } from './active-account-money.mjs';
+import { remember } from './active-account-kept.mjs';
+import { LIVED_ROUTE, moneySteps, SPENDING, spendingOf } from './active-account-money.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CACHE = path.join(os.homedir(), '.intafaced', 'active-account');
@@ -221,23 +222,23 @@ export function pastsOf(cache, coins = COINS) {
   };
 }
 
-/** Puts what the past sent to the wallet and to Spending onto the stack's TEST chain, once: a second fill puts there only what is new. */
-async function land({ state, chain, wallet, user, people }) {
+/** What the past sent to the wallet and to Spending is put there by the beta's loop, again after every start. */
+function rememberSent(state, wallet, user) {
   const db = new DatabaseSync(practiceAccountsFile(state), { readOnly: true }),
-    withdrawals = db
+    done = db
       .prepare('SELECT w.body FROM withdrawals w JOIN accounts a ON a.no = w.account WHERE a.owner = ?')
       .all(wallet)
       .map(({ body }) => JSON.parse(body))
-      .map((w) => ({ ...w, arrives: (BigInt(w.amount.$n) - BigInt(w.networkFee.value.$n)) / 10n ** 12n }));
+      .filter((w) => w.status === 'done');
   db.close();
-  const file = path.join(state, 'active-account-chain.json'),
-    all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {},
-    token = JSON.parse(fs.readFileSync(path.join(state, 'test-chain.json'), 'utf8')).tokens.USD.address;
-  all[wallet] = await landOnChain({ rpcUrl: chain, token, wallet, user, withdrawals, people, before: all[wallet] });
-  fs.writeFileSync(file, JSON.stringify(all), { mode: 0o600 });
+  const sentTo = (who) =>
+    done
+      .filter((w) => w.destination === who)
+      .reduce((sum, w) => sum + (BigInt(w.amount.$n) - BigInt(w.networkFee.value.$n)) / 10n ** 12n, 0n);
+  remember(state, wallet, { user, usd: sentTo(wallet), spending: sentTo(spendingOf(user)) });
 }
 
-async function fill(modules, { state, cache, seed, keep, chain }) {
+async function fill(modules, { state, cache, seed, keep }) {
   const owners = (process.env.ACTIVE_ACCOUNT_OWNERS ?? '').split(',').filter(Boolean);
   if (owners.length === 0) throw new Error('ACTIVE_ACCOUNT_OWNERS names no wallet');
   const { coins, pasts } = pastsOf(cache),
@@ -273,7 +274,7 @@ async function fill(modules, { state, cache, seed, keep, chain }) {
   for (const [i, one] of owners.entries()) {
     const [owner, user] = one.split(':');
     bring(modules, { lived, file: practiceAccountsFile(state), owner, user });
-    if (chain) await land({ state, chain, wallet: owner.toLowerCase(), user, people });
+    if (user) rememberSent(state, owner.toLowerCase(), user);
     console.log(`account ${i + 1}: filled, ${out.sent} actions, worth ${out.worth.toFixed(2)}`);
   }
   if (!keep) fs.rmSync(lived, { force: true });
@@ -291,12 +292,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       cache,
       seed: Number(given('seed', '7')),
       keep: rest.includes('--keep'),
-      chain: given('chain', null),
     });
   else {
-    console.error(
-      'active-account.mjs read | fill --state <folder> [--chain <address of the TEST chain>] [--seed <n>] [--checkout <folder>]',
-    );
+    console.error('active-account.mjs read | fill --state <folder> [--seed <n>] [--checkout <folder>]');
     process.exitCode = 1;
   }
 }

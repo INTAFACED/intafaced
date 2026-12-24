@@ -140,6 +140,16 @@ export interface Scale {
   mid: number;
   yr(v: number): number;
 }
+/** The least the picture covers, so that a quiet week doesn't look like a storm. */
+const least = (total: number): number => Math.max(total * 0.012, 1);
+/** How the scale is stepped, and whether its figures need their cents. */
+const gridOf = (lo: number, hi: number, h: number): { grid: number[]; fine: boolean } => {
+  const grid = steps(lo, hi, Math.max(2, Math.round((h - FOOT - TOP) / 30)));
+  return { grid, fine: (grid[1] ?? 1) - (grid[0] ?? 0) < 1 };
+};
+/** The room the figures of the scale take at the left. A small sum is stepped in cents, and those are wider. */
+export const gutOf = (most: number, total: number, h: number): number =>
+  Math.ceil(dollars(most, gridOf(total, total + least(total), h).fine ? 2 : 0).length * 6.3) + 12;
 export function scaleOf(pts: readonly Point[], total: number, bends: readonly Bend[], h: number): Scale {
   const bottom = h - FOOT;
   let lo = total,
@@ -148,11 +158,11 @@ export function scaleOf(pts: readonly Point[], total: number, bends: readonly Be
     if (p.v < lo) lo = p.v;
     if (p.v > hi) hi = p.v;
   }
-  const least = Math.max(total * 0.012, 1);
-  if (hi - lo < least) {
+  const covers = least(total);
+  if (hi - lo < covers) {
     const mid = (hi + lo) / 2;
-    lo = mid - least / 2;
-    hi = mid + least / 2;
+    lo = mid - covers / 2;
+    hi = mid + covers / 2;
   }
   const y = (v: number): number => TOP + (1 - (v - lo) / (hi - lo)) * (bottom - TOP - 20),
     far = Math.max(1, ...bends.map((x) => Math.abs(x.change))),
@@ -203,8 +213,7 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
     end = then,
     base = s.y(total);
   // the scale and the hours
-  const grid = steps(s.lo, s.hi, Math.max(2, Math.round((bottom - TOP) / 30))),
-    fine = (grid[1] ?? 1) - (grid[0] ?? 0) < 1;
+  const { grid, fine } = gridOf(s.lo, s.hi, h);
   g.textBaseline = 'middle';
   g.textAlign = 'left';
   g.font = '480 10.5px Glass, sans-serif';

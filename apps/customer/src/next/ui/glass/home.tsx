@@ -19,6 +19,7 @@ import {
   marketsBy,
   pct,
   priced,
+  seenOf,
   tone,
   useKnown,
   useMarket,
@@ -53,7 +54,7 @@ export function useLines(plug: Plug): void {
   usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
-  usePart(plug.holdings, lines);
+  usePart(seenOf(plug).holdings, lines);
   usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
     m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),
   );
@@ -91,7 +92,7 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
   const need = needs(plug),
-    holdings = known(plug.holdings.read()),
+    holdings = known(seenOf(plug).holdings.read()),
     positions = known(plug.positions.read()),
     next = soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
@@ -176,7 +177,13 @@ export const GlassHome = memo(function GlassHome(): JSX.Element {
             {coins.length || dollars.length ? null : (
               <Why what="What you own" of={[plug.holdings]} none={out ?? 'Nothing yet. What you add or buy stands here.'} />
             )}
-            {coins.length || dollars.length ? <Why what="Your trading account" of={[plug.account]} /> : null}
+            {coins.length || dollars.length ? (
+              known(plug.holdings.read()) ? (
+                <Why what="Your trading account" of={[plug.account]} />
+              ) : (
+                <Why what="What you own now" of={[plug.holdings]} />
+              )
+            ) : null}
           </div>
         </Pane>
         {few ? <Offer has={coins.map((h) => h.asset)} /> : null}
@@ -196,12 +203,12 @@ const Vial = memo(function Vial(): JSX.Element {
   const plug = usePlug(),
     open = useOpen();
   useLook();
-  usePart(plug.holdings, () =>
+  usePart(seenOf(plug).holdings, () =>
     thousandths(plug)
       .map((x) => x.id + x.v)
       .join(),
   );
-  const whole = known(usePart(plug.account, () => true)) === true,
+  const whole = known(usePart(seenOf(plug).account, () => true)) === true,
     all = whole ? thousandths(plug) : [],
     sum = 1000,
     big = all.filter((x) => x.v / sum > 0.028),
@@ -567,7 +574,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
     m = useMarket(market ?? 'BTC-PERP'),
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
   const [has, price, made, madeIs, worth, moved, movedIs] = said(
-    usePart(plug.holdings, (h) => {
+    usePart(seenOf(plug).holdings, (h) => {
       const all = h.filter((x) => x.asset === asset),
         x = all[0],
         day = summed(all.map((y) => y.day)),
@@ -629,7 +636,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
 });
 function Cash({ where }: { where: 'wallet' | 'trading' | 'spending' }): JSX.Element {
   const plug = usePlug(),
-    k = usePart(plug.holdings, (h) => h.find((x) => x.asset === 'USDC' && x.where === where && !x.onItsWay)?.value ?? ''),
+    k = usePart(seenOf(plug).holdings, (h) => h.find((x) => x.asset === 'USDC' && x.where === where && !x.onItsWay)?.value ?? ''),
     has = 'value' in k ? k.value : '',
     then = useWould((t) => t.cash.get(where));
   return (
@@ -671,6 +678,8 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
         .slice(0, 40),
     [assets, board, busy],
   );
+  // a board without a single move is one whose prices haven't come, not a quiet day
+  const moves = assets?.some((a) => board?.rows[a.id]?.day) === true;
   return (
     <Pane className="movers" label={busy ? 'Traded most today' : 'Moving most today'}>
       <Title press={() => open('', { k: 'markets' })} more={<span className="dim">{busy ? 'in 24 hours' : 'against a usual day'}</span>}>
@@ -694,7 +703,13 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
             </span>
           </Item>
         ))}
-        {list.length ? null : <Why what="What moved" of={[plug.daily?.assets, plug.daily?.board]} none="Nothing moved much today." />}
+        {list.length ? null : (
+          <Why
+            what="What moved"
+            of={[plug.daily?.assets, plug.daily?.board]}
+            none={moves ? 'Nothing moved much today.' : 'Today’s moves aren’t known yet.'}
+          />
+        )}
       </div>
     </Pane>
   );

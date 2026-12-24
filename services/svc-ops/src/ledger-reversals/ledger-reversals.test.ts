@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ActionApproval, type ActionApprovalConsumeInput } from '@intafaced/contracts';
+import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { opsReversalApprovalFields, opsReversalTargetId } from '@intafaced/contracts/ops-ledger-reversals';
 import type { OperatorReverseCall } from '@intafaced/ledger-client/operator-reverse';
 import { approvalPayloadHash } from '../operator-desks.js';

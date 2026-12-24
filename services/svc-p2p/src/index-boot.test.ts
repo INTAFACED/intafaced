@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { P2pService } from './p2p-service.js';

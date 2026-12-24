@@ -1,13 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import {
-  createEdgeContext,
-  encodePrincipal,
-  signPrincipalHeader,
-  type ComplianceCase,
-  type ComplianceInboxFilter,
-} from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import type { ComplianceCase, ComplianceInboxFilter } from '@intafaced/contracts';
 import { createOpsRouter } from '../router.js';
 import { createMemoryComplianceStore, type ComplianceStore } from './store.js';
 

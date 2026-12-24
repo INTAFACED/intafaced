@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { productionPostureIssues } from '@intafaced/config';
-import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 
 import { bootTrade, type BootRecord, type BootedTrade } from './__tests__/entry.js';
 import { TEST_AGE_PATH } from './test-age-door.js';

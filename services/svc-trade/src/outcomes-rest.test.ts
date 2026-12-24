@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
-import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { createOutcomeMarket } from './outcomes/outcome-market.js';
 import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
 

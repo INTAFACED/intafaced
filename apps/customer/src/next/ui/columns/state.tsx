@@ -1,9 +1,9 @@
 /** Why a piece of a page is empty, in words. Only what was read and holds nothing may say "nothing", and reading never goes on for ever without a word. */
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
-import { whileSeen } from '../../base/use-live.ts';
+import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
-import { cash, tone, useKnown, usePlug } from './kit.tsx';
+import { cash, day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { useKept } from './kept.ts';
 
 type Source = Live<unknown> | undefined;
@@ -60,6 +60,15 @@ export function useGap(...of: readonly Source[]): '…' | '–' {
   return why === null || why.startsWith('Reading') ? '…' : '–';
 }
 
+/** A read that comes a little late is no visit ago. */
+const VISIT_MS = 60_000;
+/** The sum's name while it is the one from the last visit: "What you had at 14:30". Null once it is of now. Beside it stands `useWhy`: that the newest is being read, or why it can't be. */
+export function useHad(): string | null {
+  const now = usePart(seenOf(usePlug()).account, () => true);
+  if (now.is !== 'old' || Date.now() - now.at < VISIT_MS) return null;
+  const today = new Date(now.at).toDateString() === new Date().toDateString();
+  return `What you had ${today ? `at ${hour(now.at)}` : `on ${day(now.at)}`}`;
+}
 /** The total's name while a part of it couldn't be read. */
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';

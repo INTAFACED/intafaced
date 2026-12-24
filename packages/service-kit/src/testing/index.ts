@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader, TRPCError, type Context } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 
 export function serviceDrizzleDir(from: string): string {

@@ -9,14 +9,11 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { Principal, Scope } from '@intafaced/auth';
-import {
-  createIdentityWatchlistsClient,
-  encodePrincipal,
-  procedureCallers,
-  retainRawBody,
-  serviceAuthHeadersForBody,
-  signPrincipalHeader,
-} from '@intafaced/contracts';
+import { createIdentityWatchlistsClient } from '@intafaced/contracts/identity-watchlists-client';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { procedureCallers } from '@intafaced/contracts/trpc';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { createGuestIngressContext } from './guests/context.js';
 import { GuestNotificationService } from './guests/service.js';

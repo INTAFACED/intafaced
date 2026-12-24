@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { NAVIGATOR_SESSION_PUBLISH_PATH, NAVIGATOR_SESSION_REFRESH_PATH } from './agents/navigator-session-routes.js';
 import { AFFILIATE_PRODUCER_PATH } from './affiliates/producer-accrue.js';
 import { API_KEY_OWNERSHIP_PATH } from './auth/api-key-ownership-route.js';

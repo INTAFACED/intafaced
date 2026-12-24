@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { afterEach, describe, expect, it } from 'vitest';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
-import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts';
+import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import { resetEdgeAuthorityState } from './live-authority.js';
 import { exchangePrincipal } from './principal-exchange.js';
 import { currentAuthorityTestReply } from './test-current-authority.js';
