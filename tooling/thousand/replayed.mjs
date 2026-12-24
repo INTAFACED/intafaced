@@ -409,6 +409,16 @@ for (const phone of [false, true]) {
       } else {
         const detail = page.locator('.a-line.open');
         await expect(detail.getByRole('button', { name: /The whole trade/ })).toBeVisible();
+        const proof = detail.locator('.s-steps').first();
+        await expect(proof).toContainText('52,013', { timeout: 30000 });
+        if (i === 1) {
+          await expect(proof).toContainText('53,345');
+          await expect(proof).toContainText('0.00345 at 52,013');
+          await expect(proof).not.toContainText('49,989');
+        } else {
+          await expect(proof).not.toContainText('53,345');
+          await expect(proof).toContainText('0.00135 at 52,013');
+        }
         const steps = await detail.locator('.s-steps').first().innerText();
         log(layout + ' detail ' + i, steps);
         expect(steps).toContain(amount);

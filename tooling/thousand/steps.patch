@@ -1,0 +1,188 @@
+--- a/apps/customer/src/next/ui/glass/activity-story.tsx
++++ b/apps/customer/src/next/ui/glass/activity-story.tsx
+@@ -177,6 +177,7 @@
+ );
+ /** Every step of a trade in the order in which it happened, and their sum: the same figure as everywhere else. */
+ function Steps({
++  id,
+   market,
+   from,
+   to,
+@@ -185,6 +186,7 @@
+   last,
+   open,
+ }: {
++  id?: string;
+   market: MarketId;
+   from: number;
+   to: number;
+@@ -194,25 +196,47 @@
+   /** It goes on: the last figure is one more part of it, not the sum. */ open?: boolean;
+ }): JSX.Element {
+   const plug = usePlug(),
+-    all = [...(useKnown(plug.money?.activity({ what: 'all', market, from: from - 1000, to: to + 1000 }))?.lines ?? [])]
+-      .filter((l) => l.at >= from - 1000 && !(Math.abs(l.at - from) < 1000 && / closed /.test(`${l.words} `)))
+-      .reverse(),
+-    funding = all.filter((l) => l.what === 'funding'),
+-    rest = all.filter((l) => l.what !== 'funding'),
+-    shown = rest.length > 6 ? [...rest.slice(0, 3), ...rest.slice(-3)] : rest;
+-  const at = (l: Line): string => {
+-      const x = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
+-      return x ? `${many(x[1]!, 5)} at ${priced(m, x[2]!)}` : l.more ? plain(l.more) : '';
+-    },
+-    word = (l: Line): string => {
+-      const x = plain(l.words).replace(/^\S+ (?:(?:long|short) |(?=bought$|sold$))/, '');
+-      return x.charAt(0).toUpperCase() + x.slice(1);
+-    };
+-  const line = (l: Line): JSX.Element => (
++    deal = useKnown(plug.deal?.(market, id ?? null)),
++    own = deal?.is === (open ? 'open' : 'closed') ? deal : null,
++    all = useKnown(plug.money?.activity({ what: plug.deal ? 'funding' : 'all', market, from, to: to + 1 }))?.lines ?? [],
++    funding = all.filter((l) => l.what === 'funding' && l.at > from && l.at <= to);
++  // A reversal belongs to both trades. Only the trade itself knows how much of its size, result and fee belongs here.
++  const rest = plug.deal
++    ? (own?.steps ?? []).flatMap((o) => {
++        if (o.what !== 'order' || !o.did) return [];
++        const entry = o.did === 'opened' || o.did === 'added';
++        return [
++          {
++            id: o.id,
++            at: o.at,
++            word: o.side === 'buy' ? 'Bought' : 'Sold',
++            more: `${many(o.size, 8)} at ${priced(m, o.price)}`,
++            effect: entry ? neg(o.fee) : o.brings,
++            end: o.did === 'closed',
++          },
++        ];
++      })
++    : all
++        .filter((l) => l.what !== 'funding' && l.at >= from && l.at <= to)
++        .reverse()
++        .map((l) => {
++          const x = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
++          const word = plain(l.words).replace(/^\S+ (?:(?:long|short) |(?=bought$|sold$))/, '');
++          return {
++            id: l.id,
++            at: l.at,
++            word: word.charAt(0).toUpperCase() + word.slice(1),
++            more: x ? `${many(x[1]!, 5)} at ${priced(m, x[2]!)}` : l.more ? plain(l.more) : '',
++            effect: l.effect,
++            end: !open && l.at === to,
++          };
++        });
++  const shown = rest.length > 6 ? [...rest.slice(0, 3), ...rest.slice(-3)] : rest;
++  const line = (l: (typeof shown)[number]): JSX.Element => (
+     <Fact
+       key={l.id}
+-      n={word(l)}
+-      more={at(l)}
++      n={l.word}
++      more={l.more}
+       v={
+         <>
+           <Did of={l.effect} />
+@@ -222,19 +246,18 @@
+     />
+   );
+   // The way out comes last, after what holding it cost.
+-  const over = (l: Line): boolean => / closed/.test(l.words) || (!open && / (bought|sold)$/.test(l.words) && Math.abs(l.at - to) < 1000),
+-    ends = shown.filter(over),
+-    before = shown.filter((l) => !over(l));
++  const ends = shown.filter((l) => l.end),
++    before = shown.filter((l) => !l.end);
+   return (
+     <div className="s-steps">
+       {before.map(line)}
+-      {funding.length ? (
++      {funding.length || (own && !isZero(own.funding)) ? (
+         <Fact
+           n="Funding"
+           more={funding.length > 1 ? `${funding.length} times` : undefined}
+           v={
+             <>
+-              <Did of={summed(funding)} />
++              <Did of={own?.funding ?? summed(funding)} />
+               <em />
+             </>
+           }
+@@ -281,7 +304,7 @@
+   return (
+     <>
+       <Path c={{ market: t.market, side: t.side, entry: t.entry, exit: t.exit, from: t.openedAt, to: t.closedAt, stop: s?.stop ?? null }} />
+-      <Steps market={t.market} from={t.openedAt} to={t.closedAt} m={m} sum={t.result} last="The whole trade" />
++      <Steps id={t.id} market={t.market} from={t.openedAt} to={t.closedAt} m={m} sum={t.result} last="The whole trade" />
+       {s ? (
+         <p className="s-said">
+           Its stop at {priced(m, s.stop)} would have {toPixel(s.amount) < 0 ? 'cost' : 'kept'} <b>{cash(s.amount).replace('−', '')}</b>.
+--- a/apps/customer/src/next/ui/glass/stage-sure.test.tsx
++++ b/apps/customer/src/next/ui/glass/stage-sure.test.tsx
+@@ -4,6 +4,9 @@
+ import { createRoot, type Root } from 'react-dom/client';
+ import { afterEach, beforeEach, expect, test } from 'vitest';
+ import type { Change, Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
++import type { Deal, DealOrder } from '../../plug/deal.ts';
++import type { Activity, Line, Money } from '../../plug/money.ts';
++import { Story } from './activity-story.tsx';
+ import { Brings, type Soon } from '../columns/home.tsx';
+ import { HouseIs, type House } from '../columns/kit.tsx';
+ import { asked, useAskedTime } from './asked.tsx';
+@@ -386,3 +389,59 @@
+   act(() => tell());
+   expect(box.textContent).toBe('You paid $12.50 in fees in 30 days');
+ });
++
++// Catches: the same amounts in two different trades that opened or closed in the same millisecond.
++test('Activity shows just the selected trade and its own share of a reversal', () => {
++  const market = 'BTC-PERP';
++  const long = partial<Trade>({
++    id: 'long',
++    market,
++    side: 'long',
++    openedAt: SENT,
++    closedAt: SENT,
++    entry: '100',
++    exit: '102',
++    result: '1.8',
++  });
++  const short = { ...long, id: 'short', side: 'short', entry: '102', exit: '105', result: '-3.2' } as const;
++  const part = (id: string, side: DealOrder['side'], price: string, brings: string | null) =>
++    partial<DealOrder>({
++      what: 'order',
++      id,
++      side,
++      at: SENT,
++      did: brings === null ? 'opened' : 'closed',
++      size: '1',
++      price,
++      fee: '0.1',
++      brings,
++    });
++  const selected = (t: Trade) =>
++    cell(
++      partial<Deal>({
++        is: 'closed',
++        market,
++        funding: '0',
++        steps:
++          t === long
++            ? [part('in', 'buy', '100', null), part('turn', 'sell', '102', '1.9')]
++            : [part('turn', 'sell', '102', null), part('out', 'buy', '105', '-3.1')],
++      }),
++    );
++  const rows = [partial<Line>({ id: 'turn', at: SENT, words: 'BTC sold', more: '2 at 102', effect: '1.8', market })];
++  const trades = cell([long, short]);
++  const activity = Object.assign(cell(partial<Activity>({ lines: rows })), { older: async () => false });
++  const candles = Object.assign(cell([]), { older: async () => false });
++  const deals = [selected(long), selected(short)];
++  const showTrade = (trade: Trade) => {
++    draw(<Story of={rows} trade={trade} />, {
++      trades,
++      candles: () => candles,
++      money: partial<Money>({ activity: () => activity }),
++      deal: (_, id) => deals[id === 'long' ? 0 : 1]!,
++    });
++    return [...box.querySelectorAll('.s-steps .s-fact b')].map((x) => x.firstElementChild?.textContent);
++  };
++  expect(showTrade(long)).toEqual(['−$0.10', '+$1.90', '+$1.80']);
++  expect(showTrade(short)).toEqual(['−$0.10', '−$3.10', '−$3.20']);
++});
