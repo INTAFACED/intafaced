@@ -1,11 +1,15 @@
 import { z } from 'zod';
-import { defineProcedure, NO_INPUT } from './procedure.js';
+import { defineProcedure } from './procedure.js';
 
 const base = { service: 'svc-trade', module: 'trade', transport: 'trpc' } as const;
 const isoTime = z.string().datetime({ offset: true });
 const prices = z.array(z.string().regex(/^\d+(\.\d+)?$/));
 
-/** Hourly candles in one line: the same place in each list is the same hour, oldest first. */
+/** What one candle of a line holds. Hours where nothing is asked for: every screen that asks nothing counts on them. */
+export const DAY_LINE_STEPS = ['1h', '30m'] as const;
+export type DayLineStep = (typeof DAY_LINE_STEPS)[number];
+
+/** Candles in one line: the same place in each list is the same candle, oldest first. In a time that has none nobody traded. */
 export const dayLineSchema = z
   .object({
     readAt: isoTime,
@@ -30,6 +34,10 @@ export const TRADE_DAY_LINES = defineProcedure({
   path: 'facts.dayLines',
   access: { caller: 'public' },
   refusals: {},
-  input: NO_INPUT,
+  input: z
+    .object({ every: z.enum(DAY_LINE_STEPS) })
+    .strict()
+    .optional(),
   output: dayLinesAnswer,
+  samples: [{ verdict: 'accept' }, { verdict: 'accept', input: { every: '30m' } }, { verdict: 'refuse', input: { every: '1m' } }],
 });

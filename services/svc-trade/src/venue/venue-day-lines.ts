@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { dayLineSchema, type DayLine, type DayLines } from '@intafaced/contracts/trade-day-lines-procedures';
+import { dayLineSchema, type DayLine, type DayLines, type DayLineStep } from '@intafaced/contracts/trade-day-lines-procedures';
 import { marketDaysSchema, type EveryMarketsDays, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
@@ -8,6 +8,8 @@ import type { UserVenueDoor } from './user-venue-door.js';
 
 const HOURS = 25;
 const HOUR_MS = 60 * 60_000;
+/** What one candle of a line holds. */
+const SLICE_MS = HOUR_MS / 2;
 const DAY_MS = 24 * HOUR_MS;
 /** The hour a week ago is in the same read, and a hole of two hours there still leaves a price. */
 const WEEK_HOURS = 7 * 24 + 3;
@@ -19,7 +21,7 @@ const FIRST_DAY_MS = Date.UTC(2023, 0, 1);
 const RETRY_DAYS_MS = 5 * 60_000;
 const LISTED_TTL_MS = 60_000;
 const RETRY_MS = 30_000;
-/** The candles are hourly, so a line is read again only after this. */
+/** A candle holds half an hour, so a line is read again only after this. */
 const FRESH_FOR_MS = 30 * 60_000;
 /** A line older than this is no longer the last day, so nothing is shown until it is read again. */
 const SHOWN_FOR_MS = 2 * HOUR_MS;
@@ -77,7 +79,8 @@ export function parseDayLinesPace(raw: string): number | null {
 }
 
 export interface DayLinesReader {
-  answer(): Promise<DayLines>;
+  /** Hours unless half hours are asked for. */
+  answer(every?: DayLineStep): Promise<DayLines>;
   /** The last three months of every market. */
   days(): Promise<EveryMarketsDays>;
   /** What a market's change since its home exchange's last close counts from. Null where no prices are kept, so it stays a day's change. */
@@ -93,12 +96,65 @@ export const NO_DAY_LINES: DayLinesReader = {
 type Door = Pick<UserVenueDoor, 'markets' | 'publicTickers' | 'marketCandles'>;
 type Candle = Awaited<ReturnType<Door['marketCandles']>>['value'][number];
 
-/** What it cost a week before `now`: the close of the hour that ended then, or of the one or two before when nobody traded in it. */
-export function weekAgoOf(hours: readonly Candle[], now: number): MarketDays['weekAgo'] {
+type Slice = { -readonly [K in keyof Candle]: K extends 'openAt' ? number : Candle[K] };
+
+/** What a line was made of. A place that isn't in every list holds no candle. */
+const slicesOf = (line: DayLine): Slice[] =>
+  line.openAt.flatMap((openAt, i) => {
+    const [open, high, low, close, volume] = [line.open[i], line.high[i], line.low[i], line.close[i], line.volume[i]];
+    if (open === undefined || high === undefined || low === undefined || close === undefined || volume === undefined) return [];
+    return {
+      openAt: Date.parse(openAt),
+      openPrice: parseAmount(open),
+      highPrice: parseAmount(high),
+      lowPrice: parseAmount(low),
+      closePrice: parseAmount(close),
+      baseVolume: parseAmount(volume),
+    };
+  });
+
+function lineOf(readAt: string, slices: readonly Slice[]): DayLine {
+  return {
+    readAt,
+    openAt: slices.map((c) => new Date(c.openAt).toISOString()),
+    open: slices.map((c) => formatAmount(c.openPrice)),
+    high: slices.map((c) => formatAmount(c.highPrice)),
+    low: slices.map((c) => formatAmount(c.lowPrice)),
+    close: slices.map((c) => formatAmount(c.closePrice)),
+    volume: slices.map((c) => formatAmount(c.baseVolume)),
+  };
+}
+
+const hours = new WeakMap<DayLine, DayLine>();
+/** The same line by the hour, for the screens that count on 24 candles a day. An hour that began before the line did is left out. */
+function hourly(line: DayLine): DayLine {
+  const made = hours.get(line);
+  if (made) return made;
+  const oldest = Date.parse(line.readAt) - HOURS * HOUR_MS;
+  const all: Slice[] = [];
+  for (const slice of slicesOf(line)) {
+    const openAt = Math.floor(slice.openAt / HOUR_MS) * HOUR_MS;
+    const last = all.at(-1);
+    if (last?.openAt !== openAt) {
+      if (openAt > oldest) all.push({ ...slice, openAt });
+      continue;
+    }
+    if (slice.highPrice > last.highPrice) last.highPrice = slice.highPrice;
+    if (slice.lowPrice < last.lowPrice) last.lowPrice = slice.lowPrice;
+    last.closePrice = slice.closePrice;
+    last.baseVolume += slice.baseVolume;
+  }
+  const out = lineOf(line.readAt, all);
+  hours.set(line, out);
+  return out;
+}
+
+/** What it cost a week before `now`: the close of the half hour that ended then, or of one shortly before when nobody traded in it. */
+export function weekAgoOf(slices: readonly Candle[], now: number): MarketDays['weekAgo'] {
   const then = now - 7 * DAY_MS;
-  const last = hours.findLast((c) => c.openAt.getTime() + HOUR_MS <= then);
+  const last = slices.findLast((c) => c.openAt.getTime() + SLICE_MS <= then);
   if (!last || then - last.openAt.getTime() >= 4 * HOUR_MS) return null;
-  return { at: new Date(last.openAt.getTime() + HOUR_MS).toISOString(), price: formatAmount(last.closePrice) };
+  return { at: new Date(last.openAt.getTime() + SLICE_MS).toISOString(), price: formatAmount(last.closePrice) };
 }
 
 /**
@@ -125,9 +181,9 @@ export function pastOf(known: Past | undefined, days: readonly Candle[], now: nu
 }
 
 /**
- * Keeps every listed market's last day of hourly candles, so one read draws every small chart.
+ * Keeps every listed market's last day in candles of half an hour, so one read draws every small chart.
  *
- * External: The first candle read of a coin costs about 21 of the 1,200 units a minute Hyperliquid's test network allows
+ * External: The candle read of a coin costs about 26 of the 1,200 units a minute Hyperliquid's test network allows
  * the whole box, and the watches that guard a person's position draw on the same background share. So this reads one market
  * a pace: those never read first, the most traded of them first, then those whose home exchange has closed since, then the
  * oldest, and nothing while every line is fresh. The price at that close comes from the same read, which reaches back to it.
@@ -145,12 +201,15 @@ export class VenueDayLines implements DayLinesReader {
 
   constructor(private readonly deps: { door: Door; store: DayLineStore; now: () => Date }) {}
 
-  async answer(): Promise<DayLines> {
+  async answer(every: DayLineStep = '1h'): Promise<DayLines> {
     const listed = new Set((this.listed ?? (await this.list())).symbols);
     const oldest = this.deps.now().getTime() - SHOWN_FOR_MS;
     const lines: Record<string, DayLine> = {};
-    for (const [symbol, { atClose: _, weekAgo: _week, here: _here, ...line }] of this.lines)
-      if (listed.has(symbol) && Date.parse(line.readAt) >= oldest) lines[symbol] = line;
+    for (const [symbol, kept] of this.lines) {
+      if (!listed.has(symbol) || Date.parse(kept.readAt) < oldest) continue;
+      const { atClose: _, weekAgo: _week, here: _here, ...line } = kept;
+      lines[symbol] = every === '1h' ? hourly(kept) : line;
+    }
     return { kept: true, lines };
   }
 
@@ -215,20 +274,18 @@ export class VenueDayLines implements DayLinesReader {
     const known = this.lines.get(next)?.atClose;
     const toRead = closed && (known?.at !== closed.toISOString() || known.price === null) ? closed : null;
     const back = toRead ? Math.ceil((at - toRead.getTime()) / HOUR_MS) + QUIET_BEFORE_CLOSE_HOURS : 0;
-    const read = await this.deps.door.marketCandles({ symbol: next, interval: '1h', limit: Math.max(WEEK_HOURS, back) });
+    const read = await this.deps.door.marketCandles({
+      symbol: next,
+      interval: '30m',
+      limit: (Math.max(WEEK_HOURS, back) * HOUR_MS) / SLICE_MS,
+    });
     if (read.value.length === 0) return;
-    const last = toRead && read.value.findLast((c) => c.openAt.getTime() + HOUR_MS <= toRead.getTime());
+    const last = toRead && read.value.findLast((c) => c.openAt.getTime() + SLICE_MS <= toRead.getTime());
     const atClose = toRead ? { at: toRead.toISOString(), price: last ? formatAmount(last.closePrice) : null } : closed && known;
-    const value = read.value.filter((c) => c.openAt.getTime() > at - HOURS * HOUR_MS);
+    const value = read.value.map((c) => ({ ...c, openAt: c.openAt.getTime() })).filter((c) => c.openAt > at - HOURS * HOUR_MS);
     const here = this.lines.get(next)?.here;
     const line: KeptLine = {
-      readAt: new Date(at).toISOString(),
-      openAt: value.map((c) => c.openAt.toISOString()),
-      open: value.map((c) => formatAmount(c.openPrice)),
-      high: value.map((c) => formatAmount(c.highPrice)),
-      low: value.map((c) => formatAmount(c.lowPrice)),
-      close: value.map((c) => formatAmount(c.closePrice)),
-      volume: value.map((c) => formatAmount(c.baseVolume)),
+      ...lineOf(new Date(at).toISOString(), value),
       ...(atClose ? { atClose } : {}),
       weekAgo: weekAgoOf(read.value, at),
       ...(here ? { here } : {}),

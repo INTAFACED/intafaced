@@ -4,6 +4,7 @@ import { partial } from '@intafaced/service-kit/testing';
 import { VenueDayLines, type DayLineStore } from './venue-day-lines.js';
 
 const HOUR = 3_600_000;
+const HALF = HOUR / 2;
 const DAY = 24 * HOUR;
 type Door = ConstructorParameters<typeof VenueDayLines>[0]['door'];
 type Markets = Awaited<ReturnType<Door['markets']>>;
@@ -11,7 +12,7 @@ type Candles = Awaited<ReturnType<Door['marketCandles']>>;
 type Asked = Parameters<Door['marketCandles']>[0];
 
 /**
- * One market that began `began`, whose price is the number of its hour or day since 1970. `quiet`: days in which nobody traded. `filled`:
+ * One market that began `began`, whose price is the number of its half hour or day since 1970. `quiet`: days in which nobody traded. `filled`:
  * from when the exchange shows higher prices that nobody traded at there.
  */
 function exchange(began: number, quiet: readonly number[] = [], filled = began) {
@@ -28,7 +29,7 @@ function exchange(began: number, quiet: readonly number[] = [], filled = began) 
     marketCandles: async (read) => {
       asked.push(read);
       if (it.down) throw new Error('no answer');
-      const step = read.interval === '1h' ? HOUR : DAY;
+      const step = read.interval === '30m' ? HALF : DAY;
       const end = Math.min(read.openBefore?.getTime() ?? Infinity, (Math.floor(it.now / step) + 1) * step);
       const value: Candles['value'][number][] = [];
       for (let at = Math.max(filled, end - read.limit * step); at < end; at += step) {
@@ -66,17 +67,17 @@ describe('the last three months of every market', () => {
     const lines = new VenueDayLines({ door: market.door, store, now: () => new Date(market.now) });
     // One read each turn: the hours, then every day at once, and nothing after that.
     await ticks(lines, 1);
-    expect(market.asked.map((one) => one.interval)).toEqual(['1h']);
+    expect(market.asked.map((one) => one.interval)).toEqual(['30m']);
     await ticks(lines, 3);
-    expect(market.asked.map((one) => one.interval)).toEqual(['1h', '1d']);
+    expect(market.asked.map((one) => one.interval)).toEqual(['30m', '1d']);
     const now = (await daysOf(lines))!;
     expect(now.since).toBe('2023-03-01T00:00:00.000Z');
     expect(now.close).toHaveLength(92);
     expect(now.close.at(-1)).toBe(String(day('2026-12-23T00:00:00Z')));
     expect(now.close.at(-4)).toBeNull();
     expect(now.top).toEqual({ at: '2026-12-23T00:00:00.000Z', price: String(day('2026-12-23T00:00:00Z') + 0.5) });
-    // 24 December 10:20 less seven days lies in the hour from 10 to 11, so the last price known then is the close of the one before.
-    expect(now.weekAgo).toEqual({ at: '2026-12-17T10:00:00.000Z', price: String(Date.parse('2026-12-17T09:00:00Z') / HOUR) });
+    // 24 December 10:20 less seven days lies in the half hour from 10:00, so the last price known then is the close of the one before.
+    expect(now.weekAgo).toEqual({ at: '2026-12-17T10:00:00.000Z', price: String(Date.parse('2026-12-17T09:30:00Z') / HALF) });
 
     market.now += DAY;
     market.asked.length = 0;
@@ -88,6 +89,24 @@ describe('the last three months of every market', () => {
     expect(next.close.at(-1)).toBe(String(day('2026-12-24T00:00:00Z')));
     expect(next.close.at(-5)).toBeNull();
     expect(next.since).toBe(now.since);
+  });
+
+  // Catches: a day's high, low or volume counted over half a day by a screen that takes the last 24 candles, which types can't see.
+  it('gives the last day by the half hour to who asks for it, and by whole hours to everybody else', async () => {
+    const market = exchange(Date.parse('2026-12-01T00:00:00Z'));
+    const lines = new VenueDayLines({ door: market.door, store: memory(), now: () => new Date(market.now) });
+    await ticks(lines, 1);
+    const at = (iso: string) => Date.parse(iso) / HALF;
+    const fine = (await lines.answer('30m')).lines['BTC-PERP']!;
+    expect(fine.openAt.slice(-2)).toEqual(['2026-12-24T09:30:00.000Z', '2026-12-24T10:00:00.000Z']);
+    expect(fine.openAt).toHaveLength(50);
+    const hours = (await lines.answer()).lines['BTC-PERP']!;
+    expect(hours.openAt).toHaveLength(25);
+    expect([hours.openAt[0], hours.openAt.at(-1)]).toEqual(['2026-12-23T10:00:00.000Z', '2026-12-24T10:00:00.000Z']);
+    const [first, second] = [at('2026-12-24T09:00:00Z'), at('2026-12-24T09:30:00Z')];
+    expect([hours.open, hours.high, hours.low, hours.close, hours.volume].map((one) => one.at(-2))).toEqual(
+      [first, second + 0.5, first, second, '0.000000000000000002'].map(String),
+    );
   });
 
   // Catches: an exchange that doesn't answer turning a known past into an empty one, or an old price into the price of a week ago.
