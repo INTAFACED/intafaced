@@ -22,7 +22,7 @@ const LOOSENED = Object.freeze({
     IDENTITY_STREAM_TOKEN_TTL_SECONDS: '3600',
     IDENTITY_HANDLE_CHANGE_MAX: '100',
     IDENTITY_RECEIVE_CONTACT_MAX: '20',
-    IDENTITY_KYC_MAX_DENIALS: '1000',
+    IDENTITY_KYC_MAX_DENIALS: '100',
     IDENTITY_WATCHLIST_LIST_CAP: '20',
     IDENTITY_WATCHLIST_SYMBOL_CAP: '1000',
     IDENTITY_SAVED_SCREEN_CAP: '50',
@@ -61,22 +61,9 @@ const LOOSENED = Object.freeze({
   },
 });
 
-/** The developer pages of a stack behind a public link say what is true of that stack, where the owner's own words are still blank. */
-function developerPages(publicOrigin) {
-  if (!publicOrigin) return {};
-  const host = new URL(publicOrigin).host;
-  return {
-    TRADE_DEVELOPER_HOSTS: JSON.stringify({ rest: { production: host } }),
-    TRADE_DEVELOPER_REGIONAL_RULE: 'This beta has one address for every region. It asks for the login of the beta before it answers.',
-    TRADE_DEVELOPER_BOT_POLICY:
-      'This beta uses test money. A bot may trade here with an API key that has the Trade permission, once the owner of the wallet has signed its trading permission, and within the rate limits shown on the limits page.',
-  };
-}
-
 export function testMoneyLimits(service, publicOrigin, env = process.env) {
   const raw = env.LOCAL_STACK_TEST_MONEY_LIMITS ?? '';
   if (raw !== '' && raw !== 'on' && raw !== 'off') throw new Error(`LOCAL_STACK_TEST_MONEY_LIMITS must be on or off, not "${raw}"`);
   const loosened = raw === '' ? Boolean(publicOrigin) : raw === 'on';
-  if (!loosened) return {};
-  return { ...LOOSENED[service], ...(service === 'trade' ? developerPages(publicOrigin) : {}) };
+  return loosened ? { ...LOOSENED[service] } : {};
 }
