@@ -1,6 +1,7 @@
 import { ActionLimitWarning } from '../../account/AccountMode';
 import { useMemo } from 'react';
-import { DeskTemplate, Skeleton } from '@intafaced/ui/lit/templates';
+import { Skeleton } from '@intafaced/ui/lit';
+import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import { useVenueMarketStates, useVenueTickers, type VenueMarketStates } from '../../../../data';
 import { isVerifyFirst } from '../../../../shared/api';
 import '../desk/venue-widgets.css';

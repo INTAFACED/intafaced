@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Suspense, useState, type ReactNode } from 'react';
 import {
   ArrivalCard,
   Col,
@@ -24,8 +24,10 @@ import { authoredRefusal } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { WalletBar } from '../../trade';
-import { MoveMoneySheet } from '../move/MoveMoneySheet';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { placeWord } from './ActivityEntry';
+
+const MoveMoneySheet = lazyPart(() => import('../move/MoveMoneySheet').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 import { amountIn, moneyText, type Entry, type Place } from './activity-entries';
 import { activityPageCopy } from './activity-page-copy';
 import { viewHref } from './activity-view';
@@ -228,7 +230,11 @@ export function ActivityEmpty({
         </Panel>
       </Col>
       {arriving ? <FirstEntry arriving={arriving} hidden={hidden} /> : null}
-      {moving ? <MoveMoneySheet start="deposit" onClose={() => setMoving(false)} /> : null}
+      {moving ? (
+        <Suspense fallback={null}>
+          <MoveMoneySheet start="deposit" onClose={() => setMoving(false)} />
+        </Suspense>
+      ) : null}
     </>
   );
 }
@@ -452,7 +458,11 @@ export function DeskEmpty({
           </div>
         </section>
       </Workspace>
-      {moving ? <MoveMoneySheet start="deposit" onClose={() => setMoving(false)} /> : null}
+      {moving ? (
+        <Suspense fallback={null}>
+          <MoveMoneySheet start="deposit" onClose={() => setMoving(false)} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

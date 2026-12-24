@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { AuthError } from '@intafaced/auth';
 import {
   checkNetworkAccess,
@@ -16,6 +16,7 @@ import { resolvedPathname, type KillSwitchState } from './kill-switch.js';
 import { isS2sPath, resolve } from './routes.js';
 import { userCopy } from './user-copy.js';
 import { ComplianceQueueUnreadableError } from './compliance-honesty.js';
+import { AuthorityUnavailableError, sendAuthorityUnavailable } from './session-live.js';
 
 const QUEUE_KINDS = new Set<ComplianceQueueKind>(['screening_hit', 'kyc_review', 'network_flag', 'manual']);
 
@@ -177,11 +178,7 @@ export function registerNetworkAccessGuard(app: FastifyInstance): void {
 }
 
 export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void {
-  const operator = async (
-    header: string | undefined,
-    reply: { code: (n: number) => { send: (b: unknown) => unknown } },
-    kind: 'module' | 'treasury' | 'lookup',
-  ) => {
+  const operator = async (header: string | undefined, reply: FastifyReply, kind: 'module' | 'treasury' | 'lookup') => {
     try {
       const authenticate = { module: admin.authenticate, treasury: admin.authenticateTreasury, lookup: admin.authenticateLookup }[kind];
       const principal = await authenticate(header);
@@ -189,6 +186,10 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
     } catch (err) {
       if (err instanceof AuthError) {
         reply.code(statusForAuthError(err)).send({ error: err.message, code: err.code });
+        return null;
+      }
+      if (err instanceof AuthorityUnavailableError) {
+        sendAuthorityUnavailable(reply);
         return null;
       }
       throw err;
@@ -478,6 +479,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
       await admin.authenticateControlRead(req.headers.authorization);
     } catch (err) {
       if (err instanceof AuthError) return reply.code(statusForAuthError(err)).send({ error: err.message, code: err.code });
+      if (err instanceof AuthorityUnavailableError) return sendAuthorityUnavailable(reply);
       throw err;
     }
     const header = req.headers.authorization;
@@ -491,6 +493,7 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi): void
       await admin.authenticateControlRead(req.headers.authorization);
     } catch (err) {
       if (err instanceof AuthError) return reply.code(statusForAuthError(err)).send({ error: err.message, code: err.code });
+      if (err instanceof AuthorityUnavailableError) return sendAuthorityUnavailable(reply);
       throw err;
     }
     const header = req.headers.authorization;

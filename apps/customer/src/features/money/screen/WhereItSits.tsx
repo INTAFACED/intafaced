@@ -1,5 +1,5 @@
 import { coinName } from '@intafaced/contracts/coin-name';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Coin,
   Col,
@@ -71,8 +71,11 @@ import type { MoneyPart, MovePart } from './money-part';
 import type { MoveAsk } from '../../../shared/move-ask';
 import { Stamp } from '../../../shared/Stamp';
 import { AppFrame } from './activity-app';
-import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
+import type { MoveStart } from '../move/MoveMoneySheet';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { MoneyDesk, MoneyDeskBefore } from './MoneyDesk';
+
+const MoveMoneySheet = lazyPart(() => import('../move/MoveMoneySheet').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 import { PracticeMark } from '../../../shared/PracticeMark';
 import { usePractice } from '../../../shared/practice';
 
@@ -163,12 +166,14 @@ function Sources({
         </Sheet>
       ) : null}
       {moving ? (
-        <MoveMoneySheet
-          start={moving}
-          amount={onLeaveMove ? moveAsk?.amount : undefined}
-          at={onLeaveMove ? moveAt : undefined}
-          onClose={closeMove}
-        />
+        <Suspense fallback={null}>
+          <MoveMoneySheet
+            start={moving}
+            amount={onLeaveMove ? moveAsk?.amount : undefined}
+            at={onLeaveMove ? moveAt : undefined}
+            onClose={closeMove}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

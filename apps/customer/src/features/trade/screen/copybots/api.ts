@@ -30,10 +30,6 @@ import {
 } from '@intafaced/contracts/trade-copy-records';
 import { TRADE_SIGNALS_WEBHOOKS_LIST } from '@intafaced/contracts/trade-signals-procedures';
 import { TRADE_BOTS_GRID_CREATE, TRADE_BOTS_GRID_GET } from '@intafaced/contracts/trade-bots-procedures';
-import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-import { TRADE_ALGO_POLICY, TRADE_ALGO_LIST } from '@intafaced/contracts/trade-algo-procedures';
-
-export type AlgoPolicy = ProcedureOutput<typeof TRADE_ALGO_POLICY>;
 
 type LeaderMode = (typeof LEADER_MODES)[number];
 
@@ -79,18 +75,6 @@ export type AmendFollowRequest = {
   maxPerMarket?: string;
   maxPerDay?: string;
 };
-export type TwapRequest = {
-  symbol: string;
-  side: 'buy' | 'sell';
-  totalQty: string;
-  durationMs: number;
-  sliceIntervalMs: number;
-  limitPrice?: string;
-  clientAlgoId: string;
-  kind: 'twap' | 'vwap' | 'pov';
-  participationBps?: number;
-};
-
 export function createRoomApi(api: ApiClient) {
   const tools = createToolApi(api);
   return {
@@ -115,12 +99,7 @@ export function createRoomApi(api: ApiClient) {
       api.call(TRADE_COPY_CLOSE_COPIED_POSITION, { followId, positionId, ...(qty ? { qty } : {}) }),
     flatten: (input: { followId: string; requestId: string; stepUpApprovalId: string }) =>
       callAs(api, TRADE_COPY_FLATTEN, input, copyAckSchema.passthrough()),
-    algoPolicy: (signal?: AbortSignal) => api.call(TRADE_ALGO_POLICY, undefined, { signal }),
     webhooks: (signal?: AbortSignal) => callAs(api, TRADE_SIGNALS_WEBHOOKS_LIST, undefined, z.array(signalWebhookSchema), { signal }),
-    algoList: (limit: number, signal?: AbortSignal) => api.call(TRADE_ALGO_LIST, { limit }, { signal }),
-    algoGet: tools.algoGet,
-    algoProgress: tools.algoProgress,
-    algoAction: tools.algoAction,
     gridCreate: (input: GridRequest) => callAs(api, TRADE_BOTS_GRID_CREATE, input, gridBotSchema),
     gridPrepare: (botId: string) => callAs(api, TRADE_BOTS_GRID_GET, { botId, prepare: true }, gridBotSchema),
     gridSubmitPermission: (input: {

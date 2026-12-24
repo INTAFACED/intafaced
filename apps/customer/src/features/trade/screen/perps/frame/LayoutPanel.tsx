@@ -1,5 +1,7 @@
-import { AccountViews } from '../../summit/AccountViews';
 import { Suspense, useId, useRef, useState } from 'react';
+import { lazyPart } from '../../../../../shared/lazy-room';
+
+const AccountViews = lazyPart(() => import('../../summit/AccountViews').then((m) => ({ default: m.AccountViews })));
 import { useAppProduct } from '@intafaced/ui/product';
 import {
   DESK_GRID_COLUMNS,
@@ -19,8 +21,6 @@ import { perpsCopy } from '../copy';
 import { AccountPrivacy } from '../DeskAccount';
 import { drawsContract, type DeskOptions } from '../options-state';
 import '../redesign-panels.css';
-import '../options.css';
-import '../scanner.css';
 import { Panel, type PanelHead } from '../Panel';
 import { PerpsChart, settingsOfView, useChartView, viewOfSettings, type ChartPreviewed, type ChartViewState } from '../PerpsChart';
 import {
@@ -59,7 +59,7 @@ import { lastPreviewed } from '../../../../../shared/desk-preview';
 import { WhenNear } from './WhenNear';
 import { newChartId, type ChartOwn } from '../desk-chart-record';
 import type { SyncChartHost } from '../../../../../shared/chart-sync';
-import { SocialInfo } from '../DeskSocial';
+import { SocialInfo } from '../social-info';
 import { ROW_SCOPED, rowScopeOf } from '../link-rows';
 import { linkCopy } from '../link-copy';
 import { useSummit } from '../../summit/summit-context';
@@ -435,7 +435,9 @@ export function LayoutPanel({
     >
       <WhenNear always={panel.type === 'order-entry' || ordersHere || panel === totalsHost(desk)}>
         {figures ? (
-          <AccountViews owner={parts.owner} stops={view === 'protection'} markets={parts.listing} />
+          <Suspense fallback={null}>
+            <AccountViews owner={parts.owner} stops={view === 'protection'} markets={parts.listing} />
+          </Suspense>
         ) : (
           <PanelBody
             parts={parts}
