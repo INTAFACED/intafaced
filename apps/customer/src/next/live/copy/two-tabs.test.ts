@@ -302,7 +302,8 @@ it('shows only the account that stands there, in both tabs and in both direction
   void two.copy!.read({ address: THERE });
   await pass(10_000);
   for (const { now, summed } of [first, second]) {
-    expect(now()).toMatchObject({ activity: { lines: [], gaps: expect.arrayContaining([LATE]) }, account: { equity: '460000' } });
+    // not even "nothing has happened yet"
+    expect(now()).toMatchObject({ activity: null, account: { equity: '460000' } });
     expect(summed()).toEqual(['loading', 'loading', 'loading']);
   }
   there.arrive();
