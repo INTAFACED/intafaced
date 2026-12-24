@@ -1,5 +1,5 @@
 /** What the door says to a refusal. */
-import { localeDateTime } from '@intafaced/i18n/display';
+import { clockTime, dayIn, monthLong, weekdayLong } from '../../base/shared.ts';
 import type { Answer } from '../../plug/person';
 import { mayHaveHappened, refused, wordsOf, type Failed } from '../you/parts';
 
@@ -82,7 +82,7 @@ export function long(seconds: number): string {
   return `${seconds} seconds`;
 }
 export const when = (at: number): string =>
-  localeDateTime(at, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }, 'en-GB');
+  `${weekdayLong(at, 'device')} ${Number(dayIn(at, 'device').slice(8))} ${monthLong(at, 'device')} at ${clockTime(at, 'device')}`;
 const minutes = (seconds: number): string => {
   const n = Math.max(1, Math.ceil(seconds / 60));
   return n === 1 ? 'a minute' : `${n} minutes`;
