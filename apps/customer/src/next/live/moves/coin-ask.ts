@@ -148,17 +148,11 @@ function told(
   };
 }
 
-/** The largest size on the market's steps that costs no more than this in the order book of now. */
-function sizeFor(spend: Scaled, { pair, best }: Typed, around: Around): Scaled {
-  let size = downTo(div(spend, best, 'floor'), pair.lotSize);
-  for (let i = 0; i < 6 && size > ZERO; i += 1) {
-    const costs = estimate('buy', size, { ...around, venueBps: '0' })!.gross;
-    if (costs <= spend) break;
-    const next = downTo(div(mul(size, spend, 'floor'), costs, 'floor'), pair.lotSize);
-    size = next < size ? next : sub(size, dec(pair.lotSize) ?? ONE);
-  }
-  return size > ZERO ? size : ZERO;
-}
+/**
+ * What somebody types to spend is the most they spend: the size whose cost stays within it even at the worst price the order may go to.
+ * The exchange takes its fee of a purchase in the coin, so nothing comes on top.
+ */
+const sizeWithin = (spend: Scaled, limit: Scaled, lotSize: string): Scaled => downTo(div(spend, limit, 'floor'), lotSize);
 
 function buy(typed: Typed, facts: AskFacts): Swap {
   const { give, amount, pair, best, limit } = typed;
@@ -166,37 +160,29 @@ function buy(typed: Typed, facts: AskFacts): Swap {
   const { base, quote, lotSize } = pair;
   if (dollars <= ZERO) return stopped('account', aside > ZERO ? asideWords(aside, quote) : `You have no ${quote} to buy with in trading.`);
   const problems: Problem[] = [];
-  const most = downTo(div(dollars, limit, 'floor'), lotSize);
+  const most = sizeWithin(dollars, limit, lotSize);
   const least = leastOf(pair, best);
-  const smallest = mul(least, best, 'ceil');
+  const smallest = mul(least, give ? limit : best, 'ceil');
   const draft = (size: Scaled): CoinDraft => ({
     do: 'open',
     market: pair.symbol,
     side: 'long',
-    size: { in: 'base', amount: str(size) },
+    // Dollars stay dollars: the price can rise before the review, and then they buy less instead of costing more.
+    size: give && amount !== null ? { in: 'quote', amount: str(amount) } : { in: 'base', amount: str(size) },
     kind: 'market',
     stop: 'none',
     target: 'none',
   });
   const free = `You have ${getsCents(dollars)} ${quote} to buy with.`;
-  let size = amount === null ? most : give ? sizeFor(amount, typed, facts.around) : upTo(downTo(amount, lotSize), lotSize);
+  let size = amount === null ? most : give ? sizeWithin(amount, limit, lotSize) : upTo(downTo(amount, lotSize), lotSize);
   if (amount !== null && give && amount > dollars) problems.push(stop('size', free, { fits: str(downTo(dollars, '0.01')) }));
   else if (size > most) {
     const needs = `This needs up to ${paysCents(mul(size, limit, 'ceil'))} ${quote}, because the price can move while it goes out.`;
-    if (!give) problems.push(stop('size', `${needs} ${free}`));
-    else {
-      size = most;
-      problems.push({ field: 'size', words: `${needs} ${free} So this buys a little less.`, weight: 'warns' });
-    }
+    problems.push(stop('size', `${needs} ${free}`));
   }
   if (size < least) {
-    const words = `The smallest buy is about ${paysCents(smallest)} ${quote} now.`;
-    const nearly = give && amount !== null && amount >= (dec(pair.minOrderNotional) ?? ZERO) && least <= most;
-    // Coins come in steps, so the smallest order itself often can't be made exactly. One step more can.
     size = least;
-    problems.push(
-      nearly ? { field: 'size', words: `${words} That is a little more than you typed.`, weight: 'warns' } : stop('size', words),
-    );
+    problems.push(stop('size', `The smallest buy is about ${paysCents(smallest)} ${quote} now.`));
   }
   if (!give && amount !== null && compare(size, amount) !== 0 && size > least)
     problems.push({ field: 'size', words: `${base} goes in steps of ${shown(lotSize)}: this is ${shown(str(size))}.`, weight: 'warns' });
@@ -235,8 +221,14 @@ function sell({ give, amount, pair, best, limit }: Typed, facts: AskFacts): Swap
 }
 
 const NO_EXITS = 'A coin you own has no stop or target here yet. Leave them out.';
+export interface Sized {
+  readonly side: CoinSide;
+  readonly size: Scaled;
+  /** The dollars somebody typed: the size follows the price, and what it costs never goes past them. */
+  readonly within?: Scaled;
+}
 /** How much of the coin a draft is about. It refuses whatever our service can't do exactly as it is asked. */
-export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: AskFacts): { side: CoinSide; size: Scaled } | Refusal {
+export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: AskFacts): Sized | Refusal {
   const cant = (words: string) => refusal('next.not_for_coins', words);
   if (draft.kind !== 'market' || draft.wait !== undefined) return cant(ONLY_AT);
   const [best, limit] = [dec(draft.do === 'open' ? around.ask : around.bid), dec(around.limit)];
@@ -260,12 +252,11 @@ export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: As
     return cant('A coin is bought with your own money only: no leverage, and nothing to close.');
   const amount = dec(draft.size.amount);
   if (amount === null || amount <= ZERO) return refusal('next.no_size', 'Type how much you want to buy.');
-  const typed = { give: true, amount, pair, best, limit };
   const size =
     draft.size.in === 'base'
       ? downTo(amount, pair.lotSize)
       : draft.size.in === 'quote'
-        ? sizeFor(amount, typed, around)
+        ? sizeWithin(amount, limit, pair.lotSize)
         : draft.size.in === 'free' && amount <= ONE
           ? downTo(div(mul(have.dollars, amount, 'floor'), limit, 'floor'), pair.lotSize)
           : null;
@@ -273,6 +264,6 @@ export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: As
   if (draft.size.in === 'base' && size !== amount)
     return refusal('next.off_step', `${pair.base} goes in steps of ${shown(pair.lotSize)}. Type ${shown(str(size))} instead.`);
   return size > ZERO
-    ? { side: 'buy', size }
+    ? { side: 'buy', size, ...(draft.size.in === 'quote' ? { within: amount } : {}) }
     : refusal('next.too_small', `That is less than one step of ${shown(pair.lotSize)} ${pair.base}.`);
 }

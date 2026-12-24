@@ -240,11 +240,12 @@ function judgeOwned(order: VenueOrder, { price, left }: { price: string; left: s
   );
   if (!fine) return first(problems)!;
   if (!fine.rests) return AT_ONCE(price);
-  const free = dec(preview.before.free);
-  const before = {
-    ...preview.before,
-    free: free === null || order.side === 'sell' ? preview.before.free : str(sub(free, dec(order.locked) ?? ZERO)),
-  };
+  // The figures before the change are those with the order as it is: what it keeps aside is a coin for a sale, and dollars for a purchase.
+  const [free, aside, locked] = [dec(preview.before.free), dec(preview.before.marginUsed), dec(order.locked) ?? ZERO];
+  const before =
+    free === null || aside === null || order.side === 'sell'
+      ? preview.before
+      : { ...preview.before, free: str(sub(free, locked)), marginUsed: str(add(aside, locked)) };
   return { preview, before: (made) => ({ ...made, before }) };
 }
 
