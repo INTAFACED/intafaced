@@ -300,7 +300,7 @@ describe('whose money it is', () => {
     const say = createStands();
     const at = Date.now();
     const place = (asset: string, amount: string) => [{ asset, amount, sure: true }];
-    const seen = (spending: unknown) =>
+    const seen = (spending: unknown, between: unknown = { value: [], at }) =>
       ({
         value: {
           address: '0xann',
@@ -308,7 +308,7 @@ describe('whose money it is', () => {
           trading: { value: { coins: place('USDC', '1000'), leaves: '1000', stays: false, apart: [], positions: [], orders: [] }, at },
           wallet: [],
           spending,
-          between: { value: [], at },
+          between,
           price: () => '1',
           change: () => '0',
           name: () => null,
@@ -323,6 +323,22 @@ describe('whose money it is', () => {
     const stands = say('ann', seen(silent));
     expect(stands).toMatchObject({ value: { everything: '1050', stands: { since: at, everything: '1050', without: ['spending'] } } });
     expect('late' in stands).toBe(false);
+
+    // 500 on its way: while nobody says whether it arrived it isn't in the rows, and the total doesn't fall by it
+    const other = createStands();
+    const way = { value: [{ id: 'd', to: 'trading', asset: 'USDC', amount: '500' }], at };
+    expect(other('ann', seen(bank, way))).toMatchObject({ value: { everything: '1550' } });
+    for (const _ of [1, 2])
+      expect(other('ann', seen(bank, silent))).toMatchObject({
+        value: {
+          everything: '1050',
+          gaps: expect.arrayContaining([expect.objectContaining({ id: 'between' })]),
+          stands: { everything: '1550', without: [] },
+        },
+      });
+    const arrived = other('ann', seen(bank));
+    expect(arrived).toMatchObject({ value: { everything: '1050' } });
+    expect('value' in arrived && arrived.value.stands).toBeUndefined();
     vi.useFakeTimers({ now: at + 10 * 60_000, toFake: ['Date'] });
     try {
       const now = say('ann', seen(silent));

@@ -27,8 +27,7 @@ function filled(now: Seen, was: Seen): Seen {
   wallet.push(...before.filter((last) => !now.wallet.some((one) => one.chainId === last.chainId)));
   const trading = kept(now.trading, was.trading, Infinity);
   const spending = now.spending && kept(now.spending, was.spending);
-  // beside a trading account that answers it could lie there already, and would stand there twice
-  const between = trading === now.trading ? now.between : kept(now.between, was.between);
+  const between = has(was.between) && was.between.value.length > 0 ? kept(now.between, was.between) : now.between;
   const same =
     trading === now.trading &&
     spending === now.spending &&
@@ -48,7 +47,8 @@ export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Hav
     if (last?.whose !== whose) last = null;
     if (!has(now)) return now;
     const seen = last ? filled(now.value, last.seen) : now.value;
-    const have = haveOf(seen, now.at);
+    // money that was on its way could have arrived in a trading account that answers, and would stand there twice
+    const have = haveOf(seen.trading === now.value.trading ? { ...seen, between: now.value.between } : seen, now.at);
     if (!last || seen === now.value) {
       last = { whose, seen, whole: { everything: have.everything, at: now.at } };
       return { ...now, value: have };
