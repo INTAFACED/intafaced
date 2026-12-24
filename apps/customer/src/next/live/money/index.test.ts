@@ -276,6 +276,10 @@ describe('whose money it is', () => {
         by: [{ asset: 'BTC', where: 'trading', made: '14.16', exact: '14.15635', had: '1800' }],
       },
     });
+    // the trading account with its coins says the same, where its dollars alone fell by what the coin cost (#17483)
+    expect(then.change('1D', 'place').read()).toMatchObject({
+      value: { from: '10000', to: '10014.15635', deposits: '0', withdrawals: '0', trading: '0', coins: '15.86365', fees: '-1.7073' },
+    });
     const own = then.holdings.read();
     expect('value' in own && own.value.map(({ asset, day }) => [asset, day])).toEqual([
       ['USDC', '0'],
