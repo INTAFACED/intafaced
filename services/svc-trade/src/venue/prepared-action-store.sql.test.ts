@@ -372,6 +372,15 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     await store.signOnce(theirs, 'order:j18:theirs', { digest: '0xdigest400', signature: '0xs', signedBy: OWNER }, at);
 
     expect((await store.placedOrder(mine, '0x0401'))?.businessKey).toBe('order:j18:placed');
+    expect(await store.orderedSince('test-venue-sim', new Date(at.getTime() + 1))).not.toContainEqual({
+      owner: OWNER,
+      subAccount: null,
+      at,
+    });
+    const later = new Date('2099-01-01T00:00:00.000Z');
+    await store.insertOnce(mine, 'order:j18:later', order('0x0404'), at);
+    await store.signOnce(mine, 'order:j18:later', { digest: '0xdigest400', signature: '0xs', signedBy: OWNER }, later);
+    expect(await store.orderedSince('test-venue-sim', later)).toEqual([{ owner: OWNER, subAccount: null, at: later }]);
     expect(await store.placedOrder(mine, '0x0402')).toBeNull();
     expect(await store.placedOrder(mine, '0x0403')).toBeNull();
     expect((await store.placedOrder(theirs, '0x0403'))?.userId).toBe(theirs);

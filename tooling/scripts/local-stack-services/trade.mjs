@@ -200,7 +200,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
           TRADE_AGENT_ACCOUNT_ASSET: testValue('TRADE_AGENT_ACCOUNT_ASSET'),
           TRADE_PROTECTION_ENGINE_INTERVAL_MS: '1000',
           ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'hl-testnet'
-            ? { TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: '15000', TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: '24' }
+            ? {
+                TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: '15000',
+                TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: '8',
+                TRADE_PROFIT_LOCK_READ_EVERY_MS: '300000',
+              }
             : {}),
           TRADE_AGENT_MAX_ORDER_NOTIONAL: testValue('TRADE_AGENT_MAX_ORDER_NOTIONAL'),
           TRADE_AGENT_WORST_PRICE_BPS: testValue('TRADE_AGENT_WORST_PRICE_BPS'),

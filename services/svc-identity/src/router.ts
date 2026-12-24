@@ -1,10 +1,5 @@
 import { keyRateLimitSchema } from '@intafaced/contracts/api-rate-limits';
-import {
-  IDENTITY_ME,
-  IDENTITY_USERS_PAYEE_CARD,
-  IDENTITY_USERS_RESOLVE_HANDLE,
-  IDENTITY_USERS_SEARCH_PAYEES,
-} from '@intafaced/contracts/identity-handles';
+import { IDENTITY_ME, IDENTITY_USERS_PAYEE_CARD, IDENTITY_USERS_RESOLVE_HANDLE } from '@intafaced/contracts/identity-handles';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal, signedInUser } from './record-refusal.js';
 import { SecurityLockError } from './auth/security-lock.js';
@@ -27,7 +22,7 @@ import {
   IDENTITY_KYC_PROFILE_UPLOAD,
 } from '@intafaced/contracts/identity-kyc-profile-procedures';
 import { z } from 'zod';
-import { router, publicProcedure, protectedProcedure, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, publicProcedure, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { callFounderControl, type FounderControlsPort } from './controls/founder-controls-router.js';
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
@@ -62,7 +57,6 @@ import {
 } from './auth/auth-service.js';
 import type { RankService } from './rank/rank-service.js';
 import { HANDLE_LOOKUP_RATE_LIMITED, HandleLookupLimiter, normaliseHandleQuery, type HandleLookupLimiterPort } from './handle-lookup.js';
-import { normalisePayeeEmail, normalisePayeePhone } from './payee-search.js';
 import { affiliateFreezeHonestyLine } from './affiliates/admin-tree-read.js';
 import { ReferralError } from './affiliates/referral-tree.js';
 import type { ReferralService } from './affiliates/referral-service.js';
@@ -584,10 +578,6 @@ export function toTrpcError(err: unknown): TRPCError {
     case 'auth.email_confirm_used':
     case 'auth.email_confirm_code_invalid':
       return new TRPCError({ code: 'BAD_REQUEST', message, cause: err });
-    case 'auth.payee_email_unconfirmed':
-    case 'auth.payee_phone_unverified':
-    case 'auth.payee_phone_unset':
-      return new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     case 'auth.request_window_unset':
       return new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     case 'auth.step_up_required':
@@ -719,18 +709,6 @@ function waveView(w: WaitlistWave): z.infer<typeof waveOutput> {
 }
 
 const inlineSchema1 = z.object({ ok: z.boolean(), service: z.literal('svc-identity') });
-const inlineSchema2 = z
-  .object({
-    emailConsent: z.boolean().optional(),
-    phoneConsent: z.boolean().optional(),
-    phone: z.string().max(32).nullable().optional(),
-  })
-  .strict()
-  .refine(
-    (value) => value.emailConsent !== undefined || value.phoneConsent !== undefined || value.phone !== undefined,
-    'Nothing to change',
-  );
-const inlineSchema3 = z.object({ emailConsent: z.boolean(), phoneConsent: z.boolean(), phoneOnFile: z.boolean() });
 const inlineSchema4 = z.object({
   invite: z.string().min(1).max(100),
   handle: z.string().regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores'),
@@ -1199,55 +1177,6 @@ export function createIdentityRouter(
         },
         codedRefusal,
       ),
-
-      searchPayees: mountRecord(
-        IDENTITY_USERS_SEARCH_PAYEES,
-        async ({ ctx, input }) => {
-          if (ctx.principal.kid) {
-            throw new TRPCError({ code: 'FORBIDDEN', message: 'Payee search needs a signed-in session' });
-          }
-          if (!(await handleLookupLimiter.tryTake(ctx.principal.userId))) {
-            throw new TRPCError({
-              code: 'TOO_MANY_REQUESTS',
-              message: `Too many lookups. Try again in a minute. [${HANDLE_LOOKUP_RATE_LIMITED}]`,
-            });
-          }
-          const email = input.email === undefined ? undefined : normalisePayeeEmail(input.email);
-          const phone = input.phone === undefined ? undefined : normalisePayeePhone(input.phone);
-          if (email === null || phone === null || (email === undefined && phone === undefined)) return { found: false as const };
-          const hit = await auth.searchPayee(email !== undefined ? { email } : { phone: phone as string });
-          if (!hit) return { found: false as const };
-          return { found: true as const, userId: hit.userId, handle: hit.handle, self: hit.userId === ctx.principal.userId };
-        },
-        codedRefusal,
-      ),
-
-      setPayeeSearchConsent: protectedProcedure
-        .input(inlineSchema2)
-        .output(inlineSchema3)
-        .mutation(async ({ ctx, input }) => {
-          if (ctx.principal.kid) {
-            throw new TRPCError({ code: 'FORBIDDEN', message: 'Payee search settings need a signed-in session' });
-          }
-          let phone: string | null | undefined;
-          if (input.phone === undefined) phone = undefined;
-          else if (input.phone === null) phone = null;
-          else {
-            phone = normalisePayeePhone(input.phone);
-            if (phone === null) {
-              throw new TRPCError({ code: 'BAD_REQUEST', message: 'Phone numbers are stored as E.164 [identity.payee_phone_invalid]' });
-            }
-          }
-          try {
-            return await auth.setPayeeSearchConsent(ctx.principal.userId, {
-              ...(input.emailConsent !== undefined ? { emailConsent: input.emailConsent } : {}),
-              ...(input.phoneConsent !== undefined ? { phoneConsent: input.phoneConsent } : {}),
-              ...(phone !== undefined ? { phone } : {}),
-            });
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
     }),
 
     auth: router({

@@ -285,9 +285,6 @@ export class AuthError extends Error {
       | 'auth.api_key_expired'
       | 'auth.edge_unauthenticated'
       | 'auth.ip_allowlist_required'
-      | 'auth.payee_email_unconfirmed'
-      | 'auth.payee_phone_unverified'
-      | 'auth.payee_phone_unset'
       | 'auth.step_up_required'
       | 'auth.step_up_expired'
       | 'pay.role_not_allowed',
@@ -489,7 +486,6 @@ const PinnedRow = z.object({ pinned: z.boolean() });
 const IntCountRow = z.object({ n: z.number() });
 const TextCountRow = z.object({ n: z.string() });
 const HandleEmailRow = z.object({ handle: z.string(), email: z.string() });
-const IdHandleRow = z.object({ id: z.string(), handle: z.string() });
 const PasswordStatusRow = z.object({ password_hash: z.string(), status: UserStatus });
 const SecondStepUserRow = z.object({
   id: z.string(),
@@ -531,14 +527,6 @@ const CampaignParticipantRow = z.object({
 });
 const HandleLookupRow = z.object({ id: z.string(), handle: z.string(), handle_discoverable: z.boolean() });
 const PayeeCardRow = z.object({ display_name: z.string().nullable(), member_since: z.string(), handle_discoverable: z.boolean() });
-const PayeeConsentRow = z.object({
-  phone: z.string().nullable(),
-  payee_email_consent: z.boolean(),
-  payee_phone_consent: z.boolean(),
-  status: UserStatus,
-  email_verified_at: z.date().nullable(),
-  phone_verified_at: z.date().nullable(),
-});
 const SelfFreezeRow = z.object({ reason: z.enum(SELF_FREEZE_REASONS), since: z.date() });
 const SessionTierRow = z.object({ tier: KycTierValue, reviewed_by: z.string().nullable() });
 const SessionClaimsRow = z.object({ family_id: z.string(), trusted_device_id: z.string().nullable() });
@@ -2949,106 +2937,6 @@ export class AuthService {
     );
     const row = rows[0];
     return row ? { name: row.display_name, memberSince: row.member_since, discoverable: row.handle_discoverable } : null;
-  }
-
-  async searchPayee(query: { email: string } | { phone: string }): Promise<{ userId: string; handle: string } | null> {
-    const rows =
-      'email' in query
-        ? IdHandleRow.array().parse(
-            await this.sql`
-            SELECT id, handle FROM users
-             WHERE email = ${query.email}
-               AND status = 'active'
-               AND payee_email_consent = true
-               AND email_verified_at IS NOT NULL
-            UNION ALL
-            SELECT u.id, u.handle FROM receive_contacts c JOIN users u ON u.id = c.user_id
-             WHERE c.channel = 'email' AND c.target = ${query.email}
-               AND c.verified_at IS NOT NULL
-               AND u.status = 'active'
-             LIMIT 3`,
-          )
-        : IdHandleRow.array().parse(
-            await this.sql`
-            SELECT id, handle FROM users
-             WHERE phone = ${query.phone}
-               AND status = 'active'
-               AND payee_phone_consent = true
-               AND phone_verified_at IS NOT NULL
-            UNION ALL
-            SELECT u.id, u.handle FROM receive_contacts c JOIN users u ON u.id = c.user_id
-             WHERE c.channel = 'phone' AND c.target = ${query.phone}
-               AND c.verified_at IS NOT NULL
-               AND u.status = 'active'
-             LIMIT 3`,
-          );
-    const ids = new Set(rows.map((row) => row.id));
-    if (ids.size !== 1) return null;
-    const row = rows[0]!;
-    return { userId: row.id, handle: row.handle };
-  }
-
-  async setPayeeSearchConsent(
-    userId: string,
-    input: { emailConsent?: boolean; phoneConsent?: boolean; phone?: string | null },
-  ): Promise<{ emailConsent: boolean; phoneConsent: boolean; phoneOnFile: boolean }> {
-    return transaction(this.sql, async (tx) => {
-      const rows = PayeeConsentRow.array().parse(
-        await tx`
-        SELECT phone, payee_email_consent, payee_phone_consent, status, email_verified_at, phone_verified_at
-          FROM users WHERE id = ${userId} FOR UPDATE
-      `,
-      );
-      const row = rows[0];
-      if (!row || row.status !== 'active') throw new AuthError('Account is unavailable', 'auth.account_frozen');
-      let phone = row.phone;
-      let emailConsent = row.payee_email_consent;
-      let phoneConsent = row.payee_phone_consent;
-      let phoneVerifiedAt = row.phone_verified_at;
-      let phoneEvent: 'phone_set' | 'phone_cleared' | null = null;
-      if (input.phone === null) {
-        if (phone !== null) phoneEvent = 'phone_cleared';
-        phone = null;
-        phoneConsent = false;
-        phoneVerifiedAt = null;
-      } else if (typeof input.phone === 'string') {
-        phone = input.phone;
-        phoneEvent = 'phone_set';
-        phoneConsent = false;
-        phoneVerifiedAt = null;
-      }
-      if (input.emailConsent !== undefined) emailConsent = input.emailConsent;
-      if (input.phoneConsent !== undefined) phoneConsent = input.phoneConsent;
-      if (emailConsent && row.email_verified_at == null) {
-        throw new AuthError('Confirm your email before people can find you by it', 'auth.payee_email_unconfirmed');
-      }
-      if (phoneConsent && phoneVerifiedAt == null) {
-        throw new AuthError('Verify your phone before people can find you by it', 'auth.payee_phone_unverified');
-      }
-      if (phoneConsent && phone === null) {
-        throw new AuthError('Add a phone number before people can find you by it', 'auth.payee_phone_unset');
-      }
-      await tx`
-        UPDATE users
-           SET phone = ${phone},
-               phone_verified_at = ${phoneVerifiedAt},
-               payee_email_consent = ${emailConsent},
-               payee_phone_consent = ${phoneConsent},
-               updated_at = now()
-         WHERE id = ${userId}
-      `;
-      await tx`
-        INSERT INTO payee_search_audit (user_id, event, email_consent, phone_consent)
-        VALUES (${userId}, 'consent', ${emailConsent}, ${phoneConsent})
-      `;
-      if (phoneEvent) {
-        await tx`
-          INSERT INTO payee_search_audit (user_id, event, email_consent, phone_consent)
-          VALUES (${userId}, ${phoneEvent}, ${emailConsent}, ${phoneConsent})
-        `;
-      }
-      return { emailConsent, phoneConsent, phoneOnFile: phone !== null };
-    });
   }
 
   async submitKyc(input: { userId: string; tier: SubmittableKycTier; jurisdiction: string; providerRef?: string }): Promise<KycRecordView> {

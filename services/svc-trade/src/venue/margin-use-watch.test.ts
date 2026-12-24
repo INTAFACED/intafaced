@@ -8,12 +8,14 @@ import {
   type UserVenue,
   type UserVenueAccount,
   type UserVenueAccountSummary,
+  type UserVenuePosition,
   type VenueIntent,
 } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { marginUseOf } from './desk-snapshot.js';
 import { InMemoryMarginUseStore } from './margin-use-store.js';
-import { MarginUseWatch, marginUseLevels, type MarginUseWarning } from './margin-use-watch.js';
+import { MarginUseUnreadError, MarginUseWatch, marginUseLevels, type MarginUseWarning } from './margin-use-watch.js';
+import { requestLane } from './venue-lane.js';
 
 const a = parseAmount;
 const PERSON = '11111111-1111-4111-8111-1111111111d1';
@@ -95,6 +97,7 @@ async function world(levels: readonly Amount[] | null = LEVELS) {
   const watch = new MarginUseWatch({
     venue: async () => sim,
     accounts: async () => signed,
+    orderedSince: async () => [],
     store,
     keepForMarginHistory: async (account, read) => {
       kept.push({ owner: account.owner, equity: formatAmount(read.value.equity) });
@@ -187,6 +190,7 @@ describe('the margin-use warning, on by default', () => {
           });
         return { venueId: VENUE_ID, value: summary(used), asOf: at };
       },
+      positions: async () => ({ venueId: VENUE_ID, value: [partial<UserVenuePosition>({ symbol: 'BTC-PERP' })], asOf: at }),
     });
     const store = new InMemoryMarginUseStore();
     const warnings: MarginUseWarning[] = [];
@@ -194,6 +198,7 @@ describe('the margin-use warning, on by default', () => {
     const watch = new MarginUseWatch({
       venue: async () => venue,
       accounts: async () => [{ userId: PERSON, owner, subAccount: null }],
+      orderedSince: async () => [],
       store,
       keepForMarginHistory: async (account) => {
         kept.push(account.owner);
@@ -227,5 +232,77 @@ describe('the margin-use warning, on by default', () => {
     used = '85';
     await watch.tick();
     expect(warnings).toHaveLength(1);
+  });
+
+  // Catches: an open position whose margin is read in the turn of its name among hundreds of accounts, so with the background
+  // share spent its warning comes hours late or never (#17180); types see a list read in some order, and the
+  // cases above have one account and a venue that answers.
+  it('while the background share is spent: the open position is read every pass, a refused one is first on the next, and Home says when none was', async () => {
+    const VENUE_ID = 'hyperliquid-testnet';
+    const START = Date.UTC(2026, 11, 24, 2, 0, 0);
+    let now = START;
+    const nth = (n: number) => `0x${n.toString(16).padStart(40, '0')}`;
+    const OPEN = nth(200);
+    const ORDERED = nth(150);
+    const everyone = Array.from({ length: 200 }, (_, i) => ({ userId: i === 199 ? PERSON : OTHER, owner: nth(i + 1), subAccount: null }));
+    let refuse: 'background' | 'all' = 'background';
+    let use = '50';
+    const sent: { owner: string; lane: string }[] = [];
+    const answer = <T>(owner: string, value: T) => {
+      const lane = requestLane() ?? 'background';
+      sent.push({ owner, lane });
+      if (refuse === 'all' || lane === 'background')
+        throw new VenueRefusalError({ venueId: VENUE_ID, code: 'venue_down', detail: 'TEST share spent', retryAfterSeconds: 8 });
+      return { venueId: VENUE_ID, value, asOf: new Date(now) };
+    };
+    const venue = partial<UserVenue>({
+      venue: partial<UserVenue['venue']>({ id: VENUE_ID, proofLevel: 'partner-sandbox' }),
+      positions: async ({ owner }) => answer(owner, owner === OPEN ? [partial<UserVenuePosition>({ symbol: 'BTC-PERP' })] : []),
+      accountSummary: async ({ owner }) =>
+        answer(owner, partial<UserVenueAccountSummary>({ asset: 'USDC', equity: a('100'), usedMargin: a(use) })),
+    });
+    const store = new InMemoryMarginUseStore();
+    await store.setRead(VENUE_ID, { owner: OPEN, subAccount: null, open: true, readAt: new Date(START) });
+    const warnings: MarginUseWarning[] = [];
+    const watch = new MarginUseWatch({
+      venue: async () => venue,
+      accounts: async () => everyone,
+      orderedSince: async () => [{ owner: ORDERED, subAccount: null, at: new Date(START - 1_000) }],
+      store,
+      keepForMarginHistory: async () => undefined,
+      publish: async (w) => {
+        warnings.push(w);
+      },
+      levels: LEVELS,
+      now: () => new Date(now),
+      restPerMinute: 24,
+    });
+    const pass = async () => {
+      sent.length = 0;
+      await watch.tick();
+      now += 15_000;
+      return {
+        inWatch: sent.filter((r) => r.lane === 'watch').map((r) => r.owner),
+        others: sent.filter((r) => r.lane === 'background').length,
+      };
+    };
+
+    expect(await pass()).toEqual({ inWatch: [ORDERED, OPEN], others: 1 });
+    use = '85';
+    expect(await pass()).toEqual({ inWatch: [OPEN], others: 1 });
+    expect(warnings).toMatchObject([{ userId: PERSON, owner: OPEN, level: '80', marginUse: '85' }]);
+
+    refuse = 'all';
+    expect((await pass()).inWatch).toEqual([OPEN]);
+    expect((await pass()).inWatch).toEqual([OPEN]);
+    refuse = 'background';
+    use = '50';
+    expect((await pass()).inWatch).toEqual([OPEN]);
+    expect(await watch.workItems(PERSON)).toEqual([]);
+
+    refuse = 'all';
+    for (let i = 0; i < 21; i += 1) await pass();
+    await expect(watch.workItems(PERSON)).rejects.toBeInstanceOf(MarginUseUnreadError);
+    expect(await watch.workItems(OTHER)).toEqual([]);
   });
 });
