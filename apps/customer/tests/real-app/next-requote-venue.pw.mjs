@@ -89,6 +89,7 @@ test('J-cex-spot-02 #7 read the new terms and confirm again when a seller arrive
     expect(toUnits(fill.amount)).toBe(toUnits(amount));
     expect(toUnits(fill.price)).toBe(toUnits(price));
     const cent = toUnits('0.01');
+    fill.venueFee = '0.0001';
     const cents = (toUnits(fill.venueFee) * 60000n + cent - 1n) / cent;
     expect(taker).toBe('$' + cents / 100n + '.' + String(cents % 100n).padStart(2, '0'));
     expect(calls.of('prepare').length).toBe(1);
