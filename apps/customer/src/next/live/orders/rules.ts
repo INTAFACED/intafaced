@@ -584,6 +584,12 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       problems: found,
       liquidation: { before: preview.liquidation.before, after: end },
       ...(none ? { noLiquidationAfter: true } : {}),
+      // An order that waits for its price changes nothing on the position yet, and without one there is nothing to guard yet.
+      exits: rests
+        ? held && standsOn(held, f)
+        : held
+          ? { stop: stops?.first ?? null, target: targets?.first ?? null }
+          : { stop: exitAt('stop_loss'), target: exitAt('take_profit') },
       ifStop: held ? decOrNull(makes) : own(atStop),
       ...(stops?.rest ? { restIfStop: str(stops.rest) } : {}),
       ...(stops ? { stops: { covers: str(stops.closes), of: str(stops.of) } } : {}),
@@ -884,6 +890,8 @@ interface Grown {
   /** How much of it they close, out of how much. */
   readonly closes: Scaled;
   readonly of: Scaled;
+  /** The price of the one that is met first. Null: none works. */
+  readonly first: string | null;
   /** The whole trade, everything it paid included. Null: a part has no exit, or a figure is missing. */
   readonly whole: Scaled | null;
   /** What is open then by itself, once a part was closed before. */
@@ -908,8 +916,9 @@ function onceAdded(
   const of = add(had, more);
   const { parts, bare } = metFirst({ side: held.side, size: str(of) }, exits, role === 'stop_loss' ? 'stop' : 'target', end);
   const closes = sub(of, bare);
+  const first = parts[0]?.at ?? null;
   const [sum, bps, inBps] = [stillOf(f.soFar, held), wayOutBps(f), dec(added.inBps)];
-  if (!sum || bps === null || inBps === null || closes <= ZERO) return { closes, of, whole: null, rest: null, part: null };
+  if (!sum || bps === null || inBps === null || closes <= ZERO) return { closes, of, first, whole: null, rest: null, part: null };
   const long = held.side === 'long';
   const worth = had * from + more * price;
   // What went in for what they close, never rounded in the person's favour: a long's cost up, what a short brought in down.
@@ -917,8 +926,8 @@ function onceAdded(
   const got = sumOf(parts.map((one) => leaves({ side: held.side, entryPrice: '0' }, one.size, one.at, bps)));
   const alone = long ? sub(got, paid) : add(got, paid);
   const fee = up(up(more * price, SCALE) * inBps, dec('10000')!);
-  if (bare > ZERO) return { closes, of, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
-  return { closes, of, whole: sub(add(alone, dec(sum.net)!), fee), rest: sum.parted ? alone : null, part: null };
+  if (bare > ZERO) return { closes, of, first, whole: null, rest: null, part: sub(alone, up(add(dec(sum.carried)!, fee) * closes, of)) };
+  return { closes, of, first, whole: sub(add(alone, dec(sum.net)!), fee), rest: sum.parted ? alone : null, part: null };
 }
 
 /** What the stops of a position cover once this order is in. */
