@@ -65,3 +65,5 @@ export function bestOf({ open, lately, habits }: Parts, reading: boolean): Findi
   return [...own, ...[...open, ...lately].filter((one) => !own.includes(one))].slice(0, BEST);
 }
 export const plain = ({ stake: _stake, theme: _theme, good: _good, ...one }: Found): Finding => one;
+
+// Only for a preview link: never to be merged.
