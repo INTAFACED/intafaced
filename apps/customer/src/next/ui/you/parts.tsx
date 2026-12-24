@@ -311,6 +311,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
         {list.map((k) => (
           <Row
             key={k.id}
+            className="two"
             face="key"
             name={k.name}
             more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}`}

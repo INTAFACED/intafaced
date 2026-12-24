@@ -380,6 +380,14 @@
   &.did .name {
     color: var(--w3);
   }
+  &.two {
+    padding-block: 6px;
+    & .name small {
+      display: block;
+      margin: 0;
+      white-space: normal;
+    }
+  }
 }
 .you button:is(.y-row, .y-one) {
   transition: background-color 0.12s;
