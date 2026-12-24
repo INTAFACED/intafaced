@@ -78,9 +78,10 @@ export function useHad(): string | null {
     out = useLeftOut();
   // with a place that doesn't answer the sum is of an earlier moment, however short ago
   if (now.is !== 'old' || (out === null && Date.now() - now.at < VISIT_MS)) return null;
-  const today = new Date(now.at).toDateString() === new Date().toDateString();
-  return `What you had ${today ? `at ${hour(now.at)}` : `on ${day(now.at)}`}`;
+  return hadWords(now.at);
 }
+export const hadWords = (at: number): string =>
+  `What you had ${new Date(at).toDateString() === new Date().toDateString() ? `at ${hour(at)}` : `on ${day(at)}`}`;
 /** The total's name while a part of it couldn't be read. */
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';

@@ -27,7 +27,8 @@ function filled(now: Seen, was: Seen): Seen {
   wallet.push(...before.filter((last) => !now.wallet.some((one) => one.chainId === last.chainId)));
   const trading = kept(now.trading, was.trading, Infinity);
   const spending = now.spending && kept(now.spending, was.spending);
-  const between = has(was.between) && was.between.value.length > 0 ? kept(now.between, was.between) : now.between;
+  // beside a trading account that answers it could lie there already, and would stand there twice
+  const between = trading === now.trading ? now.between : kept(now.between, was.between);
   const same =
     trading === now.trading &&
     spending === now.spending &&

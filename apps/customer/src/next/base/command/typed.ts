@@ -431,10 +431,8 @@ const MINE: readonly [RegExp, (p: Plug) => Dec | null | undefined, string, boole
   [/^(equity|futures account)$/, (p) => val(p.account.read())?.equity, 'Your trading account'],
   [
     /^(balance|worth|total|net worth|everything i have)$/,
-    (p) => {
-      const a = val(p.account.read());
-      return a?.everything ?? a?.equity;
-    },
+    // the trading account alone would be another sum under this name
+    (p) => val(p.account.read())?.everything,
     'Everything you have',
   ],
   [/^(margin|margin used)$/, (p) => val(p.account.read())?.marginUsed, 'Held behind your positions'],

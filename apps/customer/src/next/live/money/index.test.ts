@@ -256,7 +256,10 @@ describe('whose money it is', () => {
     inWallet.set(no);
     reading('perps-account-summary:0xann').set(ok({ asset: 'USDC', equity: '1010', free: '1010', usedMargin: '0', withdrawable: '1010' }));
     expect(money.drawnAccount.read()).toMatchObject({ is: 'old', value: { everything: '1200' } });
-    expect(money.ownAccount.read()).toMatchObject({ is: 'known', value: { equity: '1010', inTrading: '1010' } });
+    const own = money.ownAccount.read();
+    expect(own).toMatchObject({ is: 'known', value: { equity: '1010', inTrading: '1010' } });
+    // an earlier sum never stands there as one of now
+    expect('value' in own && 'everything' in own.value).toBe(false);
     expect(money.holdings.read().is).toBe('known');
     expect(amounts()).toEqual([
       ['trading', '1010'],
