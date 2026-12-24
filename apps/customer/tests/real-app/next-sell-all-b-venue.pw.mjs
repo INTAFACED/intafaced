@@ -160,16 +160,42 @@ test('J-cex-spot-05 #8b a first purchase from Markets and one sale of all the sp
   }
   expect(permissions.has('Allow trading')).toBe(true);
 });
-const heard = [];
-test.beforeEach(({ page }) => {
-  page.on('response', async (r) => {
-    if (!/venue/.test(r.url())) return;
-    const at = new Date().toISOString().slice(14, 23);
-    const kept = /convert|best|builder|submit/.test(r.url()) ? (await r.text().catch(() => '?')).slice(0, 260) : '';
-    heard.push(`${at} ${r.status()} ${new URL(r.url()).pathname} ${kept}`);
+let cdp;
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__long = [];
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push([Math.round(e.startTime), Math.round(e.duration)]))).observe({ type: 'longtask', buffered: true });
   });
+  cdp = await page.context().newCDPSession(page);
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 5000 });
+  await cdp.send('Profiler.start');
 });
 test.afterEach(async ({ page }, info) => {
-  if (info.status === info.expectedStatus) return;
-  console.log('LOOK ' + JSON.stringify({ at: new Date().toISOString(), text: (await page.locator('main').innerText().catch(() => '?')).slice(0, 2500), heard: heard.slice(-45) }));
+  const long = await page.evaluate(() => window.__long.filter((x) => x[1] > 700)).catch(() => []);
+  const text = (await page.locator('main').innerText({ timeout: 5000 }).catch(() => '?')).slice(0, 900);
+  const { profile } = await cdp.send('Profiler.stop');
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const up = new Map();
+  for (const n of profile.nodes) for (const c of n.children ?? []) up.set(c, n.id);
+  const self = new Map();
+  profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000));
+  const name = (n) => `${n.callFrame.functionName || '(anon)'}@${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber}:${n.callFrame.columnNumber}`;
+  const top = [...self].sort((a, b) => b[1] - a[1]).slice(0, 14);
+  const texts = new Map();
+  const out = [];
+  for (const [id, ms] of top) {
+    const n = byId.get(id);
+    const stack = [];
+    for (let at = id; at && stack.length < 9; at = up.get(at)) stack.push(name(byId.get(at)));
+    let near = '';
+    const { url, lineNumber, columnNumber } = n.callFrame;
+    if (/^http/.test(url)) {
+      if (!texts.has(url)) texts.set(url, await fetch(url).then((r) => r.text()).catch(() => ''));
+      near = (texts.get(url).split('\n')[lineNumber] ?? '').slice(Math.max(0, columnNumber - 60), columnNumber + 260);
+    }
+    out.push({ ms: Math.round(ms), stack: stack.join(' < '), near });
+  }
+  console.log('LOOK ' + JSON.stringify({ status: info.status, retry: info.retry, long, text }));
+  for (const one of out) console.log('PROF ' + JSON.stringify(one));
 });
