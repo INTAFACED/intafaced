@@ -83,7 +83,7 @@ test('J-cex-spot-02 #7 read the new terms and confirm again when a seller arrive
     const again = calls.of('preview').filter((c) => c.body.intent.kind === 'place_order');
     expect(again.length).toBeGreaterThanOrEqual(2);
     expect(again.at(-1).body.intent.clientOrderKey === again[0].body.intent.clientOrderKey).toBe(true);
-    await button(page, 'Review it again').click();
+    await button(page, /^Review it again\b/).click();
     await expect(hold).toBeEnabled(wait);
     await expect(size).toHaveText('0.01 BTC', wait);
     await expect(fee).not.toHaveText(maker, wait);
