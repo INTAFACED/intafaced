@@ -26,6 +26,7 @@ import { createLasts, type Counted } from './lasts';
 import { createDay } from './markets/day';
 import { createMoves } from './moves';
 import { createOrders } from './orders/engine';
+import { createRest } from './rest';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
@@ -286,6 +287,7 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: createDaily({ userId, lists, alerts, swap: coins.swap, ...day.part }),
+  rest: createRest(trades, orders.preview),
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send: (reviewed) =>
     (coins.made(reviewed) ? coins.send(reviewed) : waiting.send(reviewed)).then((answer) => {

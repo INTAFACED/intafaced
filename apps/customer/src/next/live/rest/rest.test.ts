@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest';
+import type { Account, Event, Fill, Known, Live, Market, Order, Past, Plug, Position, Quote, Trade, Who } from '../../plug';
+import type { Place } from '../../plug/money';
+import { cell, type Cell } from '../cell';
+import { answersFrom } from './index';
+import { spanOf } from './when';
+
+// a Thursday, by this machine's own clock
+const NOW = new Date(2026, 11, 24, 15).getTime();
+const DAY = 86_400_000;
+const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: NOW });
+const NOT_READ = { is: 'unknown', why: 'It could not be read.' } as const;
+/** As much of a thing as the code under test reads. */
+const partial = <T>(one: Partial<T>): T => one as T;
+
+function world() {
+  const reads = {
+    who: cell<Who>(known({ as: 'person', name: null, blocked: null })),
+    account: cell<Account>(
+      known(partial<Account>({ equity: '1000', withdrawable: '600.5', marginUsed: '399.5', today: { change: '-12.345', share: null } })),
+    ),
+    positions: cell<readonly Position[]>(known([])),
+    orders: cell<readonly Order[]>(known([])),
+    past: cell<readonly Past[]>(known([])),
+    trades: cell<readonly Trade[]>(known([])),
+    fills: cell<readonly Fill[]>(known([])),
+    events: cell<readonly Event[]>(known([])),
+    places: cell<readonly Place[]>(NOT_READ),
+    mayLeave: cell<string>(NOT_READ),
+    markets: cell<readonly Market[]>(known([])),
+    quote: (): Live<Quote> => cell<Quote>(NOT_READ),
+    preview: (() => partial<ReturnType<Plug['preview']>>({ ifStop: null, fee: null })) satisfies Plug['preview'],
+    reach: NOW - 7 * DAY,
+    now: () => NOW,
+  };
+  return { reads, ...answersFrom(reads) };
+}
+const long = (market: string, more: Partial<Position> = {}) =>
+  partial<Position>({
+    market,
+    side: 'long',
+    leverage: '5',
+    profit: '-3',
+    stop: null,
+    room: null,
+    liquidation: null,
+    guardsRead: 'known',
+    ...more,
+  });
+
+describe('questions about the own account', () => {
+  // Catches: "you have no stop", "nothing was refused" or "$0 in fees" told while nobody could read it; every one is a valid answer to the types.
+  it('tells nothing of theirs while it could not be read', () => {
+    const { reads, told, asks } = world();
+    const all: readonly Cell<never>[] = [
+      reads.account,
+      reads.positions,
+      reads.orders,
+      reads.past,
+      reads.trades,
+      reads.fills,
+      reads.events,
+    ] as never;
+    for (const one of all) one.set(NOT_READ);
+    for (const asked of [
+      'which have no stop?',
+      'why was my order refused?',
+      'what did I pay in fees?',
+      'where is my deposit?',
+      'why can’t I withdraw?',
+      'how am I doing',
+      'how did I do yesterday',
+      'how far to liquidation?',
+    ])
+      expect(told(asked), asked).toBeNull();
+    expect('value' in asks.read() && asks.read()).toMatchObject({ value: expect.not.arrayContaining(['Which have no stop?']) });
+  });
+
+  // Catches: a stop that couldn't be read told as "No stop", so that somebody sets a second one.
+  it('says "no stop" only where that was read', () => {
+    const { reads, told } = world();
+    reads.positions.set(known([long('BTC-PERP'), long('ETH-PERP', { guardsRead: 'unknown' })]));
+    expect(told('which have no stop?')).toMatchObject({
+      title: 'No stop on BTC',
+      lines: [
+        { words: 'BTC long', text: 'No stop' },
+        { words: 'ETH long', text: 'Not known' },
+      ],
+    });
+    reads.positions.set(known([long('ETH-PERP', { guardsRead: 'unknown' })]));
+    expect(told('which have no stop?')?.title).toBe('Not every stop could be read');
+  });
+
+  // Catches: float sums of money, a fee told as income, and a time that wasn't read answered with the days that were.
+  it('adds fees and results exactly, and only for a time it has read', () => {
+    const { reads, told } = world();
+    const at = NOW - DAY;
+    reads.fills.set(
+      known([partial<Fill>({ at, fee: '0.1' }), partial<Fill>({ at, fee: '0.2' }), partial<Fill>({ at: NOW - 9 * DAY, fee: '50' })]),
+    );
+    reads.events.set(known([partial<Event>({ what: 'funding', at, amount: '-0.05' })]));
+    expect(told('what did I pay in fees?')).toMatchObject({
+      title: '−$0.30 in fees in the last 7 days',
+      lines: [
+        { words: 'Fees', amount: '-0.3' },
+        { words: 'Funding', amount: '-0.05' },
+      ],
+    });
+    expect(told('what did I pay in fees last month?')).toBeNull();
+    const trade = (result: string) => partial<Trade>({ market: 'BTC-PERP', side: 'long', closedAt: at, result });
+    reads.trades.set(known([trade('10.1'), trade('-30.3')]));
+    expect(told('how did I do yesterday')).toMatchObject({ title: 'Your 2 trades lost $20.20 yesterday', lines: [{ amount: '-30.3' }] });
+    expect(told('how did I do last week')).toBeNull();
+    expect(told('why can’t I withdraw?')).toMatchObject({
+      title: '$600.50 can leave your trading account',
+      lines: [{ amount: '1000' }, { amount: '399.5' }, { amount: '600.5' }],
+    });
+  });
+
+  it('places the days people name', () => {
+    const from = (text: string) => {
+      const span = spanOf(text, NOW);
+      return span && span !== 'unknown' ? [new Date(span.from).getDate(), new Date(span.to).getDate()] : span;
+    };
+    expect(from('last week')).toEqual([14, 21]);
+    expect(from('3 days ago')).toEqual([21, 22]);
+    expect(from('on monday')).toEqual([21, 22]);
+    expect(from('since monday')).toBe('unknown');
+    expect(from('in june')).toBe('unknown');
+    expect(from('fees')).toBeNull();
+  });
+});
