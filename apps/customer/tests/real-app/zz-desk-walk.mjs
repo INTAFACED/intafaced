@@ -112,7 +112,7 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
       .catch(() => {});
   };
   me.windows = async () =>
-    (await page.locator('dialog[open],[role=dialog]:visible').allInnerTexts()).map((t) => t.replace(/\s*\n\s*/g, ' · ').slice(0, 900));
+    (await page.locator('dialog[open],[role=dialog]:visible').allInnerTexts()).map((t) => t.replace(/\s*\n\s*/g, ' · ').slice(0, 2400));
   me.ticket = async () =>
     (
       await page
@@ -124,6 +124,60 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
       .slice(0, 900);
   me.table = async (which) =>
     (await page.locator(`section.ledger:visible table.${which} > tbody > tr`).allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  /** Allows trading as next-front.mjs does, and says every question the desk asked and what our service answered. */
+  me.allow = async () => {
+    const began = Date.now();
+    const lines = [];
+    const hear = async (r) => {
+      const path = new URL(r.url()).pathname;
+      if (!/venue\/(session|submit|prepare|protection|builder)/.test(path)) return;
+      const body = await r.json().catch(() => null);
+      const outcome = body?.outcome ?? body?.lastOutcome;
+      const said = path.endsWith('/session')
+        ? `${body?.current?.state} ${body?.current?.agentAddress?.slice(0, 8)}`
+        : outcome
+          ? `accepted ${outcome.accepted} ${outcome.refusal?.detail ?? ''}`
+          : (body?.value ?? body?.intafacedCode ?? '');
+      lines.push(`${Date.now() - began} ${r.request().method()} ${path.split('/venue/')[1]} ${r.status()} ${said}`);
+    };
+    page.on('response', hear);
+    let looking = true;
+    const step = page.locator('form[aria-label^="Order for"] .orderAction button');
+    const watch = (async () => {
+      let last = null;
+      while (looking) {
+        const now = (await step.allInnerTexts().catch(() => [])).join(' | ').replace(/\s+/g, ' ');
+        if (now !== last) lines.push(`${Date.now() - began} BUTTON ${now}`);
+        last = now;
+        await new Promise((go) => setTimeout(go, 40));
+      }
+    })();
+    try {
+      return await nf.openToTrade(page, who, privateKey);
+    } finally {
+      looking = false;
+      await watch;
+      page.off('response', hear);
+      say('   asked and answered:', lines);
+    }
+  };
+  /** The rows of the orders that hold this price, as the desk writes it. */
+  me.orderAt = (shown) =>
+    page
+      .locator('table.openOrders tbody tr')
+      .filter({ has: page.getByRole('button', { name: shown, exact: true }) })
+      .first();
+  /** Its tab, where the orders share a pane with the positions. */
+  me.orders = async () => {
+    const tab = page.getByRole('tab', { name: /^Open orders/ });
+    if (await tab.count()) await tab.click();
+  };
+  me.risk = async () => {
+    await me.away();
+    await page.getByRole('button', { name: 'What can hurt me?', exact: true }).locator('visible=true').first().click();
+    await still(page, { quiet: 4_000, within: 40_000 });
+    say('   says:', await me.windows());
+  };
   me.away = async () => {
     for (let i = 0; i < 4 && (await page.getByRole('dialog').count()) > 0; i += 1) {
       await page.keyboard.press('Escape');

@@ -12,7 +12,7 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
   const form = page.getByRole('form', { name: /^Order for / });
   const until = (what, ms = 30_000) => expect.poll(async () => what(await held(owner)), { timeout: ms }).toBe(true);
   await step('allow trading', async () => {
-    await nf.openToTrade(page, w.who, w.privateKey);
+    await w.allow();
     await w.compare();
   });
 
@@ -33,6 +33,7 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
   await tries('smaller than the smallest order: 0.0033 ETH, worth 9.90', { ...eth, size: '0.0033' });
   await tries('just the smallest order: 0.0034 ETH, worth 10.20', { ...eth, size: '0.0034' });
   await step('half of a position that is too small to halve', async () => {
+    await w.away();
     await w.compare();
     await nf.closeHalf(page, 'ETH-PERP').button.click();
     await w.confirm();
@@ -60,23 +61,22 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await form.getByRole('button', { name: '+ Target', exact: true }).click();
     await form.locator('.field[data-label="Target price"] input').fill('3200');
   });
-  await step('change its price', async () => {
+  const change = async (shown, name, value) => {
     await w.away();
-    await w.compare();
-    await w.through(await nf.anotherPrice(page, '2900', '2880'));
-    await until((h) => h.orders.some((o) => / 2880 /.test(o)));
+    await w.orders();
+    await w.orderAt(shown).getByRole('button', { name: shown, exact: true }).click();
+    const card = page.getByRole('dialog');
+    await card.locator(`.field[data-label="${name}"] input`).fill(value);
+    await still(page);
+    say('   its window:', await w.windows());
+    await card.getByRole('button', { name: 'Review change', exact: true }).click();
+    await w.confirm();
     await still(page);
     await w.away();
     await w.compare();
-  });
-  await step('change its size', async () => {
-    const one = await nf.anotherPrice(page, '2880', '2880');
-    await page.getByRole('dialog').locator('.field[data-label="Size"] input').fill('0.05');
-    await w.through(one);
-    await still(page);
-    await w.away();
-    await w.compare();
-  });
+  };
+  await step('change its price', () => change('2,900.0', 'Price', '2880'));
+  await step('change its size', () => change('2,880.0', 'Size', '0.05'));
   await step('it fills when the price gets there, and its stop and target stand', async () => {
     await mark('ETH-PERP', 2870);
     await until((h) => h.positions.length === 1, 45_000);
@@ -84,13 +84,14 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await w.compare();
     await mark('ETH-PERP', 3000);
   });
-  await step('close with a limit, from the ticket', async () => {
+  const limitClose = async (share) => {
     await w.away();
     await still(page);
-    await form.locator('label', { hasText: 'Reduce only' }).locator('input').check();
+    const only = form.locator('label', { hasText: 'Reduce only' }).locator('input');
+    if (!(await only.isChecked())) await only.check();
     await form.getByRole('button', { name: 'limit', exact: true }).click();
     await form.locator('.field[data-label="Limit price"] input').fill('3100');
-    await form.locator('.field[data-label="Close"] input').fill('100');
+    await form.locator('.field[data-label="Close"] input').fill(share);
     await still(page);
     say('   ticket:', await w.ticket());
     await form.locator('button[type="submit"]').click();
@@ -98,9 +99,22 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await still(page);
     await w.away();
     await w.compare();
+  };
+  await step('close all of it with a limit, while its stop and target rest', () => limitClose('100'));
+  await step('take the target off, then close all of it with a limit', async () => {
+    await page
+      .locator('table.openPositions tbody tr')
+      .getByRole('button', { name: /^Edit .* exits$/ })
+      .click();
+    const card = page.getByRole('dialog');
+    await card.locator('.field[data-label="Take profit"] input').fill('');
+    await card.getByRole('button', { name: 'Review exits', exact: true }).click();
+    await w.confirm();
+    await still(page);
+    await limitClose('100');
   });
   await step('cancel all orders', async () => {
-    await page.getByRole('tab', { name: /^Open orders/ }).click();
+    await w.orders();
     await page.getByRole('button', { name: 'Cancel all', exact: true }).click();
     await w.confirm();
     await still(page);
@@ -120,29 +134,22 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
   });
   await step('cancel the post only one', async () => {
     await w.away();
-    await w.through(nf.cancel(page, '2900'));
+    await w.orders();
+    await w
+      .orderAt('2,900.0')
+      .getByRole('button', { name: /^Cancel / })
+      .click();
+    await w.confirm();
     await until((h) => h.orders.length === 0);
     await w.away();
+    await w.compare();
   });
-  await tries('post only at a price that would trade at once', { ...eth, size: '0.1', price: '3010' });
-  await tries('fill at once or not at all', { ...eth, size: '0.1', price: '3010' }, async () => {
-    await form
-      .locator('.expires select')
-      .selectOption({ label: 'IOC' }, { timeout: 2000 })
-      .catch((e) => say('   no IOC here:', String(e).slice(0, 100)));
+  await tries('post only at a price that would trade at once', { ...eth, size: '0.1', price: '3010' }, async () => {
+    await form.locator('.expires select').selectOption({ label: 'Post only' });
   });
-  await step('clear', async () => {
+  await step('nothing came of it', async () => {
     await w.away();
-    const { positions } = await held(owner);
-    if (positions.length) await w.through(nf.closeAll(page, 'ETH-PERP'));
-    await w.away();
-    const all = page.getByRole('button', { name: 'Cancel all', exact: true });
-    await page.getByRole('tab', { name: /^Open orders/ }).click();
-    if (await all.isVisible()) {
-      await all.click();
-      await w.confirm();
-    }
-    await w.away();
+    await w.compare();
   });
 
   // ⌘K: orders that wait
@@ -153,7 +160,7 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await still(page);
     say('   windows:', await w.windows());
     await w.away();
-    await page.getByRole('tab', { name: /^Open orders/ }).click();
+    await w.orders();
     say('   rows:', await w.table('openOrders'));
     const began = Date.now();
     await mark('ETH-PERP', 2945);
@@ -179,8 +186,10 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await page.getByRole('button', { name: /Let it wait/ }).click();
     await still(page);
     await w.away();
-    await mark('ETH-PERP', 3055);
+    await w.orders();
+    say('   rows:', await w.table('openOrders'));
     const [before] = (await held(owner)).positions;
+    await mark('ETH-PERP', 3055);
     await until((h) => h.positions[0] !== before && h.positions.length === 1, 60_000);
     await still(page);
     await w.compare();
@@ -189,7 +198,7 @@ test('the new desk on play money: orders that wait, smallest sizes and price ste
     await w.type('if eth falls to 2900, long eth risk 25 stop 2800', { enter: true });
     await still(page);
     await w.away();
-    await page.getByRole('tab', { name: /^Open orders/ }).click();
+    await w.orders();
     say('   rows:', await w.table('openOrders'));
     await page.getByRole('button', { name: 'Take away' }).first().click();
     await still(page);

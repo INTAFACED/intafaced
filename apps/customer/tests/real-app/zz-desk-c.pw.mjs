@@ -20,7 +20,7 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
           `${m.symbol} ${m.mark?.value ?? ''} lot ${m.lotSize} tick ${m.tickSize} ${m.maxLeverageBps / 10000}x ${m.marginModes?.join('/')}`,
       ),
     );
-    await nf.openToTrade(page, w.who, w.privateKey);
+    await w.allow();
     await w.compare();
   });
   await step('a typed trade', async () => {
@@ -34,6 +34,8 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
       ),
     );
     await still(page);
+    await page.getByRole('button', { name: /^Show ETH/ }).click();
+    await expect(page.locator('section.strip')).toContainText('ETH-PERP', { timeout: 30_000 });
     await w.away();
     await w.compare();
   });
@@ -54,9 +56,8 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await w.compare();
   });
   await step('what can hurt me, with a coin', async () => {
-    await w.type('what can hurt me', { enter: true });
-    await still(page, { quiet: 6_000, within: 40_000 });
-    say('   says:', await w.windows());
+    await w.type('what can hurt me');
+    await w.risk();
     await w.away();
   });
   await step('a stock, with a stop', async () => {
@@ -83,18 +84,16 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await w.compare();
   });
   await step('what can hurt me, with a stock as well', async () => {
-    await w.type('what can hurt me', { enter: true });
-    await still(page, { quiet: 6_000, within: 40_000 });
-    say('   says:', await w.windows());
+    await w.type('what can hurt me');
+    await w.risk();
     await w.away();
   });
   await step('what can hurt me, with only the stock', async () => {
     await w.through(nf.closeAll(page, 'ETH-PERP'));
     await until((h) => h.positions.length === 1);
     await w.away();
-    await w.type('what can hurt me', { enter: true });
-    await still(page, { quiet: 6_000, within: 40_000 });
-    say('   says:', await w.windows());
+    await w.type('what can hurt me');
+    await w.risk();
     await w.away();
   });
   await step('what can hurt me, with only a coin', async () => {
@@ -108,9 +107,8 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await until((h) => h.positions.length === 1);
     await still(page);
     await w.away();
-    await w.type('what can hurt me', { enter: true });
-    await still(page, { quiet: 6_000, within: 40_000 });
-    say('   says:', await w.windows());
+    await w.type('what can hurt me');
+    await w.risk();
     await w.away();
   });
   await step('⌘K with the arrow down through the charts', async () => {
@@ -172,7 +170,7 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
   });
   const other = await walker(browser, { file: 'd' });
   await other.step('somebody else allows trading', async () => {
-    await nf.openToTrade(other.page, other.who, other.privateKey);
+    await other.allow();
   });
   await other.step('sees a changed link', async () => {
     await other.page.goto('about:blank');
@@ -191,7 +189,18 @@ test('the new desk on play money: typed, shared, taken, and what can hurt', asyn
     await other.page.getByRole('dialog').locator('.field[data-label="Risk"] input').fill('20');
     await still(other.page);
     say('   with 20 at risk:', await other.windows());
-    await other.page.getByRole('dialog').locator('button[type="submit"]').click();
+    const card = other.page.getByRole('dialog');
+    const allow = card.getByRole('button', { name: 'Allow trading', exact: true });
+    if (await allow.count()) {
+      await allow.click();
+      await expect(allow).toHaveCount(0, { timeout: 30_000 });
+      await still(other.page);
+      say('   trading allowed from here:', await other.windows());
+    }
+    await card
+      .getByRole('button', { name: /^Review/ })
+      .first()
+      .click();
     await other.confirm();
     await still(other.page);
     await other.away();

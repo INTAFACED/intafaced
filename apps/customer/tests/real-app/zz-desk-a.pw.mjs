@@ -16,7 +16,7 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
   await step('allow trading', async () => {
     const asked = [];
     page.on('console', (m) => m.type() === 'error' && asked.push(m.text().slice(0, 160)));
-    await nf.openToTrade(page, w.who, w.privateKey);
+    await w.allow();
     say('   ticket:', await w.ticket(), '| console errors:', asked.slice(0, 5));
     say('   signed by the wallet:', 'see requests');
     await w.compare();
@@ -226,27 +226,31 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     await until((h) => h.positions.length === 0 && h.orders.length === 0);
   });
 
-  await step('leverage: the liquidation price before and after', async () => {
-    await nf.fillTicket(page, { market: 'ETH-PERP', side: 'long', size: '3', stop: '2950' });
+  await step('at 10x: the liquidation price in the ticket, on the desk and at the exchange', async () => {
+    const form = page.getByRole('form', { name: /^Order for / });
+    await nf.fillTicket(page, { market: 'ETH-PERP', side: 'long', size: '20', stop: '2950' });
+    await page.locator('.ticket select[aria-label="Leverage"]').selectOption('10');
     await still(page);
-    say('   ticket:', await w.ticket());
+    say('   ticket:', await w.ticket(), '| fee shown', await nf.feeShown(page));
+    say('   button:', await form.locator('button[type="submit"]').isEnabled());
     await w.through(nf.theTrade(page));
     await until((h) => h.positions.length === 1);
     await still(page);
     await w.away();
     await w.compare();
+  });
+  await step('another leverage while it is open', async () => {
     await row('ETH')
       .getByRole('button', { name: /^Edit .* exits$/ })
       .click();
     const card = page.getByRole('dialog');
     await card.locator('summary', { hasText: 'Margin and leverage' }).click();
-    say('   position window:', await w.windows());
-    await card
-      .locator('select[aria-label="Margin mode"]')
-      .selectOption('isolated')
-      .catch((e) => say('   margin mode:', String(e).slice(0, 120)));
+    await card.locator('select[aria-label="Position leverage"]').selectOption('20');
     await card.getByRole('button', { name: 'Review leverage' }).click();
     await w.confirm();
+    await still(page);
+    await w.away();
+    await w.compare();
   });
   await step('turn it around', async () => {
     await w.away();
@@ -261,13 +265,7 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
   await step('the price reaches the stop', async () => {
     const [one] = (await held(owner)).positions;
     say('   before:', one);
-    const edit = row('ETH').getByRole('button', { name: /^Edit .* exits$/ });
-    await edit.click();
-    const card = page.getByRole('dialog');
-    await card.locator('.field[data-label="Stop loss"] input').fill(one.startsWith('long') ? '2950' : '3050');
-    await card.getByRole('button', { name: 'Review exits', exact: true }).click();
-    await w.confirm();
-    await w.away();
+    say('   its stop:', (await held(owner)).orders);
     await mark('ETH-PERP', one.startsWith('long') ? 2940 : 3060);
     await until((h) => h.positions.length === 0, 60_000);
     await still(page);
