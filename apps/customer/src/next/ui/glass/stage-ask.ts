@@ -207,6 +207,22 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
         .map((o) => ({ ...o, which: true as const }))
     : opens(plug, t, deed, rest, could[0] ?? first, could.length ? '' : lost);
 }
+/** Before a number they say what it is: a price, a multiple, a loss. Then it isn't what the trade is worth. */
+const NAMES = /^(?:at|@|limit|entry|stop|stop-?loss|loss|sl|target|profit|tp|lev|leverage|x|risk)$/;
+/** "Sol 1500 3x at 55": from the first word that says something about the trade. */
+function saidOf(rest: string): string {
+  const all = rest.split(/\s+/),
+    n = all.findIndex((w, i) => /^[$@x]?\d/.test(w) || (NAMES.test(w) && all.slice(i + 1, i + 3).some((x) => /^[$@x]?\d/.test(x))));
+  return n < 0 ? '' : all.slice(n).join(' ');
+}
+/** The engine asks "dollars or coins?" of a number that stands alone. This form counts in dollars, and its line says so before Enter. */
+function inDollars(said: string): string | null {
+  const all = said.split(' '),
+    n = all.findIndex(
+      (w, i) => /^\d+(?:\.\d+)?k?$/.test(w) && !NAMES.test(all[i - 1] ?? '') && !/^(?:x|%|percent|times)$/.test(all[i + 1] ?? ''),
+    );
+  return n < 0 ? null : all.map((w, i) => (i === n ? `$${w}` : w)).join(' ');
+}
 /** `lost`: what was asked for by a name nobody here has. */
 function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null, lost: string): readonly Opens[] {
   const bad = /\b(worst|losing|losers?|red)\b/.test(rest),
@@ -286,27 +302,53 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         ];
   const trade = (x: Asset, side: 'long' | 'short', note: string): Opens => {
     // The engine reads what was said of it; without a stop in the sentence the form asks for one.
-    const d = n
-        ? plug.say(
-            `${side} ${whereOf(plug, x) ? marketOf(plug, x) : x.symbol.toLowerCase()} ${rest.slice(n.index)}${/\b(stop|sl)\b/.test(rest) ? '' : ' no stop'}`,
-            null,
-          ).draft
-        : null,
-      size = d?.do === 'open' ? (d.size.in === 'quote' ? d.size.amount : plug.preview(d).value) : null,
-      amount = size ?? (coins ? null : sum);
+    const said = saidOf(rest),
+      name = whereOf(plug, x) ? marketOf(plug, x) : x.symbol.toLowerCase(),
+      read = (words: string) => {
+        const { draft } = plug.say(`${side} ${name} ${words}${/\b(stop|sl)\b/.test(words) ? '' : ' no stop'}`, null);
+        return draft?.do === 'open' ? draft : null;
+      },
+      dollars = coins ? null : inDollars(said),
+      d = said ? (read(said) ?? (dollars ? read(dollars) : null)) : null,
+      // No amount yet: the rest is read beside one that isn't shown.
+      more = d ?? (said && !dollars && !coins && !said.includes('$') ? read(`$100 ${said}`) : null),
+      worth = /\$\s?(\d+(?:\.\d+)?)(k)?/.exec(dollars ?? said),
+      amount = d
+        ? d.size.in === 'quote'
+          ? d.size.amount
+          : plug.preview(d).value
+        : worth && !coins
+          ? String(Number(worth[1]) * (worth[2] ? 1000 : 1))
+          : null,
+      at = more?.kind === 'limit' ? more.price : null,
+      stop = more && more.stop !== 'none' ? more.stop : null,
+      price = (p: string): string => numberWords(Number(p), { maximumFractionDigits: 8 });
     return of(
       side,
       x,
-      `${side === 'long' ? 'Long' : 'Short'} ${nameOf(x)}${amount ? `, ${cash(amount).replace(/\.00$/, '')}` : ''}`,
-      amount ? `${note} Say where it stops.` : note,
+      [
+        `${side === 'long' ? 'Long' : 'Short'} ${nameOf(x)}`,
+        ...(amount ? [cash(amount).replace(/\.00$/, '')] : []),
+        ...(more?.leverage ? [`${more.leverage}×`] : []),
+        ...(at ? [`at ${price(at)}`] : []),
+        ...(stop ? [`stop ${price(stop)}`] : []),
+      ].join(', '),
+      // Never a part dropped without a word: the form would go on with its own leverage, and at once.
+      said && !more
+        ? 'I can’t read all of that. Check every field before you go on.'
+        : amount && !stop
+          ? `${note} Say where it stops.`
+          : note,
       {
         k: 'trade',
         id: x.id,
         market: marketOf(plug, x),
         side,
         ...(amount ? { amount } : {}),
-        ...(d?.do === 'open' && d.leverage && /\d\s?x\b/.test(rest) ? { lever: Number(d.leverage) } : {}),
-        ...(d?.do === 'open' && d.target !== 'none' ? { target: d.target } : {}),
+        ...(more?.leverage ? { lever: Number(more.leverage) } : {}),
+        ...(at ? { at } : {}),
+        ...(stop ? { stop } : {}),
+        ...(more && more.target !== 'none' ? { target: more.target } : {}),
       },
       amount ? 'Go on' : 'Say how much',
     );
