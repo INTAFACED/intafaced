@@ -73,7 +73,7 @@ export const topUpDone = (d: Draft): { title: string; words: string; now: readon
       ? { title: 'Top-ups are off', words: 'Nothing goes into this trade by itself any more. What was added stays in it.', now: [] }
       : {
           title: 'It tops itself up',
-          words: `Each time no more than ${cash(d.set.at)} is left, ${cash(d.set.each)} goes in, at most ${cash(d.set.most)} in all. Our service watches it, also when this page is closed.`,
+          words: `Each time no more than ${cash(d.set.at)} is left, ${cash(d.set.each)} goes in. Its limit is ${cash(d.set.most)} in all. Our service watches it, also when this page is closed.`,
           now: [],
         };
 
