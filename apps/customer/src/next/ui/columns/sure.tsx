@@ -33,6 +33,7 @@ import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
 import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
+import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn } from './kept.ts';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
@@ -76,10 +77,11 @@ export function useReview<D, R extends { until: number; id: string }>(
     wake(false);
     if (!r) return;
     const t = setTimeout(() => wake(true), 450),
-      end = setTimeout(() => next((n) => n + 1), Math.max(1000, r.until - Date.now() - 300));
+      // never under a hand that is already holding: that hold would end and send nothing
+      end = renew(r.until, () => next((n) => n + 1));
     return () => {
       clearTimeout(t);
-      clearTimeout(end);
+      end();
     };
   }, [r]);
   return { r, no, awake, again: () => next((n) => n + 1) };
