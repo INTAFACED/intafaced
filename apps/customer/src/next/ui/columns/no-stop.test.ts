@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Account, Danger } from '../../plug.ts';
-import { mostLost, withoutStop } from './no-stop.ts';
+import { mostLost, withoutOne, withoutStop } from './no-stop.ts';
 
 const risk = (over: Partial<Danger>): Danger => ({
   kind: 'no stop',
@@ -18,6 +18,8 @@ it('says what a trade can lose, as Home does, and never its size', () => {
   expect(withoutStop([risk({ market: 'ETH-PERP', cost: '1' }), risk({})], trade)).toBe(
     'Without a stop you lose about $2,613.40 if it falls 16.3%.',
   );
+  expect(withoutOne([risk({})], trade)).toBe('you lose about $2,613.40 if it falls 16.3%');
+  expect(withoutOne([], trade)).not.toContain('15,106');
   for (const unknown of [null, [], [risk({ cost: null })]]) {
     expect(withoutStop(unknown, trade)).toContain('isn’t known');
     expect(withoutStop(unknown, trade)).not.toContain('15,106');
