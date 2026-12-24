@@ -1060,7 +1060,7 @@ body {
 @media (min-width: 1701px) and (max-width: 1800px) {
   .home .have {
     & .way {
-      width: 72px;
+      width: 62px;
     }
     & .n {
       width: 80px;
