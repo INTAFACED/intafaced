@@ -28,6 +28,10 @@ export const Pair = ({ name, children, t }: { name: string; children: ReactNode;
     <dd className={t}>{children}</dd>
   </div>
 );
+/** What a stop or a target makes. In the seconds before the exchange has said its fee, that is the move of the price alone, and it says so. */
+const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefined }): JSX.Element => (
+  <>{of === null && bare ? `${cash(bare, true)} before fees` : cash(of, true)}</>
+);
 /** The same as one row of figures, for the strip. */
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
@@ -58,13 +62,13 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.exits?.stop ? (
-          <Pair name={`Stop ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
-            {cash(atStop(v), true)}
+          <Pair name={`Stop ${priced(m, v.exits.stop)}`} t={tone(atStop(v) ?? v.bare?.stop)}>
+            <Makes of={atStop(v)} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {v.exits?.target ? (
-          <Pair name={`Target ${priced(m, v.exits.target)}`} t={tone(atTarget(v))}>
-            {cash(atTarget(v), true)}
+          <Pair name={`Target ${priced(m, v.exits.target)}`} t={tone(atTarget(v) ?? v.bare?.target)}>
+            <Makes of={atTarget(v)} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

@@ -849,6 +849,8 @@ describe('the stop its owner asked for', () => {
     expect(words).toContain('before fees');
     expect(words).not.toContain('fees included');
     expect(preview.ifStop).toBeNull();
+    // what the move alone costs is still said, as that: 0.5 from 3015, the worst price it may get, to 2900
+    expect(preview).toMatchObject({ size: '0.5', worst: '3015', bare: { stop: '-57.5', target: null } });
   });
 
   // Catches: a limit that somebody gets past, one that shuts the way out, and one that only warns and stops all the same.

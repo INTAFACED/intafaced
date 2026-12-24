@@ -19,7 +19,7 @@ import {
 } from 'react';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import type { MarketId, Plug } from '../../plug.ts';
-import { sells } from '../columns/can.ts';
+import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
@@ -446,7 +446,7 @@ function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(p: Page
   return (
     <>
       <div className="quick">
-        {PRESSES.map(([w, s, p]) => (
+        {PRESSES.filter(([, , p]) => leads(plug, p)).map(([w, s, p]) => (
           <button key={w} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => go(p)}>
             <Sign of={s} />
             {w}

@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest';
 import { waysOf } from './ways';
+import { leads } from '../../ui/columns/can';
+import type { Page } from '../../ui/columns/trail';
+import type { Plug } from '../../plug';
+import type { Money } from '../../plug/money';
+import type { Coin } from './have';
+
+const partial = <T>(one: Partial<T>): T => one as T;
 
 const route = {
   chainId: 421614,
@@ -38,4 +45,34 @@ it('names the coin a person sends, never the balance the exchange credits', () =
     dangers: ['Less than 5 USDC is never credited and doesn’t come back.'],
   });
   expect(JSON.stringify(ways)).not.toContain('USDC-PERP');
+});
+
+// Catches: "Add", "Send" and "Withdraw" in front of a new person with play money, where none of them can do anything.
+it('offers with play money only what leads somewhere', () => {
+  const terms = { fees: { networkFee: { known: true, value: '1' }, fee: { known: false } }, arrivalSeconds: 60 };
+  const of = (stays: boolean, coins: readonly Coin[]): Plug => {
+    const value = waysOf({
+      address: '0xme',
+      exchange: 'The exchange',
+      route: { value: null, at: 1 },
+      networks: [{ chainId: 84532, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' }],
+      leaves: '10000',
+      stays,
+      dollar: 'USDC',
+      terms: { value: terms as never, at: 1 },
+      spending: null,
+      into: null,
+    });
+    const ways: Money['ways'] = { read: () => ({ is: 'known', at: 1, value }), watch: () => () => {} };
+    return partial<Plug>({ mode: 'practice', money: partial<Money>({ ways }) });
+  };
+  const pages: readonly Page[] = [
+    { k: 'add' },
+    { k: 'people' },
+    { k: 'shift', from: 'trading', to: 'wallet' },
+    { k: 'markets', buy: true },
+  ];
+  expect(pages.map((page) => leads(of(true, []), page))).toEqual([false, false, false, true]);
+  const coin = { asset: 'ETH', amount: '1', sure: true };
+  expect(pages.map((page) => leads(of(false, [coin]), page))).toEqual([false, true, true, true]);
 });

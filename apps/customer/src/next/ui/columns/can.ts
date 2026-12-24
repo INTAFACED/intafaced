@@ -6,11 +6,25 @@ import { cmp } from '../../base/dec.ts';
 import type { Account, Dec, Holding, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Way, Where } from '../../plug/money.ts';
-import { known } from './trail.ts';
+import { known, type Page } from './trail.ts';
 
 /** Only the play engine can let money arrive by itself. What the exchange calls play money is another thing: there the services are real. */
 const plays = (plug: Plug): boolean => !!plug.money?.pretend;
 export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.read()) ?? [];
+
+/**
+ * Whether a press under the total leads somewhere for this person. Play money doesn't leave, and nothing in an empty wallet can be sent: then the press isn't
+ * there. While the ways are still being read all of them stand, so that nothing jumps for who has money.
+ */
+export function leads(plug: Plug, to: Page): boolean {
+  const all = known(plug.money?.ways.read());
+  if (!all || plays(plug)) return true;
+  const ways = all.filter((w) => !w.off?.never);
+  // on a test network an address of one's own brings nothing in, unless something leads on into trading
+  if (to.k === 'add') return ways.some((w) => w.to === 'trading' || (w.from === 'outside' && plug.mode !== 'practice'));
+  if (to.k === 'people') return ways.some((w) => w.to === 'somebody');
+  return to.k !== 'shift' || ways.some((w) => w.from === to.from && w.to !== 'somebody');
+}
 
 /** Names that stand for an address. */
 export const looksUpNames = plays;

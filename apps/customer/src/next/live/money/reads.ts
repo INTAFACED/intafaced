@@ -150,7 +150,14 @@ export function wallet(get: Get): Network[] {
   return [...new Set([here, APP_CHAIN_ID])].map((chainId): Network => {
     const { name } = networkLabel(chainId);
     const gas = nativeCurrency(chainId);
-    const none = (coins: Network['coins']): Network => ({ chainId, name, coins, unread: [], gas: gas?.symbol ?? null });
+    const none = (coins: Network['coins']): Network => ({
+      chainId,
+      name,
+      coins,
+      unread: [],
+      gas: gas?.symbol ?? null,
+      ...(up?.venue.practice ? { play: true } : {}),
+    });
     // before the exchange has said which coin it takes, the dollars here would stand as a coin without a price, and be missing from the total
     if (!has(says)) return none(says);
     const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
