@@ -15,7 +15,7 @@ import { useVenueRead, VenueReadContext, watchLive, type SharedRead } from './sh
 import { useVenueApi } from './venue-words';
 
 const LISTING_EVERY_MS = 5_000;
-const LISTING_WHILE_STREAMING_MS = 10_000;
+const LISTING_WHILE_STREAMING_MS = 60_000;
 const NAMES_EVERY_MS = 60_000;
 
 const marksOf = (listing: readonly VenueMarket[]): VenueMarks =>

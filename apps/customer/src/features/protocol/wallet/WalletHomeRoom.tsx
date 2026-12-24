@@ -1,12 +1,13 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, useState, type ReactNode } from 'react';
 import { Col, ErrLine, Grid, PageHead, Panel, Skel, useAppProduct } from '@intafaced/ui/app';
 import { AppScope } from '../../../shared/app-system';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { clockTime } from '../../../shared/time';
 import { FreezeSheet } from '../../account';
-import { MoveMoneySheet, type MoveStart } from '../../money';
+import type { MoveStart } from '../../money/move/MoveMoneySheet';
 import { useApi } from '../../session';
 import { useOwnMadeWalletConnectedOnEveryDevice, useVenueMode, type VenueUp } from '../../trade';
 import { createProtocolApi } from '../api';
@@ -38,6 +39,8 @@ import {
 import { BackupSheet, ConnectSheet, WalletSheet } from './wallet-home-sheets';
 import { DESK_MOVES, WalletDesk, WalletDeskBefore, WalletDeskWaiting } from './WalletDesk';
 import { useWallet, WalletProvider } from './WalletProvider';
+
+const MoveMoneySheet = lazyPart(() => import('../../money/move/MoveMoneySheet').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 
 export function WalletHomeRoom() {
   const venue = useVenueMode();
@@ -167,7 +170,11 @@ function Home({ venue, chainId }: { venue: VenueUp | null; chainId: number }) {
       {sheet === 'connect' && <ConnectSheet wallet={wallet} chainId={chainId} rooms={!view.address} onClose={close} t={t} />}
       {sheet === 'wallet' && <WalletSheet chainId={chainId} onClose={close} t={t} />}
       {sheet === 'freeze' && <FreezeSheet onClose={close} />}
-      {moving && <MoveMoneySheet start={moving} onClose={() => setMoving(null)} />}
+      {moving && (
+        <Suspense fallback={null}>
+          <MoveMoneySheet start={moving} onClose={() => setMoving(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }

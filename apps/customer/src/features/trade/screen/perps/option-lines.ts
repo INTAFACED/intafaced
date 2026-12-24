@@ -1,4 +1,4 @@
-import { isTerminalOrder, type Order } from '../../trade-api';
+import type { Order } from '../../trade-api';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { useOpenOrders } from '../desk/data';
 import { optionsCopy } from '../options/copy';
@@ -10,6 +10,8 @@ import { useContractName } from './options-state';
 import { dayDate } from '../../../../shared/time';
 
 const NONE: readonly ChartOrderLine[] = [];
+const TERMINAL_ORDER_STATUS: ReadonlySet<string> = new Set(['closed', 'canceled', 'expired', 'rejected']);
+const isTerminalOrder = (order: Order): boolean => !order.recoveryRequired && TERMINAL_ORDER_STATUS.has(order.status);
 
 export function optionOrderLines(
   baseAsset: string,

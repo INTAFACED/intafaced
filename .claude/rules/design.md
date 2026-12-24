@@ -8,7 +8,7 @@ paths:
 
 The owner is choosing a new look for the customer app (project-state decision PR #5070). Until he has chosen, nothing in this repository says how a new screen should look: not the colours, sizes, spacing and tests of today's screens, and no older note, picture or decision.
 
-- **Don't restyle a screen that exists.** Fix its faults with the parts it already has. Its styles and appearance tests describe what ships today, and they leave when a new screen replaces it.
+- **Leave today's screens alone.** The new front replaces them, so nobody restyles them or repairs what only they get wrong (project-state decision PR #5526). Money, orders, sign-in and the data behind them are still repaired, with the parts a screen already has.
 - **Don't start a new screen from an older look.** What the owner picked and rejected is in the private project-state: `gh api repos/INTAFACED/project-state/contents/design/new-look/README.md -H 'Accept: application/vnd.github.raw'`. His newest words on project-state#5356 win where they differ.
 - **Build it in `apps/customer/src/next/`,** not in `features/`. [Its page](../../apps/customer/src/next/AGENTS.md) says what a screen may import and how it reaches the beta.
 - **Design and everything visual runs on extra high, never below high,** helpers too (project-state decision PR #5479).

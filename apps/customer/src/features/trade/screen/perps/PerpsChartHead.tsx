@@ -202,7 +202,7 @@ export const ChartHead = memo(function ChartHead({
           tone="bare"
           className="icon-btn chart-tool"
           container={menus}
-          items={[
+          items={() => [
             ...(leftOut.tools ? toolItems : []),
             ...intervalItems,
             {

@@ -442,7 +442,7 @@ export function PriceChart({
         { buy: labels.buy.charAt(0), sell: labels.sell.charAt(0) },
       );
     },
-    useRestart([fills, candles, interval, ready, labels.buy, labels.sell]),
+    useRestart([fills, fills.length > 0 ? candles : null, interval, ready, labels.buy, labels.sell]),
   );
 
   const lookKey = JSON.stringify(look);

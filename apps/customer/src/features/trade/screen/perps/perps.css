@@ -933,3 +933,9 @@
     var(--lt-key-fill, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)))
   );
 }
+.pds-note {
+  margin: 0;
+  padding-block: 0.3515625rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+}

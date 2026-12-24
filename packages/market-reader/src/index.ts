@@ -2,8 +2,11 @@ export { MarketReader, type MarketReaderOptions, type MarketReaderStatus } from 
 export { MarketReaderError } from './types.js';
 export type {
   BookFigures,
+  KeptCandles,
+  KeptChart,
   MarketReaderErrorCode,
   MarketReaderEvents,
+  ReadTurn,
   RealBook,
   RealCandle,
   RealFunding,

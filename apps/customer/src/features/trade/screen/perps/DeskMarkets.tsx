@@ -162,7 +162,8 @@ export function DeskMarkets({
     () => (shown ? symbolsOf(shown) : opening || noOwnList ? [] : perps.filter(isOffered).map((m) => m.symbol)),
     [shown, opening, noOwnList, perps],
   );
-  const read = useVenueTickers();
+  const [sortWantsMarks, setSortWantsMarks] = useState(false);
+  const read = useVenueTickers({ withMarks: movers !== null || sortWantsMarks });
   const states = useVenueMarketStates();
   const tickers = useMemo(() => {
     const prices = deskPrices(read);
@@ -175,20 +176,6 @@ export function DeskMarkets({
   const env = useDataEnv();
   const backend = useMemo(() => deskQuotesBackend(env.api, liveMarket), [env]);
   const [live, tell] = useReducer(liveReducer, {});
-  const streamed = symbols.includes(market.symbol) ? [market.symbol] : [];
-  useLiveMarketWatch(() => {
-    const calm = calmly<LiveAction>(tell, (action) => (action.kind === 'frame' ? action.frame.kind : action.kind), FRAMES_EVERY_MS);
-    const stop = watchDeskQuotes(
-      backend,
-      streamed,
-      (frame) => calm.hear({ kind: 'frame', frame }),
-      (symbol) => calm.hear({ kind: 'down', symbol }),
-    );
-    return () => {
-      stop();
-      calm.stop();
-    };
-  }, streamed.join(','));
   const quotes = useMemo(() => quoteRows(symbols, snapshot, live), [symbols, snapshot, live]);
   const listed = useMemo(() => {
     const all = rowsOf(symbols, listing, tickers, quotes).map((r) => {
@@ -209,7 +196,26 @@ export function DeskMarkets({
     [],
     wide ? `watchlist:${PERPS_LIST}` : null,
   );
+  const needsSortMarks = arranged.sorts.length > 0;
+  if (needsSortMarks !== sortWantsMarks) setSortWantsMarks(needsSortMarks);
   const view = arranged.tableProps.view;
+  const hiddenCols = view?.value.hide;
+  const showsBookQuote = kind === 'spot' || !hiddenCols?.includes('bid') || !hiddenCols?.includes('ask');
+  const streamed = showsBookQuote && symbols.includes(market.symbol) ? [market.symbol] : [];
+  useLiveMarketWatch(() => {
+    if (streamed.length === 0) return () => undefined;
+    const calm = calmly<LiveAction>(tell, (action) => (action.kind === 'frame' ? action.frame.kind : action.kind), FRAMES_EVERY_MS);
+    const stop = watchDeskQuotes(
+      backend,
+      streamed,
+      (frame) => calm.hear({ kind: 'frame', frame }),
+      (symbol) => calm.hear({ kind: 'down', symbol }),
+    );
+    return () => {
+      stop();
+      calm.stop();
+    };
+  }, streamed.join(','));
   const order = useHeldOrder(arranged.rows, JSON.stringify([tableId, arranged.sorts, view?.value.filter]), arranged.sorts.length > 0);
   const rows = order.rows;
   const ownOrder = arranged.sorts.length === 0 && rows.length === listed.length;
@@ -646,7 +652,7 @@ export function DeskMarkets({
                       }
                     : null
                 }
-                menu={[...moveItems(r.id), ...rowItems(r.id)]}
+                menu={() => [...moveItems(r.id), ...rowItems(r.id)]}
               />
             )}
             actionLabel={t('Edit list')}
@@ -714,7 +720,7 @@ function RowKeys({
 }: {
   symbol: string;
   own: { list: string; up: boolean; down: boolean; move: (by: 1 | -1) => void; remove: () => void } | null;
-  menu: readonly MenuItemSpec[];
+  menu: readonly MenuItemSpec[] | (() => readonly MenuItemSpec[]);
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const summit = useSummit();
@@ -747,6 +753,7 @@ function RowKeys({
       ) : null}
       <Menu
         tone="quiet"
+        lazy
         size="sm"
         align="end"
         triggerLabel={t('Row menu', { symbol: deskName(symbol) })}
