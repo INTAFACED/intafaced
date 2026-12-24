@@ -29,12 +29,14 @@ export function createLanguageSync(options: {
   userId: string;
   local: () => UiLocale;
   applyRemote: (language: UiLocale) => void;
+  editedSeq?: () => number;
+  clearEdited?: (seq: number) => void;
 }): LanguageSync {
-  const { userId, local, applyRemote } = options;
+  const { userId, local, applyRemote, editedSeq = () => 0, clearEdited = () => undefined } = options;
   let loaded = false;
   let version = 0;
   let record: Stored = null;
-  let agreed: UiLocale = local();
+  let agreed: UiLocale | undefined = editedSeq() > 0 ? undefined : local();
 
   async function read(signal?: AbortSignal): Promise<boolean> {
     const result = await callAs(options.api(), IDENTITY_PREFERENCES_GET, { namespace: ACCOUNT_DISPLAY_NAMESPACE }, displaySchema, {
@@ -52,17 +54,24 @@ export function createLanguageSync(options: {
     if (!(await read(signal)) || signal?.aborted) return 'not-saved';
     const during = local();
     const remote = canonicalUiLocale(record?.locale);
+    if (during !== asked || editedSeq() > 0) {
+      agreed = remote ?? (during !== asked ? asked : undefined);
+      return 'synced';
+    }
     if (remote) applyRemote(remote);
     agreed = local();
-    if (!remote && during !== asked) agreed = asked;
     return 'synced';
   }
 
   async function push(signal?: AbortSignal): Promise<ViewSyncStatus> {
     if (!loaded && !(await read(signal))) return 'not-saved';
     for (let attempt = 0; attempt < 2; attempt++) {
+      const seq = editedSeq();
       const language = local();
-      if (language === agreed) return 'synced';
+      if (language === agreed) {
+        if (seq > 0) clearEdited(seq);
+        return 'synced';
+      }
       const result = await callAs(
         options.api(),
         IDENTITY_PREFERENCES_SET,
@@ -79,6 +88,7 @@ export function createLanguageSync(options: {
         version = result.data.version;
         record = result.data.value;
         agreed = language;
+        if (seq > 0) clearEdited(seq);
         return 'synced';
       }
       if (!isConflict(result) || !(await read(signal))) return 'not-saved';
