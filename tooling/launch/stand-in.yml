@@ -35,6 +35,6 @@ services:
     ports: ['443:443']
     networks:
       default: { aliases: [mail.intafaced.test] }
-      front: { ipv4_address: 172.30.0.11 }
+      front: { ipv4_address: 172.30.0.11, gw_priority: 1 }
     depends_on:
       outside: { condition: service_healthy }

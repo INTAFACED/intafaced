@@ -58,13 +58,14 @@ export async function load({ note, fail, ca }) {
       .stdout.trim()
       .split('\n')
       .map((line) => line.split(' '));
+    const logs = Number(run('sudo', ['du', '-sb', '/var/lib/docker/containers'], { quiet: true, allow: true }).stdout.split('\t')[0]) / 1e6;
     const busiest = use
       .sort((a, b) => parseFloat(b[1]) - parseFloat(a[1]))
       .slice(0, 4)
       .map(([name, cpu, memory]) => `${name.replace('intafaced-', '')} ${cpu} ${memory}`)
       .join(', ');
     note(
-      `${people} people: half of the orders took under ${of(0.5)} ms, 19 of 20 under ${of(0.95)} ms, the slowest ${took.at(-1)} ms (${presses.length} orders, ${no.length} refused, ${failed.length} reads failed, ${out.length} people never got in); ${(cores('machine') - cores('crowd')).toFixed(1)} processor cores of ${cpus().length} for the platform and ${cores('crowd').toFixed(1)} for the crowd itself; busiest: ${busiest}`,
+      `${people} people: half of the orders took under ${of(0.5)} ms, 19 of 20 under ${of(0.95)} ms, the slowest ${took.at(-1)} ms (${presses.length} orders, ${no.length} refused, ${failed.length} reads failed, ${out.length} people never got in); ${(cores('machine') - cores('crowd')).toFixed(1)} processor cores of ${cpus().length} for the platform and ${cores('crowd').toFixed(1)} for the crowd itself; busiest: ${busiest}; the logs are ${logs.toFixed(0)} MB by now`,
     );
     for (const words of new Set([...no.map((one) => one.no), ...failed.map((one) => `${one.failed} ${one.path}`), ...out]))
       console.log(`  ${words}`);

@@ -79,7 +79,15 @@ export async function exchange(path, body) {
 }
 /** Starts them; compose may give up early on one that refuses, and the health says which. */
 export async function start(names, seconds) {
-  const up = compose(['up', '-d', '--no-build', ...names], { quiet: true, allow: true });
+  const go = () => compose(['up', '-d', '--no-build', ...names], { quiet: true, allow: true });
+  let up = go();
+  if (/failed to bind host port/.test(up.text)) {
+    console.log(
+      `docker could not open a port and tries once more: ${up.text.slice(-400)}\n${run('sudo', ['ss', '-tanp', 'sport = :443'], { quiet: true, allow: true }).text}`,
+    );
+    await pause(5_000);
+    up = go();
+  }
   const broken = await healthy(names, seconds);
   if (broken.length > 0 && !up.ok) console.log(up.text.slice(-3000));
   return broken;
