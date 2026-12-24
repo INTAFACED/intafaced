@@ -176,7 +176,7 @@ export function oddRule(o: RuleOrder): string | null {
   return [c.hour, c.day].every((n) => n === null || whole(n, 1_000)) ? null : 'A whole number from 1 to 1,000.';
 }
 /** Whether any part of a rule gets looser. All of it then counts a day later, and the old one holds until then. */
-export function looser(rules: Rules, o: RuleOrder): boolean {
+export function looser(rules: Pick<Rules, 'dayLoss' | 'pause' | 'count'>, o: RuleOrder): boolean {
   const by = <T>(was: (T & { hard: boolean }) | null, to: (T & { hard: boolean }) | null, wider: (was: T, to: T) => boolean): boolean =>
     was !== null && (to === null || (was.hard && !to.hard) || wider(was, to));
   if ('dayLoss' in o) return by(rules.dayLoss.now, o.dayLoss, (was, to) => cmp(to.most, was.most) > 0);
