@@ -8,11 +8,6 @@ type Group = Market['group'];
 
 /** Names the market's own list gets wrong, because two things share one ticker, or doesn't have. By the coin, "xyz:STX", or by the ticker. */
 export const NAMED: Readonly<Record<string, string>> = {
-  OPENAI: 'OpenAI',
-  OAI: 'OpenAI',
-  ANTHROPIC: 'Anthropic',
-  ANTH: 'Anthropic',
-  ANT: 'Anthropic',
   'xyz:STX': 'Seagate',
   'para:STX': 'Seagate',
   GAS: 'Gas',
@@ -91,12 +86,10 @@ const TAGS: readonly [words: string, why: string, symbols: string][] = [
   ['dutch netherlands europe', 'Dutch company', 'ASML'],
   ['europe european', 'Money of the euro area', 'EUR'],
   ['england british uk sterling', 'British money', 'GBP'],
-  ['ai artificial intelligence', 'AI company', 'ANT ANTH ANTHROPIC OAI OPENAI ZHIPU MINIMAX'],
+  ['ai artificial intelligence', 'AI company', 'ZHIPU MINIMAX'],
   ['ai artificial intelligence', 'Makes chips for AI', 'NVDA AMD AVGO TSM'],
   ['ai artificial intelligence', 'Runs computers for AI', 'CRWV NBIS'],
   ['ai artificial intelligence', 'AI coin', 'TAO FET RENDER VIRTUAL'],
-  ['claude', 'Makes Claude', 'ANT ANTH ANTHROPIC'],
-  ['chatgpt gpt', 'Makes ChatGPT', 'OAI OPENAI'],
   [
     'chips semiconductors',
     'Chip company',
@@ -234,8 +227,6 @@ PAXG|A token that stands for one fine troy ounce of gold, kept by the company Pa
 PURR|A cat coin, one of the first on Hyperliquid.|It has no use beyond that.
 kPEPE|A thousand PEPE, a coin about a cartoon frog.|It has no use beyond that.
 kSHIB|A thousand Shiba Inu, a coin about a dog.|It began as an answer to Dogecoin.
-ANT|The AI company that makes Claude.
-OAI|The AI company that makes ChatGPT.
 NVDA|An American company whose chips run most of today’s AI.
 TSLA|An American maker of electric cars and batteries.
 AAPL|The American company behind the iPhone and the Mac.
@@ -281,9 +272,6 @@ JPY|The Japanese yen against the dollar.`
 );
 /** Tickers of the same thing at another venue. */
 const SAME: Readonly<Record<string, string>> = {
-  ANTH: 'ANT',
-  ANTHROPIC: 'ANT',
-  OPENAI: 'OAI',
   SPACEX: 'SPCX',
   SKHY: 'SKHX',
   US500: 'SP500',
