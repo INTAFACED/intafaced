@@ -15,8 +15,8 @@ export const coin = async (page) => {
  */
 const ready = (one) => one.and(one.page().getByRole('button', { disabled: false })).isVisible();
 
+const names = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
 export async function allow(sheet, until, asked, browserWallet) {
-  const names = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   const next = async () => {
     if (await ready(until)) return 'ready';
     for (const name of names) if (!asked.has(name) && (await ready(button(sheet, name)))) return name;
@@ -74,15 +74,35 @@ export async function allow(sheet, until, asked, browserWallet) {
 
 /**
  * Presses what opens a review. It can be pressed while the page still reads what was permitted, so a prompt may take its place before the touch
- * lands: then that prompt is answered first, each of them once (#17774). A touch that was sent is never sent again, and a review sends no order.
+ * lands: then that prompt is answered first, each of them once (#17774). Where it takes the place right under the touch, the touch must do
+ * nothing: it was meant for the review, and once it asked the wallet for the fee (#17797). A review sends no order.
  */
 export async function openReview(sheet, review, asked, browserWallet) {
+  const pages = review.page().getByRole('dialog');
   for (let i = 0; ; i++) {
     await allow(sheet, review, asked, browserWallet);
+    const open = await pages.count(),
+      before = browserWallet?.requests.length;
     try {
-      return await review.tap({ timeout: 5000 });
+      await review.tap({ timeout: 5000 });
     } catch (e) {
       if (i === 5 || /performing tap action/.test(e.message)) throw e;
+      continue;
     }
+    let came = null;
+    const next = async () => {
+      if ((await pages.count()) > open) return 'the review';
+      for (const name of names) if (!asked.has(name) && (await ready(button(sheet, name)))) return name;
+      return null;
+    };
+    await expect
+      .poll(async () => (came = await next()), {
+        timeout: 30_000,
+        message: 'A press on "Review" opens it, or a prompt has taken its place',
+      })
+      .not.toBeNull();
+    expect(browserWallet?.requests.length, 'A press on "Review" asks the wallet for nothing').toBe(before);
+    if (came === 'the review') return;
+    if (i === 5) throw new Error(`"Review" never opened; the last prompt in its place was "${came}"`);
   }
 }
