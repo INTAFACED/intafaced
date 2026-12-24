@@ -68,6 +68,8 @@ const BESIDE = /^(The .+?) was sent at .+? and has no answer yet: we are asking 
 /** Said while the new stop or target, or taking off the old one, has no answer. */
 export const BOTH_MAY_REST = 'Until then the old one may still rest beside the new one.';
 
+/** The exchange has a word of its own for one of which a part filled: the rest of it waits like any other. */
+export const stillWaits = ({ status }: Pick<VenueOrder, 'status'>): boolean => status === 'open' || status === 'partially_filled';
 /** How an order stands whose answer came late (`as-it-stands.ts`). */
 export type Stands =
   | { readonly is: 'as answered' | 'not known' }
@@ -122,7 +124,7 @@ export function became(
   const id = order?.venueClientOrderId ?? order?.venueOrderId;
   const { after = [] } = held;
   // one that is over already is told for good, and of a single step around an order only that step is told
-  const waits = order?.status === 'open' && id && !BESIDE.test(held.words);
+  const waits = order && stillWaits(order) && id && !BESIDE.test(held.words);
   const { side, amount, price, trigger } = order ?? {};
   const kept: Pick<Told, 'order'> =
     waits && side && amount && price
@@ -169,7 +171,7 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
   const unsent = after.map((one) => ` ${one}`).join('');
   if (!order) return `What was sent in ${coin} did reach the exchange.${unsent}`;
   if (didNothing(order)) return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
-  const stands: Stands = order.trigger ? { is: 'as answered' } : { is: order.status === 'open' ? 'open' : 'over', order };
+  const stands: Stands = order.trigger ? { is: 'as answered' } : { is: stillWaits(order) ? 'open' : 'over', order };
   return `${orderWords(market, { ...order, trigger: order.trigger ?? undefined }, stands)}${unsent}`;
 }
 

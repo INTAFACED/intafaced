@@ -130,7 +130,8 @@ it.each<[string, (x: Exchange, id: string) => void, Partial<VenueOrder> | null, 
 ])('tells how it stands now: %s', async (_name, happens, ended, says) => {
   const { x, own, tab, stop, order, id } = await late();
   happens(x, id);
-  own.read(ended ? { ...order, ...ended } : undefined);
+  // the list of the newest orders has every order in it, also one that waits
+  own.read(ended ? { ...order, ...ended } : x.resting(BTC)[0]);
   expect(said(tab.became)).toEqual([says]);
   stop();
 });
@@ -151,6 +152,34 @@ it('says that it is being checked while the list of the exchange isn’t there',
   fresh.put({ open: { value: x.resting(), at: Date.now(), late: true } });
   expect(said(reloaded.became)).toEqual([checked]);
   end();
+});
+
+// Catches: "bought 26,718 of 270,000" without a word about the rest, for good, because a part had filled before the answer came.
+it('goes on following an order of which a part had filled before its answer came', async () => {
+  const x = exchange();
+  const own = lists(x);
+  const tab = x.tab({ lists: own.store });
+  x.faults.set(BTC, 'cut after');
+  expect(await press(tab)).toMatchObject({ result: 'unanswered' });
+  const [order] = x.resting(BTC);
+  x.fill(order!.venueClientOrderId!, '0.1');
+  x.faults.clear();
+  const stop = tab.start();
+  await pass(10_000);
+  const [part] = x.resting(BTC);
+  own.read(part);
+  const bought = (much: string, rest: string) =>
+    `Your order did reach the exchange: bought ${much} of 0.4 BTC at 45,000. The rest ${rest}.`;
+  expect(said(tab.became)).toEqual([bought('0.1', 'still waits there')]);
+  x.fill(part!.venueClientOrderId!, '0.1');
+  own.read(x.resting(BTC)[0]);
+  expect(said(tab.became)).toEqual([bought('0.2', 'still waits there')]);
+  own.put({ open: { value: [], at: Date.now() } });
+  own.put({
+    placed: { value: [{ order: { ...part!, filled: '0.2', status: 'canceled' }, placedAt: new Date().toISOString() }], at: Date.now() },
+  });
+  expect(said(tab.became)).toEqual([bought('0.2', 'was cancelled')]);
+  stop();
 });
 
 // Catches: "it no longer waits there" from a list that set out before the order was there, and a check without an end for somebody who trades a lot.
