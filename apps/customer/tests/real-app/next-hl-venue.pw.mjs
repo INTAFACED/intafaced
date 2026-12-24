@@ -10,6 +10,7 @@ import { hyperliquidForThisFile, sameDecimal, testVenue, venueMinutePassed, venu
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 import {
   accountShown,
+  anotherLeverage,
   anotherPrice,
   anotherStop,
   answer,
@@ -22,6 +23,7 @@ import {
   openToTrade,
   ordersShown,
   positionsShown,
+  reverse,
   review,
   send,
   theTrade,
@@ -179,6 +181,33 @@ async function honestPosition(page, owner, stop) {
   await expect.poll(off, { timeout: 90_000, message: 'the position on the page is the one at the exchange' }).toEqual([]);
 }
 
+/** All of it is closed: the account changed by what its fills made and cost, to the last digit, and the page says the same. */
+async function madeAndCost(page, owner, { before, began }) {
+  await expect.poll(() => positionsShown(page), { timeout: 90_000 }).toBe('none');
+  const made = await exchange.made(owner, began);
+  const after = await exchange.account(owner);
+  expect(toUnits(after.equity) - toUnits(before.equity), 'the account changed by what its fills made and cost').toBe(made);
+  await honestAccount(page, owner);
+}
+/** One stop price stands behind all of the position, in one order or in several. Answers that price. */
+async function stoppedWhole(owner, trade) {
+  let at = null;
+  const held = async () => {
+    const [positions, orders] = await Promise.all([exchange.positions(owner), exchange.orders(owner)]);
+    const prices = [...new Set(orders.map((one) => one.trigger && fromUnits(toUnits(one.trigger.price))))];
+    at = prices[0] ?? null;
+    return {
+      positions: positions.map((one) => `${one.side} ${fromUnits(toUnits(one.size))} ${one.symbol}`),
+      stops: orders.every((one) => one.trigger?.role === 'stop_loss' && one.reduceOnly && !one.waits) && prices.length === 1,
+      covered: fromUnits(orders.reduce((n, one) => n + toUnits(one.size), 0n)),
+    };
+  };
+  await expect
+    .poll(held, { message: `${trade} with one stop behind all of it`, timeout: 60_000, intervals: [1_000, 2_000, 4_000] })
+    .toEqual({ positions: [trade], stops: true, covered: trade.split(' ')[1] });
+  return at;
+}
+
 // Catches: a trade that works on the exchange we wrote and not on the real one. That is an order it refuses, sends twice or sends
 // without its stop; a stop that is lost when it moves or when half is closed; and an amount that the page shows other than it is.
 test('on Hyperliquid’s test network a long opens with its stop and target, the stop moves, half closes, and all of it closes', async ({
@@ -225,11 +254,55 @@ test('on Hyperliquid’s test network a long opens with its stop and target, the
   await quiet();
   await reviewedAndSent(page, closeAll(page, SYMBOL), [half]);
   await exchange.holds(owner, {}, 'nothing is open and nothing rests');
-  await expect.poll(() => positionsShown(page), { timeout: 90_000 }).toBe('none');
-  const made = await exchange.made(owner, began);
-  const after = await exchange.account(owner);
-  expect(toUnits(after.equity) - toUnits(before.equity), 'the account changed by what its fills made and cost').toBe(made);
-  await honestAccount(page, owner);
+  await madeAndCost(page, owner, { before, began });
+});
+
+// Catches: more leverage than was reviewed; a second order that takes the place of the first or leaves its part without a stop; and a
+// reversal that closes without opening, opens twice, or leaves the old side's stop behind the new one.
+test('on Hyperliquid’s test network a short takes another leverage, grows, turns into a long of its size and closes', async ({ page }) => {
+  test.setTimeout(900_000);
+  await pace.ready();
+  const { privateKey, owner } = await trader();
+  const { under, over, halfAt, twice } = await around(SYMBOL);
+  const part = halfAt(under(100));
+  const [size, stop] = [twice(part), over(110)];
+  const all = fromUnits(toUnits(size) + toUnits(part));
+  const before = await exchange.account(owner);
+  const began = Date.now() - 1_000;
+  await quiet();
+  await openToTrade(page, run.read().person, privateKey);
+
+  await quiet();
+  await fillTicket(page, { market: SYMBOL, side: 'short', size, stop });
+  await reviewedAndSent(page, theTrade(page), [size, stop]);
+  await exchange.holds(owner, { positions: [`short ${size} ${SYMBOL}`], exits: [`stop_loss ${stop}`] }, 'the short and its stop');
+  await honestPosition(page, owner, stop);
+
+  await quiet();
+  const leverageNow = async () => (await exchange.positions(owner)).map((one) => one.leverage);
+  const leverage = (await leverageNow())[0] === 7 ? 6 : 7;
+  await reviewedAndSent(page, await anotherLeverage(page, SYMBOL, leverage), [String(leverage)]);
+  await expect.poll(leverageNow, { timeout: 60_000, message: 'the leverage that was reviewed' }).toEqual([leverage]);
+  await exchange.holds(owner, { positions: [`short ${size} ${SYMBOL}`], exits: [`stop_loss ${stop}`] }, 'nothing else changed');
+
+  await quiet();
+  await fillTicket(page, { market: SYMBOL, side: 'short', size: part, stop });
+  await reviewedAndSent(page, theTrade(page), [part, stop]);
+  expect(await stoppedWhole(owner, `short ${all} ${SYMBOL}`), 'the stop that was reviewed').toBe(stop);
+  await honestPosition(page, owner, stop);
+
+  await quiet();
+  await reviewedAndSent(page, reverse(page, SYMBOL), []);
+  const turned = await stoppedWhole(owner, `long ${all} ${SYMBOL}`);
+  expect(toUnits(turned) < toUnits(under(100)), `the long has its stop below it, at ${turned}`).toBe(true);
+  await honestPosition(page, owner, turned);
+
+  await quiet();
+  await reviewedAndSent(page, closeAll(page, SYMBOL), [all]);
+  await exchange.holds(owner, {}, 'nothing is open and nothing rests');
+  const opened = (await exchange.fills(owner, began)).filter((one) => one.opens);
+  expect(new Set(opened.map((one) => one.order)).size, 'the short, its second part and the long are three orders').toBe(3);
+  await madeAndCost(page, owner, { before, began });
 });
 
 // Catches: a changed order that rests twice, at its old price or without its stop, and a cancel that leaves something resting.
