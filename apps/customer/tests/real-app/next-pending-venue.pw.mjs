@@ -9,7 +9,7 @@ import { totp } from './person-door.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testVenue, venueRecord } from './venue.mjs';
 import { expectFront, openWallet, walletPress } from './next-front.mjs';
-import { toUnits } from './stack.mjs';
+import { api, toUnits } from './stack.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 
 const run = nextVenue('pending');
@@ -25,6 +25,9 @@ test('J-cex-spot-01 #12 one signed withdrawal from verification through pending,
   const connected = await installTestWallet(page, { privateKey, chainId: CHAIN_ID, rpcUrl: testChain().gateUrl });
   await signIn(page, run.read().listed, '/verification');
   const auth = await enrolOnAccount(page, totp);
+  // The new session signed in with a second factor but has not approved this withdrawal.
+  const login = await nextCode(totp, auth.secret, auth.step);
+  const customer = await api(run.read().listed, { totpCode: login.code });
   const before = await chainUsd(owner);
   const read = async (path, params) => (await venueRecord(owner, path, params)).value;
   const free = async () => toUnits((await read('/balances')).find((b) => b.asset === 'USDC').free);
@@ -78,26 +81,24 @@ test('J-cex-spot-01 #12 one signed withdrawal from verification through pending,
     await yes.click({ delay: 1200 });
     const code = page.getByRole('textbox', { name: 'The six digits from your authenticator' });
     await expect(code).toBeVisible(wait);
-    const refused = await page.request.post('/api/v1/venue/prepare', {
-      data: {
-        owner,
-        signer: { role: 'owner', address: owner },
-        intent: {
-          kind: 'withdraw',
-          asset: 'USDC',
-          amount: '10',
-          destination: owner,
-          withdrawalKey: 'withdraw:' + owner + ':pending-before-code',
-        },
+    const refused = await customer.post('/api/v1/venue/prepare', {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: {
+        kind: 'withdraw',
+        asset: 'USDC',
+        amount: '10',
+        destination: owner,
+        withdrawalKey: 'withdraw:' + owner + ':pending-before-code',
       },
     });
-    expect(refused.status()).toBe(403);
-    expect((await refused.json()).intafacedCode).toBe('identity.step_up_required');
+    expect(refused.status).toBe(403);
+    expect(refused.body.intafacedCode).toBe('identity.step_up_required');
     expect(signed()).toBe(asked);
     expect(sends.length).toBe(0);
     expect(await free()).toBe(start);
     const prepared = page.waitForResponse((r) => r.url().endsWith('/venue/prepare') && r.ok());
-    await code.fill((await nextCode(totp, auth.secret, auth.step)).code);
+    await code.fill((await nextCode(totp, auth.secret, login.step)).code);
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
     nonce = (await (await prepared).json()).prepared.nonce;
     expect(Boolean(nonce)).toBe(true);
