@@ -234,9 +234,13 @@ export const send = ({ page }) => yes(page).dblclick();
 /** What the page says became of it: `accepted`, `refused` or `unanswered`. */
 export async function answer({ page }) {
   const said = { Receipt: 'accepted', Declined: 'refused', Unconfirmed: 'unanswered' };
-  const title = () => reviewOf(page).getAttribute('aria-label');
-  await expect
-    .poll(async () => said[await title()] ?? null, { timeout: 45_000, message: 'the page says what became of it' })
-    .not.toBeNull();
-  return { result: said[await title()], words: await reviewOf(page).innerText() };
+  let got = null;
+  // Its name and its words in one look: a short word such as "Change accepted" leaves by itself.
+  const look = async () => {
+    const [seen] = await reviewOf(page).evaluateAll((all) => all.map((one) => ({ name: one.ariaLabel, words: one.innerText })));
+    got = seen && said[seen.name] ? { result: said[seen.name], words: seen.words } : null;
+    return got?.result ?? null;
+  };
+  await expect.poll(look, { timeout: 45_000, message: 'the page says what became of it' }).not.toBeNull();
+  return got;
 }
