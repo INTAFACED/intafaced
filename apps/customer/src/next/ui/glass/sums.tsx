@@ -115,6 +115,18 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     </>
   );
 }
+/** From when the figures of `DraftSum` count. It listens as they do: the sentence stays while a figure can still turn from one into the other. */
+export function EndsFoot({ draft }: { draft: Draft }): JSX.Element {
+  const plug = usePlug();
+  useLive(plug.quote('market' in draft && draft.market ? draft.market : ''));
+  useLive(plug.account);
+  useLive(plug.positions);
+  const v = plug.preview(draft);
+  if (aheadAt(v, 'stop') !== null || aheadAt(v, 'target') !== null)
+    return <>What the trade still brings there is counted from the price of now. Nothing is sent yet.</>;
+  if (stopOf(v).makes === null && targetOf(v).makes === null) return <>Nothing is sent yet.</>;
+  return <>What the trade makes there is counted from where you got in. Nothing is sent yet.</>;
+}
 export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'suresell' }> }): JSX.Element | null {
   const plug = usePlug();
   const holdings = useLive(plug.holdings);
