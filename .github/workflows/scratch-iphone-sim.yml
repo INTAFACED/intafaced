@@ -7,9 +7,6 @@ on:
 permissions:
   contents: read
   actions: read
-concurrency:
-  group: scratch-iphone-sim
-  cancel-in-progress: true
 jobs:
   sim:
     runs-on: macos-26

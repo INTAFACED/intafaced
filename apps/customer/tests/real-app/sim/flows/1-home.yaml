@@ -1,5 +1,6 @@
 appId: com.apple.mobilesafari
 ---
+- tapOn: { text: 'Close|Dismiss|close', optional: true }
 - extendedWaitUntil: { visible: 'Everything you have.*', timeout: 60000 }
 - takeScreenshot: 01-home
 - swipe: { start: '50%, 70%', end: '50%, 30%', duration: 300 }
