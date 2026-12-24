@@ -11,7 +11,7 @@ import { tradeRefusal } from './record-refusal.js';
 import { TradeError } from './spot/types.js';
 
 // The app's pages for large amounts and for requested quotes still name these addresses. We run no order book and no quote
-// desk (project-state decision PR #5488), so each of them is refused. They leave with those pages.
+// desk, so each of them is refused. They leave with those pages.
 const refuse = (): never => {
   const cause = new TradeError('we run no order book, so nothing trades here', 'trade.convert_disabled');
   throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: cause.message, cause });
