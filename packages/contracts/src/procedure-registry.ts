@@ -1922,6 +1922,7 @@ const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [m_trade_co
 const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [
   m_trade_cool_down_procedures.COOL_DOWN_GET,
   m_trade_cool_down_procedures.COOL_DOWN_SET,
+  m_trade_cool_down_procedures.COOL_DOWN_HOLD,
   m_trade_cool_down_procedures.COOL_DOWN_OFF,
 ];
 

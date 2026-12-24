@@ -59,6 +59,7 @@ const BY_ACCOUNT_CODE_TABLE: Record<AgentAccountCode | UserVenueDoorCode, CopySk
   'trade.daily_loss_limit_reached': 'risk_control',
   'trade.daily_loss_unreadable': 'risk_control',
   'trade.cool_down_active': 'risk_control',
+  'trade.trading_done': 'risk_control',
   'trade.cool_down_unreadable': 'risk_control',
   'trade.trade_limit_reached': 'risk_control',
   'trade.trade_limit_unreadable': 'risk_control',

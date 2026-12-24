@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Button, Checkbox, Field, Segmented } from '@intafaced/ui/lit';
+import { compare, dec, ZERO } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
 import { stamp } from '../../../shared/time';
 import { displayAmount } from '../../../shared/money';
@@ -24,6 +25,10 @@ export function useWhen(): (iso: string) => string {
 }
 
 const amount = (v: string) => displayAmount(v);
+
+/** The limit was reached earlier today and the loss is smaller again: new trades still wait. */
+const reachedBefore = ({ active, today }: CountedDailyLoss): boolean =>
+  active !== null && today.reached && today.loss !== null && compare(dec(today.loss) ?? ZERO, dec(active.limit) ?? ZERO) < 0;
 
 function termsText(t: T, terms: DailyLossTerms, asset: string) {
   return t(terms.mode === 'advisory' ? 'termsAdvisory' : 'termsBlocking', { limit: amount(terms.limit), asset });
@@ -103,7 +108,12 @@ function Rule({ owner, view }: { owner: string; view: CountedDailyLoss }) {
         )}
         {active && today.reached && today.loss !== null ? (
           <p role="status" data-testid="daily-loss-reached">
-            {t('reached', { loss: amount(today.loss), asset, limit: amount(active.limit) })}
+            {t(reachedBefore(view) ? 'reachedBefore' : 'reached', {
+              loss: amount(today.loss),
+              asset,
+              limit: amount(active.limit),
+              time: when(today.resetsAt),
+            })}
           </p>
         ) : null}
         <p className="lt-hint" data-testid="daily-loss-reset" data-resets-at={today.resetsAt}>
@@ -254,7 +264,12 @@ export function DeskDailyLoss({ view, where = 'ticket' }: { view: CountedDailyLo
     >
       {active.mode === 'advisory'
         ? t('deskAdvisory', { loss: amount(loss), asset, limit })
-        : t('deskBlocking', { loss: amount(loss), asset, limit, time: when(view.today.resetsAt) })}{' '}
+        : t(reachedBefore(view) ? 'reachedBefore' : 'deskBlocking', {
+            loss: amount(loss),
+            asset,
+            limit,
+            time: when(view.today.resetsAt),
+          })}{' '}
       <a href="/trade/risk/rules">{t('openRules')}</a>
     </p>
   );
@@ -318,7 +333,7 @@ export function DailyLossRefused({ view, code }: { view: CountedDailyLoss | null
       <p>
         {code === 'trade.daily_loss_unreadable'
           ? t('refusedUnreadable', { limit, asset: view.asset })
-          : t('refusedBody', {
+          : t(reachedBefore(view) ? 'reachedBefore' : 'refusedBody', {
               loss: view.today.loss === null ? '—' : amount(view.today.loss),
               asset: view.asset,
               limit,
