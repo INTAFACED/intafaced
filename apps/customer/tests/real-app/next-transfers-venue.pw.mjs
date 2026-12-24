@@ -2,7 +2,7 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
-import { CHAIN_ID, TOKEN_USD, fundOnTestChain, testChain } from './dex.mjs';
+import { CHAIN_ID, TOKEN_USD, TOKEN_USDC, chainBalance, fundOnTestChain, testChain } from './dex.mjs';
 import { chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
@@ -40,6 +40,15 @@ test('move dollars to trading and back once, matching the review to the chain an
     expect(show(equity)).toBe(total);
     await expect(page.getByRole('button', { name: /^Dollars in trading/ }).getByText(/^\$/)).toHaveText(show(withdrawable), wait);
   };
+  const receipt = async (expected, fee) => {
+    const panel = page.getByRole('region', { name: 'Move, send, add' });
+    await expect(panel.getByRole('heading', { name: 'It arrived' })).toBeVisible({ timeout: 60_000 });
+    const fact = (name) => panel.getByText(name, { exact: true }).locator('..').locator('b');
+    await expect(fact('Arrived')).toHaveText(expected);
+    await expect(fact('Costs')).toHaveText(fee);
+    await panel.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(panel.getByRole('tab', { name: 'Move', exact: true })).toBeVisible(wait);
+  };
   const move = async (inbound) => {
     const select = (name, where) =>
       page.getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: where, exact: true }).click(wait);
@@ -67,6 +76,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     expect(await read('/deposits')).toMatchObject([{ asset: 'USDC', amount: '25', status: 'credited', txHash: sent[0].hash }]);
   await credited();
   expect(await chainUsd(owner)).toBe(before - 25_000_000n);
+  await receipt('$25.00', 'Nothing');
   await open('$1,025.00');
   await move(false);
   const code = page.getByRole('textbox', { name: 'The six digits from your authenticator' });
@@ -75,6 +85,7 @@ test('move dollars to trading and back once, matching the review to the chain an
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect.poll(dollars, { timeout: 60_000 }).toBe('1014');
   await expect.poll(() => chainUsd(owner), { timeout: 60_000 }).toBe(before - 25_000_000n + 9_750_000n);
+  await receipt('$9.75', '$1.25');
   await open('$1,014.00');
   await credited();
   expect(sent).toHaveLength(1);
@@ -88,6 +99,10 @@ test('send dollars to the checked address once and reconcile both wallets on the
   const privateKey = testWalletKey();
   const owner = privateKeyToAccount(privateKey).address.toLowerCase();
   const friend = privateKeyToAccount(testWalletKey()).address.toLowerCase();
+  // Hold a second TEST contract with the same symbol. Its units can neither fund this transfer nor leave with it.
+  fundOnTestChain(owner, 'usdc');
+  const other = (address) => chainBalance(TOKEN_USDC.address, address);
+  expect(await other(owner)).toBe(25_000_000n);
   fundOnTestChain(owner, 'venue');
   const browserWallet = await installTestWallet(page, { privateKey, chainId: CHAIN_ID, rpcUrl: testChain().gateUrl });
   const balance = chainUsd;
@@ -106,6 +121,7 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await to.fill(friend);
   await to.press('Enter');
   await page.getByRole('textbox', { name: /^Amount/ }).fill('4.27');
+  await expect(page.getByText('Dollars in your wallet', { exact: true }).locator('..')).toContainText('$100.00', wait);
   await button(/^Review\b/).click(wait);
   await expect(page.getByRole('heading', { name: 'Send to this address' })).toBeVisible(wait);
   await expect(page.getByText(new RegExp('^' + friend + '$', 'i'))).toBeVisible();
@@ -124,5 +140,7 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await expectFront(page, 'next');
   expect(await balance(owner)).toBe(before - 4_270_000n);
   expect(await balance(friend)).toBe(4_270_000n);
+  expect(await other(owner)).toBe(25_000_000n);
+  expect(await other(friend)).toBe(0n);
   expect(browserWallet.sends).toHaveLength(1);
 });
