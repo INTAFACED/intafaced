@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { isBuiltin } from 'node:module';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -213,25 +213,27 @@ async function withRunner<R>(run: (load: <M>(id: string) => Promise<M>) => Promi
   }
 }
 
-export function developerDocs(): Plugin {
-  const load = () => withRunner((imp) => imp<DeveloperFilesModule>(DEVELOPER_FILES));
+type SharedRunnerDocs = { files?: Record<string, string> };
+
+export function developerDocs(shared?: SharedRunnerDocs): Plugin {
+  const load = () => withRunner((imp) => imp<DeveloperFilesModule>(DEVELOPER_FILES).then((m) => m.developerFiles()));
   let isBuild = false;
-  let pending: Promise<DeveloperFilesModule> | undefined;
+  let pending: Promise<Record<string, string>> | undefined;
   return {
     name: 'intafaced-developer-docs',
     configResolved(config) {
       isBuild = config.command === 'build';
     },
     buildStart() {
-      if (!isBuild) return;
+      if (!isBuild || shared?.files) return;
       pending = load();
       // Keep Node from flagging an unhandled rejection if the main build fails before generateBundle awaits `pending`.
       pending.catch(() => {});
     },
     async generateBundle() {
-      const module = await (pending ?? load());
+      const files = shared?.files ?? (await (pending ?? load()));
       pending = undefined;
-      for (const [name, source] of Object.entries(module.developerFiles())) {
+      for (const [name, source] of Object.entries(files)) {
         this.emitFile({ type: 'asset', fileName: `developers/${name}`, source });
       }
     },
@@ -342,14 +344,58 @@ export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
 }
 
 function ownPages(env: Record<string, string | undefined>, copyCache: CopySplitsCache): Plugin {
+  let isBuild = false;
+  let baseOutDir = '';
+  let signDir = '';
+  let walkDir = '';
+  let pending: Promise<unknown> | undefined;
+  const cleanup = () => {
+    if (signDir) rmSync(signDir, { recursive: true, force: true });
+    if (walkDir) rmSync(walkDir, { recursive: true, force: true });
+    signDir = '';
+    walkDir = '';
+  };
   return {
     name: 'intafaced-own-pages',
     apply: 'build',
-    async writeBundle({ dir }) {
-      await Promise.all([
-        buildOwnPage(dir, 'sign.html', signingPagePlugins(env, copyCache)),
-        buildOwnPage(dir, 'walk-away.html', walkAwayPagePlugins(env)),
+    configResolved(config) {
+      isBuild = config.command === 'build';
+      baseOutDir = resolve(config.root, config.build.outDir);
+    },
+    buildStart() {
+      if (!isBuild || !baseOutDir) return;
+      const suffix = `${process.pid}-${Date.now()}`;
+      signDir = `${baseOutDir}.own-sign-${suffix}`;
+      walkDir = `${baseOutDir}.own-walk-${suffix}`;
+      mkdirSync(signDir, { recursive: true });
+      mkdirSync(walkDir, { recursive: true });
+      pending = Promise.all([
+        buildOwnPage(signDir, 'sign.html', signingPagePlugins(env, copyCache)),
+        buildOwnPage(walkDir, 'walk-away.html', walkAwayPagePlugins(env)),
       ]);
+      pending.catch(() => {});
+    },
+    async writeBundle({ dir }) {
+      try {
+        if (pending) {
+          await pending;
+          pending = undefined;
+          if (dir) {
+            cpSync(signDir, dir, { recursive: true });
+            cpSync(walkDir, dir, { recursive: true });
+          }
+        } else {
+          await Promise.all([
+            buildOwnPage(dir, 'sign.html', signingPagePlugins(env, copyCache)),
+            buildOwnPage(dir, 'walk-away.html', walkAwayPagePlugins(env)),
+          ]);
+        }
+      } finally {
+        cleanup();
+      }
+    },
+    closeBundle() {
+      cleanup();
     },
   };
 }
@@ -358,12 +404,14 @@ const BETA_SCREENS = fileURLToPath(new URL('./src/app/beta-screens.json', import
 const BETA_VOLT = fileURLToPath(new URL('./src/app/beta-volt.ts', import.meta.url));
 const NAVIGATION = fileURLToPath(new URL('./src/app/navigation.ts', import.meta.url));
 
-export function betaVolt(env: Record<string, string | undefined> = process.env): Plugin {
+export function betaVolt(env: Record<string, string | undefined> = process.env, shared?: SharedRunnerDocs): Plugin {
   const on = env.INTAFACED_BETA_VOLT_ONLY === '1';
   return {
     name: 'intafaced-beta-volt',
     enforce: 'pre',
-    config: async () => ({ define: await betaVoltDefine(env) }),
+    config: async (_cfg, cfgEnv) => ({
+      define: await betaVoltDefine(env, cfgEnv?.command === 'build' ? shared : undefined),
+    }),
     resolveId: (source, importer) => (on && JSX_RUNTIMES.includes(source) && !importer?.startsWith(BETA_JSX) ? BETA_JSX + source : null),
     load: (id) => (id.startsWith(BETA_JSX) ? betaJsxSource(id.slice(BETA_JSX.length)) : null),
   };
@@ -381,12 +429,19 @@ export function betaJsxSource(runtime: string): string {
     'export const Fragment = runtime.Fragment;',
   ].join('\n');
 }
-export async function betaVoltDefine(env: Record<string, string | undefined> = process.env): Promise<Record<string, string>> {
+export async function betaVoltDefine(
+  env: Record<string, string | undefined> = process.env,
+  shared?: SharedRunnerDocs,
+): Promise<Record<string, string>> {
   if (env.INTAFACED_BETA_VOLT_ONLY !== '1') return {};
-  const [beta, navigation] = await withRunner(async (imp) => [
-    await imp<typeof import('./src/app/beta-volt')>(BETA_VOLT),
-    await imp<typeof import('./src/app/navigation')>(NAVIGATION),
-  ]);
+  const [beta, navigation, devDocs] = await withRunner(async (imp) =>
+    Promise.all([
+      imp<typeof import('./src/app/beta-volt')>(BETA_VOLT),
+      imp<typeof import('./src/app/navigation')>(NAVIGATION),
+      shared ? imp<DeveloperFilesModule>(DEVELOPER_FILES) : Promise.resolve(undefined),
+    ]),
+  );
+  if (shared && devDocs) shared.files = devDocs.developerFiles();
   return { __BETA_VOLT_ROOMS__: JSON.stringify(beta.betaRoomList(JSON.parse(readFileSync(BETA_SCREENS, 'utf8')).rooms, navigation.rooms)) };
 }
 
@@ -402,6 +457,7 @@ export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
   const copyCache: CopySplitsCache = new Map();
+  const sharedDocs: SharedRunnerDocs = {};
   return {
     esbuild: { jsx: 'automatic' },
     plugins: [
@@ -417,8 +473,8 @@ export default defineConfig(({ mode }) => {
       homeBoot((script) => minifySync('boot.js', script).code),
       testBanner(env),
       hostDispatchReceipt(),
-      developerDocs(),
-      betaVolt(),
+      developerDocs(sharedDocs),
+      betaVolt(env, sharedDocs),
       ownPages(env, copyCache),
     ],
     worker: { plugins: () => [noNodeBuiltins(), noAccountReader()] },

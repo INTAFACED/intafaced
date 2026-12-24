@@ -1850,7 +1850,7 @@ function commonEnv(secrets, name, port) {
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     DATABASE_SSL: 'false',
-    DATABASE_POOL_MAX: '2',
+    DATABASE_POOL_MAX: pgDurable() || name === 'svc-trade' || name === 'svc-identity' ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
     EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
@@ -3201,11 +3201,22 @@ async function cmdSwitch(flags) {
   // The stack's tools know a service by its exact command, so one that runs under another is as good as down.
   const runsAs = (rec, part) => ownedAlive(rec) && rec.argv.join(' ') === wantArgv(part).join(' ');
   const moved = all.filter((p) => !runsAs(procs[p.name], p) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
-  // A service this version no longer has may not go on writing beside it.
+  // A service this version no longer has may not go on writing beside it (keep non-service hosted helpers like chain & apex).
+  const HOSTED_HELPERS = new Set([
+    'chain',
+    'apex',
+    'customer',
+    'invitation',
+    'rail-statements',
+    'test-venue',
+    'test-venue-b',
+    'test-wallet-provider',
+  ]);
   const gone = Object.entries(procs)
     .filter(
       ([name, rec]) =>
         !all.some((p) => p.name === name) &&
+        !HOSTED_HELPERS.has(name) &&
         ownedAlive(rec) &&
         (isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
     )

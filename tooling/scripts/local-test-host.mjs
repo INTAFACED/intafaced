@@ -403,6 +403,7 @@ function runHost(stateDir) {
     if (typeof fn === 'function') runGc = fn;
   } catch {}
   let idleGcTimer = null;
+  let settledGcTimer = null;
   const compactHeap = () => {
     if (!runGc || shuttingDown) return;
     try {
@@ -418,13 +419,19 @@ function runHost(stateDir) {
       compactHeap();
     }, 2_000);
     idleGcTimer.unref?.();
+    if (settledGcTimer) realClearTimeout(settledGcTimer);
+    settledGcTimer = realSetTimeout(() => {
+      settledGcTimer = null;
+      compactHeap();
+    }, 10_000);
+    settledGcTimer.unref?.();
   };
   if (runGc) {
-    // Reclaim excess free V8 heap pages if idle/post-burst fragmentation exceeds 32 MB.
+    // Reclaim excess free V8 heap pages if idle/post-burst fragmentation exceeds 12 MB.
     const periodicTrim = realSetInterval(() => {
       if (shuttingDown) return;
       const { heapTotal, heapUsed } = process.memoryUsage();
-      if (heapTotal - heapUsed > 32 * 1024 * 1024) compactHeap();
+      if (heapTotal - heapUsed > 12 * 1024 * 1024) compactHeap();
     }, 45_000);
     periodicTrim.unref?.();
   }
@@ -473,6 +480,12 @@ function runHost(stateDir) {
       if (ctx.customClose) {
         await svcAls.run(ctx, () => ctx.customClose());
       } else if (ctx.signals.SIGTERM.length > 0 || ctx.signals.SIGINT.length > 0) {
+        // Drop idle keep-alive sockets before SIGTERM so Fastify app.close() does not stall for Node's 5s keepAliveTimeout while active requests finish.
+        for (const server of ctx.servers) {
+          try {
+            server.closeIdleConnections?.();
+          } catch {}
+        }
         const sig = ctx.signals.SIGTERM.length > 0 ? 'SIGTERM' : 'SIGINT';
         void invokeHandlers(sig);
         await Promise.race([ctx.exitPromise, new Promise((resolve) => realSetTimeout(resolve, 8_000))]);
