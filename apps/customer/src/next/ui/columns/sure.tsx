@@ -38,6 +38,7 @@ import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn } from './kept.ts';
 import { useHeard } from './left.ts';
+import { countsWords, useMade } from './made.ts';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -399,7 +400,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const { told, left, clear, every, title: ofAll } = useParts(draft, out, since);
+  const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
+    made = useMade(out);
   if (out.result === 'unanswered') return <Lost market={market} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
@@ -417,7 +419,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     trade = m?.kind === 'perp',
     need = needs(plug)[0],
     /** Against a trade that was open: it took a part of that one away, or all of it. */ less =
-      draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side);
+      draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side),
+    /** It closed something, so what that made is said. */ closes = trade && filled && !ofAll && (less || draft.do === 'close');
   const title =
     ofAll ??
     (draft.do === 'protect'
@@ -455,7 +458,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       <Head
         face={<Sign of={!clear && !market ? 'warn' : 'check'} />}
         name={title}
-        sub={timeWords(at, { hour: '2-digit', minute: '2-digit' })}
+        sub={timeWords(made.at ?? at, { hour: '2-digit', minute: '2-digit' })}
       />
       <div className="body">
         <p className="lead">
@@ -465,6 +468,16 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           <Fact name="It brought">
             <b className={tone(out.earned)}>{cash(out.earned, true)}</b>
           </Fact>
+        ) : null}
+        {closes ? (
+          <Fact name={made.amount ? `It made, ${countsWords(made)}` : 'What it made'}>
+            {made.amount ? <b className={tone(made.amount)}>{cash(made.amount, true)}</b> : 'being read'}
+          </Fact>
+        ) : null}
+        {closes && made.alone ? <Fact name="This close alone">{cash(made.alone, true)}</Fact> : null}
+        {made.arrives?.asset === 'USDC' ? <Fact name="It brought">{gets(made.arrives.amount)}</Fact> : null}
+        {made.fee ? (
+          <Fact name="Fee">{made.fee.asset === 'USDC' ? costs(made.fee.amount) : `${many(made.fee.amount, 8)} ${made.fee.asset}`}</Fact>
         ) : null}
         <div role="status">
           {told.map((x) => (

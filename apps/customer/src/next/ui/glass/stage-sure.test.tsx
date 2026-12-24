@@ -3,7 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Draft, Hold, Known, Live, Outcome, Plug, Told } from '../../plug.ts';
+import type { Draft, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Told } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
@@ -24,8 +24,9 @@ function cell<T>(value: T): Live<T> & { set(next: T): void } {
 }
 const SENT = 1_000;
 let told: ReturnType<typeof cell<readonly Told[]>>, holds: ReturnType<typeof cell<readonly Hold[]>>, root: Root, box: HTMLElement;
-const show = (draft: Draft, out: Outcome): void => draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />);
-const draw = (page: JSX.Element): void => {
+const show = (draft: Draft, out: Outcome, more?: Partial<Plug>): void =>
+  draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />, more);
+const draw = (page: JSX.Element, more: Partial<Plug> = {}): void => {
   const plug = partial<Plug>({
     told,
     holds,
@@ -34,6 +35,7 @@ const draw = (page: JSX.Element): void => {
     dangers: cell([]),
     watchlist: cell([]),
     orders: cell([]),
+    ...more,
   });
   act(() => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{page}</HouseIs.Provider>));
 };
@@ -94,4 +96,31 @@ test('several orders of one press: one without an answer is no tick, and says wh
   expect(box.textContent).toContain('Every answer is here now');
   expect(box.textContent).toContain('It arrived and is closed.');
   expect(box.textContent).not.toContain('no answer yet');
+});
+
+// Catches: "$59.76", the size of what closed, large where the review had shown a loss of $0.18.
+test('a close shows what the trade made after fees, and never its size in that place', () => {
+  const records = cell<readonly OrderRecord[]>([]),
+    draft = { do: 'close', market: 'SOL-PERP', share: '1', kind: 'market' } as Draft,
+    out = { result: 'accepted', filled: '0.99', price: '60.367', orders: ['0x1'], protected: false } as Outcome,
+    figure = (): string => box.querySelector('.slip > strong')?.textContent ?? '';
+  show(draft, out, { records, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) });
+  expect(figure()).toBe('');
+  expect(box.textContent).toContain('What it madebeing read');
+  act(() =>
+    records.set([
+      partial<OrderRecord>({
+        id: '0x1',
+        did: 'closed',
+        size: '0.99',
+        at: SENT,
+        fee: { amount: '0.0598', asset: 'USDC' },
+        brings: '-0.02',
+        whole: '-0.151776',
+      }),
+    ]),
+  );
+  expect(figure()).toBe('−$0.15');
+  for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.06', 'This close alone−$0.02'])
+    expect(box.textContent).toContain(says);
 });

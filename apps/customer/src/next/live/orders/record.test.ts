@@ -1,0 +1,113 @@
+import { expect, it } from 'vitest';
+import type { VenueFill, VenueFundingPayment } from '../../../features/trade/plain';
+import { madeBy } from '../../ui/columns/made';
+import type { Outcome } from '../../plug';
+import { tradesOf } from '../trades-of';
+import { recordsOf } from './record';
+
+// TEST figures throughout.
+const at = (minute: number) => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
+const fill = (order: string, n: number, minute: number, one: Partial<VenueFill>): VenueFill =>
+  ({
+    fillId: `${order}:${n}`,
+    venueClientOrderId: order,
+    symbol: 'SOL-PERP',
+    side: 'sell',
+    role: 'taker',
+    feeAsset: 'USDC',
+    realisedPnl: null,
+    filledAt: at(minute),
+    ...one,
+  }) as VenueFill;
+const fills = [
+  fill('0xOpen', 1, 1, {
+    side: 'buy',
+    price: '60',
+    amount: '2',
+    positionBefore: '0',
+    venueFee: '0.054',
+    builderFee: '0.012',
+    realisedPnl: '0',
+  }),
+  fill('0xhalf', 1, 5, {
+    price: '59.9',
+    amount: '0.4',
+    positionBefore: '2',
+    venueFee: '0.0108',
+    builderFee: '0.0024',
+    realisedPnl: '-0.04',
+  }),
+  fill('0xhalf', 2, 6, {
+    price: '59.8',
+    amount: '0.6',
+    positionBefore: '1.6',
+    venueFee: '0.0162',
+    builderFee: '0.0036',
+    realisedPnl: '-0.12',
+  }),
+  fill('0xlast', 1, 9, { price: '59.95', amount: '1', positionBefore: '1', venueFee: '0.027', builderFee: '0.006', realisedPnl: '-0.05' }),
+];
+const paid = [{ paymentId: 'p', symbol: 'SOL-PERP', amount: '-0.01', periodAt: at(8) } as VenueFundingPayment];
+const trades = tradesOf(fills, paid);
+const wholeOf = (market: string, when: number) => trades.find((one) => one.market === market && one.closedAt === when)?.result ?? null;
+const accepted = (filled: string, ...orders: string[]): Outcome => ({ result: 'accepted', filled, price: null, orders, protected: false });
+
+// Catches: a receipt that shows the size of the last part as if it were the result, and a loss of the last part told as that of the trade.
+it('tells each order by itself, and the whole trade where it ended', () => {
+  const [last, half, open] = recordsOf(fills, wholeOf);
+  expect(open).toMatchObject({
+    id: '0xOpen',
+    did: 'opened',
+    size: '2',
+    price: '60',
+    brings: null,
+    whole: null,
+    fee: { amount: '0.066', asset: 'USDC' },
+  });
+  // 0.16 lost by the price and 0.033 paid. The time is that of its last part.
+  expect(half).toMatchObject({
+    did: 'made smaller',
+    size: '1',
+    price: '59.84',
+    brings: '-0.193',
+    whole: null,
+    at: Date.parse(at(6)),
+    from: Date.parse(at(5)),
+  });
+  // 0.21 by the price, 0.132 in fees, 0.01 funding.
+  expect(last).toMatchObject({ did: 'closed', size: '1', brings: '-0.083', whole: '-0.352' });
+
+  const all = recordsOf(fills, wholeOf);
+  expect(madeBy(all, accepted('1', '0xLAST'))).toMatchObject({ amount: '-0.352', whole: true, alone: '-0.083', at: Date.parse(at(9)) });
+  expect(madeBy(all, accepted('1', '0xhalf'))).toMatchObject({ amount: '-0.193', whole: false, alone: null });
+});
+
+it('says no figure while the exchange or the trade is not read to its end', () => {
+  // Only the first of the two parts is in the list yet.
+  expect(madeBy(recordsOf(fills.slice(0, 2), wholeOf), accepted('1', '0xhalf'))).toMatchObject({ amount: null, fee: null });
+  // The last order is there and the trade isn't: its part is never shown as the whole.
+  expect(
+    madeBy(
+      recordsOf(fills, () => undefined),
+      accepted('1', '0xlast'),
+    ),
+  ).toMatchObject({ amount: null, whole: false });
+  // Nobody can say what the trade made: then the part is told as a part.
+  expect(
+    madeBy(
+      recordsOf(fills, () => null),
+      accepted('1', '0xlast'),
+    ),
+  ).toMatchObject({ amount: '-0.083', whole: false, alone: null });
+  expect(madeBy(null, accepted('1', '0xlast'))).toMatchObject({ amount: null });
+});
+
+it('tells what arrived for a coin, with its fee paid', () => {
+  const coin = { symbol: 'XRP-USDC', price: '0.78569', amount: '32' } as const;
+  const sold = fill('0xsold', 1, 11, { ...coin, venueFee: '0.0100568', builderFee: '0.0088', feeAsset: 'USDC' });
+  const bought = fill('0xbought', 1, 12, { ...coin, side: 'buy', venueFee: '0.0128', builderFee: '0', feeAsset: 'XRP' });
+  expect(recordsOf([sold, bought], () => null)).toMatchObject([
+    { id: '0xbought', did: 'bought', arrives: { amount: '31.9872', asset: 'XRP' }, fee: { amount: '0.0128', asset: 'XRP' }, brings: null },
+    { id: '0xsold', did: 'sold', arrives: { amount: '25.1232232', asset: 'USDC' }, brings: null },
+  ]);
+});

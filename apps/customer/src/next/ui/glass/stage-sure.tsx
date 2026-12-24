@@ -7,6 +7,7 @@ import { atStop, atTarget } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
+import { countsWords, useMade } from '../columns/made.ts';
 import { useMarks } from '../columns/coin.tsx';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useKnown, useMarket, usePlug, useStep } from '../columns/kit.tsx';
 import { leave } from '../columns/left.ts';
@@ -517,6 +518,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     b = market ? baseOf(plug, market) : '',
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     coin = market ? coinOf(plug, market) : null,
+    made = useMade(out),
     { told, left, clear, title: ofAll } = useParts(draft, out, since);
   if (out.result !== 'accepted')
     return (
@@ -543,7 +545,9 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     trade = m?.kind === 'perp',
     worth = out.price && filled ? mul(out.price, out.filled, 'half-up') : null,
     /** Against a trade that was open: it took a part of that one away, or all of it. */ less =
-      draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side);
+      draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side),
+    /** It closed something, so its figure is what that made. What it was worth stands under it. */ closes =
+      trade && filled && !ofAll && (less || draft.do === 'close');
   const title =
       ofAll ??
       (draft.do === 'protect'
@@ -589,10 +593,16 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
       <Slip
         title={title}
         part={!!ofAll && !clear}
-        at={at}
+        at={`${made.at ? clock(made.at) : at}${closes && made.amount ? ` · ${countsWords(made)}` : ''}`}
         figure={
           out.earned ? (
             <span className={tone(out.earned)}>{cash(out.earned, true)}</span>
+          ) : closes ? (
+            made.amount ? (
+              <span className={tone(made.amount)}>{cash(made.amount, true)}</span>
+            ) : null
+          ) : made.arrives?.asset === 'USDC' ? (
+            gets(made.arrives.amount)
           ) : worth ? (
             cash(worth)
           ) : set ? (
@@ -616,6 +626,12 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
               {many(out.filled, 8)} {b}
             </Tell>
             {out.price ? <Tell name="At">{priced(m, out.price)}</Tell> : null}
+            {closes && worth ? <Tell name="Worth">{cash(worth)}</Tell> : null}
+            {made.fee ? (
+              <Tell name="Fee">{made.fee.asset === 'USDC' ? costs(made.fee.amount) : `${many(made.fee.amount, 8)} ${made.fee.asset}`}</Tell>
+            ) : null}
+            {closes && made.alone ? <Tell name="This close alone">{cash(made.alone, true)}</Tell> : null}
+            {closes && !made.amount ? <Tell name="What it made">being read</Tell> : null}
           </>
         ) : (
           <Say>{plain(words)}</Say>
