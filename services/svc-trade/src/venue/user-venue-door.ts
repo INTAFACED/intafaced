@@ -2069,9 +2069,11 @@ export class UserVenueDoor {
     const spots = listed.value.filter((m) => m.kind === 'spot');
     const rows: Record<string, VenueTickerRow> = {};
     let asOf = listed.asOf;
-    const [days, now] = await Promise.all([
+    const perps = new Set(listed.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
+    const [days, now, futures] = await Promise.all([
       spots.length > 0 && venue.spotDays ? venue.spotDays().catch(() => null) : null,
       spots.length > 0 ? spotNow(venue) : NOTHING_TOLD,
+      perps.size > 0 && venue.perpetualPrices ? venue.perpetualPrices().catch(() => null) : null,
     ]);
     if (days && days.asOf.getTime() > asOf.getTime()) asOf = days.asOf;
     const dayOf = new Map((days?.value ?? []).map((d) => [d.symbol, d]));
@@ -2107,17 +2109,15 @@ export class UserVenueDoor {
         };
       }),
     );
-    const perps = new Set(listed.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
-    if (perps.size > 0 && venue.perpetualPrices) {
-      const read = await venue.perpetualPrices().catch(() => null);
-      if (read && read.asOf.getTime() > asOf.getTime()) asOf = read.asOf;
+    if (futures) {
+      if (futures.asOf.getTime() > asOf.getTime()) asOf = futures.asOf;
       const closed = new Map(
         listed.value.flatMap((m): [string, Date][] => {
           const at = m.session.known ? m.session.value.schedule?.lastCloseAt : undefined;
           return at ? [[m.symbol, at]] : [];
         }),
       );
-      for (const p of read?.value ?? []) {
+      for (const p of futures.value) {
         if (!perps.has(p.symbol)) continue;
         const closedAt = closed.get(p.symbol);
         const sinceClose = closedAt && this.deps.sinceClose?.(listed.venueId, p.symbol, closedAt);
