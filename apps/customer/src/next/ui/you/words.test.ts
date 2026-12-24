@@ -35,6 +35,8 @@ describe('the form of an order that was typed', () => {
         { do: 'change handle', handle: 'quiet' },
         { do: 'end key', id: 'one' },
         { do: 'end all keys' },
+        { do: 'stop trading for me', id: 'app' },
+        { do: 'stop trading for me', id: 'stops' },
       ];
     for (const order of orders) expect(deedOf(formFor(order)!, null, null, null)?.order(typed)).toEqual(order);
     // a switch has no form: it is thrown where it stands

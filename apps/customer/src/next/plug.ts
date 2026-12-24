@@ -819,6 +819,8 @@ export interface Told {
   words: string;
   /** It did arrive, and it bought, sold or rests. */
   reached: boolean;
+  /** An order itself arrived, and nothing that was asked for with it is left unsent or left over: nobody has to do anything. Without it, `reached` may only speak of a stop or a cancel. */
+  whole?: boolean;
 }
 
 /** The whole account at other prices: point at a price in the chart, and everything answers. */

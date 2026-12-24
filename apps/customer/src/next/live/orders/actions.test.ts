@@ -786,8 +786,42 @@ describe('an answer that is lost beside the order', () => {
     expect(x.took).toEqual([]);
     x.faults.clear();
     // On another page: what is known has to outlive this one.
-    expect(await later(x.tab())).toEqual(['The new leverage in BTC did reach the exchange. Your order has not been sent.']);
+    const next = x.tab();
+    expect(await later(next)).toEqual(['The new leverage in BTC did reach the exchange. Your order has not been sent.']);
+    // Only an order that is there itself is called a received one.
+    expect(next.told.read()).toMatchObject({ value: [{ reached: true }] });
+    expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
     expect(await press(tab, draft)).toMatchObject({ result: 'accepted', filled: '0.4' });
+  });
+
+  // Catches: "your order did reach the exchange" as the last word after a turn of which only the close went out: flat, and told that all is well.
+  it.each<[string, Draft, string]>([
+    [
+      'a turn',
+      { do: 'flip', market: BTC },
+      "Your order did reach the exchange: sold 0.4 of 0.4 BTC at 49,999. If anything still rests in BTC, it stays. The new short wasn't opened.",
+    ],
+    [
+      'a close with an order that rests',
+      { do: 'close', market: BTC, share: '1', kind: 'market', orders: 'cancel' },
+      'Your order did reach the exchange: sold 0.4 of 0.4 BTC at 49,999. Your resting BTC order stays.',
+    ],
+  ])('says what was never sent after the first order of it: %s', async (_name, draft, says) => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', '48000'));
+    if (draft.do === 'close') await press(tab, open(BTC, 'long', '0.1', 'none', { kind: 'limit', price: '45000' }));
+    const made = await reviewed(tab, draft);
+    x.state.onTheWay = () => {
+      x.faults.set(BTC, 'cut after');
+      x.state.reads = false;
+    };
+    expect(await running(tab.send(made))).toMatchObject({ result: 'unanswered' });
+    x.state.reads = true;
+    const next = x.tab();
+    expect(await later(next, 180_000)).toEqual([says]);
+    expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
   });
 
   it('says that the new order was not placed when the cancel before it has no answer', async () => {

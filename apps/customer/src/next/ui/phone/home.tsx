@@ -36,7 +36,7 @@ import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { Why, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
-import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, needs, received, type Need, type Page } from '../columns/trail.ts';
 import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
@@ -324,6 +324,7 @@ export function PhoneHome(): JSX.Element {
       <Scrub />
       <Presses />
       <Needs all={need} trades={trades.length > 0} />
+      <Received />
       {noTrades ? (
         <Pane label="Open trades">
           <Title>Open trades</Title>
@@ -473,30 +474,46 @@ export function Presses(): JSX.Element {
   );
 }
 
+const NeedLine = ({ n }: { n: Need }): JSX.Element => {
+  const plug = usePlug();
+  return (
+    <Line
+      className="need"
+      to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page}
+      face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
+      name={n.words}
+      sub={<Cost need={n} />}
+      mid={<em className="press">{n.act}</em>}
+    />
+  );
+};
+/** Late answers that ask for nothing: quiet, and apart from what does. */
+function Received(): JSX.Element | null {
+  const all = received(usePlug());
+  return all.length ? (
+    <Pane className="needs calm" label="Orders received">
+      <Title>{all.length === 1 ? 'An order was received' : `${all.length} orders were received`}</Title>
+      {all.map((n) => (
+        <NeedLine key={n.id} n={n} />
+      ))}
+    </Pane>
+  ) : null;
+}
 /** Amber glass: the only warm thing here. One press repairs each, and the first is the one bright press of the page. */
 function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.Element | null {
   const plug = usePlug(),
     leaving = useKnown(plug.leaving),
     todo = known(plug.daily?.todo.read())?.filter((t) => t.state === 'open') ?? [],
     who = useKnown(plug.who),
-    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers),
-    act = (n: Need): string => n.act;
+    why = useWhy('Your account', plug.positions, plug.holdings, plug.dangers);
   if (all.length)
     return (
       <Pane className="needs warm" needs label="Needs you">
-        <Title more={<span className="dim">could cost</span>}>
+        <Title more={all.some((n) => n.cost) ? <span className="dim">could cost</span> : null}>
           {all.length === 1 ? 'One thing needs you' : `${all.length} things need you`}
         </Title>
         {all.map((n) => (
-          <Line
-            key={n.id}
-            className="need"
-            to={n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page}
-            face={n.market ? <Face of={baseOf(plug, n.market)} share={isShare(plug, n.market)} /> : <Sign of="between" />}
-            name={n.words}
-            sub={<Cost need={n} />}
-            mid={<em className="press">{act(n)}</em>}
-          />
+          <NeedLine key={n.id} n={n} />
         ))}
       </Pane>
     );

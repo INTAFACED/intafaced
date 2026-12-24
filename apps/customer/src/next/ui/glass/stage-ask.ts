@@ -16,6 +16,9 @@ import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../co
 import { cash, many, marketsBy } from '../columns/kit.tsx';
 import { baseOf, futureOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
+/** The dollars that were typed, to the last digit of them: "$0.001" is no "$0". */
+const inSum = (much: Dec): string =>
+  /\.\d\d\d*[1-9]/.test(much) ? `$${numberWords(toPixel(much), { maximumFractionDigits: 8 })}` : cash(much).replace(/\.00$/, '');
 const words = (t: string): ReadonlySet<string> => new Set(t.split(' '));
 /** Said around the name of a thing, never the name itself. */
 const AROUND = words(
@@ -386,7 +389,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       x,
       [
         `${side === 'long' ? 'Long' : 'Short'} ${nameOf(x)}`,
-        ...(amount ? [cash(amount).replace(/\.00$/, '')] : []),
+        // Dollars as they were typed; what a number of coins is worth is worked out, and stands in cents.
+        ...(amount ? [d && d.size.in !== 'quote' ? cash(amount).replace(/\.00$/, '') : inSum(amount)] : []),
         ...(more?.leverage ? [`${more.leverage}×`] : []),
         ...(at ? [`at ${price(at)}`] : []),
         ...(stop ? [`stop ${price(stop)}`] : []),
@@ -435,7 +439,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       x,
       [
         `${way === 'buy' ? 'Buy' : 'Sell'} ${nameOf(x)}`,
-        ...(amount ? [dollars && much ? cash(much).replace(/\.00$/, '') : `${many(much ?? amount)} ${x.symbol}`] : []),
+        ...(amount ? [dollars && much ? inSum(much) : `${many(much ?? amount)} ${x.symbol}`] : []),
         ...(price ? [`at ${numberWords(toPixel(price), { maximumFractionDigits: 8 })}`] : []),
       ].join(', '),
       chases

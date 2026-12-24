@@ -413,7 +413,8 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   test.setTimeout(300_000);
   const trade = { market: 'BTC-PERP', side: 'short', size: '0.01', stop: '62000', target: '57000' };
   const { privateKey, owner } = await wallet(trade.market);
-  await openToTrade(page, run.read().listed, privateKey);
+  // It opens the desk three times and changes the exits three times: 10,360 of the exchange's minute before the close, measured (#17694).
+  await openToTrade(page, run.read().listed, privateKey, 15_000);
   await fillTicket(page, trade);
   await reviewed(page, theTrade(page), [trade.size, trade.stop, trade.target]);
   let sent = 0;

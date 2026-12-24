@@ -8,13 +8,13 @@ import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Event, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { SOME, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, useUnread, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
-import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, type Bend, type Mark, type Scale } from './hero-ink.ts';
+import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, wrapped, type Bend, type Mark, type Scale } from './hero-ink.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
 import { fits, useGain, useSpans } from './reach.ts';
@@ -42,7 +42,10 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
       <header className="hero-head">
         <Total span={span} />
         {children}
-        <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
+        {/* It keeps the room of all five, so that what stands beside it never moves under a finger when the past is read. */}
+        <div className="reach-room">
+          <Lens of={spans} on={span} set={(s) => times.line.reach(s)} label="How far back" />
+        </div>
       </header>
       <Line times={times} span={span} />
     </>
@@ -60,6 +63,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     then = useWould((t) => t.total),
     why = useWhy('Your account', plug.account, plug.holdings),
     left = useLeftOut(),
+    unread = useUnread(),
     out = whole_ === false ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
@@ -93,7 +97,11 @@ function Total({ span }: { span: Span }): JSX.Element {
         ) : at ? (
           <span className={at.tone}>{at.more}</span>
         ) : had || (why ?? out) ? (
-          <span>{why ?? out}</span>
+          why === null && unread.length > 1 && out ? (
+            <Unread all={unread} />
+          ) : (
+            <span>{why ?? out}</span>
+          )
         ) : (
           <>
             <Gain span="day" />
@@ -106,6 +114,25 @@ function Total({ span }: { span: Span }): JSX.Element {
         )}
       </p>
     </div>
+  );
+}
+/** Several places at once are counted, and a press names them: a sentence with all of them in it runs out of its line. The engine goes on asking by itself. */
+function Unread({ all }: { all: readonly { id: string; words: string }[] }): JSX.Element {
+  const [on, set] = useState(false);
+  return (
+    <span className="unread">
+      <button type="button" aria-expanded={on} onClick={() => set(!on)} onKeyDown={(e) => (e.key === 'Escape' && on ? set(false) : null)}>
+        {all.length} places couldn’t be read
+      </button>
+      {on ? (
+        <span className="unread-list" role="status">
+          {all.map((g) => (
+            <span key={g.id}>{g.words}</span>
+          ))}
+          <span className="dim">We keep asking. Nothing you have to do.</span>
+        </span>
+      ) : null}
+    </span>
   );
 }
 /** The last 24 hours always stand beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
@@ -278,11 +305,11 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       g.font = '500 11px Glass, sans-serif';
       g.textAlign = 'left';
       g.fillStyle = tint('t3', 0.58);
-      g.fillText(
+      wrapped(
+        g,
         counted === 'reading' ? 'Reading your trades…' : 'Your trades can’t be read right now, so this isn’t known.',
-        x0,
-        s.mid - 12,
-      );
+        x1 - x0,
+      ).forEach((line, i) => g.fillText(line, x0, s.mid - 12 + i * 15));
     }
     shape.current++;
   });

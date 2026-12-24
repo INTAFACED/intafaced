@@ -263,7 +263,11 @@ export function Home(): JSX.Element {
         <Shares />
         <Acts visitor={who?.as === 'visitor'} />
         {need.length ? (
-          <Part name={need.length === 1 ? 'One thing needs you' : `${need.length} things need you`} tone="warn" b="could cost" />
+          <Part
+            name={need.length === 1 ? 'One thing needs you' : `${need.length} things need you`}
+            tone="warn"
+            b={need.some((n) => n.cost) ? 'could cost' : ''}
+          />
         ) : holdings === null || positions === null ? (
           <Part name="Reading your account…" />
         ) : (

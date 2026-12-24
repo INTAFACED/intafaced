@@ -438,6 +438,7 @@ const plug: Plug = {
       return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
     }),
     readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
+    trading: access,
   }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review(draft) {
