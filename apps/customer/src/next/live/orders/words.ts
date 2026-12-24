@@ -59,6 +59,9 @@ const OWN_WORDS: Readonly<Record<string, string>> = {
   'trade.email_proof_required': 'Confirm your email address first. Nothing was sent.',
   'trade.venue_session_needed': 'Allow trading in this tab first. Nothing was sent.',
   'trade.venue_session_key_gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
+  // Theirs names an order by its id.
+  'trade.venue_whole_close_taken':
+    'What rests already closes all of this position, so this order can’t go next to it. Nothing was sent. Review it again.',
   'idempotency.conflict': 'This order was already sent with other terms. Review it again.',
 };
 
