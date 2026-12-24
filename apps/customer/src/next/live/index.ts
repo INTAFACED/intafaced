@@ -252,9 +252,9 @@ const plug: Plug = {
   markets: market.markets,
   quotes: market.quotes,
   quote: market.quote,
-  book(id, group) {
-    orders.front(id);
-    return market.book(id, group);
+  book(id, group, beside) {
+    if (!beside) orders.front(id);
+    return market.book(id, group, beside);
   },
   prints: market.prints,
   candles: market.candles,

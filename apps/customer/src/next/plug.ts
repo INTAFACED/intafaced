@@ -710,8 +710,11 @@ export interface Plug {
   markets: Live<readonly Market[]>;
   quotes: Live<Readonly<Record<MarketId, Quote>>>;
   quote(market: MarketId): Live<Quote>;
-  /** `group` joins levels, for example "10". */
-  book(market: MarketId, group?: Dec): Live<Book>;
+  /**
+   * `group` joins levels, for example "10". Whose book is asked for stands in front, and its prices are the freshest. `beside`: this one only
+   * stands next to the market that somebody trades, and takes nothing from it.
+   */
+  book(market: MarketId, group?: Dec, beside?: boolean): Live<Book>;
   prints(market: MarketId): Live<readonly Print[]>; // newest first
   candles(market: MarketId, step: Step): Live<readonly Candle[]> & { older(): Promise<boolean> };
   /**
