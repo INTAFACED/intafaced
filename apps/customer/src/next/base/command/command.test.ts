@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, Order, Plug, Quote } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
+import type { Security } from '../../plug/person.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
 
@@ -238,4 +239,31 @@ it('offers the yes to a reading only under the address it was sent for', async (
   expect(titles()).not.toContain('Copy it in place of your account');
   box.type(key);
   expect(titles()).toContain('Copy it in place of your account');
+});
+
+// Catches: somebody who signs in with a wallet of their own having to paste its address, or another way in taken for one.
+it('offers the trades of the wallet somebody signs in with', async () => {
+  const wallet = `0x${'8'.repeat(40)}`;
+  const read = vi.fn(async () => null);
+  const ways = [
+    { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
+    { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
+  ] as const;
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  const person = partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
+    security: live(
+      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
+    ),
+  });
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live({ at: 'none' }), read });
+  const box = new Command(partial<Plug>({ ...plug, person, copy }), { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  box.type('use the trades of');
+  const rows = box.read().rows.filter(({ title }) => title.startsWith('Use the trades of'));
+  expect(rows.map(({ title }) => title)).toEqual(['Use the trades of 0x8888…8888']);
+  box.run(rows[0]);
+  await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address: wallet }));
 });
