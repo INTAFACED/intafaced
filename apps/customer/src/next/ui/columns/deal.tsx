@@ -1,6 +1,6 @@
 /** What the pages of one trade read, on the Mac and on the phone alike. */
 import { useContext, useEffect, useMemo } from 'react';
-import { add, cmp, mul, round, sub } from '../../base/dec.ts';
+import { cmp, mul, round, sub } from '../../base/dec.ts';
 import type { Dec, Live, Market, MarketId, Position } from '../../plug.ts';
 import type { Deal } from '../../plug/deal.ts';
 import { askedOf, at as priceAt, saidOf, standsOf, sumOf, type Said } from './deal-words.ts';
@@ -65,7 +65,7 @@ export function useDeal(market: MarketId, id: string | null): Told {
       : d.is === 'closed'
         ? { value: d.net, signed: true, counts: 'after every cost' }
         : p
-          ? { value: add(d.net, p.profit), signed: true, counts: 'so far, its costs inside' }
+          ? { value: sum.at(-1)!.value, signed: true, counts: 'so far, its costs inside' }
           : null,
     asked: a
       ? [
