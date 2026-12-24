@@ -18,7 +18,7 @@ import { lies } from '../glass/sums.tsx';
 import { costs, gets, makes } from './cents.ts';
 import { exact } from './forms.tsx';
 import { afterLift, useOpens } from './opens.ts';
-import { askReview, useOn } from '../columns/kept.ts';
+import { askReview, useOn, useStill } from '../columns/kept.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
 const TITLE = (d: Draft, b: string, spot: boolean): string => {
@@ -296,11 +296,19 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           ? 'Withdraw to your wallet'
           : draft.to === 'trading'
             ? 'Move to trading'
-            : 'Move your money';
+            : 'Move to spending';
   const usd = draft.asset === 'USDC',
     sum = (x: Dec | null | undefined): string => (x === null || x === undefined ? '–' : usd ? cash(x) : `${many(x, 8)} ${draft.asset}`),
     typed = (x: Dec | null | undefined): string => (usd && x && draft.amount !== 'all' ? exact(x) : sum(x)),
     m = useMarket(v?.risk?.market);
+  // once it is on its way, what lies there has it inside already, and it would be counted twice
+  const pairs = useStill(
+    [
+      v?.amount ? lies(plug, draft.asset, draft.from, neg(v.amount)) : null,
+      draft.do === 'move' && v?.arrives ? lies(plug, draft.asset, draft.to, v.arrives) : null,
+    ],
+    state !== 'read',
+  );
   const go = (): void => {
     if (!r || !ready || once.current || state !== 'read') return;
     once.current = true;
@@ -358,10 +366,7 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
           {fact('Fee', !v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'None')}
           {fact('Arrives', <b>{typed(v.arrives)}</b>)}
           {v.takes ? fact('Takes about', v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`) : null}
-          {[
-            v.amount ? lies(plug, draft.asset, draft.from, neg(v.amount)) : null,
-            draft.do === 'move' && v.arrives ? lies(plug, draft.asset, draft.to, v.arrives) : null,
-          ].map((x) =>
+          {pairs.map((x) =>
             x ? (
               <div key={x.name} className="fct">
                 <span>{x.name}</span>

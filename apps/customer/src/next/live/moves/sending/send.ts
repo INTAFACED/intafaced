@@ -157,6 +157,8 @@ export interface SendingDeps {
   };
   /** Something of ours may have changed the account: what is on the screen is read again. */
   readonly moved: () => void;
+  /** Which move a press in this page is carrying through right now. */
+  readonly works?: (id: string | null) => void;
   readonly book: (owner: string) => Book;
   readonly locks?: Pick<LockManager, 'request'>;
   /** What tells this page from every other: two tabs that review in the same moment never name two moves the same. */
@@ -907,11 +909,12 @@ export function createSending(deps: SendingDeps) {
         const refused = await gateOf(entry, terms);
         if (refused) return refusal(refused);
         // one that still waited for the person never left, and this one takes its place
-        for (const one of kept.list()) if (one.is === 'confirm' || one.is === 'sign') end(kept, one.id, 'You made a new one instead.');
+        for (const one of kept.list())
+          if ((one.is === 'confirm' || one.is === 'sign') && !begun(one)) end(kept, one.id, 'You made a new one instead.');
         kept.put(entry);
         // read back: what can't be found again may not leave
         if (!kept.of(entry.id)) return refusal(NO_MEMORY);
-        await carry(kept, entry.id, { passkey: true });
+        await carried(kept, entry.id, { passkey: true });
         return outcomeOf(kept.of(entry.id)!);
       },
       true,
@@ -960,6 +963,15 @@ export function createSending(deps: SendingDeps) {
     kept.change(id, { is: 'over', why, endedAt: now(), approval: null, ...more }, from);
 
   type Proof = { passkey: true } | { totpCode: string };
+  /** While a press is at work, no row says that it waits for the person. */
+  async function carried(kept: Book, id: string, proof: Proof): Promise<Refusal | null> {
+    deps.works?.(id);
+    try {
+      return await carry(kept, id, proof);
+    } finally {
+      deps.works?.(null);
+    }
+  }
   /** Goes on from where it stands, as far as it comes without the person. Null: it moved, or says itself what it waits for. */
   async function carry(kept: Book, id: string, proof: Proof): Promise<Refusal | null> {
     const first = kept.of(id)!;
@@ -1370,7 +1382,7 @@ export function createSending(deps: SendingDeps) {
           const code = typeof answer === 'object' && 'code' in answer ? answer.code.replace(/\s/g, '') : null;
           if (one.is === 'confirm' && one.code && code === null) return no('next.code_first', 'Type the code from your authenticator app.');
           const refused = await gateOf(one, null);
-          return refused ?? carry(kept, id, code === null ? { passkey: true } : { totpCode: code });
+          return refused ?? carried(kept, id, code === null ? { passkey: true } : { totpCode: code });
         },
         true,
       );
