@@ -61,6 +61,7 @@ test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused an
     for (let i = 0; i < 4; i++) {
       const ctx = await browser.newContext();
       devices.push(ctx);
+      await ctx.clearCookies();
       const fresh = await ctx.newPage();
       pages.push(fresh);
       if (!i) {
