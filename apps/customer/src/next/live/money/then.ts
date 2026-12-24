@@ -210,7 +210,8 @@ const emptyOf = (get: Get, lists: Listed) =>
 
 const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
-const WITHOUT_SPENDING = 'Spending isn’t in here: what was in it before isn’t recorded.';
+/** Nobody keeps what lay in it before, so on paper it is a place outside, and the sums have to say so. */
+const WITHOUT_SPENDING = 'Spending isn’t in here: what you move there counts as gone out.';
 /** Where the wallet can't be followed back, and what to say about it. */
 function reaches(get: Get, lists: Listed, now: Time): PastIn['known'] {
   const seen = answer(get(have));
