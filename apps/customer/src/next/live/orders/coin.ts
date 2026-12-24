@@ -21,7 +21,7 @@ import {
 } from '../../../features/trade/plain';
 import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Draft, Preview, Problem } from '../../plug';
-import { downTo, getsCents, paysCents } from '../moves/coin-figures';
+import { apartWords, downTo, getsCents, paysCents } from '../moves/coin-figures';
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
 import { blank, CLOSED, onlyCancels, OWN_RULE, PASSED, type Found, type Judged } from './rules';
@@ -243,14 +243,11 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
   const { price, rests } = priced;
   const [many, at] = [dec(size)!, dec(price)!];
   const holds = mul(many, at, 'ceil');
-  if (coins && side === 'buy' && holds > coins.dollars)
-    stops(
-      'size',
-      'next.margin_short',
-      coins.aside > ZERO && coins.dollars <= ZERO
-        ? `Your ${getsCents(coins.aside)} ${quote} lies on the futures side of your trading account. It has to move to the side for coins first.`
-        : `This needs ${paysCents(holds)} ${quote}, and you have ${getsCents(coins.dollars)} ${quote} to buy with.`,
-    );
+  if (coins && side === 'buy' && holds > coins.dollars) {
+    const apart = apartWords(coins, holds, quote);
+    const words = apart ?? `This needs ${paysCents(holds)} ${quote}, and you have ${getsCents(coins.dollars)} ${quote} to buy with.`;
+    problems.push({ field: 'size', code: 'next.margin_short', words, weight: 'stops', ...(apart ? { allow: 'balance' as const } : {}) });
+  }
   if (coins && side === 'sell' && many > coins.coin)
     stops('size', 'next.not_enough', `You have ${shown(str(coins.coin))} ${coin} free to sell.`);
   const whole = side === 'sell' && coins !== undefined && coins !== null && sub(coins.coin, many) < (dec(market.lotSize) ?? ZERO);

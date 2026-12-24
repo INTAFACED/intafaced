@@ -100,6 +100,8 @@ export function exchange() {
     ends: undefined as string | ((intent: Intent) => string | undefined) | undefined,
     /** Where it says so for the position that is open now. Null: it doesn't say. */
     forced: null as string | null,
+    /** How the exchange keeps the dollars for coins and those behind trades: in one balance, or on two sides. */
+    mode: { mode: 'unified' } as { mode: string; spot?: object[]; perps?: object[] },
     /** The dollars that no trade and no order holds. */
     free: dec('80000')!,
     /** What happens at the exchange while an action is on its way to it. */
@@ -455,7 +457,7 @@ export function exchange() {
         total: str(owned[asset]),
       })),
     ),
-    accountMode: read(() => ({ mode: 'unified' })),
+    accountMode: read(() => state.mode),
     feeTier: async () =>
       as({
         account: {
