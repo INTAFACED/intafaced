@@ -2,7 +2,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { RefusalOf } from '@intafaced/contracts/procedure-mount';
-import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
+import { toCcxtError } from '../ccxt-errors.js';
 
 const HTTP_STATUS: Record<string, [number, string]> = {
   NOT_FOUND: [404, 'NotFound'],
@@ -39,7 +39,6 @@ export function createBotRestHelper<S>(opts: {
     if (!opts.isOwnError(error)) {
       const shared = toCcxtError(error);
       if (shared) {
-        logMappedUpstreamError(reply.log, error, shared);
         return reply.code(shared.status).send(shared.body);
       }
     }

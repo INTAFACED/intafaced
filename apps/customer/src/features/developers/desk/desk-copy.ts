@@ -13,7 +13,6 @@ export const deskCopy = defineCopy('developers-desk', {
   errors: 'Errors',
   copyRequest: 'Copy the request for {route}',
   requestCode: 'The request for {route}',
-  onlyWithMatching: 'Mounted only while futures orders go through matching',
   who: 'Who may call',
   whoPublic: 'Anyone; a key is optional',
   whoKey: 'A key or a signed-in session',

@@ -13,6 +13,8 @@ import {
 } from '../venue-api';
 import { freeAgain, holdMarket, type HeldMarket } from './give-back';
 import { isLeave, type LeaveToSend, type SendMemory } from './send-memory';
+import { orderSettled } from './account-moves';
+import { reconcileCanceledOrders } from './shared-read';
 import { chooseSigner, signedKindOf, signerOfSignature, whenConnected, type DeskSigner, type SessionSigning } from './session-signer';
 import { isExit, type Proof, type SentOrder } from './unanswered';
 
@@ -82,6 +84,44 @@ export function keyOf(intent: VenueIntent, actionKey: string | undefined): strin
 }
 
 const isCancel = (intent: VenueIntent | SentOrder | null): boolean => intent?.kind === 'cancel_order' || intent?.kind === 'cancel_orders';
+
+function confirmedCanceledIds(
+  intent: VenueIntent | SentOrder | null | undefined,
+  prepared: PreparedAnswer['prepared'],
+  outcome: Extract<VenueOutcome, { definite: true }>,
+): string[] {
+  if (!outcome.accepted) return [];
+  if (intent?.kind === 'cancel_order') {
+    const id = prepared.venueClientOrderId ?? outcome.order?.venueClientOrderId ?? null;
+    return id ? [id] : [];
+  }
+  if (
+    intent?.kind === 'cancel_orders' &&
+    'orders' in intent &&
+    Array.isArray(outcome.legs) &&
+    outcome.legs.length === intent.orders.length
+  ) {
+    const ids: string[] = [];
+    for (let i = 0; i < intent.orders.length; i += 1) {
+      const leg = outcome.legs[i];
+      const order = intent.orders[i];
+      if (leg?.definite && leg.accepted && order?.venueClientOrderId) ids.push(order.venueClientOrderId);
+    }
+    return ids;
+  }
+  return [];
+}
+
+function reconcileAcceptedCancel(opts: {
+  owner: string | null;
+  intent: VenueIntent | SentOrder | null | undefined;
+  prepared: PreparedAnswer['prepared'];
+  result: ActionResult;
+}): void {
+  if (!opts.owner || opts.result.kind !== 'outcome') return;
+  const ids = confirmedCanceledIds(opts.intent, opts.prepared, opts.result.outcome);
+  if (ids.length > 0) reconcileCanceledOrders(opts.owner, ids);
+}
 
 export const SESSION_NEEDED = 'trade.venue_session_needed';
 export const SESSION_KEY_GONE = 'trade.venue_session_key_gone';
@@ -223,6 +263,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     const outcome = sent.data.outcome;
     if (!outcome.definite)
       return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
+    if (outcome.accepted && owner) orderSettled(owner);
     return { kind: 'outcome', outcome, reused: false, clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce };
   };
 
@@ -236,8 +277,12 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     { leaves = () => true, around = (send) => send() }: Pick<NonNullable<Parameters<RunAction>[1]>, 'leaves' | 'around'> = {},
   ): Promise<ActionResult> => {
     const { intent } = leave.action;
-    const send = async (): Promise<ActionResult> =>
-      leaves() ? submitSigned(now, actionKey, prepared, signature, isCancel(intent)) : { kind: 'rejected' };
+    const send = async (): Promise<ActionResult> => {
+      if (!leaves()) return { kind: 'rejected' };
+      const result = await submitSigned(now, actionKey, prepared, signature, isCancel(intent));
+      reconcileAcceptedCancel({ owner: now.owner, intent, prepared, result });
+      return result;
+    };
     const proof = proofOf(leave, actionKey, prepared);
     return memory.leaving(leave, proof, () => around(send, proof));
   };
@@ -300,9 +345,18 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         promptedHere: promptedHere.has(answer.actionKey),
       });
       switch (next.step) {
-        case 'outcome':
+        case 'outcome': {
           memory.answered(key);
-          return { kind: 'outcome', outcome: next.outcome, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
+          const reusedResult: ActionResult = {
+            kind: 'outcome',
+            outcome: next.outcome,
+            reused: true,
+            clientOrderId: p.venueClientOrderId,
+            nonce: p.nonce,
+          };
+          reconcileAcceptedCancel({ owner, intent, prepared: p, result: reusedResult });
+          return reusedResult;
+        }
         case 'unknown': {
           const kept = signatures.get(answer.actionKey);
           if (opts.resendLostWithSameSignature && kept) {
@@ -373,7 +427,15 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       const last = answer.lastOutcome;
       if (!last?.definite) return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce };
       memory.answered(actionKey);
-      return { kind: 'outcome', outcome: last, reused: true, clientOrderId: p.venueClientOrderId, nonce: p.nonce };
+      const reusedResult: ActionResult = {
+        kind: 'outcome',
+        outcome: last,
+        reused: true,
+        clientOrderId: p.venueClientOrderId,
+        nonce: p.nonce,
+      };
+      reconcileAcceptedCancel({ owner: now.owner, intent, prepared: p, result: reusedResult });
+      return reusedResult;
     }
     const leave = await memory.before({ intent, key: actionKey });
     if (!isLeave(leave)) return leave;

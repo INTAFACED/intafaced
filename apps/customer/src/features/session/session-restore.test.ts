@@ -1178,13 +1178,17 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
 describe('a tab whose token another tab replaced (#13272)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
-  function bus() {
+  function bus(wordMs: number) {
     const open = new Set<ChannelLike>();
     return () => {
       const channel: ChannelLike = {
         onmessage: null,
         postMessage(message) {
-          for (const other of open) if (other !== channel) other.onmessage?.({ data: message });
+          const say = () => {
+            for (const other of open) if (other !== channel) other.onmessage?.({ data: message });
+          };
+          if (wordMs) setTimeout(say, wordMs);
+          else say();
         },
         close() {
           open.delete(channel);
@@ -1205,19 +1209,19 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     };
   }
   const POLL_MS = 300;
-  function browser(seed: number) {
+  function browser(seed: number, wordMs = 0) {
     const rnd = random(seed);
     const latency = () => 20 + Math.floor(rnd() * 400);
-    const server = { gen: 1, refresh: 'r1', previous: '', rotatedAt: Number.NEGATIVE_INFINITY, live: 't1', ended: false };
+    const server = { gen: 1, refresh: 'r1', previous: '', rotatedAt: Number.NEGATIVE_INFINITY, live: 't1', ended: false, slowMs: 0 };
     const jar = { cookie: 'r1' };
     const locks = fakeLocks().manager;
-    const open = bus();
+    const open = bus(wordMs);
     let refreshes = 0;
     function tab() {
       const page = { alive: true };
       const fetcher = (async () => {
         refreshes += 1;
-        const trip = latency();
+        const trip = latency() + server.slowMs;
         await sleep(trip / 2);
         if (!page.alive) throw new Error('unloaded');
         let reply: Response;
@@ -1294,6 +1298,44 @@ describe('a tab whose token another tab replaced (#13272)', () => {
       desk.unload();
     }
   });
+
+  // Catches: both tabs hold one sign-in, so both renewals fall due together. The one that waited its turn renewed again,
+  // ended the sign-in the first had just shared and dropped its own answer: both tabs were signed out (#16816).
+  it.each([
+    { slowMs: 0, wordMs: 0 },
+    { slowMs: 700, wordMs: 0 },
+    { slowMs: 4_500, wordMs: 0 },
+    { slowMs: 0, wordMs: 20 },
+    { slowMs: 700, wordMs: 20 },
+    { slowMs: 4_500, wordMs: 20 },
+  ])(
+    'two open tabs whose renewals fall due together stay signed in: answers $slowMs ms slower, word between tabs $wordMs ms late',
+    async ({ slowMs, wordMs }) => {
+      const rounds = 2;
+      for (const seed of [1, 2]) {
+        const world = browser(seed, wordMs);
+        const tabs = [world.tab(), world.tab()];
+        for (const at of tabs) {
+          void at.controller.start();
+          await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+        }
+        const signedOut = tabs.map(() => false);
+        tabs.forEach((at, i) => {
+          at.controller.subscribe(() => (signedOut[i] ||= !at.controller.getState().session));
+          world.poll(at);
+        });
+        const before = world.refreshes();
+        world.server.slowMs = slowMs;
+        await vi.advanceTimersByTimeAsync(rounds * 900_000);
+        const onTheLiveOne = tabs.map((at) => at.controller.getState().session?.accessToken === world.server.live);
+        expect({ seed, signedOut, onTheLiveOne }).toEqual({ seed, signedOut: [false, false], onTheLiveOne: [true, true] });
+        const renewals = world.refreshes() - before;
+        if (wordMs) expect(renewals).toBeLessThanOrEqual(2 * rounds);
+        else expect(renewals).toBe(rounds);
+        tabs.forEach((at) => at.unload());
+      }
+    },
+  );
 
   it('a token the cookie just gave, refused again with no newer one from any tab, signs out at once', async () => {
     const world = browser(12);

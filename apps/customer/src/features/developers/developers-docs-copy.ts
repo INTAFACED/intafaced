@@ -36,7 +36,6 @@ export const docsCopy = defineCopy(
     'door_drop-copy': 'Drop copy of your fills',
     streamsLive: 'The live stream inventory, GET /ws/streams, lists every channel the stream service serves and whether its door is up.',
     publicRoute: 'public; with a key {scope}',
-    onlyWithMatching: 'mounted only with futures matching',
     internalRoute: 'service to service only; no key or session reaches it',
     privateStream: 'your own data; {scope}',
     publicStream: 'public',
@@ -239,7 +238,6 @@ export const docsCopy = defineCopy(
       streamsLive:
         'El inventario de flujos en vivo, GET /ws/streams, lista cada canal que sirve el servicio de flujos y si su puerta está abierta.',
       publicRoute: 'pública; con clave {scope}',
-      onlyWithMatching: 'montada solo con matching de futuros',
       internalRoute: 'solo entre servicios; ninguna clave ni sesión la alcanza',
       privateStream: 'tus propios datos; {scope}',
       publicStream: 'público',
@@ -448,7 +446,6 @@ export const docsCopy = defineCopy(
       streamsLive:
         'L’inventaire des flux en direct, GET /ws/streams, liste chaque canal que sert le service de flux et si sa porte est ouverte.',
       publicRoute: 'publique ; avec une clé {scope}',
-      onlyWithMatching: 'montée seulement avec le matching des contrats à terme',
       internalRoute: 'entre services uniquement ; aucune clé ni session ne l’atteint',
       privateStream: 'vos propres données ; {scope}',
       publicStream: 'public',

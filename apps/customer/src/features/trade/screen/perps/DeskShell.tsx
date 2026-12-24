@@ -1,4 +1,4 @@
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { Skeleton } from '@intafaced/ui/lit';
 import { useAppProduct } from '@intafaced/ui/product';
 import { useMemo, useState, type ReactNode } from 'react';
 import { usePreferences } from '../../../../shared/preferences';
@@ -14,7 +14,6 @@ import './frame.css';
 import './perps.css';
 import './blotter.css';
 import './ticket.css';
-import './pnl.css';
 import './touch.css';
 
 const SUMMIT_CHART_SETTINGS = { ...DEFAULT_CHART_SETTINGS, gridLines: false };

@@ -156,6 +156,28 @@ describe('Edit on a venue whose replacement carries no builder fee (#12904)', ()
     expect(note()).toContain('Part of this order filled before the cancel (2 filled in all). Nothing new was placed');
   });
 
+  // Catches: Hyperliquid cancelling the order while its status still reads open, so the person's order is gone and nothing takes its place (#17118).
+  it('looks again when the venue took the cancel but still reads the order open, and places only once it reads cancelled', async () => {
+    readBack = { ...order };
+    const venue = venueAnswering(cancelled, definite({ accepted: true, order: null }));
+    await editPrice(venue.run, '2.2');
+    await pass(1_500);
+    expect(venue.sent.map((s) => s.intent.kind)).toEqual(['cancel_orders']);
+    readBack = { ...order, status: 'canceled' };
+    await pass(2_500);
+    expect(venue.sent.map((s) => s.intent.kind)).toEqual(['cancel_orders', 'place_order']);
+    expect(note()).toContain('The replacement');
+  });
+
+  it('gives up without placing when the order never reads cancelled', async () => {
+    readBack = { ...order };
+    const venue = venueAnswering(cancelled);
+    await editPrice(venue.run, '2.2');
+    await pass(9_000);
+    expect(venue.sent.map((s) => s.intent.kind)).toEqual(['cancel_orders']);
+    expect(note()).toContain('no definite answer that the order is cancelled. Nothing new was placed');
+  });
+
   it('places nothing on a lost cancel answer while the order still reads open; once it reads cancelled, places', async () => {
     readBack = { ...order };
     const lost = venueAnswering({ kind: 'unknown', clientOrderId: null, nonce: null });

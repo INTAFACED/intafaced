@@ -3,12 +3,14 @@ import {
   ACCOUNT_RATE_TERMS,
   VENUE_BOOK_FIGURES,
   VENUE_CANDLE_INTERVALS,
+  VenueReadsHeldError,
   VenueRefusalError,
   assertSignatureMatches,
   assertSignerMaySign,
   refuseTestVenueOutsideTest,
   entryWithExitsOf,
   entryWithExitsProblem,
+  isTriggerEntry,
   triggerChangeRule,
   venueClientOrderId,
   type AsOf,
@@ -75,7 +77,8 @@ import {
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
-import { homeTermsAt } from '@intafaced/venue-hyperliquid';
+import { MarketReaderError, type ReadTurn } from '@intafaced/market-reader';
+import { homeTermsAt, requestLane } from '@intafaced/venue-hyperliquid';
 import {
   atLeastZero,
   bookFill,
@@ -97,6 +100,7 @@ import {
   ASSET,
   BUILDER_FEE_CAP_BPS,
   crossesTrigger,
+  waitingName,
   MAX_OPEN_ORDERS,
   MIN_ORDER_NOTIONAL,
   PracticeEngine,
@@ -170,6 +174,8 @@ const LISTING_KEPT_MS = 1_000;
 
 const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
+/** The trade service says who waits for an answer: a person, or a job of its own. */
+const turnNow = (): ReadTurn => (requestLane() === 'background' ? 'later' : 'person');
 const times = (x: number): Amount => parseAmount(String(x));
 
 export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenueSubAccountReads {
@@ -192,6 +198,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       proofLevel: 'simulator',
       practice: true,
       exitsWithEntry: true,
+      entersOnTrigger: true,
       figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
       tradesSignedBy: 'session_key',
       signsExpiry: true,
@@ -404,6 +411,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     try {
       return await read();
     } catch (error) {
+      const waits = error instanceof MarketReaderError && error.code === 'busy' ? (error.retryAfterMs ?? 1_000) : 0;
+      if (waits > 0) throw new VenueReadsHeldError(this.venue.id, "The real market's history is on its way.", waits);
       this.options.warn?.(`the real market's history was not read: ${error instanceof Error ? error.message : String(error)}`);
       return this.refuse('venue_down', "The real market's history can't be read right now. Try again in a moment.");
     }
@@ -411,7 +420,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async fundingHistory(symbol: string, since: Date): Promise<AsOf<readonly VenueFundingRow[]>> {
     const { coin } = this.market(symbol);
-    const rows = await this.history(() => this.options.history.fundingHistory({ coin, startMs: since.getTime() }));
+    const rows = await this.history(() => this.options.history.fundingHistory({ coin, startMs: since.getTime(), turn: turnNow() }));
     return this.asOf(
       rows.map((r) => ({
         fundingAt: new Date(r.timeMs),
@@ -436,7 +445,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
     if (startMs >= endMs) return this.asOf([]);
-    const rows = await this.history(() => this.options.history.candles({ coin, interval, startMs, endMs: endMs - 1 }));
+    const rows = await this.history(() => this.options.history.candles({ coin, interval, startMs, endMs: endMs - 1, turn: turnNow() }));
     return this.asOf(
       rows
         .filter((c) => c.openMs < endMs)
@@ -459,7 +468,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const state = this.of(account);
     const m = this.market(intent.symbol);
     this.checkOrder(m, intent);
-    if (intent.trigger) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
+    const waits = isTriggerEntry(intent);
+    if (intent.trigger && !waits) this.refuse('not_offered', 'a stop or a target is not previewed: it fills only once its price is met');
     const { side, price } = intent;
     const { x, mode } = settingOf(state, m);
     const held = this.closable(state, intent);
@@ -467,7 +477,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const rests = intent.type !== 'market' && intent.timeInForce !== 'IOC';
     const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
     const posted = intent.timeInForce === 'ALO';
-    const now = posted ? [] : takes;
+    // One that waits for its price is worked out as if all of it filled at its own price then.
+    const now = waits ? [{ price, size: amount }] : posted ? [] : takes;
     const filled = now.reduce((sum, t) => add(sum, t.size), ZERO);
     const later = rests ? sub(amount, filled) : ZERO;
 
@@ -496,19 +507,22 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       venueFee: { known: true, value: { asset: ASSET, amount: venueFee } },
       builderFee: { known: true, value: { asset: ASSET, amount: builderFee } },
       rates: this.ratesOf(state),
-      fill: {
-        known: true,
-        value: {
-          amount: filled,
-          averagePrice:
-            filled === ZERO
-              ? null
-              : div(
-                  now.reduce((sum, t) => add(sum, mul(t.price, t.size)), ZERO),
-                  filled,
-                ),
-        },
-      },
+      ...(waits ? { atTrigger: { holds: { known: true, value: ZERO } } } : {}),
+      fill: waits
+        ? { known: false }
+        : {
+            known: true,
+            value: {
+              amount: filled,
+              averagePrice:
+                filled === ZERO
+                  ? null
+                  : div(
+                      now.reduce((sum, t) => add(sum, mul(t.price, t.size)), ZERO),
+                      filled,
+                    ),
+            },
+          },
       refusal,
       perpetual: {
         leverageBps: x * BPS_PER_X,
@@ -851,15 +865,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const { mark } = this.openFor(this.market(intent.symbol));
     const o = this.resting(tx, intent.symbol, intent.venueClientOrderId.toLowerCase());
     const { trigger } = o.order;
-    if (!trigger || trigger.state !== 'waiting') return this.refuse('order_final', 'this stop or target has already gone off');
+    if (!trigger || trigger.state !== 'waiting')
+      return this.refuse('order_final', `this ${waitingName(o.order, trigger ?? { role: 'stop_loss' })} has already gone off`);
     const moved = { ...trigger, price: intent.triggerPrice };
     const entry = o.parent?.live ? tx.state.orders.get(o.parent.cloid) : undefined;
     const now = entry?.order.price ?? mark;
     if (crossesTrigger(o.order.side, moved, now))
-      this.refuse(
-        'venue_rejected',
-        `this ${trigger.role === 'take_profit' ? 'target' : 'stop'} would go off at once: the price is ${formatAmount(now)}`,
-      );
+      this.refuse('venue_rejected', `this ${waitingName(o.order, trigger)} would go off at once: the price is ${formatAmount(now)}`);
     tx.update(o, { trigger: moved, price: intent.price });
     return o.order;
   }

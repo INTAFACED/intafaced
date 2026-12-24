@@ -1,9 +1,8 @@
 import Fastify from 'fastify';
 import { API_VERSION_HEADER } from '@intafaced/contracts/api-versions';
-import { AuthError, type Principal } from '@intafaced/auth';
 import { EdgePostureError, assertNoLocalTestFixtures, assertScreeningConfigured, isProductionPosture } from '@intafaced/config';
 import { createAdminApi, httpLedgerOperator } from './admin-api.js';
-import { readEdgeAuthority } from './live-authority.js';
+import { sendAuthorityUnavailable, sessionLiveCheck } from './session-live.js';
 import { authorityTimeoutFor } from './authority-timeout.js';
 import { createHttpEdgeApprovalConsumer } from './action-approval-consume.js';
 import { registerAdminRoutes, registerGeoBlockGuard, registerKillSwitchGuard, registerNetworkAccessGuard } from './control-plane.js';
@@ -125,22 +124,13 @@ const killSwitches = new KillSwitchState({ statePath: env.EDGE_KILL_STATE_PATH }
 
 const authorityPositiveCacheMs = process.env.VITEST ? 0 : env.EDGE_AUTHORITY_POSITIVE_CACHE_MS;
 
-const sessionLive = async (principal: Principal) => {
-  if (
-    principal.kid ||
-    principal.sub_account ||
-    (
-      await readEdgeAuthority(principal, {
-        identityUrl: env.IDENTITY_URL,
-        identityOwnershipSecret: env.IDENTITY_OWNERSHIP_SECRET,
-        s2s: edgeS2s,
-        timeoutMs: env.EDGE_AUTHORITY_STRICT_TIMEOUT_MS,
-        positiveCacheMs: 0,
-      })
-    ).status !== 'eligible'
-  )
-    throw new AuthError('Operator session is not live', 'token.invalid');
-};
+const sessionLive = sessionLiveCheck({
+  identityUrl: env.IDENTITY_URL,
+  identityOwnershipSecret: env.IDENTITY_OWNERSHIP_SECRET,
+  s2s: edgeS2s,
+  timeoutMs: env.EDGE_AUTHORITY_STRICT_TIMEOUT_MS,
+  positiveCacheMs: 0,
+});
 
 const admin = createAdminApi(killSwitches, {
   tokens: tokenConfig,
@@ -284,10 +274,7 @@ await app.register(async (api) => {
     if (exchanged.rejected === 'unavailable') {
       req.log.warn({ path: url.pathname }, 'edge: identity authority unavailable');
       markAuthOutcome(req, 'refused');
-      return reply
-        .code(503)
-        .header('retry-after', '1')
-        .send({ error: userCopy('edge.authority_unavailable'), code: 'edge.authority_unavailable' });
+      return sendAuthorityUnavailable(reply);
     }
 
     if (exchanged.apiKeyRefusal) {
@@ -326,10 +313,7 @@ await app.register(async (api) => {
         : ({ kind: 'unavailable' } as const);
       if (hold.kind === 'unavailable') {
         req.log.warn({ path: url.pathname }, 'edge: agent hold could not be recorded');
-        return reply
-          .code(503)
-          .header('retry-after', '1')
-          .send({ error: userCopy('edge.authority_unavailable'), code: 'edge.authority_unavailable' });
+        return sendAuthorityUnavailable(reply);
       }
       if (hold.kind === 'refused') {
         return reply.code(API_KEY_DENIED.status).send(apiKeyRefusalBody(API_KEY_DENIED));

@@ -20,10 +20,6 @@ export interface TierSnapshotRow {
   readonly scheduleVersion: string;
 }
 
-export function isPlacedForThem(clientOrderId: string | null | undefined): boolean {
-  return clientOrderId != null && (clientOrderId.startsWith('algo:') || clientOrderId.includes('/client/'));
-}
-
 const countedFill = (sql: Sql, quotes: readonly string[]) => sql`
   o.tier_volume
   AND m.kind = 'spot'

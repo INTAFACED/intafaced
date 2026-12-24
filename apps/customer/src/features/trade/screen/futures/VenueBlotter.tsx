@@ -23,7 +23,7 @@ import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { rowTime, stamp } from '../../../../shared/time';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
-import { useVenueRead } from '../../venue/shared-read';
+import { useAccountPollMs, useVenueRead } from '../../venue/shared-read';
 import { saidBy, type Said } from '../../venue/last-said';
 import { LastSaidLine } from '../../venue/LastSaidLine';
 import {
@@ -121,7 +121,7 @@ import { LiquidationAway, PositionTotals, StopCell, useHeldOrder, useNearLiquida
 import { liveFirst, stopOf, urgencyOf } from './position-urgency';
 import { useRowStop } from './use-row-stop';
 import { useKeepSizes } from './use-keep-sizes';
-import { closeNow } from './agreed-close';
+import { closeCoins, closeNow } from './agreed-close';
 import { closeOrder } from './close-order';
 import type { TicketFill } from './VenueTicket';
 import { isVenueOrderStatus, VENUE_ORDER_FINAL } from '@intafaced/venue-contracts';
@@ -503,7 +503,8 @@ function PositionsTable({
   const venueName = status.venue.displayName;
   const rows = positions?.value ?? [];
   const venue = useVenueApi();
-  const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
+  const accountPollMs = useAccountPollMs(owner);
+  const exits = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, accountPollMs, undefined, VENUE_POLL_MS);
   const protections = saidBy(exits).data?.protections ?? null;
   const lostOf = (row: VenuePosition) => lostStop(row, protections, fills, resting);
   const [open, setOpen] = useState<{ kind: 'protect' | 'stop' | 'reverse' | 'share'; position: VenuePosition } | null>(null);
@@ -851,6 +852,8 @@ const reduceOnlyMayGoUnread = (ms: number) => new Promise<null>((resolve) => set
 interface CloseAsk {
   readonly market: VenueMarket;
   readonly part: number;
+  /** An amount in coins was asked for, and `part` only says how much of the position that is. */
+  readonly coins: string | null;
   /** The size it was agreed for, for a close that waited. */
   readonly agreedFor: string | null;
 }
@@ -958,8 +961,10 @@ export function CloseControl({
   run: RunAction;
   closeSlippageBps: number | null;
   onDone: () => void;
-  /** `held`: the size that the percent was agreed for, where it was agreed before now. */
-  asked?: { percent: number; held?: string | null; waited?: WaitedOrder | undefined; onClose: () => void };
+  /** `held`: the size that the percent was agreed for, where it was agreed before now. `coins`: an amount instead of a percent. */
+  asked?: { waited?: WaitedOrder | undefined; onClose: () => void } & (
+    { percent: number; held?: string | null; coins?: undefined } | { coins: string; percent?: undefined; held?: undefined }
+  );
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
@@ -967,8 +972,9 @@ export function CloseControl({
   const { t: ui, languageFor: uiLanguage } = uiCopy.useCopy();
   const venue = useVenueApi();
   const desktop = useAppProduct() === 'desktop';
-  const [percent, setPercent] = useState(asked ? String(asked.percent) : desktop ? '100' : '40');
-  const part = closePart(percent);
+  const [percent, setPercent] = useState(asked?.percent !== undefined ? String(asked.percent) : desktop ? '100' : '40');
+  const [coins, setCoins] = useState(asked?.coins ?? null);
+  const part = coins === null ? closePart(percent) : market && closeCoins({ size: position.size, coins, lot: market.lotSize }).percent;
   /** `end`: what became of one that had no answer. Kept here, so that nothing that happens to a later close makes it unknown again. */
   const [result, setResult] = useState<{
     key: string;
@@ -1122,7 +1128,7 @@ export function CloseControl({
     toReview();
     review.close();
     setHeldWhy(why);
-    setReopens({ market, part, agreedFor });
+    setReopens({ market, part, coins, agreedFor });
   }
 
   function reviewClose() {
@@ -1131,22 +1137,25 @@ export function CloseControl({
     setHeldWhy(null);
     if (result && !wentOut(result.result)) setResult(null);
     held.current = { position, asOf: figuresAsOf };
-    void review.open({ market, part, agreedFor });
+    void review.open({ market, part, coins, agreedFor });
   }
 
   function closeAll(market: VenueMarket) {
     review.close();
     setHeldWhy(null);
     setPercent('100');
+    setCoins(null);
     setAgreedFor(null);
-    void review.open({ market, part: 100, agreedFor: null });
+    void review.open({ market, part: 100, coins: null, agreedFor: null });
   }
 
   async function readReview(ask: CloseAsk, { position, asOf: positionAsOf }: typeof held.current): Promise<CloseFacts | null> {
-    const { market, agreedFor } = ask;
-    const { amount, percent: part, grew } = closeNow({ size: position.size, percent: ask.part, lot: market.lotSize, held: agreedFor });
+    const { market, agreedFor, coins } = ask;
+    const of = { size: position.size, lot: market.lotSize };
+    const now = coins === null ? closeNow({ ...of, percent: ask.part, held: agreedFor }) : closeCoins({ ...of, coins });
+    const { amount, percent: part, grew } = now;
     const again = lostCloseToRepeat(lostClosesOf(owner, position), part, position.size);
-    if (again && agreedFor !== null && parseAmount(again.intent.amount) > parseAmount(amount)) {
+    if (again && (agreedFor !== null || coins !== null) && parseAmount(again.intent.amount) > parseAmount(amount)) {
       setProblem(t('Close earlier first'));
       return null;
     }
@@ -1277,7 +1286,7 @@ export function CloseControl({
       return review.stage === 'idle' ? 'too early' : null;
     },
   );
-  useWhenSet(asked?.percent ?? null, reviewClose);
+  useWhenSet(asked?.coins ?? asked?.percent ?? null, reviewClose);
   const dismiss = () => {
     review.close();
     setHeldWhy(null);

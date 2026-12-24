@@ -1,6 +1,5 @@
 import type { MarketRow } from '../../../../data';
 import { planOrder, type OrderPlan, type PlanInput } from '../buy/order-plan';
-import { dec, floorToStep, str } from '../buy/trade-math';
 
 export interface Edge {
   from: string;
@@ -84,32 +83,4 @@ export function planConvert(input: ConvertPlanInput): ConvertPlan {
     quoteAsset: edge.market.quote,
   };
   return planOrder(request);
-}
-
-export function refinedQty(input: { qty: string; spent: string; typed: string; lot: string }): string | null {
-  const qty = dec(input.qty);
-  const spent = dec(input.spent);
-  const typed = dec(input.typed);
-  const lot = dec(input.lot);
-  if (qty === null || spent === null || typed === null || lot === null || spent <= 0n || spent >= typed) return null;
-  const next = floorToStep((qty * typed) / spent, lot);
-  return next > qty ? str(next) : null;
-}
-
-export function steppedDownQty(input: { qty: string; spent: string; cap: string; lot: string }): string | null {
-  const qty = dec(input.qty);
-  const spent = dec(input.spent);
-  const cap = dec(input.cap);
-  const lot = dec(input.lot);
-  if (qty === null || spent === null || cap === null || lot === null || spent <= 0n || lot <= 0n || spent <= cap) return null;
-  let next = floorToStep((qty * cap) / spent, lot);
-  if (next >= qty) next = qty - lot;
-  return next > 0n ? str(next) : null;
-}
-
-export function spendCap(typed: string, available: string | null): string | null {
-  const t = dec(typed);
-  if (t === null) return null;
-  const a = dec(available);
-  return str(a !== null && a < t ? a : t);
 }

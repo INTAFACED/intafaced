@@ -221,10 +221,10 @@ async function fetchShared(
       const parsed = currentAuthorityResultSchema.safeParse((envelope as { result?: { data?: unknown } } | null)?.result?.data);
       if (!parsed.success) return UNAVAILABLE;
       if (parsed.data.status === 'denied') return { status: 'refused', code: parsed.data.code };
-      if (parsed.data.status !== 'eligible') return REFUSED;
+      if (parsed.data.status !== 'eligible') return UNAVAILABLE;
       const proof = parsed.data;
       if (JSON.stringify(proof.subject) !== body) return REFUSED;
-      if (Date.parse(proof.leaseExpiresAt) <= Date.now()) return REFUSED;
+      if (Date.parse(proof.leaseExpiresAt) <= Date.now()) return UNAVAILABLE;
       if (performance.now() - started >= timeoutMs) return UNAVAILABLE;
       let metadata: unknown;
       if (principal.kid) {

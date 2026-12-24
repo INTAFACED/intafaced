@@ -21,7 +21,7 @@ import {
   venueClientOrderId,
   venueSymbolBody,
 } from '@intafaced/venue-contracts';
-import { logMappedUpstreamError, toCcxtError } from '../ccxt-errors.js';
+import { toCcxtError } from '../ccxt-errors.js';
 import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
 import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
 
@@ -180,7 +180,6 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
     return reply.code(400).send({ code: 'BadRequest', message: err.message, intafacedCode: 'trade.venue_request_invalid', ...notSent });
   const shared = toCcxtError(err);
   if (shared) {
-    logMappedUpstreamError(reply.log, err, shared);
     return reply.code(shared.status).send({ ...shared.body, ...notSent });
   }
   throw err;
@@ -1380,9 +1379,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           if (key !== '' && key !== fromHeader) throw new VenueWireError('with an Idempotency-Key, leave actionKey out');
           key = fromHeader;
         }
-        const onVenue = await r.doorOfAction(principal, key);
         const cover = deps.coverParts?.(req, principal) ?? null;
-        const sent = await r.submitRequest(principal, {
+        const { door: onVenue, answer: sent } = await r.submitWithDoor(principal, {
           actionKey: key,
           signature: b.signature as VenueSignature,
           requestDeadline: b.requestDeadline ?? null,

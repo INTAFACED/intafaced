@@ -298,6 +298,53 @@ describe('an order', () => {
   });
 });
 
+describe('an order that opens once its price is reached', () => {
+  const entry = (
+    side: 'buy' | 'sell',
+    role: 'stop_loss' | 'take_profit',
+    { at, ...asked }: { amount: string; price: string; at: string },
+  ) => market(side, { ...asked, trigger: { price: a(at), source: 'mark', role } });
+
+  // Catches: a position nobody asked for (too early, twice, or without the money for it), and one that a person waits for and never gets.
+  it('waits without holding money, opens on the real book at its price, and never beyond what the account can carry', async () => {
+    const w = btc();
+    const wants = entry('buy', 'stop_loss', { amount: '0.1', at: '101000', price: '102000' });
+    const said = (await w.venue.preview(ann.account, wants)).value;
+    expect(said).toMatchObject({ refusal: null, fill: { known: false }, atTrigger: { holds: { known: true, value: 0n } } });
+    expect(refusal(await send(w, ann, { ...wants, trigger: { ...wants.trigger!, price: a('99000') } }))).toBe('venue_rejected');
+    await send(w, ann, wants);
+    // More than the account can carry, for the same moment, and one behind it that it can.
+    await send(w, ann, entry('buy', 'stop_loss', { amount: '3', at: '101000', price: '102000' }));
+    const limit = {
+      ...entry('buy', 'stop_loss', { amount: '0.01', at: '101000', price: '100500' }),
+      type: 'limit',
+      timeInForce: 'GTC',
+    } as const;
+    await send(w, ann, limit);
+    const [balance] = (await w.venue.balances(ann.account)).value;
+    expect([f(balance!.free), await positionOf(w, ann)]).toEqual(['10000', null]);
+    expect((await openOf(w, ann)).map((o) => [o.origin, o.reduceOnly, o.trigger?.state])).toEqual(
+      Array(3).fill(['user', false, 'waiting']),
+    );
+
+    w.restart();
+    w.live('BTC', { bid: '100990', ask: '101000', mark: '100999' });
+    expect(await positionOf(w, ann)).toBeNull();
+    w.live('BTC', { bid: '101010', ask: '101020', mark: '101000' });
+    expect((await fillsOf(w, ann)).map((x) => [x.side, f(x.amount), f(x.price), x.role])).toEqual([['buy', '0.1', '101020', 'taker']]);
+    expect(await openOf(w, ann)).toMatchObject([{ type: 'limit', price: a('100500'), trigger: { state: 'triggered' } }]);
+    const past = (await w.venue.orderHistory(ann.account)).value.map((r) => r.order);
+    const over = past.find((o) => o.amount === a('3'));
+    expect(over).toMatchObject({ status: 'rejected', cancelReason: 'margin', filled: 0n, trigger: { state: 'failed' } });
+
+    // Once is once: the price goes through it again, and only the limit that rests now fills.
+    w.live('BTC', { bid: '100480', ask: '100490', mark: '100485' });
+    w.live('BTC', { bid: '101010', ask: '101020', mark: '101000' });
+    expect(f((await positionOf(w, ann))!.size)).toBe('0.11');
+    expect(await openOf(w, ann)).toHaveLength(0);
+  });
+});
+
 describe('an entry with its stop and target', () => {
   const together = (entry = market('buy', { amount: '0.1', price: '101000' }), amount = '0.1') => {
     const actionKey = key('group');

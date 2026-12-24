@@ -1,9 +1,6 @@
 {
   "inputs": {
-    "journal.afterLoss": {
-      "sample": "{\"owner\":\"placeholder\"}",
-      "sample-nulls": "{\"owner\":null}"
-    },
+    "journal.afterLoss": { "sample": "{\"owner\":\"placeholder\"}", "sample-nulls": "{\"owner\":null}" },
     "journal.closedTrades": {
       "sample": "{\"owner\":\"placeholder\",\"since\":\"2026-01-01T00:00:00Z\",\"limit\":1}",
       "sample-nulls": "{\"owner\":null,\"since\":null,\"limit\":null}"

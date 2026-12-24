@@ -75,46 +75,6 @@ export function awaitingTrigger(parent: Pick<TwapParent, 'triggerPrice' | 'trigg
   return parent.triggerPrice != null && parent.triggeredAt == null;
 }
 
-export interface AlgoProgressView {
-  readonly parentId: string;
-  readonly status: AlgoStatus;
-  readonly haltReason: string | null;
-  readonly stopReason: import('./stop-reason.js').AlgoStopReason | null;
-  readonly childrenEmitted: number;
-  readonly missesRecorded: number;
-  readonly slicesPlanned: number;
-  readonly nextSliceIndex: number;
-  readonly filledQty: string;
-  readonly totalQty: string;
-  readonly nextSliceAt: string | null;
-  readonly scheduler: {
-    readonly running: boolean | null;
-    readonly reason: 'jobs_disabled' | 'heartbeat_unknown' | 'heartbeat_stale' | 'jobs_interval_unset' | null;
-  };
-}
-
-export interface CreateTwapInput {
-  readonly marketId: string;
-  readonly symbol: string;
-  readonly side: OrderSide;
-  readonly totalQty: Amount;
-  readonly durationMs: number;
-  readonly sliceIntervalMs: number;
-  readonly limitPrice: Amount | null;
-  readonly subAccountId: string | null;
-  readonly clientAlgoId?: string;
-  readonly kind?: AlgoKind;
-  readonly volumeProfile?: readonly Amount[];
-  readonly participationBps?: number;
-  readonly povBasis?: PovBasis;
-  readonly oppositeBookQty?: Amount;
-  readonly randomSeed?: number;
-  readonly triggerPrice?: Amount;
-  readonly triggerAbove?: boolean;
-  readonly chaseMaxDistanceBps?: number;
-  readonly chaseStartPrice?: Amount;
-}
-
 export type AlgoMarkQuality = 'mid' | 'last' | 'index';
 
 export interface AlgoQuotedMark {

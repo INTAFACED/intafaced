@@ -1,8 +1,9 @@
 import './desk-early';
-import { StrictMode } from 'react';
+import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SessionProvider } from '../features/session/session';
-import { EmbeddedWalletAnnouncer } from '../features/protocol';
+import { SessionProvider, useSession } from '../features/session/session';
+import { createSessionController } from '../features/session/session-restore';
+import { lazyPart, STAY_ON_PAGE } from '../shared/lazy-room';
 import '../shared/styles.css';
 import './redesign.css';
 import './lit-look-styles';
@@ -47,9 +48,26 @@ function listenSessionKeyAsks(): void {
   } catch {}
 }
 
+const LazyEmbeddedWalletAnnouncer = lazyPart(
+  () => import('../features/protocol/embedded-wallet/EmbeddedWalletAnnouncer').then((m) => ({ default: m.EmbeddedWalletAnnouncer })),
+  STAY_ON_PAGE,
+);
+
+function SignedInWalletAnnouncer() {
+  const { userId } = useSession();
+  if (!userId) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyEmbeddedWalletAnnouncer />
+    </Suspense>
+  );
+}
+
 watchSharedTrades();
 applyLookSurfaces();
 listenSessionKeyAsks();
+const bootSession = createSessionController();
+void bootSession.start();
 const element = document.getElementById('root');
 if (!element) throw new Error('Customer root element is missing');
 void Promise.resolve()
@@ -58,8 +76,8 @@ void Promise.resolve()
     createRoot(element).render(
       <StrictMode>
         <LitLookRoot />
-        <SessionProvider>
-          <EmbeddedWalletAnnouncer />
+        <SessionProvider controller={bootSession}>
+          <SignedInWalletAnnouncer />
           <App />
         </SessionProvider>
       </StrictMode>,

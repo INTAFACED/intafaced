@@ -1,28 +1,16 @@
 import 'server-only';
 import type { ActionApproval } from '@intafaced/contracts';
 import { parseApproval } from './approvals-parse';
-import {
-  parsePriceBandView,
-  parseRiskCurrent,
-  parseRiskHistory,
-  type PriceBandView,
-  type RiskCurrent,
-  type RiskVersionRow,
-} from './desk-parse';
+import { parseRiskCurrent, parseRiskHistory, type RiskCurrent, type RiskVersionRow } from './desk-parse';
 import { edgeCall, trpcSpec, type TradeCtx } from './edge';
 import type { Outcome } from './outcome';
 import type { RiskLimitsWrite, RiskSetBody } from './risk-limits-model';
 import { RISK_SET_ACTION_TYPE, RISK_SET_POLICY_VERSION, RISK_SET_TARGET_SERVICE, riskSetPayloadHash } from './risk-set-hash';
-import { BUST_ACTION_TYPE, BUST_POLICY_VERSION, BUST_TARGET_SERVICE, bustPayloadHash, type BustBody } from './bust-hash';
 import {
   parseOrderRead,
-  parseReconcileStatus,
   parseVenueOrderRead,
-  parseSweepResult,
   parseTradeAudit,
   type OrderRead,
-  type ReconcileStatus,
-  type SweepResult,
   type TradeAuditRow,
   type VenueOrderRead,
 } from './order-read';
@@ -33,10 +21,6 @@ export function readRisk(ctx: TradeCtx, market: string): Promise<Outcome<RiskCur
 
 export function readRiskHistory(ctx: TradeCtx, market: string): Promise<Outcome<readonly RiskVersionRow[]>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.risk.history', 'query', { market }, parseRiskHistory));
-}
-
-export function readPriceBand(ctx: TradeCtx, market: string): Promise<Outcome<PriceBandView>> {
-  return edgeCall(ctx, trpcSpec('trade', 'admin.risk.priceBand', 'query', { market }, parsePriceBandView));
 }
 
 export function proposeRiskSet(ctx: TradeCtx, body: RiskSetBody): Promise<Outcome<ActionApproval>> {
@@ -80,50 +64,6 @@ export function writeRisk(ctx: TradeCtx, input: RiskSetInput): Promise<Outcome<R
 
 export function readOrder(ctx: TradeCtx, orderId: string): Promise<Outcome<OrderRead>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.orders.get', 'query', { orderId }, parseOrderRead));
-}
-
-export function startReconcileSweep(ctx: TradeCtx, input: { clientRequestId: string; reason: string }): Promise<Outcome<SweepResult>> {
-  return edgeCall(ctx, trpcSpec('trade', 'admin.orders.startReconcileSweep', 'mutation', input, parseSweepResult));
-}
-
-export function readReconcileStatus(ctx: TradeCtx): Promise<Outcome<ReconcileStatus>> {
-  return edgeCall(ctx, trpcSpec('trade', 'admin.orders.reconcileStatus', 'query', undefined, parseReconcileStatus));
-}
-
-export function proposeBust(ctx: TradeCtx, body: BustBody): Promise<Outcome<ActionApproval>> {
-  return edgeCall(
-    ctx,
-    trpcSpec(
-      'identity',
-      'actionApproval.propose',
-      'mutation',
-      {
-        actionType: BUST_ACTION_TYPE,
-        targetService: BUST_TARGET_SERVICE,
-        targetId: body.orderId,
-        expectedVersion: body.expectedVersion,
-        payloadHash: bustPayloadHash(body),
-        policyVersion: BUST_POLICY_VERSION,
-      },
-      parseApproval,
-    ),
-  );
-}
-
-export function carryOutBust(
-  ctx: TradeCtx,
-  input: { orderId: string; approvalId: string; operationId: string; reason: string },
-): Promise<Outcome<unknown>> {
-  return edgeCall(
-    ctx,
-    trpcSpec(
-      'trade',
-      'admin.orders.bust',
-      'mutation',
-      { orderId: input.orderId, approvalId: input.approvalId, clientRequestId: input.operationId, reason: input.reason },
-      (raw) => raw ?? null,
-    ),
-  );
 }
 
 const TRADE_AUDIT_PAGE_SIZE = 200;

@@ -31,8 +31,13 @@ export type SearchAsk =
       limit: string | null;
       unread: readonly string[];
     }
-  /** `every`: "all" or "everything" was said, and no side or coin that leaves some of it out. */
-  | { verb: 'close'; coin: string | null; percent: number; side?: HeldSide; every?: true; unread: readonly string[] }
+  /**
+   * `every`: "all" or "everything" was said, and no side or coin that leaves some of it out. A close says a percent, or an amount in coins
+   * and then no percent, so that nobody takes the amount for all of it.
+   */
+  | ({ verb: 'close'; coin: string | null; side?: HeldSide; every?: true; unread: readonly string[] } & (
+      { percent: number; amount?: undefined } | { percent: null; amount: string }
+    ))
   | { verb: 'stop'; coin: string | null; price: string | null; side?: HeldSide; unread: readonly string[] }
   /** `limits`: only limit orders were named, so no stop goes along. `one`: "my order", and not "my orders". */
   | { verb: 'cancel'; coin: string | null; side: 'buy' | 'sell' | null; limits?: true; one?: true; unread: readonly string[] }
@@ -114,6 +119,7 @@ const ALSO_PLAIN_WORDS: ReadonlySet<string> = new Set(
 
 const ADDS = words('add place');
 const NAMES_ONE = words('a an the my');
+const OF_WHAT = words('of my the');
 /** Said in words that mean nothing by themselves. Nothing here waits for a market to open, so then nothing goes now either. */
 const AT_THE_OPEN = /\b(?:at|on|by|before|after|until|till) (?:the )?open\b(?! (?:position|trade|long|short|order)s?\b)/;
 
@@ -343,7 +349,8 @@ function readByName(text: string, coins: CoinWords, saved: SavedLines, read: (li
       if (elsewhere && ask.limit !== null) return no('prices');
       return percent !== null ? no('figure') : { ...ask, coin: on, amount: amountOf(ask.amount) };
     case 'close':
-      return figure ? no('figure') : { ...ask, coin: on, percent: percent ?? ask.percent };
+      if (figure) return no('figure');
+      return percent === null ? { ...ask, coin: on } : { ...ask, coin: on, percent, amount: undefined };
     case 'breakeven':
       return figure || (percent !== null && (ask.closes === null || percent >= 100))
         ? no('figure')
@@ -401,6 +408,9 @@ function readPieces(pieces: readonly Piece[]): PlainAsk | null {
   };
   const trading = verb === 'buy' || verb === 'sell';
   const priced = verb === 'alert' || verb === 'stop';
+  /** "Close 0.2 of my sol": a number before a coin's name is an amount of that coin. Anywhere else it may be a price as well. */
+  const countsCoins = (at: number): boolean =>
+    pieces.slice(at + 1).find((one) => !(one.is === 'word' && OF_WHAT.has(one.text)))?.is === 'coin';
 
   for (let i = 0; i < pieces.length; i++) {
     const piece = pieces[i]!;
@@ -414,6 +424,8 @@ function readPieces(pieces: readonly Piece[]): PlainAsk | null {
     } else if (piece.is === 'number') {
       if (amount === null && percent === null && (trading || priced))
         amount = { amount: piece.amount, unit: piece.dollars ? 'dollars' : null };
+      else if (verb === 'close' && amount === null && percent === null && !piece.dollars && /[1-9]/.test(piece.amount) && countsCoins(i))
+        amount = { amount: piece.amount, unit: 'coins' };
       else unread.push(piece.amount);
     } else {
       const next = pieces[i + 1];
@@ -458,6 +470,11 @@ function readPieces(pieces: readonly Piece[]): PlainAsk | null {
       return { verb, coin, side, ...(limits ? { limits } : {}), ...(one ? { one } : {}), unread };
     }
     case 'close': {
+      if (amount !== null) {
+        // "2 sol positions" counts positions as well as coins.
+        for (const many of ['positions', 'trades']) if (said(many)) unread.push(many);
+        return { verb, coin, percent: null, amount: amount.amount, ...named, unread };
+      }
       const every = coin === null && percent === 100 && [...EVERYTHING].some(said) && !long && !short;
       return { verb, coin, percent: percent ?? 100, ...named, ...(every ? { every } : {}), unread };
     }

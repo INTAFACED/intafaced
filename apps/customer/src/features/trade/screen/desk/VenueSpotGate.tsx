@@ -17,7 +17,7 @@ import { SessionLeaveGuard } from '../../venue/SessionOffer';
 import { DeskSessionProvider } from '../../venue/VenueSession';
 import { venueCopy } from '../../venue/venue-copy';
 import { deskCopy } from './copy';
-import { venueMarketNamed } from './market';
+import { venueMarketNamed } from './venue-market-named';
 import { previewMayAnswerLater, previewRetryDelayMs } from './preview-retry';
 import { KYC_REQUIRED } from './venue-access';
 import { VenueSpotDesk } from './VenueSpotDesk';

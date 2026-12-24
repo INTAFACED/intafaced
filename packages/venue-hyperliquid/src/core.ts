@@ -192,6 +192,7 @@ export interface HyperliquidTestnetOptions {
         readonly reconnectMs?: number;
       };
   readonly onAccountMoved?: (move: AccountMove) => void;
+  readonly onAccountLive?: (user: string, live: boolean) => void;
   readonly onWeightMinute?: (spent: VenueWeightMinute) => void;
   readonly onStreamed?: (body: Record<string, Json>, text: string) => void;
   readonly budget?: VenueWeightBudget;
@@ -384,6 +385,7 @@ export abstract class HyperliquidCore {
             clock: this.clock,
             warn: (message) => this.warn(message),
             ...(account === null ? {} : { account }),
+            ...(options.onAccountLive === undefined ? {} : { onAccountLive: options.onAccountLive }),
             ...(stream === true
               ? {}
               : {

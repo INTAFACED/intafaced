@@ -14,23 +14,3 @@ function derive(namespace: string, name: string): string {
 export function orderIdFor(userId: string, marketId: string, clientOrderId: string): string {
   return derive('intafaced.trade.order', `${userId}:${marketId}:${clientOrderId}`);
 }
-
-export function fillIdFor(marketId: string, sequence: number): string {
-  return derive('intafaced.trade.fill', `${marketId}:${sequence}`);
-}
-
-export function fillLegIdFor(marketId: string, sequence: number, role: 'maker' | 'taker'): string {
-  return derive('intafaced.trade.fill.leg', `${marketId}:${sequence}:${role}`);
-}
-
-export function otcSettleIdsFor(quoteId: string): {
-  takerOrderId: string;
-  makerOrderId: string;
-  fillId: string;
-} {
-  return {
-    takerOrderId: derive('intafaced.trade.otc.order', `${quoteId}:taker`),
-    makerOrderId: derive('intafaced.trade.otc.order', `${quoteId}:maker`),
-    fillId: derive('intafaced.trade.otc.fill', quoteId),
-  };
-}

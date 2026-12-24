@@ -4,11 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
+import { parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { TradeService } from '../controls/test-admission.js';
-import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
-import { tradeLedgerOver } from '../trade-ledger.js';
+import { TradeService } from './trade-service.js';
+import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, principalFor } from './testing.js';
 import { type PaperOptionMarkSource } from './paper-options.js';
 import type { OptionContractTerms, OptionQuoteSource } from './options-outside-quotes.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
@@ -44,14 +43,14 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 describe('the paper options book (PG-hard)', () => {
   let stop: () => Promise<void> = async () => undefined;
   let db: TestDatabase;
-  let ledger: MemoryLedger;
   let marks: Map<string, string>;
   let ids: Record<string, string>;
   const alice = principalFor(ALICE, ['trade:read', 'trade:write']);
   const markSource: PaperOptionMarkSource = { markAt: async (u) => (marks.has(u) ? amt(marks.get(u)!) : null) };
 
   const service = (startBalance: string | null, optionsQuoteSource: OptionQuoteSource | null = null) =>
-    new TradeService(db.sql, tradeLedgerOver(ledger), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
+    new TradeService(db.sql, {
+      bus: new MemoryEventBus('svc-trade'),
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -98,8 +97,6 @@ describe('the paper options book (PG-hard)', () => {
 
   beforeEach(async () => {
     await db.sql`TRUNCATE trade.paper_option_positions, trade.paper_option_orders, trade.paper_option_accounts, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
-    ledger = new MemoryLedger();
-    await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDC', amount: amt('500'), rail: 'test', railRef: 'alice:usdc' }));
     marks = new Map();
     const in30Days = new Date('2099-01-01T00:00:00.000Z');
     ids = {

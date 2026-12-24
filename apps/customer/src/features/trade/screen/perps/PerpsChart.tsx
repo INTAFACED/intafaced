@@ -10,7 +10,15 @@ import { displayAmount, formatAmount, parseAmount } from '../../../../shared/mon
 import { moneyAtCent, priceAtTick } from '../../venue/own-step';
 import { usePreferences } from '../../../../shared/preferences';
 import { useUnverified } from '../../venue/public-reads';
-import { ONLY_WHAT_IS_KNOWN, readAhead, useFreshAsOf, useFreshStep, useVenueRead, VenueReadContext } from '../../venue/shared-read';
+import {
+  ONLY_WHAT_IS_KNOWN,
+  readAhead,
+  useAccountPollMs,
+  useFreshAsOf,
+  useFreshStep,
+  useVenueRead,
+  VenueReadContext,
+} from '../../venue/shared-read';
 import { useMarketExpected } from './market-expected';
 import { liveCandles, useVenueBook, useVenueTape } from '../../venue/live-reads';
 import { useDeviceSetting } from '../../hooks';
@@ -311,7 +319,12 @@ export function PerpsChart({
     VENUE_POLL_MS,
     true,
   );
-  useMarketExpected(followsRows, (next) => readAhead(candleKeyOf(next, base, depth), (signal) => venue.candles(next, base, depth, signal)));
+  useMarketExpected(followsRows, (next) => {
+    readAhead(candleKeyOf(next, base, depth), (signal) => venue.candles(next, base, depth, signal));
+    readAhead(`best:${next}`, (signal) => venue.bestPrices(next, signal));
+    readAhead(`venue-book-20:${next}`, (signal) => venue.book(next, 20, signal));
+    readAhead(`venue-tape:${next}`, (signal) => venue.trades(next, 30, signal));
+  });
   const clockOffsetMs = useReadClock(candles.data?.asOf ?? null);
   const [newestTrade, setNewestTrade] = useState<NewestTrade | null>(null);
   const candleNow = useFreshStep(candles.data, intervalMs(base));
@@ -400,9 +413,12 @@ export function PerpsChart({
   );
   const { t: ft } = futuresVenueCopy.useCopy();
   const { owner } = layers;
+  const accountPollMs = useAccountPollMs(owner);
   const protections = useVenueRead(
     async (signal) => (owner ? venue.protections(owner, signal) : null),
     `protections:${owner ?? ''}`,
+    accountPollMs,
+    undefined,
     VENUE_POLL_MS,
   );
   const { hideBalances } = useDeskView();

@@ -12,8 +12,11 @@ import {
   type DataEnv,
   type IntervalOption,
 } from './queries';
-import type { Source } from './source';
+import { constantSource, type Source } from './source';
 import type { Candle, Decimal, Loadable, MarketRow, Movers, PortfolioSummary, TickerRow, Timeframe } from './types';
+
+const OFF_MARKETS = constantSource<MarketRow[]>({ status: 'empty' });
+const OFF_TICKERS = constantSource<Record<string, TickerRow>>({ status: 'empty' });
 
 export function useSource<T>(source: Source<T>): Loadable<T> {
   return useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
@@ -24,16 +27,18 @@ export function useDataEnv(): DataEnv {
   return useMemo(() => ({ poller: defaultPoller(), api, userId }), [api, userId]);
 }
 
-export function useMarkets(options: { includeClosed?: boolean } = {}): Loadable<MarketRow[]> {
+export function useMarkets(options: { includeClosed?: boolean; enabled?: boolean } = {}): Loadable<MarketRow[]> {
   const env = useDataEnv();
   const includeClosed = options.includeClosed ?? false;
-  return useSource(useMemo(() => marketsSource(env, { includeClosed }), [env, includeClosed]));
+  const enabled = options.enabled ?? true;
+  return useSource(useMemo(() => (enabled ? marketsSource(env, { includeClosed }) : OFF_MARKETS), [env, includeClosed, enabled]));
 }
 
-export function useTickers(options: IntervalOption = {}): Loadable<Record<string, TickerRow>> {
+export function useTickers(options: IntervalOption & { enabled?: boolean } = {}): Loadable<Record<string, TickerRow>> {
   const env = useDataEnv();
   const intervalMs = options.intervalMs;
-  return useSource(useMemo(() => tickersSource(env, { intervalMs }), [env, intervalMs]));
+  const enabled = options.enabled ?? true;
+  return useSource(useMemo(() => (enabled ? tickersSource(env, { intervalMs }) : OFF_TICKERS), [env, intervalMs, enabled]));
 }
 
 export function useTicker(symbol: string, options: IntervalOption = {}): Loadable<TickerRow> {

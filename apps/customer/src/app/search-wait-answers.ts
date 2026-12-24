@@ -51,7 +51,8 @@ export function waitExamples(ask: WaitAsk, world: AnswerWorld): AnswerRow[] {
 }
 
 function planOf(ask: DeskAsk): WaitPlan | null {
-  if (ask.kind === 'close' && ask.side) return { do: 'close', symbol: ask.symbol, side: ask.side, percent: ask.percent };
+  if (ask.kind === 'close' && ask.side && ask.percent !== undefined)
+    return { do: 'close', symbol: ask.symbol, side: ask.side, percent: ask.percent };
   if (ask.kind === 'stop' && ask.price) return { do: 'stop', symbol: ask.symbol, side: ask.side, price: ask.price };
   if (ask.kind !== 'order' || isWholeTrade(ask)) return null;
   const { symbol, side, size, value, price } = ask;

@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import {
   decimal,
-  otcAcceptAnswer,
   otcConvertBoundsAnswer,
   otcMakersAnswer,
   otcSettleAnswer,
@@ -25,38 +24,13 @@ export const TRADE_OTC_MAKERS_LIST = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-export const TRADE_OTC_ACCEPT = defineProcedure({
-  ...base,
-  name: 'trade.otc.accept',
-  kind: 'mutation',
-  path: 'otc.accept',
-  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {
-    'trade.otc_desk_law_blank': 'PRECONDITION_FAILED',
-    'trade.otc_last_look_forbidden': 'BAD_REQUEST',
-    'trade.otc_quote_expired': 'BAD_REQUEST',
-    'trade.otc_quote_missing': 'NOT_FOUND',
-  },
-  input: z
-    .object({
-      quoteId: z.string().guid(),
-      assertedPrice: decimal.optional(),
-    })
-    .strict(),
-  output: otcAcceptAnswer,
-  samples: [
-    { verdict: 'accept', input: { quoteId: '11111111-1111-4111-8111-111111111111' } },
-    { verdict: 'refuse', input: 42 },
-  ],
-});
-
 export const TRADE_OTC_SETTLE = defineProcedure({
   ...base,
   name: 'trade.otc.settle',
   kind: 'mutation',
   path: 'otc.settle',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: { 'trade.otc_desk_law_blank': 'PRECONDITION_FAILED', 'trade.otc_quote_missing': 'NOT_FOUND' },
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: z.object({ quoteId: z.string().guid() }).strict(),
   output: otcSettleAnswer,
   samples: [
@@ -83,7 +57,7 @@ export const TRADE_OTC_CONVERT_QUOTE = defineProcedure({
   kind: 'mutation',
   path: 'otc.convertQuote',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: { 'trade.otc_desk_law_blank': 'PRECONDITION_FAILED' },
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: z
     .object({
       flow: z.enum(['convert', 'oneClickBuy']),

@@ -1,5 +1,7 @@
 import { abs, add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  isTriggerEntry,
+  triggerEntryProblem,
   VenueRefusalError,
   venueClientOrderId,
   type PlaceUserOrderIntent,
@@ -13,6 +15,7 @@ import {
   type VenueRefusalCode,
   type VenueTrigger,
 } from '@intafaced/venue-contracts';
+import type { ReadTurn } from '@intafaced/market-reader';
 import {
   atLeastZero,
   bookFill,
@@ -70,7 +73,13 @@ export interface RealPrices {
 export interface RealHistory {
   /** What rests far from the price, in wide steps. Only for looking: nothing here is filled from it. */
   wideBook(want: { readonly coin: string; readonly figures: VenueBookFigures }): Promise<RealBook>;
-  candles(want: { readonly coin: string; readonly interval: string; readonly startMs: number; readonly endMs: number }): Promise<
+  candles(want: {
+    readonly coin: string;
+    readonly interval: string;
+    readonly startMs: number;
+    readonly endMs: number;
+    readonly turn?: ReadTurn;
+  }): Promise<
     readonly {
       readonly openMs: number;
       readonly open: string;
@@ -84,6 +93,7 @@ export interface RealHistory {
     readonly coin: string;
     readonly startMs: number;
     readonly endMs?: number;
+    readonly turn?: ReadTurn;
   }): Promise<readonly { readonly timeMs: number; readonly rate: string; readonly premium: string | null }[]>;
 }
 
@@ -145,6 +155,9 @@ const LARGE_REST_AFTER_MS = 30_000;
 
 export const crossesTrigger = (side: 'buy' | 'sell', trigger: VenueTrigger, price: Amount): boolean =>
   (trigger.role === 'take_profit') === (side === 'sell') ? compare(price, trigger.price) >= 0 : compare(price, trigger.price) <= 0;
+
+export const waitingName = ({ reduceOnly }: { readonly reduceOnly: boolean }, { role }: Pick<VenueTrigger, 'role'>): string =>
+  reduceOnly ? (role === 'take_profit' ? 'target' : 'stop') : 'order';
 
 const significantFigures = (price: Amount): number => formatAmount(price).replace('.', '').replace(/^0+/, '').length;
 export const toMoney = (a: Amount): Amount => (a / MONEY_UNIT) * MONEY_UNIT;
@@ -593,7 +606,8 @@ export class PracticeEngine {
     if (trigger.source !== 'mark') this.refuse('not_offered', 'a stop or a target here watches the mark price');
     if (trigger.role !== 'take_profit' && trigger.role !== 'stop_loss')
       this.refuse('venue_rejected', 'a trigger order is a stop or a target');
-    if (!intent.reduceOnly) this.refuse('not_offered', 'a stop or a target here only closes a position');
+    const problem = isTriggerEntry(intent) ? triggerEntryProblem(intent) : null;
+    if (problem) this.refuse('not_offered', problem);
     if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
       this.refuse('not_offered', 'a limit that waits for its trigger rests until it fills');
     this.checkPrice(m, trigger.price, 'the trigger price');
@@ -657,7 +671,7 @@ export class PracticeEngine {
       this.checkOrder(m, intent);
       this.checkBuilder(tx.state, intent);
       const { trigger } = intent;
-      if (trigger) return { order: this.placeExit(tx, { ...intent, trigger }, cloid), short: null };
+      if (trigger) return { order: this.placeWaiting(tx, { ...intent, trigger }, cloid), short: null };
       const s = tx.state;
       const { side, price } = intent;
       const closable = this.closable(s, intent);
@@ -675,14 +689,7 @@ export class PracticeEngine {
           'venue_rejected',
           `nobody on the real market is ${side === 'buy' ? 'selling at or below' : 'buying at or above'} ${formatAmount(price)} right now`,
         );
-      // As the exchange does it, only a trade that would meet an own resting order cancels that order. It meets the ones before its last
-      // fill, and every one up to its limit when the book held too little: hyperliquid.gitbook.io, trading/self-trade-prevention.
-      const last = takes.at(-1);
-      const filled = last && takes.reduce((sum, take) => add(sum, take.size), ZERO) >= amount ? last.price : null;
-      const meets = (p: Amount) => at(p) && (filled === null || (side === 'buy' ? compare(p, filled) < 0 : compare(p, filled) > 0));
-      for (const own of s.orders.values())
-        if (own.order.symbol === m.symbol && own.order.side !== side && !isWaiting(own) && meets(own.order.price))
-          this.cancel(tx, own, 'self_trade');
+      this.leaveOwn(tx, { ...intent, amount }, takes);
       const o = this.place(tx, intent, { cloid, origin: 'user', amount });
       this.takeAll(tx, o, takes);
       if (o.order.remaining !== ZERO && s.orders.has(cloid)) {
@@ -717,7 +724,31 @@ export class PracticeEngine {
     }
   }
 
-  private placeExit(tx: AccountChange, intent: PlaceUserOrderIntent & { readonly trigger: VenueTrigger }, cloid: string): UserVenueOrder {
+  /**
+   * As the exchange does it, only a trade that would meet an own resting order cancels that order. It meets the ones before its last
+   * fill, and every one up to its limit when the book held too little: hyperliquid.gitbook.io, trading/self-trade-prevention.
+   */
+  private leaveOwn(
+    tx: AccountChange,
+    { symbol, side, price, amount }: Pick<UserVenueOrder, 'symbol' | 'side' | 'price' | 'amount'>,
+    takes: readonly Level[],
+  ): void {
+    const last = takes.at(-1);
+    const filled = last && takes.reduce((sum, take) => add(sum, take.size), ZERO) >= amount ? last.price : null;
+    const meets = (p: Amount) =>
+      (side === 'buy' ? compare(p, price) <= 0 : compare(p, price) >= 0) &&
+      (filled === null || (side === 'buy' ? compare(p, filled) < 0 : compare(p, filled) > 0));
+    for (const own of tx.state.orders.values())
+      if (own.order.symbol === symbol && own.order.side !== side && !isWaiting(own) && meets(own.order.price))
+        this.cancel(tx, own, 'self_trade');
+  }
+
+  /** A stop or a target, or an order that opens a position once its price is reached. Nothing is set aside for it until then. */
+  private placeWaiting(
+    tx: AccountChange,
+    intent: PlaceUserOrderIntent & { readonly trigger: VenueTrigger },
+    cloid: string,
+  ): UserVenueOrder {
     const s = tx.state;
     const m = this.market(intent.symbol);
     const { trigger } = intent;
@@ -729,15 +760,14 @@ export class PracticeEngine {
       if (compare(intent.amount, parent.order.amount) > 0) this.refuse('venue_rejected', 'a stop or a target is not larger than its entry');
       if (!s.orders.has(orderKey(parent)) && parent.order.filled === ZERO)
         this.refuse('venue_rejected', 'the entry ended without a fill, so there is nothing to protect');
-    } else if (this.closable(s, intent) === ZERO) this.refuse('venue_rejected', 'there is no position for this stop or target to close');
+    } else if (intent.reduceOnly && this.closable(s, intent) === ZERO)
+      this.refuse('venue_rejected', 'there is no position for this stop or target to close');
     const waits = parent !== null && s.orders.has(orderKey(parent));
     const now = parent && waits ? parent.order.price : this.openFor(m).mark;
     if (crossesTrigger(intent.side, trigger, now))
-      this.refuse(
-        'venue_rejected',
-        `this ${trigger.role === 'take_profit' ? 'target' : 'stop'} would go off at once: the price is ${formatAmount(now)}`,
-      );
-    const o = this.place(tx, intent, { cloid, origin: trigger.role === 'take_profit' ? 'take_profit' : 'stop', amount: intent.amount });
+      this.refuse('venue_rejected', `this ${waitingName(intent, trigger)} would go off at once: the price is ${formatAmount(now)}`);
+    const closes = trigger.role === 'take_profit' ? 'take_profit' : 'stop';
+    const o = this.place(tx, intent, { cloid, origin: intent.reduceOnly ? closes : 'user', amount: intent.amount });
     if (parent) o.parent = { cloid: orderKey(parent), live: waits };
     tx.update(o, {
       trigger: { price: trigger.price, source: trigger.source, role: trigger.role, state: 'waiting', triggeredAt: null, failure: null },
@@ -764,7 +794,7 @@ export class PracticeEngine {
         const o = tx.state.orders.get(key);
         if (!o) continue;
         if (o.order.type === 'market') {
-          this.goOn(tx, m, o);
+          this.whileCarried(tx, o, { size: o.order.remaining, deal: (mine) => this.goOn(tx, m, mine) });
           continue;
         }
         const { side, price } = o.order;
@@ -826,23 +856,41 @@ export class PracticeEngine {
 
   /** A resting order fills at its own price. One the account can no longer carry is cancelled, as the real exchange does. */
   private fillResting(tx: AccountChange, o: PlacedOrder, size: Amount): void {
+    this.whileCarried(tx, o, { size, deal: (mine) => this.fill(tx, mine, { price: mine.order.price, size, role: 'maker' }) });
+  }
+
+  private whileCarried(
+    tx: AccountChange,
+    o: PlacedOrder,
+    how: { readonly size: Amount; readonly deal: (mine: PlacedOrder) => void },
+  ): void {
+    const enough = (after: Risk) => sub(after.crossValue, after.crossInitial) >= ZERO;
+    const mine = this.ifCarried(tx, o, { ...how, enough }) ? undefined : tx.state.orders.get(orderKey(o));
+    if (mine) this.cancel(tx, mine, 'margin');
+  }
+
+  /** Does the deal unless the account can't carry what it opens. Then nothing of it happened, and the answer is false. */
+  private ifCarried(
+    tx: AccountChange,
+    o: PlacedOrder,
+    how: { readonly size: Amount; readonly deal: (mine: PlacedOrder) => void; readonly enough: (after: Risk) => boolean },
+  ): boolean {
     const key = orderKey(o);
-    const opens = compare(size, this.closable(tx.state, o.order)) > 0;
+    const opens = compare(how.size, this.closable(tx.state, o.order)) > 0;
     let short = false;
     try {
       tx.attempt(() => {
         const mine = tx.state.orders.get(key);
         if (!mine) throw new Error(`order ${key} left while it was filling`);
-        this.fill(tx, mine, { price: mine.order.price, size, role: 'maker' });
+        how.deal(mine);
         const after = opens ? riskOf(tx.state, this.markOf, this.marketOf) : null;
-        short = after !== null && sub(after.crossValue, after.crossInitial) < ZERO;
+        short = after !== null && !how.enough(after);
         if (short) this.refuse('insufficient_balance', 'the account can no longer carry this order');
       });
     } catch (error) {
       if (!short) throw error;
-      const mine = tx.state.orders.get(key);
-      if (mine) this.cancel(tx, mine, 'margin');
     }
+    return !short;
   }
 
   // Stops and targets
@@ -854,32 +902,58 @@ export class PracticeEngine {
       order.symbol === m.symbol &&
       order.trigger?.state === 'waiting' &&
       parent?.live !== true &&
-      crossesTrigger(order.side, order.trigger, mark);
+      crossesTrigger(order.side, order.trigger, mark) &&
+      // Nobody can say yet whether the account carries a new position: one of its markets has no price since the start.
+      (order.reduceOnly || riskOf(state, this.markOf, this.marketOf) !== null);
     if (![...state.orders.values()].some(due)) return;
     this.change(state.no, (tx) => {
-      for (const o of [...tx.state.orders.values()].filter(due).sort((a, b) => a.seq - b.seq)) {
-        const { trigger } = o.order;
-        if (!trigger || !tx.state.orders.has(orderKey(o))) continue;
-        const size = min(o.order.remaining, this.closable(tx.state, o.order));
+      const turns = [...tx.state.orders.values()].filter(due).sort((a, b) => a.seq - b.seq);
+      for (const key of turns.map(orderKey)) {
+        const o = tx.state.orders.get(key);
+        const trigger = o?.order.trigger;
+        if (!o || !trigger) continue;
+        const size = this.fillable(tx.state, o);
         if (size === ZERO) {
           this.cancel(tx, o, 'position_closed');
           continue;
         }
-        tx.update(o, { amount: size, remaining: size, trigger: { ...trigger, state: 'triggered', triggeredAt: tx.now } });
-        if (o.order.type === 'market') this.goOn(tx, m, o);
-        else {
-          const { side, price } = o.order;
-          this.takeAll(tx, o, walkBook(this.against(m, side), { side, limit: price, size }, this.takenIn(tx, m.symbol)));
-          if (tx.state.orders.has(orderKey(o))) tx.joined.set(orderKey(o), this.shownAt(m, side, price));
-        }
+        const fired = { ...trigger, state: 'triggered', triggeredAt: tx.now } as const;
+        const goOff = (mine: PlacedOrder) => {
+          tx.update(mine, { amount: size, remaining: size, trigger: fired });
+          this.meetNow(tx, m, mine);
+        };
+        if (o.order.reduceOnly) goOff(o);
+        else if (!this.ifCarried(tx, o, { size, deal: goOff, enough: (after) => after.free >= ZERO })) this.failShort(tx, o);
       }
     });
   }
 
-  /** A stop that has gone off takes what the real book shows, and goes on with each new book until it is done or its worst price is passed. */
+  private meetNow(tx: AccountChange, m: Market, o: PlacedOrder): void {
+    if (o.order.type === 'market') return this.goOn(tx, m, o);
+    const { side, price } = o.order;
+    const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx.state, o) }, this.takenIn(tx, m.symbol));
+    if (!o.order.reduceOnly) this.leaveOwn(tx, { ...o.order, amount: o.order.remaining }, takes);
+    this.takeAll(tx, o, takes);
+    if (tx.state.orders.has(orderKey(o))) tx.joined.set(orderKey(o), this.shownAt(m, side, price));
+  }
+
+  /** Its price was reached, and the free money didn't cover it: the exchange turns the whole order down, and says so on it. */
+  private failShort(tx: AccountChange, waiting: PlacedOrder): void {
+    const o = tx.state.orders.get(orderKey(waiting));
+    if (!o?.order.trigger) return;
+    const failure = 'the account did not have enough free margin when the trigger was reached';
+    tx.update(o, { status: 'rejected', cancelReason: 'margin', trigger: { ...o.order.trigger, state: 'failed', failure } });
+    this.finish(tx, o);
+  }
+
+  /**
+   * An order at the market that has gone off takes what the real book shows, and goes on with each new book until it is done or its worst
+   * price is passed. One that opens a position goes on only as far as the account can carry it.
+   */
   private goOn(tx: AccountChange, m: Market, o: PlacedOrder): void {
     const { side, price } = o.order;
     const takes = walkBook(this.against(m, side), { side, limit: price, size: this.fillable(tx.state, o) }, this.takenIn(tx, m.symbol));
+    if (!o.order.reduceOnly && takes.length > 0) this.leaveOwn(tx, { ...o.order, amount: o.order.remaining }, takes);
     this.takeAll(tx, o, takes);
     if (takes.length > 0 || !tx.state.orders.has(orderKey(o))) return;
     if (this.against(m, side).length > 0 && this.takenIn(tx, m.symbol).size > 0) return;
@@ -1097,8 +1171,8 @@ export class PracticeEngine {
       for (const [symbol, { hour, blind }] of from) {
         const { coin } = this.market(symbol);
         const [published, opens] = await Promise.all([
-          this.options.history.fundingHistory({ coin, startMs: hour - 1_000 }),
-          blind ? this.options.history.candles({ coin, interval: '1h', startMs: hour, endMs: this.clock().getTime() }) : [],
+          this.options.history.fundingHistory({ coin, startMs: hour - 1_000, turn: 'first' }),
+          blind ? this.options.history.candles({ coin, interval: '1h', startMs: hour, endMs: this.clock().getTime(), turn: 'first' }) : [],
         ]);
         const rates = new Map(published.map((r) => [Math.round(r.timeMs / HOUR_MS) * HOUR_MS, parseAmount(r.rate)]));
         const prices = new Map(opens.map((c) => [c.openMs, parseAmount(c.open)]));

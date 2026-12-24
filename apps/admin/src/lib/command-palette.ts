@@ -17,7 +17,7 @@ const SUB_PAGES: readonly { readonly href: string; readonly label: string; reado
   { href: '/compliance/cases', label: 'Compliance cases', keywords: ['aml', 'review', 'case'] },
   { href: '/more-ops/agents/alerts', label: 'Agent alerts', keywords: ['agents', 'alerts', 'refusal rate', 'baseline', 'policy'] },
   { href: '/trade-ops/markets', label: 'Trade: markets', keywords: ['symbol', 'listing'] },
-  { href: '/trade-ops/orders', label: 'Trade: orders', keywords: ['order', 'bust'] },
+  { href: '/trade-ops/orders', label: 'Trade: orders', keywords: ['order'] },
   { href: '/trade-ops/accounts', label: 'Trade: accounts', keywords: ['venue', 'margin', 'ratio', 'partner', 'spending'] },
   { href: '/trade-ops/risk-limits', label: 'Trade: risk limits', keywords: ['caps', 'bands'] },
   {

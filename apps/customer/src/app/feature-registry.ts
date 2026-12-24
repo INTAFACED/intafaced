@@ -47,10 +47,9 @@ export const features: readonly Feature[] = [
     label: 'Convert',
     paths: ['/trade/convert'],
     status: 'live',
-    reason: 'M2 Convert card (B8) quotes and settles through svc-trade convert',
+    reason: 'a person converts on the venue from their own wallet (svc-trade venue/convert); a visitor sees an estimate',
     unlock: 'already live',
     tab: 'trade',
-    checked: '2026-10-14, local stack as test_friend: converted 10 USDT to 0.0038 ETH; Opus money review PASS at 48826285c.',
   },
   {
     id: 'coin-page',

@@ -12,6 +12,7 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   They never meet another person, and nothing they do shows in the prices anybody sees.
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and
   only then true, so a stop at any moment loses nothing. `src/adds-up.property.test.ts` replays random days and restarts.
+- **The real market's closed candles** lie in a file of their own beside it. It may be deleted at any time.
 - **No price, no fill.** When a market's live prices are away, only cancelling works there. A resting order that the price
   passed meanwhile is worked out from the real trades of that time, or stays open.
 - **The exchange's own rules** come from its public pages: tick and lot sizes, margin steps, liquidation, hourly funding, fee

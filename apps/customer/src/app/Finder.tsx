@@ -529,7 +529,8 @@ function SearchData({
     return desktop || read?.verb === 'risk' || read?.verb === 'wait' || read?.verb === 'convert' ? read : null;
   }, [desktop, index, props.query, saved, mode, language]);
   const asksRisk = signedIn && ask?.verb === 'risk';
-  const ownerCap = useHelpResultCap(true);
+  const wantsHelp = !understood(ask) && props.query.trim().length >= 2;
+  const ownerCap = useHelpResultCap(wantsHelp && helpCap === undefined);
   const help = useHelpSearch(understood(ask) ? '' : props.query, helpCap === undefined ? ownerCap : helpCap);
   const own = useOwnAccount(props.values, signedIn && (desktop || ask !== null), ask?.verb === 'stop' || ask?.verb === 'wait');
   const risk = useOwnRisk(useSearchOwner(props.values), asksRisk);
@@ -569,10 +570,15 @@ const understood = (ask: SearchAsk | null) =>
     ask.verb === 'risk' ||
     ((ask.verb === 'alert' || ask.verb === 'wait') && ask.price !== null));
 
+const ACTIVITY_SEARCH_DEBOUNCE_MS = 120;
+
 function SignedInData(props: Omit<PanelProps, 'activity'>) {
   const typed = props.query.trim();
   const [asked, setAsked] = useState(false);
-  if (!asked && typed && !typed.startsWith('/')) setAsked(true);
+  const wantsNow = !asked && props.kind === 'activity';
+  const wantsSoon = !asked && !wantsNow && Boolean(typed) && !typed.startsWith('/');
+  useWhenSet(wantsNow ? 'activity' : null, () => setAsked(true));
+  useTimeout(() => setAsked(true), wantsSoon ? ACTIVITY_SEARCH_DEBOUNCE_MS : null, typed);
   const activity = useEveryEntry(useSearchOwner(props.values), asked);
   return <SearchPanel {...props} activity={activity} />;
 }
