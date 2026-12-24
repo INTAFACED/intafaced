@@ -1,4 +1,4 @@
-/* Money: the picture of the three vessels, the form beside it, and what moved lately under it. */
+/* Money: all of it in one bar, the places it lies in with the routes between them, the form beside them, and what moved lately under it. */
 .money {
   position: absolute;
   inset: 64px 14px 14px 84px;
@@ -24,51 +24,59 @@
   min-height: 0;
 }
 
-/* ---- the picture */
+/* ---- the picture: the sum over the whole width, the trading account under it with the most room, and beside it the wallet and where it leads */
 .money .flow {
   position: relative;
   display: grid;
-  --gap: 94px;
-  grid-template-columns: minmax(0, 1fr) var(--gap) minmax(0, 1.52fr) var(--gap) minmax(0, 0.86fr);
+  --gap: 88px;
+  gap: 11px 0;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1.86fr) var(--gap) minmax(0, 1fr);
   min-height: 0;
   touch-action: none;
-  & > canvas {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 1;
-  }
-  & > div:not(.f-pull) {
-    min-height: 0;
-    min-width: 0;
-  }
+}
+.money .flow.few {
+  grid-template-columns: minmax(0, 1.2fr) var(--gap) minmax(0, 1fr);
 }
 .money .f-left,
-.money .f-right,
-.money .f-mid {
+.money .f-right {
   display: flex;
   flex-direction: column;
   gap: 11px;
+  min-width: 0;
+  min-height: 0;
 }
-.money .f-mid {
-  grid-column: 3;
-  padding-bottom: 42px;
+.money .f-left {
+  grid-area: 2 / 1;
 }
+/* The free ground between two cards is where the money goes down, so it is never closed. */
 .money .f-right {
-  grid-column: 5;
-}
-.money .f-right {
+  grid-area: 2 / 3;
   gap: 0;
+  justify-content: space-between;
+  & .outside,
+  & .wallet {
+    margin-bottom: 30px;
+  }
   & .people {
-    margin: 11px 0 52px;
+    margin-bottom: 11px;
+  }
+  &.pays .people {
+    margin-bottom: 30px;
   }
 }
 
+/* ---- all of it, in one bar */
 .money .m-total {
-  padding: 15px 20px 15px;
-  flex: none;
+  grid-area: 1 / 1 / 2 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 34px;
+  padding: 13px 20px 13px;
+  & .m-all {
+    flex: none;
+    min-width: 212px;
+    max-width: 320px;
+  }
   & h2 {
     font-size: 12px;
     line-height: 15px;
@@ -93,22 +101,139 @@
     color: var(--w2);
   }
 }
-.money .vessel {
+.money .m-lies {
   flex: 1;
+  min-width: 0;
+  & i {
+    background: rgba(var(--t3), calc(0.46 - var(--i) * 0.045));
+  }
+  & i.free {
+    background: rgba(var(--t1), calc(0.92 - var(--i) * 0.14));
+  }
+  & i.way {
+    background: repeating-linear-gradient(90deg, rgba(var(--t1), 0.8) 0 1.5px, transparent 1.5px 3px);
+  }
+}
+.money .m-tube {
+  display: flex;
+  gap: 1.5px;
+  height: 9px;
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 2.5px rgba(var(--g0), 0.34),
+    0 0 0 3px rgba(var(--t3), 0.13);
+  & i {
+    min-width: 2px;
+    flex-basis: 0;
+    transition: flex-grow 0.5s var(--ease);
+  }
+}
+.money .m-keys {
+  display: flex;
+  gap: 4px;
+  margin: 11px -9px 0;
+  & button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 9px 5px;
+    border-radius: calc(6px * var(--k));
+    white-space: nowrap;
+    transition: background 0.16s;
+  }
+  & button:hover {
+    background: var(--wash);
+  }
+  & span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--w2);
+    overflow: hidden;
+  }
+  & span i {
+    width: 7px;
+    height: 7px;
+    border-radius: 1.5px;
+    flex: none;
+  }
+  & b {
+    display: block;
+    font-size: 14px;
+    line-height: 19px;
+    font-weight: 570;
+    letter-spacing: -0.008em;
+    color: var(--w1);
+  }
+  & small {
+    display: block;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--w3);
+  }
+}
+
+/* ---- the places */
+.money .vessel {
   transition: filter 0.3s;
   & .v-in {
     position: relative;
     flex: 1;
     min-height: 0;
-    z-index: 2;
+    display: flex;
+    flex-direction: column;
     border-radius: calc(10px * var(--k));
   }
 }
-.money .vessel {
-  z-index: auto;
+.money .vessel.trading {
+  flex: 1 1 0;
+  min-height: 176px;
 }
-.money .vessel > .v-in {
-  z-index: 2;
+.money .few .vessel.trading {
+  flex: 0 1 auto;
+}
+.money .f-left:not(:has(.offers .item)) .vessel.trading {
+  flex: 1 1 0;
+}
+.money .vessel.wallet {
+  flex: 0 1 auto;
+  min-height: 122px;
+}
+.money .vessel.spending {
+  flex: none;
+}
+.money .offers {
+  flex: 1 1 0;
+  & .list {
+    display: flex;
+    flex-direction: column;
+  }
+  & .have {
+    flex: 1 0 30px;
+    max-height: 44px;
+  }
+  & .have .name {
+    flex: 1 1 0;
+  }
+  & .have .way {
+    width: 104px;
+    height: 20px;
+  }
+  & .have .n {
+    width: 84px;
+    color: var(--w1);
+  }
+  & .have .far {
+    width: 58px;
+  }
+  & em {
+    --bh: 24px;
+  }
+  &:not(:has(.item)) {
+    flex: none;
+  }
 }
 .money .flow.pulling {
   & .cannot {
@@ -124,25 +249,30 @@
   }
 }
 .money .v-head {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 62px;
+  flex: none;
+  height: 56px;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 4px 20px 0 18px;
-  border-radius: calc(10px * var(--k)) calc(10px * var(--k)) calc(6px * var(--k)) calc(6px * var(--k));
+  gap: 18px;
+  padding: 2px 18px 0 8px;
   white-space: nowrap;
-  transition: background 0.16s;
-  &:hover {
+  & > button:first-child {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 5px 10px;
+    border-radius: calc(6px * var(--k));
+    transition: background 0.16s;
+  }
+  & > button:hover {
     background: var(--wash);
   }
   & .face {
     color: var(--w2);
   }
-  & span {
+  & > button:first-child span {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -167,200 +297,206 @@
     font-style: normal;
   }
   & strong {
-    font-size: 16px;
+    font-size: 20px;
     font-weight: 570;
-    letter-spacing: -0.012em;
+    letter-spacing: -0.02em;
     color: var(--w1);
   }
-  &.grand strong {
-    font-size: 24px;
-    letter-spacing: -0.022em;
+  & .v-may {
+    text-align: right;
+    padding: 5px 10px;
+    margin-right: -8px;
+    border-radius: calc(6px * var(--k));
   }
-}
-.money .v-coin {
-  position: absolute;
-  left: var(--fan);
-  right: 8px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 12px 0 10px;
-  border-radius: calc(6px * var(--k));
-  white-space: nowrap;
-  transition:
-    background 0.16s,
-    bottom 0.5s var(--ease),
-    height 0.5s var(--ease);
-  &:hover {
-    background: rgba(var(--t3), 0.09);
-  }
-  & .n {
-    width: 84px;
-    color: var(--w1);
-  }
-  & .far {
-    width: 52px;
-  }
-  & .far:not(.up, .down) {
-    color: var(--w3);
-  }
-}
-.money .v-coin .way {
-  width: 120px;
-  height: 22px;
-  margin-right: 14px;
-  opacity: 0.9;
-}
-.money .v-coin .made {
-  width: 96px;
-}
-.money .v-coin .made:not(.up, .down) {
-  color: var(--w3);
-}
-.money .v-coin.vast {
-  & .name {
-    flex: 0 0 190px;
-  }
-  & .each {
-    width: 86px;
-    color: var(--w2);
-  }
-  & .way {
-    flex: 1;
-    min-width: 0;
-    margin: 0 26px;
-    opacity: 0.75;
-    height: min(62%, 84px);
-  }
-  & .made {
-    margin-left: auto;
-  }
-}
-.money .n.so {
-  width: 70px;
-  font-size: 12px;
-}
-.money .n.so:not(.up, .down) {
-  color: var(--w3);
-  font-weight: 460;
-}
-.money .n.so.up {
-  color: var(--up);
-}
-.money .n.so.down {
-  color: var(--down);
-}
-.money .v-list {
-  position: absolute;
-  inset: 62px 8px 8px;
-  overflow: hidden auto;
-  scrollbar-width: none;
-  overscroll-behavior: contain;
-}
-.money .v-group,
-.money .v-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 10px;
-  height: 30px;
-  padding: 0 12px;
-  white-space: nowrap;
-  & .n {
-    color: var(--w1);
-  }
-}
-.money .v-group {
-  color: var(--w3);
-  & .name {
-    color: var(--w3);
-    font-size: 12px;
-  }
-}
-.money .v-group.on {
-  & .name {
-    color: var(--w1);
+  & .v-may b {
+    font-size: 13px;
     font-weight: 560;
-  }
-  & .n {
-    font-weight: 560;
+    line-height: 17px;
   }
 }
-.money p.v-group {
-  margin-top: 8px;
-}
-.money .v-fill {
-  display: flex;
-  gap: 5px;
-  padding: 2px 10px 8px;
-  & button {
-    flex: 1;
-  }
-}
-.money .v-none {
-  padding: 6px 14px;
-  color: var(--w3);
-  white-space: normal;
-  text-wrap: pretty;
-}
-.money .wallet .v-none {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  top: 74px;
-  padding: 0 8px;
-  & p {
-    max-width: 400px;
-  }
-  bottom: 10px;
-  display: flex;
-  flex-direction: column;
-  & p {
-    flex: none;
-    margin-bottom: 12px;
-  }
-  & .list {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    margin: 0 -10px;
-    padding-bottom: 0;
-  }
-  & .have {
-    flex: 1 0 32px;
-    max-height: 44px;
-  }
-  & .have .name {
-    flex: 1 1 0;
-  }
-  & .have .way {
-    width: 104px;
-    height: 20px;
-  }
-  & .have .n {
-    width: 84px;
-    color: var(--w1);
-  }
-  & .have .far {
-    width: 58px;
-  }
-  & em {
-    --bh: 24px;
-  }
+.money .trading .v-head strong {
+  font-size: 24px;
+  letter-spacing: -0.022em;
 }
 .money .v-tag {
-  position: absolute;
-  left: 18px;
   font-style: normal;
   font-size: 12px;
   line-height: 24px;
   font-weight: 600;
   padding: 0 10px;
   border-radius: calc(6px * var(--k));
-  color: rgb(var(--g2));
-  background: rgba(var(--t3), 0.94);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-  transition: bottom 0.4s var(--ease);
+  color: rgb(var(--g1));
+  background: rgba(var(--t1), 0.94);
+}
+/* Its coins on the left, and on the right what holds its dollars. */
+.money .v-two {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1.86fr) minmax(0, 1fr);
+  &.one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  & > .list + .list {
+    border-left: 1px solid var(--hair);
+  }
+}
+.money .v-in .list {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+.money .v-group {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  color: var(--w3);
+  & .name {
+    color: var(--w3);
+  }
+  & .name.warn {
+    color: var(--warn);
+  }
+  & .n {
+    color: var(--w2);
+  }
+}
+.money .v-held .v-row ~ .v-group {
+  margin-top: 7px;
+}
+.money .v-coin,
+.money .v-row {
+  flex: 1 1 28px;
+  min-height: 25px;
+  max-height: 34px;
+  border-radius: calc(5px * var(--k));
+  & .n {
+    color: var(--w1);
+  }
+  /* how large it is against the largest beside it */
+  &::after {
+    content: '';
+    position: absolute;
+    left: 38px;
+    bottom: 0;
+    height: 1px;
+    width: calc((100% - 48px) * var(--size));
+    min-width: 1px;
+    background: rgba(var(--t2), 0.34);
+    transition: width 0.5s var(--ease);
+  }
+  &:hover::after {
+    background: rgba(var(--t1), 0.8);
+  }
+}
+.money .v-coin {
+  & .name {
+    flex: 1 1 0;
+  }
+  & .n {
+    width: 84px;
+  }
+  & .many {
+    width: 62px;
+    color: var(--w3);
+    font-size: 11.5px;
+  }
+  & .each {
+    width: 64px;
+    color: var(--w2);
+  }
+  & .way {
+    display: none;
+    flex: 1.1 1 0;
+    min-width: 0;
+    height: min(56%, 40px);
+    margin: 0 12px;
+  }
+  & .made {
+    display: none;
+    width: 88px;
+    font-size: 11.5px;
+  }
+  & .far {
+    width: 54px;
+  }
+  & .n.up {
+    color: var(--up);
+  }
+  & .n.down {
+    color: var(--down);
+  }
+}
+@container (max-width: 400px) {
+  .money .v-coin .each {
+    display: none;
+  }
+}
+@container (max-width: 330px) {
+  .money .v-coin .many {
+    display: none;
+  }
+}
+@container (min-width: 540px) {
+  .money .v-coin .made {
+    display: block;
+  }
+}
+@container (min-width: 640px) {
+  .money .v-coin .way {
+    display: block;
+  }
+}
+@container (min-width: 900px) {
+  .money .v-coin {
+    & .n {
+      width: 104px;
+    }
+    & .far {
+      width: 72px;
+    }
+  }
+}
+.money .v-row .so {
+  display: none;
+  width: 74px;
+  font-size: 11.5px;
+  &.up {
+    color: var(--up);
+  }
+  &.down {
+    color: var(--down);
+  }
+}
+@container (min-width: 300px) {
+  .money .v-row .so {
+    display: block;
+  }
+}
+.money .v-row .track {
+  flex: 1.2 1 0;
+}
+.money .v-fill {
+  display: flex;
+  gap: 5px;
+  padding: 0 18px 12px;
+  & button {
+    flex: 1;
+  }
+}
+.money .v-none {
+  padding: 2px 10px 10px;
+  color: var(--w3);
+  white-space: normal;
+  text-wrap: pretty;
+}
+.money .v-two > .v-none {
+  padding-left: 18px;
 }
 
 /* ---- the routes: hairlines from card to card, and small figures beside them */
@@ -391,12 +527,6 @@
     transition:
       stroke 0.2s,
       opacity 0.2s;
-  }
-  & .long .r-scale {
-    opacity: 0;
-  }
-  & .long:is(.lit, .busy) .r-scale {
-    opacity: 1;
   }
   & .held .r-scale {
     opacity: 0;
@@ -599,23 +729,6 @@
     margin-top: -14px;
   }
 }
-.money .r-to {
-  position: absolute;
-  margin-top: 6px;
-  font-size: 10.5px;
-  line-height: 13px;
-  white-space: nowrap;
-  color: var(--w3);
-  transition: color 0.16s;
-  &.far {
-    margin-top: -17px;
-    text-align: right;
-  }
-  &.lit,
-  &.picked {
-    color: var(--w2);
-  }
-}
 .money .r-sum {
   position: absolute;
   height: 31px;
@@ -701,15 +814,6 @@
     clip-path: inset(0 30% 0 0);
   }
 }
-.money .r-says.right {
-  animation-name: unfold-back;
-}
-@keyframes unfold-back {
-  from {
-    opacity: 0;
-    clip-path: inset(0 0 0 30%);
-  }
-}
 .money .wallet [data-gives][data-gives][data-gives] {
   opacity: 0;
 }
@@ -781,14 +885,13 @@
 
 /* ---- outside and people */
 .money .outside {
-  height: 78px;
+  height: 50px;
   flex: none;
-  justify-content: center;
   & .o-in {
     display: flex;
     align-items: center;
     gap: 11px;
-    padding: 0 14px 0 18px;
+    padding: 0 10px 0 18px;
     height: 100%;
     border-radius: calc(10px * var(--k));
     white-space: nowrap;
@@ -805,6 +908,7 @@
     color: var(--w1);
     font-weight: 580;
     font-size: 13px;
+    line-height: 16px;
   }
   & small {
     display: block;
@@ -816,19 +920,30 @@
   }
 }
 .money .people {
-  flex: none;
+  flex: 0 1 auto;
+  & .title {
+    height: 36px;
+  }
   & .p-in {
-    padding: 8px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    padding: 0 8px 8px;
+    min-height: 0;
+    overflow: hidden;
   }
 }
 .money .p-one {
   display: flex;
-  width: 100%;
   align-items: center;
-  gap: 11px;
-  height: 44px;
+  gap: 10px;
+  height: 42px;
   padding: 0 10px;
+  border-radius: calc(6px * var(--k));
   white-space: nowrap;
+  transition: background 0.16s;
+  &:hover {
+    background: var(--wash);
+  }
   & span {
     flex: 1;
     min-width: 0;
@@ -836,13 +951,15 @@
   & b {
     display: block;
     font-weight: 560;
-    line-height: 17px;
+    line-height: 16px;
     color: var(--w1);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   & small {
     display: block;
     font-size: 11px;
-    line-height: 15px;
+    line-height: 14px;
     color: var(--w3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1605,7 +1722,7 @@
   }
 }
 
-/* A wide and tall screen: the vessels keep their shape, and what lies under them gets the height it needs. */
+/* A wide and tall screen: the lines get their charts, and what lies under them gets the height it needs. */
 .money .years {
   grid-area: years;
 }
@@ -1654,8 +1771,27 @@
     grid-template-areas: 'flow flow hand' 'lately months hand' 'lately years hand';
   }
   .money .flow {
-    --gap: 132px;
-    grid-template-columns: minmax(400px, 0.72fr) var(--gap) minmax(0, 2.2fr) var(--gap) minmax(380px, 0.66fr);
+    --gap: 124px;
+  }
+  .money .f-right :is(.outside, .wallet) {
+    margin-bottom: 40px;
+  }
+  .money .v-coin,
+  .money .v-row {
+    max-height: 62px;
+  }
+  .money .m-total {
+    padding-block: 17px;
+    & strong {
+      font-size: 40px;
+      line-height: 48px;
+    }
+  }
+  .money .outside {
+    height: 60px;
+  }
+  .money .p-one {
+    height: 54px;
   }
   .money .l-list {
     padding-top: 4px;
@@ -1665,17 +1801,44 @@
     flex: 0 1 36px;
   }
 }
-/* The widest screen: what moved stands beside the picture in its full height, so that no line has to be crossed by the eye. */
+/* The widest screen: what moved stands beside the picture in its full height, and the months stand side by side below it. */
 @media (min-width: 4200px) and (min-height: 1150px) {
   .money {
-    grid-template: minmax(0, 1fr) 312px / minmax(0, 1.45fr) minmax(0, 1fr) 640px 480px;
-    grid-template-areas: 'flow flow lately hand' 'months years lately hand';
+    grid-template: minmax(0, 1fr) 322px / minmax(0, 1fr) 860px 480px;
+    grid-template-areas: 'flow lately hand' 'under lately hand';
   }
-  .money .l-list {
-    grid-auto-columns: minmax(0, 1fr);
+  .money .flow {
+    grid-template-columns: minmax(0, 2.3fr) var(--gap) minmax(0, 1fr);
   }
-  .money .p-one {
-    height: 60px;
+  .money .m-under {
+    grid-area: under;
+    display: flex;
+    gap: 11px;
+    min-height: 0;
+    & > .pane {
+      flex: 1 1 0;
+    }
+  }
+  .money .co-line {
+    max-height: 44px;
+  }
+}
+.money .years.tall {
+  flex: none;
+  & .title button {
+    --bh: 26px;
+    --bf: 11px;
+  }
+  & .list {
+    flex: none;
+    padding: 0 18px 4px;
+  }
+  & .co-line {
+    height: 34px;
+  }
+  & .v-none {
+    padding: 4px 0 10px;
+    font-size: 11.5px;
   }
 }
 /* A small laptop: names before everything else, and the lower row gives its height to the picture. */
@@ -1694,73 +1857,62 @@
     width: 29px;
   }
   .money .flow {
-    --gap: 80px;
-    grid-template-columns: minmax(0, 0.9fr) var(--gap) minmax(0, 1.24fr) var(--gap) minmax(0, 0.84fr);
-  }
-  .money .n.so,
-  .money .v-coin small {
-    display: none;
-  }
-  .money .v-coin .far {
-    width: 48px;
-  }
-  .money .v-coin .n:not(.far) {
-    width: 78px;
-  }
-  .money .v-coin {
-    gap: 8px;
+    --gap: 74px;
+    grid-template-columns: minmax(0, 1.7fr) var(--gap) minmax(0, 1fr);
   }
   .money .v-head {
-    padding: 4px 16px 0 14px;
-    gap: 9px;
+    gap: 10px;
   }
-  .money .v-head.grand strong {
+  .money .trading .v-head strong {
     font-size: 20px;
   }
   .money .m-total {
-    padding: 13px 16px;
+    padding: 11px 16px;
+    gap: 22px;
+    & .m-all {
+      min-width: 186px;
+    }
+    & strong {
+      font-size: 30px;
+      line-height: 36px;
+    }
   }
-  .money .m-total strong {
-    font-size: 30px;
-    line-height: 36px;
-  }
-  .money .m-total p {
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .money .m-keys {
+    margin-inline: -6px;
+    gap: 0;
+    & button {
+      padding-inline: 6px;
+    }
+    & span {
+      gap: 5px;
+    }
+    & b {
+      font-size: 13px;
+    }
   }
   .money .p-one {
     padding: 0 8px;
     gap: 9px;
-  }
-  .money .outside .o-in {
-    padding: 0 12px 0 14px;
-    gap: 9px;
-  }
-  .money .outside small,
-  .money .p-one small {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 @media (max-height: 900px) {
   .money {
     grid-template-rows: minmax(0, 1fr) 212px;
   }
+  .money .m-keys {
+    margin-top: 7px;
+  }
+  .money .f-right :is(.outside, .wallet) {
+    margin-bottom: 26px;
+  }
   .money .outside {
-    height: 62px;
+    height: 44px;
+  }
+  .money .vessel.wallet {
+    min-height: 108px;
   }
   .money .p-one {
-    height: 39px;
-  }
-  .money .f-right .people {
-    margin-bottom: 40px;
-  }
-  .money .v-group,
-  .money .v-row {
-    height: 27px;
-  }
-  .money p.v-group {
-    margin-top: 3px;
+    height: 36px;
   }
   .money .hand:has(.m-waits) .costs {
     display: none;

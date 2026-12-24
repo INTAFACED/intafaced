@@ -154,7 +154,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
     open = useOpen(),
     ways = useKnown(plug.money?.ways) ?? [],
     { all, gone, done } = useMoves(),
-    [hot, warm] = useState<{ id: string; end: number; move: string | null; y: number; row: HTMLElement | null } | null>(null);
+    [hot, warm] = useState<{ id: string; move: string | null; y: number; row: HTMLElement | null } | null>(null);
   const roads = useKept([ways], () => new Map(ways.filter((w) => w.asset === 'USDC').map((w) => [`${w.from}>${w.to}`, w]))),
     on = (t: Track): Move[] =>
       all
@@ -169,16 +169,11 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
     }
     const id = el.dataset['route']!,
       t = lines?.tracks.find((x) => x.id === id),
-      x = 'clientX' in e ? (e as React.PointerEvent).clientX - box.current!.getBoundingClientRect().x : null,
-      move = el.dataset['move'] ?? null,
-      end =
-        t && t.says.length > 1 && x !== null ? Number((t.from === 'trading') === x > box.current!.getBoundingClientRect().width / 2) : 0;
-    warm((o) =>
-      o?.id === id && o.end === end && o.move === move ? o : { id, end, move, ...free(box.current!, (t?.says[end] ?? t?.says[0])?.y ?? 0) },
-    );
+      move = el.dataset['move'] ?? null;
+    warm((o) => (o?.id === id && o.move === move ? o : { id, move, ...free(box.current!, t?.says.y ?? 0) }));
   };
   const row = hot?.row ?? null,
-    there = hot && lines ? `${hot.id}${hot.end}${hot.move}` : null;
+    there = hot && lines ? `${hot.id}${hot.move}` : null;
   useLayoutEffect(() => {
     // Only what lies under the sentence steps back.
     const p = box.current?.querySelector('.r-says:not(.here)')?.getBoundingClientRect();
@@ -216,7 +211,7 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
               return (
                 <g
                   key={t.id}
-                  className={`rt${t.far ? ' long' : ''}${picked ? ' picked' : ''}${asked || aimed ? ' lit' : ''}${pull && !aimed ? (pull.from === t.from && t.to !== 'outside' ? ' may' : ' cannot') : ''}${runs ? ' runs' : ''}${road?.off ? (shut(road) ? ' shut' : ' empty') : ''}${moves.length ? ` busy${moves[0]!.needs ? ' held' : ''}` : ''}`}
+                  className={`rt${picked ? ' picked' : ''}${asked || aimed ? ' lit' : ''}${pull && !aimed ? (pull.from === t.from && t.to !== 'outside' ? ' may' : ' cannot') : ''}${runs ? ' runs' : ''}${road?.off ? (shut(road) ? ' shut' : ' empty') : ''}${moves.length ? ` busy${moves[0]!.needs ? ' held' : ''}` : ''}`}
                 >
                   <Line t={t} takes={road?.takes ?? null} who={one} moves={moves} />
                   {road ? <path className="r-hit" d={t.d} data-route={t.id} onClick={() => open('', pageOf(t.from, t.to))} /> : null}
@@ -244,11 +239,9 @@ export function Routes({ plan, who, near, pull, people }: Props): JSX.Element {
           {hot ? (
             <Says
               t={lines.tracks.find((t) => t.id === hot.id)}
-              end={hot.end}
               y={hot.y}
               road={roads.get(hot.id)}
               move={all.find((m) => m.id === hot.move)}
-              w={lines.w}
             />
           ) : null}
           {gone ? (
@@ -394,10 +387,8 @@ function cut(p: SVGPathElement, at: number): string {
   return d;
 }
 
-/** How much room "to spending" and "to trading" take. Where there is less, the arrow says it alone. */
-const ROOM: Partial<Record<End, number>> = { spending: 55, trading: 48 };
 const at = (s: Slot): CSSProperties => ({ left: s.x, width: s.w, top: s.y });
-/** The figures above a line, and below it the money that is on it, or where a long line leads. */
+/** The figures above a line, and below it the money that is on it. */
 function Words({
   t,
   road,
@@ -418,7 +409,6 @@ function Words({
   look(id: string): void;
 }): JSX.Element {
   const m = moves[0],
-    far = t.far,
     cls = `${picked ? ' picked' : ''}${lit ? ' lit' : ''}${road?.off && !shut(road) ? ' empty' : ''}`;
   return (
     <>
@@ -442,27 +432,14 @@ function Words({
           )}
         </button>
       ) : null}
-      {m ? (
-        <Money m={m} more={moves.length - 1} t={t} runs={runs} look={look} />
-      ) : far ? (
-        <small className={`r-to${cls}`} style={at(t.under)}>
-          {t.under.w < ROOM[t.to]! ? '' : 'to '}
-          {t.to}
-        </small>
-      ) : null}
-      {far ? (
-        <small className={`r-to far${cls}`} style={at(far)}>
-          {far.w < ROOM[t.from]! + 13 ? '' : 'from '}
-          {t.from}
-        </small>
-      ) : null}
+      {m ? <Money m={m} more={moves.length - 1} t={t} runs={runs} look={look} /> : null}
     </>
   );
 }
 /** The amount and the time that is left. It moves with the money, but never out of its place. */
 function Money({ m, more, t, runs, look }: { m: Move; more: number; t: Track; runs: boolean; look(id: string): void }): JSX.Element {
   const waits = !!m.needs,
-    short = !t.far && !t.upright,
+    short = !t.upright,
     back = t.start[0] > t.tips[0]!.at[0];
   const [now, tick] = useState(() => state(m));
   useEffect(() => {
@@ -504,10 +481,10 @@ function free(box: HTMLElement, y: number): { y: number; row: HTMLElement | null
   const flow = box.parentElement!,
     f = flow.getBoundingClientRect(),
     z = f.width / (flow.offsetWidth || 1) || 1;
-  let far = 22,
+  let far = 40,
     row: HTMLElement | null = null,
     to = y;
-  for (const el of flow.querySelectorAll<HTMLElement>('.v-coin,.wallet .have')) {
+  for (const el of flow.querySelectorAll<HTMLElement>('.wallet .v-coin')) {
     const b = el.getBoundingClientRect(),
       m = (b.y + b.height / 2 - f.y) / z;
     if (Math.abs(m - y) < far) {
@@ -521,29 +498,20 @@ function free(box: HTMLElement, y: number): { y: number; row: HTMLElement | null
 /** The sentence of the route under the hand. It unfolds on the wallet's side of the line, so that the line and its figures stay free. */
 function Says({
   t,
-  end,
   y,
   road,
   move,
-  w,
 }: {
   t: Track | undefined;
-  end: number;
   y: number;
   road: Road | undefined;
   move: Move | undefined;
-  w: number;
 }): JSX.Element | null {
   if (!t || (!road && !move)) return null;
   const [b, rest] = move ? told(move) : sentence(road!),
-    s = t.says[end] ?? t.says[0]!;
+    s = t.says;
   return (
-    <p
-      key={`${t.id}${end}`}
-      className={`r-says ${s.side}`}
-      style={{ top: s.side === 'here' ? s.y : y, ...(s.side === 'right' ? { right: w - s.x } : { left: s.x }) }}
-      aria-hidden
-    >
+    <p key={t.id} className={`r-says ${s.side}`} style={{ top: s.side === 'here' ? s.y : y, left: s.x }} aria-hidden>
       {b ? <b>{b} </b> : null}
       {rest}
     </p>

@@ -1,7 +1,7 @@
 /**
- * Where the routes between the places run. Money comes into a place at its name and leaves it at "Can leave now", and every direction has a line of
- * its own, so that no line crosses another. What joins trading and spending runs round the wallet in two lanes. All of it is worked out from where
- * the cards really stand, on whole pixels of the screen, so that a line is as sharp as the screen can show it.
+ * Where the routes between the places run. The wallet stands in the middle of its column: what comes from outside falls into it, what goes to somebody
+ * leaves below it, and trading lies across the gap, with a line of its own for every direction. Spending is reached down the gap, in two lanes beside
+ * the cards. All of it is worked out from where the cards really stand, on whole pixels of the screen, so a line is as sharp as the screen can show it.
  */
 import type { Where } from '../../plug/money.ts';
 
@@ -21,20 +21,19 @@ export interface Track {
   start: Pt;
   /** Every arrow, with the way it points. A route to people has one for each of them. */ tips: readonly {
     at: Pt;
-    to: 'left' | 'right' | 'up';
+    to: 'left' | 'right' | 'up' | 'down';
     who: string | null;
     d: string;
   }[];
   /** What it costs and takes stands above the line; what is on it, or where it leads, below. */ over: Slot;
   under: Slot;
-  /** The other end of a long route, which says above the line where it comes from. */ far: Slot | null;
   upright: boolean;
   /** The next line follows close below, so money on this one is written above it and the figures change sides. */ tight: boolean;
-  /** Where its sentence unfolds: beside the wallet, at either end. */ says: readonly {
-    side: 'left' | 'right' | 'here';
+  /** Where its sentence unfolds: over a line of the wallet, or beside the route itself. */ says: {
+    side: 'left' | 'here';
     x: number;
     y: number;
-  }[];
+  };
 }
 export interface Lines {
   w: number;
@@ -43,12 +42,11 @@ export interface Lines {
   tracks: readonly Track[];
 }
 
-/** How far a lane lies from the wallet, how round a corner is, how much of a line the ring and the arrow take, and how far the doors of a card lie apart. */
+/** How far a lane lies from the wallet, how round a corner is, and how much of a line the ring and the arrow take. */
 const LANE = 12,
   ROUND = 7,
   RING = 2.75,
-  ARROW = 5.5,
-  STEPS = [62, 46] as const;
+  ARROW = 5.5;
 
 /** Right angles with round corners, begun after the ring and ended before the arrow. */
 function draw(p: readonly Pt[], r = ROUND): string {
@@ -87,198 +85,131 @@ export function lay(flow: HTMLElement): Lines | null {
       up = rise(el);
     return { l: (b.x - f.x) / z, r: (b.right - f.x) / z, t: (b.y - f.y) / z - up, b: (b.bottom - f.y) / z - up };
   };
-  const mid = (s: string): number | null => {
-      const b = box(s);
-      return b ? (b.t + b.b) / 2 : null;
-    },
-    leaves = (s: string): number | null => {
-      const b = box(`${s} .v-list`),
-        row = flow.querySelector<HTMLElement>(`${s} .v-group.on`);
-      return b && row ? b.t + row.offsetHeight / 2 : null;
-    };
   const T = box('.vessel.trading'),
     W = box('.vessel.wallet'),
     S = box('.vessel.spending'),
     O = box('.outside'),
-    P = box('.people'),
-    tIn = mid('.vessel.trading .v-head b'),
-    tOut = leaves('.vessel.trading'),
-    sIn = mid('.vessel.spending .v-head b'),
-    sOut = leaves('.vessel.spending'),
-    oOut = mid('.outside b');
-  if (!T || !W || !S || !O || !P || tIn === null || tOut === null || sIn === null || sOut === null || oOut === null) return null;
-  const rows = [...flow.querySelectorAll<HTMLElement>('.p-one')].map((el) => {
-    const b = el.getBoundingClientRect();
-    return { who: el.dataset['who'] ?? null, y: sy((b.y + b.height / 2 - f.y) / z - rise(el)) };
-  });
+    P = box('.people');
+  if (!T || !W || !S || !O || !P) return null;
   const tl = sx(T.r),
     wl = sx(W.l),
-    wr = sx(W.r),
     sl = sx(S.l),
-    pl = sx(P.l),
     gap = wl - tl,
-    tracks: Track[] = [];
-  const ports = (at: number, b: number): [number, number] => {
-      const k = Math.min(1, (b - 18 - at) / (STEPS[0] + STEPS[1]));
-      return [sy(at + k * STEPS[0]), sy(at + k * (STEPS[0] + STEPS[1]))];
+    tracks: Track[] = [],
+    base = { upright: false, tight: false } as const,
+    side = { x: tl + 6, w: gap - 13 },
+    /** Between the two lanes that go down to spending and the trading account. */ lanes = {
+      x: tl + 6,
+      w: Math.max(0, gap - 2 * LANE - 10),
     },
-    [t3, t4] = ports(tOut, T.b),
-    [s3, s4] = ports(sOut, S.b);
-  const one = { x: tl + 6, w: gap - 13 },
-    two = { x: wr + 7, w: sl - wr - 14 },
-    left = (y: number) => ({ side: 'left' as const, x: W.l + 8, y }),
-    right = (y: number) => ({ side: 'right' as const, x: W.r - 8, y });
-  const flat = (from: End, to: End, x0: number, x1: number, y0: number, s: { x: number; w: number }, says: Track['says'][number]): void => {
-    const y = sy(y0),
-      d = draw([
-        [x0, y],
-        [x1, y],
-      ]);
+    /** Under the wallet's name, where its first line stands. */ first = W.t + 78,
+    says = (y: number): Track['says'] => ({ side: 'left', x: W.l + 8, y });
+  const put = (from: End, to: End, way: readonly Pt[], more: Omit<Track, 'id' | 'from' | 'to' | 'd' | 'start' | 'tips'>): void => {
+    const d = draw(way),
+      [x, y] = way.at(-1)!,
+      [x0, y0] = way.at(-2)!;
     tracks.push({
       id: `${from}>${to}`,
       from,
       to,
       d,
-      start: [x0, y],
-      tips: [{ at: [x1, y], to: x1 > x0 ? 'right' : 'left', who: null, d }],
-      over: { ...s, y },
-      under: { ...s, y },
-      far: null,
-      upright: false,
-      tight: to !== 'wallet',
-      says: [says],
+      start: way[0]!,
+      tips: [{ at: [x, y], to: x > x0 ? 'right' : x < x0 ? 'left' : y > y0 ? 'down' : 'up', who: null, d }],
+      ...more,
     });
   };
-  flat('wallet', 'trading', wl, tl, tIn, one, left(tIn));
-  flat('trading', 'wallet', tl, wl, tOut, one, left(tOut));
-  flat('outside', 'wallet', sx(O.l), wr, oOut, two, right(Math.max(oOut, W.t + 78)));
-  {
-    // To people: one line, and a switch to each of them.
-    const y = rows[0]?.y ?? sy((P.t + P.b) / 2),
-      bus = sx(P.l - LANE),
-      tips = (rows.length ? rows : [{ who: null, y }]).map((r) => ({
-        at: [pl, r.y] as Pt,
-        to: 'right' as const,
-        who: r.who,
-        d:
-          Math.abs(r.y - y) < 1
-            ? draw([
-                [wr, y],
-                [pl, y],
-              ])
-            : draw(
-                [
-                  [wr, y],
-                  [bus, y],
-                  [bus, r.y],
-                  [pl, r.y],
-                ],
-                6,
-              ),
-      }));
-    tracks.push({
-      id: 'wallet>somebody',
-      from: 'wallet',
-      to: 'somebody',
-      d: tips.map((t) => t.d).join(''),
-      start: [wr, y],
-      tips,
-      over: { ...two, y },
-      under: { x: wr + 7, w: bus - wr - 12, y },
-      far: null,
-      upright: false,
-      tight: false,
-      says: [right(y)],
-    });
-  }
-  flat('wallet', 'spending', wr, sl, sIn, two, right(sIn));
-  flat('spending', 'wallet', sl, wr, sOut, two, right(sOut));
-  {
-    // Round the wallet: the inner lane goes to spending, the outer one comes back.
-    const a = sx(W.l - LANE),
-      b = sx(W.l - 2 * LANE),
-      c = sx(W.r + LANE),
-      e = sx(W.r + 2 * LANE),
-      y1 = sy(W.b + LANE),
-      y2 = sy(W.b + 2 * LANE),
-      there = draw([
-        [tl, t3],
-        [a, t3],
-        [a, y1],
-        [c, y1],
-        [c, s3],
-        [sl, s3],
-      ]),
-      back = draw([
-        [sl, s4],
-        [e, s4],
-        [e, y2],
-        [b, y2],
-        [b, t4],
-        [tl, t4],
-      ]);
-    const at = { x: tl + 6, w: a - tl - 10 },
-      to = { x: c + 5, w: sl - c - 12 };
-    tracks.push({
-      id: 'trading>spending',
-      from: 'trading',
-      to: 'spending',
-      d: there,
-      start: [tl, t3],
-      tips: [{ at: [sl, s3], to: 'right', who: null, d: there }],
-      over: { ...at, y: t3 },
-      under: { ...at, y: t3 },
-      far: { ...two, y: s3 },
-      upright: false,
-      tight: false,
-      says: [left(t3), right(s3)],
-    });
-    tracks.push({
-      id: 'spending>trading',
-      from: 'spending',
-      to: 'trading',
-      d: back,
-      start: [sl, s4],
-      tips: [{ at: [tl, t4], to: 'left', who: null, d: back }],
-      over: { ...to, y: s4 },
-      under: { x: e + 4, w: sl - e - 8, y: s4 },
-      far: { ...at, y: t4 },
-      upright: false,
-      tight: false,
-      says: [right(s4), left(t4)],
-    });
-  }
-  {
-    const x = sx(P.l + 32),
-      y0 = sy(S.t),
-      y1 = sy(P.b),
-      d = draw([
-        [x, y0],
-        [x, y1],
-      ]),
-      m = (y0 + y1) / 2,
-      s = { x: x + 11, w: P.r - x - 18, y: m };
-    tracks.push({
-      id: 'spending>somebody',
-      from: 'spending',
-      to: 'somebody',
-      d,
-      start: [x, y0],
-      tips: [{ at: [x, y1], to: 'up', who: null, d }],
-      over: s,
-      under: s,
-      far: null,
-      upright: true,
-      tight: false,
-      says: [{ side: 'here', x: x + 6, y: m }],
-    });
-  }
+  // Across the gap: in above, out below.
+  const y1 = sy(W.t + 29),
+    y2 = sy(Math.min(W.t + 75, W.b - 34));
+  put(
+    'wallet',
+    'trading',
+    [
+      [wl, y1],
+      [tl, y1],
+    ],
+    { ...base, over: { ...side, y: y1 }, under: { ...side, y: y1 }, tight: true, says: says(first) },
+  );
+  put(
+    'trading',
+    'wallet',
+    [
+      [tl, y2],
+      [wl, y2],
+    ],
+    { ...base, over: { ...side, y: y2 }, under: { ...side, y: y2 }, says: says(first) },
+  );
+  // Down the column, from card to card.
+  const x = sx(W.l + 34),
+    drop = (from: End, to: End, a: number, b: number): void => {
+      const s = { x: x + 11, w: W.r - x - 18, y: (a + b) / 2 };
+      put(
+        from,
+        to,
+        [
+          [x, sy(a)],
+          [x, sy(b)],
+        ],
+        { upright: true, tight: false, over: s, under: s, says: { side: 'here', x: x + 6, y: s.y } },
+      );
+    };
+  drop('outside', 'wallet', O.b, W.t);
+  drop('wallet', 'somebody', W.b, P.t);
+  drop('spending', 'somebody', S.t, P.b);
+  // Beside the column, down to spending: the inner lane goes there, the outer one comes back, and trading has its two lines below them.
+  const a = sx(W.l - LANE),
+    b = sx(W.l - 2 * LANE),
+    h = S.b - S.t,
+    at = (part: number): number => sy(S.t + h * part),
+    down = (W.b + S.t) / 2;
+  put(
+    'wallet',
+    'spending',
+    [
+      [wl, sy(W.b - 10)],
+      [a, sy(W.b - 10)],
+      [a, at(0.12)],
+      [sl, at(0.12)],
+    ],
+    { ...base, over: { ...lanes, y: down - 6 }, under: { ...lanes, y: down - 6 }, tight: true, says: says(first) },
+  );
+  put(
+    'spending',
+    'wallet',
+    [
+      [sl, at(0.3)],
+      [b, at(0.3)],
+      [b, sy(W.b - 22)],
+      [wl, sy(W.b - 22)],
+    ],
+    { ...base, over: { ...lanes, y: down + 22 }, under: { ...lanes, y: down + 22 }, says: says(first) },
+  );
+  put(
+    'trading',
+    'spending',
+    [
+      [tl, at(0.56)],
+      [sl, at(0.56)],
+    ],
+    { ...base, over: { ...side, y: at(0.56) }, under: { ...side, y: at(0.56) }, tight: true, says: says(S.t + h * 0.56) },
+  );
+  put(
+    'spending',
+    'trading',
+    [
+      [sl, at(0.86)],
+      [tl, at(0.86)],
+    ],
+    { ...base, over: { ...side, y: at(0.86) }, under: { ...side, y: at(0.86) }, says: says(S.t + h * 0.86) },
+  );
   return { w: f.width / z, h: f.height / z, hair: wide / k, tracks };
 }
 
 /** An arrow whose point touches the card. */
-export const arrow = ([x, y]: Pt, to: 'left' | 'right' | 'up'): string =>
-  to === 'up' ? `M${x} ${y}l-2.75 ${ARROW}h5.5z` : `M${x} ${y}l${to === 'right' ? -ARROW : ARROW} -2.75v5.5z`;
+export const arrow = ([x, y]: Pt, to: Track['tips'][number]['to']): string =>
+  to === 'up' || to === 'down'
+    ? `M${x} ${y}l-2.75 ${to === 'up' ? ARROW : -ARROW}h5.5z`
+    : `M${x} ${y}l${to === 'right' ? -ARROW : ARROW} -2.75v5.5z`;
 /** The seconds one mark stands for: the finest scale that can still be read on a line of that length. */
 export function markOf(seconds: number, length: number): number {
   return [1, 5, 10, 30, 60, 300, 600, 1800, 3600, 21_600, 86_400].find((u) => (length * u) / seconds >= 11) ?? seconds;

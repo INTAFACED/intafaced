@@ -1,61 +1,41 @@
 /**
- * Where the money lies and how it flows. Three vessels of one liquid: the amount of liquid in each is the amount of money in it, in the colours of
- * what it is made of. Between them run the routes money can take (money-routes.tsx), and on them whatever is on its way. Press a route, or pull from
- * one place to another, and the form beside it is filled in.
+ * Where the money lies and how it flows. Every place is a card with its own lines in it, and the one that holds the most has the most room. Between them
+ * run the routes money can take (money-routes.tsx), and on them whatever is on its way. Press a route, or pull from one place to another, and the form
+ * beside it is filled in.
  */
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type JSX,
-  type ReactNode,
-} from 'react';
+import { memo, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
-import type { Dec, Holding } from '../../plug.ts';
-import type { Place, Way as Road, Where } from '../../plug/money.ts';
+import { usePart } from '../../base/use-live.ts';
+import type { Dec, Holding, Known, Plug } from '../../plug.ts';
+import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
+import {
+  Face,
+  Sign,
+  cash,
+  day,
+  many,
+  marketsBy,
+  pct,
+  priced,
+  seenOf,
+  tone,
+  useKnown,
+  useMarket,
+  useOpen,
+  usePlug,
+  useSize,
+} from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
-import { Face, Price, Sign, cash, day, many, marketsBy, pct, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
-import { sharesOf } from '../columns/home.tsx';
-import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
+import { baseOf, coinOf, known } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
-import { shadeOf, useLook } from './tone.ts';
-import { Basin, rgb, spread, type Body, type Layer } from './money-basin.ts';
-import { Copy, Dot, NAME, SIGN, short, type Plan } from './money-form.tsx';
+import { Copy, Dot, NAME, SIGN, short, sumOf, type Plan } from './money-form.tsx';
 import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
+import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
-import { SmallOf } from './small.tsx';
-import { useKept, useOn } from '../columns/kept.ts';
+import { Small } from './small.tsx';
 
-const BasinIs = createContext<Basin | null>(null);
-/** The shades of the tone, as liquid: each coin keeps the shade it has in every other picture. */
-interface Inks {
-  usd: Layer['rgb'];
-  grey: Layer['rgb'];
-  light: Layer['rgb'];
-  of(asset: string): Layer['rgb'];
-}
-function useInks(): Inks {
-  const plug = usePlug(),
-    l = useLook(),
-    ids = [...new Set([...sharesOf(plug).map((x) => x.id), ...(known(plug.positions.read()) ?? []).map((p) => baseOf(plug, p.market))])],
-    key = ids.join();
-  return useKept([l, key], () => {
-    const all = ids.map((id) => ({ id })),
-      usd = rgb(l.usd, 0.68),
-      grey = rgb(l.usd, 0.42),
-      [r = 0, g = 0, b = 0] = l.css['--s']!.split(',').map((v) => (Number(v) / 255) ** 1.35 * 0.92),
-      light: Layer['rgb'] = [r, g, b];
-    return { usd, grey, light, of: (a) => (a === 'USDC' ? usd : a ? rgb(shadeOf(a, all, l), 0.6) : grey) };
-  });
-}
-
-/** The canvas of the liquid. It lies over the glass of the vessels and under everything written on them. */
 type Pour = (from: Where, to: Where, text: string) => void;
 export function Picture({
   plan,
@@ -68,33 +48,23 @@ export function Picture({
   /** Fills the form in, with an amount too. */ pour: Pour;
   children?: ReactNode;
 }): JSX.Element {
-  const ink = useRef<HTMLCanvasElement>(null),
-    [basin, made] = useState<Basin | null>(null),
-    plug = usePlug(),
+  const plug = usePlug(),
     open = useOpen(),
     box = useRef<HTMLDivElement>(null),
     [pull, drag] = useState<{ from: Where; x: number; y: number; x0: number; y0: number; over: End | null; who: string | null } | null>(
       null,
     ),
     from = useRef<{ w: Where; x: number; y: number } | null>(null);
-  useLayoutEffect(() => {
-    let b: Basin;
-    try {
-      b = new Basin(ink.current!);
-    } catch {
-      return;
-    }
-    made(b);
-    return () => {
-      b.close();
-      made(null);
-    };
-  }, []);
   const places = useKnown(plug.money?.places) ?? [],
     people = useKnown(plug.money?.people) ?? [],
     ways = useKnown(plug.money?.ways) ?? [],
     [near, point] = useState<string | null>(null),
     of = (w: Where): Place | undefined => places.find((p) => p.where === w);
+  // Whose trading holds only a line or two sees below it what could stand there.
+  const coins = usePart(seenOf(plug).holdings, (h) => [...new Set(h.filter((x) => x.asset !== 'USDC').map((x) => x.asset))].join()),
+    own = 'value' in coins ? coins.value : '',
+    held = of('trading'),
+    few = !!held && held.stuck.reduce((n, s) => n + (s.parts?.length ?? 1), 0) < 5;
   const at = (e: React.PointerEvent): { x: number; y: number } => {
     const b = box.current!.getBoundingClientRect(),
       z = b.width / (box.current!.offsetWidth || 1);
@@ -141,391 +111,318 @@ export function Picture({
     lit = (w: End): string =>
       pull ? (pull.from === w ? ' taken' : pull.over === w && good ? ' aim' : can(pull.from, w) ? ' may' : ' cannot') : '';
   return (
-    <BasinIs.Provider value={basin}>
-      <div
-        className={`flow${pull ? ' pulling' : ''}`}
-        ref={box}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={() => {
-          from.current = null;
-          drag(null);
-        }}
-        onPointerOver={whose}
-        onFocus={whose}
-        onPointerLeave={() => point(null)}
-        onClickCapture={(e) => {
-          if (pull) e.stopPropagation();
-        }}
-      >
-        <div className="f-left">
-          {children}
-          <Trading p={of('trading')} plan={plan} lit={lit('trading')} />
-        </div>
-        <div className="f-mid">
-          <Wallet p={of('wallet')} plan={plan} lit={lit('wallet')} />
-        </div>
-        <div className="f-right">
-          <Outside road={road} lit={lit('outside')} />
-          <People lit={lit('somebody')} who={pull?.who ?? null} />
-          <Spending p={of('spending')} plan={plan} lit={lit('spending')} pour={pour} />
-        </div>
-        <canvas ref={ink} aria-hidden />
-        <Routes
-          plan={plan}
-          who={pull?.who ?? near ?? (plan.to === 'somebody' ? (people.find((p) => p.address === to)?.id ?? null) : null)}
-          near={!!near}
-          pull={pull ? { from: pull.from, to: good ? pull.over : null } : null}
-          people={people}
-        />
-        {pull ? (
-          <div className={`f-pull${good ? ' good' : ''}`}>
-            <svg aria-hidden>
-              <path d={`M${pull.x0} ${pull.y0}L${pull.x} ${pull.y}`} />
-              <circle cx={pull.x0} cy={pull.y0} r={2.5} />
-            </svg>
-            <span style={{ transform: `translate(${pull.x}px,${pull.y}px)` }}>
-              {good
-                ? pull.over === 'somebody'
-                  ? `Send to ${people.find((x) => x.id === pull.who)?.name ?? 'somebody'}`
-                  : `Move to ${NAME[pull.over as Where].toLowerCase()}`
-                : `From ${NAME[pull.from].toLowerCase()} to…`}
-            </span>
-          </div>
+    <div
+      className={`flow${pull ? ' pulling' : ''}${few ? ' few' : ''}`}
+      ref={box}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={() => {
+        from.current = null;
+        drag(null);
+      }}
+      onPointerOver={whose}
+      onFocus={whose}
+      onPointerLeave={() => point(null)}
+      onClickCapture={(e) => {
+        if (pull) e.stopPropagation();
+      }}
+    >
+      {children}
+      <div className="f-left">
+        <Trading p={of('trading')} plan={plan} lit={lit('trading')} />
+        {few ? (
+          <Pane className="offers" label="Coins you can own">
+            <Title>Coins you can own</Title>
+            <Offers has={own.split(',')} />
+          </Pane>
         ) : null}
       </div>
-    </BasinIs.Provider>
+      <div className={`f-right${ways.some((w) => w.from === 'spending' && w.to === 'somebody') ? ' pays' : ''}`}>
+        <Outside road={road} lit={lit('outside')} />
+        <Wallet p={of('wallet')} plan={plan} lit={lit('wallet')} />
+        <People lit={lit('somebody')} who={pull?.who ?? null} />
+        <Spending p={of('spending')} plan={plan} lit={lit('spending')} pour={pour} />
+      </div>
+      <Routes
+        plan={plan}
+        who={pull?.who ?? near ?? (plan.to === 'somebody' ? (people.find((p) => p.address === to)?.id ?? null) : null)}
+        near={!!near}
+        pull={pull ? { from: pull.from, to: good ? pull.over : null } : null}
+        people={people}
+      />
+      {pull ? (
+        <div className={`f-pull${good ? ' good' : ''}`}>
+          <svg aria-hidden>
+            <path d={`M${pull.x0} ${pull.y0}L${pull.x} ${pull.y}`} />
+            <circle cx={pull.x0} cy={pull.y0} r={2.5} />
+          </svg>
+          <span style={{ transform: `translate(${pull.x}px,${pull.y}px)` }}>
+            {good
+              ? pull.over === 'somebody'
+                ? `Send to ${people.find((x) => x.id === pull.who)?.name ?? 'somebody'}`
+                : `Move to ${NAME[pull.over as Where].toLowerCase()}`
+              : `From ${NAME[pull.from].toLowerCase()} to…`}
+          </span>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-/** How many square px a dollar takes. One figure for all three, so that the vessels can be compared by eye. */
-const ScaleIs = createContext<{ per: number; tell(w: Where, room: number): void }>({ per: 0, tell: () => {} });
-export function Scale({ children }: { children: ReactNode }): JSX.Element {
-  const plug = usePlug(),
-    places = useKnown(plug.money?.places) ?? [],
-    [rooms, set] = useState<Partial<Record<Where, number>>>({}),
-    tell = useCallback((w: Where, room: number) => set((o) => (Math.abs((o[w] ?? 0) - room) < 60 ? o : { ...o, [w]: room })), []);
-  const FULL: Record<Where, number> = { wallet: 0.84, trading: 0.6, spending: 0.62 },
-    per = Math.min(
-      ...places.filter((p) => Number(p.value) > 0 && rooms[p.where]).map((p) => (rooms[p.where]! * FULL[p.where]) / Number(p.value)),
-    );
-  return <ScaleIs.Provider value={{ per: Number.isFinite(per) ? per : 0, tell }}>{children}</ScaleIs.Provider>;
-}
-interface Part {
-  id: string;
-  v: number;
-  rgb: Layer['rgb'];
-  held?: boolean;
-  ghost?: boolean;
-}
-/** A pane that holds liquid. It gives its lines the place where their layer ends. */
+/** A place: its name, what lies there, and what the amount in the form would take from it or bring. */
 function Vessel({
   where,
-  parts,
+  p,
   plan,
-  least,
   lit,
-  hot,
-  className = '',
+  more,
+  aside,
   children,
 }: {
   where: Where;
-  parts: readonly Part[];
+  p: Place | undefined;
   plan: Plan;
-  least: number;
   lit: string;
-  hot: string | null;
-  className?: string;
-  children(at: ReadonlyMap<string, { y: number; h: number }>, w: number): ReactNode;
+  more: ReactNode;
+  /** A second figure beside the sum. */ aside?: ReactNode;
+  children?: ReactNode;
 }): JSX.Element {
-  const basin = useContext(BasinIs),
-    { per, tell } = useContext(ScaleIs),
-    plug = usePlug(),
-    inks = useInks(),
-    k = useLook().k,
-    [box, { w, h }] = useSize<HTMLDivElement>(),
-    inW = Math.max(1, w - 8),
-    inH = Math.max(1, h - 8);
-  useOn([w, h], () => {
-    if (w && h) tell(where, inW * inH);
-  });
-  const price = (asset: string): number =>
-    asset === 'USDC'
-      ? 1
-      : (() => {
-          const x = (plug.holdings.read() as { value?: readonly Holding[] }).value?.find((k) => k.asset === asset && k.price);
-          return toPixel(x?.price ?? '0');
-        })();
-  const out = plan.from === where && plan.leaves ? Number(plan.leaves) * price(plan.asset) : 0,
-    into = plan.to === where && plan.lands ? Number(plan.lands) * price(plan.asset) : 0;
-  let all: Part[] = parts.map((x) => (x.id === plan.asset && out ? { ...x, v: Math.max(0, x.v - out) } : x));
-  if (out) all = [...all, { id: 'leaves', v: out, rgb: inks.light, ghost: true }];
-  if (into) all = [...all, { id: 'lands', v: into, rgb: inks.light, ghost: true }];
-  const own = all.map((x) => Math.max(x.v > 0 ? 0.8 : 0, (x.v * per) / inW)),
-    wide = spread(own, least),
-    level = own.reduce((a, b) => a + b, 0),
-    fan: [number, number] = least ? [inW * 0.04, Math.min(inW * (inW < 430 ? 0.2 : 0.33), inW > 1000 ? 380 : 230)] : [0, inW],
-    y = new Map<string, { y: number; h: number }>();
-  // Little money beside a lot elsewhere is a thin layer. Its lines keep their height all the same, and stand above it.
-  const thin = level < least * all.length;
-  let up = 0;
-  all.forEach((x, i) => {
-    const h = thin ? least : wide[i]!;
-    y.set(x.id, { y: 4 + up, h });
-    up += h;
-  });
-  useLayoutEffect(() => {
-    const el = box.current?.parentElement;
-    if (!basin || !el || !per || !w) return;
-    const body: Body = {
-      layers: all.map((x, i): Layer => ({
-        id: x.id,
-        rgb: x.rgb,
-        a: own[i]!,
-        b: wide[i]!,
-        ...(x.held ? { held: true } : {}),
-        ...(x.ghost ? { ghost: true } : {}),
-      })),
-      fan,
-      hot,
-    };
-    basin.pour(el, 10 * k, body);
-  });
-  useOn([basin], () => {
-    const el = box.current?.parentElement;
-    return () => {
-      if (basin && el) basin.drop(el);
-    };
-  });
-  // The figure floats on the liquid. Where a list stands above it, it lies in the liquid, so that it never covers a line.
-  const float = where === 'wallet' || level < 46 ? Math.min(inH - 30, level + 10) : level - 32;
+  const open = useOpen(),
+    places = usePlug().money?.places,
+    read = useKnown(places) !== null,
+    gap = useGap(places),
+    out = plan.from === where ? plan.leaves : null,
+    into = plan.to === where ? plan.lands : null;
   return (
-    <Pane className={`vessel ${where}${lit} ${className}`} edge={20} label={NAME[where]}>
-      <div className="v-in" ref={box} data-vessel={where} data-end={where} style={{ '--fan': `${fan[1] - 4}px` } as CSSProperties}>
-        {children(y, w)}
-        {out && per ? (
-          <em className="v-tag" style={{ bottom: float }}>
-            −{cash(plan.asset === 'USDC' ? plan.leaves : out.toFixed(2))}
-          </em>
-        ) : null}
-        {into && per ? (
-          <em className="v-tag" style={{ bottom: float }}>
-            +{cash(plan.asset === 'USDC' ? plan.lands : into.toFixed(2))}
-          </em>
-        ) : null}
+    <Pane className={`vessel ${where}${lit}`} edge={20} label={NAME[where]}>
+      <div className="v-in" data-vessel={where} data-end={where}>
+        <header className="v-head">
+          <button type="button" onClick={() => open('', { k: 'place', where })}>
+            <Sign of={SIGN[where]} />
+            <span>
+              <b>{NAME[where]}</b>
+              <small>{more}</small>
+            </span>
+          </button>
+          {out || into ? (
+            <em className="v-tag">
+              {out ? '−' : '+'}
+              {sumOf(plan.asset, out ?? into)}
+            </em>
+          ) : (
+            aside
+          )}
+          <strong>{!p ? (read ? '' : gap) : p.read === 'unknown' ? 'Not read' : cash(p.value)}</strong>
+        </header>
+        {children}
       </div>
     </Pane>
   );
 }
-function Head({ where, p, more, big }: { where: Where; p: Place | undefined; more: ReactNode; big?: boolean }): JSX.Element {
-  const open = useOpen(),
-    places = usePlug().money?.places,
-    read = useKnown(places) !== null,
-    gap = useGap(places);
-  return (
-    <button type="button" className={`v-head${big ? ' grand' : ''}`} onClick={() => open('', { k: 'place', where })}>
-      <Sign of={SIGN[where]} />
-      <span>
-        <b>{NAME[where]}</b>
-        <small>{more}</small>
-      </span>
-      <strong>{!p ? (read ? '' : gap) : p.read === 'unknown' ? 'Not read' : cash(p.value)}</strong>
-    </button>
-  );
-}
 
-/** What a person owns by themselves: every coin and the dollars, each layer named where it ends. */
-function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
-  const plug = usePlug(),
-    holdings = useKnown(plug.holdings) ?? [],
-    [hot, warm] = useState<string | null>(null),
-    mine = holdings.filter((h) => h.where === 'wallet' && !h.onItsWay && Number(h.value ?? 0) > 0);
-  const inks = useInks(),
-    parts = useKept<Part[]>([holdings, inks], () => {
-      const by = new Map<string, number>();
-      for (const h of mine) by.set(h.asset, (by.get(h.asset) ?? 0) + Number(h.value));
-      return [...by]
-        .map(([id, v]) => ({ id, v, rgb: inks.of(id) }))
-        .sort((a, b) => (a.id === 'USDC' ? 1 : b.id === 'USDC' ? -1 : b.v - a.v));
+const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
+const summed = (all: readonly (Dec | null | undefined)[]): Dec | null =>
+  all.length && all.every((x) => x) ? (all as Dec[]).reduce((a, b) => add(a, b)) : null;
+const lying = (h: readonly Holding[], where: Where, asset?: string): readonly Holding[] =>
+  h.filter((x) => x.where === where && !x.onItsWay && (asset ? x.asset === asset : true));
+/** What lies in a place, the most first, each with its size against the largest there, in thousandths. A price that changes neither draws nothing. */
+function useLying(plug: Plug, where: Where): readonly { asset: string; size: number }[] {
+  const k = usePart(seenOf(plug).holdings, (h) => {
+    const by = new Map<string, number>();
+    for (const x of lying(h, where)) by.set(x.asset, (by.get(x.asset) ?? 0) + toPixel(x.value ?? '0'));
+    const all = [...by].sort((a, b) => b[1] - a[1]),
+      most = all[0]?.[1] || 1;
+    return all.map(([asset, v]) => `${asset}:${Math.round((v / most) * 1000)}`).join();
+  });
+  return said(k)
+    .join('')
+    .split(',')
+    .filter(Boolean)
+    .map((x) => {
+      const cut = x.lastIndexOf(':');
+      return { asset: x.slice(0, cut), size: Number(x.slice(cut + 1)) / 1000 };
     });
-  return (
-    <Vessel where="wallet" parts={parts} plan={plan} least={30} lit={lit} hot={hot}>
-      {(at, w) => (
-        <>
-          <Head where="wallet" p={p} big more={p ? (p.keptBy === 'Only you' ? 'Only you have the key' : p.keptBy) : ''} />
-          <div className="v-lines" onPointerLeave={() => warm(null)}>
-            {parts.map((x) => {
-              const y = at.get(x.id);
-              return y && y.h > 9 ? (
-                <Coin
-                  key={x.id}
-                  asset={x.id}
-                  style={{ bottom: y.y, height: y.h }}
-                  h={mine.filter((h) => h.asset === x.id)}
-                  warm={warm}
-                  wide={w > 900}
-                  vast={w > 1300}
-                />
-              ) : null;
-            })}
-          </div>
-          {!parts.length && p ? (
-            <div className="v-none">
-              <p>
-                {p.read === 'unknown'
-                  ? 'What lies here can’t be read right now. It is still yours: only you hold the key to this place.'
-                  : 'Nothing lies here yet. Only you hold the key to this place: coins you buy to own and dollars you add come here.'}
-              </p>
-              <Offers has={[]} />
-            </div>
-          ) : null}
-        </>
-      )}
-    </Vessel>
-  );
 }
-const marketOf = (plug: ReturnType<typeof usePlug>, asset: string): string | null => {
-  const a = known(plug.daily?.asset(asset).read());
-  return a?.own ?? a?.main ?? null;
-};
-function Coin({
-  asset,
-  h,
-  style,
-  warm,
-  wide,
-  vast,
-}: {
-  asset: string;
-  h: readonly Holding[];
-  style: CSSProperties;
-  warm(id: string | null): void;
-  /** There is room for its day: the way of the price, and what it did in dollars. */ wide: boolean;
-  /** The way of its price runs along the whole layer. */ vast: boolean;
-}): JSX.Element {
+/** One coin in one place: how much of it, its price and its day, what it is worth, and under it a line as long as it is large. */
+const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: Where; size: number }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    market = marketOf(plug, asset),
     usd = asset === 'USDC',
-    paths = useKnown(wide && !usd ? plug.daily?.paths?.('1D') : undefined),
-    sum = (f: (x: Holding) => Dec | null): Dec | null =>
-      h.every((x) => f(x) !== null) ? h.map((x) => f(x)!).reduce((a, b) => add(a, b)) : null,
-    ch = h[0]?.change24h ?? null;
+    a = usd ? null : known(plug.daily?.asset(asset).read()),
+    m = useMarket(a?.own ?? a?.main),
+    path = useKnown(usd ? undefined : plug.daily?.paths?.('1D'))?.[a?.id ?? asset];
+  const [name, has, price, made, madeIs, worth, moved, movedIs] = said(
+    usePart(seenOf(plug).holdings, (h) => {
+      const all = lying(h, where, asset),
+        x = all[0],
+        did = summed(all.map((y) => y.day)),
+        v = summed(all.map((y) => y.value));
+      return x
+        ? [
+            x.name ?? asset,
+            many(summed(all.map((y) => y.amount)) ?? '0', 5),
+            x.price ? priced(m, x.price) : '',
+            did ? cash(did, true) : '',
+            did ? tone(did) : '',
+            v ? cash(v) : '–',
+            x.change24h ? pct(x.change24h) : '',
+            x.change24h ? tone(x.change24h, 4) : '',
+          ].join('|')
+        : '';
+    }),
+  );
   return (
     <button
       type="button"
-      className={`v-coin${vast ? ' vast' : ''}`}
-      style={style}
-      onPointerEnter={() => warm(asset)}
-      onFocus={() => warm(asset)}
-      onBlur={() => warm(null)}
-      onClick={() => open('', usd ? { k: 'shift', from: 'wallet', to: 'trading' } : { k: 'coin', id: asset })}
+      className="item v-coin"
+      style={{ '--size': size } as CSSProperties}
+      onClick={() => open('', usd ? { k: 'shift', from: where, to: where === 'wallet' ? 'trading' : 'wallet' } : { k: 'coin', id: asset })}
     >
       <Face of={asset} />
-      <span className="name">
-        {usd ? 'Dollars' : (h[0]?.name ?? asset)}
-        <small>{usd ? '' : many(sum((x) => x.amount) ?? '0', 5)}</small>
-      </span>
-      {wide ? (
-        <>
-          {vast && !usd ? <span className="n each">{market ? <Price id={market} /> : ''}</span> : null}
-          {usd ? null : <SmallOf id={market ?? ''} path={paths?.[idOf(plug, asset)] ?? paths?.[asset]} />}
-          <span className={`n made ${tone(sum((x) => x.day ?? null))}`}>
-            {usd
-              ? ''
-              : cash(
-                  sum((x) => x.day ?? null),
-                  true,
-                )}
-          </span>
-        </>
-      ) : null}
-      <span className="n">{cash(sum((x) => x.value))}</span>
-      <span className={`n far ${usd ? '' : tone(ch, 4)}`}>{usd ? '' : pct(ch)}</span>
+      <span className="name">{usd ? 'Dollars' : name}</span>
+      <span className="n many">{usd ? '' : has}</span>
+      <span className="n each">{usd ? '' : price}</span>
+      {usd ? <i className="way" /> : <Small path={path} m={m} tone={(movedIs ?? '') as 'up'} />}
+      <span className={`n made ${madeIs ?? ''}`}>{usd ? '' : made}</span>
+      <span className="n">{worth}</span>
+      <span className={`n far ${movedIs ?? ''}`}>{usd ? '' : moved}</span>
     </button>
   );
-}
-/** Dollars that can leave are liquid. What stands behind a trade or an order is held, in the colour of its coin. */
+});
+
+const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions: 'Behind your trades', orders: 'Behind your orders' };
+/** Its coins on one side, and on the other what holds its dollars: every trade and every order with what stands behind it. */
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    [hot, warm] = useState<string | null>(null),
-    by = marketsBy(plug),
     account = useKnown(plug.account),
-    trades = useKnown(plug.positions) ?? [];
-  const inks = useInks(),
-    parts: Part[] = [
-      ...(p?.stuck ?? [])
-        .flatMap((s) =>
-          s.parts?.length
-            ? s.parts.map((x) => ({ id: x.id, v: toPixel(x.amount), rgb: inks.of(x.market ? baseOf(plug, x.market) : ''), held: true }))
-            : [{ id: s.why, v: toPixel(s.amount), rgb: inks.grey, held: true }],
-        )
-        .sort((a, b) => b.v - a.v),
-      ...(Number(p?.mayLeave ?? 0) > 0 ? [{ id: 'USDC', v: Number(p!.mayLeave), rgb: inks.usd }] : []),
-    ];
+    coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
+    lies = p?.stuck.find((s) => s.why === 'coins'),
+    held = (p?.stuck ?? []).filter((s) => s.why !== 'coins'),
+    [box, { w }] = useSize<HTMLDivElement>();
   return (
-    <Vessel where="trading" parts={parts} plan={plan} least={0} lit={lit} hot={hot}>
-      {() => (
+    <Vessel
+      where="trading"
+      p={p}
+      plan={plan}
+      lit={lit}
+      more={
         <>
-          <Head
-            where="trading"
-            p={p}
-            more={
-              <>
-                {p ? `Kept by ${p.keptBy}` : null}
-                {p && account?.today && Number(account.today.change) ? (
-                  <>
-                    , <i className={tone(account.today.change)}>{cash(account.today.change, true)}</i> today
-                  </>
-                ) : null}
-              </>
-            }
-          />
-          <div className="v-list">
-            <button
-              type="button"
-              className="v-group on"
-              onPointerEnter={() => warm('USDC')}
-              onPointerLeave={() => warm(null)}
-              onClick={() => open('', { k: 'shift', from: 'trading', to: 'wallet' })}
-            >
-              <span className="name">Can leave now</span>
-              <span className="n">{p ? cash(p.mayLeave) : ''}</span>
-            </button>
-            {p?.stuck.map((s) => (
-              <div key={s.why}>
-                <p className="v-group">
-                  <span className="name">{s.words}</span>
-                  {s.why === 'positions' ? <span className="n so">so far</span> : null}
-                  <span className="n">{cash(s.amount)}</span>
-                </p>
-                {s.parts?.map((x) => {
-                  const b = x.market ? baseOf(plug, x.market) : null,
-                    t = s.why === 'positions' ? trades.find((q) => q.market === x.market) : undefined;
-                  return (
-                    <button
-                      key={x.id}
-                      type="button"
-                      className="v-row"
-                      onPointerEnter={() => warm(x.id)}
-                      onPointerLeave={() => warm(null)}
-                      onClick={() => open('', x.market ? coinOf(plug, x.market) : { k: 'place', where: 'trading' })}
-                    >
-                      {b ? <Face of={b} share={by.get(x.market!)?.group === 'stock'} /> : <Sign of="line" />}
-                      <span className="name">{x.words}</span>
-                      {t ? <span className={`n so ${tone(t.profit)}`}>{cash(t.profit, true)}</span> : null}
-                      <span className="n">{cash(x.amount)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-            {p && !p.stuck.length && !Number(p.value) ? <p className="v-none">Money here can trade at once.</p> : null}
-          </div>
+          {p ? `Kept by ${p.keptBy}` : null}
+          {p && account?.today && Number(account.today.change) ? (
+            <>
+              , <i className={tone(account.today.change)}>{cash(account.today.change, true)}</i> today
+            </>
+          ) : null}
         </>
-      )}
+      }
+      aside={
+        p && p.read !== 'unknown' && p.stuck.length ? (
+          <button type="button" className="v-may" onClick={() => open('', { k: 'shift', from: 'trading', to: 'wallet' })}>
+            <small>Can leave now</small>
+            <b>{cash(p.mayLeave)}</b>
+          </button>
+        ) : null
+      }
+    >
+      <div className={`v-two${coins.length && held.length ? '' : ' one'}`} ref={box}>
+        {coins.length ? (
+          <div className="v-coins list">
+            <p className="v-group" title={lies?.words}>
+              <span className="name">{coins.length === 1 ? 'One coin' : `${coins.length} coins`}. Only dollars can leave</span>
+              <span className="n">{lies ? cash(lies.amount) : ''}</span>
+            </p>
+            {coins.map((x) => (
+              <Coin key={x.asset} asset={x.asset} where="trading" size={x.size} />
+            ))}
+          </div>
+        ) : null}
+        {held.length ? (
+          <div className="v-held list">
+            {held.map((s) => (
+              <Held key={s.why + s.words} name={HELD[s.why] ?? s.words} words={s.words} amount={s.amount} parts={s.parts} wide={w > 1500} />
+            ))}
+          </div>
+        ) : null}
+        {p && p.read !== 'unknown' && !p.stuck.length ? (
+          <p className="v-none">{Number(p.value) ? 'All of it can trade or leave at once.' : 'Money here can trade at once.'}</p>
+        ) : null}
+      </div>
+    </Vessel>
+  );
+}
+function Held({
+  name,
+  words,
+  amount,
+  parts,
+  wide,
+}: {
+  name: string;
+  words: string;
+  amount: Dec;
+  parts: readonly StuckPart[] | undefined;
+  /** Room for the way of the trade from its stop to its target. */ wide: boolean;
+}): JSX.Element {
+  const plug = usePlug(),
+    open = useOpen(),
+    by = marketsBy(plug),
+    trades = useKnown(plug.positions) ?? [],
+    most = Math.max(1e-9, ...(parts ?? []).map((x) => toPixel(x.amount)));
+  return (
+    <>
+      <p className="v-group" title={words}>
+        <span className="name">{name}</span>
+        <span className="n">{cash(amount)}</span>
+      </p>
+      {parts?.map((x) => {
+        const t = trades.find((q) => q.market === x.market && x.words.includes(q.side));
+        return (
+          <button
+            key={x.id}
+            type="button"
+            className="item v-row"
+            style={{ '--size': toPixel(x.amount) / most } as CSSProperties}
+            onClick={() => open('', x.market ? coinOf(plug, x.market) : { k: 'place', where: 'trading' })}
+          >
+            {x.market ? <Face of={baseOf(plug, x.market)} share={by.get(x.market)?.group === 'stock'} /> : <Sign of="line" />}
+            <span className="name">{x.words}</span>
+            {wide && t ? <Track id={t.market} /> : null}
+            {t ? <span className={`n so ${tone(t.profit)}`}>{cash(t.profit, true)}</span> : null}
+            <span className="n">{cash(x.amount)}</span>
+          </button>
+        );
+      })}
+    </>
+  );
+}
+/** What a person owns by themselves. */
+function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
+  const plug = usePlug(),
+    coins = useLying(plug, 'wallet');
+  return (
+    <Vessel where="wallet" p={p} plan={plan} lit={lit} more={p ? (p.keptBy === 'Only you' ? 'Only you have the key' : p.keptBy) : ''}>
+      <div className="v-coins list">
+        {coins.map((x) => (
+          <Coin key={x.asset} asset={x.asset} where="wallet" size={x.size} />
+        ))}
+        {p?.stuck
+          .flatMap((s) => s.parts ?? [])
+          .map((x) => (
+            <p key={x.id} className="v-group">
+              <span className="name warn">{x.words}</span>
+              <span className="n">{cash(x.amount)}</span>
+            </p>
+          ))}
+        {!coins.length && p ? (
+          <p className="v-none">
+            {p.read === 'unknown'
+              ? 'What lies here can’t be read right now. It is still yours: only you hold the key to this place.'
+              : 'Nothing lies here yet. Dollars you add and coins you buy to own come here, and only you hold the key.'}
+          </p>
+        ) : null}
+      </div>
     </Vessel>
   );
 }
@@ -533,54 +430,43 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
   const plug = usePlug(),
     full = (useKnown(plug.money?.ways) ?? []).some((w) => w.from === 'wallet' && w.to === 'spending' && Number(w.most) > 0),
     moves = placesOf(plug).includes('spending');
-  const inks = useInks(),
-    parts: Part[] = p && Number(p.value) > 0 ? [{ id: 'USDC', v: Number(p.value), rgb: inks.usd }] : [];
   return (
-    <Vessel where="spending" parts={parts} plan={plan} least={0} lit={lit} hot={null}>
-      {() => (
-        <>
-          <Head where="spending" p={p} more={p?.keptBy ?? ''} />
-          <div className="v-list">
-            <p className="v-group on">
-              <span className="name">Can leave now</span>
-              <span className="n">{p ? cash(p.mayLeave) : ''}</span>
-            </p>
-            {p?.stuck.map((s) => (
-              <p key={s.why} className="v-group">
-                <span className="name">{s.words}</span>
-                <span className="n">{cash(s.amount)}</span>
-              </p>
-            ))}
-            {full ? (
-              <>
-                <p className="v-group">
-                  <span className="name">Fill it up from your wallet</span>
-                </p>
-                <div className="v-fill">
-                  {['100', '500', '1000'].map((x) => (
-                    <button
-                      key={x}
-                      type="button"
-                      aria-label={`Move $${x} from your wallet to spending`}
-                      onClick={() => pour('wallet', 'spending', x)}
-                    >
-                      {cash(x).split('.')[0]}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <p className="v-none">{moves ? 'Money you pay with. It fills up from your wallet or from trading.' : SPENDING_STAYS}</p>
-            )}
-            {parts.length && moves ? (
-              <button type="button" className="v-row" onClick={() => pour('spending', 'wallet', '')}>
-                <Sign of="out" />
-                <span className="name">Take some back</span>
-              </button>
-            ) : null}
-          </div>
-        </>
-      )}
+    <Vessel
+      where="spending"
+      p={p}
+      plan={plan}
+      lit={lit}
+      more={moves ? 'Money you pay with' : SPENDING_STAYS.replace(/^.*?\. /, '')}
+      aside={
+        p && p.stuck.length ? (
+          <span className="v-may">
+            <small>Can leave now</small>
+            <b>{cash(p.mayLeave)}</b>
+          </span>
+        ) : null
+      }
+    >
+      {moves ? (
+        <div className="v-fill">
+          {full
+            ? ['100', '500', '1000'].map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  aria-label={`Move $${x} from your wallet to spending`}
+                  onClick={() => pour('wallet', 'spending', x)}
+                >
+                  +{cash(x).split('.')[0]}
+                </button>
+              ))
+            : null}
+          {p && Number(p.value) > 0 ? (
+            <button type="button" onClick={() => pour('spending', 'wallet', '')}>
+              Take some back
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </Vessel>
   );
 }
@@ -595,7 +481,7 @@ function Outside({ road, lit }: { road: Road | undefined; lit: string }): JSX.El
           <b>From outside</b>
           <small>{road?.address && road.network ? `${short(road.address)} on ${road.network}` : why}</small>
         </span>
-        {road?.address && road.network ? <Copy text={road.address} /> : null}
+        {road?.address && road.network ? <Copy text={road.address} words="Copy address" /> : null}
       </div>
     </Pane>
   );
@@ -606,26 +492,27 @@ function People({ lit, who }: { lit: string; who: string | null }): JSX.Element 
     open = useOpen(),
     all = useKnown(plug.money?.people) ?? [];
   return (
-    <Pane className={`people${lit}`} label="People">
+    <Pane className={`people${lit}`} label="Send to somebody">
+      <Title press={() => open('', { k: 'people' })}>Send to somebody</Title>
       <div className="p-in" data-end="somebody">
-        {all.slice(0, 6).map((p) => (
+        {all.slice(0, 5).map((p) => (
           <button
             key={p.id}
             type="button"
             className={`p-one${who === p.id ? ' aim' : ''}`}
             data-end="somebody"
             data-who={p.id}
+            aria-label={`Send to ${p.name ?? short(p.address)}`}
             onClick={() => open('', { k: 'send', to: p.address, name: p.name })}
           >
             <Dot name={p.name ?? p.address} />
             <span>
               <b>{p.name ?? short(p.address)}</b>
               <small>
-                {p.times === 1 ? 'sent once' : `sent ${p.times} times`}
+                {p.times === 1 ? 'once' : `${p.times} times`}
                 {p.lastSent ? `, ${day(p.lastSent)}` : ''}
               </small>
             </span>
-            <em>Send</em>
           </button>
         ))}
         <button type="button" className="p-one" onClick={() => open('', { k: 'people' })}>
