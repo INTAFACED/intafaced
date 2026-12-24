@@ -10,6 +10,13 @@ import type { Dec } from '../../../plug';
 import type { MoneyDraft, MoneyPreview, MoneyProblem, Place, Way, Where } from '../../../plug/money';
 import { shown } from '../../orders/words';
 
+/**
+ * Play money that nothing takes to a wallet or back. A practice exchange with a TEST network behind it names the door where it takes
+ * dollars in: from there they go in and out like any others.
+ */
+export const stays = (up: { readonly venue: { readonly practice?: boolean }; readonly deposit?: unknown } | null | undefined): boolean =>
+  up?.venue.practice === true && !up.deposit;
+
 /** The exchange and the networks know dollars to a millionth. */
 const PLACES = 6;
 const CENT = dec('0.01')!;

@@ -67,7 +67,8 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
         },
       },
       still: () =>
-        !val(plug.orders.read())?.some((x) => x.market === o.market && x.side === o.side && x.price === o.price && x.size === o.size),
+        val(plug.orders.read())?.some((x) => x.market === o.market && x.side === o.side && x.price === o.price && x.size === o.size) ===
+        false,
     };
   }
   if (d.do === 'change order') {
@@ -99,14 +100,16 @@ export function undoAfter(plug: Plug, d: Draft, out: Outcome, before: Undo | nul
         do: { to: 'review', draft: { do: 'cancel', orders: waits, market: (d as { market: MarketId }).market } },
         still,
       },
-      why: 'The order doesn’t wait any more: it was filled or cancelled.',
+      why: 'The order was filled or cancelled, or it can’t be read right now.',
     };
+  if (out.result === 'accepted' && out.parts?.some((x) => x.state !== 'done'))
+    return { undo: null, why: 'Not every part of it is known to be done. Your positions and orders show what stands.' };
   return {
     undo: before,
     ...(d.do === 'cancel'
       ? { why: 'What was cancelled is gone. You can place it again.' }
       : before
-        ? { why: 'It has changed since, so there is nothing to go back to.' }
+        ? { why: 'It has changed since, or it can’t be read right now.' }
         : {}),
   };
 }

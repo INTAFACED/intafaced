@@ -2,6 +2,8 @@
 import { useState, type JSX } from 'react';
 import { Fact, Go, Head, Left, Part, Row, Sign, Words, cash, useKnown, usePlug, when } from '../columns/kit.tsx';
 import type { Event, Plug } from '../../plug.ts';
+import { NO_WAY_IN } from '../columns/money.tsx';
+import { Why } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 
 /** Money that came or went without a move of its own, such as the first dollars of an account. Asked only when there is no move, so that no list says "none" beside a line that says "added". */
@@ -29,8 +31,9 @@ export function AddMoney(): JSX.Element {
   useKnown(plug.events);
   return (
     <>
-      <Head face={<Sign of="in" />} name="Add money" sub="From outside, or from your own wallet" />
+      <Head face={<Sign of="in" />} name="Add money" sub={ways.length ? 'From outside, or from your own wallet' : 'From your own wallet'} />
       <div className="body">
+        {ways.length ? null : <Why what="The ways to add money" of={[plug.money?.ways]} none={NO_WAY_IN} />}
         {ways.map((w) => (
           <div key={w.id}>
             <Part name={`Send ${w.asset} on ${w.network} to`} />

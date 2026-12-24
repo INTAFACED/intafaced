@@ -53,7 +53,7 @@ export type RestOptions = RequestOptions & {
 };
 
 /** The door in front of the app held this call while a new version started, and gave it up: it never reached a service. */
-const NOT_SENT = 'edge.not_sent';
+export const NOT_SENT = 'edge.not_sent';
 /** This call went nowhere. It says nothing about an earlier one for the same thing. */
 export const wentNowhere = (result: ApiResult<unknown>): boolean => !result.ok && result.code === NOT_SENT;
 /** The writes of this page that nobody answered, by their exact words. What signs somebody in isn't kept. */

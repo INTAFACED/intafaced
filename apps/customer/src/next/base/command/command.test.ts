@@ -83,11 +83,12 @@ it('says after a review that was never sent that there is nothing to undo', () =
       size: '0.5',
       filled: '0',
     }),
+    waiting = [waits],
     draft: Draft = { do: 'cancel', orders: ['1'], market: 'ETH-PERP' },
     mine = {
       ...plug,
       markets: live([{ ...ETH, sizeStep: '0.01', priceStep: () => '0.1' }]),
-      orders: live([waits]),
+      orders: live(waiting),
       say: (line: string) => ({ draft: line === 'cancel it' ? draft : null, parts: [], problems: [], next: [] }),
     },
     review = vi.fn(),
@@ -99,6 +100,11 @@ it('says after a review that was never sent that there is nothing to undo', () =
   box.run(box.read().rows[0]!);
   expect(review).toHaveBeenCalledWith(draft);
   box.open();
+  box.type('undo');
+  expect(box.read().rows.map((r) => r.title)).toContain('Nothing to undo');
+  // It fills by itself afterwards: gone from the list, and still never cancelled.
+  waiting.length = 0;
+  box.type('undo ');
   box.type('undo');
   expect(box.read().rows.map((r) => r.title)).toContain('Nothing to undo');
 

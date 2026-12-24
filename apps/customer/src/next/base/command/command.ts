@@ -566,7 +566,8 @@ export class Command {
         );
         return;
       case 'review': {
-        const back = this.host.tells ? null : undoOf(this.plug, d.draft);
+        // Nobody tells this box what came of a review. An order that is gone later may have been filled, so it never says it was cancelled.
+        const back = this.host.tells || d.draft.do === 'cancel' ? null : undoOf(this.plug, d.draft);
         if (back) this.undo = back;
         if (this.host.review) {
           this.ran = true;

@@ -50,11 +50,14 @@ export function read<T>(
   if (kept) return kept as Store<Reading<T>>;
   const one = venueRead(key, load, everyMs, live, retryMs);
   let made: Reading<T> = { data: null, failure: null, at: 0 };
+  let of: string | null = null;
   const readingNow = (): Reading<T> => {
     const { data, failure } = one.getSnapshot();
     const stamp = clockOf(data as { asOf: string } | null).asOf();
-    const at = stamp ? Math.min(Date.parse(stamp), Date.now()) || Date.now() : 0;
-    if (made.data === data && made.failure === failure && (made.at === at || stamp === null)) return made;
+    if (made.data === data && made.failure === failure && (of === stamp || stamp === null)) return made;
+    // A clock somewhere can be a little ahead of this one. Such an answer is of the moment it came, not of every moment it is looked at.
+    const at = stamp === null ? 0 : stamp === of ? made.at : Math.min(Date.parse(stamp), Date.now()) || Date.now();
+    of = stamp;
     return (made = { data, failure, at });
   };
   const store: Store<Reading<T>> = {

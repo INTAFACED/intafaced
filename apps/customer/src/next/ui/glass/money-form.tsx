@@ -927,10 +927,8 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
       },
     },
   },
-  why:
-    d.do === 'send'
-      ? 'The money has left, and nobody can take it back. Only the person who got it can send it back to you.'
-      : `The money has left ${AT[d.from]}. You can move it back from ${AT[d.to]}.`,
+  // Also when no answer came, or when it was called back somewhere else.
+  why: 'It can’t be called back from here right now. Activity says where the money is.',
 });
 type Reply = Parameters<Money['reply']>[1];
 function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Reply): Promise<boolean> } {

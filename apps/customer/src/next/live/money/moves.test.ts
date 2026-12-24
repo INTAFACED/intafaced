@@ -132,7 +132,7 @@ const ways = (more: Partial<WaysIn> = {}): Way[] =>
     route: read(route),
     networks: [{ chainId: 1, name: 'Arbitrum', coins: read([coin('USDC', '120'), coin('ETH', '0.01')]), unread: [], gas: 'ETH' }],
     leaves: '80.5',
-    practice: false,
+    stays: false,
     dollar: 'USDC',
     terms: read(terms),
     spending: null,
@@ -217,7 +217,7 @@ describe('the ways money can go', () => {
     expect(why(ways({ leaves: null }), 'trading-wallet-USDC')).toContain('can’t be read');
     expect(why(ways({ leaves: '0' }), 'trading-wallet-USDC')).toContain('No USDC');
     expect(why(ways({ leaves: '1' }), 'trading-wallet-USDC')).toContain('at least');
-    expect(why(ways({ practice: true }), 'trading-wallet-USDC')).toContain('play money');
+    expect(why(ways({ stays: true }), 'trading-wallet-USDC')).toContain('play money');
     const net = { chainId: 1, name: 'Arbitrum', unread: [], gas: 'ETH' };
     expect(why(ways({ networks: [{ ...net, coins: read([coin('USDC', '120')]) }] }), 'wallet-trading-USDC')).toContain('You need ETH');
     expect(why(ways({ networks: [{ ...net, coins: read([coin('USDC', '4'), coin('ETH', '1')]) }] }), 'wallet-trading-USDC')).toContain(

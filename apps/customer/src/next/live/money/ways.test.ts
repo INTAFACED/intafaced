@@ -23,7 +23,7 @@ it('names the coin a person sends, never the balance the exchange credits', () =
     route: { value: route as never, at: 1 },
     networks: [{ chainId: 421614, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' }],
     leaves: '10',
-    practice: false,
+    stays: false,
     dollar: 'USDC',
     terms: { missing: 'loading' },
     spending: null,

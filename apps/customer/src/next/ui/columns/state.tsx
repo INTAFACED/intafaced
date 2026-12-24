@@ -62,8 +62,15 @@ export function useGap(...of: readonly Source[]): '…' | '–' {
 
 /** The total's name while a part of it couldn't be read. */
 export const SOME = 'What could be read';
+const UNREAD = ' couldn’t be read';
 /** What the total leaves out because nobody could read it, in the engine's own words, or null when all of it is in there. */
 export function useLeftOut(): string | null {
   const out = useKnown(usePlug().money?.gaps)?.filter((g) => /^(trading|spending|between)$|^wallet-/.test(g.id)) ?? [];
-  return out.length ? out.map((g) => `${g.words}.`).join(' ') : null;
+  if (!out.length) return null;
+  // one sentence: "Your wallet on Base, USDC on Arbitrum and what is on its way between your places couldn’t be read."
+  const all = out.map((g, i) => {
+    const what = g.words.replace(UNREAD, '');
+    return i ? what.replace(/^(Your|What)\b/, (w) => w.toLowerCase()) : what;
+  });
+  return `${all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0]}${UNREAD}.`;
 }
