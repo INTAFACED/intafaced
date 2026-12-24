@@ -564,9 +564,8 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   const units = [];
   const on = (name) => !profileOff(name);
   if (secrets) {
-    const chain = testChain();
     for (const def of serviceDefs(secrets)) {
-      if (def.rust || !on(def.name) || absentWhy(def.name, chain)) continue;
+      if (def.rust || !on(def.name)) continue;
       units.push({ name: def.name, env: def.env() });
     }
   }
