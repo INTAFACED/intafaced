@@ -164,7 +164,7 @@ export function waysOf(all: WaysIn): Way[] {
   if (all.spending && there) {
     const [cost, kept] = [costOf(there), dec(all.into?.fee)];
     const fee = cost === null || kept === null ? null : add(cost, kept);
-    const least = cost === null ? null : sumOf([cost, kept ?? ZERO, CENT]);
+    const least = fee === null ? null : add(fee, CENT);
     out.push({
       id: `trading-spending-${dollar}`,
       from: 'trading',

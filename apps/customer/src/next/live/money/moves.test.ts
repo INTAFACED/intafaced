@@ -210,6 +210,7 @@ describe('the ways money can go', () => {
     expect(way(ways({ spending: bank, into: { chainId: 1, fee: '0.5' } }), id)).toMatchObject({ fee: '1.75', least: '1.76', off: null });
     expect(way(ways({ spending: bank, into: { chainId: 1, fee: null } }), id)).toMatchObject({
       fee: null,
+      least: null,
       feeWords: expect.stringContaining('isn’t known'),
     });
     expect(way(ways({ spending: bank }), id)).toBeUndefined();
