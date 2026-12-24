@@ -193,7 +193,12 @@ async function toSomebody(page, owner) {
   const own = await chain.inWallet(owner);
   await page.goto('/money');
   await expectFront(page, 'next');
-  await page.getByRole('tab', { name: 'Send', exact: true }).click({ timeout: 60_000 });
+  // The receipt of the move before stays open, also after a reload.
+  const back = page.getByRole('region', { name: 'Move, send, add' }).getByRole('button', { name: 'Back', exact: true });
+  const send = page.getByRole('tab', { name: 'Send', exact: true });
+  await expect(back.or(send).first()).toBeVisible({ timeout: 60_000 });
+  if (await back.isVisible()) await back.click();
+  await send.click();
   const to = page.getByRole('textbox', { name: 'To', exact: true });
   await to.fill(friend);
   await to.press('Enter');
