@@ -50,8 +50,9 @@ async function limit(page, amount, words) {
     .filter({ hasText: 'Day limit ' + amount + ' USDC' })
     .click(wait);
   await expect(box).toContainText(words, wait);
-  const saved = page.waitForResponse((r) => r.url().includes('dailyLoss.set'));
-  await box.getByRole('button', { name: /^Set it/ }).click();
+  // An immediate second press is deliberately ignored while the review opens.
+  const saved = page.waitForResponse((r) => r.url().includes('dailyLoss.set'), wait);
+  await box.getByRole('button', { name: /^Set it/ }).click({ delay: 1200 });
   expect((await saved).ok()).toBe(true);
   await expect(box.getByRole('button', { name: /^Set it/ })).toHaveCount(0, wait);
   if (await box.isVisible()) await page.keyboard.press('Escape');
@@ -59,6 +60,7 @@ async function limit(page, amount, words) {
 
 // Catches a limit applied a day too late, a fee missing from the loss, or an order getting out on a stale review.
 test('J-derivatives-35 #6 tightening a day limit holds the next order now, even after asking to lift it', async ({ page }) => {
+  page.setDefaultTimeout(30_000);
   const sameDay = 8 * MINUTE;
   test.setTimeout(sameDay + dayTurnWait(Date.now(), sameDay));
   await clearOfDayTurn(page, sameDay);
