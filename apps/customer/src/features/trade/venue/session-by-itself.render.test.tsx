@@ -120,6 +120,7 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
   it('tries three times in one visit while nothing was sent, then waits for the next visit', async () => {
     pause = 0;
     await desk({ byItself: true });
+    await comeBack();
     await started(3);
     for (let i = 0; i < 20; i += 1) await act(async () => new Promise<void>((next) => void setImmediate(next)));
     expect(starts).toHaveLength(3);
