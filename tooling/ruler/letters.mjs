@@ -8,25 +8,13 @@ const GLASS = 'Glass, sans-serif',
   DESK = '"Instrument Sans", system-ui, sans-serif';
 // each: name, today's fonts, the new ones, the text, its weight; the two pictures have to be the same
 const CASES = [
-  ...[400, 440, 460, 500, 510, 560, 600, 700].map((weight) => [
-    `enter at ${weight}`,
-    SYSTEM,
-    'GlassKeys, system-ui, sans-serif',
-    '↵',
-    weight,
-  ]),
-  ...[400, 500, 600].map((weight) => [`cmd at ${weight}`, GLASS, 'Glass, Keys, sans-serif', '⌘K', weight]),
-  ['enter in kbd', GLASS, 'GlassKeys, sans-serif', '↵', 500],
-  ['shift in kbd', GLASS, 'Glass, Keys, sans-serif', '⇧', 500],
-  ['enter on the desk', DESK, '"Instrument Sans", system-ui, sans-serif, Keys', '↵', 460],
-  ['cmd on the desk', DESK, '"Instrument Sans", system-ui, sans-serif, Keys', '⌘ K', 460],
-  ['wide space', DESK, '"Instrument Sans", system-ui, sans-serif, Wide', '1\u30002', 460],
-  ['wide space, em', DESK, DESK, '1\u20032', 460],
-  ['word joiner', SYSTEM, 'Glass, system-ui, sans-serif, Keys', '1\u20602', 460],
-  ['soft hyphen', SYSTEM, SYSTEM, '1\u00ad2', 460],
-  ['hard hyphen', SYSTEM, SYSTEM, '1\u20112', 460],
-  ['no width', SYSTEM, SYSTEM, '1\u200b2', 460],
-  ['bell', SYSTEM, SYSTEM, '🔔', 460],
+  ...[...'⇄±←→↗↘≈≤≥▲▼⚠✓⇧⌥'].map((sign) => [`desk ${sign}`, DESK, DESK, sign, 460]),
+  ...[...'⇄←→↗≈✓'].map((sign) => [`glass ${sign}`, SYSTEM, SYSTEM, sign, 460]),
+  ['swap at 440', DESK, DESK, '⇄', 440],
+  ['swap at 500', DESK, DESK, '⇄', 500],
+  ['swap at 560', DESK, DESK, '⇄', 560],
+  ['swap at 600', DESK, DESK, '⇄', 600],
+  ['swap at 700', DESK, DESK, '⇄', 700],
 ];
 const css = `@font-face{font-family:Glass;src:url(${letters(NEXT + 'ui/glass/glass.woff2')});font-weight:200 900;font-stretch:75% 125%}
 @font-face{font-family:Columns;src:url(${letters(NEXT + 'ui/columns/geist.woff2')});font-weight:100 900}
@@ -50,7 +38,7 @@ for (const [name, today, next, text, weight] of CASES) {
   ]) {
     const took = [];
     let fonts = '';
-    for (let time = 0; time < 3; time++) {
+    for (let time = 0; time < 2; time++) {
       const browser = await chromium.launch({ channel: 'chromium' });
       const page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width: 300, height: 90 } });
       await page.setContent(
@@ -76,7 +64,7 @@ for (const [name, today, next, text, weight] of CASES) {
           [family, text, weight],
         ),
       );
-      if (time === 2) {
+      if (time === 1) {
         await page.waitForTimeout(60); // a font of the machine named by a rule may come a moment later
         const cdp = await page.context().newCDPSession(page);
         await cdp.send('DOM.enable');
@@ -84,7 +72,7 @@ for (const [name, today, next, text, weight] of CASES) {
         const { root } = await cdp.send('DOM.getDocument');
         const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'kbd' });
         fonts = (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts
-          .map((f) => `${f.postScriptName}×${f.glyphCount}`)
+          .map((f) => `${f.familyName} / ${f.postScriptName}×${f.glyphCount}`)
           .join(' + ');
         widths.push(await page.evaluate(() => document.querySelector('kbd').getBoundingClientRect().width));
         pictures.push(
