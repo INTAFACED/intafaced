@@ -647,6 +647,29 @@ export function lookRound(size, only = null) {
         await home('/home#take=i1~BTC-PERP~long~60000~57000~66000');
         await W(3000);
       });
+      // The door, as somebody sees it who is signed in nowhere.
+      const other = await page
+          .context()
+          .browser()
+          .newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true }),
+        door = await other.newPage(),
+        seen = recorder(door);
+      await door.goto(`${new URL(page.url()).origin}/login?redirect=/home`);
+      await door.locator('.dr input').first().waitFor({ timeout: 40_000 });
+      await W(2500);
+      for (const x of ['Password', 'Create an account', 'Can’t get in?']) {
+        await door
+          .getByRole('button', { name: x })
+          .or(door.getByRole('link', { name: x }))
+          .first()
+          .tap({ timeout: 6000 })
+          .catch(() => {});
+        await W(1500);
+        await door.goto(`${new URL(page.url()).origin}/login?redirect=/home`);
+        await W(1500);
+      }
+      const outside = JSON.parse(await seen()).http;
+      await other.close();
       const local = await page.evaluate(() =>
         JSON.stringify(
           Object.fromEntries(Object.entries(localStorage).filter(([k, v]) => !/token|session|secret/i.test(k + v.slice(0, 400)))),
@@ -655,6 +678,7 @@ export function lookRound(size, only = null) {
       const out = JSON.parse(await done());
       out.local = local.replace(/"[^"]*token[^"]*"\s*:\s*"[^"]*",?/gi, '');
       out.origin = new URL(page.url()).origin;
+      out.door = outside;
       const z = gzipSync(JSON.stringify(out));
       writeFileSync(info.outputPath('recorded.json.gz'), z);
       say('recorded', Object.keys(out.http).length, 'answers', out.ws.length, 'streams', z.length, 'bytes');

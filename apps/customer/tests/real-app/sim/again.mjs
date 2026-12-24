@@ -25,6 +25,12 @@ s?'sheet '+(s.dataset.page||'')+' ['+r(s)+'] '+(hold?'button '+hold.innerText.sl
 if(x!==last){last=x;say(x)}},200)})()</script>`;
 const html = Object.entries(all.http).find(([k, v]) => k.startsWith(`GET ${main.port}/`) && /html/.test(v.type) && v.status === 200)?.[1];
 const answer = (port, q, body) => {
+  // Whoever opened the door is signed in nowhere, until he opens Home.
+  if (all.door && /out=1/.test(q.headers.cookie ?? '')) {
+    const k = `${q.method} ${port}${q.url}`,
+      x = all.door[body ? `${k} ${body.slice(0, 2000)}` : k] ?? all.door[k];
+    if (x || q.url.startsWith('/api/')) return x ?? { status: 401, type: 'application/json', text: '{}' };
+  }
   const u = new URL(q.url, 'http://x'),
     k = `${q.method} ${port}${u.pathname}${u.search}`,
     bare = `${q.method} ${port}${u.pathname}`;
@@ -65,6 +71,7 @@ for (const port of ports) {
         : opens
           ? r.text.replace(/<meta[^>]*content-security-policy[^>]*>/i, '').replace(/<head>/i, `<head>${page}`)
           : r.text;
+    if (opens) a.setHeader('set-cookie', `out=${/^\/login/.test(q.url) ? 1 : 0}; path=/`);
     a.writeHead(r.status === 206 ? 200 : r.status, {
       'content-type': r.type || 'application/octet-stream',
       'cache-control': 'no-store',
