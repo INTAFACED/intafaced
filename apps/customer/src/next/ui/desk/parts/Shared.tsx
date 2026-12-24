@@ -25,7 +25,7 @@ interface OnRecord {
   stop: { price: Dec; part: { covers: Dec; of: Dec } | null; late: boolean } | null;
   target: Dec | null;
   gotOut: boolean;
-  taking: { is: 'open'; worst: Dec | null; needsStop: boolean } | { is: 'no'; words: string };
+  taking: { is: 'open'; worst: Dec | null; needsStop: boolean } | { is: 'no'; words: string; own?: true };
 }
 interface TakeHow {
   risk: Dec;
@@ -214,7 +214,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
       {taking.is === 'no' ? (
         <>
           <p className="warn">{taking.words}</p>
-          {step && (
+          {step && !taking.own && (
             <div className="orderAction">
               <button type="button" className={'cta ' + side} onClick={() => void step.start()}>
                 {step.words}

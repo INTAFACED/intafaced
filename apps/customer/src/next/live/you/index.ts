@@ -1,0 +1,86 @@
+/** The person's own part of the contract: how safe their account is, who is signed in, what happened, and what they can change. */
+import type { Known, Live } from '../../plug';
+import type { PersonHere } from '../../plug/person';
+import type { ApiClient } from '../../../shared/api';
+import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
+import { devices, happened, hiddenMail, reach, security, standing } from './facts';
+import { createOrders } from './orders';
+import { createReads, type MakeOwn } from './reads';
+
+export { createInbox } from './inbox';
+
+export function createPerson(deps: { api: () => ApiClient; userId: Store<string | null>; own: MakeOwn }): PersonHere {
+  const { api, userId, own } = deps;
+  const reads = createReads(own, api, () => userId.read());
+  const mine = <T>(work: (get: Get) => Answer<T>): Live<T> => live<T>((get) => get(userId) ?? '', work);
+  const secure = (get: Get) =>
+    all(
+      [
+        get(reads.factors.now),
+        get(reads.methods.now),
+        get(reads.passkeys.now),
+        get(reads.totp.now),
+        get(reads.idle.now),
+        get(reads.trusted.now),
+      ] as const,
+      (factors, methods, passkeys, totp, idle, trusted) => ({ factors, methods, passkeys, totp, idle, trusted }),
+    );
+  const facts = derive(secure);
+  const open = mine((get) =>
+    all([get(reads.freeze.now), get(reads.broken.now)] as const, (freeze, broken) => standing(freeze, broken, null)),
+  );
+  const orders = createOrders({
+    api,
+    userId: () => userId.read(),
+    reads,
+    standing() {
+      const now: Known<import('../../plug/person').Standing> = open.read();
+      return 'value' in now ? now.value : null;
+    },
+  });
+  return {
+    me: mine((get) => {
+      const id = get(userId) ?? '',
+        mail = get(reads.methods.now);
+      return map(get(reads.handle.now), (it) => ({
+        id,
+        handle: it.handle,
+        handleChanges: it.changesLeft,
+        findable: it.discoverable,
+        name: null,
+        email:
+          has(mail) && mail.value.emailCode.address
+            ? { shown: hiddenMail(mail.value.emailCode.address), proved: mail.value.emailCode.proved }
+            : null,
+        phone: null,
+        invitedBy: null,
+        since: 0,
+      }));
+    }),
+    standing: open,
+    security: mine((get) => map(get(facts), security)),
+    reach: mine((get) => map(get(facts), reach)),
+    devices: mine((get) => all([get(reads.sessions.now), get(reads.trusted.now)] as const, devices)),
+    happened: mine((get) => map(get(reads.log.now), happened)),
+    keys: mine((get) =>
+      map(get(reads.keys.now), ({ keys, cap }) => ({
+        list: keys.map((one) => ({
+          id: one.id,
+          name: one.name,
+          for: 'program' as const,
+          starts: one.prefix,
+          allows: one.scopes,
+          addresses: [],
+          signs: true,
+          made: Date.parse(one.createdAt),
+          ends: one.expiresAt ? Date.parse(one.expiresAt) : null,
+          used: one.lastUsedAt ? Date.parse(one.lastUsedAt) : null,
+          over: one.revoked ? { at: 0, words: 'Ended' } : null,
+        })),
+        most: cap.limit,
+        permissions: [],
+      })),
+    ),
+    ...orders,
+  };
+}

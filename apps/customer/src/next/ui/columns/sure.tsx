@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { atStop, atTarget } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
-import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, MoneyReviewed, Where } from '../../plug/money.ts';
 import {
   Face,
@@ -88,6 +88,15 @@ export function useReview<D, R extends { until: number; id: string }>(
   }, [r]);
   return { r, no, awake, again: () => next((n) => n + 1) };
 }
+/** What a press does to a stop and a target, on its button and on the receipt. One that is taken away is never "set", and never "stands". */
+export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { does: string; done: string } {
+  const both = stop !== 'keep' && target !== 'keep',
+    what = both ? 'stop and the target' : stop !== 'keep' ? 'stop' : 'target';
+  if (both && (stop === 'none') !== (target === 'none')) return { does: `Change the ${what}`, done: `Your ${what} are changed` };
+  return (stop !== 'keep' ? stop : target) === 'none'
+    ? { does: `Take the ${what} away`, done: `The ${what} ${both ? 'are' : 'is'} gone` }
+    : { does: `Set the ${what}`, done: `Your ${what} ${both ? 'stand' : 'stands'}` };
+}
 const TITLE = (d: Draft, b: string): string => {
   switch (d.do) {
     case 'open':
@@ -95,7 +104,7 @@ const TITLE = (d: Draft, b: string): string => {
     case 'close':
       return d.share === '1' ? `Close ${b}` : d.share === '0.5' ? `Close half of ${b}` : `Sell ${b}`;
     case 'protect':
-      return d.stop === 'none' ? 'Take the stop away' : d.stop !== 'keep' ? 'Set the stop' : 'Set the target';
+      return guarded(d).does;
     case 'cancel':
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':
@@ -291,19 +300,58 @@ function BeforeAfter({ rows }: { rows: readonly (readonly [string, Dec | null, D
  * What came back may be about a step before the order, or about one market of several, so only the engine's own sentence says what happened:
  * the heading says whether an answer is there, and never that something went through.
  */
-function Lost({ market, b, words, since }: { market: MarketId | null; b: string; words: string; since: number }): JSX.Element {
+export function useLost(market: MarketId | null, since: number): { all: boolean; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
     told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since),
     waits = !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
     all = !waits && told.some((x) => !market || x.market === market);
+  return {
+    all,
+    told,
+    name: all ? 'There is an answer now' : told.length && !market ? 'Not every answer is here yet' : 'No answer yet',
+    sub: all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'We are finding out',
+  };
+}
+/**
+ * One press that was several orders. A part without an answer gets it here later, from the engine, which says it once: so it is watched only then.
+ * `title`: what the heading says about all of them. Null: nothing but what the press itself did.
+ */
+export function useParts(draft: Draft, out: Outcome, since: number | undefined) {
+  const plug = usePlug(),
+    open = useKnown(plug.positions),
+    parts = (out.result === 'accepted' && out.parts) || [],
+    lost = parts.filter((x) => x.state === 'unanswered'),
+    told = (useKnown(lost.length ? plug.told : undefined) ?? []).filter((x) => x.at >= (since ?? Infinity)),
+    waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
+    clear = parts.every((x) => x.state === 'done'),
+    // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
+    every = clear && draft.do === 'close all' && open?.length === 0,
+    several = !('market' in draft && draft.market);
+  return {
+    told,
+    clear,
+    every,
+    /** Those that still have something to say: what became of a lost one says the engine's own sentence. */
+    left: parts.filter((x) => x.state !== 'unanswered' || waits.includes(x)),
+    title:
+      several && !clear
+        ? waits.length
+          ? 'Not every answer is here yet'
+          : lost.length
+            ? 'Every answer is here now'
+            : 'Not all of it is done'
+        : every
+          ? 'Every trade is closed'
+          : null,
+  };
+}
+function Lost({ market, b, words, since }: { market: MarketId | null; b: string; words: string; since: number }): JSX.Element {
+  const plug = usePlug(),
+    { all, told, name, sub } = useLost(market, since);
   return (
     <>
-      <Head
-        face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />}
-        name={all ? 'There is an answer now' : told.length && !market ? 'Not every answer is here yet' : 'No answer yet'}
-        sub={all ? timeWords(Math.max(...told.map((x) => x.at)), { hour: '2-digit', minute: '2-digit' }) : 'We are finding out'}
-      />
+      <Head face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />} name={name} sub={sub} />
       <div className="body">
         <div role="status">
           {all ? null : <Words warn>{plain(words)}</Words>}
@@ -321,21 +369,14 @@ function Lost({ market, b, words, since }: { market: MarketId | null; b: string;
 export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome; words: string; since?: number }): JSX.Element {
   const plug = usePlug(),
     { rows } = useCol(),
+    /** When it was sent, also where this page is opened again. */ [at] = useState(since ?? Date.now()),
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
     b = market ? baseOf(plug, market) : '',
-    open = useKnown(plug.positions),
-    p = (open ?? []).find((x) => x.market === market);
+    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  // One press that was several orders. A part without an answer gets it here later, from the engine, which says it once: so it is watched only then.
-  const parts = (out.result === 'accepted' && out.parts) || [],
-    lost = parts.filter((x) => x.state === 'unanswered'),
-    told = (useKnown(lost.length ? plug.told : undefined) ?? []).filter((x) => x.at >= (since ?? Infinity)),
-    waits = lost.filter((x) => !told.some((y) => y.market === x.market)),
-    clear = parts.every((x) => x.state === 'done'),
-    // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
-    every = clear && draft.do === 'close all' && open?.length === 0;
+  const { told, left, clear, every, title: ofAll } = useParts(draft, out, since);
   if (out.result === 'unanswered') return <Lost market={market} b={b} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
@@ -355,45 +396,34 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     /** Against a trade that was open: it took a part of that one away, or all of it. */ less =
       draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side);
   const title =
-    !market && !clear
-      ? waits.length
-        ? 'Not every answer is here yet'
-        : lost.length
-          ? 'Every answer is here now'
-          : 'Not all of it is done'
-      : every
-        ? 'Every trade is closed'
-        : draft.do === 'protect'
-          ? draft.stop === 'none'
-            ? 'The stop is gone'
-            : draft.stop !== 'keep'
-              ? 'Your stop stands'
-              : 'Your target stands'
-          : draft.do === 'cancel'
-            ? 'Cancelled'
-            : draft.do === 'change order'
-              ? 'Changed'
-              : filled
-                ? less
+    ofAll ??
+    (draft.do === 'protect'
+      ? guarded(draft).done
+      : draft.do === 'cancel'
+        ? 'Cancelled'
+        : draft.do === 'change order'
+          ? 'Changed'
+          : filled
+            ? less
+              ? p
+                ? `${b} is smaller now`
+                : `${b} is closed`
+              : buys
+                ? trade
+                  ? `${b} ${draft.side} is open`
+                  : draft.side === 'long'
+                    ? `${b} is yours`
+                    : 'Sold'
+                : draft.do === 'close' && trade
                   ? p
                     ? `${b} is smaller now`
                     : `${b} is closed`
-                  : buys
-                    ? trade
-                      ? `${b} ${draft.side} is open`
-                      : draft.side === 'long'
-                        ? `${b} is yours`
-                        : 'Sold'
-                    : draft.do === 'close' && trade
-                      ? p
-                        ? `${b} is smaller now`
-                        : `${b} is closed`
-                      : draft.do === 'close'
-                        ? 'Sold'
-                        : 'Done'
-                : buys || (draft.do === 'close' && draft.kind === 'limit')
-                  ? 'It waits for your price'
-                  : 'Done';
+                  : draft.do === 'close'
+                    ? 'Sold'
+                    : 'Done'
+            : buys || (draft.do === 'close' && draft.kind === 'limit')
+              ? 'It waits for your price'
+              : 'Done');
   const next = (id: string, face: string, name: string, page: Page): JSX.Element => (
     <Row id={id} to={page} face={<Sign of={face} />} name={name} />
   );
@@ -402,7 +432,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       <Head
         face={<Sign of={!clear && !market ? 'warn' : 'check'} />}
         name={title}
-        sub={timeWords(Date.now(), { hour: '2-digit', minute: '2-digit' })}
+        sub={timeWords(at, { hour: '2-digit', minute: '2-digit' })}
       />
       <div className="body">
         <p className="lead">
@@ -420,19 +450,17 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Words>
           ))}
         </div>
-        {parts.map((x, i) =>
-          x.state === 'unanswered' && !waits.includes(x) ? null : (
-            <Fact key={i} name={plain(x.words)}>
-              {x.result ? (
-                <span className={tone(x.result)}>{cash(x.result, true)}</span>
-              ) : x.state === 'done' ? (
-                'done'
-              ) : (
-                <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
-              )}
-            </Fact>
-          ),
-        )}
+        {left.map((x) => (
+          <Fact key={`${x.market}:${x.words}`} name={plain(x.words)}>
+            {x.result ? (
+              <span className={tone(x.result)}>{cash(x.result, true)}</span>
+            ) : x.state === 'done' ? (
+              'done'
+            ) : (
+              <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
+            )}
+          </Fact>
+        ))}
         {p && trade ? (
           <>
             {p.stop ? (

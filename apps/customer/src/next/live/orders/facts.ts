@@ -15,11 +15,12 @@ import {
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Rules } from '../../plug/rest';
+import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
 import { metIn } from '../rest/met';
 import type { OwedExit } from './guards';
 import { soFar, type SoFar } from './so-far';
 import { tradesOf } from '../trades-of';
-import { refusedAs, type Refusal } from './words';
+import { refusedAs, tradesCoins, type Refusal } from './words';
 
 /** No market order on a price older than this. */
 export const PRICE_LIVES_MS = 15_000;
@@ -47,6 +48,8 @@ export interface Facts {
   readonly stopsAllowed: boolean | null;
   /** Our fee is approved, or there is none. Null: that can't be read. */
   readonly feeAllowed: boolean | null;
+  /** Only for a market of coins: what buys one, and how much of it is free to sell. Null: that can't be read. */
+  readonly coins?: Have | null;
   /** What the open trade in this market made or lost so far. Null: that can't be told. */
   readonly soFar?: SoFar | null;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
@@ -75,14 +78,16 @@ type Read = Pick<
   | 'leverage'
   | 'protectionAgent'
   | 'builderFeeApproval'
+  | 'balances'
+  | 'accountMode'
 >;
 interface Reading {
   readonly venue: Read;
   readonly api: Pick<ApiClient, 'call'>;
   readonly status: VenueUp;
   readonly owner: string;
-  /** What this account pays, for a market that doesn't say it. Null: not known. */
-  readonly rates: Promise<VenueFeeRates | null>;
+  /** What this account pays for futures and for coins, for a market that doesn't say it. Null: not known. */
+  readonly rates: Promise<{ readonly perpetual: VenueFeeRates; readonly spot: VenueFeeRates } | null>;
 }
 
 const DAY_MS = 86_400_000;
@@ -142,6 +147,31 @@ export async function readResults(
 }
 
 const valueOf = <T>(answer: ApiResult<{ value: T }>): T | null => (answer.ok ? answer.data.value : null);
+const coinsIn = (
+  balances: Awaited<ReturnType<Read['balances']>> | null,
+  mode: Awaited<ReturnType<Read['accountMode']>> | null,
+  market: VenueMarket,
+): Pick<Facts, 'coins'> =>
+  market.kind !== 'spot'
+    ? {}
+    : {
+        coins:
+          balances?.ok && mode?.ok
+            ? sidesOf(balances.data.value, mode.data.value, { base: market.baseAsset, quote: market.quoteAsset })
+            : null,
+      };
+
+/** The market with what this account pays in it. */
+function withRates(market: VenueMarket, own: Awaited<Reading['rates']>): VenueMarket {
+  if (!own) return market;
+  if (market.kind !== 'spot') return withOwnRates([market], own.perpetual)[0] ?? market;
+  const { feeTerms, makerFeeBps, takerFeeBps } = market;
+  return {
+    ...market,
+    makerFeeBps: ownRate(makerFeeBps, feeTerms, own.spot.makerFeeBps),
+    takerFeeBps: ownRate(takerFeeBps, feeTerms, own.spot.takerFeeBps),
+  };
+}
 
 /**
  * All of it at once, so that a review and the check just before sending judge one moment. What a decision can't do without
@@ -162,13 +192,17 @@ export async function readFacts(
     api.call(COOL_DOWN_GET, { owner }),
     rates,
   ]);
-  const [markets, best, positions, orders, summary, leverage] = await Promise.all([
+  const coin = tradesCoins(symbol);
+  const [markets, best, positions, orders, summary, leverage, balances, mode] = await Promise.all([
     venue.markets(),
     venue.bestPrices(symbol),
     venue.positions(owner),
     venue.openOrders(owner),
     venue.accountSummary(owner),
-    venue.leverage(owner, symbol),
+    // A coin has no leverage.
+    coin ? null : venue.leverage(owner, symbol),
+    coin ? venue.balances(owner) : null,
+    coin ? venue.accountMode(owner) : null,
   ]);
   for (const needed of [markets, positions, orders]) if (!needed.ok) return { ok: false, refusal: refusedAs(needed) };
   const market = valueOf(markets)?.find((one) => one.symbol === symbol);
@@ -185,7 +219,8 @@ export async function readFacts(
     positions: valueOf(positions) ?? [],
     orders: valueOf(orders) ?? [],
     summary: valueOf(summary),
-    leverage: valueOf(leverage),
+    leverage: leverage && valueOf(leverage),
+    ...coinsIn(balances, mode, market),
     at: Date.now(),
   };
   early?.({ ...seen, owed: null, ownRule: null, stopsAllowed: true, feeAllowed: true, partial: true });
@@ -194,7 +229,7 @@ export async function readFacts(
     ok: true,
     facts: {
       ...seen,
-      market: withOwnRates([market], own)[0] ?? market,
+      market: withRates(market, own),
       owed: owed.ok ? owed.data.exits : null,
       ownRule: metIn({ loss: loss.ok ? loss.data : null, pause: pause.ok ? pause.data : null }, seen.at),
       ...(loss.ok && pause.ok ? {} : { rulesUnread: true as const }),

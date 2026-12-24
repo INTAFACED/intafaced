@@ -100,7 +100,7 @@ describe('every move once', () => {
   // Catches: a worthless coin that somebody called "USDC" and sent to everybody, counted as a deposit.
   it('gives no worth to a coin that is only known by its name', () => {
     const all = movedOf({ ...none, passed: [passed('in', 'USDC', '5000', 1, hash('e'), { sure: false })] });
-    expect(all).toMatchObject([{ legs: [], more: 'It has no price, so it isn’t in your total' }]);
+    expect(all).toMatchObject([{ asset: 'Other USDC', legs: [], more: 'It has no price, so it isn’t in your total' }]);
   });
 });
 

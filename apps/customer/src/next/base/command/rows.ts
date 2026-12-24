@@ -2,6 +2,7 @@
 import { lastDid } from './did.ts';
 import type { Danger, Draft, Known, Live, Market, MarketId, Order, Plug, Position, Said, Time, Trade } from '../../plug.ts';
 import type { MoneyDraft } from '../../plug/money.ts';
+import type { PersonOrder } from '../../plug/person.ts';
 import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
@@ -45,6 +46,8 @@ export interface Host {
   money?(draft: MoneyDraft): void;
   /** The product's own review for selling a coin of the wallet. Without it those words stay an order for the market. */
   sale?(ask: SaleAsk): void;
+  /** The product's own form for a change to the account. Without it the box asks in a sheet, and leads to the room for a password. */
+  person?(to: { do: PersonOrder['do']; id?: string }): void;
   /** The product's own review window. Without it the box shows the review itself. Either way nothing is sent from here. */
   review?(draft: Draft): void;
   /** An order was answered while the box was closed. Say it where the person is. */
@@ -321,19 +324,18 @@ function steps(s: Seen): { row: Row; also: string }[] {
     add('trade order long short buy sell new', 'trade', 'New trade', 'the whole trade in one line', { to: 'line', text: 'long ' });
     add('withdraw pay out money cash send', 'withdraw', 'Take money out', '', { to: 'line', text: 'withdraw ' });
   }
-  if (plug.look)
-    add('address wallet paste watch follow see whale public', 'look', 'See any account', 'paste its address', {
-      to: 'ask',
-      ask: {
-        title: 'See any account',
-        note: 'Read only. Nothing can be traded from it.',
-        fields: [{ id: 'address', label: 'Address', first: '', hint: '0x…' }],
-        done: ({ address = '' }) =>
-          ADDRESS.test(address.trim())
-            ? { to: 'look', address: address.trim() }
-            : { field: 'address', words: 'An address is 0x and 40 more characters.' },
-      },
-    });
+  add('address wallet paste watch follow see whale public', 'look', 'See any account', 'paste its address', {
+    to: 'ask',
+    ask: {
+      title: 'See any account',
+      note: 'Read only. Nothing can be traded from it.',
+      fields: [{ id: 'address', label: 'Address', first: '', hint: '0x…' }],
+      done: ({ address = '' }) =>
+        ADDRESS.test(address.trim())
+          ? seeAccount(plug, address.trim())
+          : { field: 'address', words: 'An address is 0x and 40 more characters.' },
+    },
+  });
   add('own short words alias save', 'word', 'Save a word of your own', '“scalp” for a whole trade', {
     to: 'ask',
     ask: askWord(wording(s), '', ''),
@@ -601,13 +603,16 @@ interface Hit {
 
 /** Outside the desk a number in a sentence is read as in every field: "sell 0,125 sol" is an eighth of one, never 125. The desk reads its own way. */
 const reads = (s: Seen, text: string): string => (s.host.owns ? numbersIn(text) : text);
+/**
+ * A product that can't show another account itself opens the page that can, beside it. The address stays behind the #, which no server sees.
+ */
+const seeAccount = (plug: Plug, address: string): Do =>
+  plug.look ? { to: 'look', address } : { to: 'go', run: () => void window.open(`/walk-away#${address}`, '_blank', 'noopener,noreferrer') };
 export function find(s: Seen, raw: string): readonly Group[] {
   const text = reads(s, raw),
     names = marketsOf(s.plug),
     q = typedOf(text),
     hits: Hit[] = [];
-  // Where nobody can look at another account there is nothing to offer for its address.
-  if (ADDRESS.test(text.trim()) && !s.plug.look) return [];
   if (ADDRESS.test(text.trim()))
     return [
       {
@@ -1348,12 +1353,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
       act('go', t.place.stays ? 'Change it' : 'Open', { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() });
       break;
     case 'look':
-      act(
-        'look',
-        'See this account',
-        { to: 'look', address: t.address },
-        plug.look ? {} : { off: 'This desk shows only your own account.' },
-      );
+      act('look', 'See this account', seeAccount(plug, t.address));
       break;
     case 'more':
       act('take', 'Go on with this', { to: 'line', text: t.line });

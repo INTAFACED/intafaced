@@ -9,11 +9,6 @@ export type AlertEventName =
 export type AlertEventPayload<K extends AlertEventName> = PayloadOf<K>;
 
 const alertEventKey = (alertId: string, sequence: number): string => `ops:reconciliation-alert:${alertId}:${sequence}`;
-const ALERT_EVENT_EMPTY_CACHE_MS = 15_000;
-const TX_SETTLE_GUARD_MS = 2_000;
-let alertEventEpoch = 0;
-let alertEventLastWriteAt = 0;
-const emptyRelayBySql = new WeakMap<Sql, { until: number; epoch: number }>();
 
 export async function queueAlertEvent<K extends AlertEventName>(
   tx: TransactionSql,
@@ -27,8 +22,6 @@ export async function queueAlertEvent<K extends AlertEventName>(
     INSERT INTO ops.reconciliation_alert_events (alert_id, sequence, name, payload, idempotency_key, created_at)
     VALUES (${alertId}, ${sequence}, ${name}, ${tx.json(parsed as never)}, ${alertEventKey(alertId, sequence)}, ${now})
   `;
-  alertEventEpoch += 1;
-  alertEventLastWriteAt = Date.now();
 }
 
 async function publishAlertEvent(bus: EventBus, name: AlertEventName, payload: unknown, idempotencyKey: string): Promise<void> {
@@ -53,20 +46,9 @@ async function publishAlertEvent(bus: EventBus, name: AlertEventName, payload: u
 }
 
 export async function relayAlertEvents(deps: { sql: Sql; bus: EventBus; now: () => Date }, limit = 50): Promise<number> {
-  const cached = emptyRelayBySql.get(deps.sql);
-  if (cached && cached.epoch === alertEventEpoch && Date.now() < cached.until) return 0;
-  const startEpoch = alertEventEpoch;
   const due = await deps.sql<{ id: string }[]>`
     SELECT e.id::text AS id FROM ops.reconciliation_alert_events e WHERE e.published_at IS NULL ORDER BY e.id LIMIT ${limit}
   `;
-  if (due.length === 0) {
-    const doneMs = Date.now();
-    if (startEpoch === alertEventEpoch && doneMs - alertEventLastWriteAt >= TX_SETTLE_GUARD_MS) {
-      emptyRelayBySql.set(deps.sql, { until: doneMs + ALERT_EVENT_EMPTY_CACHE_MS, epoch: startEpoch });
-    }
-    return 0;
-  }
-  emptyRelayBySql.delete(deps.sql);
   let published = 0;
   for (const { id } of due) {
     const sent = await deps.sql.begin(async (tx) => {

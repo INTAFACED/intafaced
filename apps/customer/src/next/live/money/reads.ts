@@ -113,7 +113,8 @@ export function withLast(now: Seen, last: Seen | null, tokens: readonly Pick<Wal
 const kept = new Map<string, ReturnType<typeof read<{ value: Seen; asOf: string }>>>();
 /** The balances of one address on one network. The key says who asked, whose address, where, through what and for which coins. */
 function balancesOn(user: string, address: string, chainId: number, via: string, tokens: WalletToken[], everyMs: number) {
-  const key = `next-wallet:${user}:${address}:${chainId}:${via}:${tokens.map((one) => one.address ?? one.symbol).join(',')}`;
+  // with their names: the amounts come back under them, and a dollar goes by the exchange's name only once the exchange has said which one it takes
+  const key = `next-wallet:${user}:${address}:${chainId}:${via}:${tokens.map((one) => `${one.symbol}=${one.address ?? ''}`).join(',')}`;
   const known = kept.get(key);
   if (known) return known;
   let last: Seen | null = null;
@@ -150,7 +151,7 @@ export function wallet(get: Get): Network[] {
     const { name } = networkLabel(chainId);
     const gas = nativeCurrency(chainId);
     const none = (coins: Network['coins']): Network => ({ chainId, name, coins, unread: [], gas: gas?.symbol ?? null });
-    // without it their dollars would read as a coin without a price, and the total as that much less
+    // before the exchange has said which coin it takes, the dollars here would stand as a coin without a price, and be missing from the total
     if (!has(says)) return none(says);
     const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
     if (listed && !has(listed) && listed.missing === 'loading') return none(LOADING);

@@ -1415,6 +1415,14 @@ export const VENUE_CANDLE_INTERVALS = {
 } as const;
 export type VenueCandleInterval = keyof typeof VENUE_CANDLE_INTERVALS;
 
+export interface VenueCandleQuery {
+  readonly limit: number;
+  readonly since?: Date;
+  readonly openBefore?: Date;
+  /** What the venue knows right now is enough: `reportedAt` says until when, and it may be a while ago. */
+  readonly soFar?: boolean;
+}
+
 export interface VenueCandle {
   readonly openAt: Date;
   readonly openPrice: Amount;
@@ -1696,11 +1704,7 @@ export interface UserVenue {
 
   watchMarks?(listener: VenueMarksListener): () => void;
 
-  candles?(
-    symbol: string,
-    interval: VenueCandleInterval,
-    query: number | { readonly limit: number; readonly since?: Date; readonly openBefore?: Date },
-  ): Promise<AsOf<readonly VenueCandle[]>>;
+  candles?(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>>;
 
   prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent, landBy?: Date): Promise<PreparedVenueAction>;
 

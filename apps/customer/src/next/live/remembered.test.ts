@@ -89,6 +89,9 @@ it('keeps the last whole sum while the newest answer still lacks a part', () => 
   const shown = make();
   now.set(known({ free: '17' }));
   expect(shown.read()).toEqual({ is: 'old', value: { free: '17', all: '11000' }, at: NOW - 1 });
+  // and when trading's own answer is one of a moment ago
+  now.set({ is: 'old', value: { free: '17' }, at: NOW - 2 });
+  expect(shown.read()).toEqual({ is: 'old', value: { free: '17', all: '11000' }, at: NOW - 1 });
   now.set(known({ free: '17', all: '11017' }));
   expect(shown.read()).toMatchObject({ is: 'known', value: { all: '11017' } });
 });

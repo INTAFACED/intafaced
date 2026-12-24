@@ -24,6 +24,7 @@ import { places } from '../../money';
 import { listed } from '../../money/lists';
 import { names } from '../../money/named';
 import { peopleOf } from '../../money/moves';
+import { isDollar } from '../../money/past';
 import { depositRoute, wallet } from '../../money/reads';
 import type { Refusal } from '../../orders/words';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
@@ -158,6 +159,10 @@ const pursesGlance = derive((get): readonly Purse[] | Why => {
   return has(now) ? now.value : why(now);
 });
 
+const othersGlance = derive((get) =>
+  wallet(get).flatMap(({ coins }) => (has(coins) ? coins.value.filter((one) => !one.sure && isDollar(one.asset)) : [])),
+);
+
 /** Our service sends money out of trading to somebody only for a person it has verified, and says so again when it is asked to. */
 const levelOf = perKey((user) =>
   read(
@@ -279,6 +284,7 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
       out: whileAsked(outNow),
       in: whileAsked(inNow),
       purses: whileAsked(pursesGlance),
+      others: whileAsked(othersGlance),
       verified: whileAsked(
         derive((get) => {
           const now = get(level);

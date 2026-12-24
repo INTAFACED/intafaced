@@ -66,6 +66,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     trading: dec(start.trading ?? '1000')! as Scaled,
     wallet: dec(start.wallet ?? '0')! as Scaled,
     gas: 10n ** 18n,
+    /** Coins in the wallet that only call themselves a dollar. */
+    namesakes: [] as { asset: string; amount: string }[],
     gasPrice: (10n ** 9n) as bigint | null,
     networkFee: '1' as string | null,
     beside: null as string | null,
@@ -430,6 +432,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       passed: async () => (state.lists ? [...state.others, ...chain.sent.filter((one) => !one.failed)] : null),
       glance: {
         purses,
+        others: () => state.namesakes,
         verified: () => state.verified,
         out: () => {
           const waits = gone('trading', kept.list(), listNow() as never, Date.now());

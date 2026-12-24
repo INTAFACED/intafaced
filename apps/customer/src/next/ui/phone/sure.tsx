@@ -11,7 +11,7 @@ import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePl
 import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
-import { useCuts } from '../columns/sure.tsx';
+import { guarded, useCuts } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
@@ -34,7 +34,7 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
             ? `Close half of ${b}`
             : `Close part of ${b}`;
     case 'protect':
-      return d.stop === 'none' ? 'Take the stop away' : d.stop !== 'keep' ? 'Set the stop' : 'Set the target';
+      return guarded(d).does;
     case 'cancel':
       return d.orders === 'all' || d.orders.length > 1 ? 'Cancel the orders' : 'Cancel the order';
     case 'change order':

@@ -1,6 +1,5 @@
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
-import { wakeJob } from '../futures/job-host.js';
 import { z } from 'zod';
 
 export type RecurringStatus = 'signing' | 'active' | 'suspended_insufficient_funds' | 'paused' | 'completed' | 'terminated';
@@ -334,15 +333,10 @@ const topUpOf = (r: z.infer<typeof TopUpRow>): RecurringTopUp => ({
 });
 const TOPUP_COLUMNS = `rule_id, client_id, amount::text AS amount, max_before::text AS max_before, max_after::text AS max_after, at`;
 
-const EMPTY_CACHE_MS = 30_000;
-
 export class SqlRecurringStore implements RecurringStore {
-  private liveEmptyUntil = 0;
-
   constructor(private readonly sql: Sql) {}
 
   async insertOnce(r: RecurringRule) {
-    this.liveEmptyUntil = 0;
     const basket = r.basket.map((b) => ({
       symbol: b.symbol,
       baseAsset: b.baseAsset,
@@ -379,17 +373,14 @@ export class SqlRecurringStore implements RecurringStore {
   }
 
   async live() {
-    if (Date.now() < this.liveEmptyUntil) return [];
     const rows = RuleRow.array().parse(
       await this.sql`SELECT ${this.sql.unsafe(RULE_COLUMNS)} FROM trade.recurring_buy_rules
         WHERE status IN ('active', 'suspended_insufficient_funds')`,
     );
-    if (rows.length === 0) this.liveEmptyUntil = Date.now() + EMPTY_CACHE_MS;
     return rows.map(ruleOf);
   }
 
   async setStatus({ ruleId, status, reason, at, from }: RuleMove) {
-    if (status === 'active' || status === 'suspended_insufficient_funds') this.liveEmptyUntil = 0;
     const moved = await this.sql`
       UPDATE trade.recurring_buy_rules SET status = ${status}, status_reason = ${reason}, updated_at = ${at}
       WHERE rule_id = ${ruleId} AND status = ANY(${this.sql.array([...from])})`;
@@ -530,7 +521,6 @@ export function ageRecurringBuy(sql: Sql) {
           WHERE rule_id = ${id} AND next_run_at IS NOT NULL AND status IN ('active', 'suspended_insufficient_funds')
           RETURNING next_run_at`,
     );
-    if (row) wakeJob('trade.recurring_buy_tick');
     return row ? { nextRunAt: row.next_run_at.toISOString() } : null;
   };
 }

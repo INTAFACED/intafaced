@@ -11,7 +11,7 @@ import { Away, Face, Moved, Price, cash, useKnown, useMarket, useOpen, usePlug }
 import { Why } from '../columns/state.tsx';
 import { idOf, known } from '../columns/trail.ts';
 import { Item } from './home.tsx';
-import { Title } from './parts.tsx';
+import { Fits, Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { Small, type Hand } from './small.tsx';
 
@@ -25,7 +25,7 @@ const WORLD: readonly (readonly [id: string, words: string])[] = [
   ['SP500', 'US shares'],
   ['GOLD', 'Metal'],
   ['CL', 'Oil price'],
-  ['XYZ100', 'US tech shares'],
+  ['XYZ100', 'Tech shares'],
   ['EUR', 'Euro in dollars'],
   ['SILVER', 'Metal'],
   ['AAPL', 'US share'],
@@ -40,6 +40,8 @@ const WORLD: readonly (readonly [id: string, words: string])[] = [
   ['BNB', 'Coin'],
   ['LTC', 'Coin'],
 ];
+/** Where the exchange's own short name tells nobody what it is. */
+const SHORT: Readonly<Record<string, string>> = { SP500: 'S&P 500', XYZ100: 'Tech 100', CL: 'Oil' };
 /** What almost everybody has heard of. */
 const HEARD = [
   'BTC',
@@ -201,7 +203,9 @@ function One({ tile: { id, why }, path }: { tile: Tile; path: readonly PathPoint
       <Item to={{ k: 'coin', id }}>
         <span className="t-top">
           <Face of={a.symbol} share={a.group === 'stock'} />
-          <b>{a.name ?? a.symbol}</b>
+          <b>
+            <Fits of={a.name ?? a.symbol} short={SHORT[a.symbol] ?? a.symbol} />
+          </b>
           {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
         </span>
         <Small path={path} m={m} kind="tile" waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
@@ -242,7 +246,7 @@ function Times({ id }: { id: string }): JSX.Element {
       return t ? t.toFixed(1) : '';
     }),
     t = 'value' in k ? k.value : '';
-  return <>{t ? `${t}× a usual day` : 'Moves a lot'}</>;
+  return <Fits of={t ? `${t}× a usual day` : 'Moves a lot'} short={t ? `${t}× usual` : 'Moves a lot'} />;
 }
 /** What it would be worth now if this many dollars had gone into it a week ago. */
 const TEN = 10;

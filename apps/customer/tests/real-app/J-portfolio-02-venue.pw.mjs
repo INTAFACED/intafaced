@@ -642,9 +642,11 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
 
     // With balances hidden (the eye, the account's own choice) the quantity inside that sentence is masked too, as every
     // figure on the page is. The eye is pressed on Home, where a venue account's wallet stays connected (as
-    // J-home-ia-01-venue does); on Money with the venue door on it was redrawn under the click (run 43613224113).
+    // J-home-ia-01-venue does); on Money with the venue door on it was redrawn under the click (run 43613224113). Home too
+    // swaps the eye until the wallet's total is there, and a press that meets a swap does nothing (#17517): press after it.
     const eye = async (name) => {
       await page.goto('/');
+      await expect(page.getByTestId('home-standing')).toBeVisible({ timeout: 30_000 });
       const button = page.getByRole('button', { name }).first();
       await expect(button).toBeVisible({ timeout: 30_000 });
       const written = page.waitForResponse((res) => res.url().includes('preferences.set') && res.request().method() === 'POST', {

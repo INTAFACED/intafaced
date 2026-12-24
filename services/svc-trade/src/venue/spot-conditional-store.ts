@@ -159,15 +159,10 @@ function fromRow(r: Row): SpotConditional {
   };
 }
 
-const EMPTY_CACHE_MS = 30_000;
-
 export class SqlSpotConditionalStore implements SpotConditionalStore {
-  private liveEmptyUntil = 0;
-
   constructor(private readonly sql: Sql) {}
 
   async createOnce(p: SpotConditional) {
-    this.liveEmptyUntil = 0;
     await this.sql`
       INSERT INTO trade.user_venue_spot_conditionals
         (id, user_id, venue_id, owner, client_key, kind, symbol, side, quantity, trigger_price, limit_price, take_profit_price,
@@ -177,7 +172,6 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
         ${p.entryTif}, ${fmt(p.closePrice)}, ${fmt(p.exitQuantity)}, ${p.expireAt}, ${p.agentAddress}, ${p.region}, ${p.status},
         ${p.createdAt}, ${p.createdAt})
       ON CONFLICT (user_id, owner, client_key) DO NOTHING`;
-    this.liveEmptyUntil = 0;
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_spot_conditionals
       WHERE user_id = ${p.userId} AND owner = ${p.owner} AND client_key = ${p.clientKey}`;
@@ -203,16 +197,13 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
   }
 
   async live() {
-    if (Date.now() < this.liveEmptyUntil) return [];
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_spot_conditionals
       WHERE status IN ('entry', 'placing', 'open', 'armed', 'firing', 'cancelling') ORDER BY created_at, id`;
-    if (rows.length === 0) this.liveEmptyUntil = Date.now() + EMPTY_CACHE_MS;
     return rows.map(fromRow);
   }
 
   async move(id: string, from: SpotConditionalStatus, to: SpotConditionalStatus, at: Date, extra: MoveExtra = {}) {
-    if (to !== 'fired' && to !== 'failed' && to !== 'cancelled') this.liveEmptyUntil = 0;
     const rows = await this.sql`
       UPDATE trade.user_venue_spot_conditionals
       SET status = ${to}, updated_at = ${at},

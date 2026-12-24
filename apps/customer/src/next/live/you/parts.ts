@@ -1,0 +1,127 @@
+/** What every order about the account needs: something shown once, plain words for a refusal, and the proof that it is really them. */
+import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/contracts/identity-step-up-procedures';
+import { refusalCopy } from '../../../data/refusals';
+import { confirmWithStepUp, type StepUpBegin } from '../../../features/account/plain';
+import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { Answer, Proof, Secret } from '../../plug/person';
+
+export type Failed = Extract<ApiResult<unknown>, { ok: false }>;
+
+/** Kept in this closure and nowhere else, so that no log, storage or JSON ever has it. */
+export function secret(name: string, lines: readonly string[]): Secret {
+  let kept: readonly string[] | null = lines;
+  return {
+    name,
+    show: () => kept,
+    async copy() {
+      if (!kept) return false;
+      try {
+        await navigator.clipboard.writeText(kept.join('\n'));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    forget() {
+      kept = null;
+    },
+  };
+}
+
+export const done = (words: string, once?: readonly Secret[]): Answer => ({ result: 'done', words, ...(once ? { once } : {}) });
+export const refused = (code: string, words: string, more: Partial<Extract<Answer, { result: 'refused' }>> = {}): Answer => ({
+  result: 'refused',
+  code: `next.${code}`,
+  words,
+  ...more,
+});
+export const UNANSWERED: Answer = {
+  result: 'unanswered',
+  words: 'No answer came, so it may have happened. The list here is read again and shows how it stands.',
+};
+
+const WRONG_CODE = 'That code didn’t match. Take the newest one and try again.';
+/** Said where the service has only a code for it, or words for another page. */
+const WORDS: Readonly<Record<string, string>> = {
+  'auth.mfa_invalid': WRONG_CODE,
+  'auth.mfa_not_enrolled': 'No authenticator is on this account.',
+  'auth.mfa_required': 'Sign in yourself to do this. A program or somebody who acts for you can’t.',
+  'auth.webauthn_not_enrolled': 'No passkey is on this account.',
+  'auth.webauthn_invalid': 'That passkey didn’t fit this account. Try another one.',
+  'stepUp.no_passkey': 'No passkey is on this account.',
+  'portal.passkey_stopped': 'Your passkey wasn’t used, so nothing changed.',
+  'portal.passkey_unavailable': 'This browser can’t use a passkey here.',
+  'portal.passkey_failed': 'The browser couldn’t read your passkey. Nothing changed.',
+  'portal.passkey_unreadable': 'The browser couldn’t read your passkey. Nothing changed.',
+  'auth.invalid_credentials': 'That isn’t your password.',
+  'auth.too_many_attempts': 'Too many tries. Wait a little, then try again.',
+  'auth.password_policy': 'That password is too easy. Take 12 letters or more.',
+  'auth.password_breached': 'That password is in a list of stolen ones. Take another.',
+  'auth.password_unchanged': 'That is the password you have already.',
+  'auth.account_frozen': 'This account is closed or frozen by us. Support can say why.',
+  'identity.account_frozen_self': 'Your account is frozen. Open it again first.',
+  'identity.security_locked': 'You locked every change to signing in. Unlock it first.',
+  'identity.second_factor_required': 'This needs a passkey or an authenticator, and your account has none.',
+  'identity.step_up_required': 'First show that it’s you.',
+  'identity.step_up_expired': 'That took too long. Start again.',
+  'identity.step_up_used': 'That proof was used already. Start again.',
+  'identity.self_freeze_lift_wait_unset': 'We haven’t set how long the wait is, so it can’t be opened here. Support can.',
+  'identity.self_freeze_lift_not_asked': 'Ask to open it first. Then a wait begins.',
+  'identity.self_freeze_lift_new_password': 'Take a new password first. Then it can be opened.',
+  'identity.delegated_refused': 'Sign in yourself to do this. A program or somebody who acts for you can’t.',
+  'identity.device_not_found': 'That device isn’t on the list any more.',
+  'identity.confirm_from_another_device': 'Say it from a device you used before, not from the new one.',
+  'auth.code_expired': 'That took too long. Nothing changed.',
+};
+const RAW = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
+export function wordsOf({ code, message }: Failed): string {
+  const known = WORDS[code ?? ''] ?? WORDS[message.trim()];
+  if (known) return known;
+  const raw = RAW.test(message.trim()) ? message.trim() : code && !message.trim() ? code : null;
+  return raw ? refusalCopy(raw).body : message;
+}
+
+/** Whether a failed answer may hide something that happened: then nobody says that nothing did. */
+export const mayHaveHappened = ({ reason }: Failed): boolean =>
+  reason === 'uncertain' || reason === 'unreachable' || reason === 'invalid_response' || reason === 'aborted';
+export const failed = (one: Failed, field?: Extract<Answer, { result: 'refused' }>['field']): Answer =>
+  mayHaveHappened(one)
+    ? UNANSWERED
+    : {
+        result: 'refused',
+        code: one.code ?? `next.${one.reason}`,
+        words: wordsOf(one),
+        ...(field ? { field } : {}),
+        ...(one.retryAfterSeconds ? { until: Date.now() + one.retryAfterSeconds * 1000 } : {}),
+      };
+
+/** The same for a step that comes before the change: whatever became of it, the change itself wasn't sent. */
+export const notYet = (one: Failed): Answer =>
+  mayHaveHappened(one) ? refused('no_answer', 'No answer came. Nothing changed, so try again.') : failed(one, 'code');
+
+/** The approval for one change, by a passkey, the authenticator or one of the recovery codes. */
+export async function approval(
+  api: ApiClient,
+  request: StepUpBegin,
+  proof: { with: Proof; code?: string },
+): Promise<ApiResult<{ stepUpApprovalId: string }>> {
+  if (proof.with === 'passkey') return confirmWithStepUp(api, request, { passkey: true });
+  const code = (proof.code ?? '').trim();
+  if (proof.with === 'authenticator') return confirmWithStepUp(api, request, { totpCode: code.replace(/\s/g, '') });
+  const begun = await api.call(IDENTITY_STEP_UP_BEGIN, request);
+  if (!begun.ok) return begun;
+  return api.call(
+    IDENTITY_STEP_UP_COMPLETE,
+    { challengeId: begun.data.challengeId, recoveryCode: code },
+    { keepSessionFor: ['auth.mfa_invalid'] },
+  );
+}
+/** What is wrong with a code before anybody is asked. */
+export function badCode(proof: { with: Proof; code?: string }): string | null {
+  const code = (proof.code ?? '').replace(/\s/g, '');
+  if (proof.with === 'authenticator' || proof.with === 'new authenticator')
+    return /^\d{6}$/.test(code) ? null : 'It is the 6 digits your authenticator shows.';
+  if (proof.with === 'recovery code') return code.length >= 6 && code.length <= 64 ? null : 'Type one of the codes you kept.';
+  if (proof.with === 'password') return proof.code ? null : 'Type your password.';
+  return null;
+}

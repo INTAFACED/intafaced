@@ -10,7 +10,7 @@
  */
 import type { MarketsPart } from './plug/markets.ts';
 import type { Money, Sums, Where } from './plug/money.ts';
-import type { Person } from './plug/person.ts';
+import type { PersonHere } from './plug/person.ts';
 import type { Rest, Story } from './plug/rest.ts';
 
 /** An exact amount as text: "0.25", "45048.5". Never a float. `base/dec.ts` adds and compares it, `base/format.ts` draws it. */
@@ -335,6 +335,8 @@ export interface Event {
   /** What the order did, all its fills together, where the exchange shows it: on a public account that is watched. The price is their average. */
   did?: { size: Dec; price: Dec; value: Dec; fee: Dec | null };
 }
+/** `trading`: the dollars in the trading account with what its trades make, the way the exchange records it. `place`: the coins that lie there too, so that buying one is no loss. */
+export type Counted = 'trading' | 'place' | 'everything';
 export type Range = '1D' | '1W' | '1M' | '3M' | '1Y' | 'ALL';
 export interface Point {
   t: Time;
@@ -564,6 +566,8 @@ export interface Preview {
   inAndOut?: InAndOut | null;
   /** A breakdown of fee when both charges can be identified, in quote. */
   feeParts?: { venue: Dec; platform: Dec };
+  /** Only for a coin that is bought or sold to own: what reaches the person once all of it has gone through, every fee taken off. */
+  arrives?: { asset: string; amount: Dec };
   liquidation: { before: Dec | null; after: Dec | null };
   /** Only true when no price can liquidate the projected position. */
   noLiquidationAfter?: boolean;
@@ -787,9 +791,9 @@ export interface Plug {
    * Of the trading account, so that it ends at `equity`. With `of: 'everything'` it ends at `everything`. A day by the quarter of an hour, a week by
    * the half hour, a month by two hours, and never a moment that was guessed.
    */
-  worth(range: Range, of?: 'trading' | 'everything'): Live<readonly Point[]>;
+  worth(range: Range, of?: Counted): Live<readonly Point[]>;
   /** `unknown` when the prices of the time in which the range begins are missing: a sum from another moment would be called "today" and be another day's. */
-  change(range: Range, of?: 'trading' | 'everything'): Live<Change>;
+  change(range: Range, of?: Counted): Live<Change>;
   /** The same from the start of the range until a moment in it: the one at which `daily.away` begins, or the nearest that is known. Null: none is. */
   changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** The same from a moment until now. A moment at which they last looked is that very one, with the prices they saw; another is the nearest that is known. */
@@ -881,7 +885,7 @@ export interface Plug {
   /** Home, Markets, a coin's page, search, lists, price alerts, messages, and buying without the desk: `plug/markets.ts`. */
   daily?: MarketsPart;
   /** The door, the first minutes and the account: signing in, security, devices, keys, notes, settings. See `plug/person.ts`. */
-  person?: Person;
+  person?: PersonHere;
   /** What the person has, what may leave and what is on its way: `plug/money.ts`. */
   money?: Money;
   /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */

@@ -87,6 +87,7 @@ import {
   type VenueSubmitOutcome,
   VENUE_CANDLE_INTERVALS,
   type VenueCandleInterval,
+  type VenueCandleQuery,
   orderWorthAtMost,
   withOwnOrderLabel,
   triggerChangeRule,
@@ -159,6 +160,7 @@ import {
   type MarketHolder,
 } from './market-claim.js';
 import { assertNotSentAlready, SameOrderSent } from './same-order.js';
+import { requestLane } from './venue-lane.js';
 
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
@@ -1902,12 +1904,16 @@ export class UserVenueDoor {
 
   static readonly CHART_CANDLE_DEPTH = 720;
 
-  async marketCandles(read: { symbol: string; interval: VenueCandleInterval; limit: number; since?: Date; openBefore?: Date }) {
+  /** When a person last needed the candles of a market: not who, and only for the listed ones. */
+  readonly lookedAt = new Map<string, number>();
+
+  async marketCandles(read: VenueCandleQuery & { readonly symbol: string; readonly interval: VenueCandleInterval }) {
     const venue = await this.listedVenue(read.symbol);
     if (!venue.candles)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no candles' });
-    const { limit, since, openBefore } = read;
-    const query = since || openBefore ? { limit, ...(since ? { since } : {}), ...(openBefore ? { openBefore } : {}) } : limit;
+    if (requestLane() === 'person') this.lookedAt.set(read.symbol, this.deps.now().getTime());
+    const { symbol: _, interval: _interval, ...wish } = read;
+    const query = wish.since || wish.openBefore || wish.soFar ? wish : wish.limit;
     return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
   }
 

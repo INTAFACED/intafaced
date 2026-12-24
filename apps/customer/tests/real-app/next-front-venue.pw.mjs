@@ -4,6 +4,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { api, fromUnits, journeyState, restartService, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
+import { afterClosing } from './next-balances.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
@@ -212,6 +213,12 @@ test('only an account on the server’s list gets the new front, stays signed in
   await expectSignedIn(page, listed);
   expect(await signedIn()).toBe(true);
 
+  // A browser that holds the sign-in and was never told which front this is opens it at its first page, without a second load by hand.
+  await page.evaluate(() => localStorage.removeItem('intafaced.front.v1'));
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await expectSignedIn(page, listed);
+
   await signOutThere(page);
   await expectFront(page, 'today');
   expect(await signedIn(), 'the sign-in is gone from this browser').toBe(false);
@@ -314,6 +321,8 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   await stands(owner, { positions: [], stops: [], orders: [] }, 'nothing is open and nothing rests');
   await expect.poll(() => positionsShown(page), { timeout: 30_000 }).toBe('none');
   await honestAccount(page, owner);
+  // Catches: a cent lost, or the fee counted twice, in the rooms people read. The exact breakdown below has its own rendering.
+  await afterClosing(page, owner, START);
   await honestMoney(page, owner);
 });
 

@@ -266,10 +266,9 @@ pub fn book(store: &Store, p: &Posting, r: &PostRequest) -> Result<Posted, Failu
     let out = engine::post(pool, r, &p.engine, &mut mismatches);
     p.report(&mismatches);
     let tx = out.map_err(as_write_block)?;
-    if TxRelay(p).publish(store, Some(&tx.id)).is_err() {
-        crate::boot::wake_outbox();
-        return Err(Failure::Fault);
-    }
+    TxRelay(p)
+        .publish(store, Some(&tx.id))
+        .map_err(|_| Failure::Fault)?;
     Ok(tx)
 }
 

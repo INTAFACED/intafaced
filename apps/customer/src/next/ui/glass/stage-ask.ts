@@ -7,10 +7,11 @@ import { cmp, toPixel } from '../../base/dec.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
+import { describe } from '../../base/command/words.ts';
 import type { Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../columns/can.ts';
-import { cash, many } from '../columns/kit.tsx';
+import { cash, many, marketsBy } from '../columns/kit.tsx';
 import { baseOf, idOf, known, marketOf, whereOf, type Page } from '../columns/trail.ts';
 
 const words = (t: string): ReadonlySet<string> => new Set(t.split(' '));
@@ -207,6 +208,28 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
         .map((o) => ({ ...o, which: true as const }))
     : opens(plug, t, deed, rest, could[0] ?? first, could.length ? '' : lost);
 }
+/** Before a number they say what it is: a price, a multiple, a loss. Then it isn't what the trade is worth. */
+const NAMES = /^(?:at|@|limit|entry|stop|stop-?loss|loss|sl|target|profit|tp|lev|leverage|x|risk)$/;
+/** "Sol 1500 3x at 55": from the first word that says something about the trade. */
+function saidOf(rest: string): string {
+  const all = rest.split(/\s+/),
+    n = all.findIndex((w, i) => /^[$@x]?\d/.test(w) || (NAMES.test(w) && all.slice(i + 1, i + 3).some((x) => /^[$@x]?\d/.test(x))));
+  return n < 0 ? '' : all.slice(n).join(' ');
+}
+/** The engine asks "dollars or coins?" of a number that stands alone. This form counts in dollars, and its line says so before Enter. */
+function inDollars(said: string): string | null {
+  const all = said.split(' '),
+    n = all.findIndex(
+      (w, i) => /^\d+(?:\.\d+)?k?$/.test(w) && !NAMES.test(all[i - 1] ?? '') && !/^(?:x|%|percent|times)$/.test(all[i + 1] ?? ''),
+    );
+  return n < 0 ? null : all.map((w, i) => (i === n ? `$${w}` : w)).join(' ');
+}
+/** What may stand beside a trade's name when all of it, or half, ends at the price there is now. Any other word is an amount, a price or a condition. */
+const ENDS = words(
+  'a an the my our your of in on out it its this that them these those one ones please now half all whole entire everything position positions trade trades long longs short shorts perp worst best losing loser losers winning winner winners red green',
+);
+/** Closing never does more than that, so whoever says it asks for nothing else. */
+const ONLY = /\breduce[- ]?only\b/g;
 /** `lost`: what was asked for by a name nobody here has. */
 function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null, lost: string): readonly Opens[] {
   const bad = /\b(worst|losing|losers?|red)\b/.test(rest),
@@ -286,27 +309,53 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         ];
   const trade = (x: Asset, side: 'long' | 'short', note: string): Opens => {
     // The engine reads what was said of it; without a stop in the sentence the form asks for one.
-    const d = n
-        ? plug.say(
-            `${side} ${whereOf(plug, x) ? marketOf(plug, x) : x.symbol.toLowerCase()} ${rest.slice(n.index)}${/\b(stop|sl)\b/.test(rest) ? '' : ' no stop'}`,
-            null,
-          ).draft
-        : null,
-      size = d?.do === 'open' ? (d.size.in === 'quote' ? d.size.amount : plug.preview(d).value) : null,
-      amount = size ?? (coins ? null : sum);
+    const said = saidOf(rest),
+      name = whereOf(plug, x) ? marketOf(plug, x) : x.symbol.toLowerCase(),
+      read = (words: string) => {
+        const { draft } = plug.say(`${side} ${name} ${words}${/\b(stop|sl)\b/.test(words) ? '' : ' no stop'}`, null);
+        return draft?.do === 'open' ? draft : null;
+      },
+      dollars = coins ? null : inDollars(said),
+      d = said ? (read(said) ?? (dollars ? read(dollars) : null)) : null,
+      // No amount yet: the rest is read beside one that isn't shown.
+      more = d ?? (said && !dollars && !coins && !said.includes('$') ? read(`$100 ${said}`) : null),
+      worth = /\$\s?(\d+(?:\.\d+)?)(k)?/.exec(dollars ?? said),
+      amount = d
+        ? d.size.in === 'quote'
+          ? d.size.amount
+          : plug.preview(d).value
+        : worth && !coins
+          ? String(Number(worth[1]) * (worth[2] ? 1000 : 1))
+          : null,
+      at = more?.kind === 'limit' ? more.price : null,
+      stop = more && more.stop !== 'none' ? more.stop : null,
+      price = (p: string): string => numberWords(Number(p), { maximumFractionDigits: 8 });
     return of(
       side,
       x,
-      `${side === 'long' ? 'Long' : 'Short'} ${nameOf(x)}${amount ? `, ${cash(amount).replace(/\.00$/, '')}` : ''}`,
-      amount ? `${note} Say where it stops.` : note,
+      [
+        `${side === 'long' ? 'Long' : 'Short'} ${nameOf(x)}`,
+        ...(amount ? [cash(amount).replace(/\.00$/, '')] : []),
+        ...(more?.leverage ? [`${more.leverage}×`] : []),
+        ...(at ? [`at ${price(at)}`] : []),
+        ...(stop ? [`stop ${price(stop)}`] : []),
+      ].join(', '),
+      // Never a part dropped without a word: the form would go on with its own leverage, and at once.
+      said && !more
+        ? 'I can’t read all of that. Check every field before you go on.'
+        : amount && !stop
+          ? `${note} Say where it stops.`
+          : note,
       {
         k: 'trade',
         id: x.id,
         market: marketOf(plug, x),
         side,
         ...(amount ? { amount } : {}),
-        ...(d?.do === 'open' && d.leverage && /\d\s?x\b/.test(rest) ? { lever: Number(d.leverage) } : {}),
-        ...(d?.do === 'open' && d.target !== 'none' ? { target: d.target } : {}),
+        ...(more?.leverage ? { lever: Number(more.leverage) } : {}),
+        ...(at ? { at } : {}),
+        ...(stop ? { stop } : {}),
+        ...(more && more.target !== 'none' ? { target: more.target } : {}),
       },
       amount ? 'Go on' : 'Say how much',
     );
@@ -323,6 +372,46 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
   const none = (x: Asset, note: string): Opens[] => [
     of(deed, x, `You have no open trade in ${x.name ?? x.symbol}`, note, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`),
   ];
+  const stands = (p: Position): string =>
+      `${p.side === 'long' ? 'Long' : 'Short'} ${p.leverage}×, ${cash(p.value).split('.')[0]}, ${cash(p.profit, true)} now.`,
+    /** Who says half is never offered all of it first. */ half = /\bhalf\b/.test(rest);
+  /**
+   * The review of a trade that ends holds back nothing: one press, and it goes at the price there is. So it opens only for a sentence that says no more
+   * than that. With more in it (how much, at which price, when) it is what the engine reads of it, or nothing to press at all.
+   */
+  const ending = (p: Position | null, plainly: () => Opens[]): Opens[] => {
+    const flat = (w: string): string => bare(w).replaceAll(' ', ''),
+      called = (w: string): boolean =>
+        flat(w)
+          ? !!a &&
+            !/\d/.test(w) &&
+            ([a.symbol, ...(a.name ?? '').split(' ')].some((n) => flat(n).startsWith(flat(w))) ||
+              namedIn(plug, w, true).some((x) => x.symbol === a.symbol))
+          : /^[-–,;:.!?'"()]+$/.test(w),
+      more = rest
+        .replace(ONLY, ' ')
+        .replace(/\bat (?:the )?market(?: price)?\b/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w && !ENDS.has(w) && !called(w)),
+      turned = !!p && new RegExp(`\\b${p.side === 'long' ? 'shorts?' : 'longs?'}\\b`).test(rest);
+    if (!more.length && !turned) return plainly();
+    const { draft, problems } = plug.say(t.replace(ONLY, ' ').replace(/\s+/g, ' ').trim(), null);
+    if (p && a && draft?.do === 'close' && draft.market === p.market) {
+      const { title, note } = describe(draft, marketsBy(plug), () => baseOf(plug, p.market));
+      return [of('close', a, `${title}, ${note}`, stands(p), { k: 'sure', draft }, 'Review')];
+    }
+    const why = problems.find((x) => x.weight === 'stops')?.words;
+    return [
+      of(
+        'close',
+        a,
+        'I can’t read all of that',
+        `${why ? `${why} ` : ''}Nothing is closed.`,
+        a ? { k: 'coin', id: a.id } : { k: 'trades' },
+        a ? `Open ${nameOf(a)}` : 'Open your trades',
+      ),
+    ];
+  };
   switch (deed) {
     case 'buy': {
       if (t.startsWith('get') && !a) return [];
@@ -392,17 +481,20 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         out = canSell(plug, a, holdings) ? [sells(a)] : [];
       // Selling makes a short bigger, and closing it buys: both are said, the one that sells first.
       if (p?.side === 'short') out.push(trade(a, 'short', `You sell more of it: your short gets bigger.`));
-      if (p)
-        out.push(
+      if (p) {
+        const ends = ending(p, () => [
           of(
             'close',
             a,
-            `Close your ${p.side} in ${nameOf(a)}`,
+            `Close ${half ? 'half of ' : ''}your ${p.side} in ${nameOf(a)}`,
             `${p.side === 'short' ? 'That buys it back. ' : ''}It is worth ${cash(p.value).split('.')[0]}, and it makes ${cash(p.profit, true)} now.`,
-            { k: 'sure', draft: { do: 'close', market: p.market, share: '1', kind: 'market' } },
+            { k: 'sure', draft: { do: 'close', market: p.market, share: half ? '0.5' : '1', kind: 'market' } },
             'Review',
           ),
-        );
+        ]);
+        // Where a form asks for the rest, nobody has to be told that it wasn't read.
+        out.push(...ends.filter((x) => !out.length || x.page.k === 'sure'));
+      }
       return out.length
         ? out
         : [
@@ -438,13 +530,15 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
           deed,
           x,
           share === '1' ? `Close all of ${baseOf(plug, p.market)}` : `Close half of ${baseOf(plug, p.market)}`,
-          `${p.side === 'long' ? 'Long' : 'Short'} ${p.leverage}×, ${cash(p.value).split('.')[0]}, ${cash(p.profit, true)} now.`,
+          stands(p),
           { k: 'sure', draft: { do: 'close', market: p.market, share, kind: 'market' } },
           'Review',
         );
-      if (!a) return eachTrade(deed, (p, x) => closes(p, x, '1'));
+      if (!a) return positions.length ? ending(null, () => eachTrade(deed, (p, x) => closes(p, x, half ? '0.5' : '1'))) : [];
       const p = at(a);
-      return p ? [closes(p, a, '1'), closes(p, a, '0.5')] : none(a, 'There is nothing to close.');
+      return p
+        ? ending(p, () => (half ? [closes(p, a, '0.5'), closes(p, a, '1')] : [closes(p, a, '1'), closes(p, a, '0.5')]))
+        : none(a, 'There is nothing to close.');
     }
     case 'stop':
     case 'target': {

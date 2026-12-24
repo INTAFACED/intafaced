@@ -1017,6 +1017,21 @@ body {
   grid-auto-rows: minmax(92px, 1fr);
   gap: 11px;
 }
+.glass .fits {
+  display: block;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: inherit;
+  & > span {
+    display: inline-block;
+  }
+  &.tight > span:first-child {
+    position: absolute;
+    opacity: 0;
+  }
+}
 .home .tile .item {
   flex: 1;
   flex-direction: column;

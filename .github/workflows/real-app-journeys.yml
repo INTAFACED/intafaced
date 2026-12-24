@@ -296,8 +296,7 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
           key: ${{ steps.bins-key.outputs.release }}
 
-  # The beta runs these files instead of building them on its own busy machine. Nothing waits for this job, and without it
-  # the beta builds them itself.
+  # The short walks and the beta take these same pages. A missing artifact stops the walks.
   fronts:
     name: Build the beta's pages
     needs: [build]
@@ -341,24 +340,24 @@ jobs:
   # moves, and without a second try: a version whose walk failed once is left out.
   short:
     name: Short walk (${{ matrix.walk.on }})
-    needs: [build]
+    needs: [build, fronts]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15 # healthy run: under 2 minutes
-    permissions:
+    permissions: &short-permissions
       contents: read
       actions: read # to download the build job's build
-    strategy:
+    strategy: &short-strategy
       fail-fast: false
       matrix:
         walk:
           - { on: the new front, file: next-front-venue.pw.mjs }
           - { on: the desk, file: J-derivatives-01-hl-orders-venue.pw.mjs }
-    env:
+    env: &short-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
       LOCAL_STACK_TEST_MARKETS: 'off'
-    steps:
+    steps: &short-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -377,6 +376,16 @@ jobs:
         with:
           name: real-app-journeys-build
           path: ${{ runner.temp }}/stack-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: beta-fronts
+          path: ${{ runner.temp }}/beta-fronts
+      - name: Serve the beta's Customer files on this TEST stack
+        run: |
+          dir="$RUNNER_TEMP/beta-fronts"
+          jq -e --arg sha "$GITHUB_SHA" '.head == $sha and .customerHead == $sha and .customerBetaVolt == true and .customerBuilt == true' "$dir/build-stamp.json"
+          test -s "$dir/customer/index.html"
+          echo "LOCAL_STACK_CUSTOMER_DIST=$dir/customer" >> "$GITHUB_ENV"
       - name: Start the stack on the run's build (TEST funds only)
         run: |
           tar -xf "$RUNNER_TEMP/stack-build/outputs.tar"
@@ -410,6 +419,18 @@ jobs:
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
+
+  # A focused branch run proves both short walks against the same artifact before a change to them reaches main.
+  try-short:
+    name: Try short walk (${{ matrix.walk.on }})
+    needs: [build, fronts]
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys == 'next-front-venue.pw.mjs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: *short-permissions
+    strategy: *short-strategy
+    env: *short-env
+    steps: *short-steps
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
