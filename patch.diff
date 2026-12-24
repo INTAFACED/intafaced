@@ -1,0 +1,259 @@
+diff --git a/apps/customer/src/features/trade/screen/venue-trade/fill.test.ts b/apps/customer/src/features/trade/screen/venue-trade/fill.test.ts
+index bde5fd5..025852c 100644
+--- a/apps/customer/src/features/trade/screen/venue-trade/fill.test.ts
++++ b/apps/customer/src/features/trade/screen/venue-trade/fill.test.ts
+@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
+ import { parseAmount } from '../../../../shared/money';
+ import type { ConvertQuote } from '../../venue-convert-api';
+ import { fillOf, outlayOf, type FillInput } from './fill';
++import { netOf } from './math';
+ 
+ const pair = {
+   symbol: 'BTC-USDC',
+@@ -128,6 +129,7 @@ describe('what a conversion or a trade does to the account, before it is made',
+       builderFee: { kind: 'none', reason: 'buy' },
+     });
+     expect(fillOf(input({ quote: unknownFee }))).toBeNull();
++    expect(netOf(unknownFee)).toBeNull();
+     expect(fillOf(input({ quote: null }))).toBeNull();
+     expect(fillOf(input({ resting: true, target: '' }))).toBeNull();
+     expect(fillOf(input({ ready: false, resting: true, target: '30000' }))).toBeNull();
+diff --git a/apps/customer/src/features/trade/screen/venue-trade/limit-review-step.tsx b/apps/customer/src/features/trade/screen/venue-trade/limit-review-step.tsx
+index 3044037..e347636 100644
+--- a/apps/customer/src/features/trade/screen/venue-trade/limit-review-step.tsx
++++ b/apps/customer/src/features/trade/screen/venue-trade/limit-review-step.tsx
+@@ -38,7 +38,7 @@ export function useLimitReviewStep({ conversion, limitReview }: Trade, onWallet:
+           lines={[
+             { label: t(buying ? 'You entered' : 'You sell'), value: inUnit(ask.amount, ask.from), line: 'spend' },
+             buying ? { label: t('Most it can cost'), value: inUnit(review.cost, quote), line: 'max-cost' } : null,
+-            { label: t('You get about'), value: inUnit(review.gets, ask.to), line: 'get-about' },
++            { label: t('You get about'), value: review.gets === null ? t('Not known') : inUnit(review.gets, ask.to), line: 'get-about' },
+             {
+               label: t('Target rate'),
+               value: vt('Best price value', { base: coin, price: num.exact(ask.price), quote }),
+diff --git a/apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx b/apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx
+index 4ad527d..1219325 100644
+--- a/apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx
++++ b/apps/customer/src/features/trade/screen/venue-trade/limit-review.render.test.tsx
+@@ -56,7 +56,7 @@ type Ask = { owner: string; from: string; to: string; amount: string; price: str
+ let host: HTMLDivElement;
+ let root: Root;
+ let turn = 0;
+-let market: { ask: string; role: 'maker' | 'taker'; fee: string; down: boolean };
++let market: { ask: string; role: 'maker' | 'taker'; fee: string | null; down: boolean };
+ let answers: Sent[] = [];
+ const previews: OrderIntent[] = [];
+ const prepares: Ask[] = [];
+@@ -102,7 +102,7 @@ const venueApi = {
+                 kind: 'spot',
+                 lock: { asset: 'USDC', amount: '20' },
+                 role: market.role,
+-                venueFee: { known: true, value: { asset: 'PURR', amount: market.fee } },
++                venueFee: market.fee === null ? { known: false } : { known: true, value: { asset: 'PURR', amount: market.fee } },
+                 builderFee: { known: true, value: { asset: 'PURR', amount: '0' } },
+                 builderFeeBps: null,
+                 fill: { known: true, value: { amount: '0', averagePrice: null } },
+@@ -285,6 +285,15 @@ describe('A limit convert on the venue opens a review before anything is sent (p
+     sentNothing();
+   });
+ 
++  // Catches: a fee that isn't known counted as no fee, so the review promises more than arrives (#16784).
++  it('with a fee that is not known, what arrives is not known either', async () => {
++    market.fee = null;
++    await openReview();
++    expect(line('venue-fee')).toContain('Not known');
++    expect(line('get-about')).toContain('Not known');
++    sentNothing();
++  });
++
+   // Catches: one review sends two orders when Confirm is pressed twice, or sends something else than it showed.
+   it('sends the reviewed order once, however often Confirm is pressed', async () => {
+     await openReview();
+diff --git a/apps/customer/src/features/trade/screen/venue-trade/limit-review.ts b/apps/customer/src/features/trade/screen/venue-trade/limit-review.ts
+index 12b8696..89efc39 100644
+--- a/apps/customer/src/features/trade/screen/venue-trade/limit-review.ts
++++ b/apps/customer/src/features/trade/screen/venue-trade/limit-review.ts
+@@ -12,7 +12,7 @@ export type LimitConvertReview = {
+   ask: LimitConvertAsk;
+   size: string;
+   cost: string;
+-  gets: string;
++  gets: string | null;
+   priceNow: string | null;
+   preview: VenuePreview;
+   readAt: string;
+@@ -34,12 +34,13 @@ function reviewOf(ask: LimitConvertAsk, size: bigint, preview: VenuePreview, pri
+       (sum, fee) => (fee.known && fee.value.asset === asset ? sum + parseAmount(fee.value.amount) : sum),
+       0n,
+     );
++  const feesKnown = preview.venueFee.known && preview.builderFee.known;
+   const net = (ask.side === 'buy' ? size : cost) - feesPaidIn(ask.to);
+   return {
+     ask,
+     size: formatAmount(size),
+     cost: formatAmount(cost),
+-    gets: formatAmount(net > 0n ? net : 0n),
++    gets: feesKnown ? formatAmount(net > 0n ? net : 0n) : null,
+     priceNow,
+     preview,
+     readAt,
+diff --git a/apps/customer/src/features/trade/screen/venue-trade/math.ts b/apps/customer/src/features/trade/screen/venue-trade/math.ts
+index 2e5ff05..29ec957 100644
+--- a/apps/customer/src/features/trade/screen/venue-trade/math.ts
++++ b/apps/customer/src/features/trade/screen/venue-trade/math.ts
+@@ -77,12 +77,14 @@ export function inOrder(assets: readonly string[]): string[] {
+   return [...assets].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+ }
+ 
++/** What arrives, after every fee. A fee that isn't known leaves it not known, never the amount before the fee. */
+ export function netOf(q: ConvertQuote): string | null {
+-  if (!q.fill.known) return null;
++  if (!q.fill.known || !q.venueFee.known) return null;
++  if (q.builderFee.kind === 'quote_asset' && !q.builderFee.amount.known) return null;
+   const amount = parseAmount(q.fill.amount);
+   if (q.side === 'sell' && q.fill.averagePrice === null) return null;
+   let net = q.side === 'buy' ? amount : times(amount, parseAmount(q.fill.averagePrice!));
+-  if (q.venueFee.known && q.venueFee.asset === q.to) net -= parseAmount(q.venueFee.amount);
++  if (q.venueFee.asset === q.to) net -= parseAmount(q.venueFee.amount);
+   if (q.builderFee.kind === 'quote_asset' && q.builderFee.amount.known) net -= parseAmount(q.builderFee.amount.value);
+   return net > 0n ? formatAmount(net) : '0';
+ }
+diff --git a/packages/venue-hyperliquid/src/core.ts b/packages/venue-hyperliquid/src/core.ts
+index c93a660..a962e5d 100644
+--- a/packages/venue-hyperliquid/src/core.ts
++++ b/packages/venue-hyperliquid/src/core.ts
+@@ -14,7 +14,7 @@ import {
+ } from '@intafaced/venue-contracts';
+ import { AccountFeed, type AccountMove } from './account-feed.js';
+ import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+-import { deployedMarketTerms } from './fee-rates.js';
++import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
+ import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
+ import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
+ import type { HyperliquidMarketStream, MarketStreamOptions, MarketStreamSocket } from './market-stream.js';
+@@ -756,9 +756,13 @@ export abstract class HyperliquidCore {
+       });
+     }
+     list.push(...(await this.readDexMarkets(tokens)));
+-    for (const p of arr(spot.universe, 'spotMeta.universe')) {
++    const pairs = arr(spot.universe, 'spotMeta.universe').map((p) => {
+       const pair = obj(p, 'spot pair');
+       const [b, q] = arr(pair.tokens, 'pair tokens').map((x) => int(x, 'pair token'));
++      return { pair, b, q };
++    });
++    const quoteCoins = new Set(pairs.map(({ q }) => q));
++    for (const { pair, b, q } of pairs) {
+       const base = tokens.get(b!);
+       const quote = tokens.get(q!);
+       if (!base || !quote) continue;
+@@ -773,7 +777,7 @@ export abstract class HyperliquidCore {
+         maxLeverage: null,
+         onlyIsolated: false,
+         marginTiers: null,
+-        feeTerms: { known: true, value: ACCOUNT_RATE_TERMS },
++        feeTerms: spotPairTerms(quote.name, quoteCoins.has(b)),
+         dex: null,
+         canonical: pair.isCanonical === true,
+       });
+diff --git a/packages/venue-hyperliquid/src/fee-rates.ts b/packages/venue-hyperliquid/src/fee-rates.ts
+index 5e9382d..3040b3b 100644
+--- a/packages/venue-hyperliquid/src/fee-rates.ts
++++ b/packages/venue-hyperliquid/src/fee-rates.ts
+@@ -1,5 +1,5 @@
+ import { add, compare, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+-import { marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
++import { ACCOUNT_RATE_TERMS, marketFeeRate, type MaybeKnown, type UserVenueFeeTerms, type VenueFeeRates } from '@intafaced/venue-contracts';
+ import { rateToBps } from './wire.js';
+ import type { Json } from './wire-json.js';
+ 
+@@ -7,6 +7,12 @@ const ONE = parseAmount('1');
+ const TWO = parseAmount('2');
+ const GROWTH_MODE_TIMES = parseAmount('0.1');
+ const MAX_DEPLOYER_FEE_SCALE = parseAmount('10');
++const STABLE_PAIR_TIMES = parseAmount('0.2');
++/**
++ * External: the quote coins whose pairs charge the account's own rate, seen on public fills of 23 and 24 December 2026. An "aligned"
++ * quote coin has other terms, and the venue's info endpoint doesn't say which coins are aligned, so a pair in any other coin is not known.
++ */
++const PLAIN_QUOTES: ReadonlySet<string> = new Set(['USDC', 'USDT0', 'USDE']);
+ 
+ function decimalOf(raw: Json | undefined): Amount | null {
+   if (typeof raw !== 'string') return null;
+@@ -34,6 +40,16 @@ export function deployedMarketTerms(market: { readonly [key: string]: Json }): M
+   return { known: true, value: { feeTimes: mul(growth, deployed, 'ceil'), rebateTimes: growth } };
+ }
+ 
++/**
++ * External: what a spot pair charges of the account's spot rate: a fifth, of a fee and of a rebate, where the base is itself a coin other
++ * pairs are quoted in (USDE/USDC), and the rate itself elsewhere (`isStablePair` in the same formula, and equal to the fees of public
++ * fills on 23 and 24 December 2026).
++ */
++export function spotPairTerms(quote: string, baseIsQuoteCoin: boolean): MaybeKnown<UserVenueFeeTerms> {
++  if (!PLAIN_QUOTES.has(quote)) return { known: false };
++  return { known: true, value: baseIsQuoteCoin ? { feeTimes: STABLE_PAIR_TIMES, rebateTimes: STABLE_PAIR_TIMES } : ACCOUNT_RATE_TERMS };
++}
++
+ /**
+  * External: the account's own rates from `userFees`, before a market's terms. `activeReferralDiscount` isn't in the `user*Rate` figures:
+  * the venue takes it off a fee, never off a rebate (the same formula). One that can't be read leaves every rate not known.
+diff --git a/packages/venue-hyperliquid/src/venue.test.ts b/packages/venue-hyperliquid/src/venue.test.ts
+index 59cccc1..aabf5c6 100644
+--- a/packages/venue-hyperliquid/src/venue.test.ts
++++ b/packages/venue-hyperliquid/src/venue.test.ts
+@@ -1094,6 +1094,56 @@ describe("the dead man's switch: one signed `scheduleCancel` (J-cex-spot-07, #13
+   });
+ });
+ 
++// Catches: one spot rate shown on every pair, five times too much on a pair of two quote coins (#16784); each figure is a plausible fee,
++// so nothing else sees it. The shares are what the exchange took on public fills of 23 and 24 December 2026.
++describe('the fee of a spot pair follows the pair’s own two coins', () => {
++  const coins = ['USDC', 'HYPE', 'USDE', 'USDT0', 'USDH', 'XAUT0'];
++  const pairs = ['HYPE-USDC', 'USDE-USDC', 'USDT0-USDC', 'USDH-USDC', 'XAUT0-USDT0', 'HYPE-USDE', 'HYPE-USDH'];
++  const at = (fees: Record<string, string>) => {
++    const fake = fakeVenue();
++    fake.info.userFees = () => fees;
++    fake.info.l2Book = () => ({ coin: 'X', time: NOW, levels: [[], [{ px: '1', sz: '5000', n: 1 }]] });
++    fake.info.spotMeta = () => ({
++      tokens: coins.map((name, index) => ({ name, szDecimals: 2, weiDecimals: 8, index })),
++      universe: pairs.map((pair, index) => ({ name: `@${index}`, tokens: pair.split('-').map((c) => coins.indexOf(c)), index })),
++    });
++    return venueWith(fake);
++  };
++  const said = ({ makerFeeBps, takerFeeBps }: VenueFeeRates) =>
++    [takerFeeBps, makerFeeBps].map((r) => (r.known ? formatAmount(r.value) : 'unknown'));
++  const listed = async (fees: Record<string, string>) => {
++    const markets = (await at(fees).markets(account)).value;
++    return Object.fromEntries(pairs.map((pair) => [pair, said(markets.find((m) => m.symbol === pair)!)]));
++  };
++  const rates = { userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004' };
++
++  it('two quote coins charge a fifth, any other pair the rate itself; a quote coin whose alignment can’t be read is not known', async () => {
++    expect(await listed(rates)).toEqual({
++      'HYPE-USDC': ['7', '4'],
++      'USDE-USDC': ['1.4', '0.8'],
++      'USDT0-USDC': ['1.4', '0.8'],
++      'USDH-USDC': ['1.4', '0.8'],
++      'XAUT0-USDT0': ['7', '4'],
++      'HYPE-USDE': ['7', '4'],
++      'HYPE-USDH': ['unknown', 'unknown'],
++    });
++  });
++
++  it('a rebate is a fifth too, and a referral discount comes off the fee alone', async () => {
++    const referred = { userSpotCrossRate: '0.0007', userSpotAddRate: '-0.00002', activeReferralDiscount: '0.04' };
++    expect(await listed(referred)).toMatchObject({ 'HYPE-USDC': ['6.72', '-0.2'], 'USDT0-USDC': ['1.344', '-0.04'] });
++  });
++
++  it('an order’s review names the same rate and charges it; in a coin whose alignment can’t be read its fee is not known', async () => {
++    const review = async (symbol: string, side: 'buy' | 'sell') =>
++      (await at(rates).preview(account, order({ symbol, side, amount: a('1000'), price: a('1') }))).value;
++    const bought = await review('USDE-USDC', 'buy');
++    expect(said(bought.rates!)).toEqual(['1.4', '0.8']);
++    expect(bought.venueFee).toEqual({ known: true, value: { asset: 'USDE', amount: a('0.14') } });
++    expect((await review('HYPE-USDH', 'buy')).venueFee).toEqual({ known: false });
++  });
++});
++
+ describe('preview reads the venue and sends nothing', () => {
+   const FEES = { userCrossRate: '0.00045', userAddRate: '0.00015', userSpotCrossRate: '0.0007', userSpotAddRate: '0.0004' };
+   const book = (bids: Array<[string, string]>, asks: Array<[string, string]>) => () => ({

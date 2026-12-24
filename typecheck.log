@@ -1,0 +1,11 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/customer, @intafaced/venue-hyperliquid
+   • Running typecheck in 2 packages
+   • Remote caching disabled
+
+
+ Tasks:    24 successful, 24 total
+Cached:    22 cached, 24 total
+  Time:    1.008s 
+
