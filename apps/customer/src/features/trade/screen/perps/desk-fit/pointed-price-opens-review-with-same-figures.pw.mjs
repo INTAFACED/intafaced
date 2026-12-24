@@ -20,16 +20,27 @@ test('desk at 1710x980: what the chart says at a price is what its review opens 
     }).toPass({ timeout: 30_000 });
     return tag.evaluate((el) => ({ price: el.dataset.price, net: el.dataset.net }));
   };
+  // What the tag says at the press itself: once a position is gone the chart fits its scale anew, and the same spot is another price a moment later.
   const pressHere = async () => {
+    await page.evaluate(() => {
+      const note = () => {
+        const { price, net } = document.querySelector('[data-testid="pointed-price"]')?.dataset ?? {};
+        window.saidAtPress = { price, net };
+      };
+      window.addEventListener('pointerdown', note, { capture: true, once: true });
+    });
     await page.mouse.down();
     await page.mouse.up();
+    const said = await page.evaluate(() => window.saidAtPress);
+    expect(said.price).toMatch(/\d/);
+    return said;
   };
 
   // A short of 3 ETH: above the market a stop for all of it, below the market a target.
   const exit = page.getByTestId('exit-line-review');
-  const stop = await pointAt(0.3, 'sell');
+  await pointAt(0.3, 'sell');
+  const stop = await pressHere();
   expect(stop.net).toMatch(/\d/);
-  await pressHere();
   await expect(line(exit, 'to')).toHaveAttribute('data-value', stop.price);
   await expect(line(exit, 'result')).toHaveAttribute('data-value', stop.net);
   await page.keyboard.press('Escape');
@@ -68,9 +79,8 @@ test('desk at 1710x980: what the chart says at a price is what its review opens 
     await pointAt(0.3, 'sell');
     await expect(tag).toContainText('Short, risk 200 USDC', { timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
-  const wrongAt = await tag.getAttribute('data-price');
-  await pressHere();
-  await expect(line(review, 'stop_loss')).toHaveAttribute('data-price', wrongAt);
+  const wrong = await pressHere();
+  await expect(line(review, 'stop_loss')).toHaveAttribute('data-price', wrong.price);
   const lost = Number(await line(review, 'risk-loss').getAttribute('data-loss'));
   expect(lost).toBeGreaterThan(199);
   expect(lost).toBeLessThanOrEqual(200);
