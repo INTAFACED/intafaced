@@ -86,7 +86,7 @@ export function Dock({
     };
     const places: Place[] = (
       [
-        ['worth', 'Everything you have', 'total worth balance account money', { k: 'worth' }],
+        ['worth', 'Everything you have', 'total worth balance money', { k: 'worth' }],
         ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
         ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
         ['markets', 'Markets', 'prices coins', { k: 'markets' }],
