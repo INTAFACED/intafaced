@@ -44,9 +44,6 @@ const order = (nonce: string): PreparedVenueAction => ({
   preparedAt: AT,
 });
 
-// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- something must not happen, and the clock and the locks are the database's own
-const meanwhile = (ms: number) => new Promise((go) => setTimeout(go, ms));
-
 /** Each session on the database stands for a svc-trade process of its own. */
 describe('one process prepares and signs orders at a time (trade.order_desk)', () => {
   let db: TestDatabase;
@@ -76,6 +73,27 @@ describe('one process prepares and signs orders at a time (trade.order_desk)', (
     return { sql, store: new SqlPreparedActionStore(sql), onLost: vi.fn() };
   };
   const wentSilent = () => db.sql`UPDATE trade.order_desk SET seen_at = clock_timestamp() - interval '6 seconds'`;
+  /** Whoever is at the desk said again and again that they are alive, for this long by the database's own clock. */
+  const beatsFor = async (ms: number) => {
+    const [from] = await db.sql<{ at: string }[]>`SELECT clock_timestamp()::text AS at`;
+    await vi.waitFor(
+      async () => {
+        const [row] = await db.sql<{ ms: number }[]>`
+          SELECT extract(epoch FROM seen_at - ${from!.at}::timestamptz)::float8 * 1000 AS ms FROM trade.order_desk`;
+        expect(row!.ms).toBeGreaterThan(ms);
+      },
+      { timeout: 10_000, interval: 20 },
+    );
+  };
+  /** At least so many sessions of this database stand still behind somebody else's lock. */
+  const behindALock = (sessions: number) =>
+    vi.waitFor(
+      async () => {
+        const waiting = await db.sql`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        expect(waiting.length).toBeGreaterThanOrEqual(sessions);
+      },
+      { timeout: 10_000, interval: 20 },
+    );
   /** It doesn't notice by itself: the longest a real one can go on without knowing. */
   const NEVER = { beatMs: 3_600_000, retryMs: 20 };
 
@@ -110,7 +128,7 @@ describe('one process prepares and signs orders at a time (trade.order_desk)', (
     const onWaiting = vi.fn();
     let started = false;
     const taking = takeOrderDesk(second.sql, { ...NEVER, onLost: second.onLost, onWaiting }).then(() => (started = true));
-    await meanwhile(400);
+    await beatsFor(400);
     expect(started).toBe(false);
     expect(onWaiting).toHaveBeenCalledTimes(1);
     await leave();
@@ -128,7 +146,8 @@ describe('one process prepares and signs orders at a time (trade.order_desk)', (
         () => (taken += 1),
         () => undefined,
       );
-    await meanwhile(500);
+    await vi.waitFor(() => expect(taken).toBe(1), 5_000);
+    await beatsFor(500);
     expect(taken).toBe(1);
     for (const one of crowd) expect(one.onLost).not.toHaveBeenCalled();
     await Promise.all(crowd.map((one) => one.sql.end({ timeout: 0 })));
@@ -140,17 +159,20 @@ describe('one process prepares and signs orders at a time (trade.order_desk)', (
     await old.store.insertOnce(USER, 'order:desk:6', order('6'), AT);
     let go = () => {};
     const held = new Promise<void>((resolve) => (go = resolve));
+    let nowHeld = () => {};
+    const isHeld = new Promise<void>((resolve) => (nowHeld = resolve));
     // Somebody else has this person's order row, so the signing stands still in the middle of its transaction.
     const blocker = db.sql.begin(async (tx) => {
       await tx`SELECT 1 FROM trade.user_venue_actions WHERE user_id = ${USER} AND business_key = 'order:desk:6' FOR UPDATE`;
+      nowHeld();
       await held;
     });
-    await meanwhile(100);
+    await isHeld;
     const signing = old.store.signOnce(USER, 'order:desk:6', SIGNATURE, AT);
-    await meanwhile(100);
+    await behindALock(1);
     let taken = false;
     const taking = db.sql`UPDATE trade.order_desk SET turn = turn + 1, seen_at = clock_timestamp()`.then(() => (taken = true));
-    await meanwhile(200);
+    await behindALock(2);
     expect(taken).toBe(false);
     go();
     await blocker;

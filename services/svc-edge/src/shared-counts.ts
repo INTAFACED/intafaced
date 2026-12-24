@@ -1,4 +1,5 @@
 import cluster, { type Worker } from 'node:cluster';
+import type { FastifyRateLimitStore, FastifyRateLimitStoreCtor } from '@fastify/rate-limit';
 import { Metrics } from '@intafaced/telemetry';
 import { KeyBuckets, type KeyCounts } from './rate-bucket.js';
 
@@ -32,56 +33,44 @@ export class AddressCounts {
 }
 
 type Figures = ReturnType<Metrics['figures']>;
-interface Counting {
-  address(address: string, windowMs: number): ReturnType<AddressCounts['count']>;
-  take(...given: Parameters<KeyBuckets['take']>): ReturnType<KeyBuckets['take']>;
-  usage(...given: Parameters<KeyBuckets['usage']>): ReturnType<KeyBuckets['usage']>;
-  accountUsage(...given: Parameters<KeyBuckets['accountUsage']>): ReturnType<KeyBuckets['accountUsage']>;
+interface Given {
+  readonly address: readonly [address: string, windowMs: number];
+  readonly take: Parameters<KeyBuckets['take']>;
+  readonly usage: Parameters<KeyBuckets['usage']>;
+  readonly accountUsage: Parameters<KeyBuckets['accountUsage']>;
+  readonly figures: readonly [];
 }
-type Asked = keyof Counting | 'figures';
-type Question = { readonly id: number; readonly what: Asked; readonly given: readonly unknown[] };
-type Answer = { readonly id: number; readonly said?: unknown; readonly error?: string };
-
-/** The process that starts the others answers them. */
-export function answerDoors(): void {
-  const addresses = new AddressCounts();
-  const keys = new KeyBuckets();
-  const counting: Counting = {
-    address: (address, windowMs) => addresses.count(address, windowMs, Date.now()),
-    take: (...given) => keys.take(...given),
-    usage: (...given) => keys.usage(...given),
-    accountUsage: (...given) => keys.accountUsage(...given),
-  };
-  const asking = questions();
-  const everywhere = async (): Promise<Figures> => {
-    const all = await Promise.allSettled(
-      Object.values(cluster.workers ?? {}).flatMap((door) => (door?.isConnected() ? [asking.ask((m) => door.send(m), 'figures')] : [])),
-    );
-    const total = new Metrics();
-    for (const one of all) if (one.status === 'fulfilled') total.add(one.value as Figures);
-    return total.figures();
-  };
-  cluster.on('message', (door: Worker, message: Question | Answer) => {
-    if (!('what' in message)) return asking.answered(message);
-    const { id, what, given } = message;
-    const reply = (answer: Omit<Answer, 'id'>) => void (door.isConnected() && door.send({ id, ...answer }));
-    void (async () => (what === 'figures' ? everywhere() : (counting[what] as (...all: readonly unknown[]) => unknown)(...given)))().then(
-      (said) => reply({ said }),
-      (error: unknown) => reply({ error: String(error) }),
-    );
-  });
+interface Said {
+  readonly address: ReturnType<AddressCounts['count']>;
+  readonly take: ReturnType<KeyBuckets['take']>;
+  readonly usage: ReturnType<KeyBuckets['usage']>;
+  readonly accountUsage: ReturnType<KeyBuckets['accountUsage']>;
+  readonly figures: Figures;
 }
+type Asked = keyof Given;
+type Question = { [W in Asked]: { readonly id: number; readonly what: W; readonly given: Given[W] } }[Asked];
+type Answer = { readonly id: number; readonly of: Asked; readonly said: Said[Asked] } | { readonly id: number; readonly error: string };
 
-function questions() {
+const saidTo = <W extends Asked>(what: W, answer: object): answer is { readonly said: Said[W] } => 'of' in answer && answer.of === what;
+
+/** Questions on their way from here to another process, over the line that the two were started with. */
+function questions(send: (question: Question) => void) {
   let last = 0;
   const open = new Map<number, (answer: Answer) => void>();
   return {
-    ask: (send: (question: Question) => void, what: Asked, ...given: readonly unknown[]) =>
-      new Promise<unknown>((yes, no) => {
+    ask: <W extends Asked>(what: W, make: (id: number) => Question) =>
+      new Promise<Said[W]>((yes, no) => {
         const id = (last += 1);
-        const timer = setTimeout(() => (open.delete(id), no(new Error(`the door's counter did not answer (${what})`))), ANSWER_MS);
-        open.set(id, ({ said, error }) => (clearTimeout(timer), error === undefined ? yes(said) : no(new Error(error))));
-        send({ id, what, given });
+        const timer = setTimeout(() => {
+          open.delete(id);
+          no(new Error(`the counter of the doors did not answer (${what})`));
+        }, ANSWER_MS);
+        open.set(id, (answer) => {
+          clearTimeout(timer);
+          if (saidTo(what, answer)) yes(answer.said);
+          else no(new Error('error' in answer ? answer.error : `another answer than to ${what}`));
+        });
+        send(make(id));
       }),
     answered: (answer: Answer) => {
       open.get(answer.id)?.(answer);
@@ -90,13 +79,53 @@ function questions() {
   };
 }
 
+/** The process that starts the others answers them. */
+export function answerDoors(): void {
+  const addresses = new AddressCounts();
+  const keys = new KeyBuckets();
+  const lines = new Map<number, ReturnType<typeof questions>>();
+  const lineTo = (door: Worker) => {
+    const line = lines.get(door.id) ?? questions((question) => void (door.isConnected() && door.send(question)));
+    lines.set(door.id, line);
+    return line;
+  };
+  cluster.on('exit', (door) => lines.delete(door.id));
+  const everywhere = async (): Promise<Figures> => {
+    const doors = Object.values(cluster.workers ?? {}).filter((door) => door !== undefined);
+    const all = await Promise.allSettled(doors.map((door) => lineTo(door).ask('figures', (id) => ({ id, what: 'figures', given: [] }))));
+    const total = new Metrics();
+    for (const one of all) if (one.status === 'fulfilled') total.add(one.value);
+    return total.figures();
+  };
+  const answer = (question: Question): Said[Asked] | Promise<Said[Asked]> => {
+    switch (question.what) {
+      case 'address':
+        return addresses.count(...question.given, Date.now());
+      case 'take':
+        return keys.take(...question.given);
+      case 'usage':
+        return keys.usage(...question.given);
+      case 'accountUsage':
+        return keys.accountUsage(...question.given);
+      case 'figures':
+        return everywhere();
+    }
+  };
+  cluster.on('message', (door: Worker, message: Question | Answer) => {
+    if (!('what' in message)) return lineTo(door).answered(message);
+    const { id, what } = message;
+    const reply = (said: Answer) => void (door.isConnected() && door.send(said));
+    void (async () => answer(message))().then(
+      (said) => reply({ id, of: what, said }),
+      (error: unknown) => reply({ id, error: String(error) }),
+    );
+  });
+}
+
 export interface SharedCounts {
   readonly keys: KeyCounts;
   /** The limiter's store (@fastify/rate-limit's `store`). */
-  readonly Addresses: new () => {
-    incr(address: string, done: (error: Error | null, said?: { current: number; ttl: number }) => void, windowMs: number): void;
-    child(): unknown;
-  };
+  readonly Addresses: FastifyRateLimitStoreCtor;
   /** The figures of every door together. */
   readonly figures: () => Promise<Figures>;
 }
@@ -104,30 +133,29 @@ export interface SharedCounts {
 /** One of several doors: what it counts, it asks for. Null in a process that is alone. `mine`: this door's own figures. */
 export function sharedCounts(mine: () => Figures): SharedCounts | null {
   if (!cluster.isWorker) return null;
-  const asking = questions();
   const send = (message: Question | Answer) => void process.send?.(message);
+  const { ask, answered } = questions(send);
   process.on('message', (message: Question | Answer) =>
-    'what' in message ? send({ id: message.id, said: mine() }) : asking.answered(message),
+    'what' in message ? send({ id: message.id, of: 'figures', said: mine() }) : answered(message),
   );
-  const ask = <W extends keyof Counting>(what: W, ...given: Parameters<Counting[W]>) =>
-    asking.ask(send, what, ...given) as Promise<ReturnType<Counting[W]>>;
+  class Addresses implements FastifyRateLimitStore {
+    incr(address: string, done: Parameters<FastifyRateLimitStore['incr']>[1], windowMs: number): void {
+      ask('address', (id) => ({ id, what: 'address', given: [address, windowMs] })).then(
+        (said) => done(null, said),
+        (error: Error) => done(error),
+      );
+    }
+    child(): FastifyRateLimitStore {
+      return this;
+    }
+  }
   return {
     keys: {
-      take: (...given) => ask('take', ...given),
-      usage: (...given) => ask('usage', ...given),
-      accountUsage: (...given) => ask('accountUsage', ...given),
+      take: (...given) => ask('take', (id) => ({ id, what: 'take', given })),
+      usage: (...given) => ask('usage', (id) => ({ id, what: 'usage', given })),
+      accountUsage: (...given) => ask('accountUsage', (id) => ({ id, what: 'accountUsage', given })),
     },
-    Addresses: class {
-      incr(address: string, done: (error: Error | null, said?: { current: number; ttl: number }) => void, windowMs: number): void {
-        ask('address', address, windowMs).then(
-          (said) => done(null, said),
-          (error: Error) => done(error),
-        );
-      }
-      child(): unknown {
-        return this;
-      }
-    },
-    figures: () => asking.ask(send, 'figures') as Promise<Figures>,
+    Addresses,
+    figures: () => ask('figures', (id) => ({ id, what: 'figures', given: [] })),
   };
 }

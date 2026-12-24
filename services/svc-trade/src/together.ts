@@ -40,7 +40,7 @@ const comesBy = (userId: string, at: number): boolean =>
 const WITHIN = 'within svc-trade';
 
 /** A gathered question stands in the log once, and one of its parts only when something is wrong with it. */
-export const partsSayLittle: NonNullable<FastifyServerOptions['childLoggerFactory']> = (logger, bindings, options, req) =>
+export const partsSayLittle: NonNullable<FastifyServerOptions['childLoggerFactory']> = (...[logger, bindings, options, req]) =>
   logger.child(bindings, req.socket.remoteAddress === WITHIN ? { ...options, level: 'warn' } : options);
 
 export function keepToTogether(app: FastifyInstance): void {

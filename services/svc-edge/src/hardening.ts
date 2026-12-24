@@ -1,5 +1,5 @@
 import helmet from '@fastify/helmet';
-import rateLimit, { type FastifyRateLimitStoreCtor } from '@fastify/rate-limit';
+import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { SharedCounts } from './shared-counts.js';
 import { userCopy } from './user-copy.js';
@@ -157,7 +157,7 @@ export async function registerRateLimit(app: FastifyInstance, config: RateLimitC
   await app.register(rateLimit, {
     max: config.max,
     timeWindow: config.windowMs,
-    ...(config.store ? { store: config.store as unknown as FastifyRateLimitStoreCtor } : {}),
+    ...(config.store ? { store: config.store } : {}),
     allowList: (req: FastifyRequest) => {
       const pathname = req.url.split('?')[0] ?? req.url;
       return UNTHROTTLED.has(pathname);
