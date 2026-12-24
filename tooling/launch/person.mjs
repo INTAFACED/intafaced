@@ -1,7 +1,7 @@
 // A customer of a rehearsal who uses the public address alone: signs up with the code from their post box, connects a wallet
 // of their own, puts TEST money at the stand-in exchange and trades. An answer that never came is asked for again with the
 // same signed action, as the app does, so nothing here can send an order twice by itself.
-import { createHmac, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { SITE } from './settings.mjs';
 import { exchange, pause } from './stack.mjs';
@@ -29,18 +29,6 @@ export async function post(to, seen = 0) {
     await pause(500);
   }
   throw new Error(`no code reached ${to} within a minute`);
-}
-
-/** The code an authenticator shows now (RFC 6238). */
-export function sixDigits(secret, at = Date.now()) {
-  const bits = [...secret.replace(/\s/g, '')]
-    .map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
-    .join('');
-  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
-  const mac = createHmac('sha1', key).update(counter).digest();
-  return String((mac.readUInt32BE(mac[19] & 15) & 0x7fffffff) % 1e6).padStart(6, '0');
 }
 
 const uncertain = (answer) => answer.status === 0 || answer.status >= 500 || answer.body?.outcome?.definite === false;

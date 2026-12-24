@@ -127,8 +127,6 @@ function madeUp({ env, own }, compose) {
   put('svc-protocol', 'PROTOCOL_WALLET_SESSION_ORIGINS', SITE);
   put('svc-protocol', 'PROTOCOL_VENUE_CONNECTION_TTL_SECONDS', '86400');
   put('svc-trade', 'TRADE_USER_VENUE_URL', STAND_IN_EXCHANGE);
-  // Which markets we offer. In `prod` two founders say so, market by market, and this setting is refused.
-  put('svc-trade', 'TRADE_USER_VENUE_TEST_LISTINGS', '*');
   return names;
 }
 

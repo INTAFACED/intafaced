@@ -42,7 +42,9 @@ const saysWhy = (broken) => {
 
 /** The whole platform with its public address open. It can't be `prod`: there nobody gets in without the owner's sanctions list. */
 async function open(change) {
-  const { sql, undecided } = writeSettings(ROOT, 'test', change);
+  const { invited, foundersOpen } = await import('./founders.mjs');
+  let codes;
+  const { sql, undecided } = writeSettings(ROOT, 'test', (settings) => ((codes = invited(settings)), change?.(settings)));
   setDefaultCACertificates([...getCACertificates(), writeCertificate(ROOT)]);
   alsoUse('tooling/launch/stand-in.yml');
   await build();
@@ -58,6 +60,7 @@ async function open(change) {
   note(
     `${all.length} containers healthy ${Math.round((Date.now() - from) / 1000)} s after the images were there; ${undecided.length} settings are made up, because the owner has not decided them`,
   );
+  await foundersOpen({ codes, symbols: ['BTC-PERP', 'ETH-PERP', 'BTC-USDC'], note });
 }
 
 async function badDay() {

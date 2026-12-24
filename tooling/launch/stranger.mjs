@@ -3,7 +3,8 @@
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { MARKET, Person, deposit, onRecord, post, sixDigits } from './person.mjs';
+import { totpNow } from '../scripts/local-founder-seed.mjs';
+import { MARKET, Person, deposit, onRecord, post } from './person.mjs';
 import { SITE } from './settings.mjs';
 import { ROOT, exchange, pause, run } from './stack.mjs';
 
@@ -177,7 +178,7 @@ export async function stranger({ note, fail, stay = false }) {
     await until(async () => (await onRecord(person.owner, '/open-orders')).length, 0, 'orders left at the exchange');
   });
   await step('withdraws to their own wallet', async () => {
-    const auth = await enrolOnAccount(page, sixDigits);
+    const auth = await enrolOnAccount(page, totpNow);
     const free = async () => (await onRecord(person.owner, '/balances')).find((one) => one.asset === 'USDC').free;
     const before = await free();
     await page.goto(`${SITE}/money`);
@@ -195,7 +196,7 @@ export async function stranger({ note, fail, stay = false }) {
     await page.getByRole('button', { name: /^Hold to move/ }).click({ delay: 1200, ...wait });
     // An authenticator's code works once, and this one was just used to turn it on.
     await pause(Math.max(0, (auth.step + 1) * 30_000 - Date.now()) + 500);
-    await page.getByRole('textbox', { name: 'The six digits from your authenticator' }).fill(sixDigits(auth.secret), wait);
+    await page.getByRole('textbox', { name: 'The six digits from your authenticator' }).fill(totpNow(auth.secret), wait);
     await page.getByRole('button', { name: 'Confirm', exact: true }).click();
     const paid = (text) => BigInt(text.split('.')[0]) * 10n ** 18n + BigInt((text.split('.')[1] ?? '').padEnd(18, '0'));
     await until(async () => String(paid(before) - paid(await free())), String(11n * 10n ** 18n), 'the exchange let go of');
