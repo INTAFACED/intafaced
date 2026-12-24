@@ -23,6 +23,7 @@ export const USER_VENUE_READS = {
   bestPrices: { path: '/best-prices', args: ['symbol'] },
   perpetualPrices: { path: '/perpetual-prices', args: [] },
   spotDays: { path: '/spot-days', args: [] },
+  spotNow: { path: '/spot-now', args: [] },
   fundingHistory: { path: '/funding-history', args: ['symbol', 'since'] },
   priceHistory: { path: '/price-history', args: ['symbol', 'kind', 'since'] },
   trades: { path: '/trades', args: ['symbol', 'limit'] },
