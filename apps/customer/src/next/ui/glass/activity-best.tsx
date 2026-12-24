@@ -3,6 +3,7 @@ import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 
 import type { Dec, Trade } from '../../plug.ts';
 import { add } from '../../base/dec.ts';
 import type { Day, Sums } from '../../plug/money.ts';
+import { booked, sumDigits } from '../columns/cents.ts';
 import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
 import { Why, useGap } from '../columns/state.tsx';
 import { baseOf } from '../columns/trail.ts';
@@ -121,7 +122,8 @@ export function Lead({
   const gap = useGap(everyTrade(usePlug())),
     won = days.reduce((n, d) => n + d.won, 0),
     lost = days.reduce((n, d) => n + d.lost, 0),
-    [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.');
+    [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.'),
+    digits = sums ? sumDigits([sums.closed, sums.funding, sums.fees], sums.earned) : 2;
   const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
     <div>
       <span>{n}</span>
@@ -140,9 +142,12 @@ export function Lead({
       </div>
       <Course days={days} trades={trades} />
       <div className="a-facts">
-        {fact(sums?.sold ? 'Closed and sold' : 'Trades closed', <span className={tone(sums?.closed)}>{cash(sums?.closed, true)}</span>)}
-        {fact('Funding', <span className={tone(sums?.funding)}>{cash(sums?.funding, true)}</span>)}
-        {fact('Fees', <span className={tone(sums?.fees)}>{cash(sums?.fees, true)}</span>)}
+        {fact(
+          sums?.sold ? 'Closed and sold' : 'Trades closed',
+          <span className={tone(sums?.closed)}>{booked(sums?.closed, true, digits)}</span>,
+        )}
+        {fact('Funding', <span className={tone(sums?.funding)}>{booked(sums?.funding, true, digits)}</span>)}
+        {fact('Fees', <span className={tone(sums?.fees)}>{booked(sums?.fees, true, digits)}</span>)}
         {fact(
           'Won',
           won + lost ? `${won} of ${won + lost}` : '–',

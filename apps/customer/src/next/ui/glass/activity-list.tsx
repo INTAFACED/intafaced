@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type JSX, type 
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Line } from '../../plug/money.ts';
+import { booked } from '../columns/cents.ts';
 import { Face, Sign, cash, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, summed } from '../columns/state.tsx';
 import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
@@ -333,7 +334,7 @@ function OneRow({
         )}
         <span className="name">{l ? wordsOf(l) : <>Funding of {r.all!.length} trades</>}</span>
         {paid ? (
-          <span className="n dim fee">{l!.fee === null ? 'fee not known' : !isZero(l!.fee) ? `${cash(l!.fee)} fee` : ''}</span>
+          <span className="n dim fee">{l!.fee === null ? 'fee not known' : !isZero(l!.fee) ? `${booked(l!.fee)} fee` : ''}</span>
         ) : (
           <span className={`n ${colour}`}>{l?.state === 'on its way' ? 'on its way' : figure}</span>
         )}
