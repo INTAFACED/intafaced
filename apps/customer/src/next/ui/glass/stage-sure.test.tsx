@@ -161,6 +161,37 @@ test('a coin that was bought says how much of it first, then the price, what was
     expect(box.textContent).toContain(says);
 });
 
+// Catches: a sale paid in another coin than USDC, told as a purchase: "2 USDH" where 90 arrived.
+test('a sale into another dollar is never told as a purchase', () => {
+  const sale = partial<OrderRecord>({
+    id: '0x1',
+    market: 'HYPE-USDH',
+    side: 'sell',
+    did: 'sold',
+    size: '2',
+    price: '45',
+    at: SENT,
+    from: SENT,
+    fills: ['a'],
+    fee: { amount: '0.063', asset: 'USDH' },
+    arrives: { amount: '89.937', asset: 'USDH' },
+    brings: null,
+    whole: null,
+  });
+  show(
+    { do: 'close', market: 'HYPE-USDH', share: '1', kind: 'market' } as Draft,
+    { result: 'accepted', filled: '2', price: '45', orders: ['0x1'], protected: false } as Outcome,
+    {
+      records: cell<readonly OrderRecord[]>([sale]),
+      markets: cell([partial<Market>({ id: 'HYPE-USDH', base: 'HYPE', kind: 'spot', priceStep: () => '0.001' })]),
+    },
+  );
+  expect(box.textContent).toContain('Filled2 HYPE at 45');
+  expect(box.textContent).toContain('You got, after the fee89.937 USDH');
+  expect(box.textContent).not.toContain('You paid');
+  expect(box.querySelector('.slip > strong')?.textContent).toBe('$90.00');
+});
+
 // Catches: "It waits for your price" over an order that filled in part since, and a stop for a part of the trade told as if it held all of it.
 test('an order that waited tells what filled of it since, and how much of the trade a stop covers', () => {
   const asked = { kind: 'limit', size: '1.5', price: '59.8', trigger: null, closesOnly: false, at: SENT } as const,

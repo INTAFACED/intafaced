@@ -25,7 +25,7 @@ export const idleTitle = (r: OrderRecord | null): string | null =>
   !r || r.did || !r.state || r.state === 'filled' ? null : r.state === 'waits' ? 'It waits for your price' : `It ${OVER[r.state]}`;
 
 /** A coin that was bought to own: what arrived is the coin, and the dollars are what was paid for it. */
-const owned = (r: OrderRecord): boolean => !!r.arrives && r.arrives.asset !== 'USDC';
+const owned = (r: OrderRecord): boolean => r.side === 'buy' && !!r.arrives;
 /** The one large figure of an order: what a close made, what a sale brought, how much of a coin was bought, else what it was worth. Null: it is still being read. */
 export function figureOf(made: Made): JSX.Element | null {
   const r = made.record!;
@@ -91,15 +91,19 @@ export function OrderRows({
       ) : null}
       {r?.why ? <One name="Why">{r.why}</One> : null}
       {worth && closes ? <One name="Worth">{cash(worth)}</One> : null}
-      {/* A fee in the coin is inside what was paid. One in dollars comes on top, and then this is only the worth. */}
-      {worth && r && owned(r) ? <One name={r.fee.asset === 'USDC' ? 'Worth' : 'You paid'}>{cash(worth)}</One> : null}
+      {/* A fee in the coin is inside what was paid. Any other comes on top, and then this is only the worth. */}
+      {worth && r && owned(r) ? (
+        <One name={r.fee.asset === r.arrives?.asset && market.endsWith('-USDC') ? 'You paid' : 'Worth'}>{cash(worth)}</One>
+      ) : null}
       {r?.did ? (
         <One name="Fee">{r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${many(r.fee.amount, 8)} ${r.fee.asset}`}</One>
       ) : some && made.reads ? (
         <One name="Fee">{reading}</One>
       ) : null}
       {r?.arrives && r.arrives.asset !== 'USDC' ? (
-        <One name={r.fee.asset === 'USDC' ? 'You got' : 'You got, after the fee'}>{`${many(r.arrives.amount, 8)} ${r.arrives.asset}`}</One>
+        <One
+          name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}
+        >{`${many(r.arrives.amount, 8)} ${r.arrives.asset}`}</One>
       ) : null}
       {made.alone ? <One name="This close alone">{cash(made.alone, true)}</One> : null}
       {closes && !made.amount ? <One name="What it made">{reading}</One> : null}
