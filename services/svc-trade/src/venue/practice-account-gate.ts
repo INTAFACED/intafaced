@@ -32,16 +32,16 @@ export function accountsNamed(req: Pick<FastifyRequest, 'query' | 'body' | 'url'
   while (todo.length > 0) {
     const value = todo.pop();
     if (typeof value !== 'object' || value === null) continue;
-    const { owner, subAccount } = value as { owner?: unknown; subAccount?: unknown };
-    for (const said of [owner].flat()) {
+    const fields = new Map<string, unknown>(Object.entries(value));
+    for (const said of [fields.get('owner')].flat()) {
       const address = typeof said === 'string' ? said.trim().toLowerCase() : '';
       if (!ADDRESS_RE.test(address)) continue;
-      for (const sub of [subAccount].flat()) {
+      for (const sub of [fields.get('subAccount')].flat()) {
         const named = { owner: address, subAccount: typeof sub === 'string' ? sub : null };
         found.set(`${named.owner}|${named.subAccount ?? ''}`, named);
       }
     }
-    todo.push(...Object.values(value));
+    todo.push(...fields.values());
   }
   return [...found.values()];
 }
