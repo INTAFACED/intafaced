@@ -97,7 +97,8 @@ export function allocateStanding(
         earn = value;
       } else if (part.id === 'venue') {
         const venueRow = venueByAsset.get(row.asset);
-        const lockedQty = venueRow ? parseAmount(venueRow.locked) : 0n;
+        // with what the row holds beyond the exchange's own total: an open result isn't money that can be used
+        const lockedQty = venueRow ? parseAmount(venueRow.locked) + parseAmount(row.amount) - parseAmount(venueRow.total) : 0n;
         if (lockedQty > 0n) {
           const computed = mul(lockedQty, price);
           locked = computed > value ? value : computed;
