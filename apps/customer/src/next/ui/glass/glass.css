@@ -1075,6 +1075,27 @@ body {
     display: none;
   }
 }
+/* On a small window the total keeps its room: the ranges go under the buttons, and a coin to buy is known by its name. */
+@media (max-width: 1400px) {
+  .home .hero-head {
+    display: grid;
+    grid-template: 28px 28px / minmax(0, 1fr) auto;
+    gap: 5px 22px;
+    padding-top: 13px;
+    & .hero-sum {
+      grid-row: 1/3;
+      padding-top: 4px;
+    }
+    & > .do,
+    & > .reach-room {
+      grid-column: 2;
+      justify-self: end;
+    }
+  }
+  .home :is(.offer .name small, .coins .have .far) {
+    display: none;
+  }
+}
 @media (max-width: 1560px) {
   .home .watch {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
