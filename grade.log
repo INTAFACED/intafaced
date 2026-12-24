@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: every way a test reads source text fires and names the fix
+ok 1 - every way a test reads source text fires and names the fix
+  ---
+  duration_ms: 131.340743
+  type: 'test'
+  ...
+# Subtest: data files, a tooling folder or fixture, a path under an unknown root and non-test code stay quiet
+ok 2 - data files, a tooling folder or fixture, a path under an unknown root and non-test code stay quiet
+  ---
+  duration_ms: 129.021141
+  type: 'test'
+  ...
+# Subtest: a path under a folder the test made is a generator's output; each name is the declaration in scope where it is used
+ok 3 - a path under a folder the test made is a generator's output; each name is the declaration in scope where it is used
+  ---
+  duration_ms: 124.599623
+  type: 'test'
+  ...
+# Subtest: a generated file held equal to its generator is the generator's output, not source
+ok 4 - a generated file held equal to its generator is the generator's output, not source
+  ---
+  duration_ms: 117.626742
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 548.014677
