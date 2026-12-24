@@ -617,6 +617,9 @@
 .activity .a-from:has(.lens button:first-of-type[aria-selected='true']) .a-src .name {
   width: 48px;
 }
+.activity .a-from:has(.lens button:first-of-type[aria-selected='true']):has(.a-src .name small) .a-src .name {
+  width: 76px;
+}
 .activity .a-bar {
   flex: 1;
   min-width: 30px;
