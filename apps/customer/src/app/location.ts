@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { betaShownHref } from './beta-volt';
 import { betaMoveHidden } from './feature-registry';
-import { remembersNext } from './front';
+import { loadPage, remembersNext } from './front';
 import { inNext } from './next-paths';
 
 let notOffered: { from: string; at: string } | null = null;
@@ -26,10 +26,13 @@ export function useNotOffered(path: string): string | null {
   return left && left.at === path ? left.from : null;
 }
 
+/** Whether this address opens in the new front, for this browser's person. */
+export const opensNext = (to: string) => remembersNext() && inNext(pathOf(landingOf(to)));
+
 export function navigate(to: string, replace = false) {
   const path = landingOf(to);
   // Whoever has the new front is in today's app only for what the new one doesn't draw: a way back into it loads the page.
-  if (inNext(pathOf(path)) && remembersNext()) return replace ? location.replace(path) : location.assign(path);
+  if (opensNext(to)) return loadPage(path, replace);
   noteNotOffered(to, path);
   if (replace) history.replaceState(null, '', path);
   else history.pushState(null, '', path);

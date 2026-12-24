@@ -5,7 +5,10 @@ import { FRONT_MEMORY } from './front';
 const USER = '11111111-1111-4111-8111-111111111111';
 const opened = vi.fn();
 const closed = vi.fn();
-vi.mock('../next/boot', () => ({ open: () => (opened(), closed) }));
+const waits = vi.fn();
+const waited = vi.fn();
+const wait = (askNow: () => void) => (waits(askNow), waited);
+vi.mock('../next/boot', () => ({ open: () => (opened(), closed), wait }));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -69,7 +72,7 @@ it('opens for an account on the list, and after a sign-out leaves only when the 
 // Catches: a page that stands empty until the sign-in has answered, and only then begins to fetch the screens.
 it('fetches the files while the server is still asked, and opens nothing before its yes', async () => {
   const fetched = vi.fn();
-  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed) }));
+  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed), wait }));
   let answer: (one: Response) => void = () => undefined;
   server(() => new Promise<Response>((done) => (answer = done)) as never);
   const done = (await import('./next-door')).askForNext();
@@ -103,4 +106,28 @@ it.each([
   expect(opened).toHaveBeenCalledTimes(next ? 1 : 0);
   expect(reload).toHaveBeenCalledTimes(next ? 0 : 1);
   expect(localStorage.getItem(FRONT_MEMORY)).toBe(next ? 'next' : null);
+});
+
+// Catches: a signed-in phone that opens the app while the beta takes a new version getting today's sign-in page, and forgetting the
+// new front with it. Nobody answering is not a no.
+it.each([
+  ['a signed-in person', () => session({ front: 'next' }), null, true],
+  ['somebody whose sign-in is gone, and visitors may not see it', refused, null, false],
+  ['somebody whose sign-in is gone, and visitors may see it', refused, 'next' as const, true],
+])('waits while nobody answers, and then opens what is right for %s', async (_who, answer, visitors, next) => {
+  let down = true;
+  server(answer, visitors);
+  const up = globalThis.fetch;
+  vi.stubGlobal('fetch', async (...asked: Parameters<typeof fetch>) => (down ? json({ error: 'TEST: down' }, 502) : up(...asked)));
+  const done = (await import('./next-door')).askForNext();
+  await vi.waitFor(() => expect(waits).toHaveBeenCalledOnce(), 5_000);
+  expect(opened).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
+  expect(localStorage.getItem(FRONT_MEMORY)).toBe('next');
+  down = false;
+  waits.mock.calls[0]![0]();
+  await done;
+  expect(waited).toHaveBeenCalledOnce();
+  expect(opened).toHaveBeenCalledTimes(next ? 1 : 0);
+  expect(reload).toHaveBeenCalledTimes(next ? 0 : 1);
 });

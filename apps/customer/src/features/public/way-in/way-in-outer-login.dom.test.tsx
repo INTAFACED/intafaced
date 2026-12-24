@@ -9,6 +9,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_VENUE_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
+import { FRONT_MEMORY } from '../../../app/front';
 import { closeWayIn, openWayIn, useWayIn } from '../../../app/way-in';
 import { TestSessionProvider, type Session } from '../../session';
 import WayInSheet from './WayInSheet';
@@ -120,6 +121,19 @@ describe('one press, for whoever passed the login in front of the beta', () => {
     expect(asksForMail()).toBe(false);
     expect(calls.filter((name) => name === IDENTITY_AUTH_OUTER_LOGIN.name)).toHaveLength(1);
     expect(calls).not.toContain(PROTOCOL_EMBEDDED_WALLET_CREATE.name);
+  });
+
+  // Catches: somebody who has the new front and signs in over the desk being left standing at the old one (Nino, 24 December).
+  it('somebody who has the new front is led into it, and sees nothing of the page behind the sheet', async () => {
+    const load = vi.spyOn(location, 'reload').mockImplementation(() => undefined);
+    history.replaceState(null, '', '/trade/futures?symbol=ETH-PERP');
+    localStorage.setItem(FRONT_MEMORY, 'next');
+    await open();
+    localStorage.removeItem(FRONT_MEMORY);
+    expect(who()).toBe(USER);
+    expect(load).toHaveBeenCalledOnce();
+    expect(location.search).toBe('?symbol=ETH-PERP');
+    expect(document.body.querySelector('[data-testid="way-in"]')).not.toBeNull();
   });
 
   it('somebody new gets a wallet made without a question, then the desk', async () => {

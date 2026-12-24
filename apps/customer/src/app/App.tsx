@@ -35,7 +35,7 @@ import { SessionNotice } from './SessionNotice';
 import { SessionRetryPanel, SignInPanel } from './SignInPanel';
 import { askForBank } from './ask-for-bank';
 import { ARRIVAL_PATHS } from './desk-paths';
-import { DESK_PATH, openWayIn, useWayIn, useWayInVisits } from './way-in';
+import { DESK_PATH, openWayIn, showedTheDesk, useWayIn, useWayInVisits } from './way-in';
 import { publicAuthContext } from '../features/public/auth-context';
 import { useProduct } from '../shared/product';
 
@@ -180,6 +180,7 @@ export function App() {
   useWhenSet(redirectTo ?? null, (to) => {
     navigate(to.includes('#') ? to : to + location.hash, true);
     if (to === notOffered) noteNotOffered(path, to);
+    if (path === '/' && to === DESK_PATH) showedTheDesk();
   });
   const pair = deskPairLabel(path);
   const coin = /^\/coin\/([A-Za-z0-9]+)\/?$/.exec(path)?.[1];
