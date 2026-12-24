@@ -151,8 +151,13 @@ describe('the last three months of every market', () => {
     expect(await read(400)).toEqual(new Set(symbols));
     market.lookedAt.set('M150-PERP', market.now);
     market.now += 6 * 60_000;
-    expect(await read(400)).toEqual(new Set([...symbols.slice(0, 40), 'M150-PERP']));
+    const looked = [...symbols.slice(0, 40), 'M150-PERP'];
+    expect(await read(400)).toEqual(new Set(looked));
     market.now += 3 * 60_000;
-    expect(await read(400)).toEqual(new Set(symbols.filter((symbol, i) => i >= 40 && symbol !== 'M150-PERP')));
+    expect(await read(400)).toEqual(new Set());
+    // 10:31: a new half hour has begun, and what people look at is read first in it
+    market.now += 2 * 60_000;
+    expect(await read(41)).toEqual(new Set(looked));
+    expect(await read(400)).toEqual(new Set(symbols.filter((symbol) => !looked.includes(symbol))));
   });
 });

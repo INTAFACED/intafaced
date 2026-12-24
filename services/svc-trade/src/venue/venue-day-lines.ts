@@ -21,9 +21,8 @@ const FIRST_DAY_MS = Date.UTC(2023, 0, 1);
 const RETRY_DAYS_MS = 5 * 60_000;
 const LISTED_TTL_MS = 60_000;
 const RETRY_MS = 30_000;
-/** A candle holds half an hour, so a line is read again at the latest after this, and never sooner than after `SOONEST_MS`. */
-const FRESH_FOR_MS = 30 * 60_000;
-const SOONEST_MS = 5 * 60_000;
+/** How often a line is read again, in minutes. Each goes into half an hour: when a new candle begins, every line has its turn. */
+const ROUNDS = [5, 10, 15, 30] as const;
 /** What people look at comes round sooner than the rest: so many of the most traded, and what somebody opened or needed for their own line. */
 const MOST_TRADED = 40;
 const LOOKED_AT_FOR_MS = HOUR_MS;
@@ -195,7 +194,7 @@ export function pastOf(known: Past | undefined, days: readonly Candle[], now: nu
  * the whole box, and the watches that guard a person's position draw on the same background share. So this reads one market
  * a pace: those never read first, the most traded of them first, then those whose home exchange has closed since, then the one
  * that is longest overdue, and nothing while every line is fresh. The price at that close comes from the same read, which reaches
- * back to it. What people look at and the rest each take at most a third of the paces, so with a fast pace both come round sooner.
+ * back to it. A fast pace makes the rounds shorter: what people look at and the rest each take at most a third of the paces.
  * Play money answers from what it hears live, and its reader keeps the allowance: there a fast pace asks the exchange for nothing more.
  *
  * The same pace reads every market's days: all of them once, in one read of at most about 45 units, and after that only the day that
@@ -305,13 +304,13 @@ export class VenueDayLines implements DayLinesReader {
     await this.deps.store.save(this.venueId, next, line);
   }
 
-  /** The one that waits longest for its turn, measured by how often it should come round. Where two wait the same, the most traded. */
+  /** The one that waits longest for its turn, measured by its round, and what people look at counts twice. */
   private nextOf(symbols: readonly string[], closedAt: ReadonlyMap<string, Date>, now: number): string | null {
     const { door, paceMs } = this.deps;
     const near = new Set(
       symbols.filter((symbol, place) => place < MOST_TRADED || now - (door.lookedAt.get(symbol) ?? 0) < LOOKED_AT_FOR_MS),
     );
-    const roundOf = (many: number) => Math.min(FRESH_FOR_MS, Math.max(SOONEST_MS, 3 * many * paceMs));
+    const roundOf = (many: number) => (ROUNDS.find((minutes) => minutes * 60_000 >= 3 * many * paceMs) ?? 30) * 60_000;
     const soon = roundOf(near.size);
     const later = Math.max(soon, roundOf(symbols.length - near.size));
     let best: { symbol: string; waits: number } | null = null;
@@ -322,8 +321,8 @@ export class VenueDayLines implements DayLinesReader {
       const first = line === undefined || (closed !== undefined && line.atClose?.at !== closed.toISOString());
       const readAt = first ? 0 : Date.parse(line.readAt);
       const round = near.has(symbol) ? soon : later;
-      if (now - tried < RETRY_MS || now - readAt < round) continue;
-      const waits = (now - Math.max(tried, readAt)) / round;
+      if (now - tried < RETRY_MS || Math.floor(now / round) === Math.floor(readAt / round)) continue;
+      const waits = ((now - Math.max(tried, readAt)) / round) * (near.has(symbol) ? 2 : 1);
       if (best === null || waits > best.waits) best = { symbol, waits };
     }
     return best?.symbol ?? null;
