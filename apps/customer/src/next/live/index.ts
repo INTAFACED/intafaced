@@ -17,6 +17,7 @@ import { createAlerts } from './alerts';
 import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
+import { createCopy } from './copy';
 import { createDaily } from './daily';
 import { keeper } from './kept';
 import { createLists, readLists } from './lists';
@@ -297,6 +298,15 @@ const ownRules = createRules({
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
+const copied = createCopy({
+  api: () => api.read(),
+  owner,
+  changed() {
+    reloadAllVenueReads();
+    orders.lookAgain();
+  },
+});
+
 /** What stands on the page from the last visit until the newest answers are there. */
 const { remembered, start: remember } = createRemembered({
   userId,
@@ -344,6 +354,10 @@ const plug: Plug = {
   holdings: then.holdings,
   seen,
   money: withMoves(moneyWith(sending.money), sending),
+  /** Only play money can be a copy. */
+  get copy() {
+    return access.status()?.venue.practice ? copied : undefined;
+  },
   positions: account.positions,
   orders: account.orders,
   fills: account.fills,

@@ -8,6 +8,7 @@
  * Whoever needs a field that is missing adds it here, optional, with a comment, and says so in the report. Nobody renames
  * or removes one alone: this file is the same in the app and in the design ground.
  */
+import type { CopyPart } from './plug/copy.ts';
 import type { MarketsPart } from './plug/markets.ts';
 import type { Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
@@ -956,6 +957,8 @@ export interface Plug {
   person?: PersonHere;
   /** What the person has, what may leave and what is on its way: `plug/money.ts`. */
   money?: Money;
+  /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
+  copy?: CopyPart;
   /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
   /** Practice only: forget everything this person did and begin again. */

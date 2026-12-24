@@ -13,6 +13,7 @@ import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
+import { askTrades, takeBack } from './copied.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -287,6 +288,12 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       row(`public:${e.address.slice(0, 10)}`, `See ${e.name}`, 'public account address whale watch look follow', 'read only', [
         act('look', 'See this account', { to: 'look', address: e.address }),
       ]);
+  if (plug.copy && !visitor) {
+    const now = val(plug.copy.now.read());
+    one('use my trades', 'Use my trades', 'copy hyperliquid account address import paste play money practice', askTrades(plug.copy));
+    if (now && now.at !== 'none' && now.made)
+      one('clear the copy', 'Clear the copied account', 'undo copy trades hyperliquid back', takeBack(plug.copy));
+  }
   if (plug.again) {
     const { again } = plug;
     one(

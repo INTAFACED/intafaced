@@ -7,6 +7,7 @@ import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
+import { KEEPS, useTrades } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, wordProblem, blanksOf } from './lines.ts';
@@ -626,6 +627,9 @@ export function find(s: Seen, raw: string): readonly Group[] {
             { is: 'look', address: text.trim() },
             `look|${text.trim()}`,
           ),
+          ...(s.plug.copy
+            ? [step(s, `use ${text.trim()}`, 'Use its trades as play money', KEEPS, useTrades(s.plug.copy, text.trim()))]
+            : []),
         ],
       },
     ];
