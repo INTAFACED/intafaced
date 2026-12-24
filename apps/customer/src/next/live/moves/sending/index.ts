@@ -25,15 +25,15 @@ import { listed } from '../../money/lists';
 import { names } from '../../money/named';
 import { peopleOf } from '../../money/moves';
 import { isDollar } from '../../money/past';
-import { depositRoute, wallet } from '../../money/reads';
-import type { Refusal } from '../../orders/words';
+import { askTill, depositRoute, spending, till, wallet } from '../../money/reads';
+import { refusedAs, type Refusal } from '../../orders/words';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
 import { bookOf, type Book, type Entry } from './book';
 import { nodeFor, pay } from './pay';
 import type { Known, Purse } from './person';
 import { rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
-import type { InFacts, OutFacts } from './ways';
+import type { InFacts, OutFacts, TillFacts } from './ways';
 
 const TERMS_MS = 60_000;
 /** The same read, under the same name, as the one the account's own figures use. */
@@ -97,6 +97,63 @@ const inNow = derive((get): InFacts | Why => {
     may: sub(holds(coin), gone(route, rows, [], Date.now())),
     gas: { coin: gas, has: holds(gas) },
   };
+});
+
+// ---------------------------------------------------------------- Spending
+
+const BLOCKS = 20;
+/** How long a block takes on a network now, in seconds, from its last ones. Null: they don't say. */
+const paceOn = perKey((key) => {
+  const [address = '', chain = ''] = key.split(' ');
+  return read<{ value: number | null; asOf: string }>(
+    `next-pace:${key}`,
+    async () => {
+      const node = nodeFor(address, Number(chain));
+      const at = async (block: string) => {
+        const now = (await node?.('eth_getBlockByNumber', [block, false]).catch(() => null)) as {
+          number?: string;
+          timestamp?: string;
+        } | null;
+        return now?.number && now.timestamp ? { number: Number(now.number), at: Number(now.timestamp) } : null;
+      };
+      const last = await at('latest');
+      const before = last && last.number > BLOCKS ? await at(`0x${(last.number - BLOCKS).toString(16)}`) : null;
+      const value = last && before && last.at > before.at ? (last.at - before.at) / BLOCKS : null;
+      return { ok: true, data: { value, asOf: new Date().toISOString() } };
+    },
+    60_000,
+  );
+});
+type Told = NonNullable<Extract<ReturnType<typeof till>, { value: unknown }>['value']>;
+function tillFacts({ into, leaves }: Told, rows: readonly Entry[], pace: number | null): TillFacts {
+  const { up } = venueStatus.read();
+  const may = dec(leaves);
+  return {
+    coin: into.asset,
+    may: may === null ? null : sub(may, gone('spending', rows, [], Date.now())),
+    fee: dec(into.fee),
+    door: {
+      chainId: into.chainId,
+      network: up?.deposit?.chainId === into.chainId ? networkOf(up.deposit) : networkLabel(into.chainId).name,
+      token: into.token,
+      decimals: into.decimals,
+      address: into.address,
+      blocks: into.blocks,
+    },
+    takes: pace === null ? null : Math.ceil(pace * into.blocks),
+  };
+}
+const NO_TILL: Refusal = { refused: 'next.no_route', words: 'Spending takes no money in and pays none out right now.' };
+const tillGlance = derive((get): TillFacts | Why => {
+  if (spending(get) === null) return { why: 'You have no Spending yet.' };
+  const [now, rows, { address }] = [till(get), get(mine), get(owner)];
+  if (!has(now)) return why(now);
+  if (rows === null) return UNKEPT;
+  if (now.value === null) return { why: NO_TILL.words };
+  if (address === null) return { why: 'Open your wallet first: it signs.' };
+  get(venueStatus);
+  const pace = answered(get(paceOn(`${address} ${now.value.into.chainId}`)));
+  return tillFacts(now.value, rows, has(pace) ? pace.value : null);
 });
 
 // ---------------------------------------------------------------- to somebody
@@ -280,9 +337,22 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     contract: contractAt,
     verified: () => soon(level),
     passed: passedOn,
+    till: async (kept) => {
+      const now = await askTill();
+      if (!now.ok) return refusedAs(now);
+      const { address } = owner.read();
+      if (now.data === null || address === null) return NO_TILL;
+      const pace = answered(paceOn(`${address} ${now.data.into.chainId}`).read());
+      return tillFacts(now.data, kept, has(pace) ? pace.value : null);
+    },
+    credits: async () => {
+      const now = await askTill();
+      return now.ok ? (now.data?.credits ?? null) : null;
+    },
     glance: {
       out: whileAsked(outNow),
       in: whileAsked(inNow),
+      till: whileAsked(tillGlance),
       purses: whileAsked(pursesGlance),
       others: whileAsked(othersGlance),
       verified: whileAsked(

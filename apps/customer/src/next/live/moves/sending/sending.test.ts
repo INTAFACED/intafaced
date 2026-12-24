@@ -497,7 +497,7 @@ describe('one confirmation puts money in once', () => {
 describe('what can’t go this way says so in one sentence', () => {
   it.each([
     [{ do: 'send', asset: 'USDC', amount: '5', from: 'spending', to: FRIEND }, 'Money in Spending can’t be sent to somebody from here.'],
-    [{ do: 'move', asset: 'USDC', amount: '5', from: 'spending', to: 'wallet' }, 'Spending can’t be filled or emptied from here.'],
+    [{ do: 'move', asset: 'ETH', amount: '5', from: 'wallet', to: 'spending' }, 'Only USDC goes between your wallet and Spending.'],
     [{ do: 'move', asset: 'ETH', amount: '5', from: 'wallet', to: 'trading' }, 'Only USDC goes between your wallet and trading.'],
   ] satisfies [MoneyDraft, string][])('%o', async (draft, said) => {
     const tab = world({ wallet: '80' }).tab();
