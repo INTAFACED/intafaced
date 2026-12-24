@@ -24,6 +24,7 @@ import {
   useShell,
   val,
 } from './core';
+import { asMeant } from './parts/plan';
 import { ChartPreview, usePreviewMarket } from './ChartPreview';
 import { Window } from './look';
 import { parts, useBench, useDesk } from './boxes/Boxes';
@@ -111,7 +112,7 @@ function Effect({ draft }: { draft: Draft }) {
     { market } = useShell(),
     q = useQuote(('market' in draft && draft.market) || market);
   if (s.is !== 'known' || q.is !== 'known') return <small className="warn">Waiting for prices and balances.</small>;
-  const v = p.preview(draft),
+  const v = p.preview(asMeant(draft)),
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0];
   return (
     <div className="effect">
@@ -139,19 +140,21 @@ function Effect({ draft }: { draft: Draft }) {
 function Ask({ box }: { box: Box }) {
   const a = box.state.ask;
   if (!a) return null;
+  // Steps are counted, what goes with it isn't.
+  const Lines = a.ask.grave ? 'ol' : 'ul';
   return (
     <div className="commandAsk">
       <b>{a.ask.title}</b>
       {a.ask.note && <p className={a.ask.grave ? 'grave' : ''}>{a.ask.note.split('\n')[0]}</p>}
       {a.ask.note?.includes('\n') && (
-        <ol>
+        <Lines>
           {a.ask.note
             .split('\n')
             .slice(1)
             .map((x) => (
               <li key={x}>{x}</li>
             ))}
-        </ol>
+        </Lines>
       )}
       {a.ask.fields.map((f, i) => (
         <div key={f.id}>
@@ -172,7 +175,7 @@ function Ask({ box }: { box: Box }) {
         </button>
         <span role="status">{box.state.hint}</span>
         <button className="minor" aria-disabled={box.state.working || undefined} onClick={() => box.command.submit()}>
-          {a.ask.go ?? 'Continue'} <Shortcut keys="mod+enter" />
+          {a.ask.go ?? 'Continue'} <Shortcut keys={a.ask.grave ? 'mod+enter' : 'enter'} />
         </button>
       </div>
     </div>

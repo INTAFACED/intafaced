@@ -59,6 +59,7 @@ import { AGAIN, Commands, useLook, useDeskReader } from './Commands';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
+import { LeftToday } from './Moved';
 import { ticketDraft } from './waits/typed';
 import './desk.css';
 import './commands.css';
@@ -308,6 +309,7 @@ function Footer() {
         <span className="sayShort">{online ? 'Reconnecting…' : 'Offline'}</span>
       </span>
       <span>{p.mode === 'practice' ? 'Play money' : p.mode === 'watching' ? 'View only' : 'Practice network'}</span>
+      <LeftToday />
       {waits &&
         (waits.length > 1 ? (
           <span className="warn">Finding out what happened to {waits.length} orders.</span>

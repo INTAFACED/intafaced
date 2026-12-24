@@ -594,6 +594,17 @@
 .summit {
   & .boxHost>.chart:has(+.chart){visibility:hidden;grid-area:1/1}
   & .boxHost>.chart+.chart{grid-area:1/1}
+  /* Something of their own that they may take, in one grey line. It has no place when there is nothing to offer. */
+  & .offer{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;gap:2px 4px;font-size:var(--sm);line-height:1.35;color:var(--soft);text-align:start}
+  & .offer:enabled:hover{color:var(--fg)}
+  & .offer kbd{margin-inline-start:2px}
+  & .window .statement+.offer,& .window .offer+.warn{margin-top:8px}
+  /* Its words end where the price above them ends, and go on over the empty cells before it. The key stands behind them. */
+  & .offerRow td{position:relative}
+  & .offerRow .offer{position:absolute;inset-block:0;inset-inline-end:25px;margin:0;flex-wrap:nowrap;align-items:center;line-height:1}
+  & .offerRow kbd{position:absolute;inset-inline-start:100%;margin:0;top:calc(50% - 8px);visibility:hidden}
+  @container (max-width:820px){& .offerRow .offer{inset-inline-end:21px}}
+  & tr:focus-within+.offerRow kbd,& .offerRow:focus-within kbd{visibility:visible}
   & .ledger .stopHint{display:none}
   & .ledger:has(.openPositions tr[data-moving]) .head .after{display:none}
   & .ledger:not(:has(.keepHead)):has(.openPositions tbody tr:focus-within) .stopHint{display:block}
