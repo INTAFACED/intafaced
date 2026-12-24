@@ -38,7 +38,8 @@ import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
 import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, onItsWay, useBack, useTyped } from './stage-parts.tsx';
-import { Ends, Review, ReviewSale } from './stage-sure.tsx';
+import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
+import { useRecord } from '../columns/made.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import { Why } from '../columns/state.tsx';
 
@@ -1221,6 +1222,13 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
   useOn([!!o], () => {
     if (asked && !o) back();
   });
+  const gone = useRecord(o ? null : id);
+  if (gone)
+    return (
+      <div className="form receipt">
+        <OrderSlip made={gone} />
+      </div>
+    );
   if (!o)
     return (
       <div className="form">
