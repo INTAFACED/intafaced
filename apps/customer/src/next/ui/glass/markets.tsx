@@ -69,7 +69,7 @@ const num = (v: string | null | undefined): number | null => (v === null || v ==
 const COLUMNS: readonly Column[] = [
   { k: 'line', w: 60, word: 'Its day', tells: 'The last 24 hours', of: null },
   { k: 'price', w: 74, word: 'Price', tells: 'The price of now', of: null },
-  { k: 'day', w: 58, word: 'Today', tells: 'How far it moved in 24 hours', of: (f) => num(f.day) },
+  { k: 'day', w: 58, word: '24h', tells: 'How far it moved in 24 hours', of: (f) => num(f.day) },
   { k: 'times', w: 58, word: '× usual', tells: 'How many times as far as on a usual day', of: (f) => num(f.times) },
   { k: 'week', w: 56, word: 'Week', tells: 'How far it moved in 7 days', of: (f) => num(f.week) },
   { k: 'month', w: 56, word: 'Month', tells: 'How far it moved in 30 days', of: (f) => num(f.month) },
@@ -280,12 +280,12 @@ function Overview({ on, pick, walk }: { on: string | null; pick(id: string): voi
   );
   return (
     <div className="overview">
-      <Pane className="whole" edge={20} label="The whole market today">
+      <Pane className="whole" edge={20} label="The whole market in 24 hours">
         <header className="w-head">
           <div>
             <h1>
               {!whole
-                ? 'The market today'
+                ? 'The market in 24 hours'
                 : far
                   ? `${far} of ${counted.length} move at least twice as far as usual`
                   : `A calm day: none of ${counted.length} moves twice as far as usual`}

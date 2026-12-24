@@ -122,7 +122,7 @@ function Top({ face, name, sub, market }: { face: ReactNode; name: string; sub: 
             <Price live id={market} />
           </b>
           <small>
-            <Moved live id={market} /> today
+            <Moved live id={market} /> in 24h
           </small>
         </span>
       ) : null}

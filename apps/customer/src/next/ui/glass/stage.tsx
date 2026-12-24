@@ -313,11 +313,11 @@ function CoinIs({
     );
   const where = whereOf(plug, a);
   const cells: [string, string, string?][] = [
-    ...(lo && hi ? ([['Today', `${priced(m, lo)} – ${priced(m, hi)}`]] as [string, string][]) : []),
+    ...(lo && hi ? ([['24 hours', `${priced(m, lo)} – ${priced(m, hi)}`]] as [string, string][]) : []),
     ['Week', pct(f?.week, 1), tone(f?.week)],
     ['Month', pct(f?.month, 1), tone(f?.month)],
     ['3 months', pct(f?.quarter, 1), tone(f?.quarter)],
-    ['Traded today', f?.volume ? `$${brief(f.volume)}` : '–'],
+    ['Traded in 24h', f?.volume ? `$${brief(f.volume)}` : '–'],
     ['Usual day', f?.usual ? `±${pct(f.usual, 1, false)}` : '–'],
     ['From its top', f?.top ? pct(`-${f.top.below.replace('-', '')}`, 0) : '–'],
   ];
@@ -337,7 +337,7 @@ function CoinIs({
             <Price live id={market} />
           </strong>
           <p>
-            <Moved live id={market} /> today
+            <Moved live id={market} /> in 24h
           </p>
         </div>
         <div className="c-len">
