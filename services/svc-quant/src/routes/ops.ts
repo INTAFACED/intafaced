@@ -23,7 +23,7 @@ import {
 import { quantLakeCaptureInputSchema } from '@intafaced/contracts/quant-research';
 import { quantSupportSourceSchema } from '@intafaced/contracts/quant-team';
 import { router, scopedProcedure } from '@intafaced/contracts/trpc';
-import { assertOpsRunsLimit, optionalWindowBound, requireWindowBound } from '../runs/limit.js';
+import { assertOpsRunsLimit, optionalWindowBound } from '../runs/limit.js';
 import { blankTemplateRules } from '../templates/rules.js';
 import { parseLimit, parseWhole } from '../quota/quota.js';
 import { requireIdempotencyKey } from '../studio/keys.js';
@@ -72,17 +72,6 @@ const inlineSchema4 = z.object({
     }),
   ),
   nextCursor: z.string().nullable(),
-});
-const inlineSchema5 = z
-  .object({
-    from: z.string().optional().nullable(),
-    to: z.string().optional().nullable(),
-  })
-  .optional();
-const inlineSchema6 = z.object({
-  byKind: z.object({ backtest: z.number().int(), sandbox: z.number().int(), paper: z.number().int() }),
-  byOutcome: z.array(z.object({ outcome: z.string(), count: z.number().int() })),
-  asOf: z.string(),
 });
 const inlineSchema7 = z.object({
   name: z.enum(QUANT_OWNER_CRITERIA),
@@ -174,25 +163,6 @@ export function opsRoutes(core: QuantCore) {
               outcome: row.outcome,
             })),
             nextCursor: page.nextCursor,
-          };
-        } catch (err) {
-          toTrpc(err);
-        }
-      }),
-
-    runCounts: scopedProcedure('admin:read', { module: 'quant', plane: 'fiat' })
-      .input(inlineSchema5)
-      .output(inlineSchema6)
-      .query(async ({ input }) => {
-        try {
-          const counts = await runs.counts({
-            from: requireWindowBound(input?.from, 'from'),
-            to: requireWindowBound(input?.to, 'to'),
-          });
-          return {
-            byKind: { backtest: counts.byKind.backtest, sandbox: counts.byKind.sandbox, paper: counts.byKind.paper },
-            byOutcome: counts.byOutcome.map((row) => ({ outcome: row.outcome, count: row.count })),
-            asOf: counts.asOf,
           };
         } catch (err) {
           toTrpc(err);

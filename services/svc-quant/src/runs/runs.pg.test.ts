@@ -314,24 +314,13 @@ describe('quant run records, detail, clone, claim, and the operator list', () =>
     expect(onlyB.runs.every((row) => row.userId === ACCOUNT_B)).toBe(true);
     expect(onlyB.runs.some((row) => row.userId === ACCOUNT_A)).toBe(false);
 
-    const counts = await admin.ops.runCounts({ from: '2020-01-01T00:00:00.000Z', to: '2030-01-01T00:00:00.000Z' });
-    const total = counts.byKind.backtest + counts.byKind.sandbox;
-    const outcomeTotal = counts.byOutcome.reduce((sum, row) => sum + row.count, 0);
-    expect(outcomeTotal).toBe(total);
-    expect(counts.byKind.sandbox).toBeGreaterThanOrEqual(2);
-    expect(counts.byKind.backtest).toBeGreaterThanOrEqual(3);
-    expect(counts.asOf).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    const packed = JSON.stringify({ page1, onlyB, counts });
+    const packed = JSON.stringify({ page1, onlyB });
     expect(packed).not.toContain('equity');
     expect(packed).not.toContain('50000');
     expect(packed).not.toContain('trades');
 
     await expect(a.ops.runs({ limit: 10 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
-    await expect(a.ops.runCounts({ from: '2020-01-01T00:00:00.000Z', to: '2030-01-01T00:00:00.000Z' })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
     await expect(admin.ops.runs({})).rejects.toMatchObject({ message: expect.stringContaining('quant.ops_runs_limit_unset') });
-    await expect(admin.ops.runCounts({})).rejects.toMatchObject({ message: expect.stringContaining('quant.ops_runs_from_unset') });
     await expect(
       app.createCaller(edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'anon' })).ops.runs({ limit: 10 }),
     ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });

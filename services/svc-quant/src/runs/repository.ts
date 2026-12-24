@@ -1,14 +1,4 @@
-import type {
-  ClaimRow,
-  PaperSettings,
-  RunCounts,
-  RunHistoryPage,
-  RunKind,
-  RunListPage,
-  StoredPaperRun,
-  StoredRun,
-  StoredRunResult,
-} from './types.js';
+import type { ClaimRow, PaperSettings, RunHistoryPage, RunKind, RunListPage, StoredPaperRun, StoredRun, StoredRunResult } from './types.js';
 
 export interface BeginRun {
   readonly userId: string | null;
@@ -52,7 +42,6 @@ export interface RunRepository {
     readonly limit: number;
     readonly cursor: string | null;
   }): Promise<RunListPage>;
-  counts(input: { readonly from: string; readonly to: string }): Promise<RunCounts>;
   okKinds(input: { readonly userId: string }): Promise<{ readonly backtest: boolean; readonly sandbox: boolean }>;
   claimOnce(input: ClaimInput): Promise<ClaimRow>;
   history(input: {

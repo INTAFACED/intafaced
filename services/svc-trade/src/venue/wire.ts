@@ -17,7 +17,6 @@ import { createFeeSaverClient } from './fee-saver-client.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { VenueReadCallers } from './venue-read-callers.js';
 import { registerInternalVenueDeposits } from './internal-deposits.js';
-import { registerInternalEquity } from './internal-equity.js';
 import { registerInternalOurFills } from './internal-our-fills.js';
 import { registerInternalRealised } from './internal-realised.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
@@ -217,11 +216,6 @@ export function wireUserVenue(deps: {
   registerInternalVenueDeposits(app, { door: userVenue, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
   registerInternalOurFills(app, {
     fills: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
-    secret: env.INTERNAL_SERVICE_SECRET,
-    s2s: doorS2s,
-  });
-  registerInternalEquity(app, {
-    equity: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
     secret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,
   });

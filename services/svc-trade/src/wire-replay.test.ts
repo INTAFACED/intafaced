@@ -33,7 +33,6 @@ import { VenueStatements } from './venue/venue-statements.js';
 import { StatementExports } from './statements/statement-export.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import { registerLeadCheck } from './copy/lead-api.js';
-import { readSupportOrder, registerSupportOrderRead } from './support/order-read.js';
 import { createTradeRouter } from './router.js';
 import { LeadDesk, parseLeadMinVenueUsdc, parseLeadReapplyWait } from './copy/lead-applications.js';
 import { parseLeadDailyBuyCap, parseLeadPairHolding } from './copy/lead-trading.js';
@@ -231,7 +230,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   });
   retainRawBody(app);
   registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
-  registerSupportOrderRead(app, { read: (orderId) => readSupportOrder(sql, orderId), secret: env.INTERNAL_SERVICE_SECRET, s2s: undefined });
   const trade = new TradeService(sql, {
     accountAdmission: tradingControls,
     marketLifecycle,

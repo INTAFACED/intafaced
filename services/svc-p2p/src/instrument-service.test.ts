@@ -14,8 +14,6 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY, InstrumentError } from './instruments.js';
 import { createP2pRouter } from './router.js';
 import { P2pErasure } from './erasure.js';
-import { BlockRfqService } from './block-rfq.js';
-import { MemoryBlockQuoteStore } from './block-rfq-store.js';
 import { confirmedInstrumentStepUp, confirmedReleaseStepUp, confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
 
 beforeEach(() => {
@@ -183,7 +181,6 @@ describe('svc-p2p payment instruments', () => {
     });
     api = createP2pRouter(p2p, instruments, new P2pErasure(sql), {
       contractEscrow: deals.setting(ASSET),
-      blockRfq: new BlockRfqService(new MemoryBlockQuoteStore()),
       takeGate: metTakeGate(),
       takeStepUp: confirmedTakeStepUp(),
       releaseStepUp: confirmedReleaseStepUp(),
@@ -447,22 +444,6 @@ describe('svc-p2p payment instruments', () => {
         'merchants.withdraw': { reason: 'probing' },
         'merchants.decide': { userId: SELLER, to: 'approved', reason: 'probing' },
         'merchants.history': { userId: SELLER },
-        'rfq.quote': {
-          takerId: SELLER,
-          side: 'sell',
-          asset: ASSET,
-          fiatCurrency: 'USD',
-          size: '1',
-          price: '1',
-          expiresAt: '2099-01-01T00:00:00.000Z',
-          capacity: 'principal',
-          firmness: 'firm',
-        },
-        'rfq.accept': { quoteId: crypto.randomUUID() },
-        'rfq.expire': { quoteId: crypto.randomUUID() },
-        'rfq.get': { quoteId: crypto.randomUUID() },
-        'rfq.allocate': { quoteId: crypto.randomUUID(), allocations: [{ receivingAccount: 'probe' }] },
-        'rfq.giveUp': { quoteId: crypto.randomUUID(), receivingAccount: 'probe' },
         'disputes.contractRuling': { tradeId: trade.id },
         'disputes.escalate': { disputeId: crypto.randomUUID(), reason: 'probe', clientRequestId: 'probe-escalate' },
         'ops.offers': { status: 'active', limit: 1 },

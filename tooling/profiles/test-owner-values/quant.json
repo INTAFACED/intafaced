@@ -41,16 +41,6 @@
       "value": "100",
       "note": "TEST: our own margin-call warning when equity falls to the margin used, shown as ours beside the venue's published maximum leverage and maintenance level (J-algo-dev-02 #5)."
     },
-    "QUANT_SHARE_RATE": {
-      "service": "quant",
-      "value": "30",
-      "note": "TEST public reads of one share link allowed in one window, so a journey can open a shared result a few times."
-    },
-    "QUANT_SHARE_WINDOW_SEC": {
-      "service": "quant",
-      "value": "60",
-      "note": "TEST window for the share read limit, in seconds."
-    },
     "QUANT_RELEASE_NOTE_MAX": {
       "service": "quant",
       "value": "500",

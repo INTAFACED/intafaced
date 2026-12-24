@@ -51,8 +51,6 @@ export const QUANT_RUN_RESULT_CAP_UNSET = 'quant.run_result_cap_unset' as const;
 export const QUANT_RUN_RESULT_TOO_LARGE = 'quant.run_result_too_large' as const;
 export const QUANT_CLAIM_PNL_UNSET = 'quant.claim_pnl_unset' as const;
 export const QUANT_OPS_RUNS_LIMIT_UNSET = 'quant.ops_runs_limit_unset' as const;
-export const QUANT_OPS_RUNS_FROM_UNSET = 'quant.ops_runs_from_unset' as const;
-export const QUANT_OPS_RUNS_TO_UNSET = 'quant.ops_runs_to_unset' as const;
 export const QUANT_DISCLOSURE_UNSET = 'quant.disclosure_unset' as const;
 export const QUANT_DISCLOSURE_VERSION_STALE = 'quant.disclosure_version_stale' as const;
 export const QUANT_PARAM_UNSET = 'quant.param_unset' as const;
@@ -71,14 +69,6 @@ export const QUANT_BACKTEST_RULES_REQUIRED = 'quant.backtest_rules_required' as 
 export const QUANT_HOLDOUT_DATE_UNSET = 'quant.holdout_date_unset' as const;
 export const QUANT_HOLDOUT_OVERLAP = 'quant.holdout_overlap' as const;
 export const QUANT_ACCOUNT_RULE_UNSET = 'quant.account_rule_unset' as const;
-export const QUANT_SHARE_RATE_UNSET = 'quant.share_rate_unset' as const;
-export const QUANT_SHARE_WINDOW_UNSET = 'quant.share_window_unset' as const;
-export const QUANT_SHARE_RATE_LIMITED = 'quant.share_rate_limited' as const;
-export const QUANT_EMBED_ORIGINS_UNSET = 'quant.embed_origins_unset' as const;
-export const QUANT_SHARE_NOT_FOUND = 'quant.share_not_found' as const;
-export const QUANT_SHARE_SEQ_UNSET = 'quant.share_seq_unset' as const;
-export const QUANT_SHARE_SEQ_STALE = 'quant.share_seq_stale' as const;
-export const QUANT_SHARE_TOKEN_UNSET = 'quant.share_token_unset' as const;
 export const QUANT_RELEASE_NOTE_LIMIT_UNSET = 'quant.release_note_limit_unset' as const;
 export const QUANT_VERSION_NOT_FOUND = 'quant.version_not_found' as const;
 export const QUANT_QUOTA_UNSET = 'quant.quota_unset' as const;
@@ -159,8 +149,6 @@ export type QuantCode =
   | typeof QUANT_RUN_RESULT_TOO_LARGE
   | typeof QUANT_CLAIM_PNL_UNSET
   | typeof QUANT_OPS_RUNS_LIMIT_UNSET
-  | typeof QUANT_OPS_RUNS_FROM_UNSET
-  | typeof QUANT_OPS_RUNS_TO_UNSET
   | typeof QUANT_DISCLOSURE_UNSET
   | typeof QUANT_DISCLOSURE_VERSION_STALE
   | typeof QUANT_PARAM_UNSET
@@ -179,14 +167,6 @@ export type QuantCode =
   | typeof QUANT_HOLDOUT_DATE_UNSET
   | typeof QUANT_HOLDOUT_OVERLAP
   | typeof QUANT_ACCOUNT_RULE_UNSET
-  | typeof QUANT_SHARE_RATE_UNSET
-  | typeof QUANT_SHARE_WINDOW_UNSET
-  | typeof QUANT_SHARE_RATE_LIMITED
-  | typeof QUANT_EMBED_ORIGINS_UNSET
-  | typeof QUANT_SHARE_NOT_FOUND
-  | typeof QUANT_SHARE_SEQ_UNSET
-  | typeof QUANT_SHARE_SEQ_STALE
-  | typeof QUANT_SHARE_TOKEN_UNSET
   | typeof QUANT_RELEASE_NOTE_LIMIT_UNSET
   | typeof QUANT_VERSION_NOT_FOUND
   | typeof QUANT_QUOTA_UNSET

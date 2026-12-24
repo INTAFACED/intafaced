@@ -1,4 +1,4 @@
-import type { QuantBacktestResult, QuantMetric, QuantPublicResult, QuantReport, QuantSeriesSummary } from '@intafaced/contracts';
+import type { QuantBacktestResult, QuantMetric, QuantReport, QuantSeriesSummary } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 
 function seriesSummary(equity: QuantBacktestResult['equity']): QuantSeriesSummary {
@@ -126,24 +126,5 @@ export function reportOf(result: QuantBacktestResult): QuantReport {
         rows: [row('claimLabel', result.claimLabel), row('simulated', 'true'), row('live', 'false')],
       },
     ],
-  };
-}
-
-export function publicResultOf(result: QuantBacktestResult): QuantPublicResult {
-  return {
-    claimLabel: result.claimLabel,
-    simulated: true,
-    live: false,
-    symbol: result.symbol,
-    window: result.window,
-    coverage: result.coverage,
-    costs: result.costs,
-    totals: result.totals,
-    metrics: result.metrics,
-    verdict: result.verdict,
-    checks: result.checks,
-    warnings: result.log.filter((line) => line.level === 'warn'),
-    charts: seriesSummary(result.equity),
-    variantCount: result.variantCount,
   };
 }

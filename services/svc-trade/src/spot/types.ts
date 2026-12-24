@@ -231,7 +231,6 @@ export type TradeErrorCode =
   | 'trade.fee_product_unpublished'
   | 'trade.rebate_recipe_unavailable'
   | 'trade.min_fee_recipe_unavailable'
-  | 'trade.unsettled_asset_class_listing'
   | 'trade.options_settlement_law_unset'
   | 'trade.options_fixing_unconfigured'
   | 'trade.options_terms_incomplete'

@@ -546,35 +546,6 @@ export function createPostgresRunRepository(
       return { backtest: rows[0]?.backtest === true, sandbox: rows[0]?.sandbox === true };
     },
 
-    async counts(input) {
-      const rows = await query<{ kind: string; outcome_code: string | null; n: string }>(
-        sql,
-        `SELECT kind, outcome_code, count(*)::text AS n
-         FROM ${runs}
-         WHERE started_at >= $1::timestamptz AND started_at < $2::timestamptz
-         GROUP BY kind, outcome_code`,
-        [input.from, input.to],
-      );
-      const byOutcome = new Map<string, number>();
-      let backtest = 0;
-      let sandbox = 0;
-      let paper = 0;
-      for (const row of rows) {
-        const count = Number(row.n);
-        if (!Number.isInteger(count)) throw new QuantError('quant.params_invalid', 'run count is not an integer');
-        if (row.kind === 'backtest') backtest += count;
-        if (row.kind === 'sandbox') sandbox += count;
-        if (row.kind === 'paper') paper += count;
-        const outcome = row.outcome_code ?? '';
-        byOutcome.set(outcome, (byOutcome.get(outcome) ?? 0) + count);
-      }
-      return {
-        byKind: { backtest, sandbox, paper },
-        byOutcome: [...byOutcome.entries()].map(([outcome, count]) => ({ outcome, count })),
-        asOf: new Date().toISOString(),
-      };
-    },
-
     async claimOnce(input: ClaimInput) {
       return sql.begin(async (tx) => {
         const byRun = await query<ClaimSql>(tx, `SELECT * FROM ${claims} WHERE run_id = $1`, [input.runId]);

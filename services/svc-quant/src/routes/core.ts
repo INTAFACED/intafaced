@@ -46,7 +46,6 @@ import {
   QUANT_DISPUTE_NOT_FOUND,
   QUANT_EDIT_LOCKED,
   QUANT_EDIT_LOCK_UNSET,
-  QUANT_EMBED_ORIGINS_UNSET,
   QUANT_ENVIRONMENT_REQUIRED,
   QUANT_ENVIRONMENT_UNKNOWN,
   QUANT_GATE_CRITERIA_UNSET,
@@ -69,9 +68,7 @@ import {
   QUANT_MONTECARLO_MIN_TRADES_UNSET,
   QUANT_MONTECARLO_RUNS_UNSET,
   QUANT_MONTECARLO_TRADES_INSUFFICIENT,
-  QUANT_OPS_RUNS_FROM_UNSET,
   QUANT_OPS_RUNS_LIMIT_UNSET,
-  QUANT_OPS_RUNS_TO_UNSET,
   QUANT_PAPER_FEE_UNSET,
   QUANT_PAPER_MANUAL_ORDER_UNSUPPORTED,
   QUANT_PERMISSION_DENIED,
@@ -94,11 +91,6 @@ import {
   QUANT_SANDBOX_MAX_OPS_UNSET,
   QUANT_SANDBOX_MAX_SOURCE_UNSET,
   QUANT_SANDBOX_UNWIRED,
-  QUANT_SHARE_NOT_FOUND,
-  QUANT_SHARE_RATE_LIMITED,
-  QUANT_SHARE_RATE_UNSET,
-  QUANT_SHARE_SEQ_UNSET,
-  QUANT_SHARE_WINDOW_UNSET,
   QUANT_SIGNAL_RULES_SANDBOX,
   QUANT_SIMULATED_AS_LIVE,
   QUANT_STAGE_TRANSITION_INVALID,
@@ -120,7 +112,6 @@ import { type RunRepository } from '../runs/repository.js';
 import { type RunResultBody, type StoredPaperRun } from '../runs/types.js';
 import { STUDIO_SERVICE_ALLOWLIST, resolveStudioAccount } from '../studio/scope.js';
 import { type SandboxDeps } from '../sandbox/run.js';
-import { type ShareRepository } from '../share/repository.js';
 import { type StoredCollaborator, type StoredLock, type TeamRepository, grantActive, lockLive } from '../team/repository.js';
 import { type StrategyDetail, type StrategyOrganisation, type StrategyRepository, type WriteReceipt } from '../studio/repository.js';
 import { type TemplateRepository } from '../templates/repository.js';
@@ -182,7 +173,6 @@ function trpcOf(err: QuantError): TRPCError {
   const code =
     err.code === QUANT_STUDIO_NOT_FOUND ||
     err.code === QUANT_RUN_NOT_FOUND ||
-    err.code === QUANT_SHARE_NOT_FOUND ||
     err.code === QUANT_VERSION_NOT_FOUND ||
     err.code === QUANT_TEMPLATE_NOT_FOUND ||
     err.code === QUANT_LISTING_NOT_FOUND ||
@@ -215,11 +205,7 @@ function trpcOf(err: QuantError): TRPCError {
               err.code === QUANT_RUN_RESULT_TOO_LARGE ||
               err.code === QUANT_CLAIM_PNL_UNSET ||
               err.code === QUANT_DISCLOSURE_UNSET ||
-              err.code === QUANT_EMBED_ORIGINS_UNSET ||
-              err.code === QUANT_SHARE_RATE_UNSET ||
               err.code === QUANT_RELEASE_NOTE_LIMIT_UNSET ||
-              err.code === QUANT_SHARE_WINDOW_UNSET ||
-              err.code === QUANT_SHARE_RATE_LIMITED ||
               err.code === QUANT_SIGNAL_RULES_SANDBOX ||
               err.code === QUANT_QUOTA_UNSET ||
               err.code === QUANT_QUOTA_EXCEEDED ||
@@ -262,8 +248,6 @@ function trpcOf(err: QuantError): TRPCError {
                   err.code === QUANT_STRATEGY_VERSION_UNSET ||
                   err.code === QUANT_LIST_CURSOR_INVALID ||
                   err.code === QUANT_OPS_RUNS_LIMIT_UNSET ||
-                  err.code === QUANT_OPS_RUNS_FROM_UNSET ||
-                  err.code === QUANT_OPS_RUNS_TO_UNSET ||
                   err.code === QUANT_RISK_CAP_INVALID
                 ? 'BAD_REQUEST'
                 : err.code === 'quant.sandbox_timeout'
@@ -320,13 +304,6 @@ export interface QuantRouterDeps extends SandboxDeps {
   readonly lifecycle?: LifecycleRepository;
   readonly runResultCap?: number | null;
   readonly releaseNoteMax?: number | null;
-  readonly share?: {
-    readonly repository: ShareRepository;
-    readonly rate: number | null;
-    readonly windowSec: number | null;
-    readonly embedOrigins: readonly string[] | null;
-    readonly now?: () => number;
-  };
 }
 
 export function alertView(row: StoredAlert) {
@@ -536,7 +513,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     if (!reason) throw new QuantError(QUANT_QUOTA_REASON_UNSET, 'reason — a quota change needs a reason');
     return reason;
   }
-  const shares = deps.share?.repository;
   const releaseNoteMax = deps.releaseNoteMax ?? null;
   function releaseNoteOf(raw: string | undefined): string {
     const note = raw?.trim() ?? '';
@@ -549,10 +525,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     }
     return note;
   }
-  const shareRate = deps.share?.rate ?? null;
-  const shareWindowSec = deps.share?.windowSec ?? null;
-  const embedOrigins = deps.share?.embedOrigins ?? null;
-  const shareNow = deps.share?.now ?? (() => Date.now());
   const studioServices = new Set(deps.studioServiceAllowlist ?? STUDIO_SERVICE_ALLOWLIST);
 
   async function replayOf(accountId: string, idempotencyKey: string | null | undefined): Promise<WriteReceipt | null> {
@@ -570,43 +542,6 @@ export function createQuantCore(deps: QuantRouterDeps) {
     return found
       ? { published: true as const, version: found.version, text: found.text, publishedAt: found.publishedAt }
       : { published: false as const };
-  }
-
-  function requireShareLimits(): { readonly rate: number; readonly windowMs: number } {
-    if (shareRate === null || !Number.isInteger(shareRate) || shareRate < 0) {
-      throw new QuantError(QUANT_SHARE_RATE_UNSET, 'share rate — the public read limit is not set');
-    }
-    if (shareWindowSec === null || !Number.isInteger(shareWindowSec) || shareWindowSec < 1) {
-      throw new QuantError(QUANT_SHARE_WINDOW_UNSET, 'share window — the public read window is not set');
-    }
-    if (!shares) throw new QuantError(QUANT_DATABASE_URL_UNSET, 'DATABASE_URL is unset');
-    return { rate: shareRate, windowMs: shareWindowSec * 1000 };
-  }
-
-  function requireSeq(value: unknown): number {
-    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) {
-      throw new QuantError(QUANT_SHARE_SEQ_UNSET, 'seq — the number of links the screen read is unset');
-    }
-    return value;
-  }
-
-  function sharePath(token: string): string {
-    return `/quant/share/${token}`;
-  }
-
-  function embedOf(token: string | null): {
-    embed: { snippet: string; origins: string[] } | null;
-    embedRefusal: 'quant.embed_origins_unset' | null;
-  } {
-    if (embedOrigins === null || embedOrigins.length === 0) {
-      return { embed: null, embedRefusal: QUANT_EMBED_ORIGINS_UNSET };
-    }
-    if (!token) return { embed: null, embedRefusal: null };
-    const origins = [...embedOrigins];
-    return {
-      embed: { snippet: `<iframe src="${sharePath(token)}" title="Historical simulation — not a forecast"></iframe>`, origins },
-      embedRefusal: null,
-    };
   }
 
   async function ownedBar(accountId: string, runId: string): Promise<{ id: string; stored: StoredBacktest }> {
@@ -762,21 +697,12 @@ export function createQuantCore(deps: QuantRouterDeps) {
     runLimitsFor,
     runDeps,
     quotaReason,
-    shares,
     releaseNoteMax,
     releaseNoteOf,
-    shareRate,
-    shareWindowSec,
-    embedOrigins,
-    shareNow,
     studioServices,
     replayOf,
     accountOf,
     currentDisclosure,
-    requireShareLimits,
-    requireSeq,
-    sharePath,
-    embedOf,
     ownedBar,
     ownedStrategyVersion,
     team,

@@ -72,7 +72,6 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.fx_not_spot': { ccxt: 'NotSupported', status: 403 },
   'trade.fx_holiday_calendar_unpublished': { ccxt: 'BadRequest', status: 400 },
   'trade.fx_holiday': { ccxt: 'ExchangeNotAvailable', status: 503 },
-  'trade.unsettled_asset_class_listing': { ccxt: 'BadRequest', status: 400 },
   'trade.options_settlement_law_unset': { ccxt: 'BadRequest', status: 400 },
   'trade.options_fixing_unconfigured': { ccxt: 'BadRequest', status: 400 },
   'trade.options_terms_incomplete': { ccxt: 'BadRequest', status: 400 },

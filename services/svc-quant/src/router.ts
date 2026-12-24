@@ -16,7 +16,6 @@ import { paperRoutes } from './routes/paper.js';
 import { lifecycleRoutes } from './routes/lifecycle.js';
 import { liveRoutes } from './routes/live.js';
 import { backtestRoutes } from './routes/backtest.js';
-import { resultRoutes } from './routes/result.js';
 import { approvalRoutes } from './routes/approval.js';
 import { lakeRoutes } from './routes/lake.js';
 import { sandboxRoutes } from './routes/sandbox.js';
@@ -45,7 +44,6 @@ export function createQuantRouter(deps: QuantRouterDeps) {
     lifecycle: lifecycleRoutes(core),
     live: liveRoutes(core),
     backtest: backtestRoutes(core),
-    result: resultRoutes(core),
     approval: approvalRoutes(core),
     lake: lakeRoutes(core),
     sandbox: sandboxRoutes(core),

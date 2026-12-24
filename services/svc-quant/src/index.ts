@@ -15,7 +15,6 @@ import {
   tradeVenuePricePort,
 } from './engine/ports.js';
 import { openDisclosureRepository } from './disclosure/open.js';
-import { openShareRepository } from './share/open.js';
 import { openTemplateRepository } from './templates/open.js';
 import { env } from './env.js';
 import { quantReadyHonesty } from './ready-honesty.js';
@@ -68,7 +67,6 @@ const runs = openRunRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_M
 const disclosure = openDisclosureRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
 const templates = openTemplateRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
 const lifecycle = openLifecycleRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
-const shares = openShareRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
 const notify = openNotifyRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
 const risk = openRiskRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX });
 const team = openTeamRepository({ DATABASE_URL: env.DATABASE_URL, DATABASE_POOL_MAX: env.DATABASE_POOL_MAX }, quota.gate);
@@ -84,15 +82,6 @@ const lakeSettings: LakeSettings = {
 };
 const lakeSql = env.DATABASE_URL && env.DATABASE_POOL_MAX ? postgres(env.DATABASE_URL, { max: 2, onnotice: () => undefined }) : null;
 const lakeStore = lakeSql ? createPostgresLakeStore(lakeSql) : createMemoryLakeStore();
-
-function embedOrigins(raw: string | undefined): readonly string[] | null {
-  if (!raw) return null;
-  const origins = raw
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-  return origins.length === 0 ? null : origins;
-}
 
 export const appRouter = createQuantRouter({
   wired: isolateWired,
@@ -141,12 +130,6 @@ export const appRouter = createQuantRouter({
   },
   dataLake: { store: lakeStore, settings: lakeSettings },
   releaseNoteMax: env.QUANT_RELEASE_NOTE_MAX === undefined ? null : Number(env.QUANT_RELEASE_NOTE_MAX),
-  share: {
-    repository: shares.repository,
-    rate: env.QUANT_SHARE_RATE === undefined ? null : Number(env.QUANT_SHARE_RATE),
-    windowSec: env.QUANT_SHARE_WINDOW_SEC === undefined ? null : Number(env.QUANT_SHARE_WINDOW_SEC),
-    embedOrigins: embedOrigins(env.QUANT_EMBED_ORIGINS),
-  },
 });
 export type AppRouter = typeof appRouter;
 

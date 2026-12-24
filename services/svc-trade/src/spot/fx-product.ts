@@ -1,8 +1,9 @@
 import { TRADING_SCHEDULES } from '@intafaced/contracts/instruments';
-import { FOREX_SETTLEMENT_SOCKET } from './forex-settlement.js';
 import { type Market } from './types.js';
 
 const FX_PRODUCT = 'fx' as const;
+
+const FOREX_SETTLEMENT_SOCKET = 'socket.forex-settlement' as const;
 
 export function isFxProduct(market: Pick<Market, 'assetClass'>): boolean {
   return market.assetClass === 'forex';

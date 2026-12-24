@@ -1368,10 +1368,6 @@ export class P2pService {
     this.tradingEnabled = enabled;
   }
 
-  isTradingEnabled(): boolean {
-    return this.tradingEnabled;
-  }
-
   private assertSellNotLocked(selling: boolean): void {
     if (!selling) return;
     const seconds = this.securityChangeLockSeconds;

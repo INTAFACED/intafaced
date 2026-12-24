@@ -7,12 +7,10 @@ import {
   signPrincipalHeader,
   type QuantSignalRules,
 } from '@intafaced/contracts';
-import { QUANT_RESULT_SHARE_EMBED } from '@intafaced/contracts/quant-result-share-procedures';
+import { QUANT_BACKTEST_REPORT } from '@intafaced/contracts/quant-backtest-procedures';
 import { createQuantRouter } from '../router.js';
 import { createMemoryRunRepository } from '../runs/memory-repository.js';
 import { RUN_RESULT_MAX_BYTES } from '../runs/limit.js';
-import type { RunRepository } from '../runs/repository.js';
-import type { ShareLink, ShareRepository } from '../share/repository.js';
 import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 import { tradeFeePort, tradeHistoryPort } from '../engine/ports.js';
 
@@ -27,15 +25,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const SECRET = 'a-quant-run-read-embed-test-edge-secret-long-enough';
+const SECRET = 'a-quant-report-owner-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const ACCOUNT_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const HOUR = 3_600_000;
 const T0 = Date.parse('2026-10-20T00:00:00.000Z');
 const NOW = T0 + 48 * HOUR;
-const TOKEN = 'placeholder-share-token';
-const ORIGIN = 'https://embed.test';
 
 const RULES: QuantSignalRules = {
   symbol: 'BTC/USDT',
@@ -84,42 +80,19 @@ function tradeFetch() {
   };
 }
 
-function shareBook(links: Map<string, { link: ShareLink; token: string }>): ShareRepository {
-  const refuse = async (): Promise<never> => {
-    throw new Error('not used by the embed');
-  };
-  return {
-    list: refuse,
-    create: refuse,
-    revoke: refuse,
-    openPublic: refuse,
-    matchActive: async ({ accountId, runId, token }) => {
-      const found = links.get(runId);
-      return found && found.link.accountId === accountId && found.link.revokedAt === null && found.token === token ? found.link : null;
-    },
-  };
-}
-
-type Share = { rate: number | null; windowSec: number | null; embedOrigins: readonly string[] | null };
-const SHARE_SET: Share = { rate: 5, windowSec: 60, embedOrigins: [ORIGIN] };
-
-function setup(options: { runs?: RunRepository; share?: Share } = {}) {
+function setup() {
   const fetch = tradeFetch();
-  const runs = options.runs ?? createMemoryRunRepository(RUN_RESULT_MAX_BYTES);
-  const links = new Map<string, { link: ShareLink; token: string }>();
-  const share = options.share ?? SHARE_SET;
   const appRouter = createQuantRouter({
     wired: true,
     venueVaultSet: false,
     limits: { maxOps: 5_000, maxSource: 8_000 },
     strategies: createMemoryStrategyRepository(),
-    runs,
+    runs: createMemoryRunRepository(RUN_RESULT_MAX_BYTES),
     history: tradeHistoryPort({ tradeUrl: 'http://trade.test', now: () => NOW, fetch }),
     fees: tradeFeePort({ tradeUrl: 'http://trade.test', fetch }),
     now: () => NOW,
-    share: { repository: shareBook(links), rate: share.rate, windowSec: share.windowSec, embedOrigins: share.embedOrigins },
   });
-  return { a: appRouter.createCaller(signed(ACCOUNT_A)), b: appRouter.createCaller(signed(ACCOUNT_B)), runs, links };
+  return { a: appRouter.createCaller(signed(ACCOUNT_A)), b: appRouter.createCaller(signed(ACCOUNT_B)) };
 }
 
 async function barRun(a: ReturnType<typeof setup>['a']) {
@@ -145,21 +118,6 @@ async function barRun(a: ReturnType<typeof setup>['a']) {
   return { strategyId: strategy.id, runId: run.runId };
 }
 
-function linkFor(runId: string, accountId = ACCOUNT_A, revokedAt: string | null = null): { link: ShareLink; token: string } {
-  return {
-    token: TOKEN,
-    link: {
-      runId,
-      accountId,
-      seq: 0,
-      key: `result.share:${runId}:0`,
-      tokenHash: 'hash',
-      createdAt: new Date(NOW).toISOString(),
-      revokedAt,
-    },
-  };
-}
-
 async function refusalOf(call: Promise<unknown>): Promise<{ code: string; status: string }> {
   const err = (await call.then(
     () => null,
@@ -169,31 +127,20 @@ async function refusalOf(call: Promise<unknown>): Promise<{ code: string; status
   return { code: /^(quant\.[a-z0-9_]+)/.exec(err.message ?? '')?.[1] ?? `unnamed: ${err.message}`, status: err.code ?? '' };
 }
 
-describe('result.share.embed through its record', () => {
-  // Catches: the snippet handed out for a token that is not this run's active link (another run's, a revoked one, or
-  // another account's run), or a refusal sent that the record does not declare; no other test calls the embed in memory.
-  it('gives the owner the snippet for the active link, and refuses every other case by name', async () => {
-    const { a, b, links } = setup();
+describe('backtest.report through its record', () => {
+  // Catches: a report handed to another account, or a refusal sent that the record does not declare.
+  it('gives the owner the report, and refuses another account and an unknown run by name', async () => {
+    const { a, b } = setup();
     const { runId } = await barRun(a);
-    links.set(runId, linkFor(runId));
-    const shown = await a.result.share.embed({ runId, token: TOKEN });
-    expect(QUANT_RESULT_SHARE_EMBED.output.parse(shown)).toEqual(shown);
-    expect(shown.origins).toEqual([ORIGIN]);
-    expect(shown.snippet).toContain(TOKEN);
+    const shown = await a.backtest.report({ runId });
+    expect(QUANT_BACKTEST_REPORT.output.parse(shown)).toEqual(shown);
+    expect(shown.runId).toBe(runId);
 
-    const refusals: [string, Promise<unknown>][] = [
-      ['quant.share_token_unset', a.result.share.embed({ runId })],
-      ['quant.share_token_unset', a.result.share.embed({ runId, token: '  ' })],
-      ['quant.share_token_unset', a.result.share.embed({ runId, token: 7 })],
-      ['quant.share_not_found', a.result.share.embed({ runId, token: 'another-token' })],
-      ['quant.run_not_found', b.result.share.embed({ runId, token: TOKEN })],
-      ['quant.run_not_found', a.result.share.embed({ runId: 'no-such-run', token: TOKEN })],
-    ];
-    for (const [code, call] of refusals) {
-      expect(await refusalOf(call)).toEqual({ code, status: QUANT_RESULT_SHARE_EMBED.refusals[code] });
+    for (const call of [b.backtest.report({ runId }), a.backtest.report({ runId: 'no-such-run' })]) {
+      expect(await refusalOf(call)).toEqual({
+        code: 'quant.run_not_found',
+        status: QUANT_BACKTEST_REPORT.refusals['quant.run_not_found'],
+      });
     }
-
-    links.set(runId, linkFor(runId, ACCOUNT_A, new Date(NOW).toISOString()));
-    expect(await refusalOf(a.result.share.embed({ runId, token: TOKEN }))).toEqual({ code: 'quant.share_not_found', status: 'NOT_FOUND' });
   });
 });

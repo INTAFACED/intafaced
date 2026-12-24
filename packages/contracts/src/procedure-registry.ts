@@ -182,7 +182,6 @@ import * as m_quant_paper_procedures from './quant-paper-procedures.js';
 import * as m_quant_preview_procedures from './quant-preview-procedures.js';
 import * as m_quant_quick_start_procedures from './quant-quick-start-procedures.js';
 import * as m_quant_quota_procedures from './quant-quota-procedures.js';
-import * as m_quant_result_share_procedures from './quant-result-share-procedures.js';
 import * as m_quant_sandbox_procedures from './quant-sandbox-procedures.js';
 import * as m_quant_strategy_settings_procedures from './quant-strategy-settings-procedures.js';
 import * as m_quant_studio_procedures from './quant-studio-procedures.js';
@@ -1605,6 +1604,7 @@ const part_quant_backtest_procedures: readonly ProcedureRecord[] = [
   m_quant_backtest_procedures.QUANT_BACKTEST_HISTORY,
   m_quant_backtest_procedures.QUANT_BACKTEST_RENAME,
   m_quant_backtest_procedures.QUANT_BACKTEST_GET,
+  m_quant_backtest_procedures.QUANT_BACKTEST_REPORT,
 ];
 
 const part_quant_health_procedures: readonly ProcedureRecord[] = [m_quant_health_procedures.QUANT_HEALTH];
@@ -1661,15 +1661,6 @@ const part_quant_preview_procedures: readonly ProcedureRecord[] = [m_quant_previ
 const part_quant_quick_start_procedures: readonly ProcedureRecord[] = [m_quant_quick_start_procedures.QUANT_QUICK_START];
 
 const part_quant_quota_procedures: readonly ProcedureRecord[] = [m_quant_quota_procedures.QUANT_QUOTA_GET];
-
-const part_quant_result_share_procedures: readonly ProcedureRecord[] = [
-  m_quant_result_share_procedures.QUANT_BACKTEST_REPORT,
-  m_quant_result_share_procedures.QUANT_RESULT_SHARE_GET,
-  m_quant_result_share_procedures.QUANT_RESULT_SHARE_CREATE,
-  m_quant_result_share_procedures.QUANT_RESULT_SHARE_REVOKE,
-  m_quant_result_share_procedures.QUANT_RESULT_SHARE_PUBLIC,
-  m_quant_result_share_procedures.QUANT_RESULT_SHARE_EMBED,
-];
 
 const part_quant_sandbox_procedures: readonly ProcedureRecord[] = [
   m_quant_sandbox_procedures.QUANT_SANDBOX_CAPABILITIES,
@@ -2272,7 +2263,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_quant_preview_procedures,
   ...part_quant_quick_start_procedures,
   ...part_quant_quota_procedures,
-  ...part_quant_result_share_procedures,
   ...part_quant_sandbox_procedures,
   ...part_quant_strategy_settings_procedures,
   ...part_quant_studio_procedures,

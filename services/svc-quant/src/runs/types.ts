@@ -83,12 +83,6 @@ export interface RunListPage {
   readonly nextCursor: string | null;
 }
 
-export interface RunCounts {
-  readonly byKind: { readonly backtest: number; readonly sandbox: number; readonly paper: number };
-  readonly byOutcome: readonly { readonly outcome: string; readonly count: number }[];
-  readonly asOf: string;
-}
-
 export interface ClaimRow {
   readonly id: string;
   readonly runId: string;

@@ -8,7 +8,7 @@ import { env } from './env.js';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { installP2pS2sRawBody, p2pInternalServiceOf } from './s2s-auth.js';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
-import { type SweepPassHanded, registerSweepDoor, sweepPasses } from './sweep-door.js';
+import { oneAtATime } from './sweep-tick.js';
 import { ageTakeQuote } from './test-age-door.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import {
@@ -35,8 +35,6 @@ import { createIdentityHolderNameRule } from './holder-name.js';
 import { createIdentityPublicProfile } from './public-profile.js';
 import { OpsReads } from './ops/ops-reads.js';
 import { createP2pRouter, type P2pRouter } from './router.js';
-import { BlockRfqService } from './block-rfq.js';
-import { SqlBlockQuoteStore } from './block-rfq-store.js';
 import { isModerationConfigured, parseModeratorUserIds } from './moderation-auth.js';
 import { moderationOnPublicDoor } from './moderation-honesty.js';
 import { P2pErasure } from './erasure.js';
@@ -77,9 +75,6 @@ const sql = postgres(env.DATABASE_URL, {
 
 await sql`SELECT 1 FROM p2p.p2p_trades LIMIT 1`.catch((cause) => {
   throw new Error('p2p schema is missing — run migrations before starting svc-p2p', { cause });
-});
-await sql`SELECT 1 FROM p2p.block_quotes LIMIT 1`.catch((cause) => {
-  throw new Error('p2p.block_quotes is missing — run migrations before starting svc-p2p', { cause });
 });
 
 const bus = await JetStreamEventBus.connect({
@@ -160,10 +155,6 @@ const moderatorUserIds = parseModeratorUserIds(env.P2P_MODERATOR_USER_IDS);
 
 const merchants: MerchantService = new MerchantService(sql, p2p);
 
-const blockRfq = new BlockRfqService(new SqlBlockQuoteStore(sql), {
-  isTradingEnabled: () => p2p.isTradingEnabled(),
-});
-
 const takeGate = createTakeGate({
   contact: env.IDENTITY_URL ? createIdentityContactReader({ identityUrl: env.IDENTITY_URL }) : unwiredContactReader(),
 });
@@ -188,7 +179,6 @@ export const appRouter = createP2pRouter(
   {
     moderatorUserIds,
     offerLimits,
-    blockRfq,
     approvals: actionApprovals,
     instrumentKeyProvider: instrumentKey.instrumentKeyProvider,
     opsReads: new OpsReads(sql),
@@ -237,13 +227,6 @@ app.get('/ready', async () => ({
   ...instrumentKey,
 }));
 
-app.get('/internal/moderation-backlog', async (req, reply) => {
-  if (p2pInternalServiceOf(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s) === null) {
-    return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
-  }
-  return p2p.moderationBacklog();
-});
-
 app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (req, reply) => {
   if (p2pInternalServiceOf(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s) === null) {
     return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
@@ -253,7 +236,7 @@ app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (r
   return reputationOnPublicDoor(snapshot, programmeVouch(record?.status, true));
 });
 
-async function sweep(): Promise<SweepPassHanded | null> {
+async function sweep(): Promise<void> {
   try {
     const swept = await p2p.sweepDeadlines(undefined, 100);
     const notices = await p2p.sweepFiatSentNotices(100).catch((err: unknown) => {
@@ -318,19 +301,16 @@ async function sweep(): Promise<SweepPassHanded | null> {
       const backlog = await p2p.moderationBacklog();
       app.log.warn({ escalated: swept.escalated, backlog }, 'p2p disputes past the moderator SLA — escrow held, awaiting a human ruling');
     }
-    return { fiatSentNotices: notices.handed, followerNotices: followers.handed };
   } catch (err) {
     app.log.error({ err }, 'p2p sweep failed');
-    return null;
   }
 }
 
-const sweeps = sweepPasses(sweep);
-registerSweepDoor(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, pass: sweeps.pass });
+const sweepTick = oneAtATime(sweep);
 
-const sweepTimer = setInterval(() => void sweeps.tick(), publishedSweepIntervalSeconds(env.P2P_SWEEP_INTERVAL_SECONDS) * 1000);
+const sweepTimer = setInterval(() => void sweepTick(), publishedSweepIntervalSeconds(env.P2P_SWEEP_INTERVAL_SECONDS) * 1000);
 sweepTimer.unref();
-await sweeps.tick();
+await sweepTick();
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',

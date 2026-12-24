@@ -56,8 +56,6 @@ import { AuthError } from '@intafaced/auth';
 import { formatAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 import { TradeError, type Market } from './spot/types.js';
-import { assertProductionUnsettledAssetClassListing, forexSettlementStatus } from './spot/forex-settlement.js';
-import { fxNamedDegrade } from './spot/fx-product.js';
 import {
   FillsMineLimitUnsetError,
   MarketsLimitUnsetError,
@@ -383,11 +381,6 @@ const inlineSchema1 = z.object({ kind: z.enum(['lead', 'bot_type', 'symbol']), v
 const inlineSchema2 = z.object({ ok: z.boolean(), service: z.literal('svc-trade') });
 const inlineSchema3 = z.object({ limit: z.number().int().min(1).max(500) });
 const inlineSchema4 = z.array(marketOutput);
-const inlineSchema26 = z.object({
-  assetClass: z.enum(['crypto', 'commodity', 'forex']),
-  status: z.enum(['active', 'pending', 'halted', 'delisted']),
-  paper: z.boolean(),
-});
 const inlineSchema27 = z.object({ followId: z.string().min(1).max(64) });
 const inlineSchema28 = z.object({ followId: z.string().min(1).max(64) });
 const inlineSchema29 = z.object({
@@ -587,21 +580,6 @@ export function createTradeRouter(
         .input(inlineSchema3)
         .output(inlineSchema4)
         .query(async ({ input }) => (await trade.markets(input.limit)).map(presentMarket)),
-    }),
-
-    forex: router({
-      settlementStatus: scopedProcedure('trade:read', { module: 'trade' }).query(() => forexSettlementStatus()),
-
-      productStatus: scopedProcedure('trade:read', { module: 'trade' }).query(() => fxNamedDegrade()),
-
-      assertProductionListing: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema26)
-        .mutation(({ input }) =>
-          guard(async () => {
-            assertProductionUnsettledAssetClassListing(input);
-            return { ok: true as const, refused: false as const };
-          }),
-        ),
     }),
 
     facts: router({
