@@ -30,7 +30,7 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
     `copied:` and only `fills` and `fundingPayments` with `past` tell them: they moved no dollar here, so no fee tier, daily limit or notice counts
     them. `past` says from when on nothing is missing. A stop in the middle leaves the copy without it, and the next start reads it.
   - The address lies only in this file, and no log line holds it. It goes on one press (`forgetCopied`), and with a copy that is taken back:
-    a copy that can't come back any more keeps neither the address nor what happened there.
+    a copy that can't come back any more keeps neither the address nor what happened there (project-state decision PR #5606).
   - **Borrowed books** (`src/books.ts`) are for whoever has no address: two or three real ones, picked among those who trade at that moment.
     Whose they are is told to nobody and kept nowhere, and none belongs to somebody who trades here or whose address was pasted here.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.
