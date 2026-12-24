@@ -154,7 +154,7 @@ describe('Owned trading restrictions and identity decision handshake (real Postg
       code: 'trade.desk_restricted',
     });
   });
-  it.each(['algo.child', 'copy.mirror'] as const)(
+  it.each(['algo.child'] as const)(
     'parent grant does not admit fresh %s after restriction; old parents have no provenance',
     async (kind) => {
       const parent = await controls.admit(principalFor(user), riskPass('strategy.start', 'not_an_order_on_our_book'), 'strategy:1', {

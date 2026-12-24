@@ -4,7 +4,6 @@ import { attachApiKeyRotationRoutes, type ApiKeyRotationClient } from './account
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, tradeTier, type Principal } from '@intafaced/auth';
 import { attachStatementRoutes, type StatementRestDeps } from './statements/statement-rest.js';
-import { attachCopyExportRoute } from './copy/copy-export-rest.js';
 import { attachAlgoRestRoutes } from './algo/algo-rest.js';
 import { checkAccess } from '@intafaced/config';
 import type { Context, EdgeRequest } from '@intafaced/contracts';
@@ -69,7 +68,6 @@ export interface PrivateRestDeps {
   edgeTrust?: EdgeTrust;
   serviceName: string;
   statements?: StatementRestDeps;
-  copyExport?(principal: Principal, query: { followId?: string; from?: string; to?: string }): Promise<string>;
   recurring?: RecurringBuys | null;
   userVenue?: UserVenueRouter | null;
   userVenueSlippageCapBps?: number | null;
@@ -643,7 +641,6 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     return principal;
   }
 
-  attachCopyExportRoute(app, deps.copyExport, requirePrincipal);
   attachAlgoRestRoutes(app, {
     requirePrincipal,
     requireTradeJurisdiction,

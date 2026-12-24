@@ -18,7 +18,7 @@ import {
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
-import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
+import { NO_PAUSES, type PauseSnapshot } from '../controls/platform-pauses.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import {

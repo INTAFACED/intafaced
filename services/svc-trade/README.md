@@ -1,6 +1,6 @@
 # svc-trade
 
-The door to a person's own venue account, market data, bots, copying and our builder fee; no order book, no matching, no balances.
+The door to a person's own venue account, market data, bots and our builder fee; no order book, no matching, no balances.
 
 ## Where an order goes
 
@@ -13,7 +13,7 @@ Amounts are decimal strings.
 - `trade:withdraw` is an `INTERACTIVE_ONLY_SCOPE` no API key may hold. Cancelling is never gated on market status or any kill-switch.
 - Blank `TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC` refuses `trade.cancel_all_after_unset`. Batch cancel is per item, never atomic.
 - `admin.*` writes need `admin:write` and a second operator's `approvalId`.
-- Derivatives access (D-account-07): no agreement, quiz or ADL gate an open or copy (owner decision 2026-10-27, until launch prep).
+- Derivatives access (D-account-07): no agreement, quiz or ADL gate an open (owner decision 2026-10-27, until launch prep).
 - Charts owner values (C-ops-04, LD-14): blank is `null`; `staleAgeSeconds` is the owner's (row d115).
 - Fee versions (`admin.fees.set`) take two people.
 
@@ -27,18 +27,17 @@ Post `builderFeeEarn` once per fill on an order our door signed; both sides of o
 
 ## Events
 
-Publishes the notices of a person's own venue account, wallet, bots and copying (`packages/events/src/catalog.ts`). Consumes only the freeze and restriction events of svc-identity (`src/self-freeze-events.ts`).
+Publishes the notices of a person's own venue account, wallet and bots (`packages/events/src/catalog.ts`). Consumes only the freeze and restriction events of svc-identity (`src/self-freeze-events.ts`).
 
 ## Ledger
 
-The ledger lets this service post our own money only (project-state decision PR #5488): the builder fee (`builderFeeEarn`, `builderFeeReceive`), our own funds (`ownFundsMove`) and what a lead trader is owed from it (`feeShareBudgetFund`, `feeShareOwe`). `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`; `tierProgram` is the owner's, and unappliable rules must be `null`.
+The ledger lets this service post our own money only (project-state decision PR #5488): the builder fee (`builderFeeEarn`, `builderFeeReceive`) and our own funds (`ownFundsMove`). `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`; `tierProgram` is the owner's, and unappliable rules must be `null`.
 
 ## Operations
 
 - `TRADE_FUTURES_ENABLED` opens the practice options and nothing else; the venue's markets don't read it.
 - `trade.markets` is the only authority on what we list, and which markets list or delist is the owner's decision. A delisting or halt stops new risk.
 - An algo parent is a schedule: it never holds a balance, hold or fill. Its children are ordinary venue orders. A staff pause of TWAP refuses a new one; a paused market also holds the slices of a running one, and the schedule goes on where it stopped. An algo fee or a default participation rate is the owner's.
-- Copy: `TRADE_COPY_FEE_SHARE_LAW` is 1000 bps (D26-P0-02); blank `TRADE_COPY_JURISDICTION_LAW` refuses, never seed region codes (D26-P0-15). The list comes from the owner and counsel; never infer one from KYC tier, IP, `INTAFACED_SANCTIONS_REGIONS` or the jurisdiction matrix.
 - `IDENTITY_ADMISSION_SECRET` must match identity's `IDENTITY_TRADE_ADMISSION_SECRET` and differ from every other key.
 - Standing-instruction convert stays OFF until svc-identity decides the `standing_instruction` authority.
 - Notices from a person's own accounts: the venue balance watch publishes `intafaced.trade.venue_order.filled` once per fill of their own venue order (spot or perpetual; not for fills already there at its first read), and the wallet watch publishes `intafaced.trade.wallet_arrival.confirmed` once per token transfer into the wallet that signs for their venue account. The wallet watch needs all four `TRADE_WALLET_WATCH_*` owner values (RPC URL, chain id, `ASSET:0xtoken:decimals` list, confirmations); all blank logs `trade.wallet_watch_unset` and watches nothing, some blank refuses boot. It starts at the chain head it first reads, so a transfer from before then, or while the service was down, sends no notice. It reads only; it holds no funds and posts nothing.

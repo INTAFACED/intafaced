@@ -1,4 +1,3 @@
-pub mod copy_intel;
 pub mod js;
 pub mod merchant;
 pub mod scanner;
@@ -21,8 +20,6 @@ use crate::runtime::{self, Rt, RunError, Runtime, to_trpc};
 pub struct Factories {
     pub spot_tickers: Option<Box<dyn scanner::SpotTickers>>,
     pub support_desk: Option<Box<dyn support::Desk>>,
-    pub copy_leaders: Option<Box<dyn copy_intel::LeaderFixtures>>,
-    pub copy_leader_plane: copy_intel::LivePlane,
     pub pay_metrics: Option<Box<dyn merchant::PayMetrics>>,
 }
 
@@ -96,8 +93,6 @@ pub fn handle(
         scanner::handle(&cx, call)
     } else if let Some(call) = path.strip_prefix("support.") {
         support::handle(&cx, call)
-    } else if let Some(call) = path.strip_prefix("copyIntel.") {
-        copy_intel::handle(&cx, call)
     } else if let Some(call) = path.strip_prefix("merchant.") {
         merchant::handle(&cx, call)
     } else {

@@ -14,12 +14,6 @@ function testValue(name) {
   return entry.value;
 }
 
-function leadBalance(raw, testDefault) {
-  if (raw === 'blank') return '';
-  if (raw && /^\d+(\.\d+)?$/.test(raw)) return raw;
-  return testDefault;
-}
-
 function developerHosts() {
   const hosts = JSON.parse(testValue('TRADE_DEVELOPER_HOSTS'));
   if (process.env.LOCAL_STACK_TRADE_DEVELOPER_HOSTS === 'regional') {
@@ -102,29 +96,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     }),
     TRADE_FUTURES_ENABLED: 'true',
     TRADE_FUTURES_TEST_SEED: process.env.LOCAL_STACK_TEST_MARKETS === 'off' ? 'false' : 'true',
-    // LOCAL TEST, not owner decisions: copy trading's leader fee share, country list, risk disclosure and lead-page
-    // metric definitions, read from the labelled TEST profile so the copy journeys run on TEST money. Each one
-    // blank refuses by name (services/svc-trade/src/env.ts); production stays blank until the owner sets it.
-    TRADE_COPY_FEE_SHARE_LAW: testValue('TRADE_COPY_FEE_SHARE_LAW'),
     // LOCAL TEST, not owner decisions: the charts module's fallback feed source list and its audit export row limit
     // (J-charts-desk-19 #3 #4). `LOCAL_STACK_TRADE_CHART_FALLBACK=blank` on a restart leaves the list blank, so a switch
     // to a fallback refuses trade.chart_feed.fallback_sources_unset. Production stays blank until the owner sets both.
     TRADE_CHART_FEED_FALLBACK_SOURCES:
       process.env.LOCAL_STACK_TRADE_CHART_FALLBACK === 'blank' ? '' : testValue('TRADE_CHART_FEED_FALLBACK_SOURCES'),
     TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT: testValue('TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT'),
-    TRADE_COPY_JURISDICTION_LAW:
-      process.env.LOCAL_STACK_TRADE_COPY_JURISDICTION === 'blank' ? '' : testValue('TRADE_COPY_JURISDICTION_LAW'),
-    TRADE_COPY_MIN_TIER: testValue('TRADE_COPY_MIN_TIER'),
-    TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS: testValue('TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS'),
-    TRADE_COPY_LEAD_MIN_VENUE_USDC: leadBalance(
-      process.env.LOCAL_STACK_TRADE_COPY_LEAD_BALANCE,
-      testValue('TRADE_COPY_LEAD_MIN_VENUE_USDC'),
-    ),
-    TRADE_COPY_LEAD_DAILY_BUY_CAP: testValue('TRADE_COPY_LEAD_DAILY_BUY_CAP'),
-    TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS: testValue('TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS'),
-    TRADE_COPY_MIN_INVESTMENT: process.env.LOCAL_STACK_TRADE_COPY_MIN_INVESTMENT === 'off' ? '' : testValue('TRADE_COPY_MIN_INVESTMENT'),
-    TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES:
-      process.env.LOCAL_STACK_TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES ?? testValue('TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES'),
     TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS: testValue('TRADE_SIGNAL_MAX_ALERT_AGE_SECONDS'),
     TRADE_SIGNAL_WEBHOOK_DAYS: testValue('TRADE_SIGNAL_WEBHOOK_DAYS'),
     // LOCAL TEST, not an owner decision: the lowest tier that may create a bot. Blank refuses every bot
@@ -150,9 +127,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     // setting trade.recurring_topup_cap). Blank refuses every top-up (trade.recurring_topup_cap_unset, recurring/policy.ts);
     // production stays blank until the owner sets it.
     TRADE_RECURRING_TOPUP_CAP: testValue('TRADE_RECURRING_TOPUP_CAP'),
-    // LOCAL TEST, not an owner decision: the copy driver places each copy as the follower, so J-copy-bots-otc-01 #8
-    // sees a first copied trade on TEST money. Production leaves it off until the owner turns copy placing on.
-    TRADE_COPY_PLACE_MIRROR: 'on',
     // LOCAL TEST, not an owner decision: the jobs that move a venue grid, a recurring buy and a person's own agent plan
     // run on TEST money. Production leaves them off until an operator turns them on.
     // LOCAL_STACK_TRADE_ALGO_JOBS=off restarts trade with them off.

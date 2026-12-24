@@ -9,6 +9,18 @@ export interface RecipeSocket {
 type RecipeDisposition = { readonly kind: 'live' } | RecipeSocket;
 
 export const RECIPE_SOCKETS = {
+  feeShareBudgetFund: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — part of a collected builder fee set aside for the fee shares we owe. Copy trading left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.',
+  },
+  feeShareOwe: {
+    kind: 'socket',
+    socket: '§13',
+    reason:
+      '§13 — the share of our builder fee on one fill that we owe a lead trader or an affiliate, refused above its rate and above the fee. Copy trading left the code until its turn (project-state decision PR #5314), so no production service posts this and svc-ledger grants it to no caller (caller-allowlist.ts). The recipe itself is kept. The recipe-gate catalog samples it and does not ledger.post.',
+  },
   feeSharePayOut: {
     kind: 'socket',
     socket: '§13',

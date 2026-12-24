@@ -16,7 +16,7 @@ const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume' as const;
 
 const PAUSABLE_BOT_TYPES = ['grid', 'twap', 'dca'] as const;
 
-export type PauseScopeKind = 'lead' | 'bot_type' | 'symbol';
+export type PauseScopeKind = 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';
 
 export interface PauseScopeInput {
@@ -45,14 +45,7 @@ export interface PauseView {
   readonly pausedAt: string;
 }
 
-export interface PublicPauses {
-  readonly leads: readonly string[];
-  readonly botTypes: readonly string[];
-  readonly symbols: readonly string[];
-}
-
 export interface PauseSnapshot {
-  readonly leaderUserIds: ReadonlySet<string>;
   readonly botTypes: ReadonlySet<string>;
   readonly symbols: ReadonlySet<string>;
   readonly marketIds: ReadonlySet<string>;
@@ -60,7 +53,6 @@ export interface PauseSnapshot {
 }
 
 export const NO_PAUSES: PauseSnapshot = {
-  leaderUserIds: new Set(),
   botTypes: new Set(),
   symbols: new Set(),
   marketIds: new Set(),
@@ -71,7 +63,6 @@ export interface PlatformPauseDeps {
   readonly sql: Sql;
   readonly approvals: ApprovalBook;
   readonly now: () => Date;
-  readonly leaderUserIdByRef: (leaderRef: string) => Promise<string | null>;
   readonly marketIdBySymbol: (symbol: string) => Promise<string | null>;
 }
 
@@ -102,17 +93,12 @@ interface PauseRow {
 
 const LIST_MAX = 200;
 const SYMBOL = /^[A-Z0-9]{1,20}\/[A-Z0-9]{1,20}$/;
-const LEADER_REF = /^[A-Za-z0-9_-]{1,80}$/;
 
 const sameUser = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function canonicalScope(input: PauseScopeInput): { kind: PauseScopeKind; value: string } {
   const raw = (input.value ?? '').trim();
-  if (input.kind === 'lead') {
-    if (!LEADER_REF.test(raw)) throw new TradeOpsError('copy_bots_scope_invalid', 'Type the lead’s listing reference.');
-    return { kind: 'lead', value: raw };
-  }
   if (input.kind === 'bot_type') {
     const value = raw.toLowerCase();
     if (!(PAUSABLE_BOT_TYPES as readonly string[]).includes(value)) {
@@ -125,7 +111,7 @@ function canonicalScope(input: PauseScopeInput): { kind: PauseScopeKind; value: 
     if (!SYMBOL.test(value)) throw new TradeOpsError('copy_bots_scope_invalid', 'Type a symbol such as ETH/USDT.');
     return { kind: 'symbol', value };
   }
-  throw new TradeOpsError('copy_bots_scope_invalid', 'Scope must be a lead, a bot type or a symbol.');
+  throw new TradeOpsError('copy_bots_scope_invalid', 'Scope must be a bot type or a symbol.');
 }
 
 function idFor(key: string): string {
@@ -177,23 +163,14 @@ export class PlatformPauseDesk {
     return requestView(await this.requestRow(this.deps.sql, requestId, false));
   }
 
-  async publicPauses(): Promise<PublicPauses> {
-    const rows = await this.deps.sql<Array<{ scope_kind: PauseScopeKind; scope_value: string }>>`
-      SELECT scope_kind, scope_value FROM trade.copy_bots_pauses WHERE resumed_at IS NULL ORDER BY scope_kind, scope_value`;
-    const of = (kind: PauseScopeKind) => rows.filter((r) => r.scope_kind === kind).map((r) => r.scope_value);
-    return { leads: of('lead'), botTypes: of('bot_type'), symbols: of('symbol') };
-  }
-
   async snapshot(): Promise<PauseSnapshot> {
     const rows = await this.deps.sql<Array<{ scope_kind: PauseScopeKind; scope_value: string; scope_ref: string | null }>>`
       SELECT scope_kind, scope_value, scope_ref FROM trade.copy_bots_pauses WHERE resumed_at IS NULL`;
-    const leaderUserIds = new Set<string>();
     const botTypes = new Set<string>();
     const symbols = new Set<string>();
     const marketIds = new Set<string>();
     const symbolOfMarket = new Map<string, string>();
     for (const row of rows) {
-      if (row.scope_kind === 'lead' && row.scope_ref) leaderUserIds.add(row.scope_ref);
       if (row.scope_kind === 'bot_type') botTypes.add(row.scope_value);
       if (row.scope_kind === 'symbol') {
         symbols.add(row.scope_value);
@@ -203,7 +180,7 @@ export class PlatformPauseDesk {
         }
       }
     }
-    return { leaderUserIds, botTypes, symbols, marketIds, symbolOfMarket };
+    return { botTypes, symbols, marketIds, symbolOfMarket };
   }
 
   // How long a symbol stood paused between two moments. Pauses are closed, never deleted, so they tell it themselves.
@@ -307,7 +284,7 @@ export class PlatformPauseDesk {
           id: idFor(`copy-bots-${row.op}-audit:${row.id}`),
           kind: `copy_bots.${row.op}`,
           operatorId: row.proposed_by,
-          accountId: row.scope_kind === 'lead' ? row.scope_ref : null,
+          accountId: null,
           objectId: `${row.scope_kind}:${row.scope_value}`,
           approverId,
           reason: null,
@@ -320,11 +297,6 @@ export class PlatformPauseDesk {
   }
 
   private async resolve(op: PauseOp, scope: { kind: PauseScopeKind; value: string }): Promise<string | null> {
-    if (scope.kind === 'lead') {
-      const id = await this.deps.leaderUserIdByRef(scope.value);
-      if (!id) throw new TradeOpsError('copy_bots_lead_not_found', 'No lead has this listing reference.');
-      return id;
-    }
     // A market that has left the venue since can still be resumed.
     if (scope.kind === 'symbol' && op === 'pause') {
       const id = await this.deps.marketIdBySymbol(scope.value);
@@ -356,15 +328,6 @@ export const sameSymbol = (a: string, b: string): boolean => symbolKey(a) === sy
 function haltedSymbol(snapshot: PauseSnapshot, ref: string | null | undefined): string | null {
   if (!ref) return null;
   for (const symbol of snapshot.symbols) if (sameSymbol(symbol, ref)) return symbol;
-  return null;
-}
-
-export function mirrorPausedReason(snapshot: PauseSnapshot, leaderUserId: string, marketId: string, symbol?: string | null): string | null {
-  if (snapshot.leaderUserIds.has(leaderUserId)) return 'Copying this lead is paused by the platform';
-  const halted = haltedSymbol(snapshot, symbol) ?? haltedSymbol(snapshot, marketId);
-  if (snapshot.marketIds.has(marketId) || halted) {
-    return `Copying on ${halted ?? snapshot.symbolOfMarket.get(marketId) ?? marketId} is paused by the platform`;
-  }
   return null;
 }
 

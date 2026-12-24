@@ -50,9 +50,9 @@ if (!(await postgresAvailable(URL))) {
     const tokens = await auth.login({ identifier: handle, password: PASSWORD, device: 'Laptop' });
     return { userId: tokens.userId, sessionId: tokens.sessionId, refreshToken: tokens.refreshToken };
   };
-  const copyMirror = (userId: string, sessionId: string): IdentityOperationIntent => ({
-    operation: { service: 'svc-trade', kind: 'copy.mirror', userId },
-    businessId: `copy.follow:${randomUUID()}`,
+  const algoChild = (userId: string, sessionId: string): IdentityOperationIntent => ({
+    operation: { service: 'svc-trade', kind: 'algo.child', userId },
+    businessId: `algo.child:${randomUUID()}`,
     payloadHash: 'sha256:' + 'c'.repeat(64),
     authority: { kind: 'credential', subject: { userId, credential: { kind: 'session', sessionId } } },
   });
@@ -61,13 +61,13 @@ if (!(await postgresAvailable(URL))) {
   describe('operation decisions on a rotated sign-in', () => {
     it('grants on the session id a grant was taken on after that sign-in refreshes, again and again', async () => {
       const person = await signIn();
-      expect(await decide(copyMirror(person.userId, person.sessionId))).toMatchObject({ status: 'granted' });
+      expect(await decide(algoChild(person.userId, person.sessionId))).toMatchObject({ status: 'granted' });
       let refreshToken = person.refreshToken;
       for (let i = 0; i < 3; i += 1) {
         const next = await auth.refresh(refreshToken);
         expect(next.sessionId).not.toBe(person.sessionId);
         refreshToken = next.refreshToken;
-        expect(await decide(copyMirror(person.userId, person.sessionId))).toMatchObject({ status: 'granted' });
+        expect(await decide(algoChild(person.userId, person.sessionId))).toMatchObject({ status: 'granted' });
       }
     });
 
@@ -76,12 +76,12 @@ if (!(await postgresAvailable(URL))) {
       const other = await signIn();
       const rotated = await auth.refresh(person.refreshToken);
       await auth.logout(rotated.refreshToken);
-      expect(await decide(copyMirror(person.userId, person.sessionId))).toMatchObject({
+      expect(await decide(algoChild(person.userId, person.sessionId))).toMatchObject({
         status: 'cancelled',
         code: 'auth.credential_denied',
       });
       await auth.refresh(other.refreshToken);
-      expect(await decide(copyMirror(person.userId, other.sessionId))).toMatchObject({
+      expect(await decide(algoChild(person.userId, other.sessionId))).toMatchObject({
         status: 'cancelled',
         code: 'auth.credential_denied',
       });
@@ -90,14 +90,14 @@ if (!(await postgresAvailable(URL))) {
     it('denies a grant on a sign-in revoked before it ever rotated, and one past the sign-in expiry', async () => {
       const ended = await signIn();
       await auth.logout(ended.refreshToken);
-      expect(await decide(copyMirror(ended.userId, ended.sessionId))).toMatchObject({
+      expect(await decide(algoChild(ended.userId, ended.sessionId))).toMatchObject({
         status: 'cancelled',
         code: 'auth.credential_denied',
       });
       const lapsed = await signIn();
       const tip = await auth.refresh(lapsed.refreshToken);
       await db.sql`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE id = ${tip.sessionId}`;
-      expect(await decide(copyMirror(lapsed.userId, lapsed.sessionId))).toMatchObject({
+      expect(await decide(algoChild(lapsed.userId, lapsed.sessionId))).toMatchObject({
         status: 'cancelled',
         code: 'auth.credential_denied',
       });

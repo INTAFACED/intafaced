@@ -2,55 +2,6 @@ import { z } from 'zod';
 import { signedAmountSchema, unsignedAmountSchema } from './wire-amount.js';
 import { gridExitsSchema, venueGridSchema } from './trade-grid-procedures.js';
 
-export const copyAckSchema = z.object({
-  followId: z.string(),
-  relationshipState: z.string(),
-  newIntentFenced: z.boolean(),
-  disposition: z.string(),
-});
-
-export const signalWebhookSchema = z.object({
-  webhookId: z.string(),
-  symbol: z.string(),
-  venueOwner: z.string(),
-  path: z.string(),
-  tokenPrefix: z.string(),
-  state: z.enum(['active', 'paused', 'ended']),
-  createdAt: z.string(),
-  token: z.string().nullable().optional(),
-});
-
-export const studioStrategySchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  language: z.string(),
-  cash: unsignedAmountSchema,
-  risk: z.object({ maxDrawdown: unsignedAmountSchema, maxNotional: unsignedAmountSchema, kill: unsignedAmountSchema }),
-  environment: z.string(),
-  claimLabel: z.string(),
-  live: z.boolean(),
-  simulated: z.boolean(),
-});
-
-const held = <T extends z.ZodTypeAny>(value: T) => z.object({ value: value.nullable(), reason: z.string().nullable() });
-export const LEADER_MODES = ['spot', 'futures', 'bot', 'signal'] as const;
-
-export const leaderRowSchema = z.object({
-  leaderRef: z.string(),
-  displayName: z.string(),
-  marketMode: z.enum(LEADER_MODES),
-  recordKind: z.string(),
-  tenureStart: z.string().nullable(),
-  assets: z.array(z.string()),
-  publishedReturn: held(signedAmountSchema),
-  maximumDrawdown: held(signedAmountSchema),
-  copiersCount: z.number(),
-  capacity: held(z.number()),
-  leaderShareBps: held(z.string()),
-});
-
-export const leaderPageSchema = z.object({ leaders: z.array(leaderRowSchema), nextCursor: z.string().nullable() });
-
 export const gridBotSchema = z.object({
   botId: z.string(),
   clientRequestId: z.string(),
@@ -101,5 +52,3 @@ export const gridBotSchema = z.object({
   next: venueGridSchema.shape.next.optional(),
   fees: venueGridSchema.shape.fees.optional(),
 });
-
-export const studioListSchema = z.object({ strategies: z.array(studioStrategySchema) });
