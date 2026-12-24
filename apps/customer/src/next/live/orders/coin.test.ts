@@ -253,3 +253,16 @@ it('over many orders, prices and faults: what was reviewed is what the exchange 
   expect(sent).toBeGreaterThan(20);
   expect(filled).toBeGreaterThan(8);
 });
+
+it('asks again when a waiting bid would now fill and take a different fee', async () => {
+  const x = exchange();
+  const tab = x.tab();
+  const offer = await reviewed(tab, buy('99'));
+  expect(offer.preview.worst).toBeNull();
+  x.priceTo(SOL, '98.99');
+  const sent = await running(tab.send(offer));
+  expect(sent.result).toBe('refused');
+  expect(x.resting(SOL)).toHaveLength(0);
+  const now = await reviewed(tab, buy('99'));
+  expect(now.preview.fee).not.toEqual(offer.preview.fee);
+});

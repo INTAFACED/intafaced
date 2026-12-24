@@ -332,6 +332,21 @@ function wordsOf({ side, size, price, rests }: CoinOrder, made: Preview, coin: s
   ].join(' ');
 }
 
+/** The same limit can rest or fill immediately. Compare what actually reaches the person, before display rounding. */
+export function sameCoinTerms(a: Preview, b: Preview): boolean {
+  return (
+    dec(a.price) === dec(b.price) &&
+    dec(a.worst) === dec(b.worst) &&
+    dec(a.size) === dec(b.size) &&
+    dec(a.value) === dec(b.value) &&
+    dec(a.fee) === dec(b.fee) &&
+    dec(a.feeParts?.venue) === dec(b.feeParts?.venue) &&
+    dec(a.feeParts?.platform) === dec(b.feeParts?.platform) &&
+    a.arrives?.asset === b.arrives?.asset &&
+    dec(a.arrives?.amount) === dec(b.arrives?.amount)
+  );
+}
+
 export function planCoin(draft: CoinDraft, f: Facts): Planned {
   const { problems, order, preview } = judgeCoin(draft, f);
   if (!order) return { ok: false, refusal: first(problems) ?? { refused: 'next.failed', words: 'This can’t be worked out right now.' } };
@@ -351,9 +366,9 @@ export function planCoin(draft: CoinDraft, f: Facts): Planned {
     clientOrderKey: keys.order(owner, market.symbol, newDraft()),
     builderFee: null,
   };
-  const say = (made: Preview): Pick<Plan, 'preview' | 'words'> => ({
+  const say = (made: Preview, at = order): Pick<Plan, 'preview' | 'words'> => ({
     preview: made,
-    words: `${wordsOf(order, made, coin, market.quoteAsset)}${post ? ' It is post only: the exchange turns it down if it would trade at once.' : ''}`,
+    words: `${wordsOf(at, made, coin, market.quoteAsset)}${post ? ' It is post only: the exchange turns it down if it would trade at once.' : ''}`,
   });
   /** What was reviewed: the size doesn't follow the balance on the way out. */
   const fixed: CoinDraft = {
@@ -372,11 +387,13 @@ export function planCoin(draft: CoinDraft, f: Facts): Planned {
     plan: {
       market: market.symbol,
       ...say(preview),
-      priced: (its) => {
-        const fees = namedBy(its, side, coin) ?? order.fees;
+      priced: (its, now) => {
+        const current = now ? judgeCoin(fixed, now).order : order;
+        if (!current) return CHANGED;
+        const fees = namedBy(its, side, coin) ?? current.fees;
         if (!fees) return FEE_UNKNOWN;
-        const made = order.with(fees);
-        return made.arrives ? say(made) : TOO_SMALL;
+        const made = current.with(fees);
+        return made.arrives ? say(made, current) : TOO_SMALL;
       },
       steps: [
         {
