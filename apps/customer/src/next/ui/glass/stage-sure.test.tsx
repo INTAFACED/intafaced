@@ -5,9 +5,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Change, Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
-import type { Activity, Line, Money } from '../../plug/money.ts';
+import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
-import { Brings, type Soon } from '../columns/home.tsx';
+import { Brings, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { asked, useAskedTime } from './asked.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
@@ -317,6 +317,35 @@ test('a refusal offers the order again, and a missing step only where nothing wo
   expect(buttons()).not.toContain('Allow stops');
   show(close, slow, missing({ words: 'Open your wallet', wallet: true }));
   expect(buttons()).toContain('Open your wallet');
+});
+
+// Catches: two anonymous "Money lands, late" rows, or an incoming coin described as dollars.
+test('Home lists only known amounts coming to this account, in their own unit', () => {
+  const moving = partial<Move>({
+    id: 'incoming',
+    state: 'moving',
+    late: true,
+    asset: 'BTC',
+    arrives: '0.125',
+    to: partial<Move['to']>({ where: 'wallet' }),
+  });
+  const moves = cell<readonly Move[]>([
+    moving,
+    { ...moving, id: 'unknown', arrives: null },
+    { ...moving, id: 'sent', to: partial<Move['to']>({ where: 'somebody' }) },
+  ]);
+  const plug = partial<Plug>({
+    markets: cell([]),
+    positions: cell([]),
+    quotes: cell({}),
+    orders: cell([]),
+    money: partial<Money>({ moves }),
+  });
+  const items = soon(plug);
+  expect(items.map((x) => x.id)).toEqual(['move:incoming']);
+  expect(items[0]).toMatchObject({ late: true, brings: '0.125' });
+  draw(<Brings x={items[0]!} />, plug);
+  expect(box.textContent).toBe('0.125 BTC');
 });
 
 // Catches: Home's "Comes next" kept the loss from an earlier price beside the words "from now".

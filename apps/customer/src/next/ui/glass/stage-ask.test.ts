@@ -280,3 +280,36 @@ it('keeps a whole line standing while only the market is being read', () => {
   expect(understood([line(reading, { field: 'size', words: 'Say how much.', weight: 'stops' })])).toBe(false);
   expect(understood([line({ field: 'size', words: 'Say how much.', weight: 'stops' })])).toBe(false);
 });
+
+// Catches: a number of a top-up standing in the wrong place, or "stop topping sol up" read as a stop at the exchange.
+it('opens the margin of a trade, by hand or by itself, with what was said in its place', () => {
+  const mine = here([
+      partial<Position>({ market: 'SOL-PERP', side: 'long', marginMode: 'isolated', size: '10', value: '600', profit: '5' }),
+    ]),
+    to = (line: string, plug = mine) => formsOf(plug, line).map((one) => one.page);
+  const self = { k: 'margin', id: 'SOL', market: 'SOL-PERP', way: 'self' };
+  for (const line of [
+    'auto top up sol',
+    'automatically top up my sol',
+    'top up sol by itself',
+    'let sol top itself up',
+    'auto margin on sol',
+  ])
+    expect([line, to(line)]).toEqual([line, [self]]);
+  for (const line of [
+    'auto top up sol at 40 add 25 max 100',
+    'auto top up sol when 40 is left, 25 each time, 100 in all',
+    'auto top-up sol below $40 with $25 up to $100',
+  ])
+    expect([line, to(line)]).toEqual([line, [{ ...self, top: { at: '40', each: '25', most: '100' } }]]);
+  expect(to('auto top up sol max 1.5k')).toEqual([{ ...self, top: { most: '1500' } }]);
+  expect(to('sol margin')).toEqual([{ k: 'margin', id: 'SOL', market: 'SOL-PERP' }]);
+  // Without a trade there is no margin, and money for the account is something else.
+  expect(to('auto top up sol', here([]))).not.toContainEqual(self);
+  expect(to('top up')[0]).toEqual({ k: 'add' });
+  const on = { at: '40', each: '25', most: '100', added: '0', is: 'watches' as const, adds: [] };
+  expect(to('stop topping sol up', { ...mine, topUp: () => live(on) })).toEqual([
+    { k: 'sure', draft: { do: 'top up', market: 'SOL-PERP', set: 'off' } },
+  ]);
+  expect(to('stop topping sol up')).toEqual([self]);
+});

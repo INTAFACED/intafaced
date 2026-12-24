@@ -142,7 +142,22 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     const [came, waits] = [before, next].map((one) => one?.copy?.past?.state === 'coming') as [boolean, boolean];
     view = next;
     coming(waits);
-    say(nowOf(next, pressed));
+    const state = nowOf(next, pressed);
+    // The public read expires independently of the copy. A later poll about the old fills can no longer
+    // return the line. Keep it for this copy only, without putting the expired reading back into the API view.
+    const prior = last.at === 'copied' || last.at === 'read' ? last.found : null;
+    const reading = last.at === 'copied' ? before?.copy?.reading : before?.reading?.id;
+    if (
+      state.at === 'copied' &&
+      !state.found?.history &&
+      prior?.history &&
+      prior.address &&
+      prior.address === state.made.address &&
+      reading === next.copy?.reading &&
+      (last.at !== 'copied' || last.made.copied === state.made.copied)
+    ) {
+      say({ ...state, found: { ...(state.found ?? prior), history: prior.history } });
+    } else say(state);
     // once its past is there, everything that shows it is read again
     if (before && (before.stands !== next.stands || (came && !waits))) changed();
   };

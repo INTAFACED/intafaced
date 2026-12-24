@@ -12,6 +12,7 @@ import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/
 import { useLeftOpen } from '../columns/all-ends.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { marginDone, marginRows } from '../columns/margin.ts';
+import { topUpDone, topUpRows, topUpTitle } from '../columns/top-up.ts';
 import {
   Face,
   Sign,
@@ -76,6 +77,8 @@ const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => s
       return 'Change the leverage';
     case 'margin':
       return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
+    case 'top up':
+      return topUpTitle(d, b);
     default:
       return 'Send it';
   }
@@ -259,6 +262,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
   };
   const v = r?.preview,
     own = v ? marginRows(m, v) : null,
+    tops = v ? topUpRows(draft, m, v) : null,
     cuts = useCuts(draft, v),
     title = cuts ?? TITLE(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
@@ -332,7 +336,13 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
               <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
             </Tell>
           ) : null}
-          {own ? (
+          {tops ? (
+            tops.map(([name, value]) => (
+              <Tell key={name} name={name}>
+                {value}
+              </Tell>
+            ))
+          ) : own ? (
             <>
               <div className="tell head">
                 <span>Your money</span>
@@ -652,7 +662,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
-  const moved = marginDone(draft, m, p),
+  const moved = marginDone(draft, m, p) ?? topUpDone(draft),
     title =
       ofAll ??
       moved?.title ??
