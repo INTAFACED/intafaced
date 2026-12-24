@@ -6,7 +6,7 @@ import { clock, coinOf, shown, type Refusal } from './words';
 
 /** What a draft is about, in the words of the memory both fronts share: only an order can be sent twice by asking again. */
 export function doesOf(draft: Draft): Held['does'] {
-  if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order') return 'open';
+  if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order' || draft.do === 'move orders') return 'open';
   return draft.do === 'close' || draft.do === 'close all' ? 'close' : 'other';
 }
 
@@ -34,9 +34,12 @@ export const heldBack = ({ market, since }: Held): Refusal => ({
 export const UNSENT = 'Your order has not been sent.';
 export const before = (went: readonly string[]): string[] => (went.length > 0 ? ['This did go through before it:', ...went] : []);
 
-/** A step that isn't the order itself, by a name of its own. */
-export function nameOf(step: Exclude<Step, { do: 'order' }>, market: string): string {
+/** One step by a name of its own. */
+export function nameOf(step: Step, market: string): string {
   const coin = coinOf(market);
+  if (step.moves && step.do !== 'keep')
+    return step.do === 'order' ? `The new order to ${step.moves.fresh}` : `The cancel of your order to ${step.moves.name}`;
+  if (step.do === 'order') return `The order in ${coin}`;
   if (step.do === 'exit' || step.do === 'move' || step.do === 'keep') {
     const role = step.do === 'move' ? (step.order.trigger?.role ?? '') : step.role;
     return `The new ${/stop/.test(role) ? 'stop' : 'target'} in ${coin} at ${shown(step.at)}`;

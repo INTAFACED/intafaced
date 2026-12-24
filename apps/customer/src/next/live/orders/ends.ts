@@ -5,18 +5,26 @@ import type { Plan, Step } from './plan';
 import { PAST_END, pastEnd } from './rules';
 import type { Refusal } from './words';
 
+type OrderStep = Extract<Step, { do: 'order' }>;
+
+/** Null: the exchange would not close the position by force before the stop that goes with this order, or says nothing about it. */
+export function endsFirst({ intent, together }: Pick<OrderStep, 'intent' | 'together'>, its: VenuePreview): Refusal | null {
+  const end = its.perpetual?.liquidationPrice;
+  const stop = together?.exits.find((one) => one.kind === 'stop_loss')?.trigger;
+  if (!end?.known || !stop || intent.reduceOnly) return null;
+  return stopPastLiquidation({ side: intent.side, stop, liquidation: end.value, reduceOnly: false })
+    ? { refused: PAST_END, words: pastEnd(end.value) }
+    : null;
+}
+
 /**
  * The review of an order with the exchange's own answer to where it would close the position by force: that counts before our own sum.
- * It answers for the account as it is, so not for an order that goes after a close or after another leverage.
+ * It answers for the account as it is, so not for an order that goes after a close or after another leverage. A step that only keeps the
+ * exits of a part that filled comes after the order and changes nothing about its answer.
  */
-export function asExchange(plan: Plan, step: Extract<Step, { do: 'order' }>, its: VenuePreview): Plan | Refusal {
+export function asExchange(plan: Plan, step: OrderStep, its: VenuePreview): Plan | Refusal {
   const end = its.perpetual?.liquidationPrice;
-  const { intent, together, onceFlat } = step;
-  const first = plan.steps.every((one) => one === step || (one.do === 'act' && one.gone.length > 0));
-  if (!end || intent.reduceOnly || onceFlat || !first || (!end.known && !end.none)) return plan;
-  const after = end.known ? end.value : null;
-  const stop = together?.exits.find((one) => one.kind === 'stop_loss')?.trigger;
-  if (after !== null && stop && stopPastLiquidation({ side: intent.side, stop, liquidation: after, reduceOnly: false }))
-    return { refused: PAST_END, words: pastEnd(after) };
-  return { ...plan, ...plan.ending?.(after) };
+  const first = plan.steps.every((one) => one === step || one.do === 'keep' || (one.do === 'act' && one.gone.length > 0));
+  if (!end || step.intent.reduceOnly || step.onceFlat || !first || (!end.known && !end.none)) return plan;
+  return endsFirst(step, its) ?? { ...plan, ...plan.ending?.(end.known ? end.value : null) };
 }
