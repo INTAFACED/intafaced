@@ -15,6 +15,7 @@ import { dealAfter, tellPressed, trades } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
 import { GOING, arrives, guarded, leaving, priceIs, useCuts, useLost, useParts, useReview, type Going } from '../columns/sure.tsx';
 import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
+import { keepTyped } from '../columns/typed.ts';
 import { others, useShown } from './stage-lines.ts';
 import { Hold } from './hold.tsx';
 import { Group, Line, Press, Say, Tell, useAfter, useGoing } from './stage-parts.tsx';
@@ -163,7 +164,7 @@ function Beside({ id, market }: { id: string; market: string }): null {
   useShown({ market, lines: others(all) });
   return null;
 }
-export function Review({ draft, back }: { draft: Draft; back?: () => void }): JSX.Element {
+export function Review({ draft, back, said }: { draft: Draft; back?: () => void; said?: string | undefined }): JSX.Element {
   const plug = usePlug(),
     after = useAfter(),
     [state, turn] = useState<Going>('read'),
@@ -202,6 +203,7 @@ export function Review({ draft, back }: { draft: Draft; back?: () => void }): JS
       .then(
         (out) => {
           if (out.result === 'accepted') {
+            keepTyped(plug, said, out);
             did(plug, { words: draft.do === 'cancel' ? 'Cancel the order' : title, ...undoAfter(plug, r.draft, out, undo) });
             if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
           }

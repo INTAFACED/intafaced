@@ -73,6 +73,7 @@ const StepIs = ({ s, date }: { s: Said; date: string | null }): JSX.Element => (
     <p>
       <b>{s.words}</b>
       {s.more ? <small>{s.more}</small> : null}
+      {s.typed ? <small>{`“${s.typed}”`}</small> : null}
     </p>
     {s.figure ? <em className={tone(s.figure)}>{signed(s.figure)}</em> : null}
   </li>

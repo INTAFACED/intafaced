@@ -106,7 +106,8 @@ export function useCommand({ plug, go, room, here, away }: Props) {
       told: (words, good) => to({ k: 'told', words, good }),
       person: (act) => to({ k: 'account', act }),
       visit: (v) => {
-        if (v.market) to(coinOf(plug, v.market));
+        if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
+        else if (v.market) to(coinOf(plug, v.market));
         else if (looking) return;
         else if (v.room === 'desk') now.current.room('desk');
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
@@ -119,7 +120,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
       const t = r.thing;
       if (t.is === 'market') return coinOf(plug, t.market.id);
       if (t.is === 'position') return coinOf(plug, t.position.market);
-      if (t.is === 'trade') return coinOf(plug, t.trade.market);
+      if (t.is === 'trade') return { k: 'deal', market: t.trade.market, id: t.trade.id };
       if (t.is === 'order') return { k: 'order', id: t.order.id };
       if (t.is === 'danger')
         return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
@@ -134,7 +135,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         return caught;
       }
       if (r.off) return null;
-      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft } : null;
+      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
       const d = r.do ?? r.acts?.[0]?.do;
       if (d?.to === 'review') return { k: 'sure', draft: d.draft };
       if (d?.to === 'go' && /^(money|sale|move:)/.test(r.id)) {
@@ -258,6 +259,7 @@ function starts(plug: Plug): Entry[] {
       page: { k: 'coin', id },
       look: <CoinLook id={id} />,
       more: [
+        ['All of this trade', { k: 'deal', market: p.market, id: null }],
         ['Move the stop', { k: 'exit', id, market: p.market, what: 'stop' }],
         ['Close half', { k: 'sure', draft: { do: 'close', market: p.market, share: '0.5', kind: 'market' } }],
       ],
@@ -432,6 +434,7 @@ function found(
           look: id ? <CoinLook id={id} /> : null,
           more: id
             ? [
+                ['All of this trade', { k: 'deal', market: t.position.market, id: null }],
                 ['Move the stop', { k: 'exit', id, market: t.position.market, what: 'stop' }],
                 ['Close half', { k: 'sure', draft: { do: 'close', market: t.position.market, share: '0.5', kind: 'market' } }],
               ]
@@ -460,9 +463,9 @@ function found(
           title: `${m.base} ${t.trade.side}, closed`,
           note: when(t.trade.closedAt),
           end: <span className={`n ${tone(t.trade.result)}`}>{cash(t.trade.result, true)}</span>,
-          page: { k: 'coin', id },
+          page: cmd.lead(r),
           look: <CoinLook id={id} />,
-          more: [],
+          more: [[`See ${m.base}`, { k: 'coin', id }]],
         });
         continue;
       }

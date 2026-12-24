@@ -125,7 +125,8 @@ export function Dock({
       told: (words, good) => to({ k: 'told', words, good }),
       person: (act) => to({ k: 'account', act }),
       visit: (v) => {
-        if (v.market) to(coinOf(plug, v.market));
+        if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
+        else if (v.market) to(coinOf(plug, v.market));
         else if (looking && v.room !== 'money' && v.room !== 'activity' && v.room !== 'markets') return;
         else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to({ k: 'worth' });
@@ -150,7 +151,7 @@ export function Dock({
       }
       if (t.is === 'market') return coinOf(plug, t.market.id);
       if (t.is === 'position') return coinOf(plug, t.position.market);
-      if (t.is === 'trade') return coinOf(plug, t.trade.market);
+      if (t.is === 'trade') return { k: 'deal', market: t.trade.market, id: t.trade.id };
       if (t.is === 'order') return { k: 'order', id: t.order.id };
       if (t.is === 'danger')
         return repairs(plug).find((x) => x.market === t.danger.market)?.page ?? (t.danger.market ? coinOf(plug, t.danger.market) : null);
@@ -167,7 +168,7 @@ export function Dock({
       // An alert that is there already, or misses its price, opens on its own page.
       if (r.off && r.id === 'alert' && r.of?.[0]) return { k: 'alert', id: idOf(plug, r.of[0]), market: r.of[0] };
       if (r.off) return null;
-      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft } : null;
+      if (t.is === 'line') return t.said.draft && t.from !== 'slip' ? { k: 'sure', draft: t.said.draft, said: t.line } : null;
       const d = r.do ?? r.acts?.[0]?.do;
       if (d?.to === 'review') return { k: 'sure', draft: d.draft };
       // Looked at before it is pressed: only what leads to a page or a review. Whatever does something, such as opening the wallet, waits for the press.

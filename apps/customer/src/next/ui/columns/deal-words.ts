@@ -16,6 +16,8 @@ export interface Said {
   /** What it brought or cost, with its sign. */
   figure: Dec | null;
   warn: boolean;
+  /** What was typed for it, where that is known. */
+  typed?: string | null;
 }
 const NAME = { stop: 'Stop', target: 'Target' } as const;
 const big = (b: string, size: Dec): string => `${many(size, 8)} ${b}`;
