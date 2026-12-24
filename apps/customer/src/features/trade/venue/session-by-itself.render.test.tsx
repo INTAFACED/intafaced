@@ -1,0 +1,104 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
+import type { Eip1193Provider } from '../../../shared/eip1193';
+import { TestWalletProvider } from '../../protocol';
+import { letSignByItself } from '../../protocol/wallet/signs-by-itself';
+import { TestSessionProvider } from '../../session';
+import { DeskSessionProvider } from './VenueSession';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const asOf = '2026-12-24T00:00:00.000Z';
+let owner = '';
+let nth = 0;
+let held = '10';
+let starts: unknown[] = [];
+let host: HTMLDivElement;
+let root: Root;
+const ok = (data: unknown) => Promise.resolve({ ok: true, data });
+const balance = () => ({ asset: 'USDC', free: held, locked: '0', total: held });
+const api = {
+  rest(path: string, _schema: unknown, options: { body?: unknown } = {}) {
+    const at = path.split('?')[0];
+    if (at === '/venue/session') return ok({ venueId: 'test-hl', owner, current: null, asOf });
+    if (at === '/venue/balances') return ok({ venueId: 'test-hl', asOf, value: [balance()] });
+    if (at === '/venue/session/start') starts.push(options.body);
+    return Promise.resolve({ ok: false, reason: 'error', code: 'test.refused', message: 'TEST: not answered here' });
+  },
+  call: () => Promise.resolve({ ok: false, reason: 'error', message: 'TEST: not answered here' }),
+};
+const STATUS = {
+  enabled: true,
+  available: true,
+  venue: { id: 'test-hl', displayName: 'TEST venue', proofLevel: 'testnet' },
+  test: true,
+  chainId: 421614,
+  deposit: null,
+  builder: null,
+  tradesSignedBy: 'session_key',
+} as never;
+
+async function desk({ byItself }: { byItself: boolean }) {
+  const provider: Eip1193Provider = { request: async () => null };
+  if (byItself) letSignByItself(provider);
+  const connected = { info: { uuid: 'u', name: 'TEST', icon: '', rdns: 'test.wallet' }, provider };
+  await act(async () =>
+    root.render(
+      <TestSessionProvider value={{ userId: 'u-1', api }}>
+        <TestWalletProvider value={{ status: 'connected', address: owner, guard: { ok: true }, connected, sign: vi.fn() }}>
+          <DeskSessionProvider owner={owner} status={STATUS}>
+            <p>desk</p>
+          </DeskSessionProvider>
+        </TestWalletProvider>
+      </TestSessionProvider>,
+    ),
+  );
+  await settled();
+}
+const settled = async () => {
+  for (let i = 0; i < 20; i += 1) await act(async () => {});
+};
+const comeBack = async () => {
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  await settled();
+};
+
+beforeEach(() => {
+  forgetDeviceSessionKeys();
+  owner = `0x${String((nth += 1)).padStart(40, '1')}`;
+  held = '10';
+  starts = [];
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  window.dispatchEvent(new Event('focus'));
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+describe('the trading key of a TEST wallet that asks no passkey', () => {
+  it('starts by itself, once for each time the person comes to the page', async () => {
+    await desk({ byItself: true });
+    expect(starts).toHaveLength(1);
+    await settled();
+    expect(starts, 'a refusal is not tried again by itself').toHaveLength(1);
+    await comeBack();
+    expect(starts).toHaveLength(2);
+  });
+
+  it('waits for the test money, which the exchange wants to see first', async () => {
+    held = '0';
+    await desk({ byItself: true });
+    expect(starts).toEqual([]);
+  });
+
+  it('is never started for a wallet that asks its owner', async () => {
+    await desk({ byItself: false });
+    await comeBack();
+    expect(starts).toEqual([]);
+  });
+});

@@ -186,3 +186,61 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
   assert.equal((await send({ transaction: { ...transaction, chainId: 1, nonce: 1 } })).body.error, 'wrong_chain');
   assert.equal(sentRaw.length, 1);
 });
+
+const transfer = (net) => ({ message: { hyperliquidChain: net } });
+const TYPED = {
+  domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614 },
+  types: { Approve: [{ name: 'hyperliquidChain', type: 'string' }] },
+  primaryType: 'Approve',
+};
+
+test('without a passkey a wallet signs only for its owner, and never for the real exchange, a key or a second passkey', async () => {
+  let time = Date.parse('2026-12-24T00:00:00.000Z');
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, noPasskey: true, now: () => time });
+  const wallets = ['person-1', 'person-2'].map(
+    (ownerRef) => provider.createWallet({ ownerRef, idempotencyKey: `wallet:embedded:${ownerRef}` }).body,
+  );
+  const [mine, theirs] = wallets;
+  assert.notEqual(mine.address, theirs.address);
+  assert.equal(provider.ticketFor({ walletId: mine.walletId, ownerRef: 'person-2' }).status, 404, 'only its owner gets a ticket');
+  const { ticket } = provider.ticketFor({ walletId: mine.walletId, ownerRef: 'person-1' }).body;
+  const act = (action, over = {}) => provider.act(action, { walletId: mine.walletId, payload: { message: 'hello' }, ticket, ...over });
+
+  const signed = await act('sign');
+  assert.equal(signed.status, 200);
+  assert.equal(signed.body.address, mine.address);
+  assert.equal((await act('signtyped', { payload: { typedData: { ...TYPED, ...transfer('Testnet') } } })).status, 200);
+
+  const refused = async (what, action, over) => {
+    const answer = await act(action, over);
+    assert.equal(answer.status, 403, what);
+    assert.equal(answer.body.signature ?? answer.body.privateKey, undefined, what);
+    return answer.body.error;
+  };
+  await refused("another person's wallet", 'sign', { walletId: theirs.walletId });
+  const [, until, seal] = ticket.split('.');
+  await refused('a ticket rewritten for another wallet', 'sign', {
+    walletId: theirs.walletId,
+    ticket: `${theirs.walletId}.${until}.${seal}`,
+  });
+  await refused('a ticket rewritten to last longer', 'sign', { ticket: `${mine.walletId}.${Number(until) + 1}.${seal}` });
+  for (const forged of ['', 'x', `${mine.walletId}.${until}`, null]) await refused(`a ticket "${forged}"`, 'sign', { ticket: forged });
+  await refused('the key itself', 'export', {});
+  await refused('a second passkey', 'recovery', {});
+  assert.equal(
+    await refused('the real exchange', 'signtyped', { payload: { typedData: { ...TYPED, ...transfer('Mainnet') } } }),
+    'mainnet_refused',
+  );
+  time += 7 * 24 * 60 * 60 * 1000;
+  await refused('a ticket that is over', 'sign', {});
+});
+
+test('a provider that does not leave the passkey out makes no wallet without one and takes no ticket', async () => {
+  const open = createTestWalletProvider({ origins: [ORIGIN], accounts, noPasskey: true });
+  const made = open.createWallet({ ownerRef: 'person-1', idempotencyKey: 'wallet:embedded:person-1' }).body;
+  const { ticket } = open.ticketFor({ walletId: made.walletId, ownerRef: 'person-1' }).body;
+  const strict = createTestWalletProvider({ origins: [ORIGIN], accounts, saved: open.snapshot() });
+  assert.equal(strict.createWallet({ ownerRef: 'person-2', idempotencyKey: 'wallet:embedded:person-2' }).status, 400);
+  assert.equal(strict.ticketFor({ walletId: made.walletId, ownerRef: 'person-1' }).status, 404);
+  assert.equal((await strict.act('sign', { walletId: made.walletId, payload: { message: 'hello' }, ticket })).status, 403);
+});

@@ -110,6 +110,7 @@ import {
   venueSimStrictOn,
   walletProviderNodes,
 } from './local-test-venue.mjs';
+import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
@@ -1912,6 +1913,7 @@ function testWalletProviderEnv(env = process.env) {
     APP_ENV: 'dev',
     ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
     TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env),
+    ...(shortWayIn(origin, env) ? { TEST_WALLET_PROVIDER_NO_PASSKEY: 'on' } : {}),
   };
 }
 
@@ -3593,6 +3595,7 @@ async function runCli() {
       stateFile: path.join(STATE, 'test-wallet-provider.json'),
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
+      noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
     });
   else if (cmd === '__serve-test-venue')
     await serveTestVenue({

@@ -904,7 +904,7 @@ test('a revoked tester gets nothing from the front: no app, no call; everyone el
 
 test('under the test runner a front refuses the live beta folder and names the fix; its own folder is served (#13727)', async () => {
   const { frontApp } = await import('./beta-front.mjs');
-  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, answersFile .*pass dir: /);
+  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, answersFile, secretsFile .*pass dir: /);
   assert.throws(
     () => frontApp({ dir: ownBetaDir(), eventsFile: join(homedir(), '.intafaced', 'beta', 'front-events.log') }),
     /live beta's eventsFile /,

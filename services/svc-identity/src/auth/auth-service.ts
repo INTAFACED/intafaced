@@ -97,7 +97,14 @@ import {
   requestEmailConfirmation,
   type DeadLinkFacts,
 } from './email-confirmation.js';
-import { finishSignUp, type SignUpDeps, type SignUpDetails, type SignUpPolicy, type SignUpTicket } from './sign-up.js';
+import {
+  finishSignUp,
+  openOuterLoginAccount,
+  type SignUpDeps,
+  type SignUpDetails,
+  type SignUpPolicy,
+  type SignUpTicket,
+} from './sign-up.js';
 import {
   checkLoginCode,
   consumeLoginCode,
@@ -955,6 +962,71 @@ export class AuthService {
       deviceKey: input.deviceKey ?? null,
     });
     return { session, checked };
+  }
+
+  /**
+   * Signs in the address that passed the login in front of the beta, and opens its account the first time. Null when the
+   * account asks for more than that login proves (a second step, or an account that isn't active): the ordinary sign-in
+   * then says why. The caller has read the address from a ticket only the front can sign.
+   */
+  async enterByOuterLogin(input: {
+    email: string;
+    person: { country: string; dateOfBirth: string };
+    mayOpen: () => void;
+    check: (userId: string) => Promise<unknown>;
+    ip?: string | undefined;
+    deviceKey?: string | null;
+  }): Promise<{ session: SessionTokens; opened: boolean } | null> {
+    this.assertCountryListSet();
+    const known = await this.sessionByOuterLogin(input);
+    if (known !== 'nobody') return known;
+    input.mayOpen();
+    try {
+      const { userId, account } = await openOuterLoginAccount(this.signUpDeps(), input, (tx, a) =>
+        this.insertNewUser(tx, { handle: a.handle, email: a.email, password: '', region: a.country }, a.passwordHash),
+      );
+      await input.check(userId);
+      const session = await this.finishRegistration(userId, {
+        handle: account.handle,
+        email: account.email,
+        password: '',
+        region: account.country,
+        ...(input.ip ? { ip: input.ip } : {}),
+        deviceKey: input.deviceKey ?? null,
+      });
+      return { session, opened: true };
+    } catch (err) {
+      // A second window opened the account in the same moment.
+      if (!(err instanceof AuthError) || err.code !== 'auth.email_taken') throw err;
+      const now = await this.sessionByOuterLogin(input);
+      return now === 'nobody' ? null : now;
+    }
+  }
+
+  private async sessionByOuterLogin(input: {
+    email: string;
+    ip?: string | undefined;
+    deviceKey?: string | null;
+  }): Promise<{ session: SessionTokens; opened: boolean } | null | 'nobody'> {
+    const [user] = SecondStepUserRow.array().parse(
+      await this.sql`SELECT id, status, totp_secret, passkey_second_step, webauthn_creds FROM users WHERE email = ${input.email}`,
+    );
+    if (!user) return 'nobody';
+    if (user.status !== 'active') return null;
+    try {
+      await this.passSecondStep(user, undefined);
+    } catch (err) {
+      if (err instanceof AuthError && err.code === 'auth.mfa_required') return null;
+      throw err;
+    }
+    const device = await this.gateDevice(user.id, false, input.deviceKey);
+    const session = await this.issueSession(user.id, {
+      ...(input.ip ? { ip: input.ip } : {}),
+      mfa: false,
+      trustedDeviceId: device.trustedDeviceId,
+      signedInWith: 'social',
+    });
+    return { session: withSecondStep(session, device.deviceKey, undefined), opened: false };
   }
 
   useLoginCodePolicy(policy: LoginCodePolicy): void {

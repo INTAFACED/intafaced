@@ -163,6 +163,22 @@ export const IDENTITY_AUTH_LOGIN_WITH_CODE = defineProcedure({
   ],
 });
 
+/** Signs in whoever passed the login in front of the beta. Everywhere else, and for everybody else, it says to sign in. */
+export const IDENTITY_AUTH_OUTER_LOGIN = defineProcedure({
+  ...base,
+  name: 'identity.auth.outerLogin',
+  kind: 'mutation',
+  path: 'auth.outerLogin',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({ ticket: z.string().min(1).max(2_000).optional() }).strict(),
+  output: z.union([sessionOutput.extend({ opened: z.boolean() }), z.object({ next: z.literal('sign_in') })]),
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: { email: 'new@example.com' } },
+  ],
+});
+
 export const IDENTITY_AUTH_LOGIN_CODE_RESEND = defineProcedure({
   ...base,
   name: 'identity.auth.loginCodeResend',

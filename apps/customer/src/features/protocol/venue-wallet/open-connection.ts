@@ -26,7 +26,7 @@ export async function connectWallet(
   const challenge = await venue.challenge({ address, origin: window.location.origin });
   if (!challenge.ok) return { status: 'refused', failure: challenge };
   onMessage?.(challenge.data.message);
-  const signed = await sign({ kind: 'message', message: challenge.data.message });
+  const signed = await sign({ kind: 'message', message: challenge.data.message, opens: 'trading' });
   if (signed.status !== 'signed') return signed;
   const opened = await venue.open({ challenge: challenge.data.challenge, signature: signed.signature });
   if (!opened.ok) return { status: 'refused', failure: opened };

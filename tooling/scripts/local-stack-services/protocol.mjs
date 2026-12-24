@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { PQ_RELAY_URL } from '../local-test-chain.mjs';
 import { HL_TESTNET_WALLET_NODE, userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
-import { REMEMBERED, shortWayIn } from '../short-way-in.mjs';
+import { NO_PASSKEY, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
 
 export function venueConnectionTtl(raw) {
   const value = raw?.trim() ?? '';
@@ -34,6 +34,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       PROTOCOL_WALLET_SESSION_TTL_SECONDS: '3600',
       PROTOCOL_WALLET_SESSION_ORIGINS: [CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, ...(PUBLIC_ORIGIN ? [PUBLIC_ORIGIN] : [])].join(','),
       ...(shortWayIn(PUBLIC_ORIGIN) ? REMEMBERED : {}),
+      ...(shortWayIn(PUBLIC_ORIGIN) && process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET !== 'off' ? NO_PASSKEY : {}),
       PROTOCOL_VENUE_CONNECTION_TTL_SECONDS: venueConnectionTtl(process.env.LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS),
       ...(['hl-testnet', 'hl-recorded', 'practice'].includes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE))
         ? { PROTOCOL_VENUE_CHAIN_ID: String(HL_TESTNET_WALLET_NODE.chainId) }

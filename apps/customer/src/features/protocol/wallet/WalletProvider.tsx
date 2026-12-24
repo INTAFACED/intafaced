@@ -12,6 +12,7 @@ import { walletCopy } from './copy';
 import { createWalletConnection, type Overtaken, type WalletConnection, type WalletStatus } from './connection';
 import { browserStore } from './remembered';
 import { parseReceipt, type ChainReceipt, type ReadReceipt } from './receipt';
+import { opensTrading, signsByItself } from './signs-by-itself';
 import {
   APP_CHAIN_ID,
   chainGuard,
@@ -299,6 +300,8 @@ function LiveWalletProvider({ children, discovery = true, scope, chainId: config
       const refused = refuseReason(request) ?? (await hashedMismatch(request));
       if (refused) return { status: 'failed', reason: 'invalid_request', message: `${refused} Nothing was signed or sent.` };
       if (!chainGuard(chainId, configured).ok) return { status: 'failed', reason: 'chain_mismatch', message: t('signWrongNetwork') };
+      if (signsByItself(wallet) && opensTrading(request))
+        return runSignRequest(wallet.provider, account, request, SIGN_TIMEOUT_MS, configured);
       return new Promise<SignResult>((resolve) => {
         setPending({
           request,

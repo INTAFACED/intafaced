@@ -866,6 +866,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   m_identity_auth_procedures.IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN_CODE_REQUEST,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN_WITH_CODE,
+  m_identity_auth_procedures.IDENTITY_AUTH_OUTER_LOGIN,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN_CODE_RESEND,
   m_identity_auth_procedures.IDENTITY_AUTH_CONFIRM_EMAIL,
   m_identity_auth_procedures.IDENTITY_AUTH_DEAD_LINK,
