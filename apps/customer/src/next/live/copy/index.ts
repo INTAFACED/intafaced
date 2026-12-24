@@ -18,6 +18,7 @@ import {
   BY_KEY,
   CLEAR_ASKS,
   failed,
+  historyOf,
   leftOf,
   lineOf,
   NO_WALLET,
@@ -75,6 +76,7 @@ function foundOf(reading: Reading): Found | null {
   if (!found) return null;
   return {
     ...sourceOf(found, reading),
+    history: historyOf(reading),
     dollars: found.dollars,
     trades: found.positions.map(({ symbol, leverage, ...trade }) => ({ ...trade, market: symbol, leverage: String(leverage) })),
     orders: found.orders.map(({ symbol, price, limit, placedAt, ...order }) => ({

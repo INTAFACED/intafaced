@@ -299,10 +299,15 @@ export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: 
 
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
 /** The moments of a range: from the last one recorded before it, or the first of all, until now. */
-export function within(past: Past, range: keyof typeof LONG): readonly Moment[] {
-  const start = (past.moments.at(-1)?.t ?? 0) - LONG[range] * 86_400_000;
-  const first = past.moments.findLastIndex((one) => one.t <= start);
-  return past.moments.slice(Math.max(0, first));
+export const within = (past: Past, range: keyof typeof LONG): readonly Moment[] => sinceRange(past.moments, range);
+export function sinceRange<T extends { readonly t: Time }>(moments: readonly T[], range: keyof typeof LONG): readonly T[] {
+  const start = (moments.at(-1)?.t ?? 0) - LONG[range] * 86_400_000;
+  return moments.slice(
+    Math.max(
+      0,
+      moments.findLastIndex((one) => one.t <= start),
+    ),
+  );
 }
 
 const MINUTE = 60_000;

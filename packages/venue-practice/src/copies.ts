@@ -12,9 +12,9 @@ import type {
   AccountReading,
   UserVenueAccountCopy,
 } from '@intafaced/venue-contracts';
-import { besides, type CopySource } from './copy.js';
+import { besideOf, type CopySource } from './copy.js';
 
-export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'total' | 'role' | 'others'>;
+export type AddressReads = Pick<AddressReader, 'account' | 'coins' | 'volume' | 'record' | 'role' | 'others'>;
 
 /** The account a person has here right now. */
 export interface Standing {
@@ -111,10 +111,10 @@ export class AccountCopies {
 
   private readingOf(job: Job): AccountReading {
     const { id, state, failure, byKey, others, found, source } = job;
-    const elsewhere = found && source?.total != null ? besides(source.total.worth, found.there) : null;
+    const beside = found && source && besideOf(source, found.there);
     const ahead = Math.max(0, this.waiting().indexOf(job));
     if (job.book !== null) return { id, state, ahead, failure, byKey: false, others: [], found: state === 'done' && found ? found : null };
-    return { id, state, ahead, failure, byKey, others, found: state === 'done' && found ? { ...found, elsewhere } : null };
+    return { id, state, ahead, failure, byKey, others, found: state === 'done' && found ? { ...found, ...beside } : null };
   }
 
   /** The same address again while it is being read is the same wish. Another one takes its place. */
@@ -224,7 +224,7 @@ export class AccountCopies {
   private async lookAt(job: Job, address: string): Promise<AccountReadFailure | null> {
     const [real, coins] = await Promise.all([this.reads.account(address), this.reads.coins()]);
     if (isEmpty(real)) return 'nothing_there';
-    const source = { address, shown: job.book === null, real, coins, volume: null, total: null };
+    const source = { address, shown: job.book === null, real, coins, volume: null, record: null };
     job.found = this.deps.look(this.deps.standing(job.owner).no, source);
     if (!job.found) return 'nothing_to_copy';
     job.source = source;
@@ -232,9 +232,9 @@ export class AccountCopies {
   }
 
   private async whyEmpty(job: Job, address: string): Promise<AccountReadFailure> {
-    const [total, others] = await Promise.all([this.reads.total(address), this.reads.others(address)]);
+    const [{ now }, others] = await Promise.all([this.reads.record(address), this.reads.others(address)]);
     job.others = others;
-    return total.worth > DOLLAR_WORTH ? 'nothing_to_copy' : 'nothing_there';
+    return now.worth > DOLLAR_WORTH ? 'nothing_to_copy' : 'nothing_there';
   }
 
   /** Without them the fees begin at the first tier, and nobody says what is elsewhere. */
@@ -244,7 +244,7 @@ export class AccountCopies {
     const later = (more: Partial<CopySource>) => job.source && (job.source = { ...job.source, ...more });
     const asked = Promise.allSettled([
       this.reads.volume(address).then((volume) => later({ volume })),
-      this.reads.total(address).then((total) => later({ total })),
+      this.reads.record(address).then((record) => later({ record })),
       this.reads.others(address).then((others) => (job.others = others)),
     ]);
     await within(BESIDES_MS, asked, () => undefined);

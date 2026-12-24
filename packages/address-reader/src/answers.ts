@@ -200,7 +200,7 @@ export const volumeOf = (data: Json): ReadonlyMap<string, Amount> =>
     }),
   );
 
-export function totalOf(data: Json): RealTotal {
+function totalOf(data: Json): RealTotal {
   const spans = arr(data, 'the portfolio').map((row) => arr(row, 'a time of the portfolio'));
   const last = (span: string, of: 'accountValueHistory' | 'pnlHistory'): Amount => {
     const drawn = arr(obj(spans.find(([name]) => name === span)?.[1], 'a time of the portfolio')[of], 'the worth over time');
