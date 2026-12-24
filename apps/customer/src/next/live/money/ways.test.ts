@@ -54,7 +54,7 @@ it('warns against real money only where an address takes none', () => {
     waysOf({
       address: '0xme',
       exchange: 'INTAFACED',
-      route: { value: { ...route, chainId, network: name, credits: 'account' }, at: 0 },
+      route: { value: { ...route, tokenDecimals: 6, chainId, network: name, credits: 'account' }, at: 0 },
       networks: [{ chainId, name, coins: { value: [], at: 0 }, unread: [], gas: 'ETH' }],
       leaves: '0',
       stays: false,

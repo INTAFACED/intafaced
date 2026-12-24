@@ -138,7 +138,7 @@ function newBehind(src: string): string[] {
   return found.sort();
 }
 
-/** Words that make a finished screen read like a trial of one (project-state#5356). */
+/** Words that make a finished screen read like a trial of one. */
 const TRIAL = /play money|\bin practice\b|\btestnet\b|\bpractice (account|build|money|network|trade)\b/i;
 /** The same where they stand alone and start a line, a badge or a button. */
 const BADGE = /^\W*(Practice|TEST|Sandbox|Preview)\b(?! of)/;

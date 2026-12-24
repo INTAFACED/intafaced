@@ -1414,7 +1414,6 @@ export function Review({
 }
 /** The receipt of before the reload, as it stood. */
 export function PastReceipt({ kept, close }: { kept: Kept; close: () => void }) {
-  const p = usePlug();
   return (
     <Window title="Receipt" kind="review" close={close}>
       <small>
