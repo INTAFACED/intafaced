@@ -1,0 +1,369 @@
+diff --git a/apps/customer/src/features/trade/orders/orders-records-copy.ts b/apps/customer/src/features/trade/orders/orders-records-copy.ts
+index 0543b1a..4ae233b 100644
+--- a/apps/customer/src/features/trade/orders/orders-records-copy.ts
++++ b/apps/customer/src/features/trade/orders/orders-records-copy.ts
+@@ -29,6 +29,20 @@ export const ordersRecordsCopy = defineCopy('trade.orders.records', {
+   why_scheduled_cancel: 'Scheduled cancel',
+   why_self_trade: 'Self-trade rule',
+   why_margin: 'Margin short',
++  why_reduce_only: 'Nothing to reduce',
++  why_sibling_filled: 'Other exit filled',
++  why_liquidated: 'Liquidation',
++  why_delisted: 'Market delisted',
++  why_vault_withdrawal: 'Vault withdrawal',
++  why_open_interest_cap: 'Market at its cap',
++  why_no_match: 'No match in book',
++  why_post_only: 'Post-only rule',
++  why_price_step: 'Price step',
++  why_too_small: 'Below minimum',
++  why_trigger_price: 'Trigger price',
++  why_spot_balance: 'Balance short',
++  why_far_from_oracle: 'Price too far off',
++  why_position_limit: 'Position limit',
+   why_rejected: 'Refused by venue',
+   why_none: 'Not recorded',
+   byMarket: 'Waiting by market',
+diff --git a/apps/customer/src/features/trade/orders/venue-order-reason.test.ts b/apps/customer/src/features/trade/orders/venue-order-reason.test.ts
+index 8ed833d..d01a7ba 100644
+--- a/apps/customer/src/features/trade/orders/venue-order-reason.test.ts
++++ b/apps/customer/src/features/trade/orders/venue-order-reason.test.ts
+@@ -58,4 +58,16 @@ describe('why a venue order ended, on its own page', () => {
+     expect(why({ cancelReason: 'scheduled_cancel' })).toContain('your scheduled cancel');
+     expect(why({ cancelReason: 'something_new' })).toBe('Not recorded');
+   });
++
++  // Catches: an order the venue refused said to be cancelled, or one that filled in part said to have filled nothing (#16771).
++  it('says cancelled or refused, and nothing or the rest, as it was for this order', () => {
++    expect(why({ cancelReason: 'reduce_only', reduceOnly: true })).toBe(
++      'It could only make a position smaller and no longer would have, so the venue cancelled it',
++    );
++    expect(why({ cancelReason: 'reduce_only', reduceOnly: true, status: 'rejected' })).toContain('so the venue refused it');
++    expect(why({ cancelReason: 'open_interest_cap' })).toContain('so the venue cancelled it');
++    expect(why({ cancelReason: 'open_interest_cap', status: 'rejected' })).toContain('so the venue refused it');
++    expect(why({ cancelReason: 'no_match', status: 'rejected' })).toContain('so nothing filled');
++    expect(why({ cancelReason: 'no_match', status: 'rejected', filled: '0.005' })).toContain('so the rest did not fill');
++  });
+ });
+diff --git a/apps/customer/src/features/trade/orders/venue-order-reason.ts b/apps/customer/src/features/trade/orders/venue-order-reason.ts
+index 70c8dc8..9c8ffcd 100644
+--- a/apps/customer/src/features/trade/orders/venue-order-reason.ts
++++ b/apps/customer/src/features/trade/orders/venue-order-reason.ts
+@@ -1,45 +1,60 @@
++import type { VenueCancelReason } from '@intafaced/venue-contracts';
+ import { parseAmount } from '../../../shared/money';
+ import type { VenueOrder } from '../venue-api';
+ import { entryKindOf } from '../venue/waiting-entry';
+ import type { venueOrdersCopy } from './venue-orders-copy';
+ 
+-const VENUE_REASONS = ['position_closed', 'linked', 'entry_ended', 'scheduled_cancel', 'self_trade', 'margin'] as const;
+-export type WhyKey = (typeof VENUE_REASONS)[number] | 'rejected' | 'none';
++export type WhyKey = VenueCancelReason | 'rejected' | 'none';
+ 
+ type Ended = Pick<VenueOrder, 'status' | 'cancelReason' | 'filled' | 'reduceOnly' | 'origin' | 'trigger'>;
++type Translate = ReturnType<typeof venueOrdersCopy.useCopy>['t'];
++type Sentence = Exclude<Extract<Parameters<Translate>[0], `reason${string}`>, 'reasonRejected'>;
+ 
+-export function whyKey(o: Ended): WhyKey {
+-  const said = VENUE_REASONS.find((reason) => reason === o.cancelReason);
+-  if (said) return said;
+-  return o.status === 'rejected' && o.trigger?.failure ? 'rejected' : 'none';
+-}
++const refused = (o: Ended) => o.status === 'rejected';
++const filledInPart = (o: Ended) => parseAmount(o.filled) > 0n;
+ 
+ /** The venue says only that margin was short. What the order was, how it ended and what it filled say the rest. */
+-function shortOfMargin(o: Ended) {
+-  const refused = o.status === 'rejected';
+-  if (o.reduceOnly) return refused ? 'reasonClosingMarginRefused' : 'reasonClosingMargin';
+-  if (parseAmount(o.filled) > 0n) return 'reasonMarginRest';
+-  if (entryKindOf(o)) return refused ? 'reasonEntryMarginRefused' : 'reasonEntryMargin';
+-  return refused ? 'reasonMarginRefused' : 'reasonMargin';
++function shortOfMargin(o: Ended): Sentence {
++  if (o.reduceOnly) return refused(o) ? 'reasonClosingMarginRefused' : 'reasonClosingMargin';
++  if (filledInPart(o)) return 'reasonMarginRest';
++  if (entryKindOf(o)) return refused(o) ? 'reasonEntryMarginRefused' : 'reasonEntryMargin';
++  return refused(o) ? 'reasonMarginRefused' : 'reasonMargin';
++}
++
++const SENTENCES: { readonly [reason in VenueCancelReason]: Sentence | ((o: Ended) => Sentence) } = {
++  position_closed: (o) => (o.reduceOnly ? 'reasonPositionClosed' : 'reasonPositionClosedBeside'),
++  linked: 'reasonLinked',
++  entry_ended: 'reasonEntryEnded',
++  scheduled_cancel: 'reasonScheduledCancel',
++  self_trade: 'reasonSelfTrade',
++  margin: shortOfMargin,
++  reduce_only: (o) => (refused(o) ? 'reasonReduceOnlyRefused' : 'reasonReduceOnly'),
++  sibling_filled: 'reasonSiblingFilled',
++  liquidated: 'reasonLiquidated',
++  delisted: 'reasonDelisted',
++  vault_withdrawal: 'reasonVaultWithdrawal',
++  open_interest_cap: (o) => (refused(o) ? 'reasonOpenInterestCapRefused' : 'reasonOpenInterestCap'),
++  no_match: (o) => (filledInPart(o) ? 'reasonNoMatchRest' : 'reasonNoMatch'),
++  post_only: 'reasonPostOnly',
++  price_step: 'reasonPriceStep',
++  too_small: 'reasonTooSmall',
++  trigger_price: 'reasonTriggerPrice',
++  spot_balance: 'reasonSpotBalance',
++  far_from_oracle: 'reasonFarFromOracle',
++  position_limit: 'reasonPositionLimit',
++};
++
++const isReason = (said: string): said is VenueCancelReason => Object.hasOwn(SENTENCES, said);
++
++export function whyKey(o: Ended): WhyKey {
++  if (o.cancelReason && isReason(o.cancelReason)) return o.cancelReason;
++  return refused(o) && o.trigger?.failure ? 'rejected' : 'none';
+ }
+ 
+-export function whyEnded(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], o: Ended): string {
+-  switch (whyKey(o)) {
+-    case 'position_closed':
+-      return t(o.reduceOnly ? 'reasonPositionClosed' : 'reasonPositionClosedBeside');
+-    case 'linked':
+-      return t('reasonLinked');
+-    case 'entry_ended':
+-      return t('reasonEntryEnded');
+-    case 'scheduled_cancel':
+-      return t('reasonScheduledCancel');
+-    case 'self_trade':
+-      return t('reasonSelfTrade');
+-    case 'margin':
+-      return t(shortOfMargin(o));
+-    case 'rejected':
+-      return t('reasonRejected', { failure: o.trigger?.failure ?? '' });
+-    case 'none':
+-      return t('reasonNotRecorded');
+-  }
++export function whyEnded(t: Translate, o: Ended): string {
++  const key = whyKey(o);
++  if (key === 'none') return t('reasonNotRecorded');
++  if (key === 'rejected') return t('reasonRejected', { failure: o.trigger?.failure ?? '' });
++  const sentence = SENTENCES[key];
++  return t(typeof sentence === 'function' ? sentence(o) : sentence);
+ }
+diff --git a/apps/customer/src/features/trade/orders/venue-orders-copy.ts b/apps/customer/src/features/trade/orders/venue-orders-copy.ts
+index 2bce3ae..46db105 100644
+--- a/apps/customer/src/features/trade/orders/venue-orders-copy.ts
++++ b/apps/customer/src/features/trade/orders/venue-orders-copy.ts
+@@ -86,6 +86,23 @@ export const venueOrdersCopy = defineCopy('trade.venue-orders', {
+   reasonMarginRest: 'Your free margin for this market did not cover the rest of it, so the venue cancelled what was left',
+   reasonClosingMargin: 'Your account ran short of margin, so the venue cancelled it',
+   reasonClosingMarginRefused: 'Your account ran short of margin, so the venue refused it',
++  reasonReduceOnly: 'It could only make a position smaller and no longer would have, so the venue cancelled it',
++  reasonReduceOnlyRefused: 'It could only make a position smaller and would not have, so the venue refused it',
++  reasonSiblingFilled: 'The take profit or stop loss paired with it filled, so the venue cancelled this one',
++  reasonLiquidated: 'The venue cancelled it because of a liquidation on your account',
++  reasonDelisted: 'The venue took this market off its list, so it cancelled the order',
++  reasonVaultWithdrawal: 'Someone withdrew from the vault that placed it, so the venue cancelled it',
++  reasonOpenInterestCap: 'This market had reached the venue’s cap on open positions, so the venue cancelled it',
++  reasonOpenInterestCapRefused: 'This market had reached the venue’s cap on open positions, so the venue refused it',
++  reasonNoMatch: 'It had to fill at once and the book held no order within its price, so nothing filled',
++  reasonNoMatchRest: 'It had to fill at once and the book held no more orders within its price, so the rest did not fill',
++  reasonPostOnly: 'It was post-only and would have traded at once, so the venue refused it',
++  reasonPriceStep: 'Its price did not fit the price steps of this market, so the venue refused it',
++  reasonTooSmall: 'It was worth less than the venue’s smallest order, so the venue refused it',
++  reasonTriggerPrice: 'The venue did not accept its trigger price, so it refused the order',
++  reasonSpotBalance: 'Your spot balance did not cover it, so the venue refused it',
++  reasonFarFromOracle: 'Its price was too far from the venue’s oracle price, so the venue refused it',
++  reasonPositionLimit: 'It would have taken your position past the venue’s limit at your leverage, so the venue refused it',
+   fills: 'Fills',
+   fillSummary: '{amount} at {price}, {role}, {time}',
+   fillPrice: 'Price',
+diff --git a/apps/customer/src/features/trade/screen/futures/lost-stop.test.ts b/apps/customer/src/features/trade/screen/futures/lost-stop.test.ts
+index 4c3276c..bb31531 100644
+--- a/apps/customer/src/features/trade/screen/futures/lost-stop.test.ts
++++ b/apps/customer/src/features/trade/screen/futures/lost-stop.test.ts
+@@ -65,6 +65,15 @@ describe('a stop the open position lost', () => {
+     expect(lostStop(LONG, [stop({ cancelReason: 'margin' })], OPENED, [])?.cancelReason).toBe('margin');
+   });
+ 
++  // Catches: a stop the venue ended while part of the position is still open no longer warned about, because its reason reads like
++  // "the position is gone" (#16771): a target for half of it filled, or a liquidation took only a part.
++  it.each(['reduce_only', 'sibling_filled', 'liquidated'])(
++    'still warns when the venue says %s and the position is open',
++    (cancelReason) => {
++      expect(lostStop(LONG, [stop({ cancelReason })], OPENED, [])?.cancelReason).toBe(cancelReason);
++    },
++  );
++
+   // Catches: part of an entry filled, the rest cancelled, and nobody told that the stop left with it and the position stands bare.
+   it('counts a stop that left with its entry only when that entry opened this position', () => {
+     const left = (parentClientOrderId: string) => lostStop(LONG, [stop({ cancelReason: 'entry_ended', parentClientOrderId })], OPENED, []);
+diff --git a/packages/venue-contracts/src/user-venue.ts b/packages/venue-contracts/src/user-venue.ts
+index 34a2b39..ae66c6a 100644
+--- a/packages/venue-contracts/src/user-venue.ts
++++ b/packages/venue-contracts/src/user-venue.ts
+@@ -589,6 +589,32 @@ export interface UserVenueFill {
+   readonly positionBefore?: Amount;
+ }
+ 
++/**
++ * Why an order ended, where the venue says it. `position_closed` and `linked` promise that the position this order closed is gone;
++ * `reduce_only`, `sibling_filled` and `liquidated` don't, because the venue says them while part of a position can still be open.
++ */
++export type VenueCancelReason =
++  | 'position_closed'
++  | 'linked'
++  | 'entry_ended'
++  | 'scheduled_cancel'
++  | 'self_trade'
++  | 'margin'
++  | 'reduce_only'
++  | 'sibling_filled'
++  | 'liquidated'
++  | 'delisted'
++  | 'vault_withdrawal'
++  | 'open_interest_cap'
++  | 'no_match'
++  | 'post_only'
++  | 'price_step'
++  | 'too_small'
++  | 'trigger_price'
++  | 'spot_balance'
++  | 'far_from_oracle'
++  | 'position_limit';
++
+ export interface UserVenueOrder {
+   readonly venueOrderId: string | null;
+   readonly venueClientOrderId: string | null;
+@@ -612,7 +638,7 @@ export interface UserVenueOrder {
+    * filled whole (Hyperliquid's "TP/SL associated with a parent order": the children "enter an untriggered state").
+    */
+   readonly waitsForEntry?: boolean;
+-  readonly cancelReason?: 'position_closed' | 'linked' | 'entry_ended' | 'scheduled_cancel' | 'self_trade' | 'margin' | null;
++  readonly cancelReason?: VenueCancelReason | null;
+   readonly origin?: VenueOrderOrigin;
+   readonly originRef?: string | null;
+   readonly label?: string | null;
+diff --git a/packages/venue-hyperliquid/src/reads.ts b/packages/venue-hyperliquid/src/reads.ts
+index d0c5861..47df83f 100644
+--- a/packages/venue-hyperliquid/src/reads.ts
++++ b/packages/venue-hyperliquid/src/reads.ts
+@@ -39,6 +39,7 @@ import {
+   type UserVenueWithdrawal,
+   type UserVenueWithdrawalTerms,
+   type UserVenueArrival,
++  type VenueCancelReason,
+   type UserVenueDeposit,
+   type UserVenueBuilderClaim,
+   type UserVenueAssetRoute,
+@@ -1885,10 +1886,40 @@ function compareTid(x: string, y: string): number {
+   return x.length - y.length || (x < y ? -1 : x > y ? 1 : 0);
+ }
+ 
+-export function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>(order: T, venueStatus: string): T {
+-  if (venueStatus === 'selfTradeCanceled') return { ...order, cancelReason: 'self_trade' };
+-  if (venueStatus === 'scheduledCancel') return { ...order, cancelReason: 'scheduled_cancel' };
+-  return venueStatus === 'marginCanceled' || venueStatus === 'perpMarginRejected' ? { ...order, cancelReason: 'margin' } : order;
++/**
++ * External: Hyperliquid's end statuses that say why (its order-status table, read 24 Dec 2026). Two are left out: `canceled`, which
++ * the table explains as "Canceled by user", names no reason beyond the status, and `rejected` is only "Rejected at time of placement".
++ */
++const CANCEL_REASONS: ReadonlyMap<string, VenueCancelReason> = new Map([
++  ['marginCanceled', 'margin'],
++  ['perpMarginRejected', 'margin'],
++  ['selfTradeCanceled', 'self_trade'],
++  ['scheduledCancel', 'scheduled_cancel'],
++  ['reduceOnlyCanceled', 'reduce_only'],
++  ['reduceOnlyRejected', 'reduce_only'],
++  ['siblingFilledCanceled', 'sibling_filled'],
++  ['liquidatedCanceled', 'liquidated'],
++  ['delistedCanceled', 'delisted'],
++  ['vaultWithdrawalCanceled', 'vault_withdrawal'],
++  ['openInterestCapCanceled', 'open_interest_cap'],
++  ['positionIncreaseAtOpenInterestCapRejected', 'open_interest_cap'],
++  ['positionFlipAtOpenInterestCapRejected', 'open_interest_cap'],
++  ['tooAggressiveAtOpenInterestCapRejected', 'open_interest_cap'],
++  ['openInterestIncreaseRejected', 'open_interest_cap'],
++  ['iocCancelRejected', 'no_match'],
++  ['marketOrderNoLiquidityRejected', 'no_match'],
++  ['badAloPxRejected', 'post_only'],
++  ['tickRejected', 'price_step'],
++  ['minTradeNtlRejected', 'too_small'],
++  ['badTriggerPxRejected', 'trigger_price'],
++  ['insufficientSpotBalanceRejected', 'spot_balance'],
++  ['oracleRejected', 'far_from_oracle'],
++  ['perpMaxPositionRejected', 'position_limit'],
++]);
++
++function withCancelReason<T extends Pick<UserVenueOrder, 'cancelReason'>>(order: T, venueStatus: string): T {
++  const cancelReason = CANCEL_REASONS.get(venueStatus);
++  return cancelReason === undefined ? order : { ...order, cancelReason };
+ }
+ 
+ const FIRED = 'Triggered';
+diff --git a/packages/venue-hyperliquid/src/venue.test.ts b/packages/venue-hyperliquid/src/venue.test.ts
+index f964767..fc766ba 100644
+--- a/packages/venue-hyperliquid/src/venue.test.ts
++++ b/packages/venue-hyperliquid/src/venue.test.ts
+@@ -44,7 +44,6 @@ import {
+   keylessStandIn,
+   PERP_COLLATERAL_ASSET,
+   mapOrderStatus,
+-  withCancelReason,
+   type FetchLike,
+   type HyperliquidNonceSource,
+ } from './venue.js';
+@@ -1759,13 +1758,42 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
+     expect(() => mapOrderStatus('somethingNew')).toThrow();
+   });
+ 
+-  it('a self-trade cancel and missing margin are named as such; any other cancel word leaves the reason unsaid (J-derivatives-04 #7)', () => {
+-    const order = { venueClientOrderId: '0x1', status: 'canceled', cancelReason: null };
+-    expect(mapOrderStatus('selfTradeCanceled')).toBe('canceled');
+-    expect(withCancelReason(order, 'selfTradeCanceled').cancelReason).toBe('self_trade');
+-    expect(withCancelReason(order, 'marginCanceled').cancelReason).toBe('margin');
+-    expect(withCancelReason(order, 'scheduledCancel').cancelReason).toBe('scheduled_cancel');
+-    expect(withCancelReason(order, 'canceled')).toBe(order);
++  // Catches: an order the venue ended for a reason it names shown as "Not recorded" (#16771), or one given another end's reason; the
++  // status is a plain word, so no type sees one that is missing. The list is the venue's own order-status table, read 24 Dec 2026.
++  it.each<[string, string, string | undefined]>([
++    ['canceled', 'canceled', undefined],
++    ['rejected', 'rejected', undefined],
++    ['marginCanceled', 'canceled', 'margin'],
++    ['vaultWithdrawalCanceled', 'canceled', 'vault_withdrawal'],
++    ['openInterestCapCanceled', 'canceled', 'open_interest_cap'],
++    ['selfTradeCanceled', 'canceled', 'self_trade'],
++    ['reduceOnlyCanceled', 'canceled', 'reduce_only'],
++    ['siblingFilledCanceled', 'canceled', 'sibling_filled'],
++    ['delistedCanceled', 'canceled', 'delisted'],
++    ['liquidatedCanceled', 'canceled', 'liquidated'],
++    ['scheduledCancel', 'canceled', 'scheduled_cancel'],
++    ['tickRejected', 'rejected', 'price_step'],
++    ['minTradeNtlRejected', 'rejected', 'too_small'],
++    ['perpMarginRejected', 'rejected', 'margin'],
++    ['reduceOnlyRejected', 'rejected', 'reduce_only'],
++    ['badAloPxRejected', 'rejected', 'post_only'],
++    ['iocCancelRejected', 'rejected', 'no_match'],
++    ['badTriggerPxRejected', 'rejected', 'trigger_price'],
++    ['marketOrderNoLiquidityRejected', 'rejected', 'no_match'],
++    ['positionIncreaseAtOpenInterestCapRejected', 'rejected', 'open_interest_cap'],
++    ['positionFlipAtOpenInterestCapRejected', 'rejected', 'open_interest_cap'],
++    ['tooAggressiveAtOpenInterestCapRejected', 'rejected', 'open_interest_cap'],
++    ['openInterestIncreaseRejected', 'rejected', 'open_interest_cap'],
++    ['insufficientSpotBalanceRejected', 'rejected', 'spot_balance'],
++    ['oracleRejected', 'rejected', 'far_from_oracle'],
++    ['perpMaxPositionRejected', 'rejected', 'position_limit'],
++  ])('order history passes on why %s ended an order', async (venueStatus, status, cancelReason) => {
++    const fake = fakeVenue();
++    const order = { coin: 'ETH', side: 'B', limitPx: '1500', sz: '0.1', origSz: '0.1', oid: 1, timestamp: NOW, cloid: null };
++    fake.info.historicalOrders = () => [{ order, status: venueStatus, statusTimestamp: NOW }];
++    const [read] = (await venueWith(fake).orderHistory(account)).value;
++    expect(read!.order.status).toBe(status);
++    expect(read!.order.cancelReason).toBe(cancelReason);
+   });
+ 
+   it('order history: every state the venue reports, newest placed first, with when it was placed (J-cex-spot-06 #1)', async () => {
+diff --git a/packages/venue-hyperliquid/src/venue.ts b/packages/venue-hyperliquid/src/venue.ts
+index b9b1ac1..6378d53 100644
+--- a/packages/venue-hyperliquid/src/venue.ts
++++ b/packages/venue-hyperliquid/src/venue.ts
+@@ -125,7 +125,7 @@ export {
+   type HyperliquidNonceSource,
+   type HyperliquidTestnetOptions,
+ } from './core.js';
+-export { mapOrderStatus, withCancelReason } from './reads.js';
++export { mapOrderStatus } from './reads.js';
+ 
+ interface BuiltAction {
+   readonly action: Record<string, MsgpackValue>;

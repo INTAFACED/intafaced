@@ -1,0 +1,52 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/auth, @intafaced/config, @intafaced/contracts, @intafaced/ledger-client, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 7 packages
+   • Remote caching disabled
+
+
+ Tasks:    7 successful, 7 total
+Cached:    6 cached, 7 total
+  Time:    571ms 
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 26 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as canceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as rejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as vaultWithdrawalCanceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as marginCanceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as openInterestCapCanceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as selfTradeCanceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as reduceOnlyCanceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as siblingFilledCanceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as delistedCanceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as liquidatedCanceled (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as scheduledCancel (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as tickRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as minTradeNtlRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as perpMarginRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as reduceOnlyRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as badAloPxRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as iocCancelRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as badTriggerPxRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as marketOrderNoLiquidityRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as positionIncreaseAtOpenInterestCapRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as positionFlipAtOpenInterestCapRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as tooAggressiveAtOpenInterestCapRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as openInterestIncreaseRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as insufficientSpotBalanceRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as oracleRejected (J-derivatives-04 #7)
+ FAIL  src/venue.test.ts > reads: the venue record, decimal strings to scaled bigints > passes on why the venue ended an order as perpMaxPositionRejected (J-derivatives-04 #7)
+TypeError: withCancelReason is not a function
+ ❯ src/venue.test.ts:1793:18
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/26]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  26 failed | 229 passed (255)
+   Start at  06:02:17
+   Duration  1.95s (transform 355ms, setup 0ms, import 629ms, tests 1.19s, environment 0ms)
+
+hidden tests exit 1
