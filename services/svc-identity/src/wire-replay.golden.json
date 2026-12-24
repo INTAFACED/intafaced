@@ -1495,7 +1495,5 @@
       "type": "query"
     }
   ],
-  "shards": [
-    "inputs.json"
-  ]
+  "shards": ["inputs.json"]
 }
