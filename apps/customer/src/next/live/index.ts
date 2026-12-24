@@ -26,6 +26,7 @@ import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
 import { createDay } from './markets/day';
 import { createMoves } from './moves';
+import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
@@ -76,7 +77,7 @@ const offer = (what: Allow) => {
   const waiting = 'value' in asked && asked.value.waiting;
   return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => access.allow(what)) };
 };
-const { coins } = createMoves({ access, offer, changed: orders.lookAgain });
+const { coins, sending } = createMoves({ access, offer, changed: orders.lookAgain });
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
   const now = get(account.who);
@@ -259,7 +260,7 @@ const plug: Plug = {
   change: then.change,
   changeUntil: then.changeUntil,
   holdings: money.holdings,
-  money: moneyWith(),
+  money: withMoves(moneyWith(sending.money), sending.rows),
   positions: account.positions,
   orders: account.orders,
   fills: account.fills,
@@ -301,7 +302,7 @@ const plug: Plug = {
 export function openPlug(): { plug: Plug; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [startWallet(), access.start(), orders.start(), waiting.start(), day.start()];
+  const stops = [startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
   return {
     plug,
     stop() {
