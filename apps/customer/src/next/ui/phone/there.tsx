@@ -176,7 +176,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
           </div>
           {row ? (
             <div className="fct">
-              <span>Your {row.side}</span>
+              <span>Your {row.side}, since you got in</span>
               <b className={tone(own)}>{cash(own, true)}</b>
             </div>
           ) : null}
@@ -188,7 +188,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
                   x.coins.reduce<Dec>((n, one) => add(n, one.amount), '0'),
                   5,
                 )}{' '}
-                {a.symbol}
+                {a.symbol}, from now
               </span>
               <b className={tone(there.coins)}>{cash(there.coins, true)}</b>
             </div>

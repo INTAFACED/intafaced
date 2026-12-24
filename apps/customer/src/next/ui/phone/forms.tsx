@@ -499,7 +499,12 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           : null;
   const v: Preview | null = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
-    ready = !!draft && trouble?.weight !== 'stops';
+    ready = !!draft && trouble?.weight !== 'stops',
+    /** Why it can't go to the review. It stands at the button, where it is in sight. */ stuck = unread
+      ? `This ${unread} can’t be read as a price.`
+      : trouble?.weight === 'stops'
+        ? plain(trouble.words)
+        : null;
   const lines = useMemo<readonly Mark[]>(
     () => [
       ...marks.filter((x) => x.kind !== 'stop' && x.kind !== 'target'),
@@ -718,15 +723,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             {v?.noLiquidationAfter ? 'No price reaches it' : v?.liquidation.after ? priced(m, v.liquidation.after) : '–'}
           </Fact>
         </div>
-        <Say
-          of={
-            unread
-              ? { words: `This ${unread} can’t be read as a price.`, weight: 'stops' }
-              : less && trouble?.weight !== 'stops' && !limit
-                ? undefined
-                : trouble
-          }
-        />
+        <Say of={stuck || (less && !limit) ? undefined : trouble} />
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
         <div className="sh-end" />
       </div>
@@ -734,10 +731,10 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         off={!ready}
         step={stepOf(trouble)}
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
-        note={<>You can use {cash(account?.free)}</>}
+        note={stuck ? <span className="warn">{stuck}</span> : <>You can use {cash(account?.free)}</>}
         answer={
-          trouble?.weight === 'stops' ? (
-            plain(trouble.words)
+          stuck ? (
+            stuck
           ) : !v ? null : less ? (
             v.earns ? (
               <>

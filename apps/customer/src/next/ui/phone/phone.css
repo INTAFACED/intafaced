@@ -3321,6 +3321,10 @@ body {
     line-height: 15px;
     color: var(--w3);
     text-align: center;
+    text-wrap: balance;
+  }
+  & .f-note .warn {
+    color: var(--warn);
   }
 }
 
