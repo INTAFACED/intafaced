@@ -865,7 +865,7 @@ jobs:
           exit "$bad"
 
   money-rooms:
-    name: Money rooms (${{ matrix.part }} of 6)
+    name: Money rooms (${{ matrix.part }}/6)
     needs: [changes]
     if: needs.changes.outputs.rooms != '[]'
     runs-on: ubuntu-24.04
