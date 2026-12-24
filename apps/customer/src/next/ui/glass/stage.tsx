@@ -345,7 +345,7 @@ function CoinIs({
           <Lens<Length> of={LENGTHS} on={length ?? (WAY[span][0] as Length)} set={long} label="How long one candle is" />
         </div>
         <Lens<Span> of={spans} on={span} set={set} label="How far back" />
-        <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(trades)}>
+        <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(mine || a?.future || trades)}>
           <Sign of="go" />
           <span>Open on the desk</span>
         </button>

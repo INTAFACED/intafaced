@@ -86,6 +86,7 @@ const sol = partial<Market>({
     main: 'SOL-PERP',
     markets: ['SOL-PERP'],
     own: null,
+    future: 'SOL-PERP',
   }),
   here = (positions: readonly Position[]): Plug => ({
     ...plug(positions),
@@ -103,6 +104,19 @@ const sol = partial<Market>({
       lastRisk: () => null,
     } as SayDeps),
   });
+
+// Catches: "short btc" opening the form on the market of the coin, where nobody can sell what he doesn't own.
+it('opens a typed long or short on the futures market, and says so where there is none', () => {
+  const coin = (more: Partial<Asset>): Plug => {
+    const one = partial<Asset>({ ...asset('BTC', 'BTC-USDC'), markets: ['BTC-USDC', 'BTC-PERP'], own: 'BTC-USDC', ...more });
+    return { ...plug([]), daily: partial<MarketsPart>({ assets: live([one]), asset: () => live(one) }) };
+  };
+  for (const side of ['long', 'short'] as const) {
+    expect(formsOf(coin({ future: 'BTC-PERP' }), `${side} btc`)[0]?.page).toEqual({ k: 'trade', id: 'BTC', market: 'BTC-PERP', side });
+    const none = formsOf(coin({ future: null }), `${side} btc`)[0];
+    expect([none?.title, none?.page]).toEqual([`Nobody can go ${side} on Bitcoin here`, { k: 'coin', id: 'BTC' }]);
+  }
+});
 
 // Catches: "long sol 1500 3x at 55" opening a trade of 5× that goes out at once (#17475). The engine's own reader stands behind it.
 it('keeps the leverage, the price and the stop that were typed, or says that it can’t read them', () => {

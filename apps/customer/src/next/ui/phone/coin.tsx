@@ -80,14 +80,19 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       </div>
     );
   const [market, , stop, guards] = p ? p.split('|') : [],
+    future = market ?? a.future,
     go = (page: Any): void => open(page, at),
     sure = (draft: Draft): Page => ({ k: 'sure', draft });
   // Who has a trade here already adds to that one or makes it smaller, in the place where it lies.
   const own: [string, Any, string?][] = [
     ...(a.own ? [['Buy', { k: 'swap', id: a.id, way: 'buy' }, market ? '' : 'main'] as [string, Page, string]] : []),
     ...((here && a.own) || (wallet && plug.money?.sale) ? [['Sell', { k: 'sell', id: a.id }] as [string, Any]] : []),
-    ['Long', { k: 'trade', id: a.id, market: market ?? a.main, side: 'long' }, a.own || market ? '' : 'main'],
-    ['Short', { k: 'trade', id: a.id, market: market ?? a.main, side: 'short' }],
+    ...(future
+      ? ([
+          ['Long', { k: 'trade', id: a.id, market: future, side: 'long' }, a.own || market ? '' : 'main'],
+          ['Short', { k: 'trade', id: a.id, market: future, side: 'short' }],
+        ] as [string, Page, string?][])
+      : []),
   ];
   const acts: [string, Any, string?][] = market
     ? [

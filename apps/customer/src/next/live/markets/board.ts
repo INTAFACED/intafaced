@@ -126,12 +126,12 @@ export function boardOf(
       times: usual && day !== null ? text(ratio(abs(day), usual), 2) : null,
       volume: quote.volume24h,
       interest: quote.openInterest,
-      carry: carryOf(quote.funding),
+      carry: carryOf((asset.future && quotes[asset.future]?.funding) || null),
       like: alikeBtc === null ? null : alikeBtc.toFixed(3),
       listed: days?.since ?? null,
       top: days ? topOf(days, pastOf(pasts.slices, asset), mark, now) : null,
       range: days ? rangeOf(days, mark, now) : null,
-      leverage: market(asset.main)?.maxLeverage ?? null,
+      leverage: (asset.future && market(asset.future)?.maxLeverage) || null,
       counts: counts !== null,
     };
     for (const name of ['all', asset.group] as const) {

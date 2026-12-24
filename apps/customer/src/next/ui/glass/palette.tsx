@@ -30,7 +30,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
-import { baseOf, coinOf, idOf, known, marketOf, needs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
@@ -172,11 +172,16 @@ const written = (plug: Plug, a: Asset): string => {
 };
 const actsFor = (plug: Plug, id: string, main: MarketId, own: boolean): Entry['more'] => {
   const a = known(plug.daily?.asset(id).read()),
-    m = a ? marketOf(plug, a) : main;
+    m = a ? marketOf(plug, a) : main,
+    future = a ? futureOf(plug, a) : known(plug.markets.read())?.find((x) => x.id === main)?.kind === 'perp' ? main : null;
   return [
     ...(own ? [['Buy', { k: 'swap', id, way: 'buy' }] as const] : []),
-    ['Long', { k: 'trade', id, market: m, side: 'long' }],
-    ['Short', { k: 'trade', id, market: m, side: 'short' }],
+    ...(future
+      ? [
+          ['Long', { k: 'trade', id, market: future, side: 'long' }] as const,
+          ['Short', { k: 'trade', id, market: future, side: 'short' }] as const,
+        ]
+      : []),
     ['Alert', { k: 'alert', id, market: m }],
   ] as Entry['more'];
 };
