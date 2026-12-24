@@ -90,7 +90,7 @@ function build(sql: TestDatabase['sql']) {
     ratingRequests,
     attachmentSettings,
     null,
-    { feedbackRateLimit: null, feedbackRateWindowSeconds: null, assistantModel: null, searchQueryMax: null },
+    { feedbackRateLimit: null, feedbackRateWindowSeconds: null, searchQueryMax: null },
     null,
     new SqlViewBook(sql, { personal: null, shared: null }),
     null,
