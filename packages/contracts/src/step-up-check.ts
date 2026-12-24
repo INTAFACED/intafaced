@@ -42,8 +42,6 @@ export type StepUpCheckResult = {
 };
 
 export interface StepUpCheck {
-  /** A request without a confirmation passes (`createStepUpCheck`'s `skip`): whoever asks for one before calling `require` leaves it out. */
-  readonly skip?: boolean;
   require(req: StepUpCheckRequest): Promise<StepUpCheckResult>;
 }
 
@@ -69,7 +67,6 @@ export function createStepUpCheck(opts: {
   readonly skip?: boolean;
 }): StepUpCheck {
   return {
-    skip: opts.skip === true,
     async require(req) {
       const door = doorForScope(req.scope);
       if (!door) return unavailable(`no step-up door for ${req.scope}`);

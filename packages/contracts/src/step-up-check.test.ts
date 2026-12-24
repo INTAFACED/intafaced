@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { createStepUpCheck, STEP_UP_NOT_ASKED, type StepUpApprovalConsumer } from './step-up-check.js';
 
 const request = {
-  scope: 'trade.step_up.copy.flatten',
+  scope: 'trade.step_up.venue.agentConnect',
   userId: 'user-1',
   sessionId: 'session-1',
-  fields: { followId: 'follow-1', requestId: 'request-1' },
-  requestId: 'copy.flatten:follow-1:request-1',
+  fields: { keyId: 'key-1', accountId: 'account-1' },
+  requestId: 'venue.agentConnect:key-1',
 } as const;
 const refusesAll = () => {
   const consume = vi.fn<StepUpApprovalConsumer['consume']>().mockRejectedValue(new Error('not reached'));
