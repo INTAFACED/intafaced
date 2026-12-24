@@ -1,13 +1,14 @@
 // World: book, restart
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
-import { toUnits } from './stack.mjs';
+import { restartWithSetting, toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
-import { expectFront } from './next-front.mjs';
-import { nextVenue, wallet, START } from './next-venue.mjs';
+import { expectFront, signInThere } from './next-front.mjs';
+import { nextVenue, wallet, START, FRONT } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
 
+import { coinsOnRecord } from './next-coins.mjs';
 const phone = devices['iPhone 15'];
 test.use({ ...phone, viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
 const run = nextVenue('phone');
@@ -113,4 +114,54 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await expect.poll(() => record('/open-orders'), { timeout: 30_000 }).toEqual([]);
   await afterClosing(page, owner, START, true);
   expect(await entries()).toBe(1);
+});
+
+async function openWallet(page) {
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await page.getByRole('button', { name: /^Open your wallet/ }).tap();
+  await expect(page.getByRole('region', { name: 'What you own' }).getByText('Dollars in trading', { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+// Catches a phone sale reducing a future or selling the whole coin balance instead of the quantity in the sheet.
+test('on the phone a coin stays in trading and only the part reviewed is sold', async ({ page }) => {
+  test.setTimeout(300_000);
+  page.setDefaultTimeout(30_000);
+  const { privateKey, owner } = await wallet('BTC-PERP');
+  await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
+  const { listed } = run.read();
+  restartWithSetting('identity', FRONT, 'everyone');
+  await page.goto('/login?redirect=/home');
+  await expectFront(page, 'next');
+  await signInThere(page, listed);
+  await expect(button(page, listed.handle)).toBeVisible({ timeout: 30_000 });
+  await openWallet(page);
+  await coinsOnRecord(
+    page,
+    owner,
+    async (buy, typed) => {
+      await coin(page);
+      const side = buy ? 'Buy' : 'Sell';
+      await button(page.getByRole('dialog', { name: 'Bitcoin', exact: true }), side).tap();
+      const form = page.getByRole('dialog', { name: side + ' Bitcoin', exact: true });
+      const amount = form.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ });
+      await amount.fill(typed);
+      await amount.blur();
+      const asked = new Set();
+      const review = button(form, 'Review');
+      await allow(form, review, asked);
+      await review.tap();
+      const sheet = page.getByRole('dialog', { name: side + ' BTC', exact: true });
+      const hold = button(sheet, buy ? /^Hold to buy BTC$/i : /^Hold to sell BTC$/i);
+      await allow(sheet, hold, asked);
+      return { hold, size: sheet.getByText('Size', { exact: true }).locator('..').locator('b') };
+    },
+    async () => {
+      await page.goto('/home');
+      return (owned, shown) => owned.getByText(shown + ' BTC', { exact: true });
+    },
+    '0.000001',
+  );
 });
