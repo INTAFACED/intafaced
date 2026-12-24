@@ -6,8 +6,6 @@ import { couldNotOpen, FOR_EVERYBODY, hadNext, loadPage, rememberNext } from './
 import { FROM_A_LINK } from './next-paths';
 import { stopped } from './stopped';
 
-const WAYS_IN: ReadonlySet<string> = new Set(['/login', '/register', '/reg', '/invite']);
-
 async function toTheOldFront(): Promise<void> {
   // `signOut` tells the page before it has its own promise: one turn later it has
   await Promise.resolve();
@@ -18,9 +16,9 @@ async function toTheOldFront(): Promise<void> {
   // Where the new front is for everybody the page asks again by itself: after a no it has to rest, or it would load for ever.
   if (document.documentElement.hasAttribute(FOR_EVERYBODY)) couldNotOpen();
   // Somebody who signed in at this door is in already: the old front's sign-in page would ask them again.
-  if (pageSession.getState().session && WAYS_IN.has(location.pathname)) {
-    const { safeReturnTo } = await import('./navigation');
-    return loadPage(safeReturnTo(new URLSearchParams(location.search).get('redirect')), true);
+  if (pageSession.getState().session) {
+    const { backFrom, visitAt } = await import('../next/places');
+    if (visitAt(location).room === 'door') return loadPage(backFrom(location) ?? '/home', true);
   }
   location.reload();
 }

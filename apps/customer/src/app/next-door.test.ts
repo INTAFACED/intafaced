@@ -102,7 +102,7 @@ it.each([
   ['', '/home'],
 ])('leads on whoever signs in at this door and gets the old front (%s)', async (search, to) => {
   const replace = vi.fn();
-  vi.stubGlobal('location', { pathname: '/login', search, reload, replace });
+  vi.stubGlobal('location', { pathname: '/login', search, origin: 'https://here.invalid', reload, replace });
   server(refused);
   const { askForNext } = await import('./next-door');
   await askForNext();
