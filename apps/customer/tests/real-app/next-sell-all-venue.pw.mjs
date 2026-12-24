@@ -17,7 +17,10 @@ async function ready(page, done) {
     let found;
     await expect
       .poll(async () => {
-        if (await review.isVisible()) return true;
+        if (await review.isVisible()) {
+          found = undefined;
+          return true;
+        }
         for (const name of steps) {
           const choice = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
           if (await choice.isVisible()) {
@@ -103,6 +106,7 @@ test('J-cex-spot-05 #8 a first purchase from Markets and one sale of all the spe
     expect(accepted.ok()).toBe(true);
     const made = await accepted.json();
     expect(res.status()).toBe(200);
+    await expect(page.getByRole('heading', { name: buy ? 'Bought' : 'Sold', exact: true })).toBeVisible(wait);
     const writes = calls.of('convert/submit');
     expect(writes.length).toBe(before + 1);
     expect(Boolean(writes.at(-1).body.signature)).toBe(true);
