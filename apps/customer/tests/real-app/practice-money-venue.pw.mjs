@@ -71,7 +71,10 @@ test('on play money a typed trade keeps its stop, closes half, moves the stop to
   const cell = (name) => held.locator(`[data-cell="${name}"]`);
 
   // This exchange shows an account only to the person whose wallet it is, so the wallet is connected first: the session does that.
+  // What was refused until then is asked again by itself, and a typed trade is sized with the person's own fee.
   await startVenueSession(page);
+  const ownFee = page.getByTestId('venue-my-fees').locator('[data-family="perpetual"] [data-line="family-rates"] [data-cell="taker"]');
+  await expect(ownFee).toHaveAttribute('data-value', /^\d/, { timeout: 30_000 });
 
   // A whole trade in one line: the size comes from what it may lose at its stop.
   await typed(page, 'long eth risk 25 stop 2850', /^Long 0\.\d+ ETH/);
