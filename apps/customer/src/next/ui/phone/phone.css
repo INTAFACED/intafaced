@@ -1691,13 +1691,12 @@ body {
   }
   & .a-sum {
     display: grid;
-    grid-template-columns: repeat(3, auto);
+    grid-template-columns: repeat(3, fit-content(34%));
     justify-content: space-between;
     gap: 7px 12px;
     margin-top: 5px;
     padding-top: 9px;
     border-top: 1px solid var(--hair);
-    white-space: nowrap;
   }
   & .a-sum dt {
     font-size: 11px;
@@ -1709,6 +1708,8 @@ body {
     line-height: 17px;
     font-weight: 560;
     color: var(--w1);
+    white-space: normal;
+    text-wrap: balance;
   }
   & .a-sum dd.up {
     color: var(--up);
@@ -1981,6 +1982,11 @@ body {
     color: var(--w3);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  /* what waits is set right from its line, so all of it is read there */
+  &.whole :is(b, small) {
+    white-space: normal;
+    text-wrap: pretty;
   }
   & .fp {
     text-align: right;

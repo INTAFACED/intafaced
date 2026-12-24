@@ -559,7 +559,7 @@ function FoundRow({ r, on, press }: { r: Found; on: boolean; press(): void }): J
   return (
     <button
       type="button"
-      className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}`}
+      className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}${on && r.wait ? ' whole' : ''}`}
       onPointerDown={(e) => e.preventDefault()}
       onClick={press}
     >
