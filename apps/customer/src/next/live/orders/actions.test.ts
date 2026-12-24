@@ -828,6 +828,55 @@ describe('an answer that is lost beside the order', () => {
     expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
   });
 
+  // Catches: "what was sent did reach the exchange" as the last word, because the order itself couldn't be read just then (#17900).
+  it.each<[string, Draft, string, string]>([
+    [
+      'a turn',
+      { do: 'flip', market: BTC },
+      '48000',
+      "What was sent in BTC did reach the exchange. If anything still rests in BTC, it stays. The new short wasn't opened.",
+    ],
+    [
+      'a stop with its target',
+      { do: 'protect', market: BTC, stop: '48000', target: '55000' },
+      'none',
+      "What was sent in BTC did reach the exchange. The new target in BTC at 55,000 wasn't sent.",
+    ],
+  ])('says what was never sent also when the first order of it cannot be read: %s', async (_name, draft, stop, says) => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', stop));
+    const made = await reviewed(tab, draft);
+    x.state.onTheWay = () => {
+      x.faults.set(BTC, 'cut after');
+      x.state.reads = false;
+    };
+    expect(await running(tab.send(made))).toMatchObject({ result: 'unanswered' });
+    x.state.reads = true;
+    x.state.named = false;
+    const next = x.tab();
+    expect(await later(next, 180_000)).toEqual([says]);
+    expect(next.told.read()).not.toMatchObject({ value: [{ whole: true }] });
+  });
+
+  it('says that the target was never sent when only its stop did reach the exchange', async () => {
+    page();
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, 'long', '0.4', 'none'));
+    const made = await reviewed(tab, { do: 'protect', market: BTC, stop: '48000', target: '55000' });
+    x.state.onTheWay = () => {
+      x.faults.set(BTC, 'cut after');
+      x.state.reads = false;
+    };
+    expect(await running(tab.send(made))).toMatchObject({ result: 'unanswered' });
+    x.state.reads = true;
+    expect(await later(x.tab(), 180_000)).toEqual([
+      "The stop in BTC at 48,000 did reach the exchange. The new target in BTC at 55,000 wasn't sent.",
+    ]);
+  });
+
   it('says that the new order was not placed when the cancel before it has no answer', async () => {
     page();
     const x = exchange();
