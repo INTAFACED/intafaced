@@ -1,7 +1,7 @@
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { orderSchema } from '@intafaced/exchange-contract';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { fakeMarket } from './public-rest.js';

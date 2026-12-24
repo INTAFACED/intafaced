@@ -65,9 +65,12 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
   const mined = one.endedAt !== null || seen.in !== undefined;
   const late = state === 'moving' && one.is === 'left' && withdrawalLate(one.takes, new Date(since).toISOString(), now);
 
+  // not everybody is asked who they are: it is a step only for those who were
+  const asked = one.is === 'confirm' || one.confirmedAt !== null;
+  const proof = [one.confirmedAt === null ? 'You confirm that it’s you' : 'You confirmed it', one.confirmedAt] as const;
   const steps: (readonly [string, Time | null])[] = out
     ? [
-        [one.confirmedAt === null ? 'You confirm that it’s you' : 'You confirmed it', one.confirmedAt],
+        ...(asked ? [proof] : []),
         [one.sentAt === null ? 'Your wallet signs it' : 'Your wallet signed it', one.sentAt],
         [one.is === 'left' ? 'It left trading' : 'It leaves trading', one.sentAt],
         [`It ${state === 'arrived' ? 'arrived' : 'arrives'} ${goal}${one.network ? ` on ${one.network}` : ''}`, arrived],
@@ -85,18 +88,16 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
             seen.in ? Date.parse(seen.in.seenAt) : null,
           ],
         ];
-  const left = out ? 3 : mined && one.kind === 'deposit' ? 2 : 1;
+  const left = out ? (asked ? 3 : 2) : mined && one.kind === 'deposit' ? 2 : 1;
   const behind =
     state === 'arrived'
       ? steps.length
       : one.is === 'left' || one.back
         ? left
         : out
-          ? one.is === 'confirm' || one.confirmedAt === null
+          ? one.is === 'confirm'
             ? 0
-            : one.sentAt === null
-              ? 1
-              : 2
+            : (asked ? 1 : 0) + (one.sentAt === null ? 0 : 1)
           : 0;
   const stands = `${what} is in ${name[here]}.`;
   const told: Record<State, Move['now']> = {

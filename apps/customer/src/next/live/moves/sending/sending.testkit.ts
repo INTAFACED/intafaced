@@ -79,6 +79,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     submits: 0,
     prompts: 0,
     proofs: 0,
+    /** Whether the service wants to hear once more who they are before money leaves. */
+    asksWho: true,
     connects: 0,
     submit: 'open' as 'open' | 'cut before' | 'cut after' | 'dearer',
     summary: true,
@@ -133,7 +135,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       const { withdrawalKey: key, amount, destination, route = null } = intent;
       const before = prepared.get(key);
       if (before && (before.amount !== amount || before.destination !== destination)) return says('idempotency.conflict', 'other terms');
-      if (!before?.signed && (!stepUpApprovalId || !state.approvalGood)) return says('identity.step_up_required', 'confirm it again');
+      if (state.asksWho && !before?.signed && (!stepUpApprovalId || !state.approvalGood))
+        return says('identity.step_up_required', 'confirm it again');
       const row = before ?? { nonce: String(100 + prepared.size), amount, destination, route, signed: false, withdrawn: false };
       prepared.set(key, row);
       return ok({

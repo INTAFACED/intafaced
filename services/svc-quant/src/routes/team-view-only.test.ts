@@ -5,7 +5,7 @@ import {
   EDGE_SIGNATURE_HEADER,
   encodePrincipal,
   signPrincipalHeader,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/edge';
 import { missingFees, missingHistory } from '../engine/ports.js';
 import { createQuantRouter } from '../router.js';
 import { RUN_RESULT_MAX_BYTES } from '../runs/limit.js';

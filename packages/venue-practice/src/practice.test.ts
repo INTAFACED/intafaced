@@ -230,6 +230,27 @@ describe('an order', () => {
     expect(f((await fillsOf(w, ann)).at(-1)!.price)).toBe('100020');
   });
 
+  // Catches: a list of trades or orders that is kept from an earlier read, and shows less than what the account did since.
+  it('shows in the lists of trades and orders at once, which are read out only when the account has changed', async () => {
+    const w = btc();
+    const read = async () => {
+      const [fills, orders] = await Promise.all([w.venue.fills(ann.account, new Date(0)), w.venue.orderHistory(ann.account)]);
+      return { fills: fills.value, orders: orders.value };
+    };
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    await send(w, ann, order('buy', { amount: '0.05', price: '99000' }));
+    const first = await read();
+    const again = await read();
+    expect([again.fills === first.fills, again.orders === first.orders]).toEqual([true, true]);
+    const from = first.fills[0]!.filledAt.getTime() + 1;
+    expect((await w.venue.fills(ann.account, new Date(from))).value).toEqual([]);
+    w.now += 1_000;
+    await send(w, ann, market('sell', { amount: '0.04', price: '99000' }));
+    const then = await read();
+    expect([first.fills.length, then.fills.length, then.orders.length]).toEqual([1, 2, first.orders.length + 1]);
+    expect((await w.venue.fills(ann.account, new Date(from))).value.map((x) => f(x.amount))).toEqual(['0.04']);
+  });
+
   // Catches: an order filled from the book in wide steps, where a level is many prices joined at one that nobody may have offered.
   it('never meets the book in wide steps, which is only there to look at', async () => {
     const w = btc();

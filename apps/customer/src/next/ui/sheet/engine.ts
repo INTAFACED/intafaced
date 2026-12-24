@@ -125,9 +125,9 @@ export class Engine {
     for (const l of [
       plug.quotes,
       plug.positions,
-      plug.holdings,
+      (plug.seen ?? plug).holdings,
       plug.orders,
-      plug.account,
+      (plug.seen ?? plug).account,
       ...(plug.trades ? [plug.trades] : []),
       ...(plug.money ? [plug.money.places, plug.money.moves] : []),
     ])

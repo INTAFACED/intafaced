@@ -5,16 +5,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import {
-  ACTION_APPROVAL_CONSUME_FAILED,
-  bindCustomerStepUp,
-  createStepUpCheck,
-  StepUpCheckError,
-  type ActionApproval,
-  type StepUpApprovalConsumer,
-  type StepUpCheck,
-  type StepUpCheckRequest,
-} from '@intafaced/contracts';
+import { ACTION_APPROVAL_CONSUME_FAILED } from '@intafaced/contracts/action-approval-client';
+import { bindCustomerStepUp } from '@intafaced/contracts/customer-step-up';
+import { createStepUpCheck, StepUpCheckError } from '@intafaced/contracts/step-up-check';
+import type { ActionApproval, StepUpApprovalConsumer, StepUpCheck, StepUpCheckRequest } from '@intafaced/contracts';
 import { agentLimitsStepUpFields, type AgentLimitValues } from '@intafaced/contracts/agent-limits-step-up';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import type { PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';

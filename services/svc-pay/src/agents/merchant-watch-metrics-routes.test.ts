@@ -1,6 +1,6 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
-import { serviceAuthHeaders } from '@intafaced/contracts';
+import { serviceAuthHeaders } from '@intafaced/contracts/service-auth';
 import { MERCHANT_WATCH_METRICS_PATH, registerMerchantWatchMetricsRoutes } from './merchant-watch-metrics-routes.js';
 
 const INTERNAL_SECRET = 'a-pay-merchant-watch-metrics-internal-secret';

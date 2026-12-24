@@ -1,7 +1,8 @@
 import Fastify, { type FastifyRequest } from 'fastify';
 import { fastifyTRPCPlugin } from '@trpc/server/adapters/fastify';
 import { describe, expect, it } from 'vitest';
-import { retainRawBody, serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import { serviceAuthHeaders, serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { createActionApprovalRouter } from '../action-approval-router.js';
 import type { ActionApprovalService } from '../auth/action-approval-service.js';
 import { createIdentityRequestContext } from './founder-context.js';

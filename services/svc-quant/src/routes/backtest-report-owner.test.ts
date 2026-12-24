@@ -5,8 +5,8 @@ import {
   EDGE_SIGNATURE_HEADER,
   encodePrincipal,
   signPrincipalHeader,
-  type QuantSignalRules,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/edge';
+import type { QuantSignalRules } from '@intafaced/contracts';
 import { QUANT_BACKTEST_REPORT } from '@intafaced/contracts/quant-backtest-procedures';
 import { createQuantRouter } from '../router.js';
 import { createMemoryRunRepository } from '../runs/memory-repository.js';
