@@ -353,6 +353,8 @@ export interface Line extends Event {
   /** The fee inside it, positive. Null: not known. */
   fee: Dec | null;
   where: Where | null;
+  /** They did it beside a copied account (`Holding.aside`): it isn't in `effect`, which is "0", and so in no sum. `fee` is still what it cost. */
+  aside?: true;
   move?: string;
   trade?: string;
   /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */

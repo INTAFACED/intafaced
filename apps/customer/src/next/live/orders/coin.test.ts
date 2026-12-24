@@ -253,3 +253,58 @@ it('over many orders, prices and faults: what was reviewed is what the exchange 
   expect(sent).toBeGreaterThan(20);
   expect(filled).toBeGreaterThan(8);
 });
+
+it('asks again when a waiting bid would now fill and take a different fee', async () => {
+  const x = exchange();
+  const tab = x.tab();
+  const offer = await reviewed(tab, buy('99'));
+  expect(offer.preview.worst).toBeNull();
+  x.priceTo(SOL, '98.99');
+  const sent = await running(tab.send(offer));
+  expect(sent.result).toBe('refused');
+  expect(x.resting(SOL)).toHaveLength(0);
+  const now = await reviewed(tab, buy('99'));
+  expect(now.preview.fee).not.toEqual(offer.preview.fee);
+});
+
+it('keeps a marketable limit when the best offer improves by a tick at the same rate', async () => {
+  const x = exchange();
+  const tab = x.tab();
+  const offer = await reviewed(tab, buy('100.02'));
+  expect(offer.preview.worst).toBe('100.02');
+  x.priceTo(SOL, '99.99');
+  expect((await running(tab.send(offer))).result).toBe('accepted');
+});
+
+// One coin fills at the best bid, another a level down. The exchange charges each at its own price.
+function twoBids(second: string, rate = '10') {
+  const gross = add(dec('99.99')!, dec(second)!);
+  const charge = (bps: string) => str(times(gross, dec(bps)!) / 10000n);
+  return {
+    role: 'taker' as const,
+    fill: { known: true as const, value: { amount: '2', averagePrice: str(gross / 2n) } },
+    rates: { makerFeeBps: { known: true as const, value: '4' }, takerFeeBps: { known: true as const, value: rate } },
+    venueFee: { known: true as const, value: { asset: 'USDC', amount: charge(rate) } },
+    builderFee: { known: true as const, value: { asset: 'USDC', amount: charge('1') } },
+    builderFeeBps: '1',
+  };
+}
+it('lets a sale take two bids when only the deeper bid moves within the limit at the same rates', async () => {
+  const x = exchange(),
+    tab = x.tab();
+  x.state.coinQuote = twoBids('99.98');
+  const offer = await reviewed(tab, sell('99.95', '0.2'));
+  expect(offer.preview.size).toBe('2');
+  x.state.coinQuote = twoBids('99.97');
+  expect((await running(tab.send(offer))).result).toBe('accepted');
+  expect(x.has('SOL').all).toBe('8');
+});
+it('asks again for a different taker rate even if the fee reads the same to the cent', async () => {
+  const x = exchange(),
+    tab = x.tab();
+  x.state.coinQuote = twoBids('99.98');
+  const offer = await reviewed(tab, sell('99.95', '0.2'));
+  x.state.coinQuote = twoBids('99.98', '10.001');
+  expect((await running(tab.send(offer))).result).toBe('refused');
+  expect(x.state.submits).toBe(0);
+});

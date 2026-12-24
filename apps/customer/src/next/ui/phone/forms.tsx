@@ -5,8 +5,9 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
-import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { add, cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
+import { percent, stopAway, stopsAway } from '../../base/offer.ts';
+import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -506,7 +507,11 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         turn('price');
       } else if (edit === 'price') turn('stop');
     };
-  const offer = useKept([up, m?.id, !!mark, limit], () => (from && m ? away(from, m, 0.03, up) : null)),
+  // A loss that was typed decides the size, so there the usual distance stays.
+  const adds = byRisk ? null : (amount ?? (share && account ? mul(mul(account.free, share, 'floor'), lever, 'floor') : null)),
+    weighs = { value: adds && same ? add(same.value, adds) : adds, equity: account?.equity },
+    offered = stopAway('0.03', weighs),
+    offer = useKept([up, m?.id, !!mark, limit, offered], () => (from && m ? away(from, m, Number(offered), up) : null)),
     stopAt: Dec | 'none' | null = less || stop === 'none' ? 'none' : stop === null ? (same?.stop?.trigger ?? offer) : good(stop),
     targetAt = less || target === 'none' ? null : target === null ? (same?.target?.trigger ?? null) : good(target),
     /** Something stands there that is no price: nothing else is put in its place. */ unread = less
@@ -720,10 +725,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
             ) : edit === 'stop' ? (
               <Chips
                 of={[
-                  ['2%', away(from, m, 0.02, up)],
-                  ['3%', away(from, m, 0.03, up)],
-                  ['5%', away(from, m, 0.05, up)],
-                  ['8%', away(from, m, 0.08, up)],
+                  ...stopsAway(weighs, 4).map((x) => [percent(x), away(from, m, Number(x), up)] as const),
                   ...(same?.stop || byRisk ? [] : [['None', 'none'] as const]),
                 ]}
                 on={stopAt ?? ''}
@@ -1068,16 +1070,19 @@ export function ExitForm({
     open = useOpens(),
     p = useHeld(market),
     dangers = useKnown(plug.dangers),
+    account = useKnown(plug.account),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
     now = stops ? p?.stop?.trigger : p?.target?.trigger,
     up = p?.side !== 'short',
     down = stops === up;
-  const offer = useRef('');
-  if (!offer.current && mark && m) offer.current = away(mark, m, stops ? 0.05 : 0.1, down);
+  const weighs = { value: p?.coin ? null : p?.value, equity: account?.equity, room: p?.room },
+    offer = useKept([stops, m?.id, !!mark, !!p, !!account], () =>
+      mark && m ? away(mark, m, stops ? Number(stopAway('0.05', weighs)) : 0.1, down) : '',
+    );
   const [text, set] = useState<string | null>(null),
-    value = text ?? first ?? now ?? offer.current,
+    value = text ?? first ?? now ?? offer,
     price = good(value),
     typed = useTyped(value, set, nearer(mark));
   const draft: Draft | null = price && p ? endAt(p, what, price) : null,
@@ -1087,6 +1092,7 @@ export function ExitForm({
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
+    past = p && !p.coin ? sinceAt(v, what) : null,
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade';
   const lines = useMemo<readonly Mark[]>(
     () => [
@@ -1152,9 +1158,7 @@ export function ExitForm({
           <em>$</em>
         </label>
         <Chips
-          of={(stops ? [0.02, 0.03, 0.05, 0.08, 0.12] : [0.05, 0.1, 0.15, 0.25]).map(
-            (x) => [`${Math.round(x * 100)}%`, away(mark, m, x, down)] as const,
-          )}
+          of={(stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25]).map((x) => [percent(x), away(mark, m, Number(x), down)] as const)}
           on={value}
           set={set}
           near
@@ -1170,7 +1174,7 @@ export function ExitForm({
             says={
               brings ? (
                 <>
-                  {stops ? 'if it fires' : 'at the target'} <b className={tone(brings)}>{makes(brings)}</b>
+                  {ahead ? 'from now' : stops ? 'if it fires' : 'at the target'} <b className={tone(brings)}>{makes(brings)}</b>
                 </>
               ) : (
                 <>{far(price, mark)} from now</>
@@ -1182,8 +1186,13 @@ export function ExitForm({
         </div>
         <div className="facts">
           <Fact name={ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
-            {(brings ?? ahead) ? <span className={tone(brings ?? ahead)}>{makes(brings ?? ahead)}</span> : '–'}
+            {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
           </Fact>
+          {past ? (
+            <Fact name={STOP_SAYS.since}>
+              <span className={tone(past)}>{makes(past)}</span>
+            </Fact>
+          ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name="From the price of now">{far(price, mark)}</Fact>
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
@@ -1209,11 +1218,8 @@ export function ExitForm({
             plain(trouble.words)
           ) : brings ? (
             <>
-              {stops ? `If it fires, ${it} makes` : 'If it gets there, you make'} <i className={tone(brings)}>{makes(brings)}</i>
-            </>
-          ) : ahead ? (
-            <>
-              {AHEAD_SAYS[what]} <i className={tone(ahead)}>{makes(ahead)}</i>
+              {ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}{' '}
+              <i className={tone(brings)}>{makes(brings)}</i>
             </>
           ) : null
         }
@@ -1738,7 +1744,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
           <Fact name="Price you get">{v?.price ? priced(m, v.price) : '–'}</Fact>
           <Fact name="Worth">{v?.value ? cash(v.value) : '–'}</Fact>
           {v?.exits?.stop ? (
-            <Fact name={`What is left, at its stop ${priced(m, v.exits.stop)}`}>
+            <Fact name={`What is left, at its stop ${priced(m, v.exits.stop)}${aheadAt(v, 'stop') ? ', from now' : ''}`}>
               {atStop(v) ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : '–'}
             </Fact>
           ) : null}

@@ -778,6 +778,20 @@ describe('what isn’t known', () => {
     expect(w.state.submits).toBe(0);
   });
 
+  // Catches: hiding a refused change behind a retry (#18016). Both replies are valid errors, but only one explains what to do first.
+  it('returns the reason for a refused leverage change without a review to confirm', async () => {
+    const w = world();
+    w.state.apart = true;
+    w.state.position = { side: 'long', size: '1' };
+    const code = 'trade.venue.venue_rejected';
+    const message = 'Add margin to this position first.';
+    const refused = { ok: false, reason: 'error', code, message } as const;
+    w.venue.leverageChange.mockResolvedValueOnce(refused);
+    const result = await w.tab().review({ do: 'leverage', market: 'ETH-PERP', leverage: '3', marginMode: 'isolated' });
+    expect(result).toEqual({ refused: code, words: message });
+    expect(w.state.submits).toBe(0);
+  });
+
   // A leverage change affects just one trade, and a venue may not publish the difference.
   it('keeps the rest of the account in a leverage review and leaves an unpublished change unknown', async () => {
     const w = world();

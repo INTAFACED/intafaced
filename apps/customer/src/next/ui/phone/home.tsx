@@ -14,7 +14,7 @@ import { countedIn } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
-import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
+import type { Dec, Holding, Live, MarketId, Plug, Told } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
 import { leads, sells, sendable } from '../columns/can.ts';
@@ -259,7 +259,7 @@ export const useLines = (plug: Plug): void => {
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
-  usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);
+  usePart(plug.became ?? (NONE as never), (x: readonly Told[]) => x.map((one) => one.at + one.words).join());
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.where + x.amount).join());
   usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');

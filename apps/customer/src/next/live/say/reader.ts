@@ -185,7 +185,10 @@ const clean = (line: string): string =>
     .replace(/[–—]/g, '-');
 
 function read(raw0: string, book: Names): Token[] {
-  const line = clean(raw0),
+  // "eth perp" is eth-perp, written as people say it. It stays as long as it was, so every word keeps its place in the line.
+  const line = clean(raw0).replace(/([a-z0-9]+) (?=perp\b)/gi, (two, coin: string) =>
+      book.exact.has(coin.toLowerCase()) ? `${coin}-` : two,
+    ),
     out: Token[] = [];
   let i = 0,
     below = false;
@@ -717,6 +720,11 @@ export function say(
     if (w === 'cross' || w === 'isolated') {
       mode = w;
       t.means = w;
+      continue;
+    }
+    // "Isolated margin", "cross margin": it only says of what, and the other word says which.
+    if (w === 'margin' && tk.some((x) => x.low === 'cross' || x.low === 'isolated')) {
+      t.means = '';
       continue;
     }
     if (w === 'market') {

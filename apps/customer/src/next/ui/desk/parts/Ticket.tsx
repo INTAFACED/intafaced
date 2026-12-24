@@ -1,4 +1,4 @@
-import { atStop, atTarget, stopOf } from '../../../base/exits.ts';
+import { aheadAt, atStop, atTarget, stopOf } from '../../../base/exits.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -593,7 +593,9 @@ function OrderTicket({ m }: { m: Market }) {
                 <div className="resultScale">
                   {ifStop != null && (
                     <span>
-                      <span aria-label="Estimated profit or loss if filled at the stop">At stop</span>
+                      <span aria-label="Estimated profit or loss if filled at the stop">
+                        At stop{!own && aheadAt(v, 'stop') !== null ? ' from now' : ''}
+                      </span>
                       <b className={tone(ifStop)}>{cash(ifStop, true)}</b>
                       {near && <small>{cash(near, true) + ' opened at ' + price(v?.price, m)}</small>}
                       {reach && <small>{cash(reach.makes, true) + ' if it only fills at ' + price(reach.price, m)}</small>}
@@ -601,7 +603,9 @@ function OrderTicket({ m }: { m: Market }) {
                   )}
                   {ifTarget != null && (
                     <span>
-                      <span aria-label="Estimated profit or loss if filled at the target">At target</span>
+                      <span aria-label="Estimated profit or loss if filled at the target">
+                        At target{!own && aheadAt(v, 'target') !== null ? ' from now' : ''}
+                      </span>
                       <b className={tone(ifTarget)}>{cash(ifTarget, true)}</b>
                     </span>
                   )}

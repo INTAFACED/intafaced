@@ -21,6 +21,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 
 // J-charts-desk-14 "I read the order flow: time and sales, depth, ladder and the DOM, and trade from the ladder", in the
 // running app (docs/roadmap/journeys.json), on the venue spot desk under the launch money model
@@ -1472,9 +1473,9 @@ test(`${J} #9 opens depth or the ladder: the full book at once from a first snap
     await watchLadder(page);
     const reads = [];
     page.on('response', (r) => {
-      const url = new URL(r.url());
-      if (url.pathname === '/api/v1/venue/book' && url.searchParams.get('depth') === '50' && url.searchParams.get('symbol') === symbol)
-        reads.push(r.json().catch(() => null));
+      const isRead = (url) =>
+        url.pathname === '/api/v1/venue/book' && url.searchParams.get('depth') === '50' && url.searchParams.get('symbol') === symbol;
+      if (asksOf(r.url()).some(isRead)) reads.push(answersOf(r).then((all) => all.find(({ url }) => isRead(url))?.body ?? null));
     });
     const wallet = await openVenueDesk(page, s.account, `/trade/spot/${symbol}`, s.walletKey);
     await openDom(page);

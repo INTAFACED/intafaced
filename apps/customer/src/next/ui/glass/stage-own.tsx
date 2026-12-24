@@ -254,7 +254,7 @@ function End({ h, a, what }: { h: Held; a: Asset; what: 'stop' | 'target' }): JS
           priced(m, e.trigger)
         ) : e ? (
           <>
-            {cash(brings, true)} <i>from entry</i>
+            {cash(brings, true)} <i>{e.ahead ? 'from now' : 'from entry'}</i>
           </>
         ) : what === 'stop' && h.fired ? (
           'fired, not done yet'

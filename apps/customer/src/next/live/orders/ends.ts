@@ -25,7 +25,7 @@ export function endsFirst({ intent, together }: Pick<OrderStep, 'intent' | 'toge
 export function asExchange(plan: Plan, step: OrderStep, its: VenuePreview): Plan | Refusal {
   if (plan.priced) {
     const said = plan.priced(its);
-    return 'refused' in said ? said : { ...plan, ...said };
+    return 'refused' in said ? said : { ...plan, ...said, coinQuote: its };
   }
   const end = its.perpetual?.liquidationPrice;
   const first = plan.steps.every((one) => one === step || one.do === 'keep' || (one.do === 'act' && one.gone.length > 0));

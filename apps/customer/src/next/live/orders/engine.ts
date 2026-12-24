@@ -36,6 +36,7 @@ import { inCompany, untilBeat } from '../../../shared/together';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
+import type { Store } from '../store';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
@@ -55,9 +56,10 @@ import {
   UNSENT,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
-import { isCoin, judgeCoin, ofCoin } from './coin';
+import { isCoin, judgeCoin, ofCoin, sameCoinTerms } from './coin';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { judgeMargin, marginTo } from './margin';
+import { asTheyStand, wordsNow, type Lists } from './as-it-stands';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, CHANGED, leftovers, namesOf, stillOpen, type Moving, type Plan, type Step } from './plan';
@@ -134,6 +136,8 @@ export interface OrdersDeps {
   readonly feeFirst?: () => boolean;
   /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */
   readonly shownAt?: (what: Allow, owner: string) => number | null;
+  /** What rests at the exchange and what is over there, for whatever is told of an order after its answer. */
+  readonly lists?: Store<Lists>;
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
 }
@@ -293,6 +297,7 @@ export function createOrders(deps: OrdersDeps) {
     feeFirst: lacksFee,
     shownAt,
     soFar,
+    lists,
     watchActing,
     whole,
     speaks = (askedAt: number) => Date.now() - askedAt < SPEAKS_MS,
@@ -326,6 +331,8 @@ export function createOrders(deps: OrdersDeps) {
   let watchedFrom = Infinity;
   const onScreen = new Set<string>();
   const heard = (one: Told) => watchers > 0 && onScreen.has(one.review) && Date.now() - one.at >= HEARD_MS;
+  /** What was found out about one, as it stands now. */
+  const toldNow = (one: Told): string => wordsNow({ ...one, words: toldWords(one) }, lists?.read() ?? null);
   const toldLive: Live<readonly Told[]> = {
     read: told.read,
     watch(onChange) {
@@ -625,7 +632,10 @@ export function createOrders(deps: OrdersDeps) {
     // What stops these still leaves figures to show.
     const offered = ({ problems, preview: figures }: Pick<Judged<unknown>, 'problems' | 'preview'>): Preview => ({
       ...figures,
-      problems: problems.map(({ allow, ...problem }) => (allow && offer ? { ...problem, next: offer(allow) } : problem)),
+      // Asked for and not given: why stands where it was asked for, or the button seems to do nothing.
+      problems: problems.map(({ allow, ...problem }) =>
+        allow && offer ? { ...problem, words: whyNot?.(allow) ?? problem.words, next: offer(allow) } : problem,
+      ),
     });
     const coin = ofCoin(draft, facts);
     if (coin) return offered(judgeCoin(coin, facts));
@@ -698,7 +708,7 @@ export function createOrders(deps: OrdersDeps) {
       while (late && heard(late)) late = unsaid();
       if (late) {
         tellHolds();
-        return no(arrived(late));
+        return no(arrived({ ...late, words: toldNow(late) }));
       }
       turn = mine?.turn(market) ?? 0;
     } catch {
@@ -726,11 +736,14 @@ export function createOrders(deps: OrdersDeps) {
       if (held) {
         const ask = { symbol: facts.market.symbol, leverageBps: Number(draft.leverage) * 10_000, marginMode: draft.marginMode };
         const reply = await venue().leverageChange(facts.owner, ask);
-        if (!reply.ok && reply.code !== 'trade.venue.not_offered')
+        if (!reply.ok && reply.code !== 'trade.venue.not_offered') {
+          if (reply.code === 'trade.venue.venue_rejected' || reply.code === 'trade.venue.insufficient_balance')
+            return no(refusedAs(reply), facts);
           return no(
             { refused: 'next.leverage_unread', words: 'The margin change could not be checked. Nothing was sent. Try again.' },
             facts,
           );
+        }
         // When the venue doesn't publish this preview, the figures stay unknown.
         if (reply.ok) {
           const v = reply.data.value;
@@ -1092,6 +1105,22 @@ export function createOrders(deps: OrdersDeps) {
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
     const why = (now.from === null ? mine.plan.again(seen) : null) ?? old(reviewed) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
+    if (mine.plan.priced) {
+      // Ask about the same order. Keep the original review time for the duplicate check.
+      const step = mine.plan.steps.find((s) => s.do === 'order');
+      if (!step) return refused(CHANGED);
+      const quote = await venue().preview(mine.owner, step.intent);
+      if (!quote.ok) return refused(notSent({ kind: 'refused', code: quote.code, message: quote.message, beforeWallet: true })!);
+      const next = mine.plan.priced(quote.data.value, seen);
+      if ('refused' in next) return refused(next);
+      if (!sameCoinTerms(mine.plan, next.preview, quote.data.value, step.intent.side))
+        return refused({
+          refused: 'next.coin_terms_changed',
+          words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,
+        });
+      const expired = old(reviewed);
+      if (expired) return refused(expired);
+    }
     // Whoever comes next has this market's turn by now.
     if (way.over.aborted) return refused(way.over.reason as Refusal);
     try {
@@ -1730,7 +1759,7 @@ export function createOrders(deps: OrdersDeps) {
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
     mine.settle(held, null, {
       reached: found.is === 'reached' && !didNothing(found.order),
-      words: became(held, found, stays),
+      ...became(held, found, stays),
       whole: nothingLeft(held, found, stays),
     });
     tellHolds();
@@ -1849,9 +1878,9 @@ export function createOrders(deps: OrdersDeps) {
       review(asked).catch(() => ({ refused: 'next.failed', words: 'That went wrong. Nothing was sent.' })),
     send,
     holds: holds as Live<readonly Hold[]>,
-    told: toldLive,
+    told: asTheyStand(toldLive, lists),
     /** The same list for whoever only looks in passing: watching it is no sign that somebody read it. */
-    became: told as Live<readonly Told[]>,
+    became: asTheyStand(told as Live<readonly Told[]>, lists),
     /** Somebody else in this page wrote into the memory of what was sent. */
     lookAgain: tellHolds,
     looks: looks as Live<number>,
