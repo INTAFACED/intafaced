@@ -114,15 +114,7 @@ import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
-import {
-  HOST_SCRIPT,
-  encodeHostSpawnEnv,
-  extractUrlValues,
-  hostArgv,
-  hostRequest,
-  hostSocketPath,
-  isHostArgv,
-} from './local-test-host.mjs';
+import { encodeHostSpawnEnv, extractUrlValues, hostArgv, hostRequest, hostSocketPath, isHostArgv } from './local-test-host.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';

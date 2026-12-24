@@ -604,6 +604,7 @@ function runHost(stateDir) {
     try {
       fs.chmodSync(sockPath, 0o600);
     } catch {}
+    process.stdout.write(`host ready pid=${process.pid}\n`);
   });
 }
 

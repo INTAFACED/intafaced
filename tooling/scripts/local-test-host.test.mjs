@@ -113,25 +113,22 @@ process.once('SIGTERM', () => {
     env: { PATH: process.env.PATH, HOME: os.homedir(), LOCAL_STACK_STATE: stateDir },
     stdio: 'pipe',
   });
+  let stdout = '';
   let stderr = '';
-  child.stderr.on('data', (c) => (stderr += String(c)));
+  const ready = new Promise((resolve, reject) => {
+    child.stdout.on('data', (c) => {
+      stdout += String(c);
+      if (stdout.includes('host ready')) resolve();
+    });
+    child.stderr.on('data', (c) => (stderr += String(c)));
+    child.once('exit', (code) => reject(new Error(`host exited early (${code}): ${stderr}`)));
+  });
 
   try {
-    let healthy = false;
-    for (const until = Date.now() + 15_000; Date.now() < until;) {
-      if (fs.existsSync(sock)) {
-        try {
-          const r = await hostRequest(sock, 'GET', '/health');
-          if (r.status === 200 && r.body.ok) {
-            healthy = true;
-            break;
-          }
-        } catch {}
-      }
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- polling a freshly spawned child process's Unix control socket until it binds
-      await new Promise((r) => setTimeout(r, 50));
-    }
-    assert.equal(healthy, true, `host control socket came up (stderr: ${stderr})`);
+    await ready;
+    const health = await hostRequest(sock, 'GET', '/health');
+    assert.equal(health.status, 200, `host control socket came up (stderr: ${stderr})`);
+    assert.equal(health.body.ok, true);
 
     const [startA, startB] = await Promise.all([
       hostRequest(sock, 'POST', '/start', {
