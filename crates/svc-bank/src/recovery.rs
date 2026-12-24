@@ -147,7 +147,7 @@ pub fn run(
     hooks: &dyn Hooks,
 ) {
     let mut failures: u32 = 0;
-    let step = Duration::from_millis(50);
+    let step = Duration::from_millis(500);
     loop {
         let wait = backoff(config.interval, failures);
         let started = Instant::now();
