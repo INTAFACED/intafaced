@@ -1,78 +1,40 @@
-# Rules for agents
+# INTAFACED
 
-INTAFACED is an exchange, a bank and a payments platform. This repository holds the app, its journeys, its tests and its checks. It is public.
-
-- When two files here disagree, this page wins. After the floor, a journey's agreed acceptance criteria come first. Report any conflict you find.
-- "Held by" names the code that refuses a breach. Where nothing is named, only you keep the rule.
-- Agent knowledge (our system, trading rules, product evidence) lives on the branch `knowledge/main` of the private INTAFACED/project-state repo; start at kb/README.md there.
+An exchange, a bank and a payments platform for millions of people. This repository holds the app, its journeys, its tests and its checks. **It is public.** Everything private goes in INTAFACED/project-state, whose `AGENTS.md` says how the work is organised.
 
 ## The floor
 
-Nothing overrides these eight.
+Only the owner changes these eight. Lint, hooks and CI hold parts of them, and say so when they refuse.
 
-1. **Money moves only through the recipes in `packages/ledger-client`, in one ledger (`svc-ledger`).**
-   - No module keeps a balance of its own, and there is no second money book: no outside system that decides what our ledger records, no order book of our own beside it, no npm `ccxt`. Outside markets, users' own wallets, FIX, SBE and Greeks are reached through adapters.
-   - The ledger decides what INTAFACED owes. It never overrules what a wallet or an outside market says about itself.
-   - At launch it records only INTAFACED's own money. Recipes that touch a customer's account belong to the custodial layer, which is kept and switched off (`LEDGER_CUSTODY_LAYER`).
-   - Read `docs/adr/2026-11-10-launch-money-model.md` before any money change. Held in part by `garden/no-raw-ledger-post`.
-2. **Never keep money in a `number`.** Use decimal strings between services and scaled bigint in memory. Held in part by `garden/no-number-money`.
-3. **An idempotency key is a business key** such as `deposit:crypto-native:0xabc`, never `randomUUID()` (held by `garden/no-random-request-key`). Every money path tests its failure branches and has an invariant test. Ask yourself: if this crashes exactly here, whose money is stranded?
-4. **Each piece of money state has one owner:** [`docs/agents/shape.md`](docs/agents/shape.md), part 3, and the checks it names.
-5. **`main` stays protected and green.** Never push to `main` (held by `.githooks/pre-push`). Never bypass a required check or change the `main` ruleset, whose bypass list stays empty. A commit that breaks main is fixed or reverted at once (held by `main-bisect.yml` and `tooling/ci/journeys-revert.mjs`). While main is broken, a pull request that adds no new failure of its own can still go in, money steps too (project-state decision PR #4578; held by the merge seal).
-6. **Never skip, disable, quarantine or weaken a test or a safeguard.** Fix a test that is wrong, and put the evidence in the pull request. Only the machine sets a step aside: one that failed and then passed on the same commit on main, for a limited time, with an owner, and never a money step (held by `tooling/ci/journey-verdict.mjs`). A step set aside never counts as proven.
-7. **The owner alone decides on** deploys, real funds, live credentials, secrets and keys, purchases, and contact with anyone outside. This repository is public, so no private detail goes in its files, pull requests, issues or comments. A merge is not a launch.
-8. **The product and our claims are honest.** No fake balances, books, prices, limits or metrics (held in part by `tooling/ci/fabricated-money-scan.mjs`). A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. A made-up value is labelled TEST, and only a test stack or the design kit's page may use one. A claim in a pull request comes with the output that shows it.
+1. **Money moves only through the recipes in `packages/ledger-client`, in one ledger (`svc-ledger`).** No balance kept elsewhere, no second money book, no order book of our own (ours left the code, project-state decision PR #5488), no npm `ccxt`. Outside markets and people's wallets are reached through adapters, and the ledger never overrules what they say about themselves. At launch it records only INTAFACED's own money; the custodial layer stays switched off (`LEDGER_CUSTODY_LAYER`). Read `docs/adr/2026-11-10-launch-money-model.md` before a money change.
+2. **Money is never a `number`:** decimal strings between services, scaled bigint in memory, and every rounding says which way.
+3. **An idempotency key is a business key** (`deposit:crypto-native:0xabc`), never random. A money path tests its failures and has an invariant test. Ask: if this crashes exactly here, whose money is stranded?
+4. **Each piece of money state has one owner:** [`docs/agents/shape.md`](docs/agents/shape.md), part 3.
+5. **`main` stays protected and green.** Nobody pushes to it, bypasses a check or touches its ruleset. Whoever breaks it repairs it at once, and the beta takes a version once its fast checks and the short walk (sign in, buy, close) passed; from the launch, only one that passed everything (project-state decision PR #5549).
+6. **Never skip, disable, quarantine or weaken a test or a safeguard, and never delete one to get a green light.** Fix a test that is wrong, and put the evidence in the pull request. A step about money that failed and then passed still counts as failed.
+7. **The owner alone decides** on deploys, real funds, live credentials, secrets and keys (test ones too), purchases and contact with anyone outside. Test money needs no question until the launch (project-state decision PR #5549). A merge is not a launch, and launch hardening has to pass before real money moves. This repository is public: no private or business detail and no security hole goes into a file, pull request, issue or comment here.
+8. **The product and our claims are honest.** No invented balance, book, price, limit or metric. What we don't know says so and is never shown as zero. A setting the owner hasn't filled in (a price, limit, fee, sanctions list or provider) stays blank, and the app refuses with a typed error. Only a test stack or the design kit's page may use a made-up value, marked TEST in the settings; a customer never sees one, nor the word TEST. A test stack holds only test data, never a real account or a real person's data. A claim in a pull request comes with the output that shows it.
 
-## The owner's decisions
+## What the owner decided
 
-Within the floor, these win over what an agent or a reviewer would prefer.
-
-- **You have a standing yes** to push branches, open pull requests and delete files through one. Nothing waits for a person.
-- **One pull request may carry one whole journey** across services, money and security code included, when it can be reviewed and undone safely.
-- **The front end is React** (held by `tooling/ci/boundary-scan.mjs`).
-- **The app holds only what people can use** (project-state decision PR #5314). A feature the beta hides waits in git, at the tag `before-purge-2026-12-22`, until its turn comes. A room that is in the app is visible, with its real blocker named and its full layout, and it refuses honestly. Never write "coming soon" (held by `garden/no-promise-copy`). Never call Base "INTACHAIN mainnet" and never set `audited: true`, because the audit is done outside (held by `garden/no-unsealed-claim`).
-
-## What INTAFACED must always be
-
-Each line is what the owner wants (project-state decision PR #5070). An old page or look that stands in the way of one is out of date.
-
-- **Three products, one core.** The trading desk, the desktop app and the phone each have their own design system and layout. They share only the actions, the money paths, addresses, data and the ⌘K box.
-- **Desktop is dense and deep:** small controls and much more on each screen. It never looks like an enlarged phone.
-- **Keyboard first on desktop.** Every action works from the keyboard and from ⌘K, through the same code as its button.
-- **One review before money moves,** the same one from every entry point.
-- **Nothing is said by colour alone.** A sign, word or shape says it too.
-- **Honest numbers** (floor 8). A value we don't know says so. It is never shown as zero.
-- **Built for millions of people:** fast, readable with a screen reader and by colour-blind people, calm when reduced motion is on, and whole with long text and huge numbers.
-- **Taste is the owner's.** What he decided, rejected and left open is in project-state's `design/new-look/README.md`. He locks each product's look himself; until then nothing old is "the look".
-- **What competitors do comes from that private library (kb/screens on `knowledge/main`),** one entry per screen. Nothing from it is copied into this repository.
+- **The app holds only what people can use.** Hidden features wait in git at the tag `before-purge-2026-12-22`. A room that is in the app shows its real blocker and its full layout. Never "coming soon", never `audited: true`, and Base is not "INTACHAIN mainnet".
+- **Three products, one core.** The desk, the rest of the desktop and the phone each get their own design system and layout. They share actions, money paths, addresses, data and the ⌘K box. On desktop every action also works from ⌘K, through the same code as its button; until the launch that may follow in a change of its own and holds nothing up (project-state decision PR #5554).
+- **One review before money moves,** the same from every entry point. The one exception: holding Close or Half on a position's row sends that close without it, and can only make the position smaller (project-state decision PR #5527).
+- **For everyone:** nothing is said by colour alone; it works with a screen reader, reduced motion, long text and huge numbers.
+- **The look is his, and it is open.** No older look, note or picture counts for a new screen. Before any work on a screen, read [design.md](.claude/rules/design.md): a new one is built in `apps/customer/src/next/`. Nothing of a competitor's is copied here.
+- **A test stays only if it guards** money, sign-in, permissions, a launch journey or a fault a real person met ([testing.md](docs/agents/testing.md)).
 
 ## How a change goes in
 
-1. **Own one outcome,** usually one whole journey in `docs/roadmap/journeys.json`, on your own branch in your own worktree. Build it by [`docs/agents/build-slice.md`](docs/agents/build-slice.md). Never change a step's words to fit the code.
-2. **Choose its tests** by [`docs/agents/testing.md`](docs/agents/testing.md). Proof is not the same as a permanent test.
-3. **Before your first push, rebase once onto `origin/main`.** After that, merge main only when GitHub reports a conflict, or when main has fixed the failure that holds you. Locally, run only the tests beside your change. CI runs the rest.
-4. **Open the pull request ready, with squash auto-merge on.** One concern each, in pieces that are safe to undo. Label new screens or a changed customer look `design`. If your title names a journey step that isn't green, write `Left-or-replaced: <journey> #<n>` on a line of its own (held by `tooling/ci/journey-pick.mjs`).
-5. **It goes in by itself** when CI, the journeys of the critical flows it touches (sign-in, deposit, withdraw, placing, cancelling and flattening orders, balances: tooling/ci/critical-flows.mjs) and the CI review allow it; main runs every launch journey after the merge and reverts what breaks one (Nino, 19 Dec 2026, project-state#5091; `PR_JOURNEYS=all` brings them all back on pull requests), all on its newest commit. Nothing you run by hand overrides a red check (project-state decision PR #4482; held by the merge seal and the ruleset).
-6. **When a check is red,** run `node tooling/ci/why-red.mjs <PR>` and fix what is yours. If it looks random, re-run the failed jobs once. If they then pass, it is flaky: report it with `node tooling/ci/open-flaky.mjs`. If they fail again, it is real. Never start a journey run yourself.
+One pull request may carry a whole journey across services if it can be undone safely.
 
-A merge is not the end. A request is done when the beta has shown it working.
-
-## Where a mistake costs more
-
-- **Every pull request gets one independent review,** the `CI review` job, on its newest commit ([`REVIEW.md`](tooling/ci/ci-review/REVIEW.md)). It may not say FAIL. For the files that judge other work (`tooling/scripts/gate-files.mjs`), for customer screens and for journey tests it must say PASS.
-- **Ask for no other review and wait for none,** with one exception: someone other than its author looks at the pictures of a design change before it is pushed. Fix what the review finds. You don't have to answer its notes.
-- **Money, security and supply-chain code is reviewed like any other code** until launch hardening, which has to pass before real money moves.
-- **When you add or change a check,** show that it passes on a good state and fails on a planted fault.
-- **When a change carries out a decision of the owner's,** cite it as `project-state decision PR #N` on a line the change adds.
-
-## GitHub and git
-
-- **A 403 or 429 from GitHub stops that action.** Wait for the reset it names and report its exact words. Never bypass it, retry in a loop, switch accounts or make a token. The one exception is `403 This workflow is already running` on a re-run: wait for that run, then re-run.
-- **Never delete a branch, and never force-push someone else's.** Remove only your own worktree, with `git worktree remove <path>` and never with `--force`. Stop the services you started.
-
-## Where things are
-
-- How the system that builds this works, and where everything else lives: `AGENTS.md` in the private INTAFACED/project-state.
-- How this repository is laid out: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
-- How to add each kind of thing: [`docs/agents/shape.md`](docs/agents/shape.md).
-- Before you edit a service, read its `README.md`.
+- Copy the examples in [shape.md](docs/agents/shape.md), not the nearest file. Before you edit a service, read its `README.md`. A new journey step: [build-slice.md](docs/agents/build-slice.md).
+- **`pnpm where <issue number, or words>` comes first:** it prints the issue, the code it is about, who calls that code and its tests. Go on from there; don't search for what it already shows.
+- **`pnpm check` is the one check before a push:** it formats what you changed, then lints, typechecks and tests exactly that, side by side. Run a single test file by name while you work, nothing wider. Then push: CI runs the fast checks your change touches in about 3 minutes. Rebase once before the first push; after that merge main only for a conflict or a repair you need.
+- **Until the launch** the browser walks and the desk's browser checks run on main, right after the merge (project-state decision PR #5549). `tooling/ci/phase.mjs` is the one switch: its word `launch` brings the strict set back. A new walk you run yourself first: `gh workflow run real-app-journeys.yml --ref <branch> -f journeys=<file>`.
+- **Look once, on the real beta, not on a stack of your own:** push, and `node tooling/beta/beta-try.mjs <branch>` on the Linux box opens your change there in about a minute ([beta-link.md](docs/runbooks/beta-link.md)). Its services are the beta's own, so only a change to a service needs a stack. The pull request doesn't wait for the look, and nobody makes rows of pictures at several sizes before it (project-state decision PR #5554).
+- Open the pull request ready, with squash auto-merge on. It lands by itself when CI and the CI review pass. That review is the one fresh reviewer: ask for no other. Until the launch it stops only a fault a person would notice, a wrong amount, an order sent twice, a leaked secret, somebody else's data, or tampering with the guards ([its brief](tooling/ci/ci-review/REVIEW.md)); its notes stop nothing. A changed customer screen gets the label `design`, and somebody other than you looks at its pictures for faults (text you can't read, something cut off, a state that isn't honest), never against an older look.
+- A red check: `node tooling/ci/why-red.mjs <PR>`. If it looks random, re-run it once; if it then passes, `node tooling/ci/open-flaky.mjs`. A step that moves a balance, sends a payment or handles an order is never waved through like that: find its cause first.
+- A fault you find and don't repair yourself gets an issue **with a label**, because without one no builder ever sees it: `bug` if a tester can meet it today, `old-screens` if only today's screens have it. One with money or sign-in is told in neutral words, and a security hole goes to project-state, never here.
+- A GitHub 403 or 429: stop until the reset it names. No other account or token.
+- A change that carries out a decision cites `project-state decision PR #N` on a line it adds.

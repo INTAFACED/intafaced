@@ -10,7 +10,7 @@ COPY patches ./patches
 COPY packages ./packages
 COPY apps/customer ./apps/customer
 # Every package build calls the repo's one compiler entry; CI=true above makes it run tsc.
-COPY tooling/scripts/tsc.mjs ./tooling/scripts/tsc.mjs
+COPY tooling/scripts/tsc.mjs tooling/scripts/ensure-built.mjs ./tooling/scripts/
 # vite.config.ts imports these to start at all.
 COPY tooling/scripts/local-jobs.mjs tooling/scripts/local-jobs.d.mts ./tooling/scripts/
 COPY tooling/vitest/budget.mjs tooling/vitest/budget.d.mts tooling/vitest/timed-shard.mjs ./tooling/vitest/
