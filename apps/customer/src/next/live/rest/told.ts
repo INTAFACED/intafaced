@@ -261,7 +261,12 @@ function costs(reads: ToldReads, topic: Topic | null, kind: 'fees' | 'funding', 
   if (each.length < paid.filter(inside).length) return null;
   const fees = str(-scaled(total(each)));
   const funding = total(events.filter((one) => one.what === 'funding' && inside(one)).map((one) => one.amount ?? '0'));
-  const title = kind === 'fees' ? `${usd(fees)} in fees ${span.words}` : `${usd(funding)} in funding ${span.words}`;
+  const none = kind === 'fees' && !each.length;
+  const title = none
+    ? `No fees ${span.words}`
+    : kind === 'fees'
+      ? `${usd(fees)} in fees ${span.words}`
+      : `${usd(funding)} in funding ${span.words}`;
   const lines = [
     { words: 'Fees', amount: fees },
     { words: 'Funding', amount: funding },
@@ -376,7 +381,10 @@ export function told(reads: ToldReads, asked: string): Told | null {
   const [who, open] = [valueOf(reads.who), valueOf(reads.positions)];
   const visitor = who?.as === 'visitor';
   if (kind === 'stop' && (visitor || open?.length === 0)) return example(reads, kind, topic);
-  if (kind === 'fees' && (visitor || (open?.length === 0 && valueOf(reads.paid)?.length === 0))) return example(reads, kind, topic);
+  // What they already paid is never answered with what a trade would cost.
+  const past = /\b(did|have|paid|spent)\b/i.test(asked);
+  if (kind === 'fees' && !past && (visitor || (open?.length === 0 && valueOf(reads.paid)?.length === 0)))
+    return example(reads, kind, topic);
   if (visitor) return null;
   // a time we can't place or didn't read is never answered with another one
   const time = span ?? week(now);
