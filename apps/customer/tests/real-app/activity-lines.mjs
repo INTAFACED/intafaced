@@ -8,7 +8,7 @@ export async function openActivityFilters(page) {
   await page
     .getByRole('button', { name: /^(More|Filters)$/ })
     .filter({ visible: true })
-    .click();
+    .click({ delay: 600 });
   const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
   await expect(sheet).toBeVisible();
   return sheet;
@@ -40,6 +40,21 @@ export async function openAccountLines(page, { connect = true } = {}) {
 }
 
 export async function openTradeLines(page, href) {
+  // PROOF ONLY for #17351, never merged: the trades are read only once "More" is pressed down, or after 4 s.
+  let pressed;
+  const press = new Promise((resolve) => (pressed = resolve));
+  await page.exposeFunction('__pressedMore', () => pressed());
+  await page.addInitScript(() => {
+    const isMore = (e) => e.target.closest?.('button')?.textContent.trim() === 'More';
+    window.addEventListener('pointerdown', (e) => isMore(e) && window.__pressedMore(), true);
+    for (const type of ['pointerdown', 'click'])
+      window.addEventListener(type, (e) => console.log(`PRESS ${type} on ${isMore(e) ? 'More' : e.target.tagName}`), true);
+  });
+  page.on('console', (line) => line.text().startsWith('PRESS') && console.log(line.text()));
+  await page.route(/\/fills(\?|$)/, async (route) => {
+    await Promise.race([press, new Promise((resolve) => setTimeout(resolve, 4_000))]);
+    await route.continue();
+  });
   await page.goto(href);
   const sheet = await openActivityFilters(page);
   await sheet.getByRole('link', { name: /^Trade history/ }).click();
