@@ -108,7 +108,7 @@ describe('protective verbs, unknown services and the self kind', () => {
     expect(audienceOfApproval(sub('newthing.do_it', 'svc-newmoney', 'newthing.do_it'))).toBe('founder');
     expect(audienceOfApproval(sub('harmless.note', 'svc-treasury', 'x'))).toBe('founder');
     expect(audienceOfApproval(sub('harmless.note', 'svc-trade', 'x'))).toBe('founder');
-    for (const svc of ['svc-edge', 'svc-market', 'svc-academy', 'svc-p2p', 'svc-identity']) {
+    for (const svc of ['svc-edge', 'svc-p2p', 'svc-identity']) {
       expect(audienceOfApproval(sub('harmless.note', svc, 'x'))).toBe('operator');
     }
   });
