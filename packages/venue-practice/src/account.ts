@@ -239,6 +239,11 @@ export interface Risk {
   readonly held: Amount;
   /** What a new order may still use. Below zero while the open positions already need more than the account has. */
   readonly free: Amount;
+  /**
+   * What may leave the account or buy a coin. External: behind trades on cross margin at least a tenth of their value stays, however
+   * high their leverage is (Hyperliquid's `hold` on its test network, 25 Dec 2026: a withdrawal just above it was refused).
+   */
+  readonly leaves: Amount;
 }
 
 type MarketOf = (symbol: string) => PracticeMarket;
@@ -290,6 +295,7 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
   let crossValue = s.cash;
   let crossMaintenance = ZERO;
   let crossInitial = ZERO;
+  let crossSize = ZERO;
   let isolatedValue = ZERO;
   for (const [symbol, position] of s.positions) {
     const mark = markOf(symbol);
@@ -304,6 +310,7 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
       crossValue = add(crossValue, unrealised);
       crossMaintenance = add(crossMaintenance, maintenance);
       crossInitial = add(crossInitial, initial);
+      crossSize = add(crossSize, abs(value));
     } else isolatedValue = add(isolatedValue, add(position.margin, unrealised));
     list.push({ symbol, position, mode, x, mark, value, unrealised, initial, maintenance });
   }
@@ -329,6 +336,7 @@ export function riskOf(s: AccountState, markOf: (symbol: string) => Amount | nul
     holds,
     held,
     free: sub(sub(crossValue, crossInitial), held),
+    leaves: sub(sub(crossValue, max(crossInitial, div(crossSize, times(10), 'ceil'))), held),
   };
 }
 

@@ -962,40 +962,39 @@ export abstract class HyperliquidReads extends HyperliquidCore {
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
     const p = obj(await this.info({ type: 'clearinghouseState', user: this.user(account) }), 'clearinghouseState');
     const summary = obj(p.marginSummary, 'marginSummary');
-    const equity = amt(summary.accountValue, 'accountValue');
     const maintenance = amt(p.crossMaintenanceMarginUsed, 'crossMaintenanceMarginUsed');
     const mode = await this.reportedMode(account);
+    const one = mode === 'unified' ? await this.oneBalance(account) : null;
+    const equity = one ? one.total : amt(summary.accountValue, 'accountValue');
     return this.asOf(
       {
         asset: mode === 'unified' || mode === 'portfolio_margin' ? PERP_QUOTE : PERP_COLLATERAL_ASSET,
         equity,
-        free: freeToTrade(p),
-        withdrawable: amt(p.withdrawable, 'withdrawable'),
+        free: freeToTrade(p, one),
+        withdrawable: one ? one.leaves : amt(p.withdrawable, 'withdrawable'),
         usedMargin: amt(summary.totalMarginUsed, 'totalMarginUsed'),
         maintenanceMargin: maintenance,
         marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
         crossAvailable: await this.crossAvailable(account, p),
-        ...(mode === 'standard' ? {} : { whole: await this.wholeAccount(account, mode) }),
+        ...(mode === 'standard' ? {} : { whole: one ? { known: true, value: one.total } : { known: false } }),
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
   }
 
   /**
-   * External: a unified account's money stands in its spot balances, open profit and margin included, and its perpetuals state
-   * holds only the part its positions use. Portfolio margin counts coins at rates of its own, and no figure for the whole is given.
+   * External: the one USDC balance behind a unified account's coins and futures, open profit and margin included. The perpetuals state
+   * holds only the part its positions use, so that state's own value and its `withdrawable` say nothing about the account. `hold` is what
+   * the venue keeps back from a withdrawal: the margin in use, or a tenth of the positions' value when that is more, and what resting
+   * orders need. Its test network took a withdrawal up to the rest and refused one above it (2026-12-24).
    */
-  private async wholeAccount(account: UserVenueAccount, mode: VenueAccountMode | null): Promise<MaybeKnown<Amount>> {
-    if (mode !== 'unified') return { known: false };
-    try {
-      const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
-      const held = arr(spot.balances, 'spot balances').map((row) => obj(row, 'spot balance'));
-      const usdc = held.find((row) => row.coin === PERP_QUOTE);
-      return { known: true, value: usdc ? amt(usdc.total, 'spot total') : ZERO };
-    } catch (error) {
-      this.warn(`venue account: what the whole account is worth left not known: ${messageOf(error)}`);
-      return { known: false };
-    }
+  private async oneBalance(account: UserVenueAccount): Promise<OneBalance> {
+    const spot = obj(await this.info({ type: 'spotClearinghouseState', user: this.user(account) }), 'spotClearinghouseState');
+    const held = arr(spot.balances, 'spot balances').map((row) => obj(row, 'spot balance'));
+    const usdc = held.find((row) => row.coin === PERP_QUOTE);
+    if (!usdc) return { total: ZERO, leaves: ZERO };
+    const total = amt(usdc.total, 'spot total');
+    return { total, leaves: max(sub(total, amt(usdc.hold, 'spot hold')), ZERO) };
   }
 
   protected async crossAvailable(account: UserVenueAccount, state: { [key: string]: Json }): Promise<MaybeKnown<Amount>> {
@@ -1216,7 +1215,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const wrapped of latestEntryPerOrder(raw)) {
       const order = obj(wrapped.order, 'historical order.order');
       const venueStatus = str(wrapped.status, 'historical order status');
-      const status = mapOrderStatus(venueStatus);
+      const status = endOf(venueStatus, order);
       const one = withCancelReason(await this.toOrder(account, order, status === 'open' ? null : status, lev, venueStatus), venueStatus);
       const entry = entryOf.get(String(order.oid));
       read.push({
@@ -1301,7 +1300,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     const said = obj(wrapped.order, 'orderStatus.order.order');
     const lostTrigger = said.isTrigger !== true && said.triggerCondition === FIRED;
     const raw = withTrigger(wrapped, lostTrigger ? await this.placedTrigger(account, String(int(said.oid, 'oid'))) : undefined);
-    const status = mapOrderStatus(venueStatus);
+    const status = endOf(venueStatus, raw);
     const asSent = withCancelReason(
       await this.toOrder(account, raw, status === 'open' ? null : status, this.leverageLookup(account), venueStatus),
       venueStatus,
@@ -2188,6 +2187,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const value = amt(p.positionValue, 'positionValue');
       const initial = div(value, parseAmount(String(leverageX)), 'ceil');
       const minimumMargin = toUsdInt(max(initial, mul(value, REMOVAL_FLOOR_SHARE, 'ceil')), 'ceil');
+      const inUsdc = m.dex === null || m.dex.collateral?.name === PERP_QUOTE;
+      const one = inUsdc && (await this.reportedMode(account)) === 'unified' ? await this.oneBalance(account) : null;
       return this.asOf(
         {
           symbol,
@@ -2196,8 +2197,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           margin,
           minimumMargin,
           removable: toUsdInt(max(ZERO, sub(margin, minimumMargin)), 'floor'),
-          free: amt(state.withdrawable, 'withdrawable'),
-          asset: PERP_COLLATERAL_ASSET,
+          free: one ? one.leaves : amt(state.withdrawable, 'withdrawable'),
+          asset: one ? PERP_QUOTE : PERP_COLLATERAL_ASSET,
           liquidationPrice: venueLiquidationPx(p.liquidationPx),
           rule: `margin may be taken out only while what stays is at least the larger of the position's initial margin (its value at the mark over its ${leverageX}x leverage) and 10% of its value`,
         },
@@ -2441,6 +2442,18 @@ export function mapOrderStatus(venueStatus: string): VenueOrderStatus {
 }
 
 /**
+ * External: an order that trades at once or not at all is `filled` to the venue as soon as a part of it traded, with the rest still in
+ * its `sz` (its test network, 25 Dec 2026: 1.07 of 1.61). That rest is gone, so the order says so. One that only closes isn't meant:
+ * it trades no more than the position it closes.
+ */
+function endOf(venueStatus: string, order: { [key: string]: Json }): VenueOrderStatus {
+  const status = mapOrderStatus(venueStatus);
+  return status === 'filled' && order.tif === 'Ioc' && order.reduceOnly !== true && compare(amt(order.sz, 'sz'), ZERO) > 0
+    ? 'canceled'
+    : status;
+}
+
+/**
  * External: One entry per order from Hyperliquid's `historicalOrders`, which lists every status change of an order under its `oid`:
  * the entry with the latest `statusTimestamp`, and on equal times a final status over `open` (a filled IOC's
  * two entries share one time). An entry without an `oid` stands alone. The venue's order of entries is kept.
@@ -2510,18 +2523,25 @@ function withTrigger(
  */
 const TRANSFER_MARGIN_DIVISOR = parseAmount('10');
 
+/** The one balance of a unified account: all of it, and what of it may leave. */
+interface OneBalance {
+  readonly total: Amount;
+  readonly leaves: Amount;
+}
+
 /**
  * What the next order may use: `withdrawable` and the part of that tenth above the margin in use, which the venue keeps back
  * from a withdrawal only. Margin that resting orders hold stays out, and it is never above the account's value less its margin in use.
+ * With one balance the state's own value is only the part its positions use, so it bounds nothing: the balance does.
  */
-function freeToTrade(state: { [key: string]: Json }): Amount {
-  const withdrawable = amt(state.withdrawable, 'withdrawable');
+function freeToTrade(state: { [key: string]: Json }, one: OneBalance | null): Amount {
+  const withdrawable = one ? one.leaves : amt(state.withdrawable, 'withdrawable');
   const cross = state.crossMarginSummary === undefined ? null : obj(state.crossMarginSummary, 'crossMarginSummary');
   if (cross?.totalMarginUsed === undefined || cross.totalNtlPos === undefined) return withdrawable;
   const used = amt(cross.totalMarginUsed, 'cross totalMarginUsed');
   const keptBack = max(used, div(amt(cross.totalNtlPos, 'cross totalNtlPos'), TRANSFER_MARGIN_DIVISOR, 'floor'));
-  const free = min(add(withdrawable, sub(keptBack, used)), sub(amt(cross.accountValue, 'cross accountValue'), used));
-  return max(free, withdrawable);
+  const value = one ? one.total : amt(cross.accountValue, 'cross accountValue');
+  return max(min(add(withdrawable, sub(keptBack, used)), sub(value, used)), withdrawable);
 }
 
 function withPositionMargin(row: UserVenueBalance, states: readonly { [key: string]: Json }[]): UserVenueBalance {

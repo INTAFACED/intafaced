@@ -2,7 +2,7 @@ import { expect } from './journey.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
 import { START } from './next-venue.mjs';
-import { expectFront } from './next-front.mjs';
+import { CHOOSE, chooseWallet, expectFront } from './next-front.mjs';
 
 export async function coinsOnRecord(page, owner, review, home, displayStep) {
   const read = async (path, extra) => (await venueRecord(owner, path, extra)).value;
@@ -56,4 +56,46 @@ export async function coinsOnRecord(page, owner, review, home, displayStep) {
 
     await expect(locate(owned, shown)).toBeVisible({ timeout: 30_000 });
   }
+}
+
+/** On the page of a coin: opens its ticket, gives what that still asks for, each once, and reads the review. `granted` lasts for the browser. */
+export async function reviewCoin(page, { coin, buy, typed, granted }) {
+  await page
+    .getByRole('navigation', { name: 'What you can do' })
+    .getByRole('button', { name: buy ? 'Buy' : 'Sell', exact: true })
+    .click({ timeout: 30_000 });
+
+  await page.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ }).fill(typed);
+  const confirm = page.getByRole('button', { name: /^Review\b/, disabled: false });
+  const choices = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
+  for (let step = 0; step <= choices.length; step++) {
+    const next = async () => {
+      if (await confirm.isVisible()) return confirm;
+      for (const name of choices) {
+        const grant = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
+        if (!granted.has(name) && (await grant.isVisible())) return { grant, name };
+      }
+      return null;
+    };
+    let choice;
+    await expect
+      .poll(
+        async () => {
+          choice = await next();
+          return Boolean(choice);
+        },
+        { timeout: 30_000, message: 'Review becomes available without another permission already granted' },
+      )
+      .toBe(true);
+    if (choice === confirm) {
+      await confirm.click();
+      break;
+    }
+    await choice.grant.click();
+    if (choice.name === CHOOSE) await chooseWallet(page);
+    granted.add(choice.name);
+  }
+  const hold = page.getByRole('button', { name: new RegExp(`^Hold to ${buy ? 'buy' : 'sell'} .*${coin}`, 'i') });
+
+  return { hold, size: page.getByText('Size', { exact: true }).locator('..').locator('b') };
 }

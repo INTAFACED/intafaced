@@ -6,6 +6,7 @@ import type { Problem } from '../../plug';
 import type { Swap, SwapAsk } from '../../plug/markets';
 import { shown, type Refusal } from '../orders/words';
 import {
+  apartWords,
   downTo,
   estimate,
   getsCents,
@@ -37,8 +38,6 @@ const ONLY_AT = 'An order for a coin can wait for a price of its own, and for no
 export const PAUSED = 'Buying and selling coins is paused right now.';
 const nothingWords = (base: string): string =>
   `You have no ${base} free to sell in trading. A coin that lies in your own wallet can’t be sold here yet.`;
-export const asideWords = (aside: Scaled, quote: string): string =>
-  `Your ${getsCents(aside)} ${quote} lies on the futures side of your trading account. It has to move to the side for coins first, and that can’t be done here yet.`;
 
 /** The market a coin is bought or sold in, and which of the two it is. */
 export function wayOf({ pairs, restricted }: ConvertPairs, from: string, to: string): { pair: ConvertPair; side: CoinSide } | Refusal {
@@ -67,6 +66,8 @@ const leastOf = (pair: ConvertPair, price: Scaled): Scaled => {
 export interface AskFacts {
   readonly around: Around;
   readonly have: Have;
+  /** The step that makes one balance of both sides, and why it didn't come when it was last asked for. */
+  readonly join?: { readonly refused: string | null; readonly next: NonNullable<Problem['next']> };
 }
 
 export function swapOf(ask: SwapAsk, { pair, side }: { pair: ConvertPair; side: CoinSide }, facts: AskFacts): Swap {
@@ -156,9 +157,17 @@ const sizeWithin = (spend: Scaled, limit: Scaled, lotSize: string): Scaled => do
 
 function buy(typed: Typed, facts: AskFacts): Swap {
   const { give, amount, pair, best, limit } = typed;
-  const { dollars, aside } = facts.have;
+  const { dollars } = facts.have;
   const { base, quote, lotSize } = pair;
-  if (dollars <= ZERO) return stopped('account', aside > ZERO ? asideWords(aside, quote) : `You have no ${quote} to buy with in trading.`);
+  /** Null: more than both sides hold. */
+  const apart = (field: Problem['field'], needs: Scaled, more: Partial<Problem> = {}): Problem | null => {
+    const [words, { join }] = [apartWords(facts.have, needs, quote), facts];
+    return words === null ? null : stop(field, join?.refused ?? words, { ...more, ...(join ? { next: join.next } : {}) });
+  };
+  if (dollars <= ZERO) {
+    const problem = apart('account', ZERO);
+    return problem ? { ...NOTHING, problems: [problem] } : stopped('account', `You have no ${quote} to buy with in trading.`);
+  }
   const problems: Problem[] = [];
   const most = sizeWithin(dollars, limit, lotSize);
   const least = leastOf(pair, best);
@@ -175,10 +184,13 @@ function buy(typed: Typed, facts: AskFacts): Swap {
   });
   const free = `You have ${getsCents(dollars)} ${quote} to buy with.`;
   let size = amount === null ? most : give ? sizeWithin(amount, limit, lotSize) : upTo(downTo(amount, lotSize), lotSize);
-  if (amount !== null && give && amount > dollars) problems.push(stop('size', free, { fits: str(downTo(dollars, '0.01')) }));
-  else if (size > most) {
-    const needs = `This needs up to ${paysCents(mul(size, limit, 'ceil'))} ${quote}, because the price can move while it goes out.`;
-    problems.push(stop('size', `${needs} ${free}`));
+  if (amount !== null && give && amount > dollars) {
+    const fits = { fits: str(downTo(dollars, '0.01')) };
+    problems.push(apart('size', amount, fits) ?? stop('size', free, fits));
+  } else if (size > most) {
+    const costs = mul(size, limit, 'ceil');
+    const needs = `This needs up to ${paysCents(costs)} ${quote}, because the price can move while it goes out.`;
+    problems.push(apart('size', costs) ?? stop('size', `${needs} ${free}`));
   }
   if (size < least) {
     size = least;

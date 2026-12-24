@@ -238,6 +238,31 @@ describe('a change to the account', () => {
     expect(reread).toContain('broken');
   });
 
+  // Catches: somebody left without a word, holding codes that died, because the answer with the new ones got lost.
+  it('shows new recovery codes once, and says so when they were made and never arrived', async () => {
+    const guid = '018f3b7a-0000-7000-8000-000000000001',
+      base = { expiresAt: '2026-12-24T12:00:00Z', scope: 's', purpose: 'p', amount: null, target: null };
+    let lost = true;
+    const {
+      sent,
+      reread,
+      do: run,
+      prove,
+    } = orders(facts(0, false, true), (path) => {
+      if (path === 'stepUp.begin') return { ok: true, data: { ...base, challengeId: guid, totp: true, webauthn: null } };
+      if (path === 'stepUp.complete') return { ok: true, data: { ...base, stepUpApprovalId: guid } };
+      return lost ? { ok: false, reason: 'uncertain', message: '' } : { ok: true, data: { recoveryCodes: ['one', 'two'] } };
+    });
+    const make = async () => prove(asked(await run({ do: 'new recovery codes' })), { with: 'authenticator', code: '111111' });
+    const nothing = await make();
+    expect(nothing).toMatchObject({ result: 'unanswered', words: expect.stringContaining('may no longer work') });
+    lost = false;
+    const made = await make();
+    expect(made).toMatchObject({ result: 'done', once: [{ name: 'Recovery codes' }] });
+    expect(sent.filter(({ path }) => path === 'totpManage.newRecoveryCodes')).toHaveLength(2);
+    expect(reread).toContain('factors');
+  });
+
   // Catches: the ordinary change after "somebody got in", which leaves the account frozen for good; and a mail sent again by closing the form.
   it('renews the password over the mail, and sends a code only when it is asked for', async () => {
     const { sent, do: run, prove, again, over } = orders(facts(0, false, true));

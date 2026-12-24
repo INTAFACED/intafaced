@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { div, mul, sub } from '@intafaced/ledger-client/money';
 import {
   decodeVenueWire,
   encodeVenueWire,
@@ -28,6 +29,7 @@ import {
   type Person,
   type World,
 } from './practice.testkit.js';
+import { PracticeStore } from './store.js';
 
 const ann = person('ann');
 const ben = person('ben');
@@ -183,6 +185,26 @@ describe('an account', () => {
     expect(refusal(await send(w, ann, out(may + a('0.01'))))).toBe('insufficient_balance');
     expect(taken(await send(w, ann, out(may)))).toBe(true);
     expect((await w.venue.accountSummary(ann.account)).value.withdrawable).toBe(a('0'));
+  });
+
+  // Catches: money that leaves here and buys a coin, which the real exchange keeps behind a trade with a high leverage.
+  it('keeps a tenth of an open trade’s value back, for what leaves and for a coin, and lets another trade use it', async () => {
+    const w = btc();
+    expect(taken(await leverage(w, ann, 40))).toBe(true);
+    expect(taken(await send(w, ann, market('buy', { amount: '0.5', price: '101000' })))).toBe(true);
+    const { free, withdrawable } = (await w.venue.accountSummary(ann.account)).value;
+    const [{ value }] = (await w.venue.positions(ann.account)).value.map((p) => ({ value: mul(p.size, p.markPrice) })) as [
+      { value: bigint },
+    ];
+    // A fortieth stands behind the trade, and a tenth of its value stays.
+    expect(sub(free, withdrawable!)).toBe(sub(div(value, a('10')), div(value, a('40'))));
+    const dollars = (await w.venue.balances(ann.account)).value.find((b) => b.asset === 'USDC')!;
+    expect([dollars.free, sub(dollars.total, dollars.locked)]).toEqual([withdrawable, withdrawable]);
+    w.live('BTC', { bid: '99900', ask: '100000' });
+    const costs = (amount: string) => market('buy', { amount, price: '100000', symbol: 'BTC-USDC' });
+    expect(withdrawable! < a('5000') && free > a('5000'), 'the coin costs more than may leave and less than is free').toBe(true);
+    expect(refusal(await send(w, ann, costs('0.05')))).toBe('insufficient_balance');
+    expect(taken(await send(w, ann, costs('0.02')))).toBe(true);
   });
 
   // Catches: a deposit counted while it is still on its way, never credited, or credited again after a restart.
@@ -647,6 +669,24 @@ describe('when the real prices are away', () => {
     expect((await fillsOf(w, ann)).at(-1)).toMatchObject({ side: 'sell', price: a('98500') });
   });
 
+  // Catches: a coin whose price in the one answer for all coins is another than when it is asked alone, above all an old one.
+  it('says of every coin at once what it says of each, and gives no price for one that is away', async () => {
+    const w = btc();
+    w.live('BTC', { bid: '99900', ask: '100000' });
+    w.live('HYPE', { bid: '40.1', ask: '40.2' });
+    for (const px of ['99950', '99960']) w.trade('BTC', { px, sz: '0.1', takerSide: 'buy' });
+    const alone = async (symbol: string) => ({
+      ...(await w.venue.bestPrices(symbol)).value,
+      newest: (await w.venue.trades(symbol, 1)).value[0] ?? null,
+    });
+    const both = async () => [await alone('BTC-USDC'), await alone('HYPE-USDC')];
+    expect((await w.venue.spotNow()).value).toEqual(await both());
+    w.venue.onAway(['BTC'], 'the line dropped');
+    const [bitcoin] = (await w.venue.spotNow()).value;
+    expect(bitcoin).toMatchObject({ symbol: 'BTC-USDC', bid: null, ask: null, newest: { price: a('99960') } });
+    expect((await w.venue.spotNow()).value).toEqual(await both());
+  });
+
   // Catches: a feed that goes quiet without telling, and prices of a minute ago still being traded on.
   it('a minute without a price counts as away', async () => {
     const w = btc();
@@ -952,4 +992,21 @@ describe('as Hyperliquid answered the same', () => {
       '0.0114 at 1741.5, filled 0',
     ]);
   });
+});
+
+// Catches: a line of what an account was worth that leaves out what it is worth now, starts after what the first trade cost, or moves a point.
+it('draws the worth of an account from points evenly apart, from the last one before the range to the newest', () => {
+  const store = new PracticeStore(':memory:');
+  const at = (i: number) => 1_000 + i * 300_000 + (i % 7);
+  const all = Array.from({ length: 1_003 }, (_, i) => ({ at: new Date(at(i)), value: a(`${25_000 - i}.5`), pnl: a(`-${i}.25`) }));
+  for (const { at: when, ...point } of all) store.point(1, when.getTime(), point);
+  store.point(2, at(1_100), { value: a('1'), pnl: a('1') });
+  for (const since of [0, at(3), at(3) + 1, at(700), at(1_001) + 1, at(1_002) + 1]) {
+    const from = all.findLastIndex((p) => p.at.getTime() < since);
+    const range = from === -1 ? all : all.slice(from);
+    const step = Math.max(1, Math.ceil(range.length / 400));
+    expect(store.line(1, since, 400)).toEqual(range.filter((_, i) => i % step === 0 || i === range.length - 1));
+  }
+  expect([store.firstPoint(1), store.firstPoint(3), store.line(3, 0, 400)]).toEqual([all[0], null, []]);
+  store.close();
 });

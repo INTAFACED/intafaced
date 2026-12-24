@@ -20,6 +20,7 @@ import {
   VENUE_CANDLE_INTERVALS,
   venueClientOrderId,
   venueSymbolBody,
+  venueWireText,
 } from '@intafaced/venue-contracts';
 import { toCcxtError } from '../ccxt-errors.js';
 import { orderWrite, privateRead, privateWrite, publicRead } from '../route-inventory.js';
@@ -303,7 +304,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         );
       const value = await run(await router.door(venueId), router);
       if (replayed?.(value)) reply.header('idempotent-replayed', 'true');
-      return reply.code(200).send(encodeVenueWire(value));
+      return reply.code(200).type('application/json; charset=utf-8').send(venueWireText(value));
     } catch (error) {
       return venueRefusalReply(reply, error);
     }

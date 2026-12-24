@@ -1124,6 +1124,7 @@ const part_identity_totp_manage_procedures: readonly ProcedureRecord[] = [
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_STATUS,
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_REPLACE_START,
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_DISABLE,
+  m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_NEW_CODES,
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_RENAME,
   m_identity_totp_manage_procedures.IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 ];

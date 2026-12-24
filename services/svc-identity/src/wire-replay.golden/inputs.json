@@ -1240,6 +1240,10 @@
       "sample": "{\"code\":\"placeholder\",\"clientRequestId\":\"placeholder\"}",
       "sample-nulls": "{\"code\":null,\"clientRequestId\":null}"
     },
+    "totpManage.newRecoveryCodes": {
+      "sample": "{\"clientRequestId\":\"placeholder\"}",
+      "sample-nulls": "{\"clientRequestId\":null}"
+    },
     "totpManage.rename": {
       "sample": "{\"label\":\"placeholder\"}",
       "sample-nulls": "{\"label\":null}"

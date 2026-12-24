@@ -12,7 +12,7 @@ import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import type { Known, Live, MarketId, Plug, Problem, Range, Refused, Who } from '../plug';
-import { createAccess, type Allow } from './access';
+import { createAccess, type Offered } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
 import * as account from './account';
@@ -89,30 +89,51 @@ const orders = createOrders({
 // ---------------------------------------------------------------- who, and the one step that comes next
 
 /** What the wallet is asked right now, or what it answered last: every place that shows the step says the same. */
-const step = cell<{ waiting: boolean; refused: string | null }>({ is: 'known', value: { waiting: false, refused: null }, at: 0 });
-async function take(ask: () => Promise<Refused | null | void>): Promise<void> {
+interface Step {
+  readonly waiting: boolean;
+  readonly refused: string | null;
+  /** What it was asked for. Absent: to be there at all. */
+  readonly what?: Offered;
+}
+const step = cell<Step>({ is: 'known', value: { waiting: false, refused: null }, at: 0 });
+async function take(ask: () => Promise<Refused | null | void>, what?: Offered): Promise<void> {
   const now = step.read();
   if ('value' in now && now.value.waiting) return;
-  const put = (waiting: boolean, refused: string | null) => step.set({ is: 'known', value: { waiting, refused }, at: Date.now() });
+  const put = (waiting: boolean, refused: string | null) =>
+    step.set({ is: 'known', value: { waiting, refused, ...(what ? { what } : {}) }, at: Date.now() });
   put(true, null);
   const answer = await ask().catch((): Refused => ({ refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' }));
   put(false, answer ? answer.words : null);
 }
-const ALLOWING: Readonly<Record<Allow, string>> = { trading: 'Allow trading', fee: 'Agree to the fee', stops: 'Allow stops' };
+/** Why this one didn't come. What the wallet said to something else is no answer to it. */
+const turnedDown = (what: Offered): string | null => {
+  const now = step.read();
+  return 'value' in now && now.value.what === what ? now.value.refused : null;
+};
+const ALLOWING: Readonly<Record<Offered, string>> = {
+  trading: 'Allow trading',
+  fee: 'Agree to the fee',
+  stops: 'Allow stops',
+  balance: 'Use one balance for coins and futures',
+};
 /** When the exchange showed what a wallet allowed here: a form knows it at once, and not only after its next look. */
 const shown = new Map<string, number>();
-async function allow(what: Allow): Promise<Refused | null> {
+async function allow(what: Offered): Promise<Refused | null> {
   const no = await access.allow(what);
+  if (what === 'balance') {
+    reloadAllVenueReads();
+    return no;
+  }
   const now = access.now.read();
   if (!no && 'value' in now && now.value.wallet && !now.value.unsure && !now.value.missing.some((one) => one.what === what))
     shown.set(`${now.value.wallet} ${what}`, Date.now());
   return no;
 }
 /** One permission as a button: the same words and the same press at the top of the page and in the ticket that asks for it. */
-const offer = (what: Allow) => {
+const offer = (what: Offered) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
-  return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => allow(what)) };
+  return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => allow(what), what) };
 };
 const {
   coins,
@@ -122,10 +143,7 @@ const {
 } = createMoves({
   access,
   offer,
-  turnedDown() {
-    const now = step.read();
-    return 'value' in now ? now.value.refused : null;
-  },
+  turnedDown,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
@@ -160,7 +178,6 @@ const who: Live<Who> = derive((get): Known<Who> => {
     };
   }
   const asked = get(step);
-  const at = 'value' in asked ? asked.value : { waiting: false, refused: null };
   const allowed = get(access.now);
   const checking = { ...now, value: { ...now.value, blocked: 'Still checking that you can trade.' } };
   // what is known about another wallet, or about none, says nothing about this one
@@ -171,7 +188,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: at.refused ?? first.words,
+      blocked: ('value' in asked && asked.value.what === first.what ? asked.value.refused : null) ?? first.words,
       next: offer(first.what),
     },
   };

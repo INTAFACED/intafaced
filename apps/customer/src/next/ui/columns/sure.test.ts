@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import type { Live, Plug } from '../../plug.ts';
 import { costOf } from './kit.tsx';
 import { hear } from './left.ts';
-import { guarded } from './sure.tsx';
+import { closesWhat, guarded } from './sure.tsx';
 import { needs, received } from './trail.ts';
 
 // Catches: "Hold to set the target" and "Your target stands" for a target that was taken away.
@@ -16,6 +16,17 @@ it('never says of a stop or a target that was taken away that it stands', () => 
   expect(says('entry', 'keep')).toEqual(['Set the stop', 'Your stop stands']);
   expect(says('50', '70')).toEqual(['Set the stop and the target', 'Your stop and the target stand']);
   expect(says('50', 'none')).toEqual(['Change the stop and the target', 'Your stop and the target are changed']);
+});
+
+// Catches: "Hold to close everything" on a review that leaves one trade open.
+it('never says that everything closes while a trade stays', () => {
+  const says = (which: { only?: string[]; except?: string[] }) =>
+    closesWhat({ do: 'close all', ...which }, (one) => one.replace('-PERP', ''));
+  expect(says({})).toBe('Close everything');
+  expect(says({ except: ['GOLD-PERP'] })).toBe('Close everything except GOLD');
+  expect(says({ except: ['GOLD-PERP', 'SOL-PERP', 'ETH-PERP'] })).toBe('Close everything except GOLD, SOL and ETH');
+  expect(says({ only: ['SOL-PERP', 'ETH-PERP'] })).toBe('Close SOL and ETH');
+  expect(says({ only: ['A', 'B', 'C', 'D'] })).toBe('Close 4 trades');
 });
 
 // Catches: a close that never left, or whose answer was lost, and a Home that says nothing needs you.

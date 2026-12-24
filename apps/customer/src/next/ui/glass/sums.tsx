@@ -1,10 +1,10 @@
 /** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
 import { numberWords } from '../columns/locale.ts';
-import type { JSX, ReactNode } from 'react';
+import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
 import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Plug } from '../../plug.ts';
+import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
@@ -13,6 +13,15 @@ import { forced } from '../../base/if-moved.ts';
 import { dollars } from '../sheet/figures.ts';
 import { useCounted } from '../columns/state.tsx';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
+import { useOnLayout } from '../columns/kept.ts';
+import { WouldIs, wouldOf } from './would.ts';
+
+/** The words can stay the same while the price changes. Show the figures of this answer on Home until the answer leaves. */
+function useProjection(plug: Plug, page: Page, inputs: readonly unknown[], preview?: Preview): void {
+  const would = useContext(WouldIs);
+  useOnLayout([would], () => () => would.say(null));
+  useOnLayout([would, plug, JSON.stringify(page), ...inputs], () => would.say(wouldOf(plug, page, preview)));
+}
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
 /** What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. */
@@ -39,14 +48,16 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market ?? undefined);
-  useLive(plug.quote(market ?? ''));
-  useLive(plug.account);
-  const v = plug.preview(draft),
+  const quote = useLive(plug.quote(market ?? '')),
+    account = useLive(plug.account),
+    positions = useLive(plug.positions),
+    v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
     b = market ? baseOf(plug, market) : '',
     what = draft.do,
     stop = stopOf(v),
     target = targetOf(v);
+  useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions], v);
   return (
     <>
       {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
@@ -98,7 +109,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
 }
 export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'suresell' }> }): JSX.Element | null {
   const plug = usePlug();
-  useLive(plug.holdings);
+  const holdings = useLive(plug.holdings);
+  useProjection(plug, page, [holdings]);
   if (page.k === 'suresell') {
     const x = plug.money?.sale?.look(page.ask);
     return x ? (

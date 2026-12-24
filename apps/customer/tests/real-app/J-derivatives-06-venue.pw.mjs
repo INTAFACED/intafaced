@@ -335,9 +335,11 @@ test(`${J} #4 turns on auto top-up, setting the margin level that starts it, the
     expect(signatures(wallet)).toBe(asked + 1);
     await expect(state4).toHaveText(watching);
     await expect(atu.locator('[data-line="atu-permission-cap"]')).toHaveText(PERMISSION_CAP);
-    // The venue lists the agent permission on the person's account: the key that signs every top-up, never a withdrawal.
+    // The venue lists the agent permission on the person's account: the key that signs every top-up, never a withdrawal. It is the
+    // one that runs their stops too, because the venue takes only a few for one account: top-ups take no place of their own.
     const agents = await record(venue, s.owner, '/agents');
-    expect(agents.filter((x) => x.name === 'auto-top-up')).toHaveLength(1);
+    expect(agents.filter((x) => x.name === 'protections')).toHaveLength(1);
+    expect(agents.filter((x) => x.name === 'auto-top-up')).toHaveLength(0);
 
     /** One fall of the margin to the level; the venue's margin after, once our engine has acted or not. */
     const marginBase = toUnits(start.margin);

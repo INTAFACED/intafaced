@@ -63,15 +63,15 @@ function parseScaled(input: AmountString): Amount {
 }
 
 export function formatAmount(value: Amount): AmountString {
-  const negative = value < 0n;
-  const abs = negative ? -value : value;
-  const whole = abs / SCALE;
-  const frac = abs % SCALE;
-
-  if (frac === 0n) return `${negative ? '-' : ''}${whole}`;
-
-  const fracStr = frac.toString().padStart(DECIMALS, '0').replace(/0+$/, '');
-  return `${negative ? '-' : ''}${whole}.${fracStr}`;
+  if (value === 0n) return '0';
+  const sign = value < 0n ? '-' : '';
+  const digits = (value < 0n ? -value : value).toString();
+  // The last 18 digits stand after the point. An amount below one has fewer, and zeros stand in front of them.
+  const point = Math.max(0, digits.length - DECIMALS);
+  let end = digits.length;
+  while (end > point && digits.charCodeAt(end - 1) === 48) end -= 1;
+  const whole = sign + (point > 0 ? digits.slice(0, point) : '0');
+  return end === point ? whole : `${whole}.${'0'.repeat(Math.max(0, DECIMALS - digits.length))}${digits.slice(point, end)}`;
 }
 
 export const ZERO: Amount = 0n;

@@ -20,7 +20,8 @@ export interface FormProps {
   /** Put away: it is done, or they changed their mind. */ back(): void;
   /** Another change takes this one's place. */ go(act: Act): void;
 }
-const NEW_FIRST = 'identity.self_freeze_lift_new_password';
+const NEW_FIRST = 'identity.self_freeze_lift_new_password',
+  /** The proof stood open for too long, and no press can use it any more. */ TOO_LATE = 'next.too_late';
 type Wrong = { words: string; code?: string; field?: string; until?: number } | null;
 
 export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Element {
@@ -84,8 +85,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
       setDone({ words: a.words, once: a.once ?? [], sure: true });
     } else if (a.result === 'unanswered') setDone({ words: a.words, once: [], sure: false });
     else {
-      // Opening it needs a password that was renewed by mail first: the proof waits for nothing any more.
-      if (a.code === NEW_FIRST && open.current) {
+      // Opening it needs a password that was renewed by mail first, or it took too long: the proof waits for nothing any more.
+      if ((a.code === NEW_FIRST || a.code === TOO_LATE) && open.current) {
         p.over(open.current);
         setAsk(null);
       }

@@ -3,7 +3,7 @@ import { slippageLimit, venueApi } from '../../../features/trade/plain';
 import { venueConvertApi, type ConvertPair } from '../../../features/trade/venue-convert-api';
 import { reloadAllVenueReads } from '../../../features/trade/venue/venue-reads';
 import type { Draft, Holding, Live, Preview, Problem } from '../../plug';
-import { ALLOW, type Allow, type createAccess } from '../access';
+import { ALLOW, type Offered, type createAccess } from '../access';
 import * as account from '../account';
 import { standing } from '../act';
 import * as market from '../market';
@@ -95,9 +95,9 @@ export function createMoves({
   holdings,
 }: {
   readonly access: ReturnType<typeof createAccess>;
-  readonly offer: (what: Allow) => NonNullable<Problem['next']>;
-  /** Why the last permission that was asked for didn't come. */
-  readonly turnedDown: () => string | null;
+  readonly offer: (what: Offered) => NonNullable<Problem['next']>;
+  /** Why it didn't come when it was last asked for. */
+  readonly turnedDown: (what: Offered) => string | null;
   /** Something may have been written into the memory of what was sent: whoever shows it looks again. */
   readonly changed: () => void;
   readonly waiting: (draft: Draft) => Preview;
@@ -118,6 +118,7 @@ export function createMoves({
       return 'value' in now && now.value.wallet === access.acting().owner ? now.value.missing.map((one) => one.what) : [];
     },
     offer,
+    turnedDown,
     standing,
     noted: changed,
     waiting,
@@ -164,7 +165,7 @@ export function createMoves({
     acting: access.acting,
     isCoin,
     standing,
-    allow: () => ({ words: turnedDown() ?? ALLOW.stops, next: offer('stops') }),
+    allow: () => ({ words: turnedDown('stops') ?? ALLOW.stops, next: offer('stops') }),
     moved: reloadAllVenueReads,
     glance(symbol) {
       const now = readNow(symbol);

@@ -89,6 +89,7 @@ import {
   type VenueRefusal,
   type VenueSignature,
   type VenueSpotDay,
+  type VenueSpotNow,
   type VenueSubmitOutcome,
   type VenueTradesListener,
 } from '@intafaced/venue-contracts';
@@ -506,6 +507,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           const openPrice = m.prices?.dayOpen;
           return { symbol: coinSymbol(m.coin), ...(openPrice ? { openPrice } : {}) };
         }),
+    );
+  }
+
+  async spotNow(): Promise<AsOf<readonly VenueSpotNow[]>> {
+    const coins = [...this.traded.values()].filter((m) => isOwnable(m.coin)).map((m) => ({ m, symbol: coinSymbol(m.coin) }));
+    return this.asOf(
+      await Promise.all(
+        coins.map(async ({ m, symbol }) => ({
+          ...(await this.bestPrices(symbol)).value,
+          newest: this.named(m.prints.slice(-1), symbol)[0] ?? null,
+        })),
+      ),
     );
   }
 
@@ -1034,9 +1047,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       case 'withdraw': {
         const { amount, destination } = intent;
         takeOut(tx, { asset: ASSET, amount, destination, nonce });
-        const free = this.freeNow(tx.state);
-        if (free < ZERO)
-          this.refuse('insufficient_balance', `you have ${formatAmount(atLeastZero(add(free, amount)))} ${ASSET} of practice money free`);
+        const { leaves } = this.riskNow(tx.state);
+        if (leaves < ZERO)
+          this.refuse(
+            'insufficient_balance',
+            `${formatAmount(atLeastZero(add(leaves, amount)))} ${ASSET} of your practice money can leave`,
+          );
         return { definite: true, accepted: true, venueRef: nonce, order: null, asOf: this.clock() };
       }
       case 'approve_builder_fee':
@@ -1164,7 +1180,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const total = moneyIn(s);
     const now = s.positions.size === 0 ? null : this.risk(s);
     const inOrders = now?.held ?? [...holdsOf(s, this.marketOf).values()].reduce(add, ZERO);
-    const free = min(atLeastZero(now?.free ?? sub(total, inOrders)), atLeastZero(total));
+    const free = min(atLeastZero(now?.leaves ?? sub(total, inOrders)), atLeastZero(total));
     const locked = sub(total, free);
     const ordered = min(inOrders, atLeastZero(locked));
     const lockedBy = { inOrders: ordered, margin: sub(locked, ordered), staked: ZERO };
@@ -1192,8 +1208,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       asset: ASSET,
       equity: r.equity,
       free,
-      // all that lies free may leave, and the fee comes out of what arrives
-      ...(this.paysOn ? { withdrawable: toMoney(free) } : {}),
+      // the fee comes out of what arrives
+      ...(this.paysOn ? { withdrawable: toMoney(atLeastZero(r.leaves)) } : {}),
       usedMargin: isolated.reduce((sum, p) => add(sum, p.position.margin), r.crossInitial),
       maintenanceMargin: maintenance,
       marginRatio: compare(r.equity, ZERO) > 0 ? { known: true, value: div(maintenance, r.equity, 'ceil') } : { known: false },
@@ -1218,9 +1234,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const span = Object.hasOwn(RANGE_MS, range) ? RANGE_MS[range] : RANGE_MS.day;
     const since = Math.max(0, now.getTime() - span);
     // The last point before the range is where it starts, or the range would miss what the first trade in it cost.
-    const all = this.store.points(s.no, since).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
-    const step = Math.max(1, Math.ceil(all.length / HISTORY_POINTS));
-    const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
+    const kept = this.store.line(s.no, since, HISTORY_POINTS).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
     const live = this.riskIn(s);
     const ends = live ? [...kept, { at: now, value: live.equity, pnl: madeOf(s, live.equity) }] : kept;
     const line = (of: (p: (typeof ends)[number]) => Amount): readonly UserVenueHistoryPoint[] =>
