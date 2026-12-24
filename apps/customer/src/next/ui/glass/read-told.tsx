@@ -2,7 +2,7 @@
  * "Read my trading": what somebody's own account tells them, one sentence under the other. A press on a sentence shows what it rests on: its
  * figures, how it was counted, and its largest trades. The sentences and the sums come from the engine (`plug.reading`); nothing is counted here.
  */
-import { createContext, useContext, useState, type JSX, type KeyboardEvent } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type JSX, type KeyboardEvent } from 'react';
 import { cmp, toPixel } from '../../base/dec.ts';
 import type { Dec, Plug, Trade } from '../../plug.ts';
 import type { Figure, Finding } from '../../plug/reading.ts';
@@ -117,10 +117,14 @@ export function ReadSum(): JSX.Element {
     e.stopPropagation();
     document.querySelector<HTMLInputElement>('.palette input, .dock input')?.focus();
   };
+  // On the phone an answer grows up from the line and shows its end. This one is read from its beginning.
+  const box = useRef<HTMLDivElement>(null),
+    lines = r?.best.length ?? 0;
+  useLayoutEffect(() => box.current?.closest('.ph .found')?.scrollTo({ top: -1e6 }), [lines]);
   const best = r?.best ?? [],
     rest = (r?.all ?? []).filter((x) => !best.some((y) => keyOf(y) === keyOf(x)));
   return (
-    <div className="a-told a-read" onKeyDown={back}>
+    <div className="a-told a-read" ref={box} onKeyDown={back}>
       {(whole ? [...best, ...rest] : best).map((one) => {
         const key = keyOf(one),
           open = on === key;

@@ -1873,6 +1873,14 @@ body {
     color: var(--w1);
     text-wrap: pretty;
   }
+  /* each is the frame of its own touch area */
+  & > div > button,
+  & .r-go {
+    position: relative;
+  }
+  & > div > button::before {
+    inset: 0;
+  }
   & > div > button:hover {
     background: rgba(var(--t3), 0.06);
   }
