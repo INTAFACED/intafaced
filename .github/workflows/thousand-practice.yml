@@ -29,4 +29,4 @@ jobs:
           key: turbo-main-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-main-${{ runner.os }}-
       - run: node_modules/.bin/turbo run build --filter=@intafaced/venue-practice --filter=@intafaced/customer^... --output-logs=errors-only
-      - run: node --import tsx tooling/thousand/day.mjs ${{ matrix.part }}
+      - run: TMPDIR=/dev/shm node --import tsx tooling/thousand/day.mjs ${{ matrix.part }}

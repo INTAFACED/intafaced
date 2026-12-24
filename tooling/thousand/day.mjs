@@ -71,7 +71,8 @@ async function run(seed, calibrate = false) {
   const start = (style === 5 ? 100000000n : 100000n) * U;
   const w = world({ start: fmt(start) });
   const people = [person('day-' + seed), person('neighbour-' + seed)];
-  const db = ledger(w.path);
+  let version = -1;
+  const cached = new Map();
   const marks = new Map([
     ['BTC', 50000n * U],
     ['HYPE', 60n * U],
@@ -83,7 +84,21 @@ async function run(seed, calibrate = false) {
     w.prices(c, fmt(m));
   };
   const refresh = () => coin.forEach(show);
-  const data = (i = 0) => db.read(i + 1, start);
+  const data = (i = 0) => {
+    if (version !== w.now) {
+      cached.clear();
+      version = w.now;
+    }
+    if (!cached.has(i)) {
+      const db = ledger(w.copy());
+      try {
+        cached.set(i, db.read(i + 1, start));
+      } finally {
+        db.close();
+      }
+    }
+    return cached.get(i);
+  };
   let step = -1;
   async function inspect(i = 0) {
     const raw = data(i),
@@ -95,9 +110,9 @@ async function run(seed, calibrate = false) {
     return { raw, b, view };
   }
   async function send(i, intent, replay = 0) {
-    w.now++;
     const who = people[i],
       before = data(i);
+    w.now++;
     let result;
     try {
       const { prepared, signature } = await signed(w, who, intent);
@@ -171,6 +186,7 @@ async function run(seed, calibrate = false) {
         latest = (await inspect()).view;
       }
       if (step % 33 === 10) {
+        w.now++;
         const deposit = { asset: 'USDC', amount: BigInt(roll(900) + 1) * U, ref: '84532:credit-' + seed + '-' + step + ':0' };
         assert.equal(w.venue.credit(people[0].account, deposit), true);
         assert.equal(w.venue.credit(people[0].account, deposit), false);
@@ -260,7 +276,6 @@ async function run(seed, calibrate = false) {
     count.stops += r.live.filter((x) => x.trigger).length;
     count.days++;
   } finally {
-    db.close();
     w.close();
   }
 }
