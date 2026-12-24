@@ -146,6 +146,8 @@ export function Swipe({ acts, children }: { acts: readonly (readonly [string, An
       taking = false,
       may = false;
     const start = (e: TouchEvent): void => {
+      // Two fingers enlarge the page.
+      if (e.touches.length > 1) return void (may = false);
       const t = e.touches[0]!;
       x0 = t.clientX;
       y0 = t.clientY;

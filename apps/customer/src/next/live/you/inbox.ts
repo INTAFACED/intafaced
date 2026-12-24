@@ -148,7 +148,12 @@ export function createInbox(deps: { api: () => ApiClient; userId: Store<string |
       const answer = which === 'all' ? await markAllRead(api()) : await markRead(api(), which);
       first.again();
       if (answer.ok) return { done: true };
-      put({ read: before.read, allBefore: before.allBefore });
+      // Only this step goes back: another one may have been taken while this one was on its way.
+      put(
+        which === 'all'
+          ? { allBefore: before.allBefore }
+          : { read: extra().read.filter((id) => before.read.includes(id) || !which.includes(id)) },
+      );
       return refusedAs(answer);
     },
     async older() {

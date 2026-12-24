@@ -1,6 +1,6 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
 import { useState, type JSX, type ReactNode } from 'react';
-import type { Device, Gain, Key, Reach, WayIn } from '../../plug/person.ts';
+import type { Device, Gain, Key, Reach, Telling as Told, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { useNow } from '../../base/use-live.ts';
 import { day, useKnown, usePlug, when } from '../columns/kit.tsx';
@@ -65,9 +65,9 @@ export function Safe({ go }: { go: Go }): JSX.Element {
 // ---------------------------------------------------------------- how far a stranger gets
 
 const STOPS: readonly (readonly [Gain, string, string])[] = [
-    ['see', 'Sees everything', 'sees everything'],
-    ['change sign-in', 'Changes your locks', 'changes your locks'],
-    ['trade', 'Trades', 'trades'],
+    ['see', 'Can see everything', 'can see everything'],
+    ['change sign-in', 'Can change sign-in', 'can change how you sign in'],
+    ['trade', 'Can trade', 'can trade'],
   ],
   OF: Partial<Record<Reach['of'], MarkOf>> = { mail: 'mail', password: 'word', device: 'laptop' };
 const holds = (r: Reach, got: number): string =>
@@ -88,9 +88,14 @@ export function Stranger(): JSX.Element | null {
   return (
     <div className="y-far">
       <header>
-        <h2>What a stranger could do with</h2>
+        <span>
+          <h2>What a stranger could do with</h2>
+          <span className="y-key" aria-hidden>
+            <i className="got" /> Yes <i /> No <i className="held" /> Stopped here
+          </span>
+        </span>
         {STOPS.map(([k, w]) => (
-          <small key={k}>{w}</small>
+          <small key={k}>{w.replace('-', '\u2011')}</small>
         ))}
       </header>
       {all.map((r) => {
@@ -507,9 +512,16 @@ export function Log({ most = 40 }: { most?: number }): JSX.Element {
 
 // ---------------------------------------------------------------- how others see them, and how the app looks to them
 
+/** By which ways it reaches them now, in a word or two. */
+const toldOf = ({ ways, about }: Told): string => {
+  const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.state === 'on').length,
+    off = about.filter((a) => !a.on.length).length;
+  return `${out ? `in the app and ${out} more` : 'in the app'}${off ? `, ${off} off` : ''}`;
+};
 export function You({ go }: { go: Go }): JSX.Element {
   const look = useLook(),
-    hidden = useHidden();
+    hidden = useHidden(),
+    telling = useKnown(usePlug().person?.telling);
   return (
     <div className="y-rows">
       <Name go={go} />
@@ -523,6 +535,7 @@ export function You({ go }: { go: Go }): JSX.Element {
           press={hidden.turn}
         />
       ) : null}
+      {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="Open" press={() => location.assign('/uc/sub-accounts#subaccount-list-heading')} />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />

@@ -16,15 +16,19 @@ export interface Said {
   /** What it brought or cost, with its sign. */
   figure: Dec | null;
   warn: boolean;
+  /** What was typed for it, where that is known. */
+  typed?: string | null;
 }
 const NAME = { stop: 'Stop', target: 'Target' } as const;
 const big = (b: string, size: Dec): string => `${many(size, 8)} ${b}`;
 const join = (...all: readonly (string | false | null | undefined)[]): string => all.filter(Boolean).join(' · ');
 const sentence = (t: string): string => t.replace(/[.\s]+$/, '');
 
+/** A price that is known is said, also while nobody has read yet how finely its market writes them. */
+export const at = (m: Market | null, v: Dec | null): string => (m || v === null ? priced(m, v) : many(v, 8));
 /** "0.02 ETH at market", "all of it at 3,400 or better". */
 export const askedOf = (a: DealAsk, b: string, m: Market | null): string =>
-  `${a.size === null ? 'all of it' : big(b, a.size)} ${a.price ? `at ${priced(m, a.price)} or better` : 'at market'}`;
+  `${a.size === null ? 'all of it' : big(b, a.size)} ${a.price ? `at ${at(m, a.price)} or better` : 'at market'}`;
 
 function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Said, 'id' | 'at'> {
   const against = d.side !== null && (s.side === 'buy') !== (d.side === 'long'),
@@ -59,7 +63,9 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
   const by = { stop: ' by its stop', target: ' at its target', liquidation: ' by force', hand: '', unknown: '' }[s.by],
     /** What was open before it, and so how much of that it took. */
     before = s.left === null ? null : add(s.left, s.size),
-    half = before !== null && cmp(add(s.size, s.size), before) === 0,
+    /** The exchange takes whole steps only, so half of 0.97 is 0.48. */
+    off = before === null ? null : sub(add(s.size, s.size), before),
+    half = off !== null && cmp(off.startsWith('-') ? neg(off) : off, m?.sizeStep ?? '0') <= 0,
     words =
       s.did === 'opened'
         ? 'Opened'
@@ -76,7 +82,7 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
     sign: s.did === 'opened' || s.did === 'added' ? 'in' : 'out',
     words,
     more: join(
-      `${big(b, s.size)} at ${priced(m, s.price)}`,
+      `${big(b, s.size)} at ${at(m, s.price)}`,
       s.parts > 1 && `${s.parts} parts`,
       left,
       slow,
@@ -89,24 +95,24 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
 }
 function exitWords(s: DealExit, b: string, m: Market | null): Omit<Said, 'id' | 'at'> {
   const n = NAME[s.what],
-    at = priced(m, s.to ?? s.from),
+    price = at(m, s.to ?? s.from),
     base = { sign: s.what === 'stop' ? 'pin' : 'check', figure: null, warn: false },
     part = s.covers ? `for ${big(b, s.covers)} of it` : '';
   if (s.state === 'refused')
-    return { ...base, sign: 'warn', warn: true, words: `${n} at ${at} turned down`, more: s.why ? sentence(s.why) : '' };
+    return { ...base, sign: 'warn', warn: true, words: `${n} at ${price} turned down`, more: s.why ? sentence(s.why) : '' };
   if (s.state === 'unanswered')
     return {
       ...base,
       sign: 'clock',
       warn: true,
-      words: s.to ? `${n} at ${at}, no answer yet` : `${n} taken off, no answer yet`,
+      words: s.to ? `${n} at ${price}, no answer yet` : `${n} taken off, no answer yet`,
       more: 'we are asking',
     };
   if (s.state === 'cancelled')
-    return { ...base, words: `${n} set at ${at}`, more: join(part, 'it doesn’t stand any more, and nobody says since when') };
-  if (s.to === null) return { ...base, sign: 'shut', words: `${n} taken off`, more: `it was at ${at}` };
-  if (s.from !== null) return { ...base, words: `${n} moved to ${at}`, more: join(`from ${priced(m, s.from)}`, part) };
-  return { ...base, words: `${n} set at ${at}`, more: part };
+    return { ...base, words: `${n} set at ${price}`, more: join(part, 'it doesn’t stand any more, and nobody says since when') };
+  if (s.to === null) return { ...base, sign: 'shut', words: `${n} taken off`, more: `it was at ${price}` };
+  if (s.from !== null) return { ...base, words: `${n} moved to ${price}`, more: join(`from ${at(m, s.from)}`, part) };
+  return { ...base, words: `${n} set at ${price}`, more: part };
 }
 export function saidOf(s: DealStep, d: Deal, b: string, m: Market | null): Said {
   const own = { id: s.id, at: s.at };
@@ -167,8 +173,8 @@ export function standsOf(d: Deal): string {
     }
   }
 }
-/** What it cost, never shown smaller than it is, as its receipts do. */
-export const feesOf = (d: Deal): Dec => neg(round(d.fees, 2, 'ceil'));
+/** What was paid for it, to the nearest cent, as Activity and the search say the same fees. */
+export const feesOf = (d: Deal): Dec => neg(round(d.fees, 2, 'half-up'));
 /** What it made, line by line, so that the last is the sum of the others. `open`: what the exchange says is still open, at the price of now. */
 export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec; whole?: true }[] {
   if (d.is !== 'open' && d.is !== 'closed') return [];

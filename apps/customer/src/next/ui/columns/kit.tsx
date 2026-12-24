@@ -173,6 +173,22 @@ export const Away = memo(function Away({ id, to }: { id: MarketId; to: Dec }): J
   });
   return <span>{p === null || p === undefined ? '–' : p >= 100 ? '>99%' : `${p.toFixed(1)}%`}</span>;
 });
+/** The same with its direction, which no side and no kind of exit tells for certain: "6.1% below now". */
+export const Off = memo(function Off({ id, to }: { id: MarketId; to: Dec }): JSX.Element {
+  const p = quoteOf(id, false, (q) => {
+    const n = toPixel(q.mark);
+    return n ? Math.round((Number(to) / n - 1) * 1000) / 10 : null;
+  });
+  return (
+    <span>
+      {p === null || p === undefined
+        ? '–'
+        : p === 0
+          ? 'at the price now'
+          : `${Math.abs(p) >= 100 ? '>99' : Math.abs(p).toFixed(1)}% ${p < 0 ? 'below' : 'above'} now`}
+    </span>
+  );
+});
 /** What a price did since another moment. */
 export const Since = memo(function Since({ id, from }: { id: MarketId; from: Dec }): JSX.Element {
   const c = quoteOf(id, false, (q) => (Number(from) ? Math.round((toPixel(q.mark) / Number(from) - 1) * 1e4) / 1e4 : null));
@@ -592,15 +608,6 @@ export function amountSaid(t: string, symbol: string | undefined): { n: Dec | nu
     coins = !!word && word === symbol?.toLowerCase();
   if (word && !coins && !/^(\$|usdc?|dollars?)$/.test(word)) return { n: null, in: null };
   return { n, in: m?.[1] || (word && !coins) ? 'dollars' : coins ? 'coins' : null };
-}
-/** The latest value, but only once the hand rests: for what is asked of the engine. */
-export function useRest<T>(value: T, ms = 160): T {
-  const [v, set] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => set(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
 }
 export function useSize<E extends HTMLElement>(): [React.RefObject<E | null>, { w: number; h: number }] {
   const ref = useRef<E>(null),

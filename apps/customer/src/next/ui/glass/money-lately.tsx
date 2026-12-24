@@ -1,5 +1,5 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { add, isZero, mul } from '../../base/dec.ts';
+import { add, isZero, mul, sub } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Year } from '../../plug/money.ts';
@@ -224,7 +224,8 @@ export function Years({ tall }: { tall?: boolean }): JSX.Element {
     all = useKnown(plug.money?.years) ?? [],
     [said, tell] = useState<Readonly<Record<string, string>>>({}),
     of = (y: Year): readonly (readonly [string, Dec])[] => [
-      ['Trades', y.closed],
+      ['Trades', sub(y.closed, y.sold ?? '0')],
+      ...(y.sold ? [['Coins you sold', y.sold] as const] : []),
       ['Funding', y.funding],
       ['Fees', y.fees],
       [y.running ? 'So far' : 'Together', y.booked],

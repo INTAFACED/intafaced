@@ -14,6 +14,7 @@ import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
+import { USING } from './lines.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -140,7 +141,7 @@ function formOf({ host }: Seen, what: PersonOrder['do'], id?: string): Do | null
 }
 /** An order as its form is asked for: what it is about goes along, so that the form sends this very order. A switch has no form: null. */
 export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } | null {
-  if (o.do === 'be findable') return null;
+  if (o.do === 'be findable' || o.do === 'tell me about') return null;
   const id = 'id' in o ? o.id : o.do === 'looked over' ? o.what : o.do === 'freeze' ? o.why : undefined;
   return { do: o.do, ...(id ? { id } : {}) };
 }
@@ -290,7 +291,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       ]);
   if (plug.copy && !visitor) {
     const now = val(plug.copy.now.read());
-    one('use my trades', 'Use my trades', 'copy hyperliquid account address import paste play money practice', askTrades(plug.copy));
+    one(
+      'use my trades',
+      'Use my trades',
+      'copy bring in hyperliquid account address import paste play money practice',
+      // Without a window the line itself asks: the address goes behind these words.
+      s.host.owns ? { to: 'line', text: USING } : askTrades(plug.copy),
+      s.host.owns ? 'as play money, from the account’s public address' : '',
+    );
     // Whoever signs in with a wallet of their own has told us an address already.
     for (const { id, kind, words } of (plug.person && val(plug.person.security.read())?.ways) ?? [])
       if (kind === 'wallet') {
@@ -886,14 +894,21 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         ]);
     if (keys?.list.some((k) => !k.over)) o('end keys', 'End all API keys', 'program bot stop emergency', { do: 'end all keys' }, '', true);
     // Being told
+    if (p.telling)
+      one(
+        'telling',
+        'What we tell you',
+        'notifications notify messages mail push telegram text alerts tell me',
+        room(s, 'account', 'telling'),
+      );
+    const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
     for (const w of tell?.ways ?? [])
       if (w.way !== 'app' && w.state !== 'off') {
-        const way = w.way,
-          by2 = { email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' }[way];
+        const way = w.way;
         type(
           'tell me by',
           `reach ${way}`,
-          `Reach me ${by2}`,
+          `Reach me ${by2[way]}`,
           'notifications tell',
           [{ ...field('to', 'Where'), hint: w.to ?? 'empty turns it off', free: true }],
           (v) => ({ do: 'tell me by', way, to: v['to'] || null }),
@@ -905,11 +920,11 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           `tell:${a.id}`,
           `Tell me about ${a.words}`,
           'notifications messages',
-          a.on.length ? a.on.join(', ') : 'off',
+          a.on.length ? a.on.map((way) => by2[way]).join(', ') : 'off',
           a.can.map((way) =>
             act(
               `tell ${way}`,
-              `${a.on.includes(way) ? 'Not any more' : 'Also'} ${{ app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' }[way]}`,
+              `${a.on.includes(way) ? 'Not any more' : 'Also'} ${by2[way]}`,
               person(s, { do: 'tell me about', id: a.id, way, on: !a.on.includes(way) }, a.words),
             ),
           ),

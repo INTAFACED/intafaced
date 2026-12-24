@@ -10,7 +10,7 @@ import type { Page } from '../columns/trail.ts';
 import { Extremes, Lead, Sources } from './activity-best.tsx';
 import { Days, type Shown } from './activity-days.tsx';
 import { List } from './activity-list.tsx';
-import { NOTHING, RoomIs, keyDay, monday, plusDays, type Lit, type Look, type Room } from './activity-look.ts';
+import { NOTHING, RoomIs, keyDay, monday, openLamp, plusDays, type Look, type Room } from './activity-look.ts';
 import { Pane } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
@@ -24,13 +24,14 @@ const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: nu
 export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const plug = usePlug(),
     [look, set] = useState<Look>(NOTHING),
-    [lit, light] = useState<Lit | null>(null),
+    [lamp] = useState(openLamp),
     put = useCallback((p: Partial<Look>) => set((l) => ({ ...l, ...p })), []),
-    room = useMemo<Room>(() => ({ look, put, lit, light }), [look, put, lit]),
+    room = useMemo<Room>(() => ({ look, put, lamp }), [look, put, lamp]),
     [page, turn] = useState(0);
   const days = useKnown(plug.money?.days?.('ALL')),
     byWeek = useKnown(plug.money?.days?.('ALL', 'week')),
     trades = useKnown(everyTrade(plug)),
+    untold = useKnown(plug.money?.untold),
     today = keyDay(Date.now()),
     last = trail.at(-1),
     over = !!last && !OWN.has(last.k);
@@ -64,7 +65,8 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
       [plug, s.from, s.to, page, s.more],
     ),
     sums = useKnown(window_)?.sums ?? null,
-    all = useMemo(() => new Map((days ?? []).map((d) => [keyDay(d.at), d])), [days]);
+    all = useMemo(() => new Map((days ?? []).map((d) => [keyDay(d.at), d])), [days]),
+    left = useMemo(() => (untold ?? []).filter((one) => one.at >= s.from && one.at < s.to), [untold, s.from, s.to]);
   // Escape goes back one step at a time: the open line, then the day or the coin, then the words.
   const box = useRef<HTMLDivElement>(null),
     now = useRef(look);
@@ -89,7 +91,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     addEventListener('keydown', f, true);
     return () => removeEventListener('keydown', f, true);
   }, [over, put]);
-  const shown = [...s.days.values()],
+  const shown = useMemo(() => [...s.days.values()], [s.days]),
     name = s.days.size ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : 'today'}` : 'What trading made';
   return (
     <RoomIs.Provider value={room}>
@@ -116,8 +118,8 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
             <Begin />
           ) : (
             <div className="a-under">
-              <Sources trades={s.list} />
-              <Extremes trades={s.list} />
+              <Sources trades={s.list} days={shown} left={left} />
+              <Extremes trades={s.list} left={left} />
             </div>
           )}
           <List days={all} trades={trades ?? []} />

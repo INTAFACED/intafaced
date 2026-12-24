@@ -144,11 +144,8 @@ export const lastWords = (one: { coin: string; side: Side; result: Scaled; day: 
 /** `month`: "this month", "in November". */
 export const bestWords = (one: { coin: string; side: Side; made: Scaled; month: string }) =>
   `Your best trade ${one.month}: ${one.coin} ${one.side}, +${money(one.made)}.`;
-/** What something cost, never smaller than it was: to the next whole cent, as "what did I pay in fees this week" says it. */
-export const paidUp = (value: Scaled): Scaled => {
-  const cent = SCALE / 100n;
-  return ((value + cent - 1n) / cent) * cent;
-};
+/** What was paid, to the nearest cent, as Activity and "what did I pay in fees this week" say it. */
+export const paidUp = (value: Scaled): Scaled => roundScaled(value, 2);
 export const feesWords = (one: { fees: Scaled }) => `You paid ${money(one.fees)} in fees this week.`;
 
 // ---------------------------------------------------------------- how somebody trades
@@ -231,10 +228,9 @@ export const fewWinsWords = (one: { many: number; won: Scaled; without: Scaled }
 export const backWords = (one: { top: Scaled; at: number; gone: Scaled; by: number }) =>
   `By ${dayDate(one.at)} your trades were up ${money(one.top)}. By ${dayDate(one.by)} ${money(one.gone)} of it was gone.`;
 export const liquidatedWords = (one: { trades: number; lost: Scaled; part: Scaled; since: number | null }) =>
-  reaching(
-    one.since,
-    `${Count(one.trades)} of your trades ended in a liquidation. ${one.trades === 1 ? 'It' : 'They'} cost ${money(one.lost)}, ${share(one.part)} of all you lost.`,
-  );
+  `${Count(one.trades)} of your trades${one.since === null ? '' : ` ${sinceWords(one.since)}`} ended in a liquidation. ${
+    one.trades === 1 ? 'It' : 'They'
+  } cost ${money(one.lost)}, ${share(one.part)} of all you lost${one.since === null ? '' : ' in that time'}.`;
 
 // ---------------------------------------------------------------- how far the past reaches
 
@@ -243,6 +239,7 @@ export const pastWords = (one: { fills: number; since: number | null }) =>
   one.since === null || one.fills === 0 ? 'No fills yet' : `${numbered(one.fills, 'fill')} ${sinceWords(one.since)}`;
 export const fewWords = (trades: number, needs: number) =>
   `${trades === 0 ? 'No closed trade yet' : numbered(trades, 'closed trade')}. How you trade can be read from about ${needs} on.`;
+export const WITH_COPY = 'What was traded before comes along with the copy.';
 /** What a trade came to holds the funding it paid, so without that it isn't told. */
 export const fundingWords = (at: number) => `What you paid in funding is known only ${sinceWords(at)}, so older trades can’t be counted.`;
 
@@ -263,6 +260,7 @@ export const HOW = {
   closed: (n: number) => `${numbered(n, 'closed trade')}, with their fees and funding.`,
   compared: (n: number, of: number) =>
     `${shown(String(n))} of ${numbered(of, 'closed trade')}, with their fees and funding. It was so in the older half of them and in the newer one.`,
+  added: (n: number, of: number) => `${HOW.compared(n, of)} At least a quarter of each was added while it was behind.`,
   middle: (n: number) => `The middle one of each, out of ${numbered(n, 'closed trade')}.`,
   rates: (fees: Scaled) => `In the trades you closed. What was opened at the market’s price cost ${money(fees)} in fees.`,
 } as const;

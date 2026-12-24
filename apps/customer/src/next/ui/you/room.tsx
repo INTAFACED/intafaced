@@ -13,6 +13,7 @@ import { Mark } from './bits.tsx';
 import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { Telling } from './telling.tsx';
 import { titleOfAct } from './words.ts';
 import './you.css';
 
@@ -76,6 +77,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                   <Way id={act.id ?? ''} go={go} back={shut} />
                 ) : act.do === 'keys' ? (
                   <Keys go={go} />
+                ) : act.do === 'telling' ? (
+                  <Telling />
                 ) : (
                   <AccountForm act={act} back={shut} go={go} />
                 )}

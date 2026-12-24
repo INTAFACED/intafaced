@@ -7,6 +7,7 @@ import { allowed, devices, endedAt, happened, hiddenMail, reach, security, stand
 import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
 import { createSettings } from './settings';
+import { tellingOf } from './telling';
 import { createWallets, type MadeBefore } from './wallets';
 
 export { createInbox } from './inbox';
@@ -96,6 +97,7 @@ export function createPerson(deps: {
         permissions: [],
       })),
     ),
+    telling: mine((get) => map(get(reads.told.now), tellingOf)),
     settings: settings.now,
     ...orders,
     wallets: wallets.wallets,

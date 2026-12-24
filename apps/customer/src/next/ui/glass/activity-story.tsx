@@ -413,7 +413,7 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
         {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? cash(l.amount!)} /> : null}
         <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? cash(neg(l.fee), true) : 'Nothing'} />
         <Fact
-          n="What it changed in all you have"
+          n={l.words.endsWith(' sold') ? 'What it made you since you bought it' : 'What it changed in all you have'}
           v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : cash(l.effect, true)}
         />
         {l.proof ? (

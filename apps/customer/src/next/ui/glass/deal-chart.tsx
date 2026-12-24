@@ -39,7 +39,7 @@ export function partsOf(d: Deal): Part[] {
   }
   return out;
 }
-/** The time the picture shows, with some empty room after now, and how long one candle is in it. */
+/** The time the picture shows, with room after it for the words at the right, even where nothing happened yet, and how long one candle is in it. */
 export function frameOf(d: Deal, now: number): { from: number; to: number; step: Step; ms: number } {
   const first = d.openedAt ?? d.asked?.at ?? d.steps[0]?.at ?? now,
     end = d.closedAt ?? now,
@@ -47,7 +47,7 @@ export function frameOf(d: Deal, now: number): { from: number; to: number; step:
     [step, ms] = EACH.find(([, ms]) => (held * 1.6) / ms <= 130) ?? EACH.at(-1)!,
     // A short trade still stands among the prices around it.
     room = Math.max(held * 0.35, ms * 32),
-    to = d.closedAt === null ? now + room * 0.3 : Math.min(now, end + Math.max(held * 0.25, ms * 18));
+    to = d.closedAt === null ? now + room * 0.3 : end + Math.max(held * 0.25, ms * 18);
   return { from: first - room, to, step, ms };
 }
 

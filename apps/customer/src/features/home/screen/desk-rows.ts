@@ -125,7 +125,12 @@ export function allocation(
     cash = dec(valuation?.cashUsd),
     spot = dec(valuation?.cryptoUsd);
   if (total === null || cash === null || spot === null || total <= 0n || cash < 0n || spot < 0n) return null;
-  const margins = positions?.map((position) => dec(position.margin)) ?? null;
+  // On isolated margin the open result stays in the position. On cross it is cash the next order may use.
+  const margins =
+    positions?.map((position) => {
+      const [margin, result] = [dec(position.margin), position.marginMode === 'isolated' ? dec(position.unrealisedPnl) : 0n];
+      return margin === null || result === null ? null : margin + result;
+    }) ?? null;
   const used = margins === null || margins.some((value) => value === null) ? null : sumOf(margins.filter((value) => value !== null));
   const margin = used !== null && used > 0n && used <= cash ? used : null;
   const free = margin === null ? cash : cash - margin;

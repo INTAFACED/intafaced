@@ -213,7 +213,7 @@ function own(p: Page): JSX.Element | null {
     case 'order':
       return <OrderForm id={p.id} />;
     case 'sure':
-      return <Review draft={p.draft} />;
+      return <Review draft={p.draft} said={p.said} />;
     case 'suresell':
       return <ReviewSale ask={p.ask} />;
     case 'done':
