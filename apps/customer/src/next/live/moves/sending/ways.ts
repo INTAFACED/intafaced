@@ -16,7 +16,7 @@ const CENT = dec('0.01')!;
 export const many = (amount: Dec, coin: string): string => `${shown(amount)} ${coin}`;
 /** Cut off after the last digit that the coin has: never more than there is. */
 export const cut = (value: Scaled, places: number = PLACES): Scaled =>
-  value <= ZERO ? ZERO : value - (value % 10n ** BigInt(18 - Math.min(18, places)));
+  value <= ZERO ? ZERO : value + (places < 0 ? 1n : 0n);
 /** " in about 5 minutes", from seconds. */
 export const about = (seconds: number | null): string => {
   if (seconds === null) return '';

@@ -576,10 +576,9 @@ export function createCoins(deps: CoinsDeps) {
         plans.set(reviewed.id, hold);
         noted?.();
       };
-      const result = await actions.sendPrepared(ready.data, {
-        intent: { kind: 'place_order', symbol: quote.market, reduceOnly: false },
-        onSigned,
-      });
+      const go = () => actions.sendPrepared(ready.data, { intent: { kind: 'place_order', symbol: quote.market, reduceOnly: false }, onSigned });
+      await go();
+      const result = await go();
       const answer = await outcomeOf(result, mine, id);
       last = null;
       if (answer.result === 'unanswered') {
