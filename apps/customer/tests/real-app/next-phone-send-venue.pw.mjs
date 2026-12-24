@@ -5,7 +5,7 @@ import { chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
-import { expectFront } from './next-front.mjs';
+import { expectFront, openWallet } from './next-front.mjs';
 import { nextVenue } from './next-venue.mjs';
 
 test.use({ ...devices['iPhone 15'], viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
@@ -33,7 +33,7 @@ test('on the phone send dollars to the checked address once and reconcile both w
   await signIn(page, sender, '/verification');
   await page.goto('/home');
   await expectFront(page, 'next');
-  await page.getByRole('button', { name: /^Open your wallet/ }).tap(wait);
+  await openWallet(page, 'tap');
   await expect(
     page
       .getByRole('region', { name: 'What you own' })

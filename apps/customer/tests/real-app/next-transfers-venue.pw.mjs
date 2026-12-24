@@ -8,7 +8,7 @@ import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueRecord } from './venue.mjs';
-import { expectFront } from './next-front.mjs';
+import { expectFront, openWallet, walletPress } from './next-front.mjs';
 import { api, restartWithSetting } from './stack.mjs';
 import { FRONT, nextVenue, wallet } from './next-venue.mjs';
 
@@ -31,10 +31,10 @@ test('move dollars to trading and back once, matching the review to the chain an
   const open = async (total) => {
     await page.goto('/money');
     await expectFront(page, 'next');
-    const connect = page.getByRole('button', { name: /^Open your wallet/ }).first();
+    const connect = walletPress(page);
     const ready = page.getByRole('radiogroup', { name: 'From' });
     await expect(ready.or(connect).first()).toBeVisible(wait);
-    if (await connect.isVisible()) await connect.click();
+    if (await connect.isVisible()) await openWallet(page);
     await expect(ready).toBeVisible(wait);
     const { equity, withdrawable } = await read('/account-summary');
     const show = (n) => '$' + BigInt(n).toLocaleString('en-US') + '.00';
@@ -116,11 +116,8 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await page.goto('/money');
   await expectFront(page, 'next');
   const button = (name) => page.getByRole('button', { name });
-  const connect = button(/^Open your wallet/).first();
-  const send = page.getByRole('tab', { name: 'Send', exact: true });
-  await expect(send.or(connect).first()).toBeVisible(wait);
-  if (await connect.isVisible()) await connect.click();
-  await send.click(wait);
+  await openWallet(page);
+  await page.getByRole('tab', { name: 'Send', exact: true }).click(wait);
   const to = page.getByRole('textbox', { name: 'To', exact: true });
   await to.fill(friend);
   await to.press('Enter');

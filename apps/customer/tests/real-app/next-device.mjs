@@ -4,7 +4,7 @@ import { api, restartWithSetting, toUnits } from './stack.mjs';
 import { signIn } from './desk.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { testDeposit, venueInfo, venueRecord } from './venue.mjs';
-import { expectSignedIn, signOutThere, expectFront, openToTrade } from './next-front.mjs';
+import { expectSignedIn, signOutThere, expectFront, openToTrade, openWallet } from './next-front.mjs';
 import { wallet, FRONT } from './next-venue.mjs';
 
 const wait = { timeout: 30_000 };
@@ -24,7 +24,7 @@ export async function switchAccounts(run, page, context, phone) {
       await tab.goto('/home');
       await expectFront(tab, 'next');
       await expect(tab.locator('html')).toHaveAttribute('data-phone', '');
-      await tab.getByRole('button', { name: /^Open your wallet/ }).tap(wait);
+      await openWallet(tab, 'tap');
       await expect(tab.getByRole('region', { name: 'What you own' }).getByText('Dollars in trading', { exact: true })).toBeVisible(wait);
     } else await openToTrade(tab, who, privateKey);
     const name = tab.getByRole('button').filter({ has: tab.getByText(who.handle, { exact: true }) });
