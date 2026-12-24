@@ -88,7 +88,7 @@ const offer = (what: Allow) => {
   const waiting = 'value' in asked && asked.value.waiting;
   return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => access.allow(what)) };
 };
-const { coins, sending } = createMoves({ access, offer, changed: orders.lookAgain });
+const { coins, sending } = createMoves({ access, offer, changed: orders.lookAgain, waiting: orders.preview });
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
   const now = get(account.who);

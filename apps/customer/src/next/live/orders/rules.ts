@@ -73,7 +73,7 @@ export interface Judged<T> {
 
 const above = (value: string | null | undefined): boolean => (dec(value) ?? ZERO) > ZERO;
 
-const CLOSED: Readonly<Record<NonNullable<ReturnType<typeof newOrdersStopped>>, string>> = {
+export const CLOSED: Readonly<Record<NonNullable<ReturnType<typeof newOrdersStopped>>, string>> = {
   routing_stopped: 'takes no orders through INTAFACED right now',
   delisted_here: 'is no longer offered here',
   close_only: 'only lets you close what you have',
@@ -123,7 +123,7 @@ export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'targ
 }
 
 /** Practice orders fill at the real market's prices. While those are away nothing goes out but a cancel, as on today's desk. */
-const onlyCancels = ({ market, status }: Facts): boolean =>
+export const onlyCancels = ({ market, status }: Facts): boolean =>
   market.status === 'cancel_only' || (status.venue.practice === true && market.feed.known && market.feed.value.state === 'stale');
 
 /** What the contract can ask and this engine doesn't do yet is refused, never left out in silence. */
@@ -846,7 +846,7 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
 }
 
 /** What our service calls it when a rule of the person's own turns an order down. */
-const OWN_RULE = {
+export const OWN_RULE = {
   done: 'trade.trading_done',
   dayLoss: 'trade.daily_loss_limit_reached',
   pause: 'trade.cool_down_active',

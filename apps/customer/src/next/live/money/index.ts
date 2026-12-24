@@ -7,7 +7,7 @@ import type { Account, Dec, Holding, Known, Live, Quote } from '../../plug';
 import type { Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { quotes } from '../market';
-import { stays } from '../moves/sending/ways';
+import { leadsOut, stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
 import { boughtOf, dayOf } from './coins';
@@ -129,7 +129,7 @@ function seenNow(get: Get): Answer<Seen> {
       exchange: get(venueStatus).up?.venue.displayName ?? 'The exchange',
       trading: own,
       wallet: coins,
-      spending: bank,
+      spending: bank && has(bank) ? { ...bank, value: { ...bank.value, stays: !leadsOut('spending') } } : bank,
       between: moving,
       ...pricesOf(prices),
     },

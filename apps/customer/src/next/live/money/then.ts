@@ -106,14 +106,16 @@ export function pricesAt(
   if (asks.length > 0 && priced.is === 'loading') return 'loading';
   const known = 'value' in priced ? priced.value : {};
   const by = new Map<string, readonly Closes[]>();
+  // Whoever waits at the first coin asks for the next one only after its answer: thirteen coins were thirteen answers in a row. So all are asked first.
+  let waits = false;
   for (const asset of asks) {
     const market = marketsOf(asset).find((id) => known[id]);
     if (!market) continue;
     const now = ownCloses(get, market, step);
-    if (!has(now) && now.missing === 'loading') return 'loading';
+    if (!has(now) && now.missing === 'loading') waits = true;
     by.set(asset, [...(has(now) ? [now.value] : []), ...(shared ? sharedCloses(get, market) : [])]);
   }
-  return made(by);
+  return waits ? 'loading' : made(by);
 }
 const marketsOf = (asset: string): MarketId[] => [`${asset}-USDC`, `${asset}-PERP`];
 
@@ -342,8 +344,8 @@ export const pastFor = perKey((key) => {
       true,
     );
     const paid = paidAt(get, lists.moved);
-    if (price === 'loading' || paid === 'loading') return LOADING;
     const { closes, waiting } = pricesOf(get, range, trades, lists.moved, time, dense);
+    if (price === 'loading' || paid === 'loading') return LOADING;
     const visit = seenBy(get);
     const past = pastOf({
       ...all,
@@ -377,10 +379,9 @@ const ends = perKey((of) =>
     const [visit, now] = [seenBy(get), answer(get(quotes))];
     const since = lists.moved.filter((one) => one.at > start.at);
     const paid = pricesAt(get, unpriced(since), STEPS.ALL);
-    if (paid === 'loading' || (!has(now) && now.missing === 'loading')) return LOADING;
     const looked = visit && visit.at > start.at ? visit : null;
     const shared = pricesOf(get, '1D', trades, lists.moved, time, true);
-    if (looked && shared.waiting) return LOADING;
+    if (paid === 'loading' || (!has(now) && now.missing === 'loading') || (looked && shared.waiting)) return LOADING;
     const made = looked
       ? between({
           now: time,

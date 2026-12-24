@@ -88,9 +88,12 @@ export const baseOf = (plug: Plug, m: MarketId): string =>
   known(plug.markets.read())?.find((x) => x.id === m)?.base ?? m.replace(/^.*:/, '').replace(/-.*$/, '');
 export const idOf = (plug: Plug, m: MarketId): string => known(plug.daily?.asset(m).read())?.id ?? baseOf(plug, m);
 export const coinOf = (plug: Plug, m: MarketId): Page => ({ k: 'coin', id: idOf(plug, m) });
-/** Where he trades a thing: where his own trade in it is open, and otherwise where most of it is traded. */
-export const marketOf = (plug: Plug, a: Asset): MarketId =>
-  known(plug.positions.read())?.find((p) => a.markets.includes(p.market))?.market ?? a.main;
+const openIn = (plug: Plug, a: Asset): MarketId | undefined =>
+  known(plug.positions.read())?.find((p) => a.markets.includes(p.market))?.market;
+/** Whose price stands for a thing: that of his own trade in it, and otherwise of where most of it is traded. */
+export const marketOf = (plug: Plug, a: Asset): MarketId => openIn(plug, a) ?? a.main;
+/** Where a long or a short goes: to his own trade in it, and otherwise to its futures market. Null: it has none, so neither is offered. */
+export const futureOf = (plug: Plug, a: Asset): MarketId | null => openIn(plug, a) ?? a.future;
 
 const PLACES: Readonly<Record<string, string>> = {
   xyz: 'XYZ',

@@ -263,7 +263,8 @@ const OwnDay = ({ h }: { h: Holding }): JSX.Element => {
 export function PlaceIs({ where }: { where: Where }): JSX.Element {
   const plug = usePlug(),
     go = useGo(),
-    [range, set] = useState<Range>('1M'),
+    /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
+      useState<Range>('1W'),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     ways = useKnown(plug.money?.ways) ?? [],
     trades = where === 'trading',

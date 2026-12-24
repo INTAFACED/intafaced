@@ -104,6 +104,47 @@ describe('the whole market at once', () => {
     expect(groups.find((one) => one.group === 'all')).toMatchObject({ count: 3, rose: 2, fell: 0, volume: '15000000' });
   });
 
+  // Catches: "Short Bitcoin" opening a sale of the coin while the coin trades more than its future; both markets are a MarketId.
+  it('sends a long or a short to the futures market, also where the coin itself trades most, and nowhere when there is none', () => {
+    const coin = { kind: 'spot', maxLeverage: null } as const;
+    const funding = { rate: '0.0001', everyHours: 1, next: NOW };
+    const { part } = shelf(
+      [
+        market('BTC-USDC', coin),
+        market('cash:BTC-PERP'),
+        market('BTC-PERP', { maxLeverage: 40 }),
+        market('ETH-PERP'),
+        market('ETH-USDC', coin),
+        market('SOL-USDC', coin),
+        market('SOL-PERP', { open: false, closed: 'Trading is paused.' }),
+        market('hyna:SOL-PERP'),
+        market('ONLY-USDC', coin),
+      ],
+      {
+        'BTC-USDC': quote('100', { volume24h: '9000000' }),
+        'BTC-PERP': quote('100', { volume24h: '8000000', funding }),
+        'cash:BTC-PERP': quote('100', { volume24h: '10' }),
+        'ETH-PERP': quote('4', { volume24h: '9000000' }),
+        'ETH-USDC': quote('4', { volume24h: '10' }),
+        'SOL-USDC': quote('60', { volume24h: '9000000' }),
+        'SOL-PERP': quote('60', { volume24h: '8000000' }),
+        'hyna:SOL-PERP': quote('60', { volume24h: '10' }),
+        'ONLY-USDC': quote('7'),
+      },
+    );
+    const live = part();
+    expect(Object.fromEntries(valueOf(live.assets.read()).map((one) => [one.id, [one.main, one.future]]))).toEqual({
+      BTC: ['BTC-USDC', 'BTC-PERP'],
+      ETH: ['ETH-PERP', 'ETH-PERP'],
+      SOL: ['SOL-USDC', 'hyna:SOL-PERP'],
+      ONLY: ['ONLY-USDC', null],
+    });
+    // what 1,000 dollars long cost a day, and how far it goes, are the future's too
+    const { rows } = valueOf(live.board.read());
+    expect(rows['BTC']).toMatchObject({ leverage: 40, carry: '2.4' });
+    expect(rows['ONLY']).toMatchObject({ leverage: null, carry: null });
+  });
+
   // Catches: a table that waits for the past or shows an empty market while the exchange is silent; both type-check.
   it('goes on without the past, keeps the last prices, and says so when there never were any', () => {
     const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });

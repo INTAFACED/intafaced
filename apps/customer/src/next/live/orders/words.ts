@@ -43,6 +43,9 @@ export const MOVE_UNFINISHED = 'next.move_unfinished';
 
 export const coinOf = (market: string): string => market.replace(/-(?:PERP|USDC)$/, '').replace(/^[a-z0-9]+:/, '');
 
+/** Whether what trades there is a coin itself: every future of the exchange has "-PERP" at the end of its name. */
+export const tradesCoins = (market: string): boolean => !market.endsWith('-PERP');
+
 /** Said of an entry on the far side of the price: it can't wait there. Null when it can, or when it is the price itself. */
 export function passedWords(side: 'long' | 'short', entry: string, now: string): string | null {
   const [asked, at] = [dec(entry), dec(now)];

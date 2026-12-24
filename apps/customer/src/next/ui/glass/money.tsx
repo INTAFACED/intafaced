@@ -13,7 +13,7 @@ import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, type Page } from '../columns/trail.ts';
 import { Form, MoveCard, NAME, Review, Waits, draftOf, planOf, useTill } from './money-form.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
-import { Picture } from './money-picture.tsx';
+import { CENT, Picture } from './money-picture.tsx';
 import { Pane } from './pool.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
@@ -197,6 +197,13 @@ interface Slice {
   /** The whole sentence, where the name is shorter. */ words?: string;
   to: Page;
 }
+/** The same name where seven parts stand beside each other on a small screen; the whole name stays in the title. */
+const SHORT: Readonly<Record<string, string>> = {
+  'Dollars in trading': 'Dollars',
+  'Coins in trading': 'Coins',
+  'Behind your trades': 'Trades',
+  'Behind your orders': 'Orders',
+};
 const FREE: Record<Where, string> = { trading: 'Dollars in trading', wallet: 'Your wallet', spending: 'Spending' },
   STUCK: Partial<Record<Place['stuck'][number]['why'], string>> = {
     coins: 'Coins in trading',
@@ -222,7 +229,8 @@ function useSlices(): readonly Slice[] {
     for (const x of p.stuck)
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: STUCK[x.why] ?? 'Kept back',
+        // a place of which nothing can leave is one part, under its own name
+        name: STUCK[x.why] ?? (Number(p.mayLeave) ? 'Kept back' : FREE[p.where]),
         amount: x.amount,
         is: 'held',
         words: x.words,
@@ -241,7 +249,7 @@ function useSlices(): readonly Slice[] {
         to: m ? { k: 'move', id: m.id } : { k: 'activity' },
       });
     });
-  return all.filter((x) => toPixel(x.amount) > 0);
+  return all.filter((x) => toPixel(x.amount) >= CENT);
 }
 const SAYS: Record<Slice['is'], string> = { free: 'can leave', held: 'held', way: 'coming' };
 /** The sum, and one bar of all of it: first what can leave now, then what is held and by what. */
@@ -281,12 +289,13 @@ function Total(): JSX.Element {
               <i key={x.id} className={x.is} style={{ flexGrow: toPixel(x.amount) / sum, '--i': i } as CSSProperties} />
             ))}
           </div>
-          <div className="m-keys">
+          <div className={`m-keys${slices.length > 6 ? ' most' : slices.length > 5 ? ' many' : ''}`}>
             {slices.map((x, i) => (
-              <button key={x.id} type="button" title={x.words} onClick={() => open('', x.to)}>
+              <button key={x.id} type="button" title={x.words ?? x.name} onClick={() => open('', x.to)}>
                 <span>
                   <i className={x.is} style={{ '--i': i } as CSSProperties} />
-                  {x.name}
+                  <em className="whole">{x.name}</em>
+                  <em className="brief">{SHORT[x.name] ?? x.name}</em>
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>

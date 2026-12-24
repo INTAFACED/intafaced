@@ -286,6 +286,18 @@ describe('whose money it is', () => {
       ['BTC', '14.16'],
     ]);
   });
+  // Catches: thirteen coins read one after another, so that a month's line came after half a minute.
+  it('asks for the prices of every coin at once', async () => {
+    account('0xann', 'ann', '100');
+    history('0xann');
+    const coins = ['BTC', 'ETH', 'SOL'];
+    w.answers.set('b:0xann', ok(coins.map((asset) => ({ asset, free: '1', locked: '0', total: '1' }))));
+    w.tickers = Object.fromEntries(coins.map((asset) => [`${asset}-USDC`, { mark: '10', last: '10', changePct: '0' }]));
+    const then = await import('./then');
+    expect(then.worth('1M', 'place').read().is).toBe('loading');
+    const asked = [...w.readings.keys()].filter((key) => key.startsWith('next-past:')).map((key) => key.split(/[: ]/)[1]);
+    expect(new Set(asked)).toEqual(new Set(['BTC-USDC', 'ETH-USDC', 'SOL-USDC']));
+  });
   // Catches: "not known" for good on every range after a move to a sub-account or a vault, and that move told as a loss or as money sent away.
   it('still knows what changed after a move to a sub-account and into a vault and back', async () => {
     // 1,000 came in and trading made 20.50; 300 went to a sub-account and 50 of it came back, 200 went into a vault and 210 came back

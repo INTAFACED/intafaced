@@ -6,6 +6,7 @@ import type { VenueOrder, VenuePosition } from '../../../features/trade/plain';
 import type { Draft, Outcome, Preview, Problem } from '../../plug';
 import { add, dec, str, times, ZERO } from './amounts';
 import { planChange } from './change';
+import { ofCoin, planCoin } from './coin';
 import type { Depth } from './cost';
 import type { Facts } from './facts';
 import { isExit } from './guards';
@@ -15,6 +16,8 @@ import { planFlip } from './turn';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 export function planOf(draft: Draft, f: Facts, depth: Depth | null = null): Planned {
+  const coin = ofCoin(draft, f);
+  if (coin) return planCoin(coin, f);
   if (draft.do === 'flip') return planFlip(f, depth);
   if (draft.do === 'change order') return planChange(draft, f);
   if (draft.do === 'move orders') return planMoves(draft, f);

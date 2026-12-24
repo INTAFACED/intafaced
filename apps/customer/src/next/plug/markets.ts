@@ -30,6 +30,11 @@ export interface Asset {
   /** Where a person can buy it and own it. Null: its price can be traded on the desk, but nobody can own it here. */
   own: MarketId | null;
   /**
+   * Where a long or a short on it goes: its futures market, of several the one that trades most. It isn't always `main`: bitcoin the
+   * coin can trade more than its future. Null: it has none, and nobody can long or short it here.
+   */
+  future: MarketId | null;
+  /**
    * What it is, in two true sentences. For a share, an index, a metal the second one says that you trade its price here and
    * own nothing of it: show it wherever somebody trades one for the first time. Null: we have nothing checked to say.
    */
