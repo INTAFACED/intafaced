@@ -155,7 +155,17 @@ test('an order that waited tells what filled of it since, and how much of the tr
     positions = cell<readonly Position[]>([]);
   show(
     { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'limit' } as Draft,
-    { result: 'accepted', filled: '0', price: null, orders: ['0x1', '0x2'], protected: true } as Outcome,
+    {
+      result: 'accepted',
+      filled: '0',
+      price: null,
+      orders: ['0x1', '0x2'],
+      protected: true,
+      parts: [
+        { market: 'SOL-PERP', state: 'done', words: 'The stop at 55 stands.' },
+        { market: 'SOL-PERP', state: 'refused', words: 'The target at 70' },
+      ],
+    } as Outcome,
     { records, positions, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) },
   );
   for (const says of ['It waits for your price', 'You asked for1.5 SOL at 59.8', 'Fillednothing yet'])
@@ -170,8 +180,11 @@ test('an order that waited tells what filled of it since, and how much of the tr
     'The other 0.6 SOLstill waits',
     'Fee$0.03',
     'Protected now0.3 of 0.9 SOL, at 55',
+    'The target at 70not done',
   ])
     expect(box.textContent).toContain(says);
+  // Said by the line above now, and not twice.
+  expect(box.textContent).not.toContain('The stop at 55 stands.');
   act(() =>
     positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'known' })]),
   );

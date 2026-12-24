@@ -428,6 +428,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     /** Nothing of it is left. */ gone = r?.did ? r.did === 'closed' : !p,
     /** It closed something, so what that made is said. */ closes =
       trade && filled && !ofAll && (r?.did ? closed(r) : less || draft.do === 'close');
+  /** What went through stands in the lines of the order itself and in what is protected now. */
+  const parts = market && filled ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const title =
     ofAll ??
     (draft.do === 'protect'
@@ -479,7 +481,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Words>
           ))}
         </div>
-        {left.map((x) => (
+        {parts.map((x) => (
           <Fact key={`${x.market}:${x.words}`} name={plain(x.words)}>
             {x.result ? (
               <span className={tone(x.result)}>{cash(x.result, true)}</span>
