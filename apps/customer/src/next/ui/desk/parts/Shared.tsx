@@ -14,9 +14,10 @@ import './shared.css';
 interface OnRecord {
   market: MarketId;
   side: Side;
-  openedAt: number;
+  onRecord: boolean;
+  openedAt: number | null;
   closedAt: number | null;
-  size: Dec;
+  size: Dec | null;
   entry: Dec;
   exit: Dec | null;
   result: Dec | null;
@@ -176,11 +177,12 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
         <b>
           {m.base} · <span className={side === 'long' ? 'pos' : 'neg'}>{side === 'long' ? 'Long' : 'Short'}</span>
         </b>
-        <small>From the exchange’s record</small>
+        <small>{t.onRecord ? 'From the exchange’s record' : 'What the link says'}</small>
       </div>
       <div className="facts">
-        <Pair name={stamp(t.openedAt)}>
-          {units(t.size)} {m.base} at {price(t.entry, m)}
+        <Pair name={t.openedAt === null ? 'Entry' : stamp(t.openedAt)}>
+          {t.size === null ? null : `${units(t.size)} ${m.base} at `}
+          {price(t.entry, m)}
         </Pair>
         {t.closedAt !== null && (
           <Pair name={'Closed ' + stamp(t.closedAt)}>

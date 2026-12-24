@@ -290,6 +290,11 @@ export function TradeCard({
             <button type="button" onClick={() => go({ k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } })}>
               Close
             </button>
+            {plug.shared ? (
+              <button type="button" onClick={() => go({ k: 'share', market })}>
+                Share
+              </button>
+            ) : null}
           </nav>
         )}
       </div>
