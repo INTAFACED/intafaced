@@ -17,9 +17,19 @@ export async function enrolOnAccount(page, totp, phone = false) {
   expect(Boolean(secret)).toBe(true);
   const typed = qr.locator('..').locator('code');
   await expect(typed).toBeVisible();
-  await expect
-    .poll(async () => (await typed.innerText()).replace(/\s/g, '') === secret, { message: 'The printed setup key agrees with the square' })
-    .toBe(true);
+  await typed.evaluate((el) => {
+    el.textContent = 'TEST MISMATCH';
+  });
+  try {
+    await expect
+      .poll(async () => (await typed.innerText()).replace(/\s/g, '') === secret, {
+        message: 'The printed setup key agrees with the square',
+      })
+      .toBe(true);
+  } finally {
+    // Do not retain the one-time setup screen in the failure picture.
+    await page.goto('about:blank');
+  }
   if (phone)
     await expect
       .poll(async () => (await page.getByRole('link', { name: 'Open the app' }).getAttribute('href')) === scanned, {
