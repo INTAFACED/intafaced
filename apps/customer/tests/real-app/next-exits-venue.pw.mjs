@@ -75,6 +75,7 @@ test('J-derivatives-03 #4 only the filled part gets a stop and target, and neith
   await expect(theTrade(page).button).toBeDisabled();
   expect(writes).toEqual([]);
   expect(await orders()).toEqual([]);
+  await ticket.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   await ticket.getByRole('textbox', { name: 'Target price' }).fill(target);
   await confirm(theTrade(page), [size, entry, stop, target]);
   await expect.poll(orders, wait).toHaveLength(3);
