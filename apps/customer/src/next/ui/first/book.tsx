@@ -1,6 +1,6 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
 import { createContext, useContext, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
-import { abs, add, cmp, mul, toPixel } from '../../base/dec.ts';
+import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { coinIn } from '../sheet/rows.ts';
 import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
@@ -9,6 +9,7 @@ import { Face, HouseIs, cash, hour, many, pct, priced, tone, useKnown, useMarket
 import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
 import { Opens } from '../phone/opens.ts';
 import { Stop } from './risk.tsx';
+import { formsOf } from '../glass/stage-ask.ts';
 import { Percent } from './percent.tsx';
 import { showLine, type First } from './entry.ts';
 
@@ -662,8 +663,10 @@ function Follow({ phone }: { phone: boolean }) {
     );
   }
   const query = 'close half of ' + symbol.toLowerCase();
-  if (!done.half && positions?.filter((p) => baseOf(original, p.market) === symbol).length === 1) {
-    const draft = { do: 'close' as const, market: focus.market, share: '0.5', kind: 'market' as const };
+  // The same first match as the search line. Don't suggest it for two markets with the same name.
+  const match = done.half ? null : formsOf(original, query)[0];
+  const draft = !match?.which && match?.page.k === 'sure' ? match.page.draft : null;
+  if (draft?.do === 'close' && draft.share === '0.5' && draft.market === focus.market) {
     const preview = original.preview(draft);
     if (
       preview.size &&
@@ -676,7 +679,7 @@ function Follow({ phone }: { phone: boolean }) {
           <p>
             Closing half would leave you {focus.side}{' '}
             <b>
-              {many(sub(focus.size, preview.size), 12)} {symbol}
+              {many(sub(focus.size, preview.size), 32)} {symbol}
             </b>
             .
           </p>
