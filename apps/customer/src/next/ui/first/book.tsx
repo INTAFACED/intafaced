@@ -1,7 +1,8 @@
 /** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
 import { createContext, useContext, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
-import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
-import { ifMoved } from '../../base/if-moved.ts';
+import { abs, add, cmp, mul, toPixel } from '../../base/dec.ts';
+import { coinIn } from '../sheet/rows.ts';
+import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import type { Plug } from '../../plug.ts';
 import { dateWords } from '../columns/locale.ts';
 import { Face, HouseIs, cash, hour, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
@@ -42,6 +43,8 @@ function useAccount(first: First, source: Plug) {
     account = useKnown(source.account);
   useKnown(source.daily?.assets);
   const orders = useKnown(source.orders);
+  const owned = useKnown(source.owned);
+  const markets = useKnown(source.markets);
   const trades = positions ?? [],
     coins = holdings ?? [];
   const bare = trades.filter((p) => !p.stop && p.guardsRead !== 'unknown' && p.guardsRead !== 'old').sort((a, b) => cmp(b.value, a.value));
@@ -85,21 +88,30 @@ function useAccount(first: First, source: Plug) {
     if (!ready || empty || !positions || !holdings) return null;
 
     const affected = every ? positions : focus ? [focus] : [];
-    const own = every ? holdings : holdings.filter((h) => h.asset === symbol);
-    const quotes = every ? known(source.quotes.read()) : null;
+    const quotes = known(source.quotes.read());
+    const byId = new Map(markets?.map((m) => [m.id, m]));
+    const own = withWaits(
+      every ? holdings : holdings.filter((h) => h.asset === symbol),
+      resting(orders ?? []),
+      guarding(owned),
+      (market) => {
+        const coin = coinIn(byId.get(market));
+        return every || coin === symbol ? coin : null;
+      },
+      (market) => quotes?.[market]?.mark ?? null,
+    );
     const opening = every
       ? (orders ?? []).flatMap(({ market }) => {
-          const mark = positions.some((p) => p.market === market) ? null : quotes?.[market]?.mark;
+          const mark = coinIn(byId.get(market)) || positions.some((p) => p.market === market) ? null : quotes?.[market]?.mark;
           return mark ? [{ market, mark }] : [];
         })
       : [];
     return (n: number) => ifMoved(source.whatIf, affected, own, mul(String(n), '0.01', 'half-up'), opening);
-  }, [ready, empty, every, positions, holdings, orders, focus, symbol, source]);
+  }, [ready, empty, every, positions, holdings, orders, owned, markets, focus, symbol, source]);
   const answer = calc?.(distance);
   const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
   // Somebody who owns the coin as well gets both counted, as the sum above it does.
   const held = !every && coins.some((h) => h.asset === symbol && h.value !== null && cmp(h.value, '1') >= 0);
-  const delta = focus && end && !held ? sub(end.profit, focus.profit) : answer?.change;
   const project = move !== null && move !== 0 && !!answer?.change;
   const projected = (id: string) => (project ? answer?.ends.find((p) => p.market === id) : undefined);
   const state = first.now;
@@ -116,7 +128,6 @@ function useAccount(first: First, source: Plug) {
     move,
     distance,
     answer,
-    delta,
     end,
     project,
     projected,
@@ -181,7 +192,7 @@ export function Source({ phone = false }: { phone?: boolean }) {
     open = useOpen();
   const read = state?.at === 'read' ? state : null;
   const time = info?.at;
-  const label = info?.address ? 'Hyperliquid' : 'Borrowed account';
+  const label = info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : 'Borrowed account';
   const [clear, confirm] = useState(false),
     [pending, wait] = useState(false);
   const restore = async (approved = false) => {
@@ -520,7 +531,6 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const {
     symbol,
     focus,
-    delta,
     distance,
     set,
     change: rChange,
@@ -545,7 +555,7 @@ export function Finding({ phone = false }: { phone?: boolean }) {
   const exposed = focus && bare.includes(focus);
   const sign = distance > 0 || (!distance && focus?.side === 'short') ? 1 : -1;
   const urgent = focus && focus === near;
-  const amount = every ? answer?.change : delta;
+  const amount = answer?.change;
   const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
   return (
     <div className="ft-first ft-finding">

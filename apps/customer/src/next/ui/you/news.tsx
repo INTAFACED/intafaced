@@ -198,7 +198,8 @@ const One = memo(function One({
       </span>
       <span>
         <b>{m.title}</b>
-        <small>{words}</small>
+        {/* A minus stays with its amount at the end of a line. */}
+        <small>{words.replace(/−(?=[$\d])/g, '−\u2060')}</small>
       </span>
       <time dateTime={new Date(m.at).toISOString()}>{hour(m.at)}</time>
     </>

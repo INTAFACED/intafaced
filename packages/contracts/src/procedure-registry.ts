@@ -837,6 +837,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   m_identity_auth_procedures.IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
   m_identity_auth_procedures.IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
   m_identity_auth_procedures.IDENTITY_AUTH_SIGN_UP_FINISH,
+  m_identity_auth_procedures.IDENTITY_AUTH_SIGN_UP_SHORT,
   m_identity_auth_procedures.IDENTITY_AUTH_OAUTH_START,
   m_identity_auth_procedures.IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
   m_identity_auth_procedures.IDENTITY_AUTH_OWNER_PROOF_OPTIONS,

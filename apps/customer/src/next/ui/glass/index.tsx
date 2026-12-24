@@ -178,7 +178,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
             {room === 'home' ? (
               <main>
                 <Guard>
-                  <GlassHome />
+                  <GlassHome under={under} />
                 </Guard>
               </main>
             ) : room === 'markets' ? (

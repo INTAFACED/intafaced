@@ -50,7 +50,7 @@ import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
-import { Today } from '../columns/today.tsx';
+import { Today, useVisits } from '../columns/today.tsx';
 
 export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
@@ -290,15 +290,15 @@ const wideOf = (plug: Plug, all: readonly { market: MarketId; value: Dec; levera
 const worthOf = (all: readonly { asset: string; value: Dec | null }[], asset: string): number =>
   all.reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
 
-export function PhoneHome(): JSX.Element {
+export function PhoneHome({ under }: { under: boolean }): JSX.Element {
   const first = useFirst();
   return (
     <FirstHome first={first}>
-      <PhoneBody first={first} />
+      <PhoneBody first={first} under={under} />
     </FirstHome>
   );
 }
-function PhoneBody({ first }: { first: ReturnType<typeof useFirst> }): JSX.Element {
+function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
   const reading = useReading();
   const plug = usePlug(),
     [all, show] = useState(false),
@@ -307,13 +307,12 @@ function PhoneBody({ first }: { first: ReturnType<typeof useFirst> }): JSX.Eleme
 
   useLines(plug);
   useLeft();
-  const need = reading ? [] : needs(plug),
+  const need = reading?.snapshot ? [] : needs(plug),
     holdings = known(plug.holdings.read()),
     positions = known(plug.positions.read()),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(plug),
-    /** Nobody is signed in: Home then holds what anybody may see, and no empty place for what it can't know. */
-    visits = who?.as === 'visitor',
+    visits = useVisits(under),
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && plug.holdings.read().is === 'unknown',
     noTrades = !shut && plug.positions.read().is === 'unknown',
@@ -376,7 +375,12 @@ function PhoneBody({ first }: { first: ReturnType<typeof useFirst> }): JSX.Eleme
           {!first.previewing ? <Needs all={need} trades={trades.length > 0} /> : null}
         </>
       )}
-      {!visits && !reading && !first.previewing ? <Received /> : null}
+      {!visits && !reading?.snapshot && !first.previewing ? (
+        <>
+          {first.visible && need.length ? <Needs all={need} trades={trades.length > 0} /> : null}
+          <Received />
+        </>
+      ) : null}
       {noTrades ? (
         <Pane label="Open trades">
           <Title>Open trades</Title>
@@ -395,7 +399,7 @@ function PhoneBody({ first }: { first: ReturnType<typeof useFirst> }): JSX.Eleme
           ) : null}
         </Pane>
       ) : null}
-      {!reading && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
+      {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
       {visits || first.previewing || reading || first.visible ? null : firstCoins}
       {noCoins ? (
         <Pane label="What you own">

@@ -4,21 +4,23 @@
  */
 import { useEffect, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
-import { ifMoved } from '../../base/if-moved.ts';
+import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
 import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
 import { totalOf } from '../../base/total.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, MarketId, Order, Position, Side } from '../../plug.ts';
+import type { Dec, Draft, Live, MarketId, Order, Owned, Position, Side } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { cash, many, pct, plain, priced, tone, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
 import { usePartOnly } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { atPoint, endWords, growing, onTheWay } from '../desk/chart/point.ts';
+import { coinIn } from '../sheet/rows.ts';
 import { makes } from './cents.ts';
 import { useOften } from './often.ts';
 import { useOpens, type Any } from './opens.ts';
 import { tick } from './touch.ts';
 
+const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** The price that is pointed at. It lies beside the page, so that a finger on the chart draws only what stands on it. */
 export interface Spot {
   read(): Dec | null;
@@ -58,14 +60,30 @@ function useThere({ a, market }: Where, price: Dec) {
     account = useKnown(plug.account),
     part = usePartOnly(),
     trades = useKnown(plug.positions),
-    coins = (useKnown(plug.holdings) ?? []).filter((x) => x.asset === a.symbol && x.value !== null),
+    held = (useKnown(plug.holdings) ?? []).filter((x) => x.asset === a.symbol && x.value !== null),
+    guards = guarding(useKnown(plug.owned ?? NONE)),
+    listed = useKnown(plug.markets),
     orders: readonly Order[] = useKnown(plug.orders) ?? [],
     row: Position | null = trades?.find((x) => x.market === market) ?? null;
   const move = mark ? sub(div(price, mark, 'half-up'), '1') : null;
+  // What waits on the coin itself fills on the way as well. A buy of a coin that isn't theirs yet counts only where it does.
+  const coins = withWaits(
+    held,
+    resting(orders),
+    guards,
+    (each) => {
+      const asset = coinIn(listed?.find((x) => x.id === each));
+      return asset === a.symbol ? asset : null;
+    },
+    () => mark,
+  ).filter(
+    (x) =>
+      cmp(x.amount ?? '0', '0') > 0 || (mark && cmp(price, mark) < 0 && x.waits?.some((w) => w.what === 'buy' && cmp(w.price, price) >= 0)),
+  );
   // The trade is asked for at exactly this price, so that a finger on the line of a stop means that stop.
   const there =
     move && (row || coins.length)
-      ? ifMoved((prices) => plug.whatIf(row ? { ...prices, [row.market]: price } : prices), row ? [row] : [], coins, move)
+      ? ifMoved((prices) => plug.whatIf(row ? { ...prices, [row.market]: price } : prices), row ? [row] : [], coins, move, [], price)
       : null;
   const mine = row ? (there?.ends.find((x) => x.market === row.market) ?? null) : null,
     way = mark && row ? onTheWay(orders, row.market, mark, price) : [],
@@ -168,6 +186,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
     ),
     fired = mine?.ends ?? null,
     room = row?.liquidation && !fired ? div(abs(sub(at, row.liquidation)), at, 'half-up') : null,
+    has = x.coins.reduce<Dec>((n, one) => add(n, one.amount ?? '0'), '0'),
     own = mine ? (fired ? (mine.whole ?? mine.profit) : mine.profit) : null;
   return (
     <section className="c-there" aria-live="polite">
@@ -199,14 +218,7 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
           ) : null}
           {x.coins.length ? (
             <div className="fct">
-              <span>
-                Your{' '}
-                {many(
-                  x.coins.reduce<Dec>((n, one) => add(n, one.amount), '0'),
-                  5,
-                )}{' '}
-                {a.symbol}, from now
-              </span>
+              <span>{cmp(has, '0') > 0 ? `Your ${many(has, 5)} ${a.symbol}, from now` : `The ${a.symbol} you’d buy on the way`}</span>
               <b className={tone(there.coins)}>{cash(there.coins, true)}</b>
             </div>
           ) : null}
@@ -244,6 +256,15 @@ function Card({ a, market, at, shut }: Where & { at: Dec; shut(): void }): JSX.E
             : `${x.way.length} of your orders fill on the way.`}
         </p>
       ) : null}
+      {there?.own.flatMap((one) =>
+        one.met.map((w, i) => (
+          <p key={`${w.what}:${w.price}:${i}`} className={w.what === 'stop' ? 'warn' : ''}>
+            {w.what === 'buy'
+              ? `Your buy of ${many(w.size, 5)} ${a.symbol} at ${priced(main, w.price)} fills on the way.`
+              : `Your ${w.what === 'stop' ? 'stop' : 'sale'} at ${priced(main, w.price)} sells ${one.ends ? 'your' : many(w.size, 5)} ${a.symbol} on the way.`}
+          </p>
+        )),
+      )}
       {x.does?.more ? (
         <p className="warn">
           With a stop there, your waiting {row!.side === 'long' ? 'buys' : 'sells'} add {makes(x.does.more)}.

@@ -1740,11 +1740,12 @@ body {
     gap: 10px;
     min-height: 26px;
     font-size: 12.5px;
+    line-height: 16px;
     white-space: nowrap;
   }
   & p span {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    text-wrap: pretty;
     color: var(--w2);
   }
   & p strong {

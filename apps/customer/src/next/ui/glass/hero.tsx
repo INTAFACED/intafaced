@@ -258,13 +258,21 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
             return Math.abs(v) <= REACH ? [{ move: v, good }] : [];
           }),
         ),
+        // A coin that is owned bends it where its stop or its order waits.
+        waits = n.lying.flatMap((c) => {
+          const now = c.price ? toPixel(c.price) : 0;
+          return now
+            ? (c.waits ?? []).map((x) => ({ move: toPixel(x.price) / now - 1, good: x.what === 'sell', buys: x.what === 'buy' }))
+            : [];
+        }),
+        met = [...stops, ...waits.filter((x) => !x.buys && Math.abs(x.move) <= REACH)],
         at = [
           ...Array.from({ length: 41 }, (_, i) => -REACH + (i / 40) * 2 * REACH),
-          ...stops.flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
+          ...[...stops, ...waits].flatMap((q) => [q.move - 0.0002, q.move + 0.0002]),
         ]
           .filter((v) => Math.abs(v) <= REACH + 1e-9)
           .sort((a, b) => a - b);
-      return { stops, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v).change })) };
+      return { stops: met, flat: at.map((v): Bend => ({ move: v, change: ifAll(plug, n, v).change })) };
     },
   );
   const l = useLook(),
@@ -482,6 +490,13 @@ function Told({
             `${name(e.market)} ${e.ends === 'liquidation' ? 'closed by force' : e.ends} ${at_ ? priced(marketsBy(plug).get(e.market) ?? null, at_) : ''}`,
             e.whole ?? e.profit,
           );
+        }),
+        ...i.own.flatMap((c) => {
+          const m = c.market ? (marketsBy(plug).get(c.market) ?? null) : null,
+            last = c.met.at(-1)!;
+          return c.ends
+            ? [line(`${c.asset} you own, ${c.ends} ${priced(m, last.price)}`, c.change)]
+            : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what} ${priced(m, x.price)} fills~~~`);
         }),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
         ...(i.unsure ? [['A forced close can’t be ruled out', '', '', ''].join('~')] : []),

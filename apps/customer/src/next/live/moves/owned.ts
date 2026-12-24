@@ -173,7 +173,7 @@ export function endsOf(
   sales: readonly VenueOrder[],
   makerRate: Scaled | null,
   /** Since when this coin is theirs. Null: not known. */ boughtAt: number | null = null,
-): Pick<Owned, 'stop' | 'target' | 'failed'> {
+): Pick<Owned, 'stop' | 'guards' | 'target' | 'failed'> {
   const whole = downTo(size, now.lot);
   const exit = (id: string, at: string, sold: Scaled, bps: Scaled | null): Exit => {
     const all = sold >= whole;
@@ -201,6 +201,7 @@ export function endsOf(
     mul(whole, dec(last.triggerPrice!)!, 'ceil') >= (dec(now.least) ?? ZERO) &&
     !(boughtAt !== null && boughtAt > Date.parse(last.createdAt));
   return {
+    guards: live.map((one) => ({ price: canonical(one.triggerPrice!), size: str(sells([one], whole)) })),
     stop: first ? exit(first.id, first.triggerPrice!, sells(live, whole), now.bps) : null,
     target: sale ? exit(account.orderId(sale), sale.price, held < whole ? held : whole, makerRate) : null,
     ...(failed ? { failed: { stop: canonical(last.triggerPrice!), words: last.failure ? said(last.failure) : '' } } : {}),
