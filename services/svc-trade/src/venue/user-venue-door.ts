@@ -62,6 +62,7 @@ import {
   withdrawalChainOf,
   type PreparedVenueAction,
   type UserVenue,
+  type UpdateLeverageIntent,
   type UserVenueAccount,
   type UserVenueDescriptor,
   type UserVenueOrder,
@@ -513,11 +514,12 @@ function refusedApproval(row: StoredVenueAction): boolean {
 }
 const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
+/** It was made ready, and it can't go out any more. */
+const neverWent = (row: StoredVenueAction, at: number): boolean =>
+  row.signature === null && (withdrawnOutcome(row) !== null || expired(row.prepared, at));
 /** The next press of this cancel needs a key of its own: this one went out and wasn't taken, or it can't go out any more. */
 const cancelNotTaken = (row: StoredVenueAction, at: number): boolean =>
-  row.signature === null
-    ? withdrawnOutcome(row) !== null || expired(row.prepared, at)
-    : !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
+  row.signature === null ? neverWent(row, at) : !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
 const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
 const personPresses = (caller: DoorCaller): boolean =>
   !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
@@ -530,8 +532,11 @@ const ORDER_KEYS_PAGE = 500;
 const EXITS_SETTLE_MS = 60_000;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
-/** A cancel with no answer keeps its market shut until it can't land any more, and cancelling again changes nothing: so its time is short. */
-const CANCEL_LANDS_WITHIN_MS: typeof LANDS_WITHIN_MS = { ...LANDS_WITHIN_MS, agent: 20_000 };
+/**
+ * A cancel or a leverage change with no answer keeps its market shut until it can't land any more. Neither one buys or sells
+ * anything, and it can be asked for again: so its time is short.
+ */
+const SHORT_LANDS_WITHIN_MS: typeof LANDS_WITHIN_MS = { ...LANDS_WITHIN_MS, agent: 20_000 };
 /**
  * External: How long after a signed expiry we wait before an order the venue has no record of is read as refused, on our clock
  * and on the one the venue reports with the account's positions. Hyperliquid's HyperCore overview gives an end-to-end
@@ -547,7 +552,7 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_trigger',
   'move_position',
 ]);
-const CANCEL_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders']);
+const SHORT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'update_leverage']);
 const UNSIGNED_HOLD_MS = 15_000;
 /** An action can be given up while it is still being made ready: it is looked for this often, and this long in between. */
 const RELEASE_LOOKS = 5;
@@ -2875,9 +2880,11 @@ export class UserVenueDoor {
             ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), (row) =>
                 cancelNotTaken(row, this.deps.now().getTime()),
               )
-            : intent.kind === 'move_trigger' && personPresses(caller)
-              ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
-              : this.businessKey(intent, req.actionKey);
+            : intent.kind === 'update_leverage' && personPresses(caller)
+              ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), (row) => this.leverageNotTaken(row))
+              : intent.kind === 'move_trigger' && personPresses(caller)
+                ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
+                : this.businessKey(intent, req.actionKey);
     const reviewedAt = reviewTime(req.reviewedAt ?? guard?.quotedAt);
     const deadlineAt = earliest(parseRequestDeadline(req.requestDeadline), parseRequestDeadline(guard?.deadline));
     if (deadlineAt !== null && deadlineAt <= this.deps.now().getTime()) {
@@ -3361,10 +3368,10 @@ export class UserVenueDoor {
   ): Promise<Date | undefined> {
     const { principal, intent, signer, caller, deadlineAt } = of;
     if (!venue.venue.signsExpiry || caller.protectionEngine) return undefined;
-    if (CANCEL_INTENTS.has(intent.kind)) {
-      // Our engines send the same signed cancel again until it is answered, so theirs keeps the venue's full window.
+    if (SHORT_INTENTS.has(intent.kind)) {
+      // Our engines send the same signed bytes again until they are answered, so theirs keep the venue's full window.
       if (!personPresses(caller) || !(await this.signedByThePerson(principal, { signer }))) return undefined;
-      return new Date(Math.min(this.deps.now().getTime() + CANCEL_LANDS_WITHIN_MS[signer.role], deadlineAt ?? Number.POSITIVE_INFINITY));
+      return new Date(Math.min(this.deps.now().getTime() + SHORT_LANDS_WITHIN_MS[signer.role], deadlineAt ?? Number.POSITIVE_INFINITY));
     }
     if (!ORDER_INTENTS.has(intent.kind)) return undefined;
     const symbols = intent.kind === 'place_orders' ? intent.orders.map((o) => o.symbol) : 'symbol' in intent ? [intent.symbol] : [];
@@ -3514,7 +3521,22 @@ export class UserVenueDoor {
     return refusedApproval(latest) ? `${base}:${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
-  private async retryOrderKey(principal: Principal, base: string, next: (latest: StoredVenueAction) => boolean): Promise<string> {
+  /**
+   * The next press of this leverage change needs a key of its own: this one was refused, or it can't land any more. While it
+   * still can, the press sends the same bytes again: a second change beside it could undo a newer one by landing late.
+   */
+  private async leverageNotTaken(row: StoredVenueAction): Promise<boolean> {
+    const at = this.deps.now();
+    if (row.signature === null) return neverWent(row, at.getTime());
+    if (row.lastOutcome?.definite === true) return !row.lastOutcome.accepted;
+    return this.cannotLand(row.prepared, at);
+  }
+
+  private async retryOrderKey(
+    principal: Principal,
+    base: string,
+    next: (latest: StoredVenueAction) => boolean | Promise<boolean>,
+  ): Promise<string> {
     const prefix = `${base}${ORDER_RETRY_INFIX}`;
     const first = await this.deps.store.find(principal.userId, base);
     if (first === null) return base;
@@ -3523,7 +3545,7 @@ export class UserVenueDoor {
       Number.isInteger(n(r.businessKey)),
     );
     const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
-    return next(latest) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
+    return (await next(latest)) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
   async storedByPrefix(principal: Principal, prefix: string): Promise<readonly StoredVenueAction[]> {
@@ -3602,7 +3624,11 @@ export class UserVenueDoor {
     }
     // Asked for the time first: an order that isn't there after its deadline can't arrive any more.
     const over = await this.cannotLand(signed.prepared, this.deps.now());
-    const stands = await this.anyLegStands(signed.prepared);
+    // The venue keeps no record of a leverage change, only the leverage itself, and that settles it once these bytes can't land any more.
+    const stands =
+      over && signed.prepared.intent.kind === 'update_leverage'
+        ? await this.leverageStands(signed.prepared.account, signed.prepared.intent)
+        : await this.anyLegStands(signed.prepared);
     if (stands) return { state: 'accepted', detail: null };
     return over && stands !== null ? LAPSED : { state: 'waiting', detail: null };
   }
@@ -3634,6 +3660,17 @@ export class UserVenueDoor {
       for (const { clientOrderKey, trigger } of intent.orders)
         if (!trigger && (await venue.orderByClientId(account, venueClientOrderId(venueId, clientOrderKey))).value) return true;
       return false;
+    } catch (err) {
+      if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
+      throw err;
+    }
+  }
+
+  /** Whether the venue shows the leverage that was asked for, read now and not from what we kept. Null: it can't be asked now. */
+  private async leverageStands(account: UserVenueAccount, asked: UpdateLeverageIntent): Promise<boolean | null> {
+    try {
+      const shown = (await (await this.venue()).leverage(account, asked.symbol, { fresh: true })).value;
+      return shown !== null && shown.leverageBps === asked.leverageBps && shown.marginMode === asked.marginMode;
     } catch (err) {
       if (err instanceof VenueRefusalError && err.refusal.code === 'venue_down') return null;
       throw err;

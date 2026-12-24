@@ -27,6 +27,17 @@ const idsOf = (venueId: string, intent: VenueIntent) =>
     venueClientOrderId(venueId, o.clientOrderKey),
   );
 
+/** The kit's agent key becomes the key of the person's own trading session. */
+const startSession = async (kit: TestVenueDoor) => {
+  const approval = await kit.sim.prepare(
+    kit.account,
+    { role: 'owner', address: kit.owner },
+    { kind: 'approve_agent', agentAddress: kit.agent.address.toLowerCase(), agentName: 'door', validUntil: null },
+  );
+  const key = `session-key:${kit.principal.userId}:${kit.sim.venue.id}:${kit.principal.fam}.1`;
+  await kit.store.insertOnce(kit.principal.userId, key, approval, new Date(kit.clock));
+};
+
 describe('an order must land by the deadline signed into it', () => {
   let kit: TestVenueDoor;
   let door: UserVenueDoor;
@@ -194,15 +205,7 @@ describe('a cancel must land by the deadline signed into it (#17346)', () => {
   });
 
   describe('signed in a trading session', () => {
-    beforeAll(async () => {
-      const approval = await kit.sim.prepare(
-        kit.account,
-        { role: 'owner', address: kit.owner },
-        { kind: 'approve_agent', agentAddress: kit.agent.address.toLowerCase(), agentName: 'door', validUntil: null },
-      );
-      const key = `session-key:${kit.principal.userId}:${kit.sim.venue.id}:${kit.principal.fam}.1`;
-      await kit.store.insertOnce(kit.principal.userId, key, approval, new Date(kit.clock));
-    });
+    beforeAll(() => startSession(kit));
 
     // Catches: a cancel whose answer was lost keeping its market shut for two days, or being called over while it can still land.
     it('several at once: over 80 seconds after a lost answer, never applied after that, and then cancelled by the next press', async () => {
@@ -242,6 +245,95 @@ describe('a cancel must land by the deadline signed into it (#17346)', () => {
       expect(await rests(id)).toBe(true);
       expect(await kit.send(door, cancelOf(order.clientOrderKey))).toMatchObject({ accepted: true });
       await expect.poll(() => rests(id)).toBe(false);
+    });
+  });
+});
+
+describe('a leverage change must land by the deadline signed into it (#17356)', () => {
+  let kit: TestVenueDoor;
+  let door: UserVenueDoor;
+
+  beforeAll(async () => {
+    kit = await TestVenueDoor.start();
+    door = kit.door();
+  });
+  beforeEach(() => {
+    kit.setClock(kit.clock + 600_000);
+    kit.wire = 'through';
+  });
+  afterAll(() => kit.stop());
+
+  const ask = (times: number, tag: string, caller: DoorCaller = {}) =>
+    door.prepare(
+      kit.principal,
+      {
+        owner: kit.owner,
+        signer: { role: 'agent', address: kit.agent.address.toLowerCase() },
+        intent: { kind: 'update_leverage', symbol: 'ETH-PERP', leverageBps: times * 10_000, marginMode: 'isolated' },
+        actionKey: `leverage:${kit.owner}:eth-perp:isolated:${times}:${tag}`,
+      },
+      caller,
+    );
+  const send = async ({ actionKey, prepared }: Awaited<ReturnType<typeof ask>>) =>
+    (await door.submit(kit.principal, actionKey, await kit.sign(prepared))).outcome;
+  const settle = (actionKey: string) => door.settleUnanswered(kit.principal, actionKey);
+  const times = async () => (await kit.sim.leverage(kit.account, 'ETH-PERP')).value!.leverageBps / 10_000;
+
+  // Catches: a deadline on a leverage change of an engine of ours. It sends the same bytes until they are answered, so after the deadline its order could never go out.
+  it("leaves an engine's change on the venue's full window", async () => {
+    expect((await ask(3, 'no-session')).prepared.signedExpiryMs).toBeUndefined();
+    await startSession(kit);
+    expect((await ask(3, 'live-run', { liveRun: true })).prepared.signedExpiryMs).toBeUndefined();
+  });
+
+  describe('signed in a trading session', () => {
+    beforeAll(() => startSession(kit));
+
+    // Catches: a change whose answer was lost keeping its market shut for two days, or a second one going out beside it while it can still land.
+    it('over 80 seconds after a lost answer, never applied after that, and then made by the next press', async () => {
+      const first = await ask(7, 'lost');
+      expect(first.prepared.signedExpiryMs).toBe(kit.clock + 20_000);
+      const before = await times();
+      kit.wire = 'never arrives';
+      expect(await send(first)).toMatchObject({ definite: false });
+
+      const over = kit.clock + 80_000;
+      kit.setClock(over - 1);
+      expect(await settle(first.actionKey)).toMatchObject({ state: 'waiting' });
+      expect((await ask(7, 'lost')).actionKey).toBe(first.actionKey);
+      kit.setClock(over);
+      expect(await settle(first.actionKey)).toMatchObject({ state: 'lapsed' });
+      expect(await kit.sim.submit(first.prepared, await kit.sign(first.prepared))).toMatchObject({ definite: true, accepted: false });
+      expect(await times()).toBe(before);
+
+      kit.wire = 'through';
+      expect(await send(await ask(7, 'lost'))).toMatchObject({ accepted: true });
+      expect(await times()).toBe(7);
+    });
+
+    // Catches: the desk saying that a change never reached the exchange when it did, and only its answer was lost.
+    it('says that it went through when only the answer was lost', async () => {
+      const landed = await ask(9, 'landed');
+      kit.wire = 'answer lost';
+      expect(await send(landed)).toMatchObject({ definite: false });
+      expect(await times()).toBe(9);
+      kit.setClock(kit.clock + 80_000);
+      expect(await settle(landed.actionKey)).toMatchObject({ state: 'accepted' });
+    });
+
+    // Catches: a change made ready and not signed in time keeping its key, so that every later press is told it expired.
+    it.each([
+      ['signed too late', 11],
+      ['never signed', 12],
+    ])('%s: the next press makes the change', async (how, wanted) => {
+      const tag = how.replaceAll(' ', '-');
+      const first = await ask(wanted, tag);
+      kit.setClock(first.prepared.signedExpiryMs!);
+      if (how === 'signed too late')
+        expect(await send(first)).toMatchObject({ definite: true, accepted: false, refusal: { code: 'never_sent' } });
+      expect(await times()).not.toBe(wanted);
+      expect(await send(await ask(wanted, tag))).toMatchObject({ accepted: true });
+      expect(await times()).toBe(wanted);
     });
   });
 });
