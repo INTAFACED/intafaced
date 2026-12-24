@@ -32,9 +32,11 @@ import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, useAt, went } from '../columns/times.tsx';
 import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { Hero } from './hero.tsx';
-import { Title, Track, Way } from './parts.tsx';
+import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { notYet } from './reach.ts';
 import { spanFrom, told, useSince } from './since.ts';
+import { Small, SmallOf } from './small.tsx';
 import { Tiles } from './tiles.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { useWould, type TradeThen } from './would.ts';
@@ -368,7 +370,7 @@ export const Level = ({ m, at }: { m: MarketId; at: Dec }): JSX.Element => {
 function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, own } = useSince(),
+    { from, away, came, is, why, own } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     big = innerHeight > 1300,
     t = is ? told(is, big ? 5 : 3, own) : null,
@@ -388,7 +390,11 @@ function While(): JSX.Element {
       </Title>
       <div className="list">
         {!is || !t ? (
-          <Why what="What changed" of={[plug.account, changes]} />
+          why ? (
+            <p className="words">{notYet(why)}.</p>
+          ) : (
+            <Why what="What changed" of={[plug.account, changes]} />
+          )
         ) : (
           <>
             {t.each.map((x) => (
@@ -407,10 +413,10 @@ function While(): JSX.Element {
                 <span className="n far" />
               </Item>
             ))}
-            {t.more > 0 ? (
+            {t.more > 0 || t.unread.length ? (
               <Item to={{ k: 'worth' }} className="soon">
                 <Sign of="line" />
-                <span className="name">{t.more} more coins</span>
+                <span className="name">{t.name}</span>
                 <span className={`n ${tone(String(t.rest))}`}>{cash(String(t.rest), true)}</span>
                 <span className="n far" />
               </Item>
@@ -601,7 +607,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
           {price}
         </At>
       </span>
-      <Way path={path} w={104} tone={(movedIs ?? '') as 'up'} />
+      <Small path={path} m={m} tone={(movedIs ?? '') as 'up'} />
       <span className="n made">
         <At of={() => ['']}>{made ? <span className={madeIs}>{made}</span> : ''}</At>
       </span>
@@ -662,7 +668,7 @@ function Movers(): JSX.Element {
           <Item key={a.id} to={{ k: 'coin', id: a.id }} className="soon">
             <Face of={a.symbol} share={a.group === 'stock'} />
             <span className="name">{a.name ?? a.symbol}</span>
-            <Way path={paths?.[a.id]} w={56} h={18} />
+            <SmallOf id={a.main} path={paths?.[a.id]} />
             <span className="n">
               <Moved id={a.main} />
             </span>
@@ -693,7 +699,7 @@ export function Offers({ has }: { has: readonly string[] }): JSX.Element {
             {a.name ?? a.symbol}
             <small>{a.name ? a.symbol : ''}</small>
           </span>
-          <Way path={paths?.[a.id]} w={78} h={20} />
+          <SmallOf id={a.main} path={paths?.[a.id]} />
           <span className="n">
             <Price id={a.own ?? a.main} />
           </span>

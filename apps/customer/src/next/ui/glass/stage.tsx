@@ -26,8 +26,9 @@ import { PageOf, titleOf } from '../columns/pages.tsx';
 import { Why } from '../columns/state.tsx';
 import { idOf, keyOf, known, largest, whereOf, type Page } from '../columns/trail.ts';
 import { Candles, FITS, LENGTHS, type Length } from './candles.tsx';
-import { Lens, Way } from './parts.tsx';
+import { Lens } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
+import { SmallOf } from './small.tsx';
 import { AlertForm, ExitForm, OrderForm, SwapForm, TradeForm } from './stage-forms.tsx';
 import { LinesAt, type Line, type Shown } from './stage-lines.ts';
 import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
@@ -367,7 +368,7 @@ function CoinIs({
             <button key={x.asset.id} type="button" onClick={() => open('', { k: 'coin', id: x.asset.id })}>
               <Face of={x.asset.symbol} share={x.asset.group === 'stock'} />
               <b>{x.asset.name ?? x.asset.symbol}</b>
-              <Way path={paths?.[x.asset.id]} w={44} h={16} />
+              <SmallOf id={x.asset.main} path={paths?.[x.asset.id]} />
               <Moved id={x.asset.main} />
             </button>
           ))}

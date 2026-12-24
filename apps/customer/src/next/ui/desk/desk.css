@@ -62,7 +62,7 @@
   /* the search keeps the middle; what stands beside it gives way before they touch, names of desks first */
   & .topbar{flex:none;height:round(39px,var(--px,1px));display:grid;position:relative;grid-template-columns:minmax(0,1fr) clamp(240px,calc(24*var(--vw,1vw)),390px) minmax(0,1fr);gap:14px;padding:0 13px;white-space:nowrap}
   & .brand{position:absolute;left:13px}
-  & .brand img{display:block;width:21px;height:21px}
+  & .brand img{display:block;width:24px;height:24px}
   & nav{gap:4px;min-width:0}
   & .topbar>nav{margin-left:38px}
   & nav>button{flex:none}

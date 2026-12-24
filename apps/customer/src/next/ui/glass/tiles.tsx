@@ -6,13 +6,14 @@ import { toPixel } from '../../base/dec.ts';
 import { useEffect, useMemo, useState, type JSX } from 'react';
 import { useNow, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Plug } from '../../plug.ts';
-import type { Board } from '../../plug/markets.ts';
-import { Away, Face, Moved, Price, cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import type { Board, PathPoint } from '../../plug/markets.ts';
+import { Away, Face, Moved, Price, cash, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
 import { Why } from '../columns/state.tsx';
 import { idOf, known } from '../columns/trail.ts';
 import { Item } from './home.tsx';
-import { Title, Way } from './parts.tsx';
+import { Title } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { Small, type Hand } from './small.tsx';
 
 type Reason = { is: 'alert' | 'order'; market: MarketId; at: Dec } | { is: 'follows' | 'far' | 'ten' } | { is: 'world'; words: string };
 interface Tile {
@@ -188,9 +189,12 @@ export function Tiles({
   );
 }
 const NEVER: Live<Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
-function One({ tile: { id, why }, path }: { tile: Tile; path: readonly { t: number; v: number }[] | undefined }): JSX.Element | null {
+/** While the mouse is on its chart, its own figures say what was then: the price, how far that was from a day ago, and when. */
+function One({ tile: { id, why }, path }: { tile: Tile; path: readonly PathPoint[] | undefined }): JSX.Element | null {
   const plug = usePlug(),
-    a = known(plug.daily?.asset(id).read());
+    a = known(plug.daily?.asset(id).read()),
+    m = useMarket(a?.main),
+    [then, hand] = useState<Hand | null>(null);
   if (!a) return null;
   return (
     <Pane as="div" className="tile" r={8} edge={13} lift={14}>
@@ -198,11 +202,16 @@ function One({ tile: { id, why }, path }: { tile: Tile; path: readonly { t: numb
         <span className="t-top">
           <Face of={a.symbol} share={a.group === 'stock'} />
           <b>{a.name ?? a.symbol}</b>
-          <Moved id={a.main} />
+          {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
         </span>
-        <Way path={path} w={150} h={34} fill />
+        <Small path={path} m={m} kind="tile" waits={'market' in why ? Number(why.at) : undefined} hand={hand} />
         <span className="t-foot">
-          {why.is === 'ten' ? (
+          {then ? (
+            <>
+              <span>{then.price || '–'}</span>
+              <small>{then.at === 'now' ? 'now' : `at ${then.at}`}</small>
+            </>
+          ) : why.is === 'ten' ? (
             <Ten id={id} />
           ) : (
             <>

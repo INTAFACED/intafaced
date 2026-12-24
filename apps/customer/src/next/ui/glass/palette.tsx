@@ -32,8 +32,9 @@ import {
 import { baseOf, coinOf, idOf, known, marketOf, needs, whereOf, type Page } from '../columns/trail.ts';
 import { endsHere } from './asked.tsx';
 import { Dot } from './money-form.tsx';
-import { Track, Way } from './parts.tsx';
+import { Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
+import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { WouldIs, wouldOf } from './would.ts';
@@ -936,7 +937,7 @@ function CoinLook({
       <p>
         <Moved live id={market} /> today
       </p>
-      <Way path={path} w={280} h={74} fill />
+      <SmallOf id={a.main} path={path} kind="tile" />
       <dl>
         <Pair name="Week" t={tone(f?.week)}>
           {pct(f?.week)}
