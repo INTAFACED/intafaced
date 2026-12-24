@@ -210,6 +210,8 @@ export interface Need {
 }
 /** For this long Home says what became of an order, unless somebody read it before. */
 const TOLD_FOR = 86_400_000;
+/** What Home draws those lines again for: another answer, and other words of the same one, because the order goes on after it. */
+export const toldLines = (all: readonly Told[]): string => all.map((x) => x.at + x.words).join();
 const answered = (plug: Plug, whole: boolean): readonly Told[] =>
   (known(plug.became?.read() ?? NEVER) ?? []).filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
 const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits?: string): Need => ({
@@ -242,7 +244,11 @@ function sent(plug: Plug): Need[] {
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {
-    const did = x.words.replace(/^Your order did reach the exchange(?: and|:)? ?/, '').replace(/\.$/, '');
+    const did = x.words
+      .replace(/^Your order did reach the exchange(?: and|:)? ?/, '')
+      // First what matters: the end of a line is cut off on a phone.
+      .replace(/^(.+?)\. (?:It no longer waits there\. )?How it (?:stands now|ended) is being checked\./, 'being checked: $1.')
+      .replace(/\.$/, '');
     return {
       ...about(
         plug,

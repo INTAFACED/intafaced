@@ -28,9 +28,11 @@ import type { Deal, DealOrder } from '../../plug/deal.ts';
 import type { Activity, Line, Money, Move } from '../../plug/money.ts';
 import { Story } from './activity-story.tsx';
 import { Brings, soon, type Soon } from '../columns/home.tsx';
-import { HouseIs, type House } from '../columns/kit.tsx';
+import { HouseIs, usePlug, type House } from '../columns/kit.tsx';
 import { received, type Page } from '../columns/trail.ts';
+import { useLines as phoneLines } from '../phone/home.tsx';
 import { asked, useAskedTime } from './asked.tsx';
+import { useLines as macLines } from './home.tsx';
 import { EndsFoot } from './sums.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
@@ -136,6 +138,31 @@ test('"See" on one of several received orders tells about that one, and leaves t
   const cancelled = 'Your order did reach the exchange and was cancelled: 3 SOL at 52. Nothing was bought.';
   act(() => became.set([did(1, '4'), { ...did(2, '3'), words: cancelled }, did(3, '2')]));
   expect(box.textContent).toContain('and was cancelled: 3 SOL at 52. Nothing was bought.');
+  expect(box.textContent).not.toContain('rests there');
+});
+
+// Catches: Home's own line that goes on saying "rests there", because it is only drawn again for a new answer.
+test.each([
+  ['Mac', macLines],
+  ['phone', phoneLines],
+])("Home's line about a received order follows it on the %s", (_, useLines) => {
+  const did = (words: string): Told => ({ market: 'SOL-PERP', at: Date.now(), reached: true, whole: true, words });
+  const before = did('Your order did reach the exchange and rests there: 3 SOL at 52.');
+  const became = cell<readonly Told[]>([before]);
+  const Home = (): JSX.Element => {
+    const plug = usePlug();
+    useLines(plug);
+    return <p>{received(plug)[0]?.says}</p>;
+  };
+  draw(<Home />, { became, events: cell([]), holdings: cell([]) });
+  expect(box.textContent).toContain('rests there: 3 SOL at 52');
+  // on a phone the end of that line is cut off, so what matters stands first
+  for (const words of ['How it stands now is being checked.', 'It no longer waits there. How it ended is being checked.']) {
+    act(() => became.set([{ ...before, words: `Your order did reach the exchange: 3 SOL at 52. ${words}` }]));
+    expect(box.textContent).toMatch(/, being checked: 3 SOL at 52$/);
+  }
+  act(() => became.set([{ ...before, words: 'Your order did reach the exchange and was cancelled: 3 SOL at 52. Nothing was bought.' }]));
+  expect(box.textContent).toContain('was cancelled: 3 SOL at 52');
   expect(box.textContent).not.toContain('rests there');
 });
 
