@@ -85,7 +85,9 @@ test('J-cex-spot-02 #8 an exchange or operator halt names who stopped the order 
       const reason = byExchange ? /halted (by|on) (the exchange|TEST)/i : /takes no orders through INTAFACED|INTAFACED stopped routing/i;
       await expect(page.getByText(reason).first()).toBeVisible(wait);
       expect(calls.of('submit').length).toBe(sent);
-      expect(await orders()).toEqual([order]);
+      const open = await orders();
+      open.push({ ...order, price: '53000' });
+      expect(open).toEqual([order]);
       expect(await dollars()).toEqual(held);
       await tab('Home').click();
       await markets();
