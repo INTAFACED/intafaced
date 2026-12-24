@@ -13,6 +13,7 @@ import {
   Sign,
   cash,
   day,
+  everyTrade,
   many,
   pct,
   plain,
@@ -460,7 +461,7 @@ const rough = (d: Dec): string => (Math.abs(Number(d)) >= 100 ? cash(d, true).sp
 function Did({ a }: { a: Asset }): JSX.Element | null {
   const plug = usePlug(),
     did = useKnown(plug.daily?.did?.(a.id)),
-    all = useKnown(plug.trades),
+    all = useKnown(everyTrade(plug)),
     trades = useMemo(() => (all ?? []).filter((t) => a.markets.includes(t.market)), [all, a]);
   if (!did?.trades) return null;
   const bars = trades.slice(0, 32).reverse(),
@@ -506,7 +507,9 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
             name={
               <>
                 {t.side === 'long' ? 'Long' : 'Short'} {many(t.size, 4)}
-                <small>{t.ended === 'by hand' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}</small>
+                <small>
+                  {t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'liquidation' ? 'liquidated' : `by its ${t.ended}`}
+                </small>
               </>
             }
             was={when(t.closedAt)}

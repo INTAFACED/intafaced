@@ -5,7 +5,13 @@ import { cash, tone, useShell } from '../core';
 import { replay } from '../chart';
 import { Picture } from './Picture';
 
-const ENDED: Record<Trade['ended'], string> = { 'by hand': 'Closed', stop: 'Stopped', target: 'Target hit', liquidation: 'Liquidated' };
+const ENDED: Record<Trade['ended'], string> = {
+  'by hand': 'Closed',
+  stop: 'Stopped',
+  target: 'Target hit',
+  liquidation: 'Liquidated',
+  unknown: 'Closed',
+};
 /** The plug's parts in whole cents. Rounded one by one they can miss the difference by a cent or two; the largest takes that, so whoever adds them up finds it right. */
 export function parts(said: SaidAndWas, t: Trade): { name: string; amount: string }[] {
   const cent = (x: string) => round(x, 2, 'half-up'),
@@ -35,7 +41,7 @@ export function Why({ trade: t }: { trade: Trade }) {
 }
 export function SaidWas({ trade: t }: { trade: Trade }) {
   // What the stop would have cost matters where the stop was the end. Whoever closed by hand asks only what it made.
-  if (t.ended === 'by hand' || t.ended === 'target')
+  if (t.ended === 'by hand' || t.ended === 'target' || t.ended === 'unknown')
     return (
       <span className="saidwas">
         <span>{ENDED[t.ended]}</span>

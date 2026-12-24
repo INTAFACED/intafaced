@@ -16,13 +16,13 @@
  * | Where is my money now? | `money.moves`: every move from the first second to the last, and where the money is |
  * | What does it cost, what arrives? | Before: `MoneyPreview`. After: `Move`. Both say what lands, not only what leaves |
  * | What did I earn? | `money.results(range).total`, the same figure as in `change(range, 'everything')` |
- * | What did this trade earn? | `Trade.result` in `trades` |
+ * | What did this trade earn? | `Trade.result` in `money.trades` |
  * | What came in, what went out, what did I pay? | `money.activity(ask).sums`: the sums of exactly the lines below them |
  *
  * Money moves in the same way as an order: seen once (`review`), confirmed once (`send`), sent once. Sending the same
  * review twice is one move, and a lost answer is looked up, never sent again.
  */
-import type { Dec, Draft, Event, Holding, Live, MarketId, Range, Refused, Side, Time } from '../plug.ts';
+import type { Dec, Draft, Event, Holding, Live, MarketId, Range, Refused, Side, Time, Trade } from '../plug.ts';
 
 /** The three places a person's money lies in: their own wallet, the trading account, and spending (the payment partner). */
 export type Where = Holding['where'];
@@ -485,8 +485,13 @@ export interface Money {
   reply(move: string, reply: Reply): Promise<{ ok: true } | Refused>;
 
   results(range: Range): Live<Results>;
-  /** Every day of the range from the first to today, also those without a booking. They add up to `closed` + `funding` + `fees` of `results`. */
+  /**
+   * Every day of the range from the first to today, also those without a booking. All are whole, the first too, while `results` of the same
+   * range begins at this very hour of it: that is all they can differ in.
+   */
   days?(range: Range, by?: 'day' | 'week' | 'month'): Live<readonly Day[]>;
+  /** Every trade that is over, newest first, as far back as the exchange lists them. `Plug.trades` has only those that began in the last seven days. */
+  trades?: Live<readonly Trade[]>;
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first

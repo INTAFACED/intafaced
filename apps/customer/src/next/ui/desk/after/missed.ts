@@ -34,6 +34,7 @@ const ended: Record<Trade['ended'], [number, string]> = {
   stop: [80, 'stopped'],
   target: [60, 'hit its target'],
   'by hand': [55, 'closed'],
+  unknown: [55, 'closed'],
 };
 export function missed(s: Seen): Missed[] {
   const within = (at: Time) => at >= s.from && at <= s.to,

@@ -286,7 +286,8 @@ export interface Trade {
   closedAt: Time;
   /** What it earned, fees and funding included. The only answer to that question anywhere in the product. */
   result: Dec;
-  ended: 'by hand' | 'stop' | 'target' | 'liquidation';
+  /** `unknown`: the exchange no longer lists the order that ended it, so nobody can say whether that was a stop. */
+  ended: 'by hand' | 'stop' | 'target' | 'liquidation' | 'unknown';
   /** What its own stop said it could cost. Null: it ended without a stop. Absent: not known, as on a public account. */
   said?: SaidAndWas | null;
 }

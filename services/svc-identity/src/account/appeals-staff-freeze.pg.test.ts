@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { postgresAvailable, type TestDatabase } from '@intafaced/db';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
@@ -19,7 +20,7 @@ import { ActionApprovalService } from '../auth/action-approval-service.js';
 import { SqlActionApprovalStore } from '../auth/action-approval-store.js';
 import { AuthService } from '../auth/auth-service.js';
 import { RankService } from '../rank/rank-service.js';
-import { AccountAppeals, AppealError } from './appeals.js';
+import { AccountAppeals, AppealError, type AppealControls } from './appeals.js';
 import { createAppealsRouter } from './appeals-router.js';
 
 const url = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
@@ -56,6 +57,8 @@ if (!available) {
   });
 } else {
   const db: TestDatabase = await createTestDatabase({ service: 'identity', url, migrations });
+  // Every connection the service has: a decision that asked for a second one would hang sign-in too.
+  const only = postgres(db.url, { max: 1, connection: { search_path: 'identity,public' }, onnotice: () => undefined });
   let first: Context;
   let second: Context;
   let operator: Context;
@@ -89,7 +92,8 @@ if (!available) {
         Array<{ status: string; version: string }>
       >`SELECT status, identity_control_version::text AS version FROM users WHERE id = ${target}`
     )[0];
-  const desk = () => new AccountAppeals(db.sql, { windowDays: 30, decisionReasons: REASONS, controls });
+  const desk = (sql = only, using: AppealControls = controls) =>
+    new AccountAppeals(sql, { windowDays: 30, decisionReasons: REASONS, controls: using });
   const file = (status: 'active' | 'frozen' | 'closed' = 'frozen', clientRequestId = randomUUID()) =>
     desk().submitSignedOut({ userId: target, status }, { text: 'TEST: I did nothing wrong', clientRequestId });
 
@@ -99,11 +103,12 @@ if (!available) {
     second = await seed(staffScopes);
     operator = await seed(staffScopes);
     target = (await seed(['identity:read'])).principal!.userId;
-    controls = new FounderControls(db.sql, parseFounderPair(first.principal!.userId, second.principal!.userId));
+    controls = new FounderControls(only, parseFounderPair(first.principal!.userId, second.principal!.userId));
     expect(await controls.bootstrap()).toBe(true);
   });
 
   afterAll(async () => {
+    await only.end({ timeout: 0 });
     await db.drop();
   });
 
@@ -168,7 +173,7 @@ if (!available) {
   // Catches: an appeal against a trading restriction decided by one of the two people who set it, or lifted without an approval made for that very lift; every other case here is about a staff freeze.
   it('an appeal against a trading restriction is decided by a third person, and only an approval made for that lift ends it', async () => {
     const [setter, approver] = [first.principal!.userId, second.principal!.userId];
-    controls = new FounderControls(db.sql, parseFounderPair(setter, approver), { tradingRestrictRequiresApproval: true });
+    controls = new FounderControls(only, parseFounderPair(setter, approver), { tradingRestrictRequiresApproval: true });
     const appeal = () =>
       desk().submit(target, { restriction: 'trading_restricted', text: 'TEST: please look again', clientRequestId: randomUUID() });
     expect(await codeOf(appeal())).toBe('identity.appeal_no_restriction');
@@ -216,6 +221,8 @@ if (!available) {
         code: 'identity.appeal_lift_refused',
         detail: 'restriction_approval_mismatch',
       });
+    const refusals = await db.sql`SELECT result->>'code' AS code FROM founder_control_audit WHERE result->>'outcome' = 'refused'`;
+    expect(refusals).toEqual([{ code: 'restriction_approval_mismatch' }, { code: 'restriction_approval_mismatch' }]);
     expect(await desk().decide(operator, uphold)).toMatchObject({ status: 'upheld' });
     expect(await restricted()).toBe(true);
     const next = await appeal();
@@ -253,30 +260,76 @@ if (!available) {
       expect(await account()).toEqual({ status: 'frozen', version: '1' });
     });
 
-    it('is lifted through the unfreeze four-eyes with the appeal as its reason, once', async () => {
-      await freeze();
-      const appeal = await file();
-      const approvalId = await approvedUnfreeze(db.sql, {
+    const approvedLift = async (appealId: string) => ({
+      appealId,
+      decision: 'lift' as const,
+      reasonCode: 'review_complete',
+      expectedVersion: '1',
+      restrictionVersion: '1',
+      approvalId: await approvedUnfreeze(db.sql, {
         requesterId: second.principal!.userId,
         approverId: operator.principal!.userId,
         userId: target,
-        reason: appealLiftReason(appeal.id),
+        reason: appealLiftReason(appealId),
         expectedVersion: '1',
-      });
-      const lift = {
-        appealId: appeal.id,
-        decision: 'lift' as const,
-        reasonCode: 'review_complete',
-        expectedVersion: '1',
-        approvalId,
-        restrictionVersion: '1',
+      }),
+    });
+
+    it('is lifted through the unfreeze four-eyes with the appeal as its reason, once', async () => {
+      await freeze();
+      const appeal = await file();
+      const lift = await approvedLift(appeal.id);
+      const crashes: AppealControls = {
+        change: async (...change) => {
+          await controls.change(...change);
+          throw new Error('TEST: died between the lift and the decision');
+        },
       };
+      await expect(desk(only, crashes).decide(second, lift)).rejects.toThrow('TEST: died');
+      expect(await account()).toEqual({ status: 'frozen', version: '1' });
       const done = await desk().decide(second, lift);
       expect(done).toMatchObject({ status: 'lifted', decision: { outcome: 'lifted', reason: { code: 'review_complete' } } });
       expect(await account()).toEqual({ status: 'active', version: '2' });
       expect(await desk().decide(second, lift)).toEqual(done);
       const notices = await db.sql`SELECT detail FROM mail_outbox WHERE user_id = ${target} AND purpose = 'appeal-decided'`;
       expect(notices).toEqual([{ detail: 'lifted' }]);
+    });
+
+    // Catches: an appeal that can never be settled, or a second lift, once its lift stands without the decision; no other case leaves the two apart.
+    it('is found lifted when its lift was committed without the decision, and is not lifted twice', async () => {
+      await freeze();
+      const appeal = await file();
+      const lift = await approvedLift(appeal.id);
+      const alone = await controls.change(second, {
+        requestId: randomUUID(),
+        target: { area: 'identity', userId: target },
+        action: 'restore',
+        reason: appealLiftReason(appeal.id),
+        expectedVersion: '1',
+        approvalId: lift.approvalId,
+      });
+      expect(alone.outcome).toBe('changed');
+      expect(await desk().decide(second, lift)).toMatchObject({ status: 'lifted' });
+      expect(await account()).toEqual({ status: 'active', version: '2' });
+    });
+
+    // Catches: an account set free by an appeal that says upheld, when the lift and the decision stop sharing a lock or a transaction (#17456); every other case decides alone.
+    it('is never both lifted and upheld when two people decide at once', async () => {
+      await freeze();
+      const appeal = await file();
+      const lift = await approvedLift(appeal.id);
+      const uphold = { appealId: appeal.id, decision: 'uphold' as const, reasonCode: 'restriction_stands', expectedVersion: '1' };
+      const many = new FounderControls(db.sql, parseFounderPair(first.principal!.userId, second.principal!.userId));
+      expect(await many.bootstrap()).toBe(true);
+      const codes = await Promise.all([
+        codeOf(desk(db.sql, many).decide(second, lift)),
+        codeOf(desk(db.sql, many).decide(operator, uphold)),
+      ]);
+      expect([...codes].sort()).toEqual(['identity.appeal_decided', 'no refusal']);
+      const lifted = codes[0] === 'no refusal';
+      expect(await account()).toEqual(lifted ? { status: 'active', version: '2' } : { status: 'frozen', version: '1' });
+      const [row] = await db.sql<Array<{ status: string }>>`SELECT status FROM account_appeals WHERE id = ${appeal.id}`;
+      expect(row!.status).toBe(lifted ? 'lifted' : 'upheld');
     });
   });
 }

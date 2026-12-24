@@ -63,6 +63,7 @@ function wrong(name: string, address: string, list: AddressWatchesValue): Refuse
 export function createNames({ api, userId, read, again }: NamesDeps) {
   /** The newest list this page has seen, or wrote. An older answer that comes in late doesn't take its place. */
   let newest: { user: string; version: number; value: AddressWatchesValue } | null = null;
+  let made: { readonly from: AddressWatchesValue; readonly is: Names } | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   let stamp = {};
   const watchers = new Set<() => void>();
@@ -87,7 +88,10 @@ export function createNames({ api, userId, read, again }: NamesDeps) {
   /** A list that can't be read names nobody: then everybody is shown by their address, which is always right. */
   const names = (get: Get): Names => {
     const now = list(get);
-    return now ? new Map(now.value.map((one) => [one.address, one.tag])) : NOBODY;
+    if (!now || now.value.length === 0) return NOBODY;
+    // the same map for as long as no name changed: the long lists are worked out again for a new one
+    if (made?.from !== now.value) made = { from: now.value, is: new Map(now.value.map((one) => [one.address, one.tag])) };
+    return made.is;
   };
 
   async function write(address: string, name: string): Promise<{ ok: true } | Refused> {

@@ -100,6 +100,9 @@ export function hostRequest(socketPath, method, pathname, body = null, timeoutMs
     const req = http.request(
       {
         socketPath,
+        // A connection of its own. A kept one is lost when the host loads services for longer than its 5 s keep-alive: it then
+        // hangs up before it reads the request waiting there (#17458).
+        agent: false,
         method,
         path: pathname,
         headers: raw === null ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(raw) },

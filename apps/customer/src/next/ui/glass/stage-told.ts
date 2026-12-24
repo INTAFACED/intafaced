@@ -9,8 +9,9 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
-import { cash, day, long, many, marketsBy, pct, priced, when } from '../columns/kit.tsx';
-import { baseOf, known, type Page } from '../columns/trail.ts';
+import { cash, day, everyTrade, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
+import { isLeft } from '../columns/left.ts';
+import { baseOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
 import { formsOf, namedIn, type Deed } from './stage-ask.ts';
@@ -18,6 +19,7 @@ import { formsOf, namedIn, type Deed } from './stage-ask.ts';
 const DAY = 86_400_000,
   NOTHING = { go: null, topic: null, about: { kind: 'something else', id: null } } as const;
 type Line = Asked['lines'][number] & { good?: boolean };
+const MINE = 'From your own account, as it is now.';
 const usd = (v: number | Dec, plus = true): string => cash(Number(v).toFixed(2), plus);
 const gain = (words: string, v: number | Dec): Line => ({ words, text: usd(v), good: Number(Number(v).toFixed(2)) >= 0 });
 const says = (words: string, text: string): Line => ({ words, text }),
@@ -221,7 +223,7 @@ const mineOf = (plug: Plug, a: Asset) => {
   };
 };
 /** What was booked, day by day from the first. This is read whole. `plug.trades` isn't: it holds only what began in the last seven days, so no sum of a
- * longer time comes from it, and nobody is told from it that he never traded. */
+ * longer time comes from it, and nobody is told from it that he never traded. One by one, `everyTrade` has them all. */
 const pastOf = (plug: Plug) => plug.money?.days?.('ALL');
 type Booked = Extract<ReturnType<NonNullable<ReturnType<typeof pastOf>>['read']>, { value: unknown }>['value'];
 const noPast = (plug: Plug): Asked | null => notRead('past trades', pastOf(plug));
@@ -420,27 +422,30 @@ function lists(plug: Plug, t: string): Asked | null {
   const top =
     /\b(best|worst|biggest|largest|greatest|top)\b.*\b(trades?|win|wins|winner|loss|losses|loser|losers|winners|mistakes?)\b/.exec(t);
   if (top && s !== 'lost') {
-    const no = notRead('ended trades', plug.trades);
+    const no = notRead('ended trades', everyTrade(plug));
     if (no) return no;
-    /** One by one they are known for seven days only. A longer time that was named gets those, and is told so. */
-    const from = Date.now() - LISTED,
+    /** Of an account that is only watched, seven days are known. A longer time that was named gets those, and is told so. */
+    const whole = !!plug.money?.trades,
+      from = whole ? 0 : Date.now() - LISTED,
       short = s && s.from < from,
       bad = top[1] === 'worst' || /^(loss|loser|mistake)/.test(top[2]!),
-      all = (known(plug.trades?.read()) ?? [])
+      all = (known(everyTrade(plug)?.read()) ?? [])
         .filter((y) => y.closedAt >= Math.max(from, short || !s ? 0 : s.from) && (short || !s || y.closedAt < s.to))
         .sort((x, y) => cmp(x.result, y.result) * (bad ? 1 : -1))
         .slice(0, 5),
       f = all[0],
-      named = s && !short ? time : ' in 7 days';
+      named = whole || (s && !short) ? time : ' in 7 days';
     return say(
       short
         ? 'One by one, trades are known here for 7 days only'
         : f
           ? `Your ${bad ? 'worst' : 'best'} trade${named}: ${b(f.market)} ${sided(f)}, ${usd(f.result)}`
-          : `No trade from the last 7 days ended${named === ' in 7 days' ? '' : named}`,
+          : whole
+            ? `No trade of yours ended${time}`
+            : `No trade from the last 7 days ended${named === ' in 7 days' ? '' : named}`,
       all.map((y) => gain(`${b(y.market)} ${sided(y)}, ${when(y.closedAt)}`, y.result)),
       ACTIVITY,
-      'Only trades that began in the last 7 days. Fees and funding inside.',
+      `${whole ? 'From every trade the exchange still lists.' : 'Only trades that began in the last 7 days.'} Fees and funding inside.`,
     );
   }
   if (/\bwin ?rate\b|\bhow (often|many)\b.*\b(win|won|lose|lost|trades?)\b/.test(t) && s !== 'lost') {
@@ -631,6 +636,66 @@ function funding(plug: Plug, t: string): Asked | null {
       : `The next funding is in ${long(next - Date.now())}, ${usd(v)}`,
     all.slice(0, 6).map((x) => gain(`${baseOf(plug, x.p.market)} ${x.p.side}`, daily ? x.c.day : x.c.amount)),
     ['What comes next', { k: 'next' }],
+  );
+}
+/** "Can I walk away?": the same answer as on the desk, with the one page that helps most. */
+function walkAway(plug: Plug, t: string): Asked | null {
+  if (
+    !/\b(can|could|may|should|safe|ok|okay)\b/.test(t) ||
+    !/\b(walk away|(leave|let) (it|them|this|that|everything|my \w+)\b.*\b(alone|open|be|run)|go to (sleep|bed)|log off|close (my|the) (laptop|computer|page|tab|app|browser))\b/.test(
+      t,
+    )
+  )
+    return null;
+  const no = notRead('trades', plug.leaving),
+    l = known(plug.leaving?.read()),
+    first = needs(plug)[0],
+    next: readonly [string, Page] = first ? [first.act, first.page] : ['What comes next', { k: 'next' }];
+  if (!l) return no;
+  const w = l.walk;
+  if (!w) return read('Your account is still being read', [l.words], next, MINE);
+  const fix = w.fix?.do === 'protect' && w.fix.stop !== 'keep' && w.fix.stop !== 'none' && w.fix.stop !== 'entry' ? w.fix : null;
+  return read(
+    w.words,
+    [w.line],
+    fix
+      ? [
+          `Set a stop for ${baseOf(plug, fix.market)}`,
+          { k: 'exit', id: idOf(plug, fix.market), market: fix.market, what: 'stop', at: fix.stop as Dec },
+        ]
+      : next,
+    'For the next 24 hours, from your own account as it is now.',
+  );
+}
+/** "What can hurt me?": the lines that stand on Home, the most pressing first. What nobody can press away (a market that is closed now) is said as well. */
+function whatNeeds(plug: Plug, t: string): Asked | null {
+  if (!/\bwhat (can|could|might|would) hurt me\b|\bwhat needs me\b|\bam i (safe|in danger)\b|\b(biggest|worst) (risk|danger)\b/.test(t))
+    return null;
+  const no = notRead('trades', plug.dangers);
+  if (no) return no;
+  const all = needs(plug),
+    page: readonly [string, Page] = all[0] ? [all[0].act, all[0].page] : ['What comes next', { k: 'next' }],
+    rest = (known(plug.dangers.read()) ?? []).filter((d) => !(d.fix && d.market) && !d.draft && !isLeft(d)),
+    other = rest.filter((d) => d.kind !== 'stop' && d.kind !== 'slip').map((d) => plain(d.words)),
+    five = (title: string, words: readonly string[]): Asked =>
+      read(title, words.length > 6 ? [...words.slice(0, 5), `And ${words.length - 5} more.`] : words, page, MINE);
+  if (other.length) {
+    const line = (n: Need): string => `${n.words}${n.cost ? `: up to ${cash(n.cost)}${n.when ? ` ${n.when}` : ''}` : ''}.`,
+      first = all.filter((n) => n.page.k === 'exit'),
+      then = all.filter((n) => n.page.k !== 'exit'),
+      words = [...first.map(line), ...other, ...then.map(line)];
+    return five(words.length === 1 ? 'One thing to know' : `${words.length} things to know`, words);
+  }
+  if (!all.length && rest.length)
+    return five(
+      'Only what your stops would cost',
+      rest.map((d) => plain(d.words)),
+    );
+  return say(
+    all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',
+    all.slice(0, 5).map((n) => says(n.words, n.cost ? `up to ${cash(n.cost)}` : 'waits')),
+    page,
+    MINE,
   );
 }
 /** "How much can I lose": from now on, to every stop. */
@@ -1199,6 +1264,8 @@ export function toldOf(plug: Plug, text: string): Asked | null {
     person(plug, t) ??
     whatWould(plug, t, a) ??
     liquidation(plug, t, a) ??
+    walkAway(plug, t) ??
+    whatNeeds(plug, t) ??
     couldLose(plug, t, a) ??
     funding(plug, t) ??
     bought(plug, t, a) ??
