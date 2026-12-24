@@ -1,13 +1,11 @@
-import { useMemo } from 'react';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { createEmbeddedWalletApi } from './embedded-wallet-api';
+import { readSharedEmbeddedStatus } from './embedded-wallet-api';
 
 export function useEmbeddedWalletStatus() {
   const { api, userId } = useSession();
-  const embedded = useMemo(() => createEmbeddedWalletApi(api), [api]);
   return useResource(
-    (signal) => (userId ? embedded.status(signal) : Promise.resolve({ ok: true as const, data: null })),
+    (signal) => (userId ? readSharedEmbeddedStatus(api, signal) : Promise.resolve({ ok: true as const, data: null })),
     `embedded-wallet-address:${userId ?? 'out'}`,
   );
 }

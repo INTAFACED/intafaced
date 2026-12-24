@@ -205,14 +205,20 @@ export function useVenuePrices(assets: readonly string[]): VenueCoinPrices {
     if (!markets.ok) return markets;
     const prices = new Map<string, Decimal>();
     const pairs = new Map<string, string>();
+    const matched: Array<{ asset: string; symbol: string }> = [];
     for (const asset of key.split(',')) {
       const market = markets.data.value.find((m) => m.kind === 'spot' && m.baseAsset === asset && DOLLAR_QUOTES.has(m.quoteAsset));
       if (!market) continue;
       pairs.set(asset, market.symbol);
-      const best = await venue.bestPrices(market.symbol, signal);
-      const price = best.ok ? venueSellPrice(best.data.value.bid) : null;
-      if (price !== null) prices.set(asset, price);
+      matched.push({ asset, symbol: market.symbol });
     }
+    await Promise.all(
+      matched.map(async ({ asset, symbol }) => {
+        const best = await venue.bestPrices(symbol, signal);
+        const price = best.ok ? venueSellPrice(best.data.value.bid) : null;
+        if (price !== null) prices.set(asset, price);
+      }),
+    );
     return { ok: true, data: { prices, markets: pairs } };
   }, `pnl-venue-prices:${key}`);
   const read = resource.status === 'ready' ? resource.data : NOTHING_PRICED;

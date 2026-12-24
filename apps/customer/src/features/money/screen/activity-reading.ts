@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
+import { useRunning } from '../../../shared/running';
 import { useSession } from '../../session';
 import { createVenueAccountApi, usePolled } from '../../protocol';
-import { readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi, venueConvertApi } from '../../trade';
+import { readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi, watchAccountMoves, venueConvertApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { useActivity } from './deps';
 import type { Refused } from '../../../data/types';
@@ -23,7 +24,7 @@ import { sourcesCopy } from './activity-sources-copy';
 import { dayOf } from './activity-time';
 import { answered, coveredOn, namesOf, useWalletTransfers, type Covered, type TransfersOn } from './wallet-transfers';
 
-const READ_EVERY_MS = 3_000;
+const READ_EVERY_MS = 15_000;
 const FUNDING_DAYS = 31;
 const DAY = 24 * 60 * 60 * 1000;
 const ALL_FILLS_SINCE = new Date(0).toISOString();
@@ -161,6 +162,23 @@ export function useActivityReading({
     },
     `activity:venue:${(venueOn && owner) || 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
+    'foreground',
+  );
+  const reloadVenue = venueRead.reload;
+  useRunning(
+    useMemo(() => {
+      if (!owner || !venueOn) return { start: () => undefined, stop: () => undefined };
+      const who = owner.toLowerCase();
+      let stop = () => undefined as void;
+      return {
+        start: () => {
+          stop = watchAccountMoves((movedOwner) => {
+            if (movedOwner.toLowerCase() === who) reloadVenue();
+          });
+        },
+        stop: () => stop(),
+      };
+    }, [owner, venueOn, reloadVenue]),
   );
   const bank = useActivity({
     accountId: partnerAccount(filters.accountId),

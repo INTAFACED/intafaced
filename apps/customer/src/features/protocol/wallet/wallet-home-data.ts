@@ -19,7 +19,7 @@ import {
 } from '../../money';
 import { marketName } from '../../../data';
 import { useApi, useSession } from '../../session';
-import { venueApi, type VenueFill, type VenueUp } from '../../trade';
+import { readFreshAnswer, venueApi, type VenueFill, type VenueUp } from '../../trade';
 import { networkLabel } from '../blockers';
 import { createVenueAccountApi, depositCoin, type VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { nativeCurrency, sameAddress, tokenLabel } from './transfer';
@@ -210,13 +210,31 @@ export function useWalletHeld(address: string, chainId: number, venue: VenueUp |
   };
 }
 
+const knownTraded = new WeakMap<object, Set<string>>();
+
+function rememberTraded(api: object, address: string): void {
+  let set = knownTraded.get(api);
+  if (!set) {
+    set = new Set();
+    knownTraded.set(api, set);
+  }
+  set.add(address);
+}
+
 export function useTraded(address: string, venueOn: boolean): boolean | null {
   const { api } = useSession();
-  const { resource } = useResource<{ value: readonly VenueFill[] }>(
-    (signal) =>
-      venueOn ? venueApi(api).fills(address, ALL_FILLS_SINCE, signal) : Promise.resolve({ ok: true as const, data: { value: [] } }),
-    `wallet-home:fills:${venueOn}:${address.toLowerCase()}`,
-  );
+  const lower = address.toLowerCase();
+  const known = venueOn ? readFreshAnswer<{ readonly value: readonly VenueFill[] }>(`f:${lower}`, 60_000) : null;
+  if (known && known.value.length > 0) rememberTraded(api, lower);
+  const alreadyTraded = venueOn && knownTraded.get(api)?.has(lower) === true;
+  const { resource } = useResource<{ value: readonly VenueFill[] }>(async (signal) => {
+    if (!venueOn) return { ok: true as const, data: { value: [] } };
+    if (alreadyTraded) return { ok: true as const, data: { value: known?.value ?? [] } };
+    const res = await venueApi(api).fills(address, ALL_FILLS_SINCE, signal);
+    if (res.ok && res.data.value.length > 0) rememberTraded(api, lower);
+    return res;
+  }, `wallet-home:fills:${venueOn}:${lower}`);
+  if (alreadyTraded) return true;
   return resource.status === 'ready' ? resource.data.value.length > 0 : null;
 }
 
