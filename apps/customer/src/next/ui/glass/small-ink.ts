@@ -168,7 +168,8 @@ export function lay(a: Ask): Laid | null {
     for (let i = 0; i < path.length; i++) {
       const x = path[i]!;
       slots.push({
-        x: Math.max(0, (1 - (now - at(x)) / DAY) * right),
+        // its own place on the way, so that a week or a month fills the same width as a day
+        x: Math.min(1, Math.max(0, x.t)) * right,
         i,
         o: x.v,
         c: x.v,

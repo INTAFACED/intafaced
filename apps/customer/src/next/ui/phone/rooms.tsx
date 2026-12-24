@@ -5,7 +5,7 @@ import { add, cmp, isZero, min, round, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Market } from '../../plug.ts';
-import type { Asset, Back, Board, Figures } from '../../plug/markets.ts';
+import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
 import type { ActivityAsk, Line as Told, Where } from '../../plug/money.ts';
 import { Made, sharesOf, swapped } from '../columns/home.tsx';
 import {
@@ -29,9 +29,10 @@ import {
 import { Why, summed, useGap, useWhy } from '../columns/state.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
-import { Lens, Way } from '../glass/parts.tsx';
+import { Lens } from '../glass/parts.tsx';
+import { Small } from '../glass/small.tsx';
 import { came, saidOf } from './add.tsx';
-import { Line, Presses, Tile, Title, Tube, fit, isShare, useLines, whole } from './home.tsx';
+import { Line, Presses, Tile, Title, Tube, fit, isShare, still, useLines, whole } from './home.tsx';
 import { useOpens } from './opens.ts';
 import { apart } from './place.ts';
 import { Pane } from './pool.tsx';
@@ -344,7 +345,7 @@ const MarketRow = memo(function MarketRow({
   a: Asset;
   buy: boolean;
   at: number;
-  path: readonly { t: number; v: number }[] | undefined;
+  path: readonly PathPoint[] | undefined;
   back: Back;
   says: string;
   /** What it did in the week or the month; null while the list shows the day, which moves with the price. */ far: Dec | null;
@@ -358,7 +359,7 @@ const MarketRow = memo(function MarketRow({
       face={<Face of={a.symbol} share={a.group === 'stock'} />}
       name={a.name ?? a.symbol}
       sub={`${a.symbol}${place ? ` ${place}` : ''}${says ? `, ${says}` : ''}`}
-      mid={<Way path={path} w={54} h={20} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
+      mid={<Small path={path} hand={still} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
       b={<Price id={buy ? (a.own ?? a.main) : a.main} />}
       d={
         far === null ? (
@@ -653,7 +654,13 @@ export function ActivityRoom(): JSX.Element {
   return (
     <div className="activity">
       <Lead
-        label={one ? dayName(one.at) : 'Made by your trades, 30 days'}
+        label={
+          one
+            ? dayName(one.at)
+            : days?.length
+              ? `Made by your trades since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}`
+              : 'Made by your trades'
+        }
         figure={figure === null ? gap : <span className={tone(figure)}>{cash(figure, true)}</span>}
       >
         {days && !won && !lost && figure !== null && !Number(figure) ? (
