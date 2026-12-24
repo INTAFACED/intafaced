@@ -48,7 +48,10 @@ test('J-identity-13 #5 report missing money on the same case once and leave ever
   };
   await account();
   await button(page, /^Somebody got in/).click(wait);
-  await page.getByLabel(/^Your password/).fill(who.password);
+  await page
+    .getByRole('region', { name: 'Somebody got into my account' })
+    .getByLabel(/^Your password/)
+    .fill(who.password);
   const started = page.waitForResponse((r) => r.url().includes('account.compromised.start'));
   await button(page, /^Hold to throw them out/).click({ delay: 1500 });
   expect((await started).ok()).toBe(true);
