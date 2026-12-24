@@ -336,7 +336,7 @@ export function Commands({ initial, reader, pasted }: { initial: string } & Retu
         setTimeout(() => saveAs(document));
       },
     },
-    { id: 'equity', title: 'Equity', kind: 'room', go: () => popup('account') },
+    { id: 'equity', title: 'Trading account', also: 'equity balance', kind: 'room', go: () => popup('account') },
     {
       id: 'walk',
       title: 'Can I walk away?',

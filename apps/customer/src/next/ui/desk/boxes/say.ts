@@ -77,6 +77,7 @@ const KINDS: Record<string, string> = {
   markets: 'watchlist',
   account: 'account',
   equity: 'account',
+  trading: 'account',
   balance: 'account',
   history: 'history',
   fills: 'history',
@@ -89,7 +90,7 @@ const NAMES: Record<string, string> = {
   positions: 'positions',
   orders: 'open orders',
   watchlist: 'watchlist',
-  account: 'equity',
+  account: 'trading',
   history: 'history',
   funding: 'funding',
 };

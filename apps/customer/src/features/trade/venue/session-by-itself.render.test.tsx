@@ -17,8 +17,20 @@ let held = '10';
 let starts: unknown[] = [];
 let reads: (string | undefined)[] = [];
 let current: unknown = null;
+let approved = '0';
+let keyTaken = false;
+let prepared: { intent?: { kind?: string; maxFeeBps?: string } }[] = [];
 let host: HTMLDivElement;
 let root: Root;
+const was = (state: string) => ({
+  sessionId: 's.1',
+  actionKey: 'session-key:1',
+  agentAddress: `0x${'2'.repeat(40)}`,
+  validUntil: null as string | null,
+  state,
+  replacedBy: null,
+  refusal: null,
+});
 const ok = (data: unknown) => Promise.resolve({ ok: true, data });
 const balance = () => ({ asset: 'USDC', free: held, locked: '0', total: held });
 const api = {
@@ -27,7 +39,13 @@ const api = {
     reads.push(at);
     if (at === '/venue/session') return ok({ venueId: 'test-hl', owner, current, asOf });
     if (at === '/venue/balances') return ok({ venueId: 'test-hl', asOf, value: [balance()] });
-    if (at === '/venue/session/start') starts.push(options.body);
+    if (at === '/venue/builder-fee-approval') return ok({ venueId: 'test-hl', asOf, value: approved });
+    if (at === '/venue/prepare') prepared.push(options.body as (typeof prepared)[number]);
+    if (at === '/venue/session/start') {
+      starts.push(options.body);
+      // The exchange took it, and only the answer was lost.
+      if (keyTaken) current = { ...was('live'), agentAddress: (options.body as { agentAddress: string }).agentAddress };
+    }
     return Promise.resolve({ ok: false, reason: 'error', code: 'test.refused', message: 'TEST: not answered here' });
   },
   call: () => Promise.resolve({ ok: false, reason: 'error', message: 'TEST: not answered here' }),
@@ -39,7 +57,7 @@ const STATUS = {
   test: true,
   chainId: 421614,
   deposit: null,
-  builder: null,
+  builder: { address: `0x${'b'.repeat(40)}`, feeBps: '0.5' },
   tradesSignedBy: 'session_key',
 } as never;
 
@@ -95,6 +113,9 @@ beforeEach(() => {
   starts = [];
   reads = [];
   current = null;
+  approved = '0';
+  keyTaken = false;
+  prepared = [];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -137,15 +158,6 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
 
   // Catches: "End trading session" undone at once, or at the next return to the page.
   it('starts again after one that ran out, never after one the person ended', async () => {
-    const was = (state: string) => ({
-      sessionId: 's.1',
-      actionKey: 'session-key:1',
-      agentAddress: `0x${'2'.repeat(40)}`,
-      validUntil: null,
-      state,
-      replacedBy: null,
-      refusal: null,
-    });
     current = was('ended');
     await desk({ byItself: true });
     await hasRead('/venue/session');
@@ -157,6 +169,27 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
     await comeBack();
     await desk({ byItself: true });
     await started(1);
+  });
+
+  // Catches: the first order stops at "Approve our builder fee" for somebody whose wallet asks nothing else.
+  it('has our fee approved by itself, once, as soon as the key stands', async () => {
+    keyTaken = true;
+    await desk({ byItself: true });
+    await comeBack();
+    await until(() => expect(prepared).toHaveLength(1));
+    expect(prepared[0]?.intent).toMatchObject({ kind: 'approve_builder_fee', maxFeeBps: '0.5' });
+    await settled();
+    expect(prepared, 'not again at once').toHaveLength(1);
+  });
+
+  it('leaves a fee that is approved already alone', async () => {
+    approved = '0.5';
+    keyTaken = true;
+    await desk({ byItself: true });
+    await comeBack();
+    await started(1);
+    await hasRead('/venue/builder-fee-approval');
+    expect(prepared).toEqual([]);
   });
 
   it('is never started for a wallet that asks its owner', async () => {

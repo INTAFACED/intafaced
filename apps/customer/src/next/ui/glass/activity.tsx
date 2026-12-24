@@ -1,0 +1,175 @@
+/**
+ * Activity: what happened, and what it made. The weeks lie as glass days in the middle; what they came from and the best and worst of them
+ * stand under them, and beside them the list, which always answers to what is picked.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import type { Trade } from '../../plug.ts';
+import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import type { Page } from '../columns/trail.ts';
+import { Extremes, Lead, Sources } from './activity-best.tsx';
+import { Days, type Shown } from './activity-days.tsx';
+import { List } from './activity-list.tsx';
+import { NOTHING, RoomIs, keyDay, monday, plusDays, type Lit, type Look, type Room } from './activity-look.ts';
+import { Way } from './parts.tsx';
+import { Pane } from './pool.tsx';
+import { Stage, type RoomProps } from './stage.tsx';
+import { useKept } from '../columns/kept.ts';
+import './activity.css';
+
+const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null },
+  OWN: ReadonlySet<string> = new Set(['activity', 'month']),
+  WEEKS = 5;
+
+export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
+  const plug = usePlug(),
+    [look, set] = useState<Look>(NOTHING),
+    [lit, light] = useState<Lit | null>(null),
+    put = useCallback((p: Partial<Look>) => set((l) => ({ ...l, ...p })), []),
+    room = useMemo<Room>(() => ({ look, put, lit, light }), [look, put, lit]),
+    [page, turn] = useState(0);
+  const days = useKnown(plug.money?.days?.('ALL')),
+    byWeek = useKnown(plug.money?.days?.('ALL', 'week')),
+    trades = useKnown(plug.trades),
+    today = keyDay(Date.now()),
+    last = trail.at(-1),
+    over = !!last && !OWN.has(last.k);
+  const fresh = !!days && !!trades && !trades.length && !days.some((d) => Number(d.booked));
+  const s = useKept<Shown & { list: readonly Trade[]; more: boolean; to: number }>([days, byWeek, trades, page, today, fresh], () => {
+    const mon = monday(Date.now()),
+      began = days?.[0]?.at ?? Date.now(),
+      weeks = Math.round((mon - monday(began)) / 604_800_000) + 1,
+      rows = fresh ? 3 : Math.max(1, Math.min(WEEKS, weeks)),
+      from = plusDays(mon, fresh ? 0 : -7 * (rows - 1 + page * WEEKS)),
+      to = plusDays(from, rows * 7),
+      seen = (days ?? []).filter((d) => d.at >= from && d.at < to),
+      list = (trades ?? []).filter((t) => t.closedAt >= from && t.closedAt < to),
+      by = new Map<string, Trade[]>();
+    for (const t of [...list].sort((a, b) => a.closedAt - b.closedAt))
+      by.set(keyDay(t.closedAt), [...(by.get(keyDay(t.closedAt)) ?? []), t]);
+    return {
+      from,
+      to,
+      rows,
+      ahead: fresh,
+      days: new Map(seen.map((d) => [keyDay(d.at), d])),
+      trades: by,
+      weeks: new Map((byWeek ?? []).map((w) => [keyDay(w.at), w])),
+      list,
+      more: !fresh && from > began,
+    };
+  });
+  const window_ = useMemo(
+      () => plug.money?.activity(page || s.more ? { from: s.from, to: s.to - 1 } : {}),
+      [plug, s.from, s.to, page, s.more],
+    ),
+    sums = useKnown(window_)?.sums ?? null,
+    all = useMemo(() => new Map((days ?? []).map((d) => [keyDay(d.at), d])), [days]);
+  // Escape goes back one step at a time: the open line, then the day or the coin, then the words.
+  const box = useRef<HTMLDivElement>(null),
+    now = useRef(look);
+  now.current = look;
+  useEffect(() => {
+    if (over) return;
+    const f = (e: KeyboardEvent): void => {
+      const l = now.current;
+      if (e.key !== 'Escape' || e.defaultPrevented || (e.target as HTMLElement | null)?.closest?.('.palette,.bar')) return;
+      const part: Partial<Look> | null = l.open
+        ? { open: null }
+        : l.span || l.market
+          ? { span: null, market: null }
+          : l.text
+            ? { text: '' }
+            : null;
+      if (part) {
+        e.preventDefault();
+        put(part);
+      }
+    };
+    addEventListener('keydown', f, true);
+    return () => removeEventListener('keydown', f, true);
+  }, [over, put]);
+  const shown = [...s.days.values()],
+    name = s.days.size ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : 'today'}` : 'What trading made';
+  return (
+    <RoomIs.Provider value={room}>
+      <ColIs.Provider value={HOME}>
+        <div className={`activity${fresh ? ' fresh' : ''}`} ref={box}>
+          <Lead sums={sums} days={shown} trades={s.trades} name={name} />
+          <Days
+            s={s}
+            turn={
+              s.more || page ? (
+                <span className="a-turn">
+                  <button type="button" disabled={!s.more} aria-label="Earlier weeks" onClick={() => turn(page + 1)}>
+                    <Sign of="go" />
+                  </button>
+                  <button type="button" disabled={!page} aria-label="Later weeks" onClick={() => turn(page - 1)}>
+                    <Sign of="go" />
+                  </button>
+                </span>
+              ) : null
+            }
+          />
+          {fresh ? (
+            <Begin />
+          ) : (
+            <div className="a-under">
+              <Sources trades={s.list} />
+              <Extremes trades={s.list} />
+            </div>
+          )}
+          <List days={all} trades={trades ?? []} />
+        </div>
+      </ColIs.Provider>
+      {over ? <Stage trail={trail} back={back} shut={shut} /> : null}
+    </RoomIs.Provider>
+  );
+}
+
+/** Before the first trade the room says what will stand here, and offers three ways to begin with what they cost this moment. */
+function Begin(): JSX.Element {
+  const plug = usePlug(),
+    open = useOpen(),
+    paths = useKnown(plug.daily?.paths?.('1D')),
+    three = (useKnown(plug.daily?.assets) ?? []).filter((a) => a.own && ['BTC', 'ETH', 'SOL'].includes(a.symbol)).slice(0, 3),
+    go = (page: Page) => () => open('', page);
+  return (
+    <Pane className="a-begin" label="How a day begins">
+      <div>
+        <h2>Every trade will stand on the day it ends</h2>
+        <p>
+          The glass of a day takes the colour of what it made. Its blocks are the trades, each as large as what it brought. Press a day and
+          you see everything that led to it.
+        </p>
+      </div>
+      <div className="a-three">
+        {three.map((a) => (
+          <button key={a.id} type="button" onClick={go({ k: 'coin', id: a.id })}>
+            <header>
+              <Face of={a.symbol} />
+              <span className="name">{a.name ?? a.symbol}</span>
+            </header>
+            <strong>
+              $<Price id={a.own!} />
+            </strong>
+            <small>
+              <Moved id={a.own!} /> in a day
+            </small>
+            <Way path={paths?.[a.id]} w={360} h={110} fill />
+          </button>
+        ))}
+      </div>
+      <div className="a-ways">
+        <button type="button" className="bright" onClick={go({ k: 'markets' })}>
+          See every market
+        </button>
+        <button type="button" onClick={go({ k: 'add' })}>
+          Add money
+        </button>
+        <button type="button" onClick={go({ k: 'markets', buy: true })}>
+          Buy a coin to own
+        </button>
+      </div>
+    </Pane>
+  );
+}

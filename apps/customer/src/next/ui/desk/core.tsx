@@ -3,8 +3,9 @@ import { useRef, createContext, useContext, useSyncExternalStore, useMemo, type 
 import { useLive, useNow } from '../../base/use-live';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
+import { cmp, sub } from '../../base/dec';
 export { useNow };
-import type { Draft, Known, Live, Market, MarketId, Plug, Order, Position, Dec } from '../../plug';
+import type { Account, Draft, Known, Live, Market, MarketId, Plug, Order, Position, Dec } from '../../plug';
 
 export type Page = import('../../base/house').Room;
 export type Popup =
@@ -184,6 +185,27 @@ export const cash = (v: Numeric, signed = false) =>
         : (signed ? sign(v) : +v < 0 ? '−' : '') + '$' + number(Math.abs(+v));
 /** An amount as it is said, in cents, with the whole figure under it: a rounded one can be held against the exchange's own. */
 export const Cash = ({ of }: { of: Numeric }) => (of == null ? <>{cash(of)}</> : <data value={of}>{cash(of)}</data>);
+/**
+ * What lies in trading: the same word and the same figure as on Home. `parts`: what of it stands behind futures and what buys coins, only where that
+ * isn't all one sum. Every other figure of the account counts the part for futures.
+ */
+export function inTrading(a: Pick<Account, 'equity' | 'inTrading' | 'forCoins'>): {
+  all: string | null;
+  parts: readonly (readonly [string, string])[];
+} {
+  const all = a.inTrading === undefined ? a.equity : a.inTrading;
+  if (all === null || cmp(all, a.equity) === 0) return { all, parts: [] };
+  const dollars = a.forCoins?.all ?? '0',
+    coins = sub(sub(all, a.equity), dollars);
+  return {
+    all,
+    parts: [
+      ['For futures', a.equity],
+      ...(cmp(dollars, '0') !== 0 ? [['Dollars for coins', dollars] as const] : []),
+      ...(cmp(coins, '0') !== 0 ? [['Coins', coins] as const] : []),
+    ],
+  };
+}
 export const pct = (v: Numeric, digits = 2, signed = true) =>
   v == null
     ? 'Unknown'

@@ -159,3 +159,89 @@ describe('an order must land by the deadline signed into it', () => {
     expect((await door.submit(kit.principal, again.actionKey, await kit.sign(again.prepared))).outcome).toMatchObject({ accepted: true });
   });
 });
+
+describe('a cancel must land by the deadline signed into it (#17346)', () => {
+  let kit: TestVenueDoor;
+  let door: UserVenueDoor;
+
+  beforeAll(async () => {
+    kit = await TestVenueDoor.start();
+    door = kit.door();
+  });
+  beforeEach(() => {
+    kit.setClock(kit.clock + 600_000);
+    kit.wire = 'through';
+  });
+  afterAll(() => kit.stop());
+
+  const rest = async (tag: string) => {
+    const order = ethPerp(`order:${kit.owner}:cancel:${tag}`);
+    expect(await kit.send(door, order)).toMatchObject({ accepted: true });
+    return { order, id: venueClientOrderId(kit.sim.venue.id, order.clientOrderKey) };
+  };
+  /** The exchange may show a cancelled order for one more read. */
+  const rests = async (id: string) => (await kit.sim.openOrders(kit.account)).value.some((o) => o.venueClientOrderId === id);
+  const cancelOf = (clientOrderKey: string): VenueIntent => ({ kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey });
+  const byAgent = () => ({ role: 'agent', address: kit.agent.address.toLowerCase() }) as const;
+
+  // Catches: a deadline on the cancel of an engine of ours. It sends the same bytes until they are answered, so after the deadline that order could never be cancelled.
+  it("leaves an engine's cancel on the venue's full window", async () => {
+    const { order } = await rest('engine');
+    expect((await kit.prepare(door, cancelOf(order.clientOrderKey))).prepared.signedExpiryMs).toBeUndefined();
+    const other = await rest('protection');
+    const own = await kit.prepare(door, cancelOf(other.order.clientOrderKey), { protectionEngine: true });
+    expect(own.prepared.signedExpiryMs).toBeUndefined();
+  });
+
+  describe('signed in a trading session', () => {
+    beforeAll(async () => {
+      const approval = await kit.sim.prepare(
+        kit.account,
+        { role: 'owner', address: kit.owner },
+        { kind: 'approve_agent', agentAddress: kit.agent.address.toLowerCase(), agentName: 'door', validUntil: null },
+      );
+      const key = `session-key:${kit.principal.userId}:${kit.sim.venue.id}:${kit.principal.fam}.1`;
+      await kit.store.insertOnce(kit.principal.userId, key, approval, new Date(kit.clock));
+    });
+
+    // Catches: a cancel whose answer was lost keeping its market shut for two days, or being called over while it can still land.
+    it('several at once: over 80 seconds after a lost answer, never applied after that, and then cancelled by the next press', async () => {
+      const { id } = await rest('batch');
+      const intent: VenueIntent = { kind: 'cancel_orders', orders: [{ symbol: 'ETH-PERP', venueClientOrderId: id }] };
+      const ask = { owner: kit.owner, signer: byAgent(), intent, actionKey: `cancel-batch:${kit.owner}:lost` };
+      const { actionKey, prepared } = await door.prepare(kit.principal, ask);
+      expect(prepared.signedExpiryMs).toBe(kit.clock + 20_000);
+      const signature = await kit.sign(prepared);
+      kit.wire = 'never arrives';
+      expect((await door.submit(kit.principal, actionKey, signature)).outcome).toMatchObject({ definite: false });
+
+      const over = kit.clock + 80_000;
+      kit.setClock(over - 1);
+      expect(await door.settleUnanswered(kit.principal, actionKey)).toMatchObject({ state: 'waiting' });
+      kit.setClock(over);
+      expect(await door.settleUnanswered(kit.principal, actionKey)).toMatchObject({ state: 'lapsed' });
+      expect(await kit.sim.submit(prepared, signature)).toMatchObject({ definite: true, accepted: false });
+      expect(await rests(id)).toBe(true);
+
+      kit.wire = 'through';
+      const again = await door.prepare(kit.principal, ask);
+      expect((await door.submit(kit.principal, again.actionKey, await kit.sign(again.prepared))).outcome).toMatchObject({ accepted: true });
+      await expect.poll(() => rests(id)).toBe(false);
+    });
+
+    // Catches: a cancel made ready and not signed in time keeping its key, so that every later press of Cancel is told it expired.
+    it.each(['signed too late', 'never signed'])('%s: the next press cancels the order', async (how) => {
+      const { order, id } = await rest(how.replaceAll(' ', '-'));
+      const first = await kit.prepare(door, cancelOf(order.clientOrderKey));
+      const signature = await kit.sign(first.prepared);
+      kit.setClock(first.prepared.signedExpiryMs!);
+      if (how === 'signed too late') {
+        const late = await door.submit(kit.principal, first.actionKey, signature);
+        expect(late.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'never_sent' } });
+      }
+      expect(await rests(id)).toBe(true);
+      expect(await kit.send(door, cancelOf(order.clientOrderKey))).toMatchObject({ accepted: true });
+      await expect.poll(() => rests(id)).toBe(false);
+    });
+  });
+});

@@ -1,0 +1,160 @@
+/** What a sentence would do, in a few figures: the strip on the Mac and the panel on the phone say the same. */
+import { numberWords } from '../columns/locale.ts';
+import type { JSX, ReactNode } from 'react';
+import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
+import { atStop, atTarget } from '../../base/exits.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Dec, Draft, Plug } from '../../plug.ts';
+import type { Where } from '../../plug/money.ts';
+import { cash, many, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
+import { baseOf, known, type Page } from '../columns/trail.ts';
+import { ifAll, readNow } from '../sheet/rows.ts';
+
+const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
+/** What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. */
+export function lies(plug: Plug, asset: string, where: Where, by: Dec): { name: string; before: Dec; after: Dec } | null {
+  const all = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === asset && h.where === where && !h.onItsWay);
+  if (!all.length && by.startsWith('-')) return null;
+  const before = all.reduce<Dec>((n, h) => add(n, h.amount), '0'),
+    after = by.startsWith('-') ? sub(before, neg(by)) : add(before, by);
+  return { name: `${asset === 'USDC' ? 'Dollars' : asset} ${AT[where]}`, before, after: after.startsWith('-') ? '0' : after };
+}
+
+export const Pair = ({ name, children, t }: { name: string; children: ReactNode; t?: string }): JSX.Element => (
+  <div>
+    <dt>{name}</dt>
+    <dd className={t}>{children}</dd>
+  </div>
+);
+/** The same as one row of figures, for the strip. */
+export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
+  const plug = usePlug(),
+    market = 'market' in draft && draft.market ? draft.market : null,
+    m = useMarket(market ?? undefined);
+  useLive(plug.quote(market ?? ''));
+  useLive(plug.account);
+  const v = plug.preview(draft),
+    trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
+    b = market ? baseOf(plug, market) : '',
+    what = draft.do;
+  return (
+    <>
+      {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
+      <dl className="a-sum">
+        {v.size && what !== 'protect' ? (
+          <Pair name="Size">
+            {many(v.size, 5)} {b}
+          </Pair>
+        ) : null}
+        {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
+        {v.price && what !== 'protect' ? <Pair name="Price now">{priced(m, v.price)}</Pair> : null}
+        {v.earns ? (
+          <Pair name="It brings" t={tone(v.earns.amount)}>
+            {cash(v.earns.amount, true)}
+          </Pair>
+        ) : null}
+        {v.exits?.stop ? (
+          <Pair name={`Stop ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
+            {cash(atStop(v), true)}
+          </Pair>
+        ) : null}
+        {v.exits?.target ? (
+          <Pair name={`Target ${priced(m, v.exits.target)}`} t={tone(atTarget(v))}>
+            {cash(atTarget(v), true)}
+          </Pair>
+        ) : null}
+        {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
+      </dl>
+    </>
+  );
+}
+export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'suresell' }> }): JSX.Element | null {
+  const plug = usePlug();
+  useLive(plug.holdings);
+  if (page.k === 'suresell') {
+    const x = plug.money?.sale?.look(page.ask);
+    return x ? (
+      <>
+        {x.problem ? <p className="a-words warn">{x.problem}</p> : null}
+        <dl className="a-sum">
+          <Pair name="You sell">
+            {many(x.amount ?? '0', 5)} {x.asset}
+          </Pair>
+          <Pair name="Price now">{x.price ? numberWords(toPixel(x.price), { maximumSignificantDigits: 6 }) : '–'}</Pair>
+          <Pair name="You get" t="up">
+            {cash(x.gets)}
+          </Pair>
+          <Pair name="Fee">{cash(x.fee)}</Pair>
+          <Pair name="You keep">
+            {many(x.left ?? '0', 5)} {x.asset}
+          </Pair>
+        </dl>
+      </>
+    ) : null;
+  }
+  const v = plug.money?.preview(page.draft),
+    d = page.draft,
+    trouble = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
+    sum = (x: string | null | undefined): string => (!x ? '–' : d.asset === 'USDC' ? cash(x) : `${many(x, 5)} ${d.asset}`),
+    rest = v?.amount ? lies(plug, d.asset, d.from, neg(v.amount)) : null;
+  if (!v) return null;
+  return (
+    <>
+      {trouble ? <p className="a-words warn">{trouble.words}</p> : null}
+      <dl className="a-sum">
+        <Pair name="Leaves">{sum(v.amount)}</Pair>
+        <Pair name="Costs">{!v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'Nothing'}</Pair>
+        <Pair name="Arrives" t="up">
+          {sum(v.arrives)}
+        </Pair>
+        {v.takes ? <Pair name="Takes about">{v.takes < 90 ? `${v.takes} s` : `${Math.round(v.takes / 60)} min`}</Pair> : null}
+        {rest ? <Pair name={`${rest.name} then`}>{sum(rest.after)}</Pair> : null}
+      </dl>
+    </>
+  );
+}
+/** What a move of every price would do, in the same figures as the big line. */
+export function WhatSum({ move }: { move: number }): JSX.Element {
+  const plug = usePlug(),
+    x = ifAll(plug, readNow(plug), move),
+    of = (e: string): string =>
+      x.ends
+        .filter((q) => q.ends === e)
+        .map((q) => baseOf(plug, q.market))
+        .join(', '),
+    stops = of('stop'),
+    targets = of('target'),
+    gone = of('liquidation'),
+    sum = (v: number): string => cash(v.toFixed(2), true);
+  useLive(plug.account);
+  return (
+    <dl className="a-sum">
+      <Pair name="Everything" t={tone(x.change.toFixed(2))}>
+        {sum(x.change)}
+      </Pair>
+      <Pair name="Your trades" t={tone(x.trades.toFixed(2))}>
+        {sum(x.trades)}
+      </Pair>
+      <Pair name="Your coins" t={tone((x.change - x.trades).toFixed(2))}>
+        {sum(x.change - x.trades)}
+      </Pair>
+      {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
+      {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
+      {gone ? (
+        <Pair name="Closed by force" t="down">
+          {gone}
+        </Pair>
+      ) : null}
+    </dl>
+  );
+}
+/** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
+export function whatIf(text: string): number | null {
+  const m =
+    /^\s*(?:what if|if)\s+(?:everything|all(?: prices)?|every price|the market|prices)\s+(?:(falls?|drops?|sinks?|crash(?:es)?|goes down|down|loses?)|(?:rises?|climbs?|goes up|up|gains?|moves?))?\s*(?:by\s+)?([+-]?\d+(?:\.\d+)?)\s*%?\s*$/i.exec(
+      text,
+    );
+  if (!m) return null;
+  const n = (Number(m[2]) / 100) * (m[1] ? -1 : 1);
+  return Math.abs(n) <= 0.2 && n ? n : null;
+}

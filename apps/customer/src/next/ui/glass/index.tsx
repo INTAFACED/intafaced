@@ -1,0 +1,231 @@
+/** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import type { ProductProps } from '../../base/house.ts';
+import { usePrices } from '../../base/prices.ts';
+import { useLive, usePart } from '../../base/use-live.ts';
+import type { Plug } from '../../plug.ts';
+import { Mark } from '../columns/mark.tsx';
+import { Guard } from '../columns/guard.tsx';
+import { HouseIs, useOpen, type House } from '../columns/kit.tsx';
+import { sharesOf } from '../columns/home.tsx';
+import { Times } from '../columns/times.tsx';
+import { known, largest, houseRoom, type Page } from '../columns/trail.ts';
+import '../columns/columns.css';
+import { GlassHome } from './home.tsx';
+import { Door } from './door.tsx';
+import { Lens } from './parts.tsx';
+import { Palette, useCommand, type Room } from './palette.tsx';
+import { Pane, Pool } from './pool.tsx';
+import { ActivityRoom } from './activity.tsx';
+import { MarketsRoom } from './markets.tsx';
+import { MoneyRoom } from './money.tsx';
+import { Me } from './me.tsx';
+import { Dock, Stage, useStageKeys, type RoomProps } from './stage.tsx';
+import { Drop, Tuner, useTuner } from './tuner.tsx';
+import { standAt, useWayBack, visitOf } from './way-back.ts';
+import { Would, WouldIs } from './would.ts';
+import './glass.css';
+import './press.css';
+
+const FORMS = new Set(['swap', 'trade', 'exit', 'alert', 'send', 'shift', 'sure', 'suremoney', 'suresell', 'people', 'move']);
+const ICON: Record<Room, string> = {
+  home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
+  markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
+  money: 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2',
+  activity: 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3',
+};
+const NAMES: readonly (readonly [Room, string])[] = [
+  ['home', 'Home'],
+  ['markets', 'Markets'],
+  ['money', 'Money'],
+  ['activity', 'Activity'],
+];
+
+export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: ProductProps): JSX.Element {
+  const [begun] = useState(() => standAt(at)),
+    [trail, set] = useState<readonly Page[]>(begun.trail),
+    [room, go] = useState<Room>(begun.room);
+  const times = useMemo(() => new Times(plug), [plug]);
+  useEffect(() => {
+    times.line.reach('week');
+    return () => times.close();
+  }, [times]);
+  useWayBack(
+    useMemo(() => ({ room, trail }), [room, trail]),
+    (s) => {
+      go(s.room);
+      set(s.trail);
+    },
+    href && ((s) => href(visitOf(s))),
+  );
+  // What has a room of its own opens as that room, never as a sheet over another one.
+  const open = useCallback(
+    (lane: string, at: number, _id: string, page: Page | null): void => {
+      const to = page && houseRoom(page);
+      if (to && leave && elsewhere?.(to)) {
+        leave(to);
+        return;
+      }
+      if (page?.k === 'activity' || page?.k === 'money' || (page?.k === 'markets' && !page.buy)) {
+        set([]);
+        go(page.k);
+        return;
+      }
+      if (page && FORMS.has(page.k)) times.line.now();
+      set((t) => (lane === 'stage' ? [...t.slice(0, at + 1), ...(page ? [page] : [])] : page ? [page] : []));
+    },
+    [times, elsewhere, leave],
+  );
+  const visit = useCallback(
+    (r: Room | 'desk'): void => {
+      set([]);
+      if (r === 'desk') leave?.({ room: 'desk' });
+      else if (leave && elsewhere?.({ room: r })) leave({ room: r });
+      else go(r);
+    },
+    [leave, elsewhere],
+  );
+  const would = useMemo(() => new Would(), []),
+    asks = useSyncExternalStore(would.watch, () => !!would.read());
+  const cmd = useCommand({ plug, go: (p) => open('home', 0, '', p), room: visit, here: () => null, ...(leave ? { away: leave } : {}) });
+  const house = useMemo<House>(
+    () => ({
+      plug,
+      open,
+      times,
+      ...(elsewhere ? { elsewhere } : {}),
+      desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),
+      finds: {
+        use: () => cmd.c.read(),
+        pick: (k) => cmd.c.choose(k),
+        say: (t) => {
+          cmd.c.open();
+          cmd.c.type(t);
+        },
+      },
+    }),
+    [plug, open, times, cmd, leave, elsewhere],
+  );
+  useStageKeys(trail.length > 0, () => set((t) => t.slice(0, -1)));
+  useStageKeys(!trail.length, () => times.line.now());
+  usePart(plug.holdings, (h) => h.map((x) => x.asset + x.amount).join());
+  const some = sharesOf(plug).length > 2;
+  const [wide, stretch] = useState(innerWidth >= 2600);
+  useEffect(() => {
+    const f = (): void => stretch(innerWidth >= 2600);
+    addEventListener('resize', f);
+    return () => removeEventListener('resize', f);
+  }, []);
+  const [tuner, tune] = useTuner(false);
+  const way: RoomProps = { trail, back: (n) => set((t) => t.slice(0, n + 1)), shut: () => set([]) };
+  return (
+    <HouseIs.Provider value={house}>
+      <WouldIs.Provider value={would}>
+        <Pool calm={some ? 0 : 0.8}>
+          <div className={`glass${room !== 'home' ? '' : wide ? ' wide' : trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}>
+            <header className="bar">
+              <span className="brand">
+                <Mark />
+              </span>
+              <Palette plug={plug} cmd={cmd} go={(p) => open('home', 0, '', p)} />
+              <Who plug={plug} leave={leave} out={out}>
+                <Drop on={tuner} set={tune} />
+              </Who>
+            </header>
+            <Pane as="nav" className="rail" r={12} edge={16} label="Rooms">
+              <Lens<Room>
+                tall
+                label="Rooms"
+                on={room}
+                set={visit}
+                of={NAMES.map(
+                  ([k, w]) =>
+                    [
+                      k,
+                      <span key={k} className="room">
+                        <svg viewBox="0 0 18 18" aria-hidden>
+                          <path d={ICON[k]} />
+                        </svg>
+                        <small>{w}</small>
+                      </span>,
+                    ] as const,
+                )}
+              />
+            </Pane>
+            <Door plug={plug} go={() => visit('desk')} near={() => ahead?.('desk')} />
+            {room === 'home' ? (
+              <main>
+                <Guard>
+                  <GlassHome />
+                </Guard>
+              </main>
+            ) : room === 'markets' ? (
+              <Guard key="markets">
+                <MarketsRoom {...way} />
+              </Guard>
+            ) : room === 'money' ? (
+              <Guard key="money">
+                <MoneyRoom {...way} />
+              </Guard>
+            ) : (
+              <Guard key="activity">
+                <ActivityRoom {...way} />
+              </Guard>
+            )}
+            {room !== 'home' ? null : wide ? (
+              <Dock {...way} trail={trail.length ? trail : [{ k: 'coin', id: largest(plug) }]} />
+            ) : trail.length ? (
+              <Stage {...way} />
+            ) : null}
+            {tuner ? <Tuner shut={() => tune(false)} /> : null}
+          </div>
+        </Pool>
+      </WouldIs.Provider>
+    </HouseIs.Provider>
+  );
+}
+function Who({
+  plug,
+  leave,
+  out,
+  children,
+}: {
+  plug: Plug;
+  leave: ProductProps['leave'];
+  out: ProductProps['out'];
+  children?: ReactNode;
+}): JSX.Element {
+  const open = useOpen(),
+    who = known(useLive(plug.who)),
+    p = usePrices(useLive(plug.quotes));
+  return (
+    <div className="who">
+      {children}
+      <span className={p.live ? 'live' : p.quiet ? '' : 'warn'}>
+        <i />
+        {p.live ? 'Live' : p.say}
+      </span>
+      {plug.mode === 'practice' ? <span>Play money</span> : null}
+      {who?.as === 'visitor' ? (
+        <button
+          type="button"
+          onClick={() =>
+            who.next
+              ? void who.next.start()
+              : leave
+                ? leave({ room: 'door' })
+                : open('', {
+                    k: 'told',
+                    words: 'You are looking around with play money, so nothing you do here is real. Signing in opens in the app itself.',
+                    good: true,
+                  })
+          }
+        >
+          Sign in
+        </button>
+      ) : (
+        <Me name={who?.name ?? null} known={!!who} leave={leave} out={out} />
+      )}
+    </div>
+  );
+}

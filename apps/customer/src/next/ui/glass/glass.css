@@ -1,0 +1,1027 @@
+/*
+ * The glass. One dark liquid, panes of real glass on it (drawn under this page by liquid.ts), and letters.
+ * White in four strengths carries everything. Colour is kept for three things: gain, loss, and "you are needed". The brightest thing on a page is the one press that matters; everything that is pressed is in press.css.
+ * Sizes: 34 the total, 15 a title that leads, 12.5 what you read, 11 what stands beside it. Lines are 30 apart.
+ */
+@font-face {
+  font-family: Glass;
+  src: url('./glass.woff2') format('woff2');
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: block;
+}
+@property --on {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+html,
+body {
+  background: rgb(var(--g0));
+}
+.pool {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.pool.bare {
+  background: radial-gradient(120% 90% at 20% 0, rgb(var(--g3)), rgb(var(--g1)) 60%);
+}
+.pool.bare ~ * .pane {
+  background: rgba(var(--g3), 0.85);
+}
+
+.glass {
+  --w1: rgba(var(--t1), 0.97);
+  --w2: rgba(var(--t2), 0.84);
+  --w3: rgba(var(--t3), 0.58);
+  --w4: rgba(var(--t3), 0.36);
+  --hair: rgba(var(--t3), 0.085);
+  --wash: rgba(var(--t3), 0.065);
+  --fill: rgba(var(--t3), 0.095);
+  --up: rgb(var(--u));
+  --down: rgb(var(--d));
+  --warn: rgb(var(--s));
+  --spring: cubic-bezier(0.32, 1.28, 0.42, 1);
+  --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  position: fixed;
+  inset: 0;
+  color: var(--w2);
+  font:
+    460 12.5px/18px Glass,
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.002em;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+  overflow: hidden;
+  & *,
+  & *::before,
+  & *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  & button,
+  & input {
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    border: 0;
+    background: none;
+    text-align: left;
+    outline: 0;
+  }
+  & button {
+    cursor: default;
+  }
+  & .up,
+  & .long {
+    color: var(--up);
+  }
+  & .down,
+  & .short {
+    color: var(--down);
+  }
+  & .warn {
+    color: var(--warn);
+  }
+  & .dim {
+    color: var(--w3);
+  }
+  & .good {
+    color: var(--up);
+  }
+  & .n {
+    text-align: right;
+    flex: none;
+    white-space: nowrap;
+  }
+  & .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--w1);
+  }
+  & .name small {
+    color: var(--w3);
+    font-size: 11px;
+    line-height: 1;
+    margin-left: 7px;
+  }
+  & .face {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    display: grid;
+    place-items: center;
+    font-style: normal;
+    color: var(--w3);
+  }
+  & .face svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.35;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  & .coin:is(img, i, span) {
+    filter: var(--coin);
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    object-fit: contain;
+    display: block;
+  }
+  & .coin.letters {
+    font-size: 8px;
+    line-height: 18px;
+    font-weight: 640;
+    text-align: center;
+    background: rgba(var(--t3), 0.16);
+    color: var(--w1);
+    font-style: normal;
+  }
+  & kbd {
+    font:
+      500 10.5px/16px Glass,
+      sans-serif;
+    color: var(--w3);
+    padding: 0 5px;
+    min-width: 17px;
+    display: inline-block;
+    text-align: center;
+  }
+  & ::selection {
+    background: rgba(var(--t4), 0.32);
+  }
+}
+@media (max-resolution: 1.1dppx) {
+  .glass {
+    -webkit-font-smoothing: auto;
+    font-weight: 490;
+  }
+}
+
+/* ---- the frame: a line you type in, a rail, and the room */
+.glass .bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+  pointer-events: none;
+  & > * {
+    pointer-events: auto;
+  }
+  & .brand {
+    position: absolute;
+    left: 14px;
+    width: 58px;
+    display: grid;
+    place-items: center;
+    color: var(--w1);
+  }
+  & .brand svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+.glass .who {
+  position: absolute;
+  right: 24px;
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  font-size: 11.5px;
+  color: var(--w3);
+  & button {
+    margin-right: -4px;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & i {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    margin-right: 7px;
+    vertical-align: 1px;
+  }
+  & .live i {
+    background: var(--up);
+  }
+}
+.glass .rail {
+  position: absolute;
+  left: 14px;
+  top: 64px;
+  width: 58px;
+  padding: 5px;
+  z-index: 5;
+  & .room {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding: 8px 0 7px;
+  }
+  & .room svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.35;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  & small {
+    font-size: 10px;
+    line-height: 12px;
+    letter-spacing: 0.005em;
+  }
+}
+.glass .door-say {
+  position: absolute;
+  left: 82px;
+  bottom: 14px;
+  height: 66px;
+  z-index: 40;
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  padding: 0 18px 0 14px;
+  white-space: nowrap;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: #a5adaa;
+  border-radius: calc(8px * var(--k));
+  background: #101111;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 18px 50px -6px rgba(0, 0, 0, 0.75);
+  pointer-events: none;
+  animation: say 0.2s 0.12s var(--ease) backwards;
+  & b {
+    font-weight: 590;
+    color: #fff;
+    font-size: 12px;
+  }
+  & i {
+    font-style: normal;
+  }
+}
+@keyframes say {
+  from {
+    opacity: 0;
+    translate: -6px 0;
+  }
+}
+.glass main {
+  position: absolute;
+  inset: 64px 14px 14px 84px;
+}
+.glass.wide main {
+  right: calc(38% + 24px);
+}
+/* a room: its list or its picture at the left, what you picked beside it */
+.glass .split {
+  position: absolute;
+  inset: 64px 14px 14px 84px;
+  display: grid;
+  grid-template-columns: 620px minmax(0, 1fr);
+  gap: 11px;
+}
+.glass .split > * {
+  min-height: 0;
+}
+.glass .split .stage.dock {
+  position: relative !important;
+  inset: auto;
+  width: auto;
+}
+.glass .pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  animation: rise 0.62s var(--ease) backwards;
+}
+@keyframes rise {
+  from {
+    --on: 0;
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+.home .offer em {
+  --bh: 24px;
+  margin-left: 6px;
+}
+.home.vast {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 0.62fr) 400px;
+  grid-template-areas: 'hero hero hero aside' 'mid coins movers aside';
+}
+.home.vast > .movers {
+  grid-area: movers;
+}
+.home.vast .watch {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.home .hero {
+  animation-delay: 0.04s;
+}
+.home .aside > :nth-child(1) {
+  animation-delay: 0.1s;
+}
+.home .mid > * {
+  animation-delay: 0.14s;
+}
+.home .coins {
+  animation-delay: 0.18s;
+}
+.home .aside > :nth-child(2) {
+  animation-delay: 0.16s;
+}
+.home .aside > :nth-child(3) {
+  animation-delay: 0.22s;
+}
+
+/* ---- the small pieces */
+.glass .do {
+  display: flex;
+  gap: 6px;
+  & button {
+    padding: 0 12px 0 9px;
+  }
+  & .face,
+  & .face svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+.glass .title {
+  height: 42px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 18px 0;
+  font-size: 11.5px;
+  white-space: nowrap;
+  & h2 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--w1);
+    letter-spacing: -0.004em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & h2 button {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    border-radius: calc(4px * var(--k));
+  }
+  & h2 svg {
+    width: 13px;
+    height: 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    opacity: 0.45;
+    transition:
+      translate 0.25s var(--ease),
+      opacity 0.2s;
+  }
+  & h2 button:hover svg {
+    opacity: 1;
+    translate: 2px 0;
+  }
+}
+.glass .list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  padding: 0 8px 10px;
+  overscroll-behavior: contain;
+}
+.glass .list[data-cut] {
+  mask: linear-gradient(#000 calc(100% - 18px), transparent);
+}
+.glass .item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding: 0 10px;
+  position: relative;
+  white-space: nowrap;
+}
+.glass .words {
+  padding: 2px 10px 8px;
+  color: var(--w2);
+  white-space: normal;
+  text-wrap: pretty;
+  user-select: text;
+}
+.glass .way {
+  display: block;
+  overflow: visible;
+  fill: none;
+  flex: none;
+}
+.glass .way .over {
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.glass .way .under {
+  fill: rgb(var(--t3));
+  opacity: 0.055;
+}
+.glass .way:not(.up, .down) {
+  color: var(--w4);
+}
+.glass .track {
+  position: relative;
+  flex: 1;
+  min-width: 90px;
+  height: 32px;
+  display: block;
+  & i {
+    position: absolute;
+    top: 9px;
+  }
+  & .rail {
+    all: unset;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 9px;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(var(--t3), 0.15);
+  }
+  & .rail.open-l {
+    mask: linear-gradient(90deg, transparent, #000 34%);
+  }
+  & .rail.open-r {
+    mask: linear-gradient(270deg, transparent, #000 34%);
+  }
+  & .run {
+    height: 3px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+  & .in {
+    width: 1.5px;
+    height: 9px;
+    top: 6px;
+    margin-left: -0.75px;
+    background: var(--w2);
+    border-radius: 1px;
+  }
+  & .bead {
+    width: 9px;
+    height: 9px;
+    top: 6px;
+    margin-left: -4.5px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow:
+      0 0 0 3px rgba(var(--t2), 0.17),
+      0 1px 4px rgba(0, 0, 0, 0.5);
+    transition: left 0.6s var(--ease);
+  }
+  &.moved .bead {
+    transition: none;
+  }
+  &.away :is(.bead, .run, .in) {
+    opacity: 0.16;
+  }
+  & small {
+    position: absolute;
+    top: 18px;
+    font-size: 10.5px;
+    line-height: 14px;
+    color: var(--w3);
+  }
+  & small:last-child {
+    right: 0;
+  }
+  & small.warn {
+    color: var(--warn);
+  }
+}
+
+/* ---- Home */
+.home {
+  height: 100%;
+  display: grid;
+  gap: 11px;
+  grid-template: minmax(300px, 38%) minmax(0, 1fr) / minmax(0, 1.04fr) minmax(0, 1fr) 384px;
+  grid-template-areas: 'hero hero aside' 'mid coins aside';
+}
+.home .hero {
+  grid-area: hero;
+}
+.home .aside {
+  grid-area: aside;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+}
+.home .mid {
+  grid-area: mid;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+}
+.home .own {
+  grid-area: coins;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+}
+.home .coins {
+  flex: 1;
+}
+.home .coins.few {
+  flex: none;
+}
+.home :is(.offer, .movers) {
+  flex: 1 1 0;
+}
+.home .hero-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 22px;
+  padding: 17px 20px 0 22px;
+  height: 92px;
+  flex: none;
+  & .hero-sum {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  & h2 {
+    font-size: 12px;
+    line-height: 15px;
+    font-weight: 540;
+    color: var(--w3);
+  }
+  & strong {
+    display: block;
+    font-size: 34px;
+    line-height: 40px;
+    font-weight: 570;
+    letter-spacing: -0.028em;
+    color: var(--w1);
+    font-stretch: 104%;
+  }
+  & strong i {
+    font-style: normal;
+    color: var(--w3);
+  }
+  & p {
+    display: flex;
+    gap: 9px;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--w3);
+    font-weight: 520;
+  }
+  & p .later {
+    display: flex;
+    gap: 9px;
+    margin-left: 12px;
+  }
+}
+.glass .line {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  margin: 0 20px 0 22px;
+  cursor: ew-resize;
+  outline: 0;
+  touch-action: pan-y;
+  & canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  & .line-word {
+    position: absolute;
+    top: 0;
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--w3);
+  }
+  & .line-rule {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1px;
+    background: linear-gradient(transparent, rgba(var(--t1), 0.85) 22%, rgba(var(--t1), 0.85) 84%, transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  & .line-rule.on {
+    opacity: 1;
+  }
+  & .line-dot {
+    position: absolute;
+    left: -4.5px;
+    top: -4.5px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow:
+      0 0 0 4px rgba(var(--t2), 0.2),
+      0 1px 5px rgba(0, 0, 0, 0.5);
+  }
+  & .line-say {
+    position: absolute;
+    top: 18px;
+    font-style: normal;
+    font-size: 11px;
+    line-height: 16px;
+    white-space: pre;
+    color: var(--w1);
+    background: rgba(var(--g2), 0.8);
+    border-radius: calc(6px * var(--k));
+    padding: 5px 10px;
+    box-shadow:
+      inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
+      0 4px 16px rgba(0, 0, 0, 0.35);
+    pointer-events: none;
+  }
+}
+.home .vial {
+  padding: 8px 20px 15px 22px;
+  flex: none;
+  & .tube {
+    display: flex;
+    height: 8px;
+    border-radius: 3px;
+    overflow: hidden;
+    gap: 1.5px;
+    box-shadow:
+      0 0 0 2.5px rgba(var(--g0), 0.34),
+      0 0 0 3px rgba(var(--t3), 0.13);
+  }
+  & .tube i {
+    min-width: 1px;
+    background: var(--of);
+    opacity: 0.86;
+    transition: flex-grow 0.5s var(--ease);
+  }
+  & .keys {
+    display: flex;
+    gap: 18px;
+    margin-top: 9px;
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    color: var(--w2);
+  }
+  & .keys > * {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: calc(4px * var(--k));
+  }
+  & .keys button:hover {
+    color: var(--w1);
+  }
+  & .keys i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+  & .keys i.more {
+    background: var(--w4);
+  }
+  & .keys b {
+    font-weight: 500;
+    color: var(--w3);
+  }
+}
+.home .needs {
+  flex: none;
+  & .list {
+    flex: none;
+    max-height: 204px;
+    padding-bottom: 9px;
+    mask: none;
+  }
+  & .need {
+    min-height: 46px;
+  }
+  & .need .name b {
+    display: block;
+    font-weight: 560;
+    line-height: 17px;
+  }
+  & .need .name small {
+    display: block;
+    margin: 0;
+    line-height: 15px;
+  }
+  &.warm .title {
+    color: rgb(var(--s));
+  }
+  &.warm .title .dim,
+  &.warm .need small {
+    color: rgba(var(--s), 0.66);
+  }
+  &.warm .need .face:not(:has(.coin)) {
+    color: rgb(var(--s));
+  }
+}
+.home .coming {
+  flex: 1 1 0;
+}
+.home .coming.short {
+  flex: none;
+}
+.home .while {
+  flex: none;
+}
+.home :is(.coins, .coming, .offer, .movers) .list {
+  display: flex;
+  flex-direction: column;
+}
+.home :is(.have, .soon) {
+  flex: 1 0 30px;
+  max-height: 37px;
+}
+@media (min-height: 1300px) {
+  .home {
+    grid-template-rows: minmax(300px, 36%) minmax(0, 1fr);
+  }
+  .home :is(.have, .soon) {
+    max-height: 46px;
+  }
+  .home .trades .trade {
+    min-height: 54px;
+  }
+  .home .tile .item {
+    max-height: none;
+  }
+}
+.home .soon {
+  & .way {
+    width: 56px;
+    height: 18px;
+  }
+  & .far {
+    width: 62px;
+    color: var(--w3);
+  }
+  & .name {
+    font-weight: 480;
+  }
+  &.timed .far {
+    color: var(--w1);
+  }
+}
+.home .trades {
+  flex: 0 1 auto;
+  min-height: 120px;
+  & .trade {
+    min-height: 47px;
+    gap: 12px;
+  }
+  & .trade > .face,
+  & .trade > .face .coin {
+    width: 26px;
+    height: 26px;
+  }
+  & .trade .coin.letters {
+    line-height: 26px;
+    font-size: 10px;
+  }
+  & .trade > .name {
+    flex: 0 0 118px;
+  }
+  & b {
+    display: block;
+    font-weight: 580;
+    line-height: 17px;
+  }
+  & .name small {
+    display: block;
+    margin: 0;
+    line-height: 15px;
+  }
+  & .two {
+    flex: 0 0 92px;
+    text-align: right;
+  }
+  & .two b {
+    font-weight: 540;
+  }
+  & .two small {
+    font-size: 11px;
+    line-height: 15px;
+    display: block;
+  }
+}
+.home .have {
+  & .name {
+    flex: 1 1 0;
+  }
+  & .way {
+    width: 104px;
+    height: 20px;
+    margin-left: 8px;
+  }
+  & .n {
+    width: 88px;
+    color: var(--w1);
+  }
+  & .each {
+    width: 76px;
+    color: var(--w2);
+  }
+  & .made {
+    width: 84px;
+    font-size: 11.5px;
+  }
+  & .far {
+    width: 58px;
+  }
+}
+@media (max-width: 1700px) {
+  .home .have .each {
+    display: none;
+  }
+}
+@media (max-width: 1560px) {
+  .home .watch {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .home .watch > :nth-child(n + 5) {
+    display: none;
+  }
+  .home .have .way {
+    display: none;
+  }
+  .home .trades .trade > .name {
+    flex-basis: 104px;
+  }
+}
+.home .watch {
+  flex: 1 1 212px;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(92px, 1fr);
+  gap: 11px;
+}
+.home .tile .item {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 10px 12px 9px;
+  min-height: 0;
+  & .t-top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    line-height: 16px;
+  }
+  & .t-top b {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--w1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .t-top .face,
+  & .t-top .coin {
+    width: 16px;
+    height: 16px;
+  }
+  & .t-top .coin.letters {
+    line-height: 16px;
+    font-size: 7.5px;
+  }
+  & .way {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    margin: 7px 0 6px;
+  }
+  & .t-foot {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12.5px;
+    line-height: 16px;
+    font-weight: 540;
+    color: var(--w1);
+    text-align: left;
+  }
+  & .t-foot small {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--w3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.home.no-trades .watch {
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* ---- a sheet that floats over letters */
+.glass .sheet {
+  background: linear-gradient(rgba(var(--g3), 0.4), rgba(var(--g2), 0.52));
+  backdrop-filter: blur(26px) saturate(1.8) brightness(0.62);
+  box-shadow:
+    inset 0 0.75px 0.5px rgba(var(--t1), 0.46),
+    inset 0.5px 0 0.5px rgba(var(--t1), 0.13),
+    inset -0.5px 0 0.5px rgba(var(--t1), 0.13),
+    inset 0 -0.75px 0.5px rgba(var(--t1), 0.2),
+    0 1px 0 rgba(0, 0, 0, 0.4),
+    0 26px 80px -8px rgba(0, 0, 0, 0.72),
+    0 6px 22px rgba(0, 0, 0, 0.4);
+}
+/* its ground, and over that its own tint and rim */
+.glass .ghost {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.glass i.ghost {
+  background: inherit;
+  box-shadow: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass *,
+  .glass .pane {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01s !important;
+  }
+}
+.glass .line-why {
+  position: absolute;
+  left: 0;
+  top: 26px;
+  bottom: 30px;
+  display: grid;
+  align-content: center;
+  pointer-events: none;
+}
+.glass .line-why .words {
+  padding: 0;
+  color: var(--w3);
+}
+.home .list-empty {
+  flex: 1 1 auto;
+}
+/* nothing to offer: one line, and what somebody owns takes the room */
+.home .offer:not(:has(.item)) {
+  flex: none;
+}
+.home .own:not(:has(.offer .item)) .coins {
+  flex: 1 1 0;
+}

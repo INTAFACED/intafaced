@@ -66,7 +66,6 @@ import * as m_campaigns_referral_procedures from './campaigns-referral-procedure
 import * as m_campaigns_rewards_procedures from './campaigns-rewards-procedures.js';
 import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
 import * as m_campaigns_tasks_procedures from './campaigns-tasks-procedures.js';
-import * as m_dex_procedures from './dex-procedures.js';
 import * as m_home_work_items_procedures from './home-work-items-procedures.js';
 import * as m_identity_account_appeal_procedures from './identity-account-appeal-procedures.js';
 import * as m_identity_account_closure_procedures from './identity-account-closure-procedures.js';
@@ -695,17 +694,6 @@ const part_campaigns_risk_procedures: readonly ProcedureRecord[] = [
 const part_campaigns_tasks_procedures: readonly ProcedureRecord[] = [
   m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_LIST,
   m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_CLAIM,
-];
-
-const part_dex_procedures: readonly ProcedureRecord[] = [
-  m_dex_procedures.DEX_HEALTH,
-  m_dex_procedures.DEX_QUOTE,
-  m_dex_procedures.DEX_AUTH_CHALLENGE,
-  m_dex_procedures.DEX_AUTH_VERIFY,
-  m_dex_procedures.DEX_AUTH_REFRESH,
-  m_dex_procedures.DEX_AUTH_LOGOUT,
-  m_dex_procedures.DEX_AUTH_LOGOUT_ALL,
-  m_dex_procedures.DEX_ORDERS_COUNT,
 ];
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
@@ -2062,7 +2050,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_rewards_procedures,
   ...part_campaigns_risk_procedures,
   ...part_campaigns_tasks_procedures,
-  ...part_dex_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,

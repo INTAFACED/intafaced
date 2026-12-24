@@ -1,0 +1,314 @@
+/**
+ * A finger on a picture of prices. On a chart that is only looked at it shows a line, the time and the exact price at once, above the thumb.
+ * On one with a line of yours it takes that line by its own place, never by jumping to the finger, and a loupe over the thumb says the price
+ * and what it costs in the same moment. Everything else on the picture still scrolls the page. Crossing the entry, a stop or a target ticks.
+ */
+import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { fromPixel, toPixel } from '../../base/dec.ts';
+import type { Candle, Dec, Market } from '../../plug.ts';
+import { words, type Mark, type Span } from '../columns/chart.tsx';
+import { day, hour, pct, priced, tone } from '../columns/kit.tsx';
+import { tick } from './touch.ts';
+
+/** What a chart says about itself each time it was drawn. While a line is dragged `still` keeps its prices in their place. */
+export interface Seen {
+  lo: number;
+  hi: number;
+  top: number;
+  bottom: number;
+  plot: number;
+  pitch: number;
+  bars: readonly Candle[];
+  still: { current: { lo: number; hi: number } | null };
+  again(): void;
+}
+/** How near the line a finger takes it, in px. */
+const NEAR = 30;
+interface Props {
+  m: Market | null;
+  marks: readonly Mark[];
+  span?: Span;
+  /** The line that can be dragged is the one marked `new`. */ drag?: ((p: Dec) => void) | undefined;
+  /** What it would cost or bring there. */ says?: ReactNode;
+  children: ReactNode;
+}
+
+export function Finger({ m, marks, span = '1D', drag, says, children }: Props): JSX.Element {
+  const box = useRef<HTMLDivElement>(null),
+    rule = useRef<HTMLElement>(null),
+    dot = useRef<HTMLElement>(null),
+    tag = useRef<HTMLElement>(null),
+    loupe = useRef<HTMLDivElement>(null),
+    glass = useRef<HTMLCanvasElement>(null),
+    spot = useRef({ x: 0, y: 0 }),
+    [held, hold] = useState(false),
+    latest = useRef({ m, marks, span, drag });
+  latest.current = { m, marks, span, drag };
+  const seen = (): Seen | null => (box.current?.querySelector('canvas') as (HTMLCanvasElement & { seen?: Seen }) | null)?.seen ?? null;
+  useEffect(() => {
+    const el = box.current!;
+    let x0 = 0,
+      y0 = 0,
+      t0 = 0,
+      on = false,
+      grabbed = false,
+      moved = false,
+      mine_ = false,
+      from = 0,
+      was: number | null = null;
+    const at = (t: { clientX: number; clientY: number }): [number, number] => {
+      const r = el.getBoundingClientRect(),
+        z = r.width / (el.offsetWidth || 1) || 1;
+      return [(t.clientX - r.left) / z, (t.clientY - r.top) / z];
+    };
+    /** Ticks when a price passes one of the lines that end or began a trade. */
+    const cross = (now: number, skip?: string): void => {
+      if (was !== null)
+        for (const q of latest.current.marks)
+          if (['entry', 'stop', 'target', 'end', 'alert'].includes(q.kind) && q.kind !== skip) {
+            const v = toPixel(q.price);
+            if (was < v !== now < v) {
+              tick(q.kind === 'entry' ? 9 : 6);
+              break;
+            }
+          }
+      was = now;
+    };
+    const look = (x: number, y: number): void => {
+      const s = seen();
+      if (!s?.bars.length || !rule.current || !tag.current || !dot.current) return;
+      const { m: market, span: how } = latest.current,
+        n = s.bars.length,
+        i = Math.max(0, Math.min(n - 1, Math.floor((x - (s.plot - n * s.pitch)) / s.pitch))),
+        b = s.bars[i]!,
+        last = s.bars[n - 1]!,
+        X = s.plot - (n - i) * s.pitch + s.pitch / 2,
+        Y = s.bottom - ((b.c - s.lo) / (s.hi - s.lo || 1)) * (s.bottom - s.top);
+      if (!on) {
+        on = true;
+        el.dataset['on'] = '';
+      }
+      cross(b.c);
+      const by = last.c && b.c ? String(last.c / b.c - 1) : null,
+        [w, p, c] = [...tag.current.children] as HTMLElement[];
+      w!.textContent = how === '1D' || how === '1W' ? `${day(b.t)}, ${hour(b.t)}` : day(b.t);
+      p!.textContent = `${market?.quote === 'USDC' ? '$' : ''}${words(b.c, market)}`;
+      c!.textContent = i === n - 1 ? 'now' : `${pct(by, 1)} since`;
+      c!.className = i === n - 1 ? '' : tone(by, 3);
+      const wide = tag.current.offsetWidth,
+        room = el.offsetWidth - 10;
+      rule.current.style.transform = `translateX(${X}px)`;
+      dot.current.style.transform = `translate(${X}px,${Y}px)`;
+      tag.current.style.transform = `translate(${Math.max(0, Math.min(room - wide, X - wide / 2))}px,${y < 44 ? -30 : 0}px)`;
+    };
+    const rest = (): void => {
+      if (on) {
+        on = false;
+        delete el.dataset['on'];
+      }
+      if (grabbed) {
+        grabbed = false;
+        const s = seen();
+        if (s) {
+          s.still.current = null;
+          s.again();
+        }
+        hold(false);
+      }
+      was = null;
+    };
+    const mine = (): number | null => {
+      const s = seen(),
+        q = latest.current.marks.find((k) => k.kind === 'new');
+      return s && q ? s.bottom - ((toPixel(q.price) - s.lo) / (s.hi - s.lo || 1)) * (s.bottom - s.top) : null;
+    };
+    const pull = (y: number): void => {
+      const s = seen(),
+        { m: market, drag: put } = latest.current;
+      if (!s || !market || !put) return;
+      const g = s.still.current ?? s,
+        v = g.lo + ((s.bottom - y) / (s.bottom - s.top)) * (g.hi - g.lo);
+      if (v > 0) {
+        cross(v);
+        put(fromPixel(v, market.priceStep(v.toFixed(8))));
+      }
+    };
+    const start = (t: { clientX: number; clientY: number }, e: Event): void => {
+      const [x, y] = at(t),
+        s = seen();
+      x0 = t.clientX;
+      y0 = t.clientY;
+      t0 = e.timeStamp;
+      moved = mine_ = false;
+      was = null;
+      if (!s) return;
+      if (!latest.current.drag) {
+        look(x, y);
+        return;
+      }
+      // A line out of the picture is written at its edge, and is taken there.
+      const line = mine(),
+        here = line === null ? null : Math.max(8, Math.min(s.bottom - 4, line));
+      if (here === null || Math.abs(y - here) > NEAR) return;
+      if (e.cancelable) e.preventDefault();
+      grabbed = true;
+      from = here;
+      s.still.current = { lo: s.lo, hi: s.hi };
+      spot.current = { x: t.clientX, y: t.clientY };
+      tick(4);
+      hold(true);
+    };
+    const go = (t: { clientX: number; clientY: number }, e: Event): void => {
+      const [x, y] = at(t),
+        dx = Math.abs(t.clientX - x0),
+        dy = Math.abs(t.clientY - y0);
+      if (dx + dy > 8) moved = true;
+      // Only what the finger itself went counts: a sheet that grows under it moves the picture, not the price.
+      if (grabbed) {
+        if (e.cancelable) e.preventDefault();
+        spot.current = { x: t.clientX, y: t.clientY };
+        put();
+        pull(from + (t.clientY - y0) / (el.getBoundingClientRect().height / (el.offsetHeight || 1) || 1));
+        return;
+      }
+      if (!on) return;
+      // Sideways, or after a moment of rest, the finger reads prices; quickly up or down it scrolls the page or throws the sheet.
+      if (!mine_) {
+        if (dx + dy < 3) return;
+        if (dx > dy || e.timeStamp - t0 > 220) mine_ = true;
+        else {
+          rest();
+          return;
+        }
+      }
+      if (e.cancelable) e.preventDefault();
+      look(x, y);
+    };
+    const stop = (t: { clientX: number; clientY: number } | null, e: Event): void => {
+      const tapped = !!t && !moved && !grabbed && !!latest.current.drag && e.timeStamp - t0 < 350;
+      rest();
+      if (tapped) {
+        const [x, y] = at(t);
+        if (x < (seen()?.plot ?? 0)) {
+          tick(4);
+          pull(y);
+        }
+      }
+    };
+    const ts = (e: TouchEvent): void => {
+        if (e.touches.length === 1) start(e.touches[0]!, e);
+        else rest();
+      },
+      tm = (e: TouchEvent): void => {
+        if (e.touches[0]) go(e.touches[0], e);
+      },
+      te = (e: TouchEvent): void => stop(e.changedTouches[0] ?? null, e),
+      tc = (): void => rest();
+    let mouse = false;
+    const md = (e: PointerEvent): void => {
+        if (e.pointerType !== 'mouse') return;
+        mouse = true;
+        el.setPointerCapture(e.pointerId);
+        start(e, e);
+      },
+      mm = (e: PointerEvent): void => {
+        if (mouse) go(e, e);
+      },
+      mu = (e: PointerEvent): void => {
+        if (mouse) {
+          mouse = false;
+          stop(e, e);
+        }
+      };
+    el.addEventListener('touchstart', ts, { passive: false });
+    el.addEventListener('touchmove', tm, { passive: false });
+    el.addEventListener('touchend', te);
+    el.addEventListener('touchcancel', tc);
+    el.addEventListener('pointerdown', md);
+    el.addEventListener('pointermove', mm);
+    el.addEventListener('pointerup', mu);
+    return () => {
+      rest();
+      el.removeEventListener('touchstart', ts);
+      el.removeEventListener('touchmove', tm);
+      el.removeEventListener('touchend', te);
+      el.removeEventListener('touchcancel', tc);
+      el.removeEventListener('pointerdown', md);
+      el.removeEventListener('pointermove', mm);
+      el.removeEventListener('pointerup', mu);
+    };
+  }, []);
+  /** Over the thumb; where there is no room above, beside it. */
+  const put = (): void => {
+    const l = loupe.current;
+    if (!l) return;
+    const { x, y } = spot.current,
+      w = l.offsetWidth,
+      h = l.offsetHeight,
+      high = y - 58 - h,
+      over = high > 14;
+    l.style.transform = `translate3d(${over ? Math.max(10, Math.min(innerWidth - w - 10, x - w / 2)) : x > innerWidth / 2 ? 12 : innerWidth - w - 12}px,${over ? high : Math.max(14, y - h / 2)}px,0)`;
+  };
+  const mark = marks.find((q) => q.kind === 'new'),
+    price = held && mark ? mark.price : null;
+  useLayoutEffect(() => {
+    if (!held) return;
+    put();
+    const run = requestAnimationFrame(() => {
+      const from = box.current?.querySelector('canvas'),
+        to = glass.current,
+        s = seen(),
+        g = to?.getContext('2d');
+      if (!from || !to || !s || !g || !price) return;
+      const k = devicePixelRatio || 1,
+        W = to.clientWidth,
+        H = to.clientHeight,
+        r = s.still.current ?? s;
+      if (to.width !== Math.round(W * k)) {
+        to.width = Math.round(W * k);
+        to.height = Math.round(H * k);
+      }
+      const zoom = 1.7,
+        sw = W / zoom,
+        sh = H / zoom,
+        y = s.bottom - ((toPixel(price) - r.lo) / (r.hi - r.lo || 1)) * (s.bottom - s.top),
+        kx = from.width / (from.clientWidth || 1);
+      g.clearRect(0, 0, to.width, to.height);
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(from, Math.max(0, s.plot - sw) * kx, (y - sh / 2) * kx, sw * kx, sh * kx, 0, 0, to.width, to.height);
+    });
+    return () => cancelAnimationFrame(run);
+  }, [held, price, says]);
+  return (
+    <div className="finger" ref={box}>
+      {children}
+      <div className="fg-top">
+        {drag ? null : (
+          <>
+            <i ref={rule} className="fg-rule" />
+            <i ref={dot} className="fg-dot" />
+            <em ref={tag} className="fg-tag">
+              <small />
+              <b />
+              <span />
+            </em>
+          </>
+        )}
+      </div>
+      {held && price && m
+        ? createPortal(
+            <div className="loupe" ref={loupe} aria-hidden>
+              <canvas ref={glass} />
+              <b>
+                {m.quote === 'USDC' ? '$' : ''}
+                {priced(m, price)}
+              </b>
+              {says ? <span>{says}</span> : null}
+            </div>,
+            box.current?.closest('.ph') ?? document.body,
+          )
+        : null}
+    </div>
+  );
+}

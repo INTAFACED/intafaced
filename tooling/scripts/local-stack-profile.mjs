@@ -52,7 +52,6 @@ const PROFILED = new Set([
   'tax',
   'protocol',
   'indexer',
-  'dex',
   'campaigns',
   'ws',
   'edge',

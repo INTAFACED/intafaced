@@ -66,6 +66,20 @@ it('opens for an account on the list, and after a sign-out leaves only when the 
   expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
 });
 
+// Catches: a page that stands empty until the sign-in has answered, and only then begins to fetch the screens.
+it('fetches the files while the server is still asked, and opens nothing before its yes', async () => {
+  const fetched = vi.fn();
+  vi.doMock('../next/boot', () => (fetched(), { open: () => (opened(), closed) }));
+  let answer: (one: Response) => void = () => undefined;
+  server(() => new Promise<Response>((done) => (answer = done)) as never);
+  const done = (await import('./next-door')).askForNext();
+  await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+  expect(opened).not.toHaveBeenCalled();
+  answer(session({ front: 'next' }));
+  await done;
+  expect(opened).toHaveBeenCalledOnce();
+});
+
 it('sends an account that is not on the list back, whatever visitors may see', async () => {
   server(() => session({}), 'next');
   await (await import('./next-door')).askForNext();
