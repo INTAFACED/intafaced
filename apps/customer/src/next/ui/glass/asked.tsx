@@ -1,4 +1,309 @@
+/**
+ * A question typed into the one line, answered from the person's own account: "why am i down", "what did i pay in fees this month", "how far to
+ * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
+ */
+import type { JSX } from 'react';
 import type { Row } from '../../base/command/index.ts';
+import { add, cmp, toPixel } from '../../base/dec.ts';
+import type { MarketId, Plug } from '../../plug.ts';
+import type { Told } from '../../plug/rest.ts';
+import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { known, type Page } from '../columns/trail.ts';
+import { became, told } from './since.ts';
+import { formsOf, namedIn } from './stage-ask.ts';
+import { notKnown, toldOf } from './stage-told.ts';
+import { whatIf } from './sums.tsx';
 
+const ASKS =
+  /^(why|what|whats|how|hows|where|which|when|who|whos|did|do|does|am|are|is|can|could|should|will|would|have|has|was|were|explain|my (worst|best)|(worst|best) (day|trade))\b|\?\s*$/i;
+/** `known`: the line itself has understood it already, as a sum, a price or a deed. */
+export type Asked = Told & {
+  /** The coin or share it is about, when it is about one, and the market its price comes from. */ coin?: Page;
+  market?: MarketId;
+  symbol?: string;
+  /** Where its one press leads. */ page?: readonly [string, Page];
+  /** The same for everybody. */ common?: boolean;
+  /** What stands small under it, when it isn't the usual words. */ foot?: string;
+};
+/** "What is btc": what the coin or the company is, and its own page. */
+function whatIs(plug: Plug, t: string): Asked | null {
+  const w =
+    /^(?:what|who|how much)(?:\s+is|\s+are|['’]?s)\s+(?:the |a |an |my )?(?:price (?:of|for) )?([^?]{2,30}?)(?:\s+(?:worth|at|trading at|right now|now|today))*\s*\?*$/i
+      .exec(t)?.[1]
+      ?.toLowerCase();
+  if (!w) return null;
+  const same = (x: string): boolean => bare(x) === bare(w),
+    all = plug.daily?.find(w, 4) ?? [],
+    a = (
+      all.find((f) => same(f.asset.symbol) || same(f.asset.name ?? '')) ??
+      (bare(w).length > 2 ? all.find((f) => bare(f.asset.name ?? '').startsWith(bare(w))) : undefined)
+    )?.asset;
+  if (a?.about) {
+    const name = a.name ?? a.symbol;
+    return {
+      title: name,
+      lines: [],
+      go: null,
+      topic: { id: a.id, title: name, text: a.about, go: null },
+      about: { kind: 'something else', id: null },
+      coin: { k: 'coin', id: a.id },
+      market: a.main,
+      symbol: a.symbol,
+    };
+  }
+  return null;
+}
+const bare = (x: string): string => x.toLowerCase().replace(/[^\p{L}\p{N}&]+/gu, '');
+const NOTHING = { topic: null, about: { kind: 'something else', id: null } } as const;
+/** "Why am I down today": everything they have, coins first, by the same sum that Home shows. A word about trades or fees asks the engine instead. */
+function whyMoved(plug: Plug, t: string): Asked | null {
+  if (
+    !/^(why|how come|what happened)\b.*\b(i|my|me)\b.*\b(up|down|los(e|t|ing)|loss|red|green|gain\w*|made|making|less|more|drop\w*|fall\w*|fell|rose|rising|money|account|total|balance)\b|^how (am i doing|much (\w+ )?(did|have) i (make|made|lose|lost|gain\w*))\b|^(what['’]?s? (is )?)?(my )?(pnl|p&l|profits?|results?) (today|this (week|month))$|^am i (up|down|winning|losing|making|in (profit|the (red|green)))\b/i.test(
+      t,
+    ) ||
+    /\b(trad\w+|fees?|funding|stops?|liquidat\w+|yesterday|last|ever|total|overall|all[- ]time|since|\d|(sun|mon|tues|wednes|thurs|fri|satur)day|weekend|ago|between|quarter|year|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(
+      t,
+    ) ||
+    namedIn(plug, t).length
+  )
+    return null;
+  const span = /\bmonth\b/i.test(t) ? '1M' : /\bweek\b/i.test(t) ? '1W' : '1D',
+    b = became(plug, span, null);
+  if (!b) return null;
+  const own = new Set((known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)).map((h) => h.asset)).size,
+    x = told(b, 4, own),
+    way = b.made < 0 ? 'down' : 'up',
+    d = (v: number): string => String(Math.round(v * 100) / 100),
+    line = (words: string, v: number) => ({ words, text: cash(d(v), true), good: v >= 0 });
+  return {
+    ...NOTHING,
+    title: `You are ${way} ${cash(d(Math.abs(b.made)))} ${span === '1D' ? 'in 24 hours' : span === '1W' ? 'in 7 days' : 'in 30 days'}`,
+    go: null,
+    page: ['Open what you own', { k: 'worth' }],
+    lines: [
+      ...x.each.map((c) => line(c.name, c.made)),
+      ...(x.more > 0 ? [line(`${x.more} more coins`, x.rest)] : []),
+      ...(b.trades || b.costs ? [line('Your trades, fees inside', b.trades + b.costs)] : []),
+    ],
+  };
+}
+/** "Which coin rose most today", of all that trade enough, or only of theirs. */
+function whichMoved(plug: Plug, t: string): Asked | null {
+  const m =
+    /^(?:which|what|whats|what['’]s|show(?: me)?|the|top|best|worst|biggest|strongest|weakest|hot(?:test)?|today['’]?s|my)?\b.*?\b(rose|risen|rising|rises|up|gain\w*|won|winn\w*|best|top|strongest|hot\w*|pump\w*|fell|fallen|falling|falls|down|los\w+|worst|weakest|drop\w*|dump\w*|mov\w+)\b/i
+      .exec(t)?.[1]
+      ?.toLowerCase();
+  if (
+    !m ||
+    !/\b(coins?|crypto\w*|tokens?|shares?|stocks?|markets?|compan\w+|ind(?:ex|ices|exes)|metals?|commodit\w+|currenc\w+|everything|most|today|biggest|gainers?|losers?|winners?|movers?|hot|pump\w*|dump\w*)\b/i.test(
+      t,
+    ) ||
+    /\b(i|my trades?|me|trades?|positions?|days?)\b(?!.*\bown\b)/i.test(t) ||
+    namedIn(plug, t).length
+  )
+    return null;
+  const way =
+      /^(fell|fall|down|los|worst|weak|drop|dump)/.test(m) || /\b(losers?|worst|fell|dropped|down)\b/i.test(t)
+        ? -1
+        : /^mov|\bmovers?\b/i.test(/\bmovers?\b/i.test(t) ? 'mov' : m)
+          ? 0
+          : 1,
+    rows = known(plug.daily?.board?.read())?.rows,
+    all = known(plug.daily?.assets?.read()) ?? [];
+  if (!rows) return null;
+  const mine = /\b(mine|own|my)\b/i.test(t) ? new Set((known(plug.holdings.read()) ?? []).map((h) => h.asset)) : null,
+    span = /\bmonth\b/i.test(t) ? 'month' : /\bweek\b/i.test(t) ? 'week' : 'day',
+    only = /\b(coins?|crypto\w*|tokens?)\b/i.test(t)
+      ? 'crypto'
+      : /\b(shares?|stocks?|compan\w+)\b/i.test(t)
+        ? 'stock'
+        : /\bind(ex|ices|exes)\b/i.test(t)
+          ? 'index'
+          : /\bmetals?\b/i.test(t)
+            ? 'metal'
+            : /\bcommodit/i.test(t)
+              ? 'commodity'
+              : /\bcurrenc/i.test(t)
+                ? 'currency'
+                : null;
+  const pool = all
+      .flatMap((a) => {
+        const v = rows[a.id]?.[span];
+        return v &&
+          (mine ? mine.has(a.symbol) : rows[a.id]!.counts) &&
+          (!only || a.group === only) &&
+          !/ - /.test(a.name ?? '') &&
+          !(only === 'stock' && /\b\d(\.\d)?x\b/i.test(a.name ?? ''))
+          ? [{ a, v: Number(v) }]
+          : [];
+      })
+      .sort((x, y) => (way ? (y.v - x.v) * way : Math.abs(y.v) - Math.abs(x.v))),
+    right = pool.filter((x) => !way || x.v * way > 0),
+    none = !right.length,
+    list = (none ? pool : right).slice(0, 6),
+    first = list[0];
+  if (!first) return null;
+  const name = (a: { name: string | null; symbol: string }): string => a.name ?? a.symbol,
+    when = span === 'day' ? 'today' : `in a ${span}`;
+  return {
+    ...NOTHING,
+    title: none
+      ? `Nothing ${mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
+      : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${mine ? ', of what you own' : ''}`,
+    go: null,
+    page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
+    common: !mine,
+    lines: list.map((x) => ({ words: name(x.a), text: pct(String(x.v), 2), good: x.v > 0 })),
+  };
+}
+export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
+  const t = text.trim();
+  if (whatIf(t) !== null) return null;
+  const is =
+    whyMoved(plug, t) ??
+    (known_ && !ASKS.test(t) && !/\b(price|fees?|funding|pnl|p&l|balance)\b/i.test(t) ? null : toldOf(plug, t)) ??
+    whichMoved(plug, t) ??
+    whatIs(plug, t) ??
+    (/^what(['’]?s| is)( the| an?)? \S+( \S+)?\s*\?*$/i.test(t) && namedIn(plug, t).length === 1
+      ? toldOf(plug, `how is ${namedIn(plug, t)[0]!.symbol} doing`)
+      : null);
+  if (is) return is;
+  if (known_ || t.length < 6 || !ASKS.test(t) || formsOf(plug, t).length) return null;
+  // The engine answers from this person's account. Asked about everybody, or about one coin its answer doesn't name, it would answer another question.
+  const own = /\b(i|my|me|mine|we|our)\b/i.test(t) || /\b(stops?|liquidat\w*|deposits?|withdraw\w*|transfer\w*|orders?|keys?)\b/i.test(t),
+    x = own ? (plug.rest?.told(t) ?? null) : null,
+    about = namedIn(plug, t)[0],
+    says =
+      x &&
+      (x.lines.length || x.days?.length || x.title.startsWith('No ')) &&
+      x.title !== 'I can’t answer that yet' &&
+      (!about || JSON.stringify([x.title, x.lines]).includes(about.symbol));
+  return says ? { ...x, foot: 'From your own account, as it is now.' } : /\s/.test(t) ? notKnown(plug, t) : null;
+}
 /** A line of the finder that would ask one more thing in a window of its own. There is no such window here, so it isn't offered. */
 export const endsHere = (r: Row): boolean => (r.do ?? r.acts?.[0]?.do)?.to === 'ask' || r.id === 'topic:person';
+/** Where the answer leads: only to rooms that are here. */
+export const leadsTo = (x: Asked): readonly [string, Page] | null =>
+  x.page
+    ? x.page
+    : x.coin
+      ? [`Open ${x.title}`, x.coin]
+      : x.go?.to === 'money'
+        ? ['Open Money', { k: 'money' }]
+        : x.go?.to === 'journal'
+          ? ['Open Activity', { k: 'activity' }]
+          : null;
+const easy = (w: string): string =>
+  plain(w)
+    .replace('Trading P&L before costs', 'Your trades, before that')
+    .replace('Net P&L', 'It made')
+    .replace('No declined orders found', 'No order of yours was refused')
+    .replace(/ · Est\. at stop$/, ', at its stop')
+    .replace(/withdrawable$/, 'can leave now')
+    .replace(/, with its coins$/, ' and its coins')
+    .replace(/^Check stops · (.+)$/, (_, w: string) => `${w.replace(/, ([^,]+)$/, ' and $1')} ${w.includes(',') ? 'have' : 'has'} no stop`)
+    .replace(/^(−?)(\$[\d.,]+) in 24 hours$/, (_, m: string, v: string) => `You are ${m ? 'down' : 'up'} ${v} in 24 hours`);
+
+/** Red is for what was lost. What is only held back, or missing, is amber. */
+const inkOf = (l: Told['lines'][number] & { good?: boolean }): string =>
+  l.good !== undefined
+    ? l.good
+      ? 'up'
+      : 'down'
+    : l.amount && l.amount.startsWith('-')
+      ? 'down'
+      : l.bad
+        ? 'warn'
+        : l.amount
+          ? tone(l.amount)
+          : '';
+/** How much of it they own, wherever it lies. */
+function Yours({ of }: { of: string }): JSX.Element | null {
+  const all = (useKnown(usePlug().holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+  if (!all.length) return null;
+  return (
+    <p>
+      <span>
+        You own{' '}
+        {many(
+          all.reduce((n, h) => add(n, h.amount), '0'),
+          5,
+        )}
+      </span>
+      <i />
+      <strong>{all.every((h) => h.value !== null) ? cash(all.reduce((n, h) => add(n, h.value!), '0')) : '–'}</strong>
+    </p>
+  );
+}
+export function ToldSum({ x }: { x: Asked }): JSX.Element {
+  const days = x.days?.filter((d, i, all) => d.amount !== null || all.some((y, j) => j > i && y.amount !== null)) ?? [],
+    far = Math.max(...days.map((d) => Math.abs(toPixel(d.amount ?? '0'))), 1e-9);
+  if (!x.lines.length && x.topic)
+    return (
+      <div className="a-told read">
+        {x.market ? (
+          <p>
+            <span>Price now</span>
+            <i />
+            <strong>
+              <Price id={x.market} live />
+              <Moved id={x.market} live />
+            </strong>
+          </p>
+        ) : null}
+        {x.symbol ? <Yours of={x.symbol} /> : null}
+        {x.topic.text.map((w) => (
+          <span key={w}>{w}</span>
+        ))}
+      </div>
+    );
+  return (
+    <div className="a-told">
+      {days.length > 1 ? (
+        <div className="a-days">
+          {days.map((d, i) => {
+            const v = toPixel(d.amount ?? '0'),
+              h = (Math.abs(v) / far) * 50;
+            return (
+              <span key={i} title={d.amount === null ? d.words : `${d.words} ${cash(d.amount, true)}`}>
+                {v ? (
+                  <i
+                    className={v > 0 ? 'up' : 'down'}
+                    style={v > 0 ? { bottom: '50%', height: `max(2px,${h}%)` } : { top: '50%', height: `max(2px,${h}%)` }}
+                  />
+                ) : null}
+                {days.length <= 12 || i % Math.ceil(days.length / 8) === 0 ? <small>{d.words}</small> : null}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+      {x.lines.slice(0, 6).map((l, i) => (
+        <p key={i}>
+          <span>{easy(l.words)}</span>
+          {l.part ? (
+            <i className="a-part">
+              <b
+                className={inkOf(l)}
+                style={{ left: `${Math.min(...l.part) * 100}%`, width: `max(2px,${Math.abs(l.part[1] - l.part[0]) * 100}%)` }}
+              />
+            </i>
+          ) : (
+            <i />
+          )}
+          <strong className={inkOf(l)}>{l.amount ? cash(l.amount) : (l.text ?? '')}</strong>
+        </p>
+      ))}
+    </div>
+  );
+}
+export const titleOf = (x: Told): string => easy(x.title);
+export const footOf = (x: Asked): string =>
+  x.foot ??
+  (x.common
+    ? 'Of everything that trades enough here.'
+    : x.lines.length || x.days?.length
+      ? 'From your own account, as it is now.'
+      : x.coin
+        ? ''
+        : 'The same for everybody.');
