@@ -376,8 +376,12 @@ export interface Keys {
 }
 /** What may place orders for this person without asking them each time, because their wallet allowed it. None of it can take money out. */
 export interface Trader {
-  /** `app`: this device, for the orders they press; another device's own permission isn't in this list. `stops`: the exits INTAFACED sets for them. */
-  id: 'app' | 'stops';
+  /** `app`: this device, for the orders they press. `stops`: the exits INTAFACED sets for them. Any other: another device of theirs. */
+  id: string;
+  /** Of another device: the `id` it has among `devices`, also after it was signed out. */
+  device: string | null;
+  /** Of another device: false once it is signed out, and then no order of it is taken. Null: nobody could say. */
+  signedIn: boolean | null;
   /** Null: it doesn't end by itself. */
   ends: Time | null;
   /** False: allowed, but the key it needs is not in this browser any more. */
