@@ -755,6 +755,26 @@ fn due_schedules(
     limit: i64,
     pause: Option<&dyn Pause>,
 ) -> Result<Vec<Vec<(String, i64)>>, OwnError> {
+    if pause.is_none() {
+        let rows = db::with_client(pool, |c| {
+            let rows = c.query(
+                "SELECT id::text, next_ordinal FROM agents.own_agent_schedules
+                  WHERE state = 'active' AND next_due_at <= now()
+                  ORDER BY next_due_at, id
+                  LIMIT $1",
+                &[&limit],
+            )?;
+            rows.iter()
+                .map(|r| Ok((r.try_get(0)?, i64::from(r.try_get::<_, i32>(1)?))))
+                .collect::<Result<Vec<_>, postgres::Error>>()
+                .map_err(Into::into)
+        })?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let count = usize::try_from(workers.max(1)).unwrap_or(1);
+        return Ok(vec![rows; count]);
+    }
     Ok(db::transaction(
         pool,
         IsolationLevel::RepeatableRead,
@@ -806,6 +826,13 @@ pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnErro
         execute_auto_run(deps, id)?;
     }
     let woke = due_schedules(pool, workers, 20, deps.pause)?;
+    if woke.iter().all(Vec::is_empty) {
+        return Ok(Tick {
+            claimed: 0,
+            runs: Vec::new(),
+            resumed: stale.len(),
+        });
+    }
     let claimed = std::thread::scope(|scope| {
         let handles: Vec<_> = woke
             .iter()

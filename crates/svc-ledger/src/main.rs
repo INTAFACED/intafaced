@@ -341,7 +341,7 @@ fn outbox_timer(store: &Store, relays: &[&dyn Relay], stop: &AtomicBool, log: &L
 }
 
 fn wait(every: Duration, stop: &AtomicBool) -> bool {
-    let step = Duration::from_millis(200);
+    let step = Duration::from_millis(500);
     let started = Instant::now();
     while started.elapsed() < every {
         if stop.load(Ordering::SeqCst) {
