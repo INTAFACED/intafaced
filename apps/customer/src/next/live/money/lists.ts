@@ -7,7 +7,7 @@ import type { VenueFill, VenueFundingPayment } from '../../../features/trade/ven
 import type { ApiResult } from '../../../shared/api';
 import type { Time } from '../../plug';
 import * as account from '../account';
-import { answered, api, owner, read, userId, venueStatus } from '../services';
+import { answered, api, owner, read, userId, venueSays } from '../services';
 import { all, derive, has, kept, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import { movedOf, namedIn, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
 import { names } from './named';
@@ -183,8 +183,11 @@ const passageOn = perKey((key) => {
 });
 /** What moved in and out of the person's wallet, on each network it uses. */
 export function passages(get: Get): { name: string; chainId: number; now: Answer<Passage> }[] {
-  const [user, { address }, { up }] = [get(userId), get(owner), get(venueStatus)];
+  const [user, { address }, says] = [get(userId), get(owner), get(venueSays)];
   if (user === null || address === null) return [];
+  // without it nothing says which coin is a dollar, nor which address is the exchange's own
+  if (!has(says)) return [{ name: networkLabel(APP_CHAIN_ID).name, chainId: APP_CHAIN_ID, now: says }];
+  const up = says.value;
   return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].map((chainId) => {
     const sure = [
       ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),
@@ -283,6 +286,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
   const own = !bank ? [] : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   if (waits) return LOADING;
+  const says = get(venueSays);
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];
   const traded = newestFills({ all: fills ?? NONE, fresh: has(week) ? week.value : NONE });
   const funding = newestFunding({ all: paid ?? NONE, fresh: has(weekPaid) ? weekPaid.value : NONE });
@@ -297,7 +301,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     apart: beside ?? NONE,
     passed: inWallet(passed.map((one) => one.rows)),
     own: own ?? NONE,
-    door: get(venueStatus).up?.deposit?.address ?? null,
+    door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
   });
   return {

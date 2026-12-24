@@ -230,6 +230,12 @@ describe('sending to somebody out of the wallet', () => {
   it.each([
     [{}, '80.5', 'USDC', '80 USDC may leave your wallet now.'],
     [{}, '1', 'BTC', 'Your wallet holds no BTC that can be sent.'],
+    [
+      { wallet: 0n, namesakes: [{ asset: 'USDC', amount: '25' }] },
+      '4.27',
+      'USDC',
+      'The 25 USDC in your wallet are another coin with the same name, so they can’t be sent from here.',
+    ],
     [{ gas: 0n }, '1', 'USDC', 'Your wallet needs a little ETH on Base Sepolia first, to pay the network.'],
     [{ gas: 1n }, '1', 'USDC', 'Your wallet has too little to pay the network. Nothing left.'],
     [{ gasPrice: null }, '1', 'USDC', 'The network doesn’t say what it takes right now. Nothing left. Try again in a moment.'],

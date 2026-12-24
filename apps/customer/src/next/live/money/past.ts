@@ -77,6 +77,8 @@ const SMALL = dec('1')!;
 const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
 
 export const isDollar = (asset: string) => PAR_ASSETS.has(asset);
+/** What a coin goes by here. One that calls itself a dollar and isn't one of those the exchange takes has a name of its own: every screen reads "USDC" as dollars. */
+export const calledHere = (asset: string, sure: boolean): string => (sure || !isDollar(asset) ? asset : `Other ${asset}`);
 /** What an amount of a coin was worth at a moment. Null: its price then isn't known. */
 export function worthAt(leg: Pick<Leg, 'asset' | 'amount'>, at: Time, price: PastIn['price']): Scaled | null {
   if (leg.amount === ZERO || isDollar(leg.asset)) return leg.amount;

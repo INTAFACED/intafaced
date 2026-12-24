@@ -7,7 +7,7 @@ import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/deci
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
-import { isDollar } from './past';
+import { calledHere, isDollar } from './past';
 
 export interface Leg {
   readonly where: Where;
@@ -454,7 +454,7 @@ export function movedOf(all: Lists): Moved[] {
     // one coin went and another came in the same transaction: an exchange of one for the other
     const swap = rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
     for (const one of rows) {
-      const amount = one.way === 'in' ? of(one.amount) : -of(one.amount);
+      const [asset, amount] = [calledHere(one.asset, one.sure), one.way === 'in' ? of(one.amount) : -of(one.amount)];
       const door = one.way === 'out' && all.door !== null && low(one.with) === low(all.door);
       out.push({
         ...plain,
@@ -464,7 +464,7 @@ export function movedOf(all: Lists): Moved[] {
         to: door ? 'trading' : null,
         what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
         state: one.failed ? 'failed' : door ? 'on its way' : 'done',
-        words: `${one.asset} ${door ? 'on its way' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
+        words: `${asset} ${door ? 'on its way' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
           : swap
@@ -472,7 +472,7 @@ export function movedOf(all: Lists): Moved[] {
             : door
               ? 'To trading'
               : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
-        asset: one.asset,
+        asset,
         amount: str(amount),
         where: 'wallet',
         other: door || swap ? null : one.with,
