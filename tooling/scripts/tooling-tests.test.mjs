@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildFilters, classify, readEdges } from '../ci/ci-affected.mjs';
-import { NEEDS_BUILD, RUN_CONTEXT, runFiles, shardFiles, testFiles } from './tooling-tests.mjs';
+import { forChange, NEEDS_BUILD, RUN_CONTEXT, runFiles, runsAlways, shardFiles, testFiles } from './tooling-tests.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling/scripts/tooling-tests.mjs');
@@ -31,6 +31,29 @@ test("past the whole run's limit, the files not started are not run, and say so"
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('until the launch a change to product files alone runs only the files marked for it; anything else, or nobody knowing, runs all', () => {
+  const text = { 'a.test.mjs': '// tooling-tests: always. The book.\n', 'b.test.mjs': "import test from 'node:test';\n" };
+  const run = (changed, early = true) => forChange(Object.keys(text), changed, (f) => text[f], early);
+  const all = Object.keys(text);
+  assert.deepEqual(run(['services/svc-bank/src/a.ts', 'crates/svc-ledger/src/lib.rs', 'docs/a.md', 'AGENTS.md']), ['a.test.mjs']);
+  for (const other of [
+    'tooling/ci/gates.mjs',
+    '.github/workflows/ci.yml',
+    'docker-compose.apps.yml',
+    'apps/customer/tests/real-app/J-a-01.pw.mjs',
+  ])
+    assert.deepEqual(run(['services/svc-bank/src/a.ts', other]), all, other);
+  assert.deepEqual(run(null), all, 'a diff that could not be read');
+  assert.deepEqual(run([]), all);
+  assert.deepEqual(run(['services/svc-bank/src/a.ts'], false), all, 'at the launch');
+  const marked = testFiles().filter((f) => runsAlways(readFileSync(join(ROOT, f), 'utf8')));
+  assert.deepEqual(marked, [
+    'tooling/ci/svc-ledger-source-scans.test.mjs',
+    'tooling/infra/compose-guards.test.mjs',
+    'tooling/scripts/beta-stack.test.mjs',
+  ]);
 });
 
 test("end to end: no test file sees the run's branch or event, so a beta/ pull request's run judges like main's", () => {

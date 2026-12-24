@@ -65,10 +65,11 @@ jobs:
         timeout-minutes: 10 # a hung gate stops here
         run: pnpm gates --without-tooling-tests
       # A step here and no job of its own: setting a machine up took longer than the tests. The merge seal asks for it by name.
+      # Until the launch a change to product files alone runs only the tests marked for it, and main runs them all right after.
       - name: Tooling tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         timeout-minutes: 10
-        run: node tooling/scripts/tooling-tests.mjs
+        run: node tooling/scripts/tooling-tests.mjs ${{ github.event_name == 'pull_request' && '--changed-since HEAD^1' || '' }}
 
   rules:
     name: Rules from main
@@ -581,6 +582,10 @@ jobs:
             fi
             node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
             if [ "$CHAIN" = true ]; then echo 'protocol=true' >> "$GITHUB_OUTPUT"; fi
+          elif [ "$SHARD" = next ]; then
+            # The new front's own tests, and the door today's app opens it through (ci-affected.mjs)
+            echo '@intafaced/customer' > "$RUNNER_TEMP/filters.txt"
+            echo 'src/next/ src/app/next-door.test.ts' > "$RUNNER_TEMP/only.txt"
           else
             node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
             node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
@@ -658,6 +663,7 @@ jobs:
           if [ "$ONLY" = true ]; then extra+=(--only); fi
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
+          if [ -s "$RUNNER_TEMP/only.txt" ]; then read -ra paths < "$RUNNER_TEMP/only.txt"; piece=(-- "${paths[@]}"); fi
           pnpm test --continue --concurrency=3 --summarize "${extra[@]}" "${filters[@]}" "${piece[@]}" 2>&1 | tee "$RUNNER_TEMP/test-output.log"
       - name: Record this job's test results
         id: record

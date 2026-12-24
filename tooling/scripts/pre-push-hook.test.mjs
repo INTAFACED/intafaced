@@ -162,6 +162,26 @@ test('no oxlint in the worktree: the push is refused, with how to install it, ne
   }
 });
 
+test('until the launch a push waits for no lint and needs no install, and a secret still stops it; any other word is strict', () => {
+  const phase = (word) => ({ 'tooling/ci/phase.mjs': `export const PHASE = '${word}';\n` });
+  const change = copy(["paidOwed: 'Owed, not collected yet',"]);
+  for (const [base, code] of [
+    [{ ...RATCHET, ...phase('building') }, 0],
+    [{ ...RATCHET, ...phase('launch') }, 1],
+    [{ ...RATCHET, ...phase('bulding') }, 1],
+    [{ ...RATCHET, ...RED_SCAN, ...phase('building') }, 1],
+  ]) {
+    const p = plant({ prettier: 'exit 0', base: { ...base, ...copy([]) }, change });
+    try {
+      const r = p.push();
+      assert.equal(r.code, code, r.out);
+      if (base[Object.keys(RED_SCAN)[0]]) assert.match(r.out, /- secrets/);
+    } finally {
+      p.done();
+    }
+  }
+});
+
 test('a pushed workflow that may write statuses is refused, named; one that only reads goes through', () => {
   const workflow = (perm) =>
     `on: pull_request\npermissions:\n  ${perm}\njobs:\n  j:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo\n`;

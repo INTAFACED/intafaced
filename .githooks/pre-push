@@ -1,8 +1,9 @@
 #!/bin/sh
 #
 # Refuses what would do harm the moment it is pushed: a push to main, a workflow that may write statuses or checks, and
-# a secret (this repository is public). It also runs CI's lint ratchet, which takes seconds. Everything else is checked
-# on GitHub. --no-verify bypasses this hook; the ruleset on main is what holds.
+# a secret (this repository is public). From the launch on it also runs CI's lint ratchet; until then only CI does, because
+# it held up every push (project-state decision PR #5549). Everything else is checked on GitHub. --no-verify bypasses this
+# hook; the ruleset on main is what holds.
 
 TOP=$(git rev-parse --show-toplevel)
 ZERO=0000000000000000000000000000000000000000
@@ -65,7 +66,9 @@ if [ -n "$FILES" ] && [ -f tooling/ci/secret-scan.mjs ] && ! node tooling/ci/sec
 fi
 
 # A push whose every branch is proto/* is a design trial that never merges, so it skips the lint (project-state#5004).
-if [ -f tooling/ci/lint-ratchet.mjs ] && awk -v zero="$ZERO" '$2 != zero && $3 !~ /^refs\/heads\/proto\/./ { found = 1 } END { exit !found }' "$PUSHED"; then
+# Until the launch no push runs it. A phase file that is missing or says anything else is as strict as the launch.
+if ! grep -qx "export const PHASE = 'building';" tooling/ci/phase.mjs 2>/dev/null &&
+  [ -f tooling/ci/lint-ratchet.mjs ] && awk -v zero="$ZERO" '$2 != zero && $3 !~ /^refs\/heads\/proto\/./ { found = 1 } END { exit !found }' "$PUSHED"; then
   if [ ! -x node_modules/.bin/oxlint ]; then
     echo "  ✖ lint-ratchet needs this worktree's oxlint — push refused. Install it: pnpm install --frozen-lockfile --prefer-offline" >&2
     refuse 'lint-ratchet (no oxlint)'

@@ -67,7 +67,7 @@ export function judgeCi({ run, jobs, files, early = building }) {
     const parts = width('Tests') || SHARD_COUNT;
     for (let i = 1; i <= parts; i++) if (results.get(`Tests (${i}/${parts})`) !== 'success') missing.push(`Tests (${i}/${parts})`);
   } else if (flags.affected && !ran(/^Tests \(/)) missing.push('Tests');
-  if (files === null || reachesMoneyScreens(files)) {
+  if (files === null || reachesMoneyScreens(files, early)) {
     if (!ran(/^Money rooms \(/)) missing.push('Money rooms');
     if (!early && !ran(/^Perp desk frame \(/)) missing.push('Perp desk frame');
   }

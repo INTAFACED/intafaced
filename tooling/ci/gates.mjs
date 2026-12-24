@@ -12,7 +12,9 @@ export const GATES = [
   {
     id: 'tooling-tests',
     script: 'tooling/scripts/tooling-tests.mjs',
-    doctrine: 'merge condition (2026-10-13); every tooling test on every PR (owner decision 2026-10-31)',
+    doctrine:
+      'merge condition (2026-10-13); every tooling test on every PR (owner decision 2026-10-31), until the launch on every ' +
+      'PR that changes more than product files (project-state decision PR #5549)',
     why:
       'the unit tests of the tools that decide what may merge and of the local test stack: every tooling/scripts/*.test.mjs, ' +
       'including gate-files (which files need the CI review), gate-gh (a 403 or 429 stops) and ' +
@@ -178,10 +180,15 @@ function manifestCheck() {
           '      Put the `pnpm gates` step back, rather than re-listing individual scans as steps.',
       );
     }
-    if (/--without-tooling-tests\b/.test(ci) && !/^ +run: node tooling\/scripts\/tooling-tests\.mjs$/m.test(ci)) {
+    if (
+      /--without-tooling-tests\b/.test(ci) &&
+      !/^ +run: node tooling\/scripts\/tooling-tests\.mjs(?: \$\{\{ github\.event_name == 'pull_request' && '--changed-since HEAD\^1' \|\| '' \}\})?$/m.test(
+        ci,
+      )
+    ) {
       problems.push(
         '.github/workflows/ci.yml skips tooling-tests in `pnpm gates` without running all of `tooling/scripts/tooling-tests.mjs`.\n' +
-          '      Every tooling test must still run on every PR.',
+          '      The tooling tests must still run on every PR; that script says which until the launch.',
       );
     }
   }
