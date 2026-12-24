@@ -126,7 +126,13 @@ function toldOf(row: StoredVenueAction, symbol: string): VenueOwnAction[] {
 
 export async function readOwnActions(
   store: Pick<PreparedActionStore, 'signedInMarket'>,
-  ask: { readonly userId: string; readonly account: UserVenueAccount; readonly symbol: string; readonly since: Date },
+  ask: {
+    readonly userId: string;
+    readonly account: UserVenueAccount;
+    readonly symbol: string;
+    readonly since: Date;
+    readonly until: Date | null;
+  },
   now: Date,
 ): Promise<VenueOwnActions> {
   const rows = await store.signedInMarket({ ...ask, kinds: TRADE_KINDS, limit: VENUE_OWN_ACTIONS_MOST + 1 });
