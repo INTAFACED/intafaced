@@ -30,6 +30,7 @@ import {
   readyToTrade,
   secondDesk,
   send,
+  signInThere,
   signOutThere,
   theTrade,
   windowsAway,
@@ -233,7 +234,7 @@ test('only an account on the server’s list gets the new front, stays signed in
 });
 
 // Catches: a browser that used the new front and lost its sign-in finding no way back in: the desk drawn at the sign-in page too, or
-// a button that leads nowhere (#17252). The unit test of the door presses nothing and draws no page.
+// a button that leads nowhere (#17252). The unit tests of the door press nothing and draw no page.
 test('with the new front open to everybody, a browser whose sign-in is gone signs in again', async ({ page }) => {
   test.setTimeout(180_000);
   const { listed, other } = run.read();
@@ -248,10 +249,7 @@ test('with the new front open to everybody, a browser whose sign-in is gone sign
     await page.goto('/trade/futures?symbol=ETH-PERP');
     await expectFront(page, 'next');
     await goToSignIn(page);
-    await expectFront(page, 'today');
-    await page.fill('input[name=identifier]', other.email);
-    await page.fill('input[name=password]', other.password);
-    await page.getByRole('button', { name: /^sign in$/i }).click();
+    await signInThere(page, other);
     await expect(page, 'back where the person was').toHaveURL(/\/trade\/futures\?.*ETH-PERP/);
     await page.reload();
     await expectFront(page, 'next');
@@ -259,7 +257,9 @@ test('with the new front open to everybody, a browser whose sign-in is gone sign
 
     // The same by the address of the sign-in page alone.
     await signOutBrowser(page.context());
-    await signIn(page, other, '/verification');
+    await page.goto('/login?redirect=/verification');
+    await expectFront(page, 'next');
+    await signInThere(page, other);
     // A link in a mail opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
     // has said who they are. It never says so there (#17275).
     const onTheLink = () => new URL(page.url()).pathname === '/confirm-email';

@@ -90,11 +90,12 @@ it('sends an account that is not on the list back, whatever visitors may see', a
   expect(reload).toHaveBeenCalledOnce();
 });
 
-// Catches: a browser that used the new front and lost its sign-in getting the desk at the sign-in page too, with nothing there to
-// sign in with (#17252), and the same for a link in a mail that only today's front has a page for.
+// Catches: a browser that used the new front and lost its sign-in getting the desk where it asked for a page to sign in with
+// (#17252). The new front draws `/login` itself; making an account, a lost password and a link in a mail still have only today's page.
 it.each([
   ['a visitor at the desk', '/trade/futures', refused, true],
-  ['a visitor at the sign-in page', '/login', refused, false],
+  ['a visitor at the sign-in page', '/login', refused, true],
+  ['a visitor who makes an account', '/register', refused, false],
   ['a visitor who has lost the password', '/findPwd', refused, false],
   ['a visitor with the link of a mail', '/completePasswordReset', refused, false],
   ['a signed-in person at the sign-in page', '/login', () => session({ front: 'next' }), true],

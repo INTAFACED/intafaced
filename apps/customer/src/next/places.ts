@@ -28,6 +28,7 @@ const PARTS: Readonly<Record<string, string>> = {
   'money/send': '/money/move?do=send',
   'money/withdraw': '/money/move?do=withdraw',
 };
+const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal)(\/|$)/;
 const ASKED: Readonly<Record<string, string>> = { deposit: 'add', send: 'send', withdraw: 'withdraw' };
 
 /** What this address asks for, in the same words as today's app: both open the same thing. */
@@ -48,6 +49,7 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PATHS.money) return { room: 'money' };
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
+  if (path === PATHS.door) return { room: 'door' };
   return { room: 'home' };
 }
 
@@ -57,5 +59,20 @@ export function hrefOf(to: Visit): string {
   if (to.room === 'door') return `${PATHS.door}?${new URLSearchParams({ redirect: PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
 }
+/** The door, with the way back to where somebody is now. */
+export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>): string =>
+  `${PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
+/** Where the door leads back to: a page of this app that isn't itself a way in, or null. Anything else in the address is somebody else's idea. */
+export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>): string | null {
+  const asked = new URLSearchParams(search).get('redirect');
+  if (!asked?.startsWith('/')) return null;
+  try {
+    const to = new URL(asked, origin);
+    return to.origin !== origin || to.username || to.password || WAY_IN.test(to.pathname) ? null : to.pathname + to.search + to.hash;
+  } catch {
+    return null;
+  }
+}
 /** Whether the new front draws it. */
-export const drawn = (to: Visit): boolean => inNext(hrefOf(to).split('?')[0]!);
+export const drawnAt = (href: string): boolean => inNext(href.split(/[?#]/)[0]!);
+export const drawn = (to: Visit): boolean => drawnAt(hrefOf(to));
