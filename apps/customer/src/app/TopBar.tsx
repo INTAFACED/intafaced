@@ -1,14 +1,16 @@
-import { useId, useRef, useState } from 'react';
+import { Suspense, useId, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { handleNamed } from '../data/identity';
 import { useSession } from '../features/session/session';
+import { lazyPart, STAY_ON_PAGE } from '../shared/lazy-room';
 import { useResource } from '../shared/resource';
 import type { BarParts } from '../shared/bar-slots';
 import { useEventListener } from '../shared/outside';
 import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
-import { AccountMenuBody } from './AccountMenu';
+
+const AccountMenuBody = lazyPart(() => import('./AccountMenu').then((m) => ({ default: m.AccountMenuBody })), STAY_ON_PAGE);
 
 export function usePopup() {
   const [open, setOpen] = useState(false);
@@ -59,7 +61,9 @@ export function AccountButton({ avatar = false, parts = 'tb', onSignOut }: { ava
       </Button>
       {open && (
         <div className={`${parts}-popover ${parts}-account-menu`} id={id}>
-          <AccountMenuBody parts={parts} close={() => setOpen(false)} onSignOut={onSignOut} />
+          <Suspense fallback={null}>
+            <AccountMenuBody parts={parts} close={() => setOpen(false)} onSignOut={onSignOut} />
+          </Suspense>
         </div>
       )}
     </div>

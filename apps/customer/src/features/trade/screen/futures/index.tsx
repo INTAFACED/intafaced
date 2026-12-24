@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { Skeleton } from '@intafaced/ui/lit';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { useSession } from '../../../session';
 import { useVenueMode } from '../../use-venue-mode';

@@ -23,6 +23,7 @@ import { JOURNAL_POLL_MS } from '../../venue/poll';
 import { useDeskTable, type DeskColumnKeys } from '../../venue/table-view';
 import { displayCents } from '../../../../shared/money';
 import { amountAtStep, moneyAtStep } from '../../venue/own-step';
+import './pnl.css';
 import { UNKNOWN } from '../../../../data';
 import { TRADE_HISTORY_HREF } from '../../../../shared/trade-history';
 import { useBalance, useDeskView } from '../futures/desk-view';

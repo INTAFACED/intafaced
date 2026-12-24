@@ -1379,9 +1379,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           if (key !== '' && key !== fromHeader) throw new VenueWireError('with an Idempotency-Key, leave actionKey out');
           key = fromHeader;
         }
-        const onVenue = await r.doorOfAction(principal, key);
         const cover = deps.coverParts?.(req, principal) ?? null;
-        const sent = await r.submitRequest(principal, {
+        const { door: onVenue, answer: sent } = await r.submitWithDoor(principal, {
           actionKey: key,
           signature: b.signature as VenueSignature,
           requestDeadline: b.requestDeadline ?? null,
