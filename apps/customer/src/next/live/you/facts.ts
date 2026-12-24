@@ -35,7 +35,7 @@ export const secondStep = (f: Pick<Facts, 'factors' | 'passkeys'>): 'authenticat
   f.factors.authenticator.on ? 'authenticator' : f.passkeys.secondStep && f.passkeys.passkeys.length > 0 ? 'passkey' : null;
 
 type InSecurity = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted'>;
-export function security(f: InSecurity): Security {
+export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
   const second = secondStep(f),
     ways: WayIn[] = [];
   if (f.methods.password) ways.push({ id: 'password', kind: 'password', words: 'Password', added: null, for: ['sign in'] });
@@ -91,7 +91,7 @@ export function security(f: InSecurity): Security {
     knowsDevices: f.trusted.check === 'on',
     lock: { on: false, until: null },
     idle: { seconds: f.idle.own.idleSeconds, range: { from: f.idle.range.minSeconds, to: f.idle.range.maxSeconds } },
-    reset: null,
+    reset: f.reset.waiting ? { until: Date.parse(f.reset.waiting.completesAt) } : null,
     open,
   };
 }

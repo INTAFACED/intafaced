@@ -9,8 +9,8 @@ import { createReads, type MakeOwn } from './reads';
 
 export { createInbox } from './inbox';
 
-export function createPerson(deps: { api: () => ApiClient; userId: Store<string | null>; own: MakeOwn }): PersonHere {
-  const { api, userId, own } = deps;
+export function createPerson(deps: { api: () => ApiClient; userId: Store<string | null>; own: MakeOwn; changed: () => void }): PersonHere {
+  const { api, userId, own, changed } = deps;
   const reads = createReads(own, api, () => userId.read());
   const mine = <T>(work: (get: Get) => Answer<T>): Live<T> => live<T>((get) => get(userId) ?? '', work);
   const secure = (get: Get) =>
@@ -22,8 +22,9 @@ export function createPerson(deps: { api: () => ApiClient; userId: Store<string 
         get(reads.totp.now),
         get(reads.idle.now),
         get(reads.trusted.now),
+        get(reads.reset.now),
       ] as const,
-      (factors, methods, passkeys, totp, idle, trusted) => ({ factors, methods, passkeys, totp, idle, trusted }),
+      (factors, methods, passkeys, totp, idle, trusted, reset) => ({ factors, methods, passkeys, totp, idle, trusted, reset }),
     );
   const facts = derive(secure);
   const open = mine((get) =>
@@ -33,6 +34,7 @@ export function createPerson(deps: { api: () => ApiClient; userId: Store<string 
     api,
     userId: () => userId.read(),
     reads,
+    changed,
     standing() {
       const now: Known<import('../../plug/person').Standing> = open.read();
       return 'value' in now ? now.value : null;

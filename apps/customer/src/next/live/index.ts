@@ -391,7 +391,12 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: createDaily({ userId, lists, alerts, swap: coins.swap, inbox: createInbox({ api: () => api.read(), userId, own }), ...day.part }),
-  person: createPerson({ api: () => api.read(), userId, own }),
+  person: createPerson({
+    api: () => api.read(),
+    userId,
+    own,
+    changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
+  }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send(reviewed, underway) {

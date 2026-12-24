@@ -102,8 +102,9 @@ describe('the addresses of the account', () => {
       expect(drawn(to)).toBe(true);
     }
   });
-  // Catches: the new front taking the one page with sub-accounts, which nobody it is open for could reach then.
-  it('leave the page with sub-accounts to today’s app', () => {
-    expect(drawnAt('/uc/sub-accounts#subaccount-list-heading')).toBe(false);
+  // Catches: the new front taking the only pages with sub-accounts and the rarer locks, which nobody it is open for could reach then.
+  it('leave what the room doesn’t do itself to today’s app', () => {
+    for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/uc/safe/staff-access'])
+      expect(drawnAt(href)).toBe(false);
   });
 });

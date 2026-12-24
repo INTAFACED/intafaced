@@ -20,7 +20,7 @@ export function deskAreaOf(path: string): DeskArea | null {
   if (at === '/notifications') return 'notifications';
   if (at === '/uc/safe/post-quantum') return 'post-quantum';
   if (at === '/uc/safe/api-keys' || at.startsWith('/uc/safe/api-keys/')) return 'api-keys';
-  if (at === '/uc/safe') return 'security';
+  if (at === '/uc/safe' || at === '/uc/safe/all') return 'security';
   return null;
 }
 

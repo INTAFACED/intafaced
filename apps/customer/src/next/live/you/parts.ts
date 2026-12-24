@@ -72,6 +72,14 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.device_not_found': 'That device isn’t on the list any more.',
   'identity.confirm_from_another_device': 'Say it from a device you used before, not from the new one.',
   'auth.code_expired': 'That took too long. Nothing changed.',
+  'auth.email_confirm_code_invalid': 'That code didn’t match. Take the one from the newest mail.',
+  'auth.email_confirm_code_locked': 'Too many wrong codes. Open the link in the newest mail, or ask for a new one later.',
+  'auth.email_confirm_expired': 'That code is too old. Send a new one.',
+  'auth.email_confirm_used': 'That code was used already. Send a new one.',
+  'auth.email_confirm_resend_too_soon': 'A mail went out a moment ago. Wait a little, then ask again.',
+  'auth.email_confirm_rate_limited': 'You asked for several mails already. Wait a while, then ask again.',
+  'auth.email_confirm_unwired': 'We can’t send that mail yet, so your address stays unconfirmed.',
+  'vendor.email': 'We can’t send mail right now. Nothing changed.',
   'auth.reset_proof_invalid': 'That code didn’t match, or it is too old. Take the one from the newest mail.',
 };
 const RAW = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;

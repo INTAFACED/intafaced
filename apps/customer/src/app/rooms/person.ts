@@ -130,6 +130,15 @@ export const personRooms = areaRooms('person', personCopy, [
     inPlace: true,
   },
   { path: '/uc/safe', title: 'Security', description: 'Passkeys, sign-in checks and your devices', area: 'person', screen: 'account' },
+  // The same page at an address the new front leaves to today's app: what its own account room doesn't do yet is found there.
+  {
+    path: '/uc/safe/all',
+    title: 'Security',
+    description: 'Passkeys, sign-in checks and your devices',
+    area: 'person',
+    screen: 'account',
+    hidden: true,
+  },
   {
     path: '/uc/safe/compromised',
     title: 'My account is compromised',
