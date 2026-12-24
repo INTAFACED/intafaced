@@ -583,7 +583,9 @@ function lists(plug: Plug, t: string): Asked | null {
     const down = /\b(los\w+|worst|down|red|bad)\b/.test(t),
       up = /\b(winn?\w*|best|up|green|good|profit\w*)\b/.test(t),
       of = down ? open.filter((p) => Number(p.profit) < 0).reverse() : up ? open.filter((p) => Number(p.profit) > 0) : open,
-      v = sum(of.map((p) => p.profit));
+      v = sum(of.map((p) => p.profit)),
+      unsure = of.length ? null : notSure('trades', plug.positions);
+    if (unsure) return unsure;
     return say(
       of.length
         ? `${some(of.length, down ? 'losing trade' : up ? 'winning trade' : 'open trade')}, ${usd(v)} together`

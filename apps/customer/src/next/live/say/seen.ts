@@ -21,6 +21,8 @@ export interface Pos {
 }
 export interface Mine {
   readonly pos: readonly Pos[];
+  /** They were read a while ago and are being asked for again. Then what is missing here may have come since. */
+  readonly old?: boolean;
   /** The positions or the coins weren't read. Then what is missing here says nothing. */
   readonly unread?: boolean;
   readonly coins: readonly { readonly where: 'trading'; readonly market: MarketId; readonly amount: Amount }[];

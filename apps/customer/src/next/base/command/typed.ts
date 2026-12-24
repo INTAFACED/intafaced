@@ -84,6 +84,8 @@ const since = (s: Seen, m: Market): string => {
   const k = quoteOf(s, m);
   return k.is === 'old' ? ` · price ${age(k.at, s.now())} old` : '';
 };
+const lacks = (s: Seen, m: Market): string =>
+  isOld(s.plug.positions) ? `Checking what you have open in ${m.base}` : `You have no ${m.base} position`;
 const positionIn = (s: Seen, m: Market): Position | undefined => val(s.plug.positions.read())?.find((p) => p.market === m.id);
 const NUM = String.raw`\$?\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)\s?(?:k|m)?`;
 const DOLLAR = String.raw`(?:usdc?|usdt|dollars?|bucks|\$)`;
@@ -171,7 +173,7 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
     from = a[2] ? num(a[2]) : markOf(s, m),
     of = [m.id];
   if (!from) return none(m);
-  if (!p) return { title: `You have no ${m.base} position`, note: '', of, more: [go(s, m)] };
+  if (!p) return { title: lacks(s, m), note: '', of, more: [go(s, m)] };
   const to =
     what === 'liquidation'
       ? p.liquidation
@@ -395,7 +397,7 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
   if (!q) return none(m);
   const px = (v: Dec): string => at(m, v),
     mine = (v: Dec | null | undefined, draw: (v: Dec) => string, words: string, x?: Tone): Said =>
-      p ? say(v, draw, `${words} of your ${m.base} ${p.side}`, x) : { title: `You have no ${m.base} position`, note: '', of, more };
+      p ? say(v, draw, `${words} of your ${m.base} ${p.side}`, x) : { title: lacks(s, m), note: '', of, more };
   switch (k) {
     case 'spread':
       return q.bid && q.ask
