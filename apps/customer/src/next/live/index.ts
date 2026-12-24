@@ -81,10 +81,12 @@ const orders = createOrders({
 const step = cell<{ waiting: boolean; refused: string | null }>({ is: 'known', value: { waiting: false, refused: null }, at: 0 });
 async function take(ask: () => Promise<Refused | null | void>): Promise<void> {
   const now = step.read();
+  console.log('LOOK take', JSON.stringify('value' in now ? now.value : now.is));
   if ('value' in now && now.value.waiting) return;
   const put = (waiting: boolean, refused: string | null) => step.set({ is: 'known', value: { waiting, refused }, at: Date.now() });
   put(true, null);
   const answer = await ask().catch((): Refused => ({ refused: 'next.no_answer', words: 'Your wallet didn’t answer. Try again.' }));
+  console.log('LOOK took', answer ? JSON.stringify(answer) : 'ok');
   put(false, answer ? answer.words : null);
 }
 const ALLOWING: Readonly<Record<Allow, string>> = { trading: 'Allow trading', fee: 'Agree to the fee', stops: 'Allow stops' };
