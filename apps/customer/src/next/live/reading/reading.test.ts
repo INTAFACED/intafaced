@@ -7,7 +7,7 @@ import type { Answer } from '../store';
 import type { Ended } from '../trades-of';
 import { bestOf } from './choose';
 import { factsOf } from './facts';
-import type { Found } from './habits';
+import { before, type Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
 import { inPieces } from './index';
@@ -166,6 +166,17 @@ it('names the last trade only when no other one ended after it', () => {
   const trades = [ended('a', on(23), '-12.22'), ended('b', on(20), '5')].map((one) => one.trade);
   expect(lastTrade(trades, [], NOW)?.words).toBe('No trade open now. Your last one: XRP long, closed yesterday, −$12.22.');
   expect(lastTrade(trades, [{ market: 'BTC-PERP', at: on(24) }], NOW)).toBeNull();
+});
+
+// Catches: a losing trade that opened and closed in one moment counted as "opened right after a loss", because it was taken for the one before itself.
+it('never takes a trade for the one before itself', () => {
+  const facts = factsOf([ended('a', on(3), '-5'), ended('b', on(9), '-7'), ended('c', on(9) + 60_000, '4')]).map((one) =>
+    one.id === 'b' ? { ...one, from: one.to } : one,
+  );
+  expect([...before(facts)].map(([one, was]) => [one.id, was.id])).toEqual([
+    ['b', 'a'],
+    ['c', 'b'],
+  ]);
 });
 
 // Catches: somebody who signs in on the same page being shown what was read from the trades of the person before them.
