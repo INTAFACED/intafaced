@@ -21,7 +21,8 @@ const ticket = (more: Partial<SupportTicket> = {}): SupportTicket => ({
 type Sent = { clientRequestId: string; body: string; subject: string };
 function letters(answer: (input: Sent) => ApiResult<unknown>) {
   const sent: Sent[] = [];
-  const api = { call: async (_: unknown, input: Sent) => (sent.push(input), answer(input)) } as unknown as ApiClient;
+  const call = async (_: unknown, input: Sent) => (sent.push(input), answer(input));
+  const api = { call: call as ApiClient['call'] } as ApiClient;
   const quiet = () => ({ now: { read: () => ({ missing: 'loading' as const }), watch: () => () => undefined }, again: () => undefined });
   return { sent, ...createLetters({ api: () => api, userId: { read: () => ME, watch: () => () => undefined }, own: quiet }) };
 }

@@ -1,5 +1,5 @@
 /** Closing the account: first what is still open, then what is theirs and stays theirs, and only then the press. */
-import { useContext, useState, type JSX } from 'react';
+import { useContext, useRef, useState, type JSX } from 'react';
 import type { Closing as Found } from '../../plug/person.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { useOn } from '../columns/kept.ts';
@@ -14,9 +14,11 @@ const GOES = { home: 'Home', money: 'Money', wallet: 'Wallet' } as const;
 export function Closing({ phone = false, back, go }: { phone?: boolean; back(): void; go(act: Act): void }): JSX.Element {
   const p = usePlug().person,
     { leave } = useContext(HouseIs),
-    closing = useKnown(p?.standing)?.closing,
+    st = useKnown(p?.standing),
+    closing = st?.closing,
     // It was closing already when they came here. Once they asked for it here, what the form says stays.
-    [came] = useState(() => !!closing),
+    came = useRef<boolean | null>(null),
+    ways = useKnown(p?.security)?.ways,
     kept = useKnown(p?.wallets)?.made?.backedUp ?? null,
     [found, set] = useState<Found | { no: string } | null>(null),
     look = (): void => {
@@ -29,7 +31,8 @@ export function Closing({ phone = false, back, go }: { phone?: boolean; back(): 
   });
   const settle = (to: Found['inTheWay'][number]['to']): (() => void) | undefined =>
     to === 'wallet' ? p?.picking && (() => p.picking!.set(true)) : to && leave ? () => leave({ room: to }) : undefined;
-  if (closing && came)
+  if (st) came.current ??= !!closing;
+  if (closing && came.current)
     return (
       <div className="y-form">
         <p className="y-lead">It closes on {dateWords(closing.on, { weekday: 'long', day: 'numeric', month: 'long' })}.</p>
@@ -37,7 +40,7 @@ export function Closing({ phone = false, back, go }: { phone?: boolean; back(): 
       </div>
     );
   if (!p?.closing) return <p className="y-say">This can’t be done here.</p>;
-  if (!found)
+  if (!found || !st || !ways)
     return (
       <p className="y-say" role="status">
         Looking at what is still open…
@@ -109,7 +112,14 @@ export function Closing({ phone = false, back, go }: { phone?: boolean; back(): 
       ) : (
         <>
           <Kept />
-          <AccountForm act={{ do: 'close account' }} phone={phone} back={back} go={go} />
+          {ways.some((w) => w.kind === 'passkey' || w.kind === 'authenticator') ? (
+            <AccountForm act={{ do: 'close account' }} phone={phone} back={back} go={go} />
+          ) : (
+            <>
+              <p className="y-lead">Only you may close it, so it asks for a passkey first. Your account has none yet.</p>
+              <Press press={() => go({ do: 'add passkey' })}>Add a passkey</Press>
+            </>
+          )}
         </>
       )}
     </div>
