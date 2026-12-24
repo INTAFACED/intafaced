@@ -133,19 +133,19 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
     const x = rect.left + rect.width / 3;
     for (let y = Math.floor(rect.bottom) - 16; y > rect.top; y -= 3) {
       el.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse', bubbles: true }));
-      if (getComputedStyle(el.parentElement).cursor === 'ns-resize') return { x, y };
+      if (getComputedStyle(el.parentElement).cursor === 'ns-resize') return { x, y: y - 2 };
     }
     return null;
   });
   expect(point).not.toBeNull();
   await page.mouse.move(point.x, point.y);
-  const label = page.getByRole('status').filter({ hasText: 'Buy' }).filter({ hasText: 'Drag to move it' });
-  await expect(label).toBeVisible(wait);
-  await expect.poll(async () => toUnits(numbersIn(await label.innerText())[0]), wait).toBe(toUnits(moved));
+  // An entry shows its price on the line. The drag card appears only once the pointer moves with the button down.
+  await expect.poll(async () => toUnits(numbersIn(await live.getAttribute('aria-label'))[0]), wait).toBe(toUnits(moved));
+  await expect.poll(() => chart.evaluate((el) => getComputedStyle(el.parentElement).cursor), wait).toBe('ns-resize');
   const start = writes().length;
   await page.mouse.down();
   await page.mouse.move(point.x, point.y - 16, { steps: 6 });
-  const choice = page.getByRole('status').filter({ hasText: 'Buy' }).filter({ hasNotText: 'Drag to move it' });
+  const choice = page.getByRole('status').filter({ hasText: 'Buy' }).filter({ hasText: 'Let go to review' });
   await expect(choice).toBeVisible(wait);
   const dragged = toUnits(numbersIn(await choice.innerText())[0]);
   expect(dragged).toBeGreaterThan(toUnits(moved));
