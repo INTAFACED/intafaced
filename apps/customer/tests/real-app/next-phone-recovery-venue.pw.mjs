@@ -68,7 +68,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       ['Target', target],
     ]) {
       if (price) await expect(button(panel, new RegExp('^' + kind + ' ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
-      else await expect(panel.getByText('No ' + kind.toLowerCase(), { exact: true })).toBeVisible(wait);
+      else await expect(button(panel, 'No ' + kind.toLowerCase() + ' Set one')).toBeVisible(wait);
     }
   };
   const review = async (scope, asked) => {
@@ -129,20 +129,33 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     await button(tab.getByRole('navigation', { name: 'Rooms' }), 'Markets').tap(wait);
     await button(tab.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap(wait);
   };
-  // The address remembers the open Bitcoin sheet on reload.
+  // Reload opens the trade that was on its way. Check the current coverage, separately from the history.
+  const restored = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'BTC long', exact: true }) });
+  for (const [label, value] of [
+    ['Now', '0.01 BTC'],
+    ['Protected now', 'all of it, at 57,000'],
+    ['Target', 'all of it, at 63,000'],
+  ]) {
+    await expect(restored.getByText(label, { exact: true }).locator('..')).toContainText(value, wait);
+  }
+  await button(restored, 'Look at Bitcoin').tap(wait);
   await show(page, '57000', '63000');
   const second = await context.newPage();
   try {
     await installTestWallet(second, { privateKey, chainId });
-    await second.goto(page.url());
+    await second.goto('/home');
     await expectFront(second, 'next');
     await expect(second.locator('html')).toHaveAttribute('data-phone', '');
+    await market(second);
     const details = bitcoin(second);
     const giveAccess = button(details, 'Long');
     await expect(button(details, 'Move stop').or(giveAccess)).toBeVisible(wait);
     if (await giveAccess.isVisible()) {
       await giveAccess.tap(wait);
       const form = second.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
+      const worth = form.getByRole('textbox', { name: /^Worth/ });
+      await worth.fill('607');
+      await worth.blur();
       await openWallet(second, 'tap');
       await expect(button(details, 'Move stop')).toBeVisible(wait);
       await button(form, 'Close this page').tap(wait);
