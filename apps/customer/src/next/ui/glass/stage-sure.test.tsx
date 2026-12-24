@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 /** The Mac's receipt after an answer that was lost, and what the engine finds out about it later. TEST figures. */
-import { act } from 'react';
+import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Draft, Hold, Known, Live, Outcome, Plug, Told } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
-import { Receipt } from './stage-sure.tsx';
+import { LostIs, Receipt } from './stage-sure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,7 +24,8 @@ function cell<T>(value: T): Live<T> & { set(next: T): void } {
 }
 const SENT = 1_000;
 let told: ReturnType<typeof cell<readonly Told[]>>, holds: ReturnType<typeof cell<readonly Hold[]>>, root: Root, box: HTMLElement;
-const show = (draft: Draft, out: Outcome): void => {
+const show = (draft: Draft, out: Outcome): void => draw(<Receipt draft={draft} out={out} words="TEST" since={SENT} />);
+const draw = (page: JSX.Element): void => {
   const plug = partial<Plug>({
     told,
     holds,
@@ -34,13 +35,7 @@ const show = (draft: Draft, out: Outcome): void => {
     watchlist: cell([]),
     orders: cell([]),
   });
-  act(() =>
-    root.render(
-      <HouseIs.Provider value={partial<House>({ plug })}>
-        <Receipt draft={draft} out={out} words="TEST" since={SENT} />
-      </HouseIs.Provider>,
-    ),
-  );
+  act(() => root.render(<HouseIs.Provider value={partial<House>({ plug })}>{page}</HouseIs.Provider>));
 };
 beforeEach(() => {
   told = cell<readonly Told[]>([]);
@@ -67,6 +62,24 @@ test('a lost answer stands until the engine knows, and then its own sentence sta
   expect(box.textContent).toContain('There is an answer now');
   expect(box.textContent).toContain('It never arrived. Nothing was sold.');
   expect(box.textContent).not.toContain('We are finding out');
+});
+
+// Catches: "It didn’t happen" over an order that may have gone through, when Home's line about it is opened.
+test('the page behind that line on Home never says that an order without an answer failed', () => {
+  holds.set([{ market: 'ETH-PERP', since: SENT } as Hold]);
+  draw(<LostIs market="ETH-PERP" since={SENT} words="Something sent in ETH has no answer yet." />);
+  expect(box.textContent).toContain('No answer yetWe are finding outSomething sent in ETH has no answer yet.');
+  expect(box.textContent).not.toContain('It didn’t happen');
+  act(() => {
+    holds.set([]);
+    told.set([
+      { market: 'ETH-PERP', at: SENT + 5, words: 'It did arrive.', reached: true },
+      { market: 'BTC-PERP', at: SENT + 6, words: 'Another one.', reached: true },
+    ]);
+  });
+  expect(box.textContent).toContain('There is an answer now');
+  expect(box.textContent).toContain('It did arrive.');
+  expect(box.textContent).not.toContain('Another one.');
 });
 
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {

@@ -236,7 +236,7 @@ it('says whether the account can be left alone, and what needs the person', () =
       when: 'if it falls 50%',
       fix,
     } as const,
-    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), ...one });
+    plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), holds: live([]), ...one });
   const asks = (one: Partial<Plug>, text = 'can i walk away'): unknown => {
     const x = asked(plug(one), text, false);
     return [x?.title, x?.topic?.text, x?.page?.[0]];

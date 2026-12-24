@@ -56,6 +56,8 @@ export function useLines(plug: Plug): void {
   usePart(plug.orders, (o) => o.map((x) => x.id + x.filled + x.price + x.trigger).join());
   usePart(plug.positions, (p) => p.map((x) => x.market + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join());
   usePart(plug.dangers, (d) => d.map((x) => x.kind + x.market + (x.fix ? 1 : 0)).join());
+  usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
+  usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);
   usePart(seenOf(plug).holdings, lines);
   usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
     m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),
