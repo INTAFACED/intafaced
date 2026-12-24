@@ -1,6 +1,6 @@
 /** A figure that nobody knows right now is never told as zero. */
 import { expect, it } from 'vitest';
-import type { Asset, MarketsPart, Found } from '../../plug/markets.ts';
+import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
 import type { Account, Holding, Live, Market, Plug, Quote } from '../../plug.ts';
 import { asked } from './asked.tsx';
@@ -85,4 +85,27 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plug, 'worst trade in 60 days')).toBe('One by one, trades are known here for 7 days only');
   expect(title(plug, 'worst trade')).toBe('No trade from the last 7 days ended');
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
+});
+
+// Catches: "move everything to wallet" and "sell my best coin" answered with the coin that moved most, first in the list and on Enter, so that the transfer or
+// the form that was asked for never opens.
+it('never answers something to do with a figure', () => {
+  const plug: Plug = {
+    ...plugWith('5000', {}),
+    daily: partial<MarketsPart>({
+      find: () => [],
+      asset: () => live(asset),
+      assets: live([asset]),
+      board: live(partial<Board>({ groups: [], rows: { BTC: partial<Figures>({ day: '0.05', counts: true }) } })),
+    }),
+  };
+  expect(title(plug, 'which coin moved most')).toBe('Bitcoin moved most today');
+  for (const does of [
+    'move everything to wallet',
+    'can you move everything to my wallet',
+    'sell my best coin',
+    'short the worst coin',
+    'buy the top coin',
+  ])
+    for (const known of [true, false]) expect(asked(plug, does, known)?.title ?? null, does).toBeNull();
 });

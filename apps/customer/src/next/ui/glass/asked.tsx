@@ -16,6 +16,9 @@ import { whatIf } from './sums.tsx';
 
 const ASKS =
   /^(why|what|whats|how|hows|where|which|when|who|whos|did|do|does|am|are|is|can|could|should|will|would|have|has|was|were|explain|my (worst|best)|(worst|best) (day|trade))\b|\?\s*$/i;
+/** "Move everything to my wallet", "can you sell my worst coin": something to do. A figure in its place would hide the form that does it. */
+const DOES =
+  /^(?:(?:please|pls|hey|ok|(?:can|could|would|will) you|i(?: want| wanna| need|['’]?d like)(?: to)?|let['’]?s|help me(?: to)?)\s+)*(?:move|put|bring|take|transfer|wire|send|pay|withdraw|deposit|add|top up|buy|purchase|get|sell|dump|close|exit|long|short|go|set|cancel|undo|swap|convert|exchange|reduce|open)\b/i;
 /** `known`: the line itself has understood it already, as a sum, a price or a deed. */
 export type Asked = Told & {
   /** The coin or share it is about, when it is about one, and the market its price comes from. */ coin?: Page;
@@ -159,16 +162,16 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
   const t = text.trim();
   if (whatIf(t) !== null) return null;
+  const does = DOES.test(t) || (known_ && !ASKS.test(t)) || (!ASKS.test(t) && formsOf(plug, t).length > 0);
   const is =
     whyMoved(plug, t) ??
     (known_ && !ASKS.test(t) && !/\b(price|fees?|funding|pnl|p&l|balance)\b/i.test(t) ? null : toldOf(plug, t)) ??
-    whichMoved(plug, t) ??
-    whatIs(plug, t) ??
+    (does ? null : (whichMoved(plug, t) ?? whatIs(plug, t))) ??
     (/^what(['’]?s| is)( the| an?)? \S+( \S+)?\s*\?*$/i.test(t) && namedIn(plug, t).length === 1
       ? toldOf(plug, `how is ${namedIn(plug, t)[0]!.symbol} doing`)
       : null);
   if (is) return is;
-  if (known_ || t.length < 6 || !ASKS.test(t) || formsOf(plug, t).length) return null;
+  if (does || known_ || t.length < 6 || !ASKS.test(t) || formsOf(plug, t).length) return null;
   // The engine answers from this person's account. Asked about everybody, or about one coin its answer doesn't name, it would answer another question.
   const own = /\b(i|my|me|mine|we|our)\b/i.test(t) || /\b(stops?|liquidat\w*|deposits?|withdraw\w*|transfer\w*|orders?|keys?)\b/i.test(t),
     x = own ? (plug.rest?.told(t) ?? null) : null,
