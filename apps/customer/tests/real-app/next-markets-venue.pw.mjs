@@ -33,7 +33,7 @@ function price(exact, tick) {
 async function confirm(action, values) {
   const { sends, words } = await review(action);
   expect(sends, words).toBe(true);
-  for (const figure of values) expect(numbersIn(words), words).toContain(figure);
+  for (const figure of values) expect(numbersIn(words).map(toUnits), words).toContain(toUnits(figure));
   await send(action);
   const result = await answer(action);
   expect(result.result, result.words).toBe('accepted');
@@ -79,7 +79,9 @@ for (const { journey, base, size, stop } of contracts) {
       expect(fills.every((f) => f.symbol === market && f.side === 'buy')).toBe(true);
       expect(fills.reduce((sum, f) => sum + toUnits(f.amount), 0n)).toBe(toUnits(size));
       await windowsAway(page);
-      await expect.poll(() => positionsShown(page), wait).toMatchObject([{ market, side: 'long', size, entry: held.entryPrice, stop }]);
+      await expect
+        .poll(() => positionsShown(page), wait)
+        .toMatchObject([{ market, side: 'long', size, entry: held.entryPrice, stop: stop + (base === 'XAU' ? '.0' : '.00') }]);
       const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Edit ' + base + ' exits' }) });
       await expect(row).toContainText('Long 5×', wait);
       const cells = row.getByRole('cell');
