@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Plays launch day on an empty machine that is thrown away afterwards: node tooling/launch/rehearse.mjs <prod|stranger|bad-day|load>
 // It launches nothing, reaches no exchange and no customer, and reads no secret of ours.
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { setDefaultCACertificates, getCACertificates } from 'node:tls';
 import { writeCertificate, writeSettings } from './settings.mjs';
 import { ROOT, alsoUse, compose, containers, healthy, pause, run, said, services, start } from './stack.mjs';
@@ -59,6 +59,12 @@ async function open() {
   );
 }
 
+async function badDay() {
+  const { badDay: play } = await import('./bad-day.mjs');
+  await open();
+  await play({ note, fail, ca: readFileSync(`${ROOT}/.env.d/ca.pem`, 'utf8') });
+}
+
 async function walk() {
   const { stranger } = await import('./stranger.mjs');
   await open();
@@ -110,7 +116,7 @@ async function refuses(service, code, words, more = []) {
   console.log(said(service));
 }
 
-const PARTS = { prod, stranger: walk };
+const PARTS = { prod, stranger: walk, 'bad-day': badDay };
 if (!PARTS[part]) {
   console.error(`usage: rehearse.mjs <${Object.keys(PARTS).join('|')}>`);
   process.exit(2);

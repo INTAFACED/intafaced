@@ -51,13 +51,16 @@ export const said = (name, lines = 30) =>
     .text.replace(/[0-9a-fA-F]{24,}/g, '<hex>')
     .replace(/:\/\/[^/@ ]*@/g, '://<login>@');
 
-/** Waits until every one of `names` runs healthy or, for a job, ended well. Returns those that did not. */
-export async function healthy(names, seconds = 300) {
+/**
+ * Waits until every one of `names` runs healthy or, for a job, ended well. Returns those that did not. One that stops again
+ * and again has failed at a first start; after a crash (`patient`) it may, until what it needs is back.
+ */
+export async function healthy(names, seconds = 300, { patient = false } = {}) {
   const until = Date.now() + seconds * 1000;
   for (;;) {
     const all = containers().filter((one) => names.includes(one.name));
     const missing = names.filter((name) => !all.some((one) => one.name === name)).map((name) => ({ name, state: 'never started' }));
-    const broken = all.filter(bad);
+    const broken = patient && Date.now() < until ? [] : all.filter(bad);
     if (missing.length === 0 && all.every(fine)) return [];
     if (broken.length > 0 || Date.now() > until) return [...broken, ...missing, ...all.filter((one) => !fine(one) && !bad(one))];
     await pause(1000);

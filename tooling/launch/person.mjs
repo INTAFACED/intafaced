@@ -56,19 +56,27 @@ export class Person {
     this.orders = 0;
   }
   /** `{ status, body }`; status 0 when no answer came. */
-  async call(method, path, body) {
+  async call(method, path, body, again = true) {
     try {
       const res = await fetch(`${SITE}${path}`, {
         method,
         headers: {
           origin: SITE,
           ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
+          ...(path.endsWith('auth.refresh') ? { cookie: this.cookie } : {}),
           ...(body ? { 'content-type': 'application/json' } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(30_000),
       });
       const text = await res.text();
+      const kept = res.headers.getSetCookie().find((one) => one.startsWith('ifc_rt='));
+      if (kept) this.cookie = kept.split(';')[0];
+      if (res.status === 401 && again && this.cookie && !path.endsWith('auth.refresh')) {
+        const fresh = await this.call('POST', '/api/identity/trpc/auth.refresh', {}, false);
+        this.token = fresh.body?.result?.data?.accessToken ?? this.token;
+        return this.call(method, path, body, false);
+      }
       return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
     } catch (err) {
       return { status: 0, body: String(err.cause?.code ?? err.message) };
@@ -162,7 +170,7 @@ export class Person {
   }
   /** One order of the desk's key: `{ key, outcome }`. */
   async order({ side, amount, price, waits = false, closes = false }) {
-    const key = `launch:order:${this.owner}:${(this.orders += 1)}`;
+    const key = (this.lastKey = `launch:order:${this.owner}:${(this.orders += 1)}`);
     const type = waits ? { type: 'limit', timeInForce: 'GTC' } : { type: 'market', timeInForce: 'IOC' };
     const intent = {
       kind: 'place_order',
