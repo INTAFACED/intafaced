@@ -1353,6 +1353,35 @@ test('while the beta switches versions an order waits and is sent once; whoever 
   }
 });
 
+// Catches: a call sent after the app gave up on it and said so, which a second press then doubles (#17295).
+test('a call is never held longer than the app waits: it is answered as not sent, and never goes out', async () => {
+  const fs = await import('node:fs');
+  const { heldAtMost } = await import('./beta-front.mjs');
+  assert.ok(heldAtMost('/api/v1/venue/submit') < 10_000);
+  assert.ok(heldAtMost('/api/identity/trpc/auth.refresh') < 5_000);
+  assert.equal(heldAtMost('/assets/app.js'), Infinity, 'a page and its files wait for as long as the browser does');
+
+  const pauseFile = join(ownBetaDir(), 'pause');
+  const h = await frontHarness({ pauseFile, heldMost: () => 100 });
+  try {
+    fs.writeFileSync(pauseFile, '');
+    for (const path of ['/api/v1/venue/submit', '/api/bank/trpc/ownMoves.toWallet']) {
+      const answer = await h.ask(path, { body: { amount: '5' } });
+      assert.equal(answer.status, 503);
+      assert.deepEqual({ ...JSON.parse(answer.text), message: '' }, { code: 'edge.not_sent', message: '', sent: false });
+    }
+    fs.rmSync(pauseFile);
+    assert.equal((await h.ask('/api/v1/venue/submit', { body: { amount: '6' } })).status, 200);
+    assert.deepEqual(
+      h.seen.map((one) => one.body),
+      ['{"amount":"6"}'],
+      'what was answered as not sent stays unsent once the door opens',
+    );
+  } finally {
+    h.close();
+  }
+});
+
 // Catches: a preview of an unmerged change shown to somebody who never opened it, its cookie reaching the stack, or its crash
 // filed as the beta's own, or the new screens opened for somebody without the link; the front's other tests know one build only.
 test('a preview shows only to whoever opened its link, until the way back, and leaves no trace in what the beta reports', async () => {
