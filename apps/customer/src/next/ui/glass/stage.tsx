@@ -24,6 +24,7 @@ import {
 } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { Why } from '../columns/state.tsx';
+import { takenIn, useTakenIn } from '../columns/taken.ts';
 import { idOf, keyOf, known, largest, whereOf, type Page } from '../columns/trail.ts';
 import { Candles, FITS, LENGTHS, type Length } from './candles.tsx';
 import { Lens } from './parts.tsx';
@@ -35,6 +36,7 @@ import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stag
 import { MoneyIn, isMoney } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
 import { onItsWay } from './stage-parts.tsx';
+import { ShareTrade, TakenForm } from './stage-taken.tsx';
 import { LostIs, Receipt, Review, ReviewSale, SoldSlip } from './stage-sure.tsx';
 import { useOn } from '../columns/kept.ts';
 import './stage.css';
@@ -53,7 +55,10 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
     case 'order':
       return of(known(plug.orders.read())?.find((o) => o.id === p.id)?.market);
     case 'lost':
+    case 'share':
       return of(p.market);
+    case 'taken':
+      return of(takenIn(plug));
     case 'sure':
     case 'done':
       return 'market' in p.draft ? of(p.draft.market) : null;
@@ -87,6 +92,7 @@ function useCoin(trail: readonly Page[], always: boolean): string | null {
     key = trail.map(keyOf).join();
   usePart(plug.daily!.assets, (a) => a.length);
   usePart(plug.orders, (o) => o.length);
+  useTakenIn();
   let id: string | null = null;
   for (let i = trail.length - 1; i >= 0 && !id; i--) id = coinIn(plug, trail[i]);
   // An order that is filled while its page is open is gone from the list; its coin stays.
@@ -198,6 +204,10 @@ function own(p: Page): JSX.Element | null {
       return <SwapForm {...p} />;
     case 'exit':
       return <ExitForm {...p} />;
+    case 'taken':
+      return <TakenForm />;
+    case 'share':
+      return <ShareTrade market={p.market} />;
     case 'alert':
       return <AlertForm {...p} />;
     case 'order':

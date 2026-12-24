@@ -51,12 +51,12 @@ const worst = (all: readonly Problem[] | undefined): Problem | undefined => all?
  * The review stands in the place of the form, and the form waits under it with everything that was typed. What was asked for is frozen: a price that moves
  * by itself changes nothing in it, and going back takes the review away, so that never an older figure stands beside a newer one.
  */
-function useAsk<T>(): [T | null, (x: T) => void, () => void] {
+export function useAsk<T>(): [T | null, (x: T) => void, () => void] {
   const [asked, ask] = useState<T | null>(null);
   useBack(!!asked, () => ask(null));
   return [asked, ask, () => ask(null)];
 }
-const Form = ({ asked, review, children }: { asked: boolean; review: ReactNode; children: ReactNode }): JSX.Element => (
+export const Form = ({ asked, review, children }: { asked: boolean; review: ReactNode; children: ReactNode }): JSX.Element => (
   <>
     {asked ? review : null}
     <div className="form" hidden={asked}>
@@ -64,7 +64,7 @@ const Form = ({ asked, review, children }: { asked: boolean; review: ReactNode; 
     </div>
   </>
 );
-const Head = ({ children, more }: { children: ReactNode; more?: ReactNode }): JSX.Element => (
+export const Head = ({ children, more }: { children: ReactNode; more?: ReactNode }): JSX.Element => (
   <div className="f-head">
     {children}
     {more}

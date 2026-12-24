@@ -5,7 +5,7 @@
 import { useEffect, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { abs, add, cmp, div, mul, sub, toStep } from '../../base/dec.ts';
 import { ifMoved } from '../../base/if-moved.ts';
-import { FIRST_RISK, riskOf } from '../../base/risk.ts';
+import { FIRST_LEVER, FIRST_RISK, riskOf } from '../../base/risk.ts';
 import { totalOf } from '../../base/total.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Order, Position, Side } from '../../plug.ts';
@@ -44,9 +44,6 @@ export function makeSpot(): Spot {
   };
 }
 export const useSpot = (of: Spot): Dec | null => useSyncExternalStore(of.watch, of.read);
-
-/** What a trade in this market begins with on the phone, where nobody said how many times. */
-export const FIRST_LEVER = 5;
 
 interface Where {
   a: Asset;

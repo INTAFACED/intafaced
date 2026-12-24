@@ -7,7 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type JSX
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
-import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
+import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
@@ -46,7 +46,6 @@ import { useOpens, useTyping } from './opens.ts';
 import { placeOf } from './place.ts';
 import { tick } from './touch.ts';
 import { useOften } from './often.ts';
-import { FIRST_LEVER } from './there.tsx';
 import type { Page } from '../columns/trail.ts';
 import { useKept } from '../columns/kept.ts';
 import { Why } from '../columns/state.tsx';
@@ -112,7 +111,7 @@ const nearer =
   };
 
 // ---------------------------------------------------------------- the pieces
-function Top({ face, name, sub, market }: { face: ReactNode; name: string; sub: string; market?: MarketId | null }): JSX.Element {
+export function Top({ face, name, sub, market }: { face: ReactNode; name: string; sub: string; market?: MarketId | null }): JSX.Element {
   return (
     <div className="c-head f-head">
       <span className="c-face">{face}</span>
@@ -157,7 +156,7 @@ const By = ({ on, turn }: { on: 'worth' | 'risk'; turn(to: 'worth' | 'risk'): vo
   </span>
 );
 /** The one amount. A press on a share writes nothing in the field: the figure it means stands there in grey until somebody types. */
-function Amount({
+export function Amount({
   label,
   text,
   set,
@@ -263,7 +262,7 @@ const Chips = ({
     ))}
   </div>
 );
-const Fact = ({ name, children, warn }: { name: ReactNode; children: ReactNode; warn?: boolean }): JSX.Element => (
+export const Fact = ({ name, children, warn }: { name: ReactNode; children: ReactNode; warn?: boolean }): JSX.Element => (
   <div className={`fct${warn ? ' warn' : ''}`}>
     <span>{name}</span>
     <b>{children}</b>
@@ -272,7 +271,7 @@ const Fact = ({ name, children, warn }: { name: ReactNode; children: ReactNode; 
 const Say = ({ of }: { of: { words: string; weight: string } | undefined }): JSX.Element | null =>
   of ? <p className={`f-say${of.weight === 'stops' ? ' warn' : ''}`}>{plain(of.words)}</p> : null;
 /** The button to the review, at the bottom of the sheet: the sheet ends above the keyboard, so it is always in sight. The keyboard goes away with it, and the review has the whole screen. */
-function GoBar({
+export function GoBar({
   off,
   press,
   children,
@@ -319,7 +318,7 @@ const far = (price: Dec | null, mark: Dec | null | undefined): string =>
   price && mark && !isZero(mark) ? pct(String(Math.round((toPixel(price) / toPixel(mark) - 1) * 1000) / 1000), 1) : '–';
 
 /** A stop or a target as a price that can be typed; the chart and the distances under it belong to the one that was touched. Left empty, it goes back to what was offered. */
-function End({
+export function End({
   name,
   on,
   pick,

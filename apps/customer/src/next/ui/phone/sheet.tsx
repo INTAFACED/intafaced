@@ -17,6 +17,7 @@ import { useKeyboard, type Any, type Keyboard } from './opens.ts';
 import { MarketsList } from './rooms.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
+import { ShareTrade, TakenForm } from './taken.tsx';
 import { AccountSheet } from '../you/sheet.tsx';
 import { EDGE, SWIPES, meant, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
@@ -502,6 +503,10 @@ function body(p: Any, at: number): JSX.Element {
       return <SellForm id={p.id} at={at} />;
     case 'trade':
       return <TradeForm page={p} at={at} />;
+    case 'taken':
+      return <TakenForm at={at} />;
+    case 'share':
+      return <ShareTrade market={p.market} />;
     case 'swap':
       return <SwapForm id={p.id} way={p.way} {...(p.at ? { first: p.at } : {})} at={at} />;
     case 'exit':

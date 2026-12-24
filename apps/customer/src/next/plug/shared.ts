@@ -44,6 +44,8 @@ export type Taking = { is: 'open'; worst: Dec | null; needsStop: boolean } | { i
 /** `risk`: the most it may lose at the stop, fees included. `stop`: only when `needsStop`. */
 export interface TakeHow {
   risk: Dec;
+  /** What is set at the exchange when absent. */
+  leverage?: Dec;
   stop?: Dec;
 }
 

@@ -46,6 +46,10 @@ export type Page =
       /** In dollars, instead of an amount: what it may lose at its stop, which gives its size. Empty: as a share of what they trade with. */ risk?:
         Dec | '';
     }
+  /** The trade behind the link this page was opened with. It says nothing itself: the link is the engine's until it is over. */
+  | { k: 'taken' }
+  /** An open trade of their own, as a link for somebody else. */
+  | { k: 'share'; market: MarketId }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
   | { k: 'told'; words: string; good: boolean }
