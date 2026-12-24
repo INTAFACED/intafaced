@@ -14,6 +14,18 @@ The Customer app on main's newest version that passed everything, always on, TES
 - **Nightly backup** (#12400): `tooling/beta/beta-backup.mjs` after 19:17 UTC restores each copy as a test. project-state's `machine/t3/backup.sh` then takes the newest one off the box, encrypted, into iCloud and writes `~/.intafaced/beta/off-box.json`; `status` warns when that copy is over 50 hours old. To restore the box: on the Mac, `restic dump latest --tag box box.tar | tar -xf - .intafaced/beta/backups` with the repository and key of project-state's `machine/README.md`, put the state files back, then `pg-backup.sh restore <dir>` into a fresh server. A `~/.intafaced/beta/backup.env` (mode 600) that names a restic repository adds a second copy there.
 - **Invited testers are approved and funded automatically** (`tooling/beta/beta-invited.mjs`, #10243): 1000 TEST USDC once per account, at most 3 accounts per person (the agents' own invite is not capped, #11104). Hyperliquid TEST sends (`beta-testnet.mjs`, #10842) go through `hl-testnet-send.yml` so the funded key stays in CI, once per account and address; a crash must never cause a second send. To approve or fund anyone else, run the tools under `systemd-run --user --wait --pipe` (WorkingDirectory the checkout, `LOCAL_STACK_SLOT=3`, `LOCAL_STACK_STATE`); an agent's own shell cannot read the stack's processes and they refuse "not active". Passkeys work on the public name only, not the box's `localhost`.
 
+## Try a change before it is merged
+
+`node ~/.intafaced/beta/checkout/tooling/beta/beta-try.mjs <branch>` on the box, for any pushed branch of this repository (or no branch, in its worktree). About a minute and a half later it prints one line with a link, `https://beta.intafaced.com/?try=<name>`. Whoever opens it, laptop or phone, uses that build of the screens with their own sign-in, on the beta's services, prices and TEST money. A yellow tab on the left edge says so and leads back.
+
+- The owner tries a change before it is checked (project-state decision PR #5549). The beta itself still takes only a version that passed everything: a preview never becomes the beta, and nobody meets one without its link, whose end can't be guessed.
+- The version the beta runs is put under the branch, so the preview is what the merge will show. When the two conflict it shows the branch alone, and the line says so.
+- **A change in a service works only after the merge,** and the line names the service. Of the last 60 feature changes to 24 December 2026, 17 touched one; of the 34 small ones (15 files or fewer), 3 did.
+- `/walk-away` stays the beta's own, because it reads the real exchange. Everything else goes out under the beta's own security headers.
+- The same branch keeps its link; a new build reloads the open page by itself. A preview ends after two days, and only the newest eight are kept.
+- A branch that doesn't build prints why and changes nothing. Previews are built one at a time.
+- What crashes in a preview is not reported as a fault of the beta. A service still logs the calls a preview makes.
+
 ## When it is not up
 
 - **`blocked`: no TEST screening file.** Edge refuses every call until a sanctions list is set, and no agent invents one. By his decision (`tooling/ci/ci-review/owner-decisions.json`, `2026-11-22-beta-sanctions-fixture`) an agent dispatches `beta-screening-seal.yml`, which seals the owner's approved TEST fixture (repository secrets `INTAFACED_SANCTIONS_REGIONS`, `INTAFACED_SANCTIONS_LIST_SOURCE`) to `tooling/beta/seal.pub.pem`; decrypt it, unseen, into `~/.intafaced/beta/state/screening.local.json` (mode 600).

@@ -224,7 +224,10 @@ function rememberTraded(api: object, address: string): void {
 export function useTraded(address: string, venueOn: boolean): boolean | null {
   const { api } = useSession();
   const lower = address.toLowerCase();
-  const known = venueOn ? readFreshAnswer<{ readonly value: readonly VenueFill[] }>(`f:${lower}`, 60_000) : null;
+  const known = venueOn
+    ? (readFreshAnswer<{ readonly value: readonly VenueFill[] }>(`f:${address}`, 60_000) ??
+      readFreshAnswer<{ readonly value: readonly VenueFill[] }>(`f:${lower}`, 60_000))
+    : null;
   if (known && known.value.length > 0) rememberTraded(api, lower);
   const alreadyTraded = venueOn && knownTraded.get(api)?.has(lower) === true;
   const { resource } = useResource<{ value: readonly VenueFill[] }>(async (signal) => {

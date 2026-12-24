@@ -22,16 +22,29 @@ export interface Row extends Line {
   readonly closed: Scaled;
   readonly paid: Scaled;
   readonly cost: Scaled;
-  /** It cost something that nobody can put in dollars, because this coin had no price then. No day and no year may be added up over it. */
-  readonly unpriced: string | null;
+  /** Why nobody can say what it cost in dollars. No day and no year may be added up over it. */
+  readonly uncounted: string | null;
 }
 
+const CANT = 'isn’t known, so the fees can’t be added up.';
+function uncountedOf(one: Moved, parts: unknown): string | null {
+  if (one.unsaid === 'cost') return `What it cost to move ${one.asset} on ${dayDate(one.at)} ${CANT}`;
+  if (parts || !one.fee) return null;
+  const coin = [one.fee, ...one.legs].find((leg) => !isDollar(leg.asset))?.asset ?? one.asset;
+  return `What ${coin} was worth on ${dayDate(one.at)} ${CANT}`;
+}
 /** Every move with what it did to the total, in dollars. */
 export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: readonly Trade[] = []): Row[] {
+  const of = new Map<MarketId, Trade[]>();
+  for (const trade of trades) {
+    const known = of.get(trade.market);
+    if (known) known.push(trade);
+    else of.set(trade.market, [trade]);
+  }
   const tradeAt = (one: Moved) =>
-    trades.find((trade) => trade.market === one.market && one.at >= trade.openedAt && one.at <= trade.closedAt)?.id;
+    one.market === null ? undefined : of.get(one.market)?.find((trade) => one.at >= trade.openedAt && one.at <= trade.closedAt)?.id;
   return moved.map((one) => {
-    const parts = partsOf(one, price);
+    const parts = one.unsaid ? null : partsOf(one, price);
     const put = parts ? add(parts.deposits, parts.withdrawals) : ZERO;
     const [closed, paid, cost] = parts ? [parts.trading, parts.funding, parts.fees] : [ZERO, ZERO, ZERO];
     const trade = isTrade(one) ? tradeAt(one) : undefined;
@@ -57,15 +70,12 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
       closed,
       paid,
       cost,
-      unpriced: parts || !one.fee ? null : ([one.fee, ...one.legs].find((leg) => !isDollar(leg.asset))?.asset ?? one.asset),
+      uncounted: uncountedOf(one, parts),
     };
   });
 }
 /** Why these lines can't be added up to what was booked, or null when every one of them can. */
-export function uncounted(rows: readonly Row[]): string | null {
-  const one = rows.find((row) => row.unpriced !== null);
-  return one ? `What ${one.unpriced} was worth on ${dayDate(one.at)} isn’t known, so the fees can’t be added up.` : null;
-}
+export const uncounted = (rows: readonly Row[]): string | null => rows.find((row) => row.uncounted !== null)?.uncounted ?? null;
 
 export function sumsOf(rows: readonly Row[]): Sums {
   const total = (of: (one: Row) => Scaled) => sumOf(rows.map(of));
@@ -153,11 +163,14 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
   });
   const unread = hits.filter((one) => one.unread).length;
   return {
-    lines: hits.slice(0, many).map(({ group: _g, put: _p, closed: _c, paid: _f, cost: _k, unpriced: _u, ...line }): Line => line),
+    lines: hits.slice(0, many).map(({ group: _g, put: _p, closed: _c, paid: _f, cost: _k, uncounted: _u, ...line }): Line => line),
     sums: sumsOf(hits),
     gaps:
       unread > 0
-        ? [...gaps, `What ${unread === 1 ? 'one line' : `${unread} lines`} was worth that day isn’t known, so the sums leave it out`]
+        ? [
+            ...gaps,
+            `What ${unread === 1 ? 'one line' : `${unread} lines`} did to your total isn’t known, so the sums leave ${unread === 1 ? 'it' : 'them'} out`,
+          ]
         : gaps,
     more: hits.length > many,
   };
@@ -375,10 +388,12 @@ export const yearFile = (one: Year, trades: readonly Trade[]): string =>
       ]),
     [],
     ['Booked in the year, USD'],
-    ['Closed trades', one.closed],
+    ['Closed futures trades', one.closed],
     ['Funding', one.funding],
     ['Fees', one.fees],
     ['Together', one.booked],
+    [],
+    ['Not in these figures: what coins gained or lost when you sold them. Every sale is in your activity list.'],
   ]);
 export const statementFile = (one: Statement): string =>
   sheet([

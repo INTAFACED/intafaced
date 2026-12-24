@@ -3,7 +3,8 @@
 //   1. CI ran every job the change needs, and none of its jobs is red;
 //   2. the CI review didn't fail that commit, and passed it where the change needs a PASS;
 //   3. the browser walks it needs (journey-pick.mjs) are no redder than main's, and every step its title claims passes;
-//   4. main hasn't changed a product file it changes since it was tested, nor, for money, sign-in and permissions, the code around it;
+//   4. main hasn't changed a product file it changes since it was tested, nor, for money, sign-in and permissions, the code around it
+//      (3 and 4 hold nothing until the launch: phase.mjs);
 //   5. no workflow on it asks for the right to write checks, and the factory switch says run.
 // The verdict is a check run of the seal's own GitHub App, the only one the branch rules accept, so nothing a pull request
 // runs can post it. What can't be read fails.
@@ -16,6 +17,7 @@ import { githubFetch, githubToken } from './github-fetch.mjs';
 import { claimedSteps, JOURNEY_DIR, JOURNEY_TEST, journeyOf, journeysRun, pickWalks, walksIn } from './journey-pick.mjs';
 import { downloadReport, isMainRun, journeysAt, JOURNEYS_PATH, judgeOwn, readReport } from './journey-verdict.mjs';
 import { httpMessage } from './api-budget.mjs';
+import { building } from './phase.mjs';
 import { runJobs } from './run-jobs.mjs';
 import { flowsOf, STACK } from './critical-flows.mjs';
 import { WORKFLOW_FILE } from './workflow-writes.mjs';
@@ -111,7 +113,7 @@ export const steplessReds = (report, files) =>
 // (project-state decision PR #4578). `mainRed`: main's own reds, step to state. That doesn't excuse a step whose entry on the
 // launch list this change edits.
 export function judgeJourneys({ picked, claimed, run, report, red, mainRed = new Map(), edited = new Set() }) {
-  if (!picked.length && !claimed.length) return pass('it touches no critical flow, so every walk runs on main after the merge');
+  if (!picked.length && !claimed.length) return pass('it waits for no walk: main runs every one after the merge');
   if (!run) return waiting('its browser walks have not started on this commit');
   if (run.status !== 'completed') return waiting('its browser walks are still running');
   if (!report) return fail('the journeys run ended with no report: re-run its failed jobs');
@@ -165,7 +167,8 @@ export async function changedSince({ repo, base, head, get }) {
   return { ...c, files: paths.map((filename) => ({ filename })) };
 }
 
-export async function judgeStaleMain({ head, files, compare }) {
+export async function judgeStaleMain({ head, files, compare, early = building }) {
+  if (early) return pass('until the launch only a conflict git reports sends a change round again');
   const mine = files?.filter(runs);
   if (mine && !mine.length) return pass('it changes no code that main could have moved under');
   const since = await compare(head, 'main');

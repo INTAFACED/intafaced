@@ -20,6 +20,8 @@ export interface WaysIn {
   readonly terms: Answer<VenueWithdrawalTerms>;
   /** What may leave Spending, coin by coin, and who keeps it. Null: there is none. */
   readonly spending: { readonly label: string; readonly leaves: readonly Coin[] | null } | null;
+  /** Where Spending takes money in, and what the partner keeps of it. Null: it takes none now. */
+  readonly into: { readonly chainId: number; readonly fee: Dec | null } | null;
 }
 const CENT = dec('0.01')!;
 const NEVER_BACK = 'You can’t undo it.';
@@ -131,15 +133,14 @@ export function waysOf(all: WaysIn): Way[] {
   // ---- out of trading, the best way first
   const [terms, may] = [has(all.terms) ? all.terms.value : null, dec(all.leaves)];
   const ways = withdrawWays(terms);
+  const whyNot = (least: Scaled | null): string | null => {
+    if (all.practice) return 'It is play money. It can’t leave.';
+    return may === null ? 'What may leave your trading account can’t be read right now.' : short('trading', dollar, may, least);
+  };
   for (const way of ways) {
     const cost = costOf(way);
     const least = way.fees.networkFee.known ? add(cost ?? ZERO, CENT) : null;
     const network = way.network ?? undefined;
-    const why = all.practice
-      ? 'It is play money. It can’t leave.'
-      : may === null
-        ? 'What may leave your trading account can’t be read right now.'
-        : short('trading', dollar, may, least);
     out.push({
       id: `trading-wallet-${dollar}${way === ways[0] ? '' : `-${way.id}`}`,
       from: 'trading',
@@ -152,8 +153,39 @@ export function waysOf(all: WaysIn): Way[] {
       takes: way.arrivalSeconds,
       needs: ['code', 'signature'],
       legs: 1,
-      off: off(why),
+      off: off(whyNot(least)),
       ...(network ? { network } : {}),
+      dangers: [],
+    });
+  }
+
+  // the same way out, to the address where Spending takes it in
+  const there = all.spending && all.into ? (ways.find((one) => one.chainId === all.into?.chainId) ?? null) : null;
+  if (all.spending && there) {
+    const [cost, kept] = [costOf(there), dec(all.into?.fee)];
+    const fee = cost === null || kept === null ? null : add(cost, kept);
+    const least = fee === null ? null : add(fee, CENT);
+    out.push({
+      id: `trading-spending-${dollar}`,
+      from: 'trading',
+      to: 'spending',
+      asset: dollar,
+      most: may === null ? null : str(may > ZERO ? may : ZERO),
+      least: least === null ? null : str(least),
+      fee: fee === null ? null : str(fee),
+      feeWords:
+        cost === null
+          ? 'What it costs isn’t known right now'
+          : kept === null
+            ? `${str(cost)} ${dollar} to ${all.exchange}. What ${all.spending.label} takes isn’t known before`
+            : kept === ZERO
+              ? `${str(cost)} ${dollar} to ${all.exchange}`
+              : `${str(cost)} ${dollar} to ${all.exchange} and ${str(kept)} to ${all.spending.label}`,
+      takes: there.arrivalSeconds,
+      needs: ['code', 'signature'],
+      legs: 1,
+      off: off(whyNot(least)),
+      ...(there.network ? { network: there.network } : {}),
       dangers: [],
     });
   }

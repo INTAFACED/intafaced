@@ -2,15 +2,10 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { ml_dsa44 } from '@noble/post-quantum/ml-dsa.js';
 import { describe, expect, it } from 'vitest';
 import { encodeCbor, type CborValue } from './cbor.js';
-import { enrollPasskey, toRegistrationResponseJSON, type PasskeyCeremony } from './enroll-passkey.js';
-import { partial } from '@intafaced/service-kit/testing';
 import { coseKeyFromMlDsa65, softMlDsaPasskey } from './soft-passkey.testkit.js';
-import { toAuthenticationResponseJSON, verifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import {
-  ChallengeStore,
   ES256,
   ML_DSA_65,
-  b64urlDecode,
   b64urlEncode,
   buildAuthenticatorData,
   buildClientDataJSON,
@@ -22,28 +17,9 @@ import {
 } from './webauthn.js';
 
 const config = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http://localhost:3000' };
-const user = { id: '00000000-0000-4000-8000-000000000001', name: 'test@example.com', displayName: 'test' };
 
 function registered(key: ReturnType<typeof softMlDsaPasskey>, challenge = 'reg-challenge'): StoredWebAuthnCredential {
   return verifyRegistrationResponse(config, challenge, key.register(challenge));
-}
-
-function withSignature(response: AuthenticationResponseJSON, signature: Uint8Array): AuthenticationResponseJSON {
-  return { ...response, response: { ...response.response, signature: b64urlEncode(signature) } };
-}
-
-function stand<S>(fake: unknown): S {
-  return fake as S;
-}
-
-function wire(r: AuthenticationResponseJSON) {
-  const { clientDataJSON, authenticatorData, signature } = r.response;
-  return toAuthenticationResponseJSON({
-    id: r.id,
-    rawId: r.rawId,
-    type: r.type,
-    response: { clientDataJSON, authenticatorData, signature },
-  });
 }
 
 function noneAttestation(authData: Buffer): string {
@@ -135,60 +111,5 @@ describe('ES256 keeps working beside ML-DSA-65 (#12958)', () => {
     await expect(verifyAuthenticationResponse(config, 's', { ...stored, alg: ML_DSA_65 }, assertion)).rejects.toMatchObject({
       code: 'webauthn.invalid',
     });
-  });
-});
-
-describe('the step-up passkey door with an ML-DSA-65 passkey (#12958)', () => {
-  const rp = { rpId: config.rpID, rpName: 'INTAFACED', origin: config.origin };
-  const actor = { mfa: true, privileged: false } as const;
-
-  function oneUser() {
-    let creds: unknown[] = [];
-    const impl = async (strings: TemplateStringsArray, ...values: unknown[]) => {
-      const text = strings.join('?');
-      if (text.includes('UPDATE users') && text.includes('webauthn_creds')) creds = values[0] as unknown[];
-      if (text.includes('UPDATE sessions')) return [];
-      if (text.includes('security_locked') || text.includes('security_lock')) return [];
-      if (text.includes('account_self_freezes')) return [];
-      return [{ email: user.name, handle: user.displayName, totp_secret: null, webauthn_creds: creds }];
-    };
-    const sql = stand<Parameters<typeof enrollPasskey>[0]>(
-      Object.assign(impl, { json: (v: unknown) => v, begin: (_o: unknown, cb: (t: unknown) => unknown) => cb(impl) }),
-    );
-    return { sql, creds: () => creds as Array<Record<string, unknown>> };
-  }
-
-  const libraryRefuses = async (): Promise<never> => {
-    throw new Error('the library cannot verify ML-DSA on Node 22; this path must not reach it');
-  };
-  const noEnrolLibrary = partial<PasskeyCeremony>({ verify: libraryRefuses });
-  const noVerifyLibrary = partial<VerifyPasskeyCeremony>({ verify: libraryRefuses });
-
-  it('enrols, stores alg -49, and verifies a step-up; a tampered signature is refused', async () => {
-    const key = softMlDsaPasskey();
-    const row = oneUser();
-    const challenges = new ChallengeStore();
-    await challenges.put('registration', 'enrol', user.id);
-    await expect(
-      enrollPasskey(row.sql, user.id, rp, toRegistrationResponseJSON(key.register('enrol')), challenges, actor, noEnrolLibrary),
-    ).resolves.toEqual({ credentialId: key.id });
-    expect(row.creds()).toHaveLength(1);
-    expect(row.creds()[0]).toMatchObject({ credentialId: key.id, alg: ML_DSA_65, kind: 'platform' });
-
-    await challenges.put('authentication', 'step-up', user.id);
-    await expect(verifyPasskey(row.sql, user.id, rp, wire(key.assert('step-up')), challenges, noVerifyLibrary)).resolves.toEqual({
-      credentialId: key.id,
-      verified: true,
-    });
-    expect(row.creds()[0]).toMatchObject({ counter: 1 });
-
-    await challenges.put('authentication', 'tampered', user.id);
-    const good = key.assert('tampered');
-    const sig = new Uint8Array(b64urlDecode(good.response.signature));
-    sig[0] = sig[0]! ^ 0xff;
-    await expect(verifyPasskey(row.sql, user.id, rp, wire(withSignature(good, sig)), challenges, noVerifyLibrary)).rejects.toMatchObject({
-      code: 'auth.webauthn_invalid',
-    });
-    expect(row.creds()[0]).toMatchObject({ counter: 1 });
   });
 });

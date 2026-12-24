@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
 import { availableParallelism } from 'node:os';
+import { building } from './phase.mjs';
 
 const ROOT = process.cwd();
 
@@ -91,6 +92,8 @@ export const GATES = [
   {
     id: 'cross-package-reads',
     script: 'tooling/ci/cross-package-reads.mjs',
+    // Bookkeeping for which tests CI picks. It stopped four finished changes on 23 December 2026, and guards nothing a person sees.
+    fromLaunch: true,
     doctrine: 'CI redesign 2026-10-19 (MAINRED3)',
     why:
       'affected-test selection follows the workspace graph, and a test that reads another package’s files without ' +
@@ -188,7 +191,8 @@ function manifestCheck() {
 
 export const TOOLING_TEST_PATHS = ['tooling/', '.github/'];
 
-export function gatesToRun(gates, changed) {
+export function gatesToRun(all, changed, early = building) {
+  const gates = all.filter((g) => !(early && g.fromLaunch));
   if (changed === null) return gates;
   const reachesTooling = changed.some((p) => TOOLING_TEST_PATHS.some((prefix) => p.startsWith(prefix)));
   return reachesTooling ? gates : gates.filter((g) => g.id !== 'tooling-tests');

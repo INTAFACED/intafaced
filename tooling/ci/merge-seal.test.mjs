@@ -212,7 +212,7 @@ test('main moved: only the same file holds a change, and for money, sign-in and 
   const main =
     (filename, ahead_by = 1) =>
     async () => ({ ahead_by, files: filename ? [{ filename }] : [] });
-  const judged = async (files, compare) => (await judgeStaleMain({ head: 'h', files, compare })).state;
+  const judged = async (files, compare) => (await judgeStaleMain({ head: 'h', files, compare, early: false })).state;
   const mine = ['services/svc-pay/src/a.ts'];
   assert.equal(await judged(mine, main(null, 0)), 'pass');
   assert.equal(await judged(mine, main('services/svc-pay/src/b.ts')), 'fail', 'money: the same service');
@@ -251,6 +251,9 @@ test('main moved: only the same file holds a change, and for money, sign-in and 
   await assert.rejects(big(['services/svc-trade/src/b.ts'], true), /could not be listed whole/);
   assert.equal(await judged(null, main('docs/a.md')), 'fail', 'files that could not be listed');
   assert.deepEqual([...areas(['docs/a.md', 'services/svc-pay/src/a.test.ts'])], []);
+  // Until the launch main may move in the very same file: git's own conflict is all that sends a change round again.
+  const early = await judgeStaleMain({ head: 'h', files: mine, compare: main(mine[0]), early: true });
+  assert.equal(early.state, 'pass');
 });
 
 test('the verdict is written on the commit, and a waiting one is finished rather than doubled', async () => {
