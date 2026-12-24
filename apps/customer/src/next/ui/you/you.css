@@ -569,6 +569,19 @@
   }
 }
 
+.you .y-doors.y-first {
+  flex: none;
+}
+/* An amount is shown whole: a long one takes the room of the name beside it. */
+.you .y-row .end.exact {
+  flex: 0 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: end;
+  color: var(--w1);
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---- what happened */
 .you .y-news {
   flex: 1;

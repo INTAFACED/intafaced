@@ -10,6 +10,7 @@ import { Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { Stage, type RoomProps } from '../glass/stage.tsx';
 import { Mark } from './bits.tsx';
+import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
@@ -100,6 +101,8 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                     <Keys go={go} />
                   ) : act.do === 'telling' ? (
                     <Telling />
+                  ) : act.do === 'close account' ? (
+                    <Closing back={shut} go={go} />
                   ) : (
                     <AccountForm act={act} back={shut} go={go} />
                   )}

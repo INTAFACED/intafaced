@@ -77,6 +77,13 @@ export function safeOf(s: Security, st: Standing | null, d: Devices | null, mail
       words: 'You said that somebody got in. Go through these one by one, then it is yours alone again.',
       act: first,
     };
+  if (st?.closing)
+    return {
+      is: 'now',
+      title: `Your account closes on ${dateWords(st.closing.on, { weekday: 'long', day: 'numeric', month: 'long' })}`,
+      words: 'Until then everything works. If a trade, an order or a plan is still open on that day, it stays open.',
+      act: { words: 'Keep my account', to: { do: 'keep account' } },
+    };
   if (unseen) return { is: 'now', title: 'Somebody new signed in. Was it you?', words: '', act: null, device: unseen };
   if (mail && !mail.proved)
     return {
@@ -270,6 +277,13 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
     case 'change handle':
       return one('Take another name', 'Take it', (v) => ({ do: 'change handle', handle: v['handle'] ?? '' }), {
         fields: [{ id: 'handle', label: 'Others see', first: handle ?? '' }],
+      });
+    case 'close account':
+      return one('Close your account', 'Hold to close it', () => ({ do: 'close account' }), { asks: true, grave: true });
+    case 'keep account':
+      return one('Keep your account', 'Keep it', () => ({ do: 'keep account' }), {
+        lead: 'It stays as it is, with everything in it. You can still close it another day.',
+        asks: true,
       });
     case 'end key':
       return one('End this key', 'Hold to end it', () => ({ do: 'end key', id }), {

@@ -264,7 +264,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
-      <Row face="what" name="What is still to come" more="wallet sign-in, fresh recovery codes, closing the account" end="not here yet" />
+      <Row face="what" name="What is still to come" more="wallet sign-in, fresh recovery codes" end="not here yet" />
     </div>
   );
 }
@@ -640,7 +640,17 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
+      {p?.can('close account') ? <Leaving go={go} /> : null}
     </div>
+  );
+}
+/** The way to close it, or the way back while it closes. */
+function Leaving({ go }: { go: Go }): JSX.Element {
+  const closing = useKnown(usePlug().person?.standing)?.closing;
+  return closing ? (
+    <Row face="clock" name="Keep my account" more={`it closes on ${day(closing.on)}`} press={() => go({ do: 'keep account' })} />
+  ) : (
+    <Row face="cross" name="Close my account" press={() => go({ do: 'close account' })} />
   );
 }
 /** The wallet they trade from. What can be done with it stands on a card of its own. */

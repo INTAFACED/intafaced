@@ -7,6 +7,10 @@ import {
   IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS,
   IDENTITY_ACCOUNT_COMPROMISED_START,
 } from '@intafaced/contracts/identity-account-procedures';
+import {
+  IDENTITY_ACCOUNT_CLOSURE_CANCEL,
+  IDENTITY_ACCOUNT_CLOSURE_REQUEST,
+} from '@intafaced/contracts/identity-account-closure-procedures';
 import { IDENTITY_AUTH_CHANGE_PASSWORD, IDENTITY_AUTH_SELF_FREEZE } from '@intafaced/contracts/identity-auth-procedures';
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
@@ -53,6 +57,7 @@ import { requestOwnerPasskey } from '../../../features/session/plain';
 import { signOut } from '../../../features/session/page-session';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
+import { dayIn, monthLong, weekdayLong } from '../../base/shared';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
@@ -106,6 +111,8 @@ const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'someone got in',
   'looked over',
   'tell of stolen money',
+  'close account',
+  'keep account',
   'end key',
   'end all keys',
   'tell me about',
@@ -127,14 +134,14 @@ export interface OrdersDeps {
   readonly settings: (change: Partial<Settings>) => Answer;
 }
 
-export function createOrders({
-  api,
-  userId,
-  reads,
-  standing,
-  changed,
-  settings,
-}: OrdersDeps): Pick<Person, 'before' | 'do' | 'prove' | 'again' | 'over'> & { can(what: PersonOrder['do']): boolean } {
+export function createOrders({ api, userId, reads, standing, changed, settings }: OrdersDeps): Pick<
+  Person,
+  'before' | 'do' | 'prove' | 'again' | 'over'
+> & {
+  can(what: PersonOrder['do']): boolean;
+  /** How many days an account stays open once its closing was asked for, as our service just said. */
+  waits(days: number | null): void;
+} {
   const now = <K extends keyof Reads>(what: K): Facts[K] | null => {
     const one = reads[what].now.read() as Reading<Facts[K]>;
     return has(one) ? one.value : null;
@@ -447,6 +454,39 @@ export function createOrders({
     return done(wait > 0 ? `We told everyone on your account. You can open it in ${waits(wait)}.` : 'You can open it now.');
   }
 
+  let waitDays: number | null = null;
+  /** Both ask the same proof, each for itself: a proof for closing never keeps an account, and the other way round. */
+  const closeStepUp = (intent: 'request' | 'cancel', clientRequestId: string): StepUpBegin => ({
+    scope: 'identity.step_up.close_account',
+    purpose: 'account.close',
+    target: clientRequestId,
+    fields: { intent, clientRequestId },
+  });
+  function close(): Answer {
+    const clientRequestId = id();
+    return confirmed('Close your account', closeStepUp('request', clientRequestId), async (stepUpApprovalId) => {
+      const answer = await api().call(IDENTITY_ACCOUNT_CLOSURE_REQUEST, { stepUpApprovalId, clientRequestId });
+      again('closing');
+      return told(
+        answer,
+        ({ effectiveAt }) =>
+          `Your account closes on ${dayOf(effectiveAt)}. Until then everything works, and one press here keeps it. If something is open on that day, it stays open.`,
+      );
+    });
+  }
+  function keep(): Answer {
+    const open = now('closing')?.closure;
+    if (!open) return refused('unread', 'Whether it closes can’t be read right now. Try again in a minute.');
+    if (open.status !== 'requested') return done('It isn’t closing. Your account stays open.');
+    return confirmed('Keep your account', closeStepUp('cancel', open.clientRequestId), async (stepUpApprovalId) => {
+      const answer = await api().call(IDENTITY_ACCOUNT_CLOSURE_CANCEL, { stepUpApprovalId });
+      again('closing');
+      return told(answer, ({ status }) =>
+        status === 'cancelled' ? 'Your account stays open.' : 'It is closed already. Support can help.',
+      );
+    });
+  }
+
   // ---------------------------------------------------------------- every order
 
   const DO: { [K in PersonOrder['do']]?: (order: Of<K>) => Answer | Promise<Answer> } = {
@@ -653,6 +693,8 @@ export function createOrders({
       again('broken');
       return told(answer, 'We have your report.', 'reason');
     },
+    'close account': close,
+    'keep account': keep,
     'end key': async ({ id: keyId, why }) => {
       const answer = await revokeDeveloperKey(api(), keyId, why ?? '');
       again('keys', 'broken');
@@ -693,6 +735,7 @@ export function createOrders({
   };
 
   return {
+    waits: (days) => void (waitDays = days),
     can: (what) => what === 'set' || (CAN.has(what) && userId() !== null),
     before(order): Before {
       const takes: string[] = [];
@@ -733,6 +776,20 @@ export function createOrders({
             );
           break;
         }
+        case 'close account':
+          if (standing()?.is === 'frozen') no = 'It can’t be closed while it is frozen. Open it again first.';
+          else if (!factors().length) no = 'Closing it needs a passkey or an authenticator, and your account has none. Add one first.';
+          takes.push(
+            waitDays === null
+              ? 'It doesn’t close at once. Until the day it does everything works, and you can keep it with one press.'
+              : `It closes in ${waits(waitDays * 86_400_000)}. Until then everything works, and you can keep it with one press.`,
+          );
+          takes.push('On that day every device is signed out, every key of a program ends, and nobody signs in here again.');
+          takes.push('Your money is yours before and after: it lies in your own wallet and in your trading account, never with us.');
+          break;
+        case 'keep account':
+          if (!factors().length) no = 'This needs a passkey or an authenticator, and your account has none. Support can help.';
+          break;
         case 'unfreeze':
           if (standing()?.is !== 'frozen') no = 'Your account isn’t frozen.';
           else if (!factors().length) no = 'Opening it needs a passkey or an authenticator, and your account has none. Support can help.';
@@ -779,6 +836,10 @@ export function createOrders({
   };
 }
 
+const dayOf = (iso: string): string => {
+  const at = Date.parse(iso);
+  return `${weekdayLong(at, 'device')} ${Number(dayIn(at, 'device').slice(8))} ${monthLong(at, 'device')}`;
+};
 /** "20 seconds", "12 minutes", "3 hours", "30 days". */
 export function waits(ms: number): string {
   const s = Math.max(1, Math.ceil(ms / 1000)),
