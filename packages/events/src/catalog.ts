@@ -131,6 +131,7 @@ export const SECURITY_FACTOR_CHANGES = [
   'totp_added',
   'totp_removed',
   'totp_replaced',
+  'recovery_codes_renewed',
   'passkey_added',
   'passkey_removed',
   'password_changed',

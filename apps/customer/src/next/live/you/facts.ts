@@ -246,6 +246,7 @@ const DID: Readonly<Record<Event['kind'], string>> = {
   totp_added: 'Authenticator added',
   totp_removed: 'Authenticator taken away',
   totp_replaced: 'Authenticator changed',
+  recovery_codes_renewed: 'New recovery codes made',
   passkey_added: 'Passkey added',
   passkey_removed: 'Passkey taken away',
   password_changed: 'Password changed',

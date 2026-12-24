@@ -282,5 +282,29 @@ if (!(await postgresAvailable(URL))) {
         'identity.step_up_used',
       );
     });
+
+    // Catches: new recovery codes for whoever holds an open page; or the ones from before still opening the account after somebody replaced them because
+    // a stranger saw them; or nobody hearing of it.
+    it('gives new recovery codes once for one confirmation, ends the ones from before, and the person is told', async () => {
+      const CODES = 'identity.step_up.recovery_codes_regenerate' as const,
+        user = await newUser(),
+        other = await newUser(),
+        caller = lifecycleApi.createCaller(await ctxOf(user.session.accessToken)),
+        ask = { clientRequestId: 'req-codes' };
+      expect(await codeOf(caller.totpManage.newRecoveryCodes(ask))).toBe('identity.step_up_required');
+      const theirs = await mint(other, CODES, doorForScope(CODES)!.purpose, ask, ask.clientRequestId);
+      expect(await codeOf(caller.totpManage.newRecoveryCodes({ ...ask, stepUpApprovalId: theirs }))).toBe('identity.step_up_not_yours');
+      const stepUpApprovalId = await mint(user, CODES, doorForScope(CODES)!.purpose, ask, ask.clientRequestId);
+      const { recoveryCodes } = await caller.totpManage.newRecoveryCodes({ ...ask, stepUpApprovalId });
+      expect(new Set(recoveryCodes).size).toBe(10);
+      expect(await codeOf(caller.totpManage.newRecoveryCodes({ ...ask, stepUpApprovalId }))).toBe('identity.step_up_used');
+
+      const [log] = await db.sql<Array<{ n: number }>>`
+        SELECT count(*)::int AS n FROM security_factor_events WHERE user_id = ${user.session.userId} AND change = 'recovery_codes_renewed'`;
+      expect(log!.n).toBe(1);
+      const lifecycle = new TotpLifecycle({ sql: db.sql, key: TOTP_KEY, pending: new MemoryPendingTotpEnrolmentStore() });
+      expect(await codeOf(lifecycle.disable(user.session.userId, user.recoveryCodes[0]!))).toBe('auth.mfa_invalid');
+      await expect(lifecycle.disable(user.session.userId, recoveryCodes[0]!)).resolves.toMatchObject({ recoveryCodeSpent: true });
+    });
   });
 }
