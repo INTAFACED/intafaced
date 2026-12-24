@@ -526,14 +526,14 @@ test(`${J} #5 exports for the period: a file whose rows match the ledger's build
   const id = await venueId();
   const to = new Date(Date.now() + 10 * 60_000);
   // Every fill the poster can post is posted. #4's direct order carries our builder code, so the venue's own total now
-  // holds a fee the ledger does not (OWNER 288 1e): the venue reads a break, and the fills are what this step exports.
+  // holds a fee the ledger does not: the venue reads a break, and the fills are what this step exports.
   await expect
     .poll(
       async () => (await recon(start, to)).venues[0]?.lines.every((l) => l.status === 'matched' || l.status === 'not_our_order') ?? null,
       { timeout: 60_000 },
     )
     .toBe(true);
-  // The ledger records our builder fee only on fills of orders we routed (OWNER 288 change 1b). The only fills that are
+  // The ledger records our builder fee only on fills of orders we routed. The only fills that are
   // not ours are the ones this test made itself in #4, by placing an order on the venue directly: exactly those read as
   // not ours, and every other fill, each sent through our door, is matched, posted and in the file.
   const reconLines = (await recon(start, to)).venues[0].lines;

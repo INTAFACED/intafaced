@@ -169,12 +169,12 @@
     "TRADE_OWN_FUNDS_FLOAT": {
       "service": "trade",
       "value": "2",
-      "note": "LOCAL TEST ONLY, not an owner decision (OWNER 288 Q4: the float is his): 2 TEST USDC left in our builder account at the TEST venue, which covers the TEST venue's 1 USDC withdrawal fee. Blank, the sweep waits trade.own_funds_float_unset."
+      "note": "LOCAL TEST ONLY, not an owner decision (the float is his): 2 TEST USDC left in our builder account at the TEST venue, which covers the TEST venue's 1 USDC withdrawal fee. Blank, the sweep waits trade.own_funds_float_unset."
     },
     "TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS": {
       "service": "trade",
       "value": "3000",
-      "note": "LOCAL TEST ONLY, not an owner decision (OWNER 288 Q4: the schedule is his): a sweep run every 3 seconds on the test stack, so a journey sees a move inside its run. Blank, nothing is swept."
+      "note": "LOCAL TEST ONLY, not an owner decision (the schedule is his): a sweep run every 3 seconds on the test stack, so a journey sees a move inside its run. Blank, nothing is swept."
     },
     "TRADE_OWN_FUNDS_WALLET": {
       "service": "trade",

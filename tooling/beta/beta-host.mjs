@@ -641,7 +641,7 @@ export function decide({ screening, head, target, refused = null }) {
 }
 
 // What judges a version of main. From the launch the beta takes main's newest version that passed all of it, and a version
-// that broke something waits for the one that puts it right (Nino, 22 Dec 2026, project-state#5207).
+// that broke something waits for the one that puts it right (project-state#5207).
 const [WALKS, CI] = ['real-app-journeys.yml', 'ci.yml'];
 const JUDGES = [WALKS, CI];
 
@@ -1033,7 +1033,7 @@ export async function round(paths = betaPaths(), io = {}) {
   if (step === 'blocked')
     return finish(paths, {
       state: 'blocked',
-      reason: `no TEST screening file at ${paths.screening}: Edge would refuse every call, so nothing is built (docs/runbooks/beta-link.md)`,
+      reason: `no TEST screening file at ${paths.screening}: Edge would refuse every call, so nothing is built (project-state's product/BETA.md says how to set it)`,
       sha: head,
     });
   if (asked) fs.rmSync(paths.moveNow, { force: true });

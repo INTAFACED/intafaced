@@ -1,6 +1,6 @@
 # ADR: futures risk and mark law
 
-Custodial layer only (OWNER 226): off at launch. Decision owner: repo owner. How matched futures settle: [`2026-10-20-futures-matched-traders.md`](2026-10-20-futures-matched-traders.md).
+Custodial layer only: off at launch. Decision owner: repo owner. How matched futures settle: [`2026-10-20-futures-matched-traders.md`](2026-10-20-futures-matched-traders.md).
 
 - A price that moves money never comes from the party it pays: entry, exit and mark come from a source the caller cannot choose; a request carrying one is refused. A missing mark is never zero; `last` is not a liquidation basis; warnings tolerate a stale mark, liquidation does not.
 - Internal, house or seeded quotes never become a mark (owner ruling, 2026-08-12). If they are the only resting size, the mark refuses.

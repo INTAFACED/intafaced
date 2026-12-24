@@ -386,7 +386,7 @@ export function checkAccess(q: AccessQuery): AccessDecision {
       reason:
         `Sanctions screening list is unset — nothing was consulted. ` +
         `Hosted access refuses under ${SCREENING_FAIL_CLOSED_ENV}. ` +
-        `Counsel/Nitro must supply ${SANCTIONS_REGIONS_ENV} (or attributed ` +
+        `Counsel or the owner must supply ${SANCTIONS_REGIONS_ENV} (or attributed ` +
         `"${SCREENING_REVIEWED_EMPTY}"); agents must not invent list content.`,
       screening: provenance,
       regionResolved,
@@ -655,8 +655,8 @@ export class UnscreenedJurisdictionError extends Error {
             `PRs — a licence we lack, a market we have not opened, a placeholder — and letting one vouch ` +
             `for a sanctions list would mean a commercial decision could arm a legal control nobody had ` +
             `supplied. Sanctions content has a different owner and comes in below.\n\n`) +
-        `The owner's list (SANCTIONED_LIST_ROWS, screening.ts) is UNSIGNED, so it screens dev and test only ` +
-        `(OWNER 258 (1)): "Until a list exists, the live app lets nobody in." It counts here once the owner ` +
+        `The owner's list (SANCTIONED_LIST_ROWS, screening.ts) is UNSIGNED, so it screens dev and test only, ` +
+        `and until a signed list exists the live app lets nobody in. It counts here once the owner ` +
         `signs every row. Agents never fill a signature.\n\n` +
         `UNTIL THEN THERE ARE EXACTLY TWO WAYS TO SATISFY THIS, and both are a deliberate, attributable act:\n\n` +
         `  1. Supply the list:\n` +

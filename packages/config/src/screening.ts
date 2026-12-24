@@ -1,4 +1,4 @@
-// screening-content-ok: ships empty. List content is counsel + Nitro human (§24 Lane A, Class X); this file is the mechanism only.
+// screening-content-ok: ships empty. List content comes from counsel and the owner (§24 Lane A, Class X); this file is the mechanism only.
 import { hasLocalTestMarker } from './app-env.js';
 
 export const SANCTIONS_REGIONS_ENV = 'INTAFACED_SANCTIONS_REGIONS';
@@ -161,7 +161,7 @@ export class ScreeningMoneyPostureError extends Error {
       code === SCREENING_REFUSE_UNCONFIGURED
         ? `SANCTIONS SCREENING MONEY POSTURE REFUSED (${named}, ${code}). ` +
             `Empty or whitespace ${SANCTIONS_REGIONS_ENV} is unset — not clean. ` +
-            `Counsel/Nitro must supply a list (or attributed "${SCREENING_REVIEWED_EMPTY}"). ` +
+            `Counsel or the owner must supply a list (or attributed "${SCREENING_REVIEWED_EMPTY}"). ` +
             `Agents must not invent country codes.`
         : `SANCTIONS SCREENING MONEY POSTURE REFUSED (${named}, ${code}). ` +
             `A placeholder/test list cannot be read as screened clean. ` +
