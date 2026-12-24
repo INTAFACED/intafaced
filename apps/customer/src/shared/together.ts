@@ -16,6 +16,12 @@ const DOOR = '/api/v1/together';
 const patience = new WeakMap<AbortSignal, number>();
 /** This signal's next reads come back by themselves, so they may wait this long for others to go with. */
 export const mayWait = (signal: AbortSignal, ms = COMPANY_MS): void => void patience.set(signal, ms);
+/** A signal of that kind for reads that nobody ends early. */
+export function inCompany(): AbortSignal {
+  const { signal } = new AbortController();
+  mayWait(signal);
+  return signal;
+}
 
 /** How long until the last beat before `waitMs` from now, so that whatever comes back every two seconds comes back together. */
 export function untilBeat(waitMs: number, now = performance.now()): number {

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createApiClient } from './api';
-import { mayWait, untilBeat } from './together';
+import { inCompany, mayWait, untilBeat } from './together';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -25,8 +25,7 @@ function page(
   });
   /** A read that came back by itself, unless somebody waits for it. */
   const read = (path: string, waits = true) => {
-    const { signal } = new AbortController();
-    if (waits) mayWait(signal);
+    const signal = waits ? inCompany() : new AbortController().signal;
     return api.rest(path, z.object({ part: z.string() }), { signal });
   };
   return { api, read, asked, as: (next: string) => (token = next) };
