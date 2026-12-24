@@ -1,7 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
+import { stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -146,6 +146,8 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       );
   };
   const v = r?.preview,
+    stop = stopOf(v),
+    target = targetOf(v),
     cuts = useCuts(draft, v),
     title = cuts ?? TITLE(draft, b, m?.kind === 'spot'),
     red = draft.do === 'cancel' || draft.do === 'close all' || draft.do === 'close' || (draft.do === 'protect' && draft.stop === 'none');
@@ -188,17 +190,18 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
           {v.arrives ? fact('You get', arrives(v.arrives)) : null}
           {v.exits?.stop
             ? fact(
-                `Stop at ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`,
-                <span className={tone(atStop(v))}>{makes(atStop(v))}</span>,
+                `Stop at ${priced(m, v.exits.stop)}${stop.near ? ', at most' : ''}`,
+                <span className={tone(stop.most)}>{makes(stop.most)}</span>,
               )
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
-          {atStopNear(v)
-            ? fact(`The same, filled at ${priced(m, v.price)}`, <span className={tone(atStopNear(v))}>{makes(atStopNear(v))}</span>)
+          {stop.near
+            ? fact(`The same, filled at ${priced(m, v.price)}`, <span className={tone(stop.near)}>{makes(stop.near)}</span>)
             : null}
-          {v.exits?.target
-            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>)
+          {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
+          {v.exits?.target && (target !== null || !stop.whole)
+            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(target)}>{makes(target)}</span>)
             : null}
           {v.liquidation.after || v.noLiquidationAfter
             ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))

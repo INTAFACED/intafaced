@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { atStopNear } from '../../base/exits';
+import { stopOf } from '../../base/exits';
 import type { Draft } from '../../plug';
 import { exchange } from './exchange.testkit';
 
@@ -27,11 +27,11 @@ it('says what the stop loses at most, and what it loses at the price that is sho
   expect(-Number(filled?.ifStop)).toBeCloseTo(loses(Number(price)), 4);
   expect(-Number(ifStop)).toBeLessThanOrEqual(50);
   expect(-Number(filled?.ifStop)).toBeLessThan(38);
-  expect(atStopNear(made.preview)).toBe(filled?.ifStop);
+  expect(stopOf(made.preview)).toEqual({ most: ifStop, near: filled?.ifStop, whole: null });
   expect(made.words).toMatch(/you lose at most about 49\.\d\d USDC, fees included, and about 3\d\.\d\d if it fills at 50,001\./);
   // A limit fills at its own price or better: there is only one figure.
   const waits = await tab.review(long('49500', { kind: 'limit', price: '49900' }));
   if ('refused' in waits) throw new Error(waits.words);
-  expect(atStopNear(waits.preview)).toBeNull();
+  expect(stopOf(waits.preview).near).toBeNull();
   expect(waits.words).not.toContain('at most');
 });

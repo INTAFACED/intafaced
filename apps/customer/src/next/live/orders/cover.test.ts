@@ -1,5 +1,6 @@
 /** A stop keeps the size it was placed with, so what an order adds to a position has none unless the order brings it along. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { stopOf } from '../../base/exits';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import { compare, dec, sumOf } from '../../../data/decimal';
 import type { Orders } from './engine';
@@ -52,6 +53,18 @@ async function holding(x: Exchange, covers = '0.4'): Promise<Orders> {
 }
 
 describe('an order that adds to a position with a stop', () => {
+  // Catches: "risk $50" on a coin that is held already told as what the whole trade loses at all of its stops.
+  it('speaks for the order first, and names the whole trade beside it', async () => {
+    const tab = await holding(exchange());
+    const { preview } = await reviewed(tab, open('', '49500', { size: { in: 'risk', amount: '50' } }));
+    const { most, near, whole } = stopOf(preview);
+    expect(preview.effect).toBe('adds');
+    expect(-Number(most)).toBeGreaterThan(49);
+    expect(-Number(most)).toBeLessThanOrEqual(50);
+    expect(-Number(near)).toBeLessThan(38);
+    expect(-Number(whole)).toBeGreaterThan(700);
+  });
+
   // Catches: a part that is open without a stop although the person never chose that.
   it('takes the stop along where it was for all of it, signed as one action, and says what the exchange holds', async () => {
     const x = exchange();

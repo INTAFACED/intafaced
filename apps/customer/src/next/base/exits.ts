@@ -10,11 +10,20 @@ export const atStop = (v: Preview | null | undefined): Dec | null => v?.restIfSt
 export const atTarget = (v: Preview | null | undefined): Dec | null => v?.restIfTarget ?? v?.ifTarget ?? null;
 
 /**
- * A new market order is counted with the worst price it may fill at, so what its stop loses is the most. This is the same at the price that is
- * shown, or null where that says nothing new: the two are then the same to the cent, or the order adds to a trade that was there.
+ * What an order loses at its stop. One that adds to a trade speaks for itself first, because "risk $50" is about what is new: what the whole trade
+ * makes at its stops is `whole`, and stands beside it under its own name.
+ * `near`: a market order is counted with the worst price it may fill at, so `most` is the most. This is the same at the price that is shown, or
+ * null where that says nothing new.
  */
-export function atStopNear(v: Preview | null | undefined): Dec | null {
-  const [most, near] = [atStop(v), v?.filled?.ifStop ?? null];
-  if (v?.effect !== 'opens' || most === null || near === null) return null;
-  return round(most, 2, 'half-up') === round(near, 2, 'half-up') ? null : near;
+export function stopOf(v: Preview | null | undefined): { most: Dec | null; near: Dec | null; whole: Dec | null } {
+  const own = v?.effect === 'adds' ? (v.ownIfStop ?? null) : null,
+    most = own ?? atStop(v),
+    at = (v?.effect === 'opens' || own !== null) && most !== null ? (v?.filled?.ifStop ?? null) : null;
+  return {
+    most,
+    near: at !== null && round(most!, 2, 'half-up') !== round(at, 2, 'half-up') ? at : null,
+    whole: own === null ? null : atStop(v),
+  };
 }
+/** What it makes at the target: the order alone where it adds to a trade and names one. */
+export const targetOf = (v: Preview | null | undefined): Dec | null => (v?.effect === 'adds' ? v.ownIfTarget : null) ?? atTarget(v);

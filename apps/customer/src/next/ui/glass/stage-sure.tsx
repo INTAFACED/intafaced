@@ -3,7 +3,7 @@ import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
+import { stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
@@ -99,23 +99,23 @@ export function Ends({
 }): JSX.Element | null {
   if (!v.exits || spot) return null;
   const s = v.exits.stop,
-    t = v.exits.target;
+    t = v.exits.target,
+    stop = stopOf(v),
+    target = targetOf(v);
   return (
     <div className="ends read">
       <div className={`end${s ? '' : ' none'}`}>
         <span>Stop</span>
-        <strong className={s ? tone(atStop(v)) : 'warn'}>{s ? makes(atStop(v)) : 'None'}</strong>
+        <strong className={s ? tone(stop.most) : 'warn'}>{s ? makes(stop.most) : 'None'}</strong>
         <small>
           {s
-            ? atStopNear(v)
-              ? `at most, at ${priced(m, s)}. ${makes(atStopNear(v))} if it fills at ${priced(m, v.price)}`
-              : `at ${priced(m, s)}`
+            ? `${stop.near ? `at most, at ${priced(m, s)}. ${makes(stop.near)} if it fills at ${priced(m, v.price)}` : `at ${priced(m, s)}`}${stop.whole ? `${stop.near ? '.' : ' for this order.'} The whole trade: ${makes(stop.whole)}` : ''}`
             : 'all of it can go'}
         </small>
       </div>
       <div className={`end${t ? '' : ' none'}`}>
         <span>Target</span>
-        <strong className={t ? tone(atTarget(v)) : ''}>{t ? makes(atTarget(v)) : 'None'}</strong>
+        <strong className={t ? tone(target) : ''}>{t ? makes(target) : 'None'}</strong>
         <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
       </div>
       {old && (s || t) ? (
@@ -147,8 +147,8 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
     market,
     lines: [
       ...others(all).filter((l) => !(stop && l.kind === 'stop') && !(target && l.kind === 'target')),
-      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${makes(atStop(v))}`, kind: 'stop' as const, bright: true }] : []),
-      ...(target ? [{ id: 'new:target', price: target, word: `Target ${makes(atTarget(v))}`, kind: 'target' as const, bright: true }] : []),
+      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${makes(stopOf(v).most)}`, kind: 'stop' as const, bright: true }] : []),
+      ...(target ? [{ id: 'new:target', price: target, word: `Target ${makes(targetOf(v))}`, kind: 'target' as const, bright: true }] : []),
     ],
     bands: [...(stop ? [{ to: stop, good: false }] : []), ...(target ? [{ to: target, good: true }] : [])],
   });
