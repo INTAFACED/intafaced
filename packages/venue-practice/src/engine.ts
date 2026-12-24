@@ -465,10 +465,11 @@ export class PracticeEngine {
   onTrades(coin: string, trades: readonly RealTrade[]): void {
     const m = this.traded.get(symbolOf(coin));
     if (!m) return;
-    const fresh = trades.filter((t) => !m.seen.has(t.id)).sort((a, b) => a.timeMs - b.timeMs);
-    if (fresh.length === 0) return;
+    const sorted = [...trades].sort((a, b) => a.timeMs - b.timeMs);
     const prints: VenuePrint[] = [];
-    for (const t of fresh) {
+    for (const t of sorted) {
+      // A trade can also repeat within this very message.
+      if (m.seen.has(t.id)) continue;
       m.seen.add(t.id);
       prints.push({
         tradeId: t.id,
@@ -479,6 +480,7 @@ export class PracticeEngine {
         tradedAt: new Date(t.timeMs),
       });
     }
+    if (prints.length === 0) return;
     for (const id of m.seen) {
       if (m.seen.size <= SEEN_KEPT) break;
       m.seen.delete(id);
