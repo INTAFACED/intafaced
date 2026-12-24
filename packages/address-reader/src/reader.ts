@@ -145,6 +145,11 @@ export class AddressReader {
     return readAddress(typed);
   }
 
+  /** Whether what was traded is one side of a prediction market: no future, and no coin with a pair of its own either once the market has ended. */
+  static isPrediction(coin: string): boolean {
+    return read.predictionOf(coin) !== null;
+  }
+
   close(): void {
     this.line.close();
   }
@@ -283,9 +288,10 @@ export class AddressReader {
   }
 
   private async read(address: string): Promise<RealAccount> {
-    const paidIn = this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
+    const paidIn = () => this.parsed(this.keep('lists', LISTS_KEPT_MS), read.tokensOf);
     // It is awaited below. Until then a refusal has to wait there and not end the process.
-    paidIn.catch(() => undefined);
+    const known = paidIn();
+    known.catch(() => undefined);
     const leverage = new Map<string, RealLeverage>();
     const streams = new Set<Stream>();
     let round: Round = {};
@@ -323,7 +329,11 @@ export class AddressReader {
         gone: () => lost(new AddressReaderError('down', 'the connection to the exchange ended')),
       });
       const first = await next();
-      const tokens = await paidIn;
+      let tokens = await known;
+      if (this.isNew(first, tokens)) {
+        this.kept.delete('lists');
+        tokens = await paidIn();
+      }
       const said = await this.parsed(Promise.resolve(first.about), read.moneySaid);
       const money = said ?? (await this.parsed(this.ask({ of: 'money', address }), read.moneyOf));
       const until = this.clock() + AGREE_MS;
@@ -348,6 +358,15 @@ export class AddressReader {
     return [...new Set(waiting.map(({ coin }) => coin))].slice(0, LEVERAGES);
   }
 
+  /** The exchange opened a market list since its lists were asked, and this account has something on it. */
+  private isNew({ places }: Required<Round>, tokens: ReadonlyMap<string, number>): boolean {
+    try {
+      return read.placesOf(places).lists.some((list) => !tokens.has(list.list) && read.isUsed(list));
+    } catch (error) {
+      throw new AddressReaderError('unreadable', messageOf(error));
+    }
+  }
+
   private putTogether(
     round: Required<Round>,
     money: RealMoney,
@@ -358,10 +377,11 @@ export class AddressReader {
       return {
         money,
         atMs,
-        lists: lists.map((list) => {
+        lists: lists.flatMap((list) => {
           const token = tokens.get(list.list);
-          if (token === undefined) throw new Error('venue answer: nobody says what a market list is paid in');
-          return { ...list, token };
+          if (token !== undefined) return [{ ...list, token }];
+          if (read.isUsed(list)) throw new Error('venue answer: nobody says what a market list is paid in');
+          return [];
         }),
         coins: read.coinsOf(round.coins),
         orders: read.ordersOf(round.orders),

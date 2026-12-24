@@ -42,6 +42,8 @@ export const usdc = (total: string): Json => ({ coin: 'USDC', token: 0, total, h
 /** What one reading of the account holds. */
 export interface Moment {
   readonly open?: readonly Json[];
+  /** Open on the list `xyz`. */
+  readonly elsewhere?: readonly Json[];
   readonly coins?: readonly Json[];
   readonly orders?: readonly Json[];
   readonly sliced?: readonly Json[];
@@ -93,7 +95,9 @@ export class FakeExchange {
         const data: { [type: string]: Fields } = moment
           ? {
               webData3: { userState: { user, ...(this.money === null ? {} : { abstraction: this.money }) } },
-              allDexsClearinghouseState: { clearinghouseStates: [place('', moment.open ?? [], 5_000 + round), place('xyz', [], 9_000)] },
+              allDexsClearinghouseState: {
+                clearinghouseStates: [place('', moment.open ?? [], 5_000 + round), place('xyz', moment.elsewhere ?? [], 9_000)],
+              },
               spotState: { spotState: { balances: [...(moment.coins ?? [])] } },
               openOrders: { orders: [...(moment.orders ?? [])] },
               twapStates: { states: [...(moment.sliced ?? [])] },
