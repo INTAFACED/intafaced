@@ -9,6 +9,7 @@ import type { Where } from '../../plug/money.ts';
 import { cash, many, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
+import { dollars } from '../sheet/figures.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
@@ -129,18 +130,20 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     stops = of('stop'),
     targets = of('target'),
     gone = of('liquidation'),
-    sum = (v: number): string => cash(v.toFixed(2), true);
+    // In whole dollars, as the big line says it. The third is what is left between the other two, so that they add up.
+    [all, trades] = [Math.round(x.change), Math.round(x.trades)],
+    sum = (v: number): string => dollars(v, 0, true);
   useLive(plug.account);
   return (
     <dl className="a-sum">
-      <Pair name="Everything" t={tone(x.change.toFixed(2))}>
-        {sum(x.change)}
+      <Pair name="Everything" t={tone(String(all))}>
+        {sum(all)}
       </Pair>
-      <Pair name="Your trades" t={tone(x.trades.toFixed(2))}>
-        {sum(x.trades)}
+      <Pair name="Your trades" t={tone(String(trades))}>
+        {sum(trades)}
       </Pair>
-      <Pair name="Your coins" t={tone((x.change - x.trades).toFixed(2))}>
-        {sum(x.change - x.trades)}
+      <Pair name="Your coins" t={tone(String(all - trades))}>
+        {sum(all - trades)}
       </Pair>
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
