@@ -23,6 +23,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LOCAL_TEST_DEVICE_KEY, STACK_PORTS, localStackState, stackRecords } from './local-test-facts.mjs';
+import { hostRequest, hostSocketPath } from './local-test-host.mjs';
 import { localPgBin } from './local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -968,6 +969,44 @@ async function main() {
   log(
     `Rest: ${rest.pct_of_one_core}% core (${rest.cpu_s_per_min} CPU-s/m), PSS=${rest.end_mem.total.pss_mb} MB, procs=${rest.end_mem.total.procs}`,
   );
+
+  // 3b. Post-rest diagnostic trace (does NOT affect rest window measurement)
+  try {
+    const queryTables = () => {
+      const secrets = readJson(path.join(STATE, 'secrets.json'));
+      const sql = `SELECT json_object_agg(schemaname || '.' || relname, json_build_object('scans', seq_scan + idx_scan, 'writes', n_tup_ins + n_tup_upd + n_tup_del))::text FROM pg_stat_all_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND (seq_scan + idx_scan + n_tup_ins + n_tup_upd + n_tup_del) > 0;`;
+      const r = spawnSync(`${PG_BIN}/psql`, ['-X', '-At', '-c', sql], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PGHOST: HOST,
+          PGPORT: String(STACK_PORTS.postgres),
+          PGUSER: DB_ADMIN,
+          PGPASSWORD: secrets.pgAdmin,
+          PGDATABASE: DB_NAME,
+        },
+      });
+      return r.status === 0 ? JSON.parse(r.stdout.trim() || '{}') : {};
+    };
+    const t0 = queryTables();
+    const profRes = await hostRequest(hostSocketPath(STATE), 'POST', '/cpu-profile', { ms: 15_000 }, 30_000);
+    const t1 = queryTables();
+    const tableDelta = [];
+    for (const [k, v1] of Object.entries(t1)) {
+      const v0 = t0[k] ?? { scans: 0, writes: 0 };
+      const ds = (v1.scans ?? 0) - (v0.scans ?? 0);
+      const dw = (v1.writes ?? 0) - (v0.writes ?? 0);
+      if (ds > 0 || dw > 0) tableDelta.push({ table: k, scans_15s: ds, writes_15s: dw });
+    }
+    tableDelta.sort((a, b) => b.scans_15s + b.writes_15s - (a.scans_15s + a.writes_15s));
+    rest.diag = {
+      host_memory: profRes.body?.memory ?? null,
+      top_js_15s: profRes.body?.top ?? [],
+      top_pg_tables_15s: tableDelta.slice(0, 20),
+    };
+  } catch (err) {
+    rest.diag_err = String(err?.message ?? err);
+  }
 
   // 4. One person trading (60s)
   const trading = await measureWindow(`Phase 4 (1 person trading ${tradeS}s)`, tradeS, (sec) => runTradingWorkload(user, sec));

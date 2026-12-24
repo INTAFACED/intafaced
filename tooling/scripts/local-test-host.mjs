@@ -655,6 +655,37 @@ function runHost(stateDir) {
         setImmediate(() => void shutdownHost());
         return;
       }
+      if (req.method === 'POST' && url.pathname === '/cpu-profile') {
+        const payload = await readJsonBody(req);
+        const ms = Math.min(30_000, Math.max(1_000, Number(payload.ms || 15_000)));
+        const { Session } = await import('node:inspector/promises');
+        const session = new Session();
+        session.connect();
+        try {
+          await session.post('Profiler.enable');
+          await session.post('Profiler.start');
+          await new Promise((r) => realSetTimeout(r, ms));
+          const { profile } = await session.post('Profiler.stop');
+          const byFn = new Map();
+          for (const node of profile.nodes ?? []) {
+            const hits = node.hitCount ?? 0;
+            if (!hits) continue;
+            const cf = node.callFrame ?? {};
+            const fn = cf.functionName || '(anonymous)';
+            const urlStr = (cf.url || '(native)').replace(/^file:\/\//, '').replace(`${REPO}/`, '');
+            if (fn === '(idle)' || fn === '(program)') continue;
+            const key = `${fn} @ ${urlStr}:${(cf.lineNumber ?? 0) + 1}`;
+            byFn.set(key, (byFn.get(key) ?? 0) + hits);
+          }
+          const top = [...byFn.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 30)
+            .map(([fn, hits]) => ({ fn, hits }));
+          return send(200, { ok: true, ms, memory: process.memoryUsage(), top });
+        } finally {
+          session.disconnect();
+        }
+      }
       send(404, { ok: false, error: 'not_found' });
     } catch (err) {
       send(500, { ok: false, error: err instanceof Error ? err.message : String(err) });
