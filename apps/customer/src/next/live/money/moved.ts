@@ -48,6 +48,8 @@ export interface Moved {
   readonly to: Where | null;
   /** The other end when that is somebody else, or nobody knows who: their address. */
   readonly other: string | null;
+  /** What the person calls them. */
+  readonly name?: string;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
@@ -69,6 +71,8 @@ export interface Landing {
   readonly seenAt: string;
   readonly confirmations?: number;
   readonly required?: number;
+  /** When it is credited, if that is known already. */
+  readonly arrivesAt?: string | undefined;
 }
 export interface Left {
   readonly nonce: string;
@@ -153,6 +157,16 @@ const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
 const known = (one: Known): Scaled => (one.known ? of(one.value) : ZERO);
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
 const short = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
+/** The same moves, with the names this person gave where a short address stood. */
+export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, string>): readonly Moved[] =>
+  names.size === 0
+    ? moved
+    : moved.map((one) => {
+        const name = one.other === null ? undefined : names.get(low(one.other));
+        return one.other === null || name === undefined
+          ? one
+          : { ...one, name, more: one.more?.replace(short(one.other), () => name) ?? null };
+      });
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
 const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;

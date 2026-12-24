@@ -1,14 +1,25 @@
 /** One move of money as the screens tell it: how far it is, where the money is this moment, and who it went to. */
 import { withdrawalLate } from '@intafaced/contracts/protocol-venue-account';
 import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { clockTime, dayDate } from '../../../shared/time';
 import type { Time } from '../../plug';
 import type { End, Move, MoveStep, Somebody, Where } from '../../plug/money';
 import type { Moved } from './moved';
+import { NOBODY, type Names } from './names';
 
 export const PLACE: Record<Where, string> = { trading: 'your trading account', wallet: 'your wallet', spending: 'Spending' };
 const HOLDS: Record<Where, string> = { trading: 'In your trading account.', wallet: 'In your wallet.', spending: 'In Spending.' };
 const size = (one: Scaled) => (one < ZERO ? -one : one);
 const time = (one: string | null | undefined): Time | null => (one ? Date.parse(one) : null);
+const GRACE_MS = 180_000;
+/** Late is only what should have been here: by its own time when that is known, else by how long its way usually takes. */
+export const isLate = (due: Time | null, usual: number | null, since: Time, now: Time): boolean =>
+  due === null ? withdrawalLate(usual, new Date(since).toISOString(), now) : now > due + GRACE_MS;
+export const LATE = 'It takes longer than usual. Don’t send it again.';
+export const lands = (due: Time, now: Time): string => {
+  const day = dayDate(due);
+  return `It lands ${day === dayDate(now) ? 'at' : `on ${day},`} ${clockTime(due)}.`;
+};
 
 function ends(one: Moved): { from: End; to: End } {
   if (one.kind === 'own' && one.to !== null) {
@@ -22,7 +33,10 @@ function ends(one: Moved): { from: End; to: End } {
   const from: End = { where: lost ? 'wallet' : (one.where ?? 'wallet') };
   return {
     from,
-    to: lost || one.other === null ? { where: 'outside', address: one.other } : { where: 'somebody', address: one.other, name: null },
+    to:
+      lost || one.other === null
+        ? { where: 'outside', address: one.other }
+        : { where: 'somebody', address: one.other, name: one.name ?? null },
   };
 }
 
@@ -55,7 +69,8 @@ export function moveOf(one: Moved, now: Time): Move {
   const usual = left?.arrivalSeconds ?? null;
   const flying = one.state === 'on its way';
   const asking = left?.unanswered === true && flying;
-  const late = flying && withdrawalLate(usual, new Date(one.at).toISOString(), now);
+  const due = time(landing?.arrivesAt);
+  const late = flying && isLate(due, usual, one.at, now);
   const lost = landing?.status === 'not_credited';
   const state: Move['state'] = lost
     ? 'not credited'
@@ -68,7 +83,8 @@ export function moveOf(one: Moved, now: Time): Move {
           : 'arrived';
   const start = 'where' in from && from.where !== 'outside' && from.where !== 'somebody' ? from.where : null;
   const there = to.where === 'somebody' ? 'somebody' : to.where === 'outside' ? 'outside' : to.where;
-  const name = to.where === 'somebody' || to.where === 'outside' ? 'its address' : PLACE[to.where];
+  const them = to.where === 'somebody' ? to.name : null;
+  const name = them ?? (to.where === 'somebody' || to.where === 'outside' ? 'its address' : PLACE[to.where]);
 
   const steps: MoveStep[] = [];
   if (start === null) steps.push(step('Seen on the network', one.at));
@@ -77,7 +93,11 @@ export function moveOf(one: Moved, now: Time): Move {
   if (landing && !lost)
     steps.push(
       step(
-        landing.required ? `${landing.confirmations ?? 0} of ${landing.required} confirmations` : 'Waiting for the network',
+        landing.required
+          ? `${landing.confirmations ?? 0} of ${landing.required} confirmations`
+          : due
+            ? 'On its way'
+            : 'Waiting for the network',
         null,
         'now',
       ),
@@ -91,12 +111,15 @@ export function moveOf(one: Moved, now: Time): Move {
   const all: Record<Move['state'], Move['now']> = {
     arrived: {
       where: there,
-      words: there === 'somebody' || there === 'outside' ? 'It arrived at the address you sent it to.' : HOLDS[there],
+      words:
+        there === 'somebody' || there === 'outside'
+          ? `It arrived at ${them === null ? 'the address you sent it to' : `${them}’s address`}.`
+          : HOLDS[there],
     },
     moving:
       spending && spending.status !== 'sent'
         ? { where: start ?? 'not known', words: `Still in ${PLACE[start ?? 'spending']}. It is being sent.` }
-        : { where: 'on its way', words: `On its way to ${name}.${late ? ' It takes longer than usual. Don’t send it again.' : ''}` },
+        : { where: 'on its way', words: late ? LATE : due === null ? `On its way to ${name}.` : lands(due, now) },
     asking: { where: 'not known', words: 'The exchange hasn’t confirmed it yet. We keep checking. Don’t send it again.' },
     'came back': { where: start ?? 'not known', words: start ? HOLDS[start] : 'It didn’t go through.' },
     'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
@@ -131,7 +154,7 @@ export function moveOf(one: Moved, now: Time): Move {
     late,
     now: all[state],
     steps,
-    expected: flying && usual !== null ? one.at + usual * 1000 : null,
+    expected: !flying ? null : (due ?? (usual === null ? null : one.at + usual * 1000)),
     needs: null,
     problem: lost ? one.more : one.state === 'failed' ? 'It didn’t go through, and nothing was taken.' : null,
     canStop: false,
@@ -147,20 +170,27 @@ export const movesOf = (moved: readonly Moved[], now: Time): Move[] =>
     .map((one) => moveOf(one, now))
     .sort((a, b) => Number(a.endedAt !== null) - Number(b.endedAt !== null) || b.startedAt - a.startedAt);
 
-/** Everybody money was sent to, the last one first. The services keep their address and no name. */
-export function peopleOf(moved: readonly Moved[]): Somebody[] {
+/** Everybody money was sent to, the last one first, and then those who only have a name so far. */
+export function peopleOf(moved: readonly Moved[], names: Names = NOBODY): Somebody[] {
   const by = new Map<string, Somebody>();
   for (const one of moved) {
     if (one.kind !== 'out' || one.state !== 'done' || one.other === null || one.legs.length === 0) continue;
     const was = by.get(one.other);
     by.set(one.other, {
       id: one.other,
-      name: null,
+      name: names.get(one.other.toLowerCase()) ?? null,
       address: one.other,
       lastSent: Math.max(was?.lastSent ?? 0, one.at),
       times: (was?.times ?? 0) + 1,
       opens: null,
     });
   }
-  return [...by.values()].sort((a, b) => (b.lastSent ?? 0) - (a.lastSent ?? 0));
+  const paid = new Set([...by.keys()].map((address) => address.toLowerCase()));
+  const others = [...names].flatMap(([address, name]): Somebody[] =>
+    paid.has(address) ? [] : [{ id: address, name, address, lastSent: null, times: 0, opens: null }],
+  );
+  return [
+    ...[...by.values()].sort((a, b) => (b.lastSent ?? 0) - (a.lastSent ?? 0)),
+    ...others.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
+  ];
 }

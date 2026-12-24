@@ -26,6 +26,7 @@ import {
 import { gaps, mayLeave, places } from './index';
 import { listed, type Listed } from './lists';
 import { movesOf, peopleOf } from './moves';
+import { call, names } from './named';
 import { within } from './past';
 import { depositRoute, intoSpending, spending, wallet } from './reads';
 import { answer, holdsOn, paidAt, pastFor } from './then';
@@ -156,7 +157,7 @@ const moves = part((get): Answer<readonly Move[]> => map(get(listed), ({ moved }
 const moveOn = perKey((id): Live<Move | null> =>
   part((get) => map(answer(get(moves)), (rows) => rows.find((one) => one.id === id) ?? null)),
 );
-const people = part((get): Answer<readonly Somebody[]> => map(get(listed), ({ moved }) => peopleOf(moved)));
+const people = part((get): Answer<readonly Somebody[]> => map(get(listed), ({ moved }) => peopleOf(moved, names(get))));
 
 const ways = part((get): Answer<readonly Way[]> => {
   const { address } = get(owner);
@@ -309,6 +310,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   moves,
   move: moveOn,
   people,
+  name: call,
   results: resultsFor,
   days: (range, by = 'day') => daysFor(`${range} ${by}`),
   activity,

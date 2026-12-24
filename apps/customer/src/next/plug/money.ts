@@ -468,7 +468,10 @@ export interface Money {
   /** Open ones first, then the newest. */
   moves: Live<readonly Move[]>;
   move(id: string): Live<Move | null>;
+  /** Everybody they sent money to, the last one first, then those they only named: `times` 0 and `lastSent` null. */
   people: Live<readonly Somebody[]>;
+  /** What this person calls somebody, for themselves alone. An empty name takes it away. The review still says the whole address. */
+  name?(address: string, name: string): Promise<{ ok: true } | Refused>;
 
   preview(draft: MoneyDraft): MoneyPreview;
   /** Reads everything again, checks every rule and the address, and fixes the result for the person to see. */

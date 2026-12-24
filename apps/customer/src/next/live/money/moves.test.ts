@@ -58,6 +58,18 @@ describe('where money is that moves', () => {
     });
   });
 
+  // Catches: a payment that takes three days called late from its first quarter of an hour on.
+  it('says when a deposit lands, and calls it late only after that', () => {
+    const [from, due] = [ago(1), NOW + 2 * 86_400_000];
+    const coming = { landings: [{ ...landing('confirming'), seenAt: iso(from), arrivesAt: iso(due) }] };
+    expect(first(coming)).toMatchObject({
+      late: false,
+      expected: due,
+      now: { words: expect.stringMatching(/^It lands on .+, \d\d:\d\d\.$/) },
+    });
+    expect(first(coming, due + 3_600_000)).toMatchObject({ late: true, now: { words: expect.stringContaining('longer than usual') } });
+  });
+
   // Catches: a deposit that arrived long ago told as still on its way beside its own arrival, and counted twice.
   it.each([`421614:${hash('b')}`, `421614:${hash('b')}/1`, `84532:${hash('b')}:0`])(
     'tells one deposit once, as the exchange names it: %s',

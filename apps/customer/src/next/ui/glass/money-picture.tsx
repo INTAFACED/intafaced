@@ -18,6 +18,7 @@ import { add, toPixel } from '../../base/dec.ts';
 import type { Dec, Holding } from '../../plug.ts';
 import type { Place, Way as Road, Where } from '../../plug/money.ts';
 import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
+import { sentTo } from '../columns/called.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
 import { Face, Price, Sign, cash, day, many, marketsBy, pct, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
 import { sharesOf } from '../columns/home.tsx';
@@ -621,7 +622,7 @@ function People({ lit, who }: { lit: string; who: string | null }): JSX.Element 
             <span>
               <b>{p.name ?? short(p.address)}</b>
               <small>
-                {p.times === 1 ? 'sent once' : `sent ${p.times} times`}
+                {sentTo(p)}
                 {p.lastSent ? `, ${day(p.lastSent)}` : ''}
               </small>
             </span>

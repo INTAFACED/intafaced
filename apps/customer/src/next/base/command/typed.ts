@@ -694,16 +694,18 @@ export function moneyLine(s: Seen, text: string): Row | null {
   let draft: MoneyDraft, where: string;
   if (who && !to) {
     const people = val(money.people.read()) ?? [],
-      known = people.filter((p) => p.name && plain(p.name).startsWith(plain(who))),
+      alike = people.filter((p) => p.name && plain(p.name).startsWith(plain(who))),
+      same = alike.filter((p) => plain(p.name!) === plain(who)),
+      known = same.length ? same : alike,
       address = /^0x[0-9a-f]{40}$/i.test(who) ? who : known.length === 1 ? known[0]!.address : null;
     if (!address)
       return made(
         `Send ${shown}`,
         '',
-        known.length > 1 ? `${known.length} people are called that.` : 'Paste an address, or type the name of somebody you sent to before.',
+        known.length > 1 ? `${known.length} people are called that.` : 'Paste an address, or type a name you gave somebody.',
       );
     draft = { do: 'send', asset: coin, amount, from: from?.[1] ?? 'wallet', to: address };
-    where = `to ${known[0]?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
+    where = `to ${people.find((p) => p.address.toLowerCase() === address.toLowerCase())?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
   } else {
     if (verb === 'send' || verb === 'pay') return made(`Send ${shown}`, '', 'To whom?');
     const target = to?.[1] ?? (verb === 'withdraw' || verb === 'take out' ? 'wallet' : 'trading'),

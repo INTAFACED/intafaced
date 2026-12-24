@@ -9,7 +9,8 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueStatus } from '../services';
 import { all, derive, has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
-import { movedOf, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
+import { movedOf, namedIn, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
+import { names } from './named';
 import { intoSpending, mine, spending, takenName } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
@@ -201,20 +202,24 @@ const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MO
 export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
   const { address } = get(owner);
   const own = spending(get) === null ? { value: [], at: Date.now() } : ownMoves(get);
+  const called = names(get);
   return all([arrived(get), landings(get), left(get), departed(get), own], (came, coming, went, sent, bank) =>
-    movedOf({
-      address: low(address),
-      fills: [],
-      funding: [],
-      arrivals: came,
-      landings: coming,
-      left: went,
-      departed: sent,
-      apart: [],
-      passed: [],
-      own: bank,
-      door: null,
-    }),
+    namedIn(
+      movedOf({
+        address: low(address),
+        fills: [],
+        funding: [],
+        arrivals: came,
+        landings: coming,
+        left: went,
+        departed: sent,
+        apart: [],
+        passed: [],
+        own: bank,
+        door: null,
+      }),
+      called,
+    ),
   );
 });
 
@@ -288,7 +293,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     till: into?.address ?? null,
   });
   return {
-    value: { moved, fills: traded, funding, passages: passed, gaps },
+    value: { moved: namedIn(moved, names(get)), fills: traded, funding, passages: passed, gaps },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),
   };

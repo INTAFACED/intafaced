@@ -5,6 +5,7 @@ import type { Dec } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { Spark } from './chart.tsx';
 import { Moves, Stops } from './below.tsx';
+import { sentTo } from './called.tsx';
 import {
   Away,
   Face,
@@ -240,7 +241,7 @@ export function Money(): JSX.Element {
   );
   const them = people.length ? (
     <>
-      <Part name="You sent to them before" c="last" />
+      <Part name="People" c="last" />
       {people.map((p) => (
         <Row
           key={p.id}
@@ -248,7 +249,7 @@ export function Money(): JSX.Element {
           to={{ k: 'send', to: p.address, name: p.name }}
           face={<Sign of="person" />}
           name={p.name ?? p.address}
-          more={p.times === 1 ? 'once' : `${p.times} times`}
+          more={sentTo(p)}
           c={p.lastSent ? when(p.lastSent) : ''}
         />
       ))}
