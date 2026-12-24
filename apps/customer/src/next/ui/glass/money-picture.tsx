@@ -463,7 +463,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
       p={p}
       plan={plan}
       lit={lit}
-      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here yet</span>}
+      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here</span>}
       aside={
         moves && p && p.stuck.length ? (
           <span className="v-may">
