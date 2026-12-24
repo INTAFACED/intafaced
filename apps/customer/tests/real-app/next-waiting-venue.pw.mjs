@@ -156,3 +156,81 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   expect(history).toHaveLength(1);
   expect(history[0].order.venueOrderId).toBe(order.venueOrderId);
 });
+
+// Catches losing the hold on a waiting buy during a reload and letting a second order reach the exchange.
+test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload until the exchange finds the client id', async ({ page }) => {
+  test.setTimeout(250_000);
+  page.setDefaultTimeout(30_000);
+  const who = run.read().listed;
+  const { privateKey, owner } = await wallet('BTC-PERP');
+  await openToTrade(page, who, privateKey);
+  const go = async () => {
+    await page.goto('/trade');
+    await expectFront(page, 'next');
+    await markets(page);
+    await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
+  };
+  const orders = async () => (await venueRecord(owner, '/open-orders')).value;
+  const calls = doorCalls(page);
+  await go();
+  await tab(page, 'At a price').click();
+  await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
+  const amount = page.getByRole('textbox', { name: /^You pay/ });
+  await amount.fill('200');
+  const review = await approvals(page);
+  await review.click();
+  const hold = button(page, /^Hold to buy .*BTC/i);
+  await expect(hold).toBeEnabled(wait);
+  let release = false,
+    accepted = 0;
+  const lookups = [];
+  await page.route('**/api/v1/venue/submit', async (route) => {
+    const result = await route.fetch();
+    expect(result.ok()).toBe(true);
+    if ((await result.json()).outcome.accepted) accepted++;
+    await route.abort('connectionreset');
+  });
+  await page.route('**/api/v1/venue/orders/by-client-id**', async (route) => {
+    const id = new URL(route.request().url()).searchParams.get('clientOrderId');
+    lookups.push({ id, release });
+    if (!release) return route.abort('connectionreset');
+    await route.continue();
+  });
+  await page.route('**/venueAction.settle**', (route) => (release ? route.continue() : route.abort('connectionreset')));
+  await hold.click({ delay: 1200 });
+  await expect(page.getByRole('heading', { name: 'No answer yet' })).toBeVisible(wait);
+  await expect(page.getByText('We are finding out', { exact: true })).toBeVisible(wait);
+  await expect(hold).toHaveCount(0);
+  await expect.poll(orders, wait).toHaveLength(1);
+  const [order] = await orders();
+  expect(order).toMatchObject({ symbol: 'BTC-USDC', side: 'buy', status: 'open' });
+  expect(toUnits(order.price)).toBe(toUnits('54000'));
+  const id = order.venueClientOrderId;
+  expect(Boolean(id)).toBe(true);
+  await expect.poll(() => lookups.some((q) => q.id === id && !q.release), wait).toBe(true);
+  const first = lookups.length;
+  await page.reload();
+  await expectFront(page, 'next');
+  await go();
+  await amount.fill('200');
+  const waiting = page.getByText(/Until it answers, nothing else goes out in BTC/).first();
+  const open = button(page, /^Open your wallet/);
+  await expect(open.or(waiting).first()).toBeVisible(wait);
+  if (await open.isVisible()) await open.click();
+  await expect(waiting).toBeVisible(wait);
+  await expect(page.getByRole('button', { name: /^Review\b/, disabled: false })).toHaveCount(0);
+  await expect.poll(() => lookups.slice(first).some((q) => q.id === id), wait).toBe(true);
+  expect(calls.of('submit')).toHaveLength(1);
+  release = true;
+  await expect.poll(() => lookups.some((q) => q.id === id && q.release), wait).toBe(true);
+  await expect(waiting).toBeHidden(wait);
+  await tab(page, 'Home').click();
+  await markets(page);
+  const row = button(page, /^Buy 0\.\d+.*54,000/);
+  await expect(row).toHaveCount(1, wait);
+  expect(accepted).toBe(1);
+  expect(calls.of('prepare')).toHaveLength(1);
+  expect(calls.of('submit')).toHaveLength(1);
+  expect(await orders()).toEqual([order]);
+  expect((await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: id })).value).toEqual(order);
+});
