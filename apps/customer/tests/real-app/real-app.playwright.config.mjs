@@ -26,12 +26,8 @@ export default defineConfig({
   // its report and only the journeys it did not reach count as not run. Unset locally: no limit.
   globalTimeout: Number(process.env.JOURNEY_GLOBAL_TIMEOUT_MS ?? 0),
   expect: { timeout: 15_000 },
-  // A sharded run (the Real-app journeys workflow) also writes a blob per shard, which one job merges into the JSON report.
-  reporter: [
-    ['list'],
-    ['json', { outputFile: process.env.JOURNEY_REPORT ?? `${JOURNEY_TMP}/report.json` }],
-    ...(process.env.JOURNEY_BLOB_DIR ? [['blob', { outputDir: process.env.JOURNEY_BLOB_DIR }]] : []),
-  ],
+  // The Real-app journeys workflow merges its shards' JSON reports into one (tooling/ci/shard-merge.mjs).
+  reporter: [['list'], ['json', { outputFile: process.env.JOURNEY_REPORT ?? `${JOURNEY_TMP}/report.json` }]],
   outputDir: `${JOURNEY_TMP}/results`,
   use: {
     baseURL: stackUrl('customer'),

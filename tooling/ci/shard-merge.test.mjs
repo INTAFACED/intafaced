@@ -1,98 +1,157 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { judgeMain, readReport } from './journey-verdict.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-function stepScript() {
+/** The command of the workflow's own "Merge the shards" step, so the test runs what the run runs. */
+function stepCommand() {
   const yml = readFileSync(join(ROOT, '.github/workflows/real-app-journeys.yml'), 'utf8').split('\n');
   const at = yml.findIndex((l) => l.trim() === '- name: Merge the shards');
   assert.ok(at >= 0, 'real-app-journeys.yml has the "Merge the shards" step');
-  const run = yml.findIndex((l, i) => i > at && l.trim() === 'run: |');
-  const indent = yml[run + 1].length - yml[run + 1].trimStart().length;
-  const lines = [];
-  for (let i = run + 1; i < yml.length; i++) {
-    const l = yml[i];
-    if (l.trim() && l.length - l.trimStart().length < indent) break;
-    lines.push(l.slice(indent));
-  }
-  return lines.join('\n');
+  return yml
+    .slice(at)
+    .find((l) => l.trim().startsWith('run: '))
+    .trim()
+    .slice('run: '.length);
 }
 
-function shardFiles(dir, shard) {
-  const blob = join(dir, 'home/runner/work/_temp/journeys/blob');
-  mkdirSync(blob, { recursive: true });
-  writeFileSync(join(blob, 'report.zip'), `blob of shard ${shard}`);
-  writeFileSync(join(dir, 'home/runner/work/_temp/journeys/report.json'), '{}');
-  const pic = join(dir, 'tmp/intafaced-real-app/results/journey-step');
-  mkdirSync(pic, { recursive: true });
-  writeFileSync(join(pic, 'test-finished-1.png'), 'png');
-}
+const START = Date.parse('2026-12-24T00:00:00Z');
+const TRIES = { expected: ['passed'], unexpected: ['failed'], flaky: ['failed', 'passed'] };
+const walk = (file, results) => ({
+  title: file,
+  file,
+  specs: results.map(([title, status]) => ({ title, file, tests: [{ status, results: TRIES[status].map((said) => ({ status: said })) }] })),
+});
+const report = (shard, suites, stats = {}, errors = []) => ({
+  config: { version: '1.66.1' },
+  suites,
+  errors,
+  stats: {
+    startTime: new Date(START + shard * 1_000).toISOString(),
+    duration: 10_000,
+    expected: 1,
+    skipped: 0,
+    unexpected: 0,
+    flaky: 0,
+    ...stats,
+  },
+});
 
-function runStep(shardCount, lay, script = stepScript()) {
+function runStep(shardCount, lay) {
   const temp = mkdtempSync(join(tmpdir(), 'shard-merge-'));
   try {
     const shards = join(temp, 'shards');
     mkdirSync(shards);
     lay(shards);
-    const bin = join(temp, 'bin');
-    mkdirSync(bin);
-    const calls = join(temp, 'pnpm-calls');
-    writeFileSync(join(bin, 'pnpm'), `#!/usr/bin/env bash\necho "$*" >> "${calls}"\necho '{}' > "$PLAYWRIGHT_JSON_OUTPUT_NAME"\n`);
-    chmodSync(join(bin, 'pnpm'), 0o755);
-    const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+    const output = join(temp, 'output');
+    const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', stepCommand()], {
       cwd: ROOT,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: temp, SHARD_COUNT: String(shardCount) },
+      env: { ...process.env, RUNNER_TEMP: temp, SHARD_COUNT: String(shardCount), GITHUB_OUTPUT: output },
     });
-    const blobs = existsSync(join(temp, 'blobs')) ? readdirSync(join(temp, 'blobs')).sort() : [];
-    const contents = blobs.map((b) => readFileSync(join(temp, 'blobs', b), 'utf8'));
-    const merged = existsSync(calls) ? readFileSync(calls, 'utf8').trim().split('\n') : [];
-    return { status: r.status, out: r.stdout, err: r.stderr, blobs, contents, merged };
+    const merged = join(temp, 'journeys/report.json');
+    return {
+      status: r.status,
+      out: r.stdout,
+      err: r.stderr,
+      found: existsSync(output) ? readFileSync(output, 'utf8') : '',
+      merged: existsSync(merged) ? JSON.parse(readFileSync(merged, 'utf8')) : null,
+    };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
 }
 
-const flatOne = (shards) => shardFiles(shards, 1);
-const foldered = (n) => (shards) => {
-  for (let s = 1; s <= n; s++) shardFiles(join(shards, `real-app-journeys-shard-${s}`), s);
+const put = (dir, text) => {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'report.json'), typeof text === 'string' ? text : JSON.stringify(text));
 };
+const foldered = (reports) => (shards) => reports.forEach((r, i) => put(join(shards, `real-app-journeys-shard-${i + 1}`), r));
+const ONE = report(1, [walk('J-pay-01.pw.mjs', [['J-pay-01 #1 pays', 'expected']])]);
 
 test('one shard, its artifact unpacked flat into shards/: its report is found and merged (#13687)', () => {
-  const r = runStep(1, flatOne);
+  const r = runStep(1, (shards) => put(shards, ONE));
   assert.equal(r.status, 0, r.err);
   assert.match(r.out, /^shard reports found: 1 of 1$/m);
-  assert.deepEqual(r.blobs, ['real-app-journeys-shard-1-report.zip']);
-  assert.deepEqual(r.contents, ['blob of shard 1']);
-  assert.equal(r.merged.length, 1);
-  assert.match(r.merged[0], /^exec playwright merge-reports --reporter json .*\/blobs$/);
+  assert.equal(r.found, 'found=1\n');
+  assert.deepEqual(r.merged.suites, ONE.suites);
+  assert.deepEqual(r.merged.stats, ONE.stats);
 });
 
-test('several shards, each in its own folder: each report is merged under its own shard name', () => {
-  const r = runStep(3, foldered(3));
+test('a re-run of one shard: its newest result, in a folder, counts in place of the older one lying flat', () => {
+  const newest = report(2, [walk('J-pay-01.pw.mjs', [['J-pay-01 #1 pays', 'unexpected']])]);
+  const r = runStep(1, (shards) => {
+    put(shards, ONE);
+    put(join(shards, 'real-app-journeys-shard-1'), newest);
+  });
+  assert.equal(r.status, 0, r.err);
+  assert.equal(r.found, 'found=1\n');
+  assert.deepEqual(r.merged.suites, newest.suites);
+});
+
+test('several shards, each in its own folder: every walk, every count and every error of each is in the one report', () => {
+  const r = runStep(
+    3,
+    foldered([
+      report(1, [walk('J-wallet-01.pw.mjs', [['J-wallet-01 #1 sends', 'unexpected']])], { expected: 0, unexpected: 1 }),
+      report(2, [walk('J-pay-01.pw.mjs', [['J-pay-01 #1 pays', 'flaky']])], { expected: 0, flaky: 1 }),
+      report(3, [walk('J-bank-31.pw.mjs', [['J-bank-31 #1 pays in', 'expected']])], { skipped: 2 }, [{ message: 'worker died' }]),
+    ]),
+  );
   assert.equal(r.status, 0, r.err);
   assert.match(r.out, /^shard reports found: 3 of 3$/m);
-  assert.doesNotMatch(r.out, /without its own folder/);
+  assert.equal(r.found, 'found=3\n');
   assert.deepEqual(
-    r.blobs,
-    [1, 2, 3].map((s) => `real-app-journeys-shard-${s}-report.zip`),
+    r.merged.suites.map((s) => s.file),
+    ['J-bank-31.pw.mjs', 'J-pay-01.pw.mjs', 'J-wallet-01.pw.mjs'],
   );
-  assert.deepEqual(
-    r.contents,
-    [1, 2, 3].map((s) => `blob of shard ${s}`),
+  assert.deepEqual(r.merged.stats, {
+    startTime: '2026-12-24T00:00:01.000Z',
+    duration: 12_000,
+    expected: 1,
+    skipped: 2,
+    unexpected: 1,
+    flaky: 1,
+  });
+  assert.deepEqual(r.merged.errors, [{ message: 'worker died' }]);
+  assert.deepEqual(readReport(r.merged).states, { 'J-bank-31#1': 'passed', 'J-pay-01#1': 'flaky', 'J-wallet-01#1': 'failed' });
+});
+
+test('a money walk that failed in one shard, and one that passed only on its second try in another, stay failed in the verdict', () => {
+  const r = runStep(
+    2,
+    foldered([
+      report(1, [walk('J-wallet-01.pw.mjs', [['J-wallet-01 #1 sends', 'unexpected']])]),
+      report(2, [walk('J-pay-01.pw.mjs', [['J-pay-01 #1 pays', 'flaky']])]),
+    ]),
   );
-  assert.equal(r.merged.length, 1);
+  const journeys = ['J-wallet-01', 'J-pay-01'].map((id) => ({ id, steps: [{ n: 1 }] }));
+  const said = judgeMain({ report: r.merged, planned: ['J-wallet-01.pw.mjs', 'J-pay-01.pw.mjs'], journeys });
+  assert.deepEqual(said.failed.map((f) => f.file).sort(), ['J-pay-01.pw.mjs', 'J-wallet-01.pw.mjs']);
 });
 
 test('no shard sent anything: 0 found and nothing merged, so the red step after it names the missing shards', () => {
   const r = runStep(2, () => {});
   assert.equal(r.status, 0, r.err);
   assert.match(r.out, /^shard reports found: 0 of 2$/m);
-  assert.deepEqual(r.blobs, []);
-  assert.deepEqual(r.merged, []);
+  assert.equal(r.found, 'found=0\n');
+  assert.equal(r.merged, null);
+});
+
+test('a report cut off halfway, or the same walk from two shards: red, and nothing is counted as found', () => {
+  for (const reports of [
+    [ONE, JSON.stringify(ONE).slice(0, 90)],
+    [ONE, ONE],
+  ]) {
+    const r = runStep(2, foldered(reports));
+    assert.notEqual(r.status, 0);
+    assert.equal(r.found, '');
+    assert.equal(r.merged, null);
+  }
 });
