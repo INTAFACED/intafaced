@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { moversOf } from './movers-model';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
+import { allocation } from '../../home/screen/desk-rows';
+import { deskHoldings } from './desk-holdings';
+import { readVenue, venuePart } from './standing-data';
+import { allocateStanding } from './where-allocation';
 import { venueRows } from './where-it-sits';
 import { quoteFromCandles, standing, wholeTotal, type PartInput, type VenueMarketQuotes } from './standing';
 
@@ -329,5 +333,92 @@ describe('the venue line reads the venue’s withdrawable figure', () => {
     expect(venueRows(balances, [], { asset: 'USDC', withdrawable: '2129.87165' })[0]!.withdrawable).toBe('2129.87165');
     expect(venueRows(balances, [], { asset: 'USDC-PERP', withdrawable: '1' })[0]!.withdrawable).toBe('2130.87165');
     expect(venueRows(balances, [], { asset: 'USDC' })[0]!.withdrawable, 'no figure reported: the free balance').toBe('2130.87165');
+  });
+});
+
+describe('the total counts what open positions make or lose', () => {
+  const ok = <T>(value: T) => Promise.resolve({ ok: true as const, data: { value, asOf: PRICES.asOf } });
+  const no = (code: string) => Promise.resolve({ ok: false as const, reason: 'refused' as const, code, message: code });
+  const account = (
+    balance: { asset: string; free: string; locked: string; total: string },
+    summary: ReturnType<typeof no> | ReturnType<typeof ok<object>>,
+  ) =>
+    readVenue(
+      {
+        balances: () => ok([balance]),
+        openOrders: () => ok([]),
+        vaultHoldings: () => no('venue.not_offered'),
+        stakingAccount: () => no('venue.not_offered'),
+        accountSummary: () => summary,
+      } as never,
+      '0xann',
+    );
+  const isolated = (unrealisedPnl: string, margin = '515.54915') =>
+    [{ symbol: 'ETH-PERP', side: 'long', size: '1', marginMode: 'isolated', margin, unrealisedPnl }] as never;
+  const cross = (unrealisedPnl: string) =>
+    [{ symbol: 'ETH-PERP', side: 'long', size: '1', marginMode: 'cross', margin: '500', unrealisedPnl }] as never;
+  const own = { asset: 'USDC', free: '9483.66', locked: '515.54915', total: '9999.20915' };
+
+  // Catches: the total built from the balance rows alone, so a losing account reads as worth more than it is; or the open result added a second
+  // time where the rows hold it already. Every figure is a plain decimal, so types miss both, and each row alone is right.
+  it.each([
+    ['isolated, in profit', own, { asset: 'USDC', equity: '10006.60915' }, isolated('7.4'), '10006.61', '10006.60915', '522.94915'],
+    ['isolated, in loss', own, { asset: 'USDC', equity: '9899.10915' }, isolated('-100.1'), '9899.11', '9899.10915', '415.44915'],
+    [
+      'cross, in loss',
+      { asset: 'USDC', free: '9400', locked: '600', total: '10000' },
+      { asset: 'USDC', equity: '9900' },
+      cross('-100'),
+      '9900.00',
+      '9900',
+      '500',
+    ],
+    [
+      'one balance that holds the result already, whose summary tells only the part behind positions',
+      { asset: 'USDC', free: '9483.66', locked: '522.94915', total: '10006.60915' },
+      { asset: 'USDC', equity: '522.94915', whole: { known: true, value: '10006.60915' } },
+      isolated('7.4'),
+      '10006.61',
+      '10006.60915',
+      '522.94915',
+    ],
+    [
+      'a futures side that holds the result already',
+      { asset: 'USDC-PERP', free: '9483.66', locked: '522.94915', total: '10006.60915' },
+      { asset: 'USDC-PERP', equity: '10006.60915' },
+      isolated('7.4'),
+      '10006.61',
+      '10006.60915',
+      '522.94915',
+    ],
+    [
+      'no figure for the whole: the balance is all there is',
+      { asset: 'USDC', free: '9483.66', locked: '522.94915', total: '10006.60915' },
+      { asset: 'USDC', equity: '522.94915', whole: { known: false } },
+      isolated('7.4'),
+      '10006.61',
+      '10006.60915',
+      '522.94915',
+    ],
+  ])('%s', async (_, balance, summary, positions, total, worth, inPositions) => {
+    const read = await account(balance, ok(summary));
+    if (!read.ok) throw new Error(read.message);
+    const now = standing([{ id: 'venue', label: 'TEST venue', read: venuePart({ data: read.data, failure: null }) }], PRICES, 'USD');
+    expect([now.totalUsd, now.valuation?.totalUsd, now.parts[0]!.valueUsd, now.valuation?.cashUsd]).toEqual([total, total, worth, worth]);
+    // what is free and locked stays what the exchange says, and no split tells the open result as money that can be used
+    expect(deskHoldings(now, read.data.rows, now.valuation).rows).toMatchObject([
+      { free: balance.free, locked: balance.locked, valueUsd: worth },
+    ]);
+    expect(allocateStanding(now, read.data.rows, null)).toMatchObject({
+      totalValueUsd: worth,
+      types: [{ valueUsd: balance.free }, { valueUsd: inPositions }],
+    });
+    expect(allocation(now.valuation, positions)).toMatchObject({ cash: balance.free, margin: inPositions });
+  });
+
+  // Catches: the total without the open result shown as the whole one while the account's worth can't be read.
+  it('is unread while the account’s worth can’t be read, and stands on the rows where an exchange never tells it', async () => {
+    expect(await account(own, no('venue.unreachable'))).toMatchObject({ ok: false });
+    expect(await account(own, no('venue.not_offered'))).toMatchObject({ ok: true, data: { worth: null, rows: [{ total: '9999.20915' }] } });
   });
 });

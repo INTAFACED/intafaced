@@ -1109,6 +1109,7 @@ function StakingLines({ data, venue, t }: { data: VenueRead; venue: string; t: T
 }
 
 const nonZero = (amount: string) => /[1-9]/.test(amount);
+const sameAmount = (a: string, b: string) => parseAmount(a) === parseAmount(b);
 
 function SplitItem({ part, amount, words }: { part: string; amount: string; words: string }) {
   return (
@@ -1277,6 +1278,11 @@ export function VenueSource({
             })}
           </SourceTable>
         )}
+        {data?.worth && data.rows.some((row) => row.asset === data.worth?.asset && !sameAmount(row.total, data.worth.amount)) ? (
+          <p className="app-pline" data-testid="source-venue-worth" data-amount={data.worth.amount}>
+            {t('Worth with positions', { amount: num.exact(data.worth.amount), asset: coinName(data.worth.asset) })}
+          </p>
+        ) : null}
         {data && vaults.length > 0 ? (
           <div data-testid="source-venue-vaults">
             <h3 className="app-pline">{t('Vaults title')}</h3>
