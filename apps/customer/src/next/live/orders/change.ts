@@ -54,7 +54,7 @@ export function planChange(draft: Change, f: Facts): Planned {
   const { market, owner, status } = f;
   const coin = coinOf(market.symbol);
   const id = order.venueClientOrderId;
-  if (!id) return no('next.order_not_ours', "This order wasn't placed here, so it can't be changed here. Cancel it where you placed it.");
+  if (!id) return no('next.order_not_ours', "This order wasn't placed here, so it can't be changed here. Cancel it and place a new one.");
   if (order.trigger && isExit(order)) return moveExit(draft, order, f);
   if (order.trigger) return no('next.not_here', 'This order waits for its price. Cancel it and place it again with the price you want.');
   if (order.type !== 'limit') return no('next.not_here', 'Only a limit order can be changed.');
