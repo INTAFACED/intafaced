@@ -33,7 +33,9 @@ export function reachOf(ways: Told['ways']): string {
     off = out.filter((w) => w.state !== 'on').map((w) => BY[w.way]);
   return on.length
     ? `It stands in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}`
-    : 'It stands in What happened, with a sign at your name. Outside the app nothing reaches you yet: we can’t send mail, text messages or anything to your phone. So look in here when a trade is open.';
+    : `It stands in What happened, with a sign at your name. Outside the app nothing reaches you yet: ${
+        out.some((w) => w.state !== 'off') ? 'no way is set up' : 'we can’t send mail, text messages or anything to your phone'
+      }. So look in here when a trade is open.`;
 }
 
 export function Telling(): JSX.Element {

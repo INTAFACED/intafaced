@@ -38,5 +38,6 @@ describe('the form of an order that was typed', () => {
     for (const order of orders) expect(deedOf(formFor(order)!, null, null, null)?.order(typed)).toEqual(order);
     // a switch has no form: it is thrown where it stands
     expect(formFor({ do: 'be findable', on: false })).toBeNull();
+    expect(formFor({ do: 'tell me about', id: 'orders', way: 'app', on: false })).toBeNull();
   });
 });
