@@ -501,7 +501,7 @@ function body(p: Any, at: number): JSX.Element {
     case 'trade':
       return <TradeForm id={p.id} market={p.market} side={p.side} at={at} />;
     case 'swap':
-      return <SwapForm id={p.id} way={p.way} at={at} />;
+      return <SwapForm id={p.id} way={p.way} {...(p.at ? { first: p.at } : {})} at={at} />;
     case 'exit':
       return <ExitForm id={p.id} market={p.market} what={p.what} {...(p.at ? { first: p.at } : {})} at={at} />;
     case 'close':

@@ -12,6 +12,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import {
+  costOf,
   Face,
   HouseIs,
   Moved,
@@ -199,7 +200,7 @@ function starts(plug: Plug): Entry[] {
       group: 'Needs you',
       face: n.market ? <Face of={baseOf(plug, n.market)} /> : <Sign of="between" />,
       title: n.words,
-      ...(n.cost ? { end: <span className="warn">up to {cash(n.cost)}</span> } : {}),
+      ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
       page: n.page.k === 'sure' && n.market ? coinOf(plug, n.market) : n.page,
       look: n.market ? (
         <CoinLook id={idOf(plug, n.market)} />
@@ -424,7 +425,7 @@ function found(
           ...base,
           face: <Face of={m.base} share={m.group === 'stock'} />,
           title: n.words,
-          ...(n.cost ? { end: <span className="warn">up to {cash(n.cost)}</span> } : {}),
+          ...(n.cost ? { end: <span className="warn">{costOf(n)}</span> } : {}),
           page: n.page.k === 'sure' ? coinOf(plug, n.market!) : n.page,
           look: <CoinLook id={id} />,
           more: [[`See ${m.base}`, { k: 'coin', id }]],

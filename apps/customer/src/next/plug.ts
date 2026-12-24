@@ -394,8 +394,12 @@ export interface Danger {
     'no stop' | 'near liquidation' | 'late stop' | 'stop' | 'slip' | 'one way' | 'closed market' | 'funding' | 'crash' | 'weekend' | 'away';
   market: MarketId | null;
   words: string;
-  /** The most it would cost, when that can be worked out. `words` say this same figure, so a screen shows one of the two. */
+  /** What it costs in the case that `when` names. No ceiling: a price can go farther. `words` say this same figure, so a screen shows one of the two. */
   cost: Dec | null;
+  /** What is wrong, short, for a list: "BNB has no stop". Of a trade that a stop covers in part it says the part that is open: "NEAR: 120 of 500 has no stop". */
+  title?: string;
+  /** Goes on after `cost`, and never without it: "if it falls 50%", "a day at this rate". */
+  when?: string;
   /** `near liquidation`: how far the price still has to go, "0.091" is 9.1 %. There is a stop before it: without one the danger is `no stop`. */
   far?: Dec;
   /** `weekend`: when its price from outside comes back. Left out: nobody says. */

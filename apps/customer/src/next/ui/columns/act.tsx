@@ -5,7 +5,7 @@ import { atStop, atTarget } from '../../base/exits.ts';
 import { NOT_YET } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Preview, Problem } from '../../plug.ts';
-import { COIN_NOW, buysWith, coinWaits } from './can.ts';
+import { buysWith } from './can.ts';
 import { Prices, useSpan, type Mark, type Span } from './chart.tsx';
 import { Bells } from './below.tsx';
 import { Moves, Yours, spans, tallOf, useMarks } from './coin.tsx';
@@ -84,7 +84,7 @@ export function ToReview({
 }
 
 /** A coin that lies in the wallet is sold there. Only one that was bought in trading is sold in trading. */
-export function Swap(p: { id: string; way: 'buy' | 'sell'; amount?: string }): JSX.Element {
+export function Swap(p: { id: string; way: 'buy' | 'sell'; amount?: string; at?: Dec }): JSX.Element {
   const plug = usePlug(),
     sym = useAsset(p.id)?.symbol,
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === sym && cmp(h.amount, '0') > 0),
@@ -100,7 +100,7 @@ export function Swap(p: { id: string; way: 'buy' | 'sell'; amount?: string }): J
     <Exchange {...p} />
   );
 }
-function Exchange({ id, way, amount }: { id: string; way: 'buy' | 'sell'; amount?: string }): JSX.Element {
+function Exchange({ id, way, amount, at: first }: { id: string; way: 'buy' | 'sell'; amount?: string; at?: Dec }): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
     open = useOpen(),
@@ -109,9 +109,8 @@ function Exchange({ id, way, amount }: { id: string; way: 'buy' | 'sell'; amount
     here = (useKnown(plug.holdings) ?? []).find((h) => h.asset === a?.symbol && h.where === 'trading')?.amount ?? '0';
   const [text, set] = useState(amount ?? ''),
     [coins, count] = useState(way === 'sell'),
-    [at, wait] = useState(''),
-    [kind, turn] = useState<'now' | 'at'>('now'),
-    waits = coinWaits(plug);
+    [at, wait] = useState(first ?? ''),
+    [kind, turn] = useState<'now' | 'at'>(first ? 'at' : 'now');
   useLive(a?.own ? plug.quote(a.own) : NOT_YET);
   useLive(a?.own ? plug.book(a.own) : NOT_YET);
   const name = a?.name ?? id,
@@ -161,20 +160,15 @@ function Exchange({ id, way, amount }: { id: string; way: 'buy' | 'sell'; amount
       />
       <div className="body">
         <Tabs<'now' | 'at'>
-          of={
-            waits
-              ? [
-                  ['now', 'Now'],
-                  ['at', 'At a price'],
-                ]
-              : [['now', 'Now']]
-          }
+          of={[
+            ['now', 'Now'],
+            ['at', 'At a price'],
+          ]}
           on={kind}
           set={turn}
         >
           {buys ? `You can use ${cash(buysWith(account))}` : `You have ${many(here)} ${a?.symbol ?? ''}`}
         </Tabs>
-        {waits ? null : <Words>{COIN_NOW}</Words>}
         {kind === 'at' ? (
           <Field
             label={buys ? 'Buy at or below' : 'Sell at or above'}
