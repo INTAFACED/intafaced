@@ -36,6 +36,8 @@ export interface PastIn {
 export interface Parts {
   readonly deposits: Scaled;
   readonly withdrawals: Scaled;
+  /** To and from sub-accounts and vaults, which nothing here counts. */
+  readonly apart: Scaled;
   readonly trading: Scaled;
   readonly funding: Scaled;
   readonly fees: Scaled;
@@ -51,7 +53,7 @@ export interface Past {
   readonly note: string | null;
 }
 const SMALL = dec('1')!;
-const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
+const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
 
 export const isDollar = (asset: string) => PAR_ASSETS.has(asset);
 /** What an amount of a coin was worth at a moment. Null: its price then isn't known. */
@@ -89,6 +91,7 @@ export function partsOf(one: Moved, price: PastIn['price'], only?: Leg['where'])
     if (value === null) return null;
     put = add(put, value);
   }
+  if (one.kind === 'apart') return { ...parts, apart: put };
   return put >= ZERO ? { ...parts, deposits: put } : { ...parts, withdrawals: put };
 }
 
@@ -125,6 +128,7 @@ export function pastOf(all: PastIn): Past | { readonly why: string } {
       since = {
         deposits: add(since.deposits, parts.deposits),
         withdrawals: add(since.withdrawals, parts.withdrawals),
+        apart: add(since.apart, parts.apart),
         // closed trades are in the exchange's own record already, with what the open ones made
         trading: ZERO,
         funding: add(since.funding, parts.funding),
@@ -166,12 +170,13 @@ export function within(past: Past, range: keyof typeof LONG): readonly Moment[] 
 /** What changed between two moments. What nothing else explains is what the coins did by their price, so the parts always add up. */
 export function changeOf(a: Moment, b: Moment, note: string | null = null): Change {
   const part = (of: keyof Parts) => sub(a[of], b[of]);
-  const rest = sumOf([part('deposits'), part('withdrawals'), part('trading'), part('funding'), part('fees')]);
+  const rest = sumOf([part('deposits'), part('withdrawals'), part('apart'), part('trading'), part('funding'), part('fees')]);
   return {
     from: str(a.worth),
     to: str(b.worth),
     deposits: str(part('deposits')),
     withdrawals: str(part('withdrawals')),
+    ...(part('apart') === ZERO ? {} : { apart: str(part('apart')) }),
     trading: str(part('trading')),
     coins: str(sub(sub(b.worth, a.worth), rest)),
     funding: str(part('funding')),

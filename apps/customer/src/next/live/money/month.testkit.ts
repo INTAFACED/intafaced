@@ -19,6 +19,7 @@ export const none: Lists = {
   landings: [],
   left: [],
   departed: [],
+  apart: [],
   passed: [],
   own: [],
   door: '0xdoor',

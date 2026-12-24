@@ -344,6 +344,8 @@ export interface Change {
   to: Dec;
   deposits: Dec;
   withdrawals: Dec;
+  /** To and from their own sub-accounts and vaults, which `from` and `to` don't count: neither lost nor sent to somebody. Left out: nothing. */
+  apart?: Dec;
   trading: Dec;
   coins: Dec;
   funding: Dec;
