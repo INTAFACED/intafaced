@@ -13,7 +13,7 @@ import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
 import { REACH, rangeOf, spanOf, stamp, dayWord, timeWord, type Moment, type Span } from '../sheet/moment.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
-import { FOOT, GAP, TOP, drawLeft, drawRight, even, pen, scaleOf, type Bend, type Mark, type Scale } from './hero-ink.ts';
+import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, type Bend, type Mark, type Scale } from './hero-ink.ts';
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
 import { fits, notYet, useGain, useSpans } from './reach.ts';
@@ -165,7 +165,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       );
     }, [points, ms]),
     most = past.reduce((x, p) => Math.max(x, p.v), total ?? 0),
-    gut = w > 420 ? Math.ceil(dollars(most, 0).length * 6.3) + 12 : 0;
+    gut = w > 420 ? gutOf(most, total ?? 0, h) : 0;
   // Money that came in or went out, and the trades that ended.
   const events = usePart(plug.events, (l) =>
       l.reduce((n, e) => n + (e.what === 'deposit' || e.what === 'withdrawal' ? e.id + e.state : ''), ''),
