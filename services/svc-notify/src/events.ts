@@ -178,13 +178,13 @@ export async function subscribeNotificationEvents(
   notify: NotifyService,
   options: SubscribeOptions = {},
 ): Promise<SubscriptionReport> {
-  const attachments: Attachment[] = [];
+  const pendingAttachments: Promise<Attachment>[] = [];
   const positionPolicy = options.positionNotify ?? DEFAULT_POSITION_NOTIFY_POLICY;
   const agentCompletedPolicy = options.agentActionCompletedNotify ?? DEFAULT_AGENT_ACTION_COMPLETED_NOTIFY_POLICY;
   const orderPolicy = options.orderNotify ?? DEFAULT_ORDER_TERMINAL_NOTIFY_POLICY;
 
-  attachments.push(
-    await attach(bus, 'fillSettled', fillSettled.subject, 'notify-fill-settled', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'fillSettled', fillSettled.subject, 'notify-fill-settled', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -208,8 +208,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'orderUpdated', orderUpdated.subject, 'notify-order-updated', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'orderUpdated', orderUpdated.subject, 'notify-order-updated', async (payload) => {
       if (!orderPolicy.statuses.includes(payload.status)) return;
 
       nakIfRetryable(
@@ -239,8 +239,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'positionUpdated', positionUpdated.subject, 'notify-position-updated', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'positionUpdated', positionUpdated.subject, 'notify-position-updated', async (payload) => {
       if (!positionPolicy.statuses.includes(payload.status)) return;
 
       nakIfRetryable(
@@ -269,8 +269,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'p2pEscrowLocked', p2pEscrowLocked.subject, 'notify-p2p-escrow-locked', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'p2pEscrowLocked', p2pEscrowLocked.subject, 'notify-p2p-escrow-locked', async (payload) => {
       const base = {
         kind: 'p2p.escrow.locked',
         titleKey: 'notify.p2p.escrow.locked.title',
@@ -293,8 +293,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'p2pEscrowReleased', p2pEscrowReleased.subject, 'notify-p2p-escrow-released', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'p2pEscrowReleased', p2pEscrowReleased.subject, 'notify-p2p-escrow-released', async (payload) => {
       const base = {
         kind: 'p2p.escrow.released',
         titleKey: 'notify.p2p.escrow.released.title',
@@ -317,8 +317,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'p2pEscrowRefunded', p2pEscrowRefunded.subject, 'notify-p2p-escrow-refunded', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'p2pEscrowRefunded', p2pEscrowRefunded.subject, 'notify-p2p-escrow-refunded', async (payload) => {
       const base = {
         kind: 'p2p.escrow.refunded',
         titleKey: 'notify.p2p.escrow.refunded.title',
@@ -341,8 +341,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'p2pTradeDisputed', p2pTradeDisputed.subject, 'notify-p2p-trade-disputed', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'p2pTradeDisputed', p2pTradeDisputed.subject, 'notify-p2p-trade-disputed', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.openedBy,
@@ -364,8 +364,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'p2pTradeFiatSent', p2pTradeFiatSent.subject, 'notify-p2p-trade-fiat-sent', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'p2pTradeFiatSent', p2pTradeFiatSent.subject, 'notify-p2p-trade-fiat-sent', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.sellerId,
@@ -382,8 +382,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'p2pOfferPaused', p2pOfferPaused.subject, 'notify-p2p-offer-paused', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'p2pOfferPaused', p2pOfferPaused.subject, 'notify-p2p-offer-paused', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.makerId,
@@ -400,8 +400,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'p2pTraderPosted', p2pTraderPosted.subject, 'notify-p2p-trader-posted', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'p2pTraderPosted', p2pTraderPosted.subject, 'notify-p2p-trader-posted', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.followerId,
@@ -424,8 +424,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'p2pRemarkCaseOpened', p2pRemarkCaseOpened.subject, 'notify-p2p-remark-case-opened', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'p2pRemarkCaseOpened', p2pRemarkCaseOpened.subject, 'notify-p2p-remark-case-opened', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.reportedId,
@@ -442,8 +442,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'kycApproved', kycApproved.subject, 'notify-kyc-approved', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'kycApproved', kycApproved.subject, 'notify-kyc-approved', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -460,8 +460,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'securityFactorChanged', securityFactorChanged.subject, 'notify-security-factor-changed', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'securityFactorChanged', securityFactorChanged.subject, 'notify-security-factor-changed', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -486,8 +486,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'rankUpdated', rankUpdated.subject, 'notify-rank-updated', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'rankUpdated', rankUpdated.subject, 'notify-rank-updated', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -504,8 +504,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'agentActionRejected', agentActionRejected.subject, 'notify-agent-action-rejected', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'agentActionRejected', agentActionRejected.subject, 'notify-agent-action-rejected', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -528,8 +528,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'agentActionCompleted', agentActionCompleted.subject, 'notify-agent-action-completed', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'agentActionCompleted', agentActionCompleted.subject, 'notify-agent-action-completed', async (payload) => {
       if (!agentCompletedPolicy.kinds.includes(payload.kind)) return;
 
       nakIfRetryable(
@@ -556,8 +556,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'personalTransferPosted', personalTransferPosted.subject, 'notify-personal-transfer-posted', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'personalTransferPosted', personalTransferPosted.subject, 'notify-personal-transfer-posted', async (payload) => {
       const common = {
         params: {
           amount: payload.amount,
@@ -592,8 +592,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'recurringBuySuspended', recurringBuySuspended.subject, 'notify-recurring-buy-suspended', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'recurringBuySuspended', recurringBuySuspended.subject, 'notify-recurring-buy-suspended', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -610,8 +610,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'agentUsageAlertCrossed', agentUsageAlertCrossed.subject, 'notify-agent-usage-alert', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'agentUsageAlertCrossed', agentUsageAlertCrossed.subject, 'notify-agent-usage-alert', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -630,8 +630,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'agentAlertFired', agentAlertFired.subject, 'notify-agent-alert-fired', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'agentAlertFired', agentAlertFired.subject, 'notify-agent-alert-fired', async (payload) => {
       const percent = payload.measure !== 'cost';
       nakIfRetryable(
         await notify.create({
@@ -657,8 +657,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'agentApprovalRequested', agentApprovalRequested.subject, 'notify-agent-approval-requested', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'agentApprovalRequested', agentApprovalRequested.subject, 'notify-agent-approval-requested', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -676,8 +676,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'agentRunCompleted', agentRunCompleted.subject, 'notify-agent-run-completed', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'agentRunCompleted', agentRunCompleted.subject, 'notify-agent-run-completed', async (payload) => {
       const asked = payload.notice === 'inapp' ? null : payload.notice;
       nakIfRetryable(
         await notify.create({
@@ -697,8 +697,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'payDepositCreditPosted', payDepositCreditPosted.subject, 'notify-pay-deposit-credit-posted', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'payDepositCreditPosted', payDepositCreditPosted.subject, 'notify-pay-deposit-credit-posted', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -723,20 +723,20 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'ledgerFreezeUpdated', ledgerFreezeUpdated.subject, 'notify-ledger-freeze-updated', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'ledgerFreezeUpdated', ledgerFreezeUpdated.subject, 'notify-ledger-freeze-updated', async (payload) => {
       await noticeFreezeChange(notify, { frozen: payload.frozen, changedAt: payload.changedAt });
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'venueDelistingScheduled', venueDelistingScheduled.subject, 'notify-venue-delisting', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'venueDelistingScheduled', venueDelistingScheduled.subject, 'notify-venue-delisting', async (payload) => {
       await noticeVenueDelisting(notify, { symbol: payload.symbol, delistsAt: payload.delistsAt, noticeKey: payload.noticeKey });
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'venueRiskAlerted', venueRiskAlerted.subject, 'notify-venue-risk-alert', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'venueRiskAlerted', venueRiskAlerted.subject, 'notify-venue-risk-alert', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -761,8 +761,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'venueBalanceChanged', venueBalanceChanged.subject, 'notify-venue-deposit', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'venueBalanceChanged', venueBalanceChanged.subject, 'notify-venue-deposit', async (payload) => {
       if (payload.source !== 'deposit' || !VENUE_DEPOSIT_AMOUNT.test(payload.change)) return;
       nakIfRetryable(
         await notify.create({
@@ -781,8 +781,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'venueMarginUseWarned', venueMarginUseWarned.subject, 'notify-venue-margin-use', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'venueMarginUseWarned', venueMarginUseWarned.subject, 'notify-venue-margin-use', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -806,8 +806,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'venueOrderFilled', venueOrderFilled.subject, 'notify-venue-order-filled', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'venueOrderFilled', venueOrderFilled.subject, 'notify-venue-order-filled', async (payload) => {
       const { exit, result, fee, asset, stillOpen } = payload;
       const what = exit ? (`venue_exit.${exit.as}` as const) : 'venue_fill';
       const outcome =
@@ -840,8 +840,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'walletArrivalConfirmed', walletArrivalConfirmed.subject, 'notify-wallet-arrival-confirmed', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'walletArrivalConfirmed', walletArrivalConfirmed.subject, 'notify-wallet-arrival-confirmed', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -858,8 +858,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'venueProfitLockReady', venueProfitLockReady.subject, 'notify-venue-profit-lock', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'venueProfitLockReady', venueProfitLockReady.subject, 'notify-venue-profit-lock', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -883,8 +883,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'venueExitFailed', venueExitFailed.subject, 'notify-venue-exit-failed', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'venueExitFailed', venueExitFailed.subject, 'notify-venue-exit-failed', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -902,8 +902,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'supportTicketResolved', supportTicketResolved.subject, 'notify-support-ticket-resolved', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'supportTicketResolved', supportTicketResolved.subject, 'notify-support-ticket-resolved', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -920,8 +920,8 @@ export async function subscribeNotificationEvents(
     }),
   );
 
-  attachments.push(
-    await attach(bus, 'quantOrderFilled', quantOrderFilled.subject, 'notify-quant-order-filled', async (payload) => {
+  pendingAttachments.push(
+    attach(bus, 'quantOrderFilled', quantOrderFilled.subject, 'notify-quant-order-filled', async (payload) => {
       nakIfRetryable(
         await notify.create({
           userId: payload.userId,
@@ -954,8 +954,8 @@ export async function subscribeNotificationEvents(
 
   const feed = options.reconAlertFeed ?? new MemoryReconAlertFeedStore();
   const now = options.now ?? (() => new Date());
-  attachments.push(
-    await attach(
+  pendingAttachments.push(
+    attach(
       bus,
       'coreOpsReconciliationAlertOpened',
       coreOpsReconciliationAlertOpened.subject,
@@ -965,8 +965,8 @@ export async function subscribeNotificationEvents(
       },
     ),
   );
-  attachments.push(
-    await attach(
+  pendingAttachments.push(
+    attach(
       bus,
       'coreOpsReconciliationAlertUpdated',
       coreOpsReconciliationAlertUpdated.subject,
@@ -976,8 +976,8 @@ export async function subscribeNotificationEvents(
       },
     ),
   );
-  attachments.push(
-    await attach(
+  pendingAttachments.push(
+    attach(
       bus,
       'coreOpsReconciliationAlertResolved',
       coreOpsReconciliationAlertResolved.subject,
@@ -987,8 +987,8 @@ export async function subscribeNotificationEvents(
       },
     ),
   );
-  attachments.push(
-    await attach(
+  pendingAttachments.push(
+    attach(
       bus,
       'coreOpsReconciliationAlertAccepted',
       coreOpsReconciliationAlertAccepted.subject,
@@ -998,6 +998,8 @@ export async function subscribeNotificationEvents(
       },
     ),
   );
+
+  const attachments = await Promise.all(pendingAttachments);
 
   if (attachments.length !== notifyEventConsumerCount()) {
     throw new Error(`notify event-wiring drift: attached ${attachments.length} consumers, matrix has ${notifyEventConsumerCount()}`);

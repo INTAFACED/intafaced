@@ -1,7 +1,7 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parseSync } from 'vite';
 
 const COPY_FILES = 'intafaced.copy-files';
@@ -157,11 +157,12 @@ function resolveFrom(file, from, files) {
   );
 }
 
-function gatheredSplits(files) {
+function gatheredSplits(files, parsedFiles) {
   const out = new Map();
   const parsed = new Map();
   const parse = (file) => {
     if (!parsed.has(file)) {
+      if (parsedFiles) parsedFiles.add(file);
       const code = files.get(file) ?? (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
       const result = code === undefined ? undefined : parseSync(file, code);
       parsed.set(file, result && !result.errors.length ? { code, program: result.program, areas: areasOf(result.program) } : undefined);
@@ -256,10 +257,11 @@ function copyFiles(dir) {
   return out;
 }
 
-function buildSplits(files) {
+function buildSplits(files, depFiles) {
   const splits = new Map();
   for (const [file, code] of files) {
     if (!code.includes('defineCopy(')) continue;
+    if (depFiles) depFiles.add(file);
     const found = splitCopy(file, code);
     if (found.length)
       splits.set(
@@ -267,16 +269,103 @@ function buildSplits(files) {
         found.map((one) => ({ ...one, source: code, direct: true })),
       );
   }
-  for (const [file, found] of gatheredSplits(files))
+  for (const [file, found] of gatheredSplits(files, depFiles)) {
+    if (depFiles) depFiles.add(file);
     splits.set(file, [...(splits.get(file) ?? []), ...found.map((one) => ({ ...one, source: files.get(file), direct: false }))]);
+  }
   return splits;
 }
 
 const READ_CONCURRENCY = 64;
+const CACHE_VERSION = 1;
+
+function fileSig(file) {
+  try {
+    const st = statSync(file, { bigint: true });
+    return `${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.ino}`;
+  } catch {
+    return null;
+  }
+}
+
+function loadCopyCache(cacheFile) {
+  try {
+    const parsed = JSON.parse(readFileSync(cacheFile, 'utf8'));
+    if (parsed && parsed.version === CACHE_VERSION && parsed.deps && parsed.nonDeps && parsed.splits) return parsed;
+  } catch {}
+  return null;
+}
+
+function saveCopyCache(cacheFile, data) {
+  const tmp = `${cacheFile}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    mkdirSync(dirname(cacheFile), { recursive: true });
+    writeFileSync(tmp, JSON.stringify({ version: CACHE_VERSION, ...data }));
+    renameSync(tmp, cacheFile);
+  } catch {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {}
+  }
+}
 
 async function copySplitsAsync(src) {
   if (!existsSync(src)) return new Map();
   const list = copyFiles(src);
+  const cacheFile = existsSync(join(src, '..', 'node_modules'))
+    ? join(src, '..', 'node_modules', '.cache', 'intafaced-copy-languages.json')
+    : null;
+  const sigs = new Map();
+  if (cacheFile) {
+    for (const file of list) {
+      const sig = fileSig(file);
+      if (sig !== null) sigs.set(file, sig);
+    }
+  }
+  const cached = cacheFile ? loadCopyCache(cacheFile) : null;
+  if (cached) {
+    let depsValid = true;
+    for (const [dep, oldSig] of Object.entries(cached.deps)) {
+      if (sigs.get(dep) !== oldSig) {
+        depsValid = false;
+        break;
+      }
+    }
+    if (depsValid) {
+      const toCheck = [];
+      for (const [file, sig] of sigs) {
+        if (Object.hasOwn(cached.deps, file)) continue;
+        if (cached.nonDeps[file] !== sig) toCheck.push(file);
+      }
+      let clean = true;
+      for (const file of toCheck) {
+        const code = await readFile(file, 'utf8');
+        if (code.includes('defineCopy(')) {
+          clean = false;
+          break;
+        }
+      }
+      if (clean) {
+        const out = new Map();
+        const splitEntries = Object.entries(cached.splits);
+        const sources = await Promise.all(splitEntries.map(([file]) => readFile(file, 'utf8')));
+        for (let i = 0; i < splitEntries.length; i++) {
+          const [file, items] = splitEntries[i];
+          const source = sources[i];
+          out.set(
+            file,
+            items.map((one) => ({ ...one, source })),
+          );
+        }
+        if (toCheck.length > 0) {
+          const nonDeps = {};
+          for (const [file, sig] of sigs) if (!Object.hasOwn(cached.deps, file)) nonDeps[file] = sig;
+          saveCopyCache(cacheFile, { deps: cached.deps, nonDeps, splits: cached.splits });
+        }
+        return out;
+      }
+    }
+  }
   const codes = Array.from({ length: list.length });
   let next = 0;
   const worker = async () => {
@@ -288,7 +377,22 @@ async function copySplitsAsync(src) {
   await Promise.all(Array.from({ length: Math.min(READ_CONCURRENCY, list.length) }, worker));
   const files = new Map();
   for (let i = 0; i < list.length; i++) files.set(list[i], codes[i]);
-  return buildSplits(files);
+  const depFiles = new Set();
+  const splits = buildSplits(files, depFiles);
+  if (cacheFile) {
+    const deps = {};
+    const nonDeps = {};
+    for (const [file, sig] of sigs) {
+      if (depFiles.has(file)) deps[file] = sig;
+      else nonDeps[file] = sig;
+    }
+    const serializedSplits = {};
+    for (const [file, items] of splits) {
+      serializedSplits[file] = items.map(({ source: _source, ...rest }) => rest);
+    }
+    saveCopyCache(cacheFile, { deps, nonDeps, splits: serializedSplits });
+  }
+  return splits;
 }
 
 function languageFiles(moduleIds, splits) {
@@ -344,13 +448,16 @@ export function copyLanguages(options = {}) {
         splits = await copySplitsAsync(src);
       }
     },
-    transform(code, id) {
-      if (!moving || !splits.has(id)) return null;
-      const entries = splits.get(id);
-      const found = entries.every((one) => one.source === code)
-        ? entries
-        : [...splitCopy(id, code), ...entries.filter((one) => !one.direct && one.source === code)];
-      return found.length ? { code: withoutLanguages(code, found), map: null } : null;
+    transform: {
+      filter: { id: /\/apps\/customer\/src\/.+\.tsx?$/ },
+      handler(code, id) {
+        if (!moving || !splits.has(id)) return null;
+        const entries = splits.get(id);
+        const found = entries.every((one) => one.source === code)
+          ? entries
+          : [...splitCopy(id, code), ...entries.filter((one) => !one.direct && one.source === code)];
+        return found.length ? { code: withoutLanguages(code, found), map: null } : null;
+      },
     },
     renderChunk(code, chunk) {
       if (!moving || chunk.fileName.endsWith('.worker.js')) return null;

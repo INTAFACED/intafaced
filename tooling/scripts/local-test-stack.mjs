@@ -174,7 +174,14 @@ import {
   localPgOsUser,
   DEFAULT_SERVICES,
 } from './local-test-state.mjs';
-import { lostAccountFiles, pgDurable, pgServerFlags, pgTuningFlags, retireAccountFiles } from './local-test-db-state.mjs';
+import {
+  hasNamedAccountFiles,
+  lostAccountFiles,
+  pgDurable,
+  pgServerFlags,
+  pgTuningFlags,
+  retireAccountFiles,
+} from './local-test-db-state.mjs';
 import { BANNER_HTML, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
 import { profileOff, stackProfile } from './local-stack-profile.mjs';
 
@@ -1667,7 +1674,15 @@ async function ensureBuilt(rebuild, { admin = true, parallelInvitation = false }
     frontTasks.push(
       (async () => {
         say('  build: customer app…');
-        await buildBeside('customer', P.customerDist, betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}, { packagesReady });
+        await buildBeside(
+          'customer',
+          P.customerDist,
+          {
+            ...(betaVoltBuild() ? { INTAFACED_BETA_VOLT_ONLY: '1' } : {}),
+            ...(!pgDurable() ? { LOCAL_STACK_FAST_FRONT: '1' } : {}),
+          },
+          { packagesReady },
+        );
       })(),
     );
   }
@@ -1866,6 +1881,9 @@ function checkedS2sMode() {
 }
 const UNUSED = `http://${HOST}:1`;
 
+// Session-level advisory locks (`svc-bank` locks.rs, `svc-ledger` reconcile, `svc-quant` run holds) require >= 2 pool slots.
+const TWO_CONN_SERVICES = new Set(['svc-bank', 'svc-ledger', 'svc-quant']);
+
 function commonEnv(secrets, name, port) {
   return {
     ...baseEnv(),
@@ -1877,7 +1895,7 @@ function commonEnv(secrets, name, port) {
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     DATABASE_SSL: 'false',
-    DATABASE_POOL_MAX: '2',
+    DATABASE_POOL_MAX: pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
     EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),
@@ -1936,14 +1954,8 @@ const SERVICES = [
   edge,
 ];
 
-function startDependencies(defs, def, envOf = (d) => d.env()) {
-  const port = (d) => String(envOf(d).HTTP_PORT);
-  const values = Object.values(envOf(def)).map(String);
-  const before = defs.slice(0, defs.indexOf(def));
-  return before.filter((d) => {
-    const named = new RegExp(`:${port(d)}(?![0-9])`);
-    return values.some((v) => named.test(v));
-  });
+function startDependencies(defs, def) {
+  return def.name === 'edge' ? defs.filter((d) => d.name !== 'edge') : [];
 }
 
 function absentWhy(name, chain) {
@@ -2491,6 +2503,7 @@ async function restartIdentity() {
 }
 
 function retireLostAccountFiles() {
+  if (!hasNamedAccountFiles(STATE)) return;
   const rows = psql(readJson(P.secrets), 'SELECT id FROM identity.users', { db: DB_NAME, tuples: true });
   const present = new Set(
     rows
@@ -2584,8 +2597,10 @@ async function bannerSiteReady(name, rec, url, port, io = {}) {
 
 function customerSiteEnv(env = process.env) {
   const origin = publicOrigin(env);
+  const base = baseEnv();
   return {
-    ...baseEnv(),
+    ...base,
+    NODE_OPTIONS: [base.NODE_OPTIONS, '--max-semi-space-size=1 --max-old-space-size=64'].filter(Boolean).join(' '),
     CUSTOMER_WS_URL: customerWsUpstream(),
     ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
     ...(env.LOCAL_STACK_USER_VENUE ? { LOCAL_STACK_USER_VENUE: env.LOCAL_STACK_USER_VENUE } : {}),
@@ -3232,10 +3247,13 @@ async function cmdSwitch(flags) {
   const runsAs = (rec, part) => ownedAlive(rec) && rec.argv.join(' ') === wantArgv(part).join(' ');
   const moved = all.filter((p) => !runsAs(procs[p.name], p) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
   // A service this version no longer has may not go on writing beside it.
+  // Helper units hosted outside `all` (`chain`, `apex`) stay up across switches.
+  const HOSTED_HELPERS = new Set(['chain', 'apex']);
   const gone = Object.entries(procs)
     .filter(
       ([name, rec]) =>
         !all.some((p) => p.name === name) &&
+        !HOSTED_HELPERS.has(name) &&
         ownedAlive(rec) &&
         (isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
     )
@@ -3673,6 +3691,16 @@ async function cmdStart(flags) {
     const procsBefore = readProcs();
     await Promise.all(staleWanted.map((d) => stopForNewBuild(d.name, procsBefore[d.name], markOf(d), PORTS[d.name])));
   }
+  const has = (name) => !only || only.includes(name) || again.includes(name);
+  if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
+    fail('customer build missing; run with --rebuild');
+  const earlySitesPromise = Promise.all([
+    on('customer') && has('customer') ? startCustomer() : Promise.resolve(false),
+    on('invitation') && has('invitation') ? startInvitation() : Promise.resolve(false),
+    on('apex') && has('apex') ? startApex() : Promise.resolve(false),
+    on('rail-statements') && (has('rail-statements') || has('ledger')) ? startRailStatements() : Promise.resolve(),
+  ]);
+  earlySitesPromise.catch(() => {});
   let resolvePgReady;
   const pgReady = new Promise((r) => {
     resolvePgReady = r;
@@ -3691,9 +3719,19 @@ async function cmdStart(flags) {
       await startNats();
       await ensureStreams();
     })(),
-    on('protocol') && (!only || only.includes('protocol')) ? startTestChain(secrets, { afterPostgres: pgReady }) : Promise.resolve([]),
+    (async () => {
+      const chainOut =
+        on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets, { afterPostgres: pgReady }) : [];
+      const chainAdapters = [];
+      if (userVenueOn() && (has('trade') || has('test-venue'))) {
+        chainAdapters.push(startTestVenue());
+        if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) chainAdapters.push(startTestVenue('test-venue-b'));
+      }
+      if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) chainAdapters.push(startTestWalletProvider());
+      if (chainAdapters.length) await Promise.all(chainAdapters);
+      return chainOut;
+    })(),
   ]);
-  const has = (name) => !only || only.includes(name) || again.includes(name);
   const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
   const extra = await migrateRenewed({ renewed, toStart, secrets });
   const agentsEmptyExtra = extra.includes('agents') && agentsCatalogueOff();
@@ -3704,32 +3742,16 @@ async function cmdStart(flags) {
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
-  const adapterTasks = [];
-  if (on('rail-statements') && (has('rail-statements') || has('ledger'))) adapterTasks.push(startRailStatements());
-  if (userVenueOn() && (has('trade') || has('test-venue'))) {
-    adapterTasks.push(startTestVenue());
-    if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) adapterTasks.push(startTestVenue('test-venue-b'));
-  }
-  if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) adapterTasks.push(startTestWalletProvider());
-  if (adapterTasks.length) await Promise.all(adapterTasks);
+  const [custStarted, invStarted, apexStarted] = await earlySitesPromise;
   writePrivate(P.s2sMode, `${s2sMode}\n`);
   await startServices(withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name)));
   if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
-  if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
-    fail('customer build missing; run with --rebuild');
-  const [, custStarted, invStarted, apexStarted] = await Promise.all([
-    (async () => {
-      try {
-        await ensureLocalTestFounders();
-        if (on('ops') && has('ops')) await pinOpsFounders();
-      } catch (err) {
-        fail(err instanceof Error ? err.message : String(err));
-      }
-    })(),
-    on('customer') && has('customer') ? startCustomer() : Promise.resolve(false),
-    on('invitation') && has('invitation') ? startInvitation() : Promise.resolve(false),
-    on('apex') && has('apex') ? startApex() : Promise.resolve(false),
-  ]);
+  try {
+    await ensureLocalTestFounders();
+    if (on('ops') && has('ops')) await pinOpsFounders();
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
   if (
     HOST_SITES.some(has) &&
     (custStarted || invStarted || apexStarted || !fs.existsSync(P.hostReceipt) || Object.keys(localTestHosts()).length === 0)
