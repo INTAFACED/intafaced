@@ -60,7 +60,10 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
     if (await ask.isVisible()) await openWallet(page);
     await expect(ready).toBeVisible(wait);
   };
-  const cash = (n) => '$' + (n / toUnits('1')).toLocaleString('en-US') + '.' + String((n / toUnits('0.01')) % 100n).padStart(2, '0');
+  const cash = (exact) => {
+    const n = exact + toUnits('0.005');
+    return '$' + (n / toUnits('1')).toLocaleString('en-US') + '.' + String((n / toUnits('0.01')) % 100n).padStart(2, '0');
+  };
   // Wallet includes the native coin. Read its balance again after gas has been paid.
   const walletValue = async () => {
     const wei = BigInt(await chainRpc('eth_getBalance', [owner, 'latest']));
@@ -141,9 +144,19 @@ test('J-derivatives-25 #2 one reviewed move from Spending through the wallet to 
   expect(posted).toMatchObject([{ amount: '600', asset: 'USDC', txHash: sent.hash, status: 'credited' }]);
   const replay = await page.request.fetch(transfers[1]);
   expect(replay.ok()).toBe(true);
-  await connect();
+  await page.reload();
+  await expectFront(page, 'next');
+  await expect(panel.getByRole('heading', { name: 'Arrived in trading' })).toBeVisible(wait);
+  await expect(fact('Arrived')).toContainText('$600.00');
   await parts();
-  await expect(money.getByRole('button', { name: /^Dollars in trading/ })).toContainText('$600.00', wait);
+  const account = await read('/account-summary');
+  const withdrawable = toUnits(account.withdrawable);
+  const equity = await trading();
+  const room = page.getByRole('region', { name: 'Trading', exact: true });
+  await expect(room.locator('strong')).toHaveText(cash(equity), wait);
+  await expect(room.getByRole('button', { name: /^Can leave now/ })).toContainText(cash(withdrawable), wait);
+  await expect(money.getByRole('button', { name: /^Dollars in trading/ })).toContainText(cash(withdrawable), wait);
+  await expect(money.getByRole('button', { name: /^Kept back/ })).toContainText(cash(equity - withdrawable), wait);
   expect(walletInPage.sends.length).toBe(1);
   expect(await chainUsd(owner)).toBe(initial);
   expect(await trading()).toBe(toUnits('600'));
