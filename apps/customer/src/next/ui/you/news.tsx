@@ -27,7 +27,7 @@ const KINDS: readonly (readonly [Kind, string])[] = [
     money: new Set(['money']),
     account: new Set(['security']),
   };
-const OF: Readonly<Record<Message['about'], MarkOf>> = { order: 'check', alert: 'clock', money: 'wallet', security: 'lock', news: 'ask' };
+const OF: Readonly<Record<Message['about'], MarkOf>> = { order: 'check', alert: 'clock', money: 'wallet', security: 'lock', news: 'what' };
 const dayOf = (at: number): string => {
   const that = new Date(at).toDateString(),
     now = new Date();

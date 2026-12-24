@@ -116,7 +116,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     ) : (
       <div className="y-form">
         <p className={`y-done${done.sure ? '' : ' unsure'}`} role="status">
-          <Mark of={done.sure ? 'check' : 'ask'} />
+          <Mark of={done.sure ? 'check' : 'what'} />
           <span>{done.words}</span>
         </p>
         {leaves && done.sure && door ? (
@@ -416,7 +416,7 @@ function Setup({ of, phone }: { of: Secret; phone: boolean }): JSX.Element | nul
         <p>
           {phone ? 'Open it in your authenticator, or type the key there.' : 'Scan it with your authenticator, or type this key there.'}
         </p>
-        <code>{key.replace(/(.{4})(?=.)/g, '$1 ')}</code>
+        <code>{(key.match(/.{1,4}/g) ?? []).join(' ')}</code>
         <span className="y-row-acts">
           {phone ? (
             <a className="press quiet small" href={uri}>
