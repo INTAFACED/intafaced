@@ -103,7 +103,13 @@ test('on Hyperliquid’s test network dollars leave trading for the person’s o
   await expectFront(page, 'next');
   const pick = (name, where) =>
     page.getByRole('radiogroup', { name, exact: true }).getByRole('radio', { name: where, exact: true }).click({ timeout: 60_000 });
-  await pick('From', 'Trading');
+  // With nothing in the wallet yet the page turns to "Add money" once it knows that, so the move is chosen until it stays.
+  const from = page.getByRole('radiogroup', { name: 'From', exact: true }).getByRole('radio', { name: 'Trading', exact: true });
+  await expect(async () => {
+    await page.getByRole('tab', { name: 'Move', exact: true }).click({ timeout: 10_000 });
+    await from.click({ timeout: 5_000 });
+    await expect(from).toBeChecked({ timeout: 3_000 });
+  }, 'the money can be moved from trading').toPass({ timeout: 90_000 });
   await pick('To', 'Your wallet');
   await page.getByRole('textbox', { name: /^Amount/ }).fill(WITHDRAWN);
   await page.getByRole('button', { name: /^Review\b/ }).click();

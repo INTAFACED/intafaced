@@ -21,6 +21,7 @@ import {
   reverse,
   review,
   send,
+  sidesShown,
   theTrade,
 } from './next-front.mjs';
 
@@ -54,10 +55,16 @@ async function reviewedAndSent(page, one, figures) {
   expect(result, said).toBe('accepted');
 }
 
-/** With nothing open the figures stand still, so the page and the exchange are the same to the last digit. */
+/**
+ * With nothing open the figures stand still, so the page and the exchange are the same to the last digit. An account that keeps its
+ * dollars for coins apart shows them beside the futures, and the figure on top is both of them with the coins.
+ */
 async function honestAccount(page, owner) {
   const off = async () => {
-    const [shown, held] = await Promise.all([accountShown(page), exchange.account(owner)]);
+    const [top, sides, account] = await Promise.all([accountShown(page), sidesShown(page), exchange.account(owner)]);
+    const apart = sides.futures !== null;
+    const shown = apart ? { ...top, equity: sides.futures, dollars: sides.dollars } : top;
+    const held = apart ? { ...account, dollars: (await exchange.coins(owner, 'PURR')).dollars } : account;
     return Object.entries(held).flatMap(([name, value]) =>
       shown[name] !== null && sameDecimal(shown[name], value) ? [] : [`${name} ${shown[name]}, at the exchange ${value}`],
     );
