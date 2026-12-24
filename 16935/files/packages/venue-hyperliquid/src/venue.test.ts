@@ -3271,7 +3271,7 @@ describe("public market data: best prices, prints and candles, no account (the d
 // nothing else sees it. The ratios to the account's rate are those of public fills of 23 December 2026.
 describe('the fee of a spot pair follows the coins it trades', () => {
   const COINS = ['USDC', 'USDE', 'USDT0', 'USDH', 'HYPE', 'XAUT0'];
-  const TOKEN_IDS: Record<string, string> = { USDC: '0x6d1e7cde53ba9467b783cb7c530ce054', USDT0: '0x25faedc3f054130dbb4e4203aca63567' };
+  const TOKEN_IDS: Record<string, string> = { USDC: '0x6d1e7cde53ba9467b783cb7c530ce054', USDT0: '0x25faedc3f054130dbb4e4203aca63567', USDE: '0x2e6d84f2d7ca82e6581e03523e4389f7', USDH: '0x54e00a5988577cb0b0c9ab0cb6ef7f4b', HYPE: '0x0d01dc56dcaaca66ad901c959b4011ec', XAUT0: '0xfd61ec89811ba3cf2ae12d0ed8ef1afd' };
   const PAIRS = ['HYPE-USDC', 'USDE-USDC', 'USDT0-USDC', 'USDH-USDC', 'HYPE-USDE', 'HYPE-USDT0', 'XAUT0-USDT0', 'HYPE-USDH'];
   const at = (fees: Record<string, string>) => {
     const fake = fakeVenue();
