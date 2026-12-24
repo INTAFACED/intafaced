@@ -11,6 +11,7 @@ import { IDENTITY_AUTH_CHANGE_PASSWORD, IDENTITY_AUTH_SELF_FREEZE } from '@intaf
 import { COMPROMISE_NOTE_MAX } from '@intafaced/contracts/identity-compromise';
 import { IDENTITY_HANDLE_CHANGE, IDENTITY_HANDLE_SET_DISCOVERABLE } from '@intafaced/contracts/identity-handle-procedures';
 import { IDENTITY_RENAME_PASSKEY } from '@intafaced/contracts/identity-rename-passkey-procedures';
+import { IDENTITY_AUTH_COMPLETE_PASSWORD_RESET, IDENTITY_AUTH_REQUEST_PASSWORD_RESET } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_REVOKE_OTHER_SESSIONS } from '@intafaced/contracts/identity-revoke-other-sessions-procedures';
 import { IDENTITY_REVOKE_SESSION_FAMILY } from '@intafaced/contracts/identity-revoke-session-family-procedures';
 import {
@@ -31,7 +32,7 @@ import {
 } from '@intafaced/contracts/identity-trusted-devices-procedures';
 import { IDENTITY_WEBAUTHN_REMOVE } from '@intafaced/contracts/identity-webauthn-procedures';
 import { totpReplacedSchema } from '@intafaced/contracts/identity-account-room';
-import { revokeDeveloperKey } from '../../../features/account/developer-keys-api';
+import { readDeveloperKeys, revokeDeveloperKey } from '../../../features/account/developer-keys-api';
 import { secondStepStepUp } from '../../../features/account/passkey-names';
 import {
   approveStepUp,
@@ -48,9 +49,9 @@ import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
-import { secondStep, type Facts } from './facts';
+import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
-import { approval, badCode, done, failed, notYet, refused, secret, UNANSWERED } from './parts';
+import { approval, badCode, done, failed, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
@@ -60,14 +61,21 @@ interface Open {
   go(proof: Given): Promise<Answer>;
   /** Given up: what was prepared for it is thrown away. */
   over?(): void;
+  /** Sends the code once more, where one was sent. */
+  send?(): Promise<Answer | null>;
 }
 /** A proof that wasn't given for this long is asked for again. */
 const ASK_MS = 5 * 60_000;
+/** The service took the proof, and the code or the time after it didn't fit. */
+const SPENT: ReadonlySet<string> = new Set(['auth.mfa_invalid', 'identity.step_up_used', 'identity.step_up_expired']);
+/** The service knows the person, and refuses the password they chose. */
+const NOT_GOOD: ReadonlySet<string> = new Set(['auth.password_policy', 'auth.password_breached', 'auth.password_unchanged']);
 /** Whoever acts for a person gets no more than these; the others are absent, and nothing offers them. */
 const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'change handle',
   'be findable',
   'change password',
+  'renew password',
   'add passkey',
   'rename passkey',
   'ask for my passkey',
@@ -109,7 +117,7 @@ export function createOrders({
   userId,
   reads,
   standing,
-}: OrdersDeps): Pick<Person, 'before' | 'do' | 'prove' | 'again'> & { can(what: PersonOrder['do']): boolean } {
+}: OrdersDeps): Pick<Person, 'before' | 'do' | 'prove' | 'again' | 'over'> & { can(what: PersonOrder['do']): boolean } {
   const now = <K extends keyof Reads>(what: K): Facts[K] | null => {
     const one = reads[what].now.read() as Reading<Facts[K]>;
     return has(one) ? one.value : null;
@@ -141,13 +149,54 @@ export function createOrders({
     ];
   }
   /** One change that needs the person's second factor: the approval is for this change, with these values, and for no other. */
-  function confirmed(words: string, request: StepUpBegin, run: (stepUpApprovalId: string) => Promise<Answer>): Answer {
+  function confirmed(
+    words: string,
+    request: StepUpBegin,
+    run: (stepUpApprovalId: string) => Promise<Answer>,
+    more: Partial<Ask> = {},
+    over?: () => void,
+  ): Answer {
     const good = factors();
     if (!good.length) return refused('no_factor', 'This needs a passkey or an authenticator, and your account has none.');
-    return asks(words, good, async (proof) => {
-      const given = await approval(api(), request, proof);
-      return given.ok ? run(given.data.stepUpApprovalId) : notYet(given);
-    });
+    return asks(
+      words,
+      good,
+      async (proof) => {
+        const given = await approval(api(), request, proof);
+        return given.ok ? run(given.data.stepUpApprovalId) : notYet(given);
+      },
+      more,
+      over,
+    );
+  }
+  /**
+   * A change that is proved and then needs a code. The service takes a proof once, also with a code that doesn't fit. So after such a code the proof
+   * is asked for again, and then the same code: nobody has to start over for one wrong digit.
+   */
+  function thenCode(
+    words: string,
+    request: (clientRequestId: string) => StepUpBegin,
+    code: (held: Approved | null, orAgain: (answer: Answer) => Answer) => Answer,
+    over?: () => void,
+  ): (held: Approved | null) => Answer {
+    const step = (held: Approved | null): Answer =>
+      code(held, (answer) => {
+        if (!held || answer.result !== 'refused' || !SPENT.has(answer.code)) return answer;
+        const clientRequestId = id();
+        return confirmed(
+          words,
+          request(clientRequestId),
+          async (stepUpApprovalId) => step({ clientRequestId, stepUpApprovalId }),
+          {
+            because:
+              answer.code === 'auth.mfa_invalid'
+                ? 'That code didn’t match. Show once more that it’s you, then type the newest one.'
+                : 'That took a while. Show once more that it’s you, then type the newest code.',
+          },
+          over,
+        );
+      });
+    return step;
   }
   /** What stops everything is proved with the password or a passkey: whoever has no second step must be able to stop it too. */
   function owned(
@@ -211,104 +260,116 @@ export function createOrders({
   };
   function newAuthenticator(): Promise<Answer> {
     clean();
-    return maybeProved(
-      'Add an authenticator',
-      (clientRequestId) => ({
+    const words = 'Add an authenticator',
+      request = (clientRequestId: string): StepUpBegin => ({
         scope: 'identity.step_up.totp_add',
         purpose: 'account.totp.add',
         target: clientRequestId,
         fields: { clientRequestId },
-      }),
-      async (proof) => {
-        const setup = await alone(owner(), async () => startAuthenticator(api(), owner(), proof));
-        if (setup === 'proof' || 'result' in (setup as object)) return setup as OrProof;
-        const { uri, key, codes, confirm, over } = setup as Exclude<Awaited<ReturnType<typeof startAuthenticator>>, Answer | 'proof'>;
-        const shown = secret('Your authenticator’s key', [uri, key]);
-        return asks(
-          'Add an authenticator',
-          ['new authenticator'],
-          async (given) => {
-            const answer = await confirm((given.code ?? '').replace(/\s/g, ''));
-            if (answer.result === 'refused') return answer;
-            shown.forget();
-            over();
-            again('totp', 'factors');
-            // The codes are shown even when no answer came: if it did go through, they are the only way back.
-            return answer.result === 'done'
-              ? done('Your authenticator is on.', [secret('Recovery codes', codes)])
-              : done('No answer came, so we don’t know yet whether it is on. Keep these codes in any case.', [
-                  secret('Recovery codes', codes),
-                ]);
-          },
-          { setup: shown },
-          () => {
-            shown.forget();
-            over();
-          },
-        );
-      },
-    );
+      });
+    return maybeProved(words, request, async (proof) => {
+      const setup = await alone(owner(), async () => startAuthenticator(api(), owner(), proof));
+      if (setup === 'proof' || 'result' in (setup as object)) return setup as OrProof;
+      const { uri, key, codes, confirm, over } = setup as Exclude<Awaited<ReturnType<typeof startAuthenticator>>, Answer | 'proof'>;
+      const shown = secret('Your authenticator’s key', [uri, key]),
+        end = (): void => {
+          shown.forget();
+          over();
+        };
+      return thenCode(
+        words,
+        request,
+        (held, orAgain) =>
+          asks(
+            words,
+            ['new authenticator'],
+            async (given) => {
+              const answer = await confirm((given.code ?? '').replace(/\s/g, ''), held);
+              if (answer.result === 'refused') return orAgain(answer);
+              end();
+              again('totp', 'factors');
+              // The codes are shown even when no answer came: if it did go through, they are the only way back.
+              return answer.result === 'done'
+                ? done('Your authenticator is on.', [secret('Recovery codes', codes)])
+                : done('No answer came, so we don’t know yet whether it is on. Keep these codes in any case.', [
+                    secret('Recovery codes', codes),
+                  ]);
+            },
+            { setup: shown },
+            end,
+          ),
+        end,
+      )(proof);
+    });
   }
   function otherAuthenticator(): Answer {
-    const clientRequestId = id();
-    return confirmed(
-      'Change your authenticator',
-      stepUpBeginInput('identity.step_up.totp_replace', clientRequestId),
-      async (stepUpApprovalId) => {
-        const begun = await api().call(IDENTITY_TOTP_MANAGE_REPLACE_START, { clientRequestId, stepUpApprovalId });
-        if (!begun.ok) return notYet(begun);
-        const shown = secret('Your authenticator’s key', [begun.data.uri, begun.data.secret]);
-        return asks(
-          'Change your authenticator',
-          ['new authenticator'],
+    const words = 'Change your authenticator',
+      clientRequestId = id(),
+      request = (one: string): StepUpBegin => stepUpBeginInput('identity.step_up.totp_replace', one);
+    return confirmed(words, request(clientRequestId), async (stepUpApprovalId) => {
+      const begun = await api().call(IDENTITY_TOTP_MANAGE_REPLACE_START, { clientRequestId, stepUpApprovalId });
+      if (!begun.ok) return notYet(begun);
+      const shown = secret('Your authenticator’s key', [begun.data.uri, begun.data.secret]),
+        end = (): void => shown.forget();
+      return thenCode(
+        words,
+        request,
+        (held, orAgain) =>
+          asks(
+            words,
+            ['new authenticator'],
+            async (proof) => {
+              const answer = await callAs(
+                api(),
+                IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
+                {
+                  secret: begun.data.secret,
+                  newCode: (proof.code ?? '').replace(/\s/g, ''),
+                  currentCode: (proof.also ?? '').trim(),
+                  ...held!,
+                },
+                totpReplacedSchema,
+                { keepSessionFor: ['auth.mfa_invalid'] },
+              );
+              again('totp', 'factors', 'sessions');
+              if (!answer.ok) return orAgain(failed(answer, 'code'));
+              end();
+              return done('The new authenticator is on, and the old one no longer works. Your other devices were signed out.', [
+                secret('Recovery codes', answer.data.recoveryCodes),
+              ]);
+            },
+            { setup: shown, also: 'authenticator' },
+            end,
+          ),
+        end,
+      )({ clientRequestId, stepUpApprovalId });
+    });
+  }
+  function dropAuthenticator(): Answer {
+    const words = 'Take away your authenticator',
+      clientRequestId = id(),
+      request = (one: string): StepUpBegin => stepUpBeginInput('identity.step_up.totp_disable', one);
+    return confirmed(words, request(clientRequestId), async (stepUpApprovalId) =>
+      thenCode(words, request, (held, orAgain) =>
+        asks(
+          words,
+          ['authenticator', ...((now('factors')?.recoveryCodesLeft ?? 0) > 0 ? (['recovery code'] as const) : [])],
           async (proof) => {
-            const answer = await callAs(
-              api(),
-              IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
-              {
-                secret: begun.data.secret,
-                newCode: (proof.code ?? '').replace(/\s/g, ''),
-                currentCode: (proof.also ?? '').trim(),
-                clientRequestId,
-                stepUpApprovalId,
-              },
-              totpReplacedSchema,
+            const answer = await api().call(
+              IDENTITY_TOTP_MANAGE_DISABLE,
+              { code: (proof.code ?? '').trim(), ...held! },
               { keepSessionFor: ['auth.mfa_invalid'] },
             );
-            again('totp', 'factors', 'sessions');
-            if (!answer.ok) return failed(answer, 'code');
-            shown.forget();
-            return done('The new authenticator is on, and the old one no longer works. Your other devices were signed out.', [
-              secret('Recovery codes', answer.data.recoveryCodes),
-            ]);
+            again('totp', 'factors');
+            return orAgain(told(answer, 'Your authenticator is gone from this account.', 'code'));
           },
-          { setup: shown, also: 'authenticator' },
-          () => shown.forget(),
-        );
-      },
+        ),
+      )({ clientRequestId, stepUpApprovalId }),
     );
   }
   function removeWay({ id: way }: Of<'remove way in'>): Answer {
+    if (way === 'authenticator') return dropAuthenticator();
     const clientRequestId = id();
-    if (way === 'authenticator')
-      return confirmed(
-        'Take away your authenticator',
-        stepUpBeginInput('identity.step_up.totp_disable', clientRequestId),
-        async (stepUpApprovalId) =>
-          asks(
-            'Take away your authenticator',
-            ['authenticator', ...((now('factors')?.recoveryCodesLeft ?? 0) > 0 ? (['recovery code'] as const) : [])],
-            async (proof) => {
-              const answer = await api().call(
-                IDENTITY_TOTP_MANAGE_DISABLE,
-                { code: (proof.code ?? '').trim(), clientRequestId, stepUpApprovalId },
-                { keepSessionFor: ['auth.mfa_invalid'] },
-              );
-              again('totp', 'factors');
-              return told(answer, 'Your authenticator is gone from this account.', 'code');
-            },
-          ),
-      );
     if (!now('passkeys')?.passkeys.some((one) => one.credentialId === way))
       return refused('no_such_way', 'That way in can’t be taken away here.');
     const words = `Take away ${named(way)}`;
@@ -392,6 +453,46 @@ export function createOrders({
       again('sessions', 'broken');
       const field = !answer.ok && answer.code === 'auth.invalid_credentials' ? 'now' : 'password';
       return told(answer, 'Your new password works from now on. Your other devices were signed out.', field);
+    },
+    'renew password': async ({ next }) => {
+      const wrong = passwordIssue(next, next),
+        email = now('methods')?.emailCode.address;
+      if (wrong) return refused('password', PASSWORD[wrong], { field: 'password' });
+      if (!email) return refused('no_mail', 'This goes over your mail address, and it can’t be read right now. Try again in a minute.');
+      const send = async (): Promise<Answer | null> => {
+        const sent = await api().call(IDENTITY_AUTH_REQUEST_PASSWORD_RESET, { email });
+        return sent.ok ? null : notYet(sent);
+      };
+      const no = await send();
+      if (no) return no;
+      const words = 'Take a new password';
+      const renew = async (code: string, newPassword: string): Promise<Answer> => {
+        const answer = await api().call(
+          IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
+          { email, code, newPassword },
+          { keepSessionFor: ['auth.reset_proof_invalid'] },
+        );
+        again('freeze', 'broken', 'sessions');
+        // The code fits and still counts, only the password isn't good enough: then another one is all that is asked for.
+        if (!answer.ok && NOT_GOOD.has(answer.code ?? ''))
+          return asks(
+            words,
+            ['new password'],
+            async ({ code: other = '' }) => {
+              const wrong = passwordIssue(other, other);
+              return wrong ? refused('password', PASSWORD[wrong], { field: 'code' }) : renew(code, other);
+            },
+            { because: wordsOf(answer) },
+          );
+        return told(
+          answer,
+          'Your new password works. Every device was signed out, this one too. Sign in with it, then open your account again.',
+          'code',
+        );
+      };
+      const asked = asks(words, ['mailed code'], (proof) => renew((proof.code ?? '').trim(), next), { sentTo: hiddenMail(email) });
+      if (asked.result === 'asks') open.get(asked.ask.id)!.send = send;
+      return asked;
     },
     'add passkey': ({ label }) => newPasskey(cleanName(label) ?? ''),
     'rename passkey': ({ id: credentialId, label }) => {
@@ -501,11 +602,19 @@ export function createOrders({
       return told(answer, 'That key no longer works.');
     },
     'end all keys': async () => {
-      const mine = (now('keys')?.keys ?? []).filter((one) => !one.revoked),
-        answers = await Promise.all(mine.map((one) => revokeDeveloperKey(api(), one.id, '')));
+      // Asked now and not taken from what the page has: a list nobody has read yet would count as "there are none".
+      const list = () => readDeveloperKeys(api(), new AbortController().signal);
+      const was = await list();
+      if (!was.ok) return refused('unread', 'Your keys can’t be read right now, so none of them was ended. Try again in a minute.');
+      const mine = was.data.keys.filter((one) => !one.revoked);
+      await Promise.all(mine.map((one) => revokeDeveloperKey(api(), one.id, '')));
       again('keys', 'broken');
-      const bad = answers.filter((one) => !one.ok).length;
-      return bad ? refused('some_left', `${bad} of ${mine.length} couldn’t be ended. Try those again.`) : done('No key works any more.');
+      // Whether none works any more, only the service can say: an answer can get lost, and the list holds no more than the newest 200.
+      const is = await list();
+      if (!is.ok) return UNANSWERED;
+      const { live } = is.data.cap;
+      if (live) return refused('some_left', `${live === 1 ? 'One key still works' : `${live} keys still work`}. Try again.`);
+      return done(mine.length ? 'No key works any more.' : 'There was no key that works.');
     },
   };
 
@@ -551,6 +660,17 @@ export function createOrders({
         case 'change password':
           takes.push('Your other devices are signed out.');
           break;
+        case 'end key': {
+          const key = now('keys')?.keys.find((one) => one.id === order.id);
+          if (key) takes.push(`“${key.name}”, which starts with ${key.prefix}, stops working at once. It can’t be turned on again.`);
+          break;
+        }
+        case 'end all keys': {
+          const work = now('keys')?.keys.filter((one) => !endedAt(one, Date.now()));
+          if (work && !work.length) no = 'No program has a key that works.';
+          else if (work) takes.push(`${work.map((one) => `“${one.name}”`).join(', ')}: every one of them stops working at once.`);
+          break;
+        }
         case 'unfreeze':
           if (standing()?.is !== 'frozen') no = 'Your account isn’t frozen.';
           else if (!factors().length) no = 'Opening it needs a passkey or an authenticator, and your account has none. Support can help.';
@@ -586,9 +706,13 @@ export function createOrders({
       return answer;
     },
     async again(ask) {
+      const mine = open.get(ask.id);
+      if (!mine?.send) return refused('no_code', 'No code was sent for this.');
+      return (await mine.send()) ?? { result: 'asks', ask };
+    },
+    over(ask) {
       open.get(ask.id)?.over?.();
       open.delete(ask.id);
-      return refused('no_code', 'No code was sent for this.');
     },
   };
 }

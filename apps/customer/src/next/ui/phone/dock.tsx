@@ -21,7 +21,7 @@ import { Command, type Place, type Row as Found } from '../../base/command/index
 import type { MarketId, Plug } from '../../plug.ts';
 import { sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known, repairs, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, pageAt, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
@@ -92,6 +92,12 @@ export function Dock({
         ['trading', 'Trading account', 'margin free', { k: 'place', where: 'trading' }],
         ['wallet', 'Your wallet', 'coins', { k: 'place', where: 'wallet' }],
         ['buy', 'Buy a coin', 'purchase', { k: 'markets', buy: true }],
+        [
+          'account',
+          'Your account',
+          'security safe devices password notices notifications settings profile who is signed in',
+          { k: 'account' },
+        ],
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
     places.push({
@@ -116,9 +122,11 @@ export function Dock({
       money: (draft) => to({ k: 'suremoney', draft }),
       sale: (ask) => to({ k: 'suresell', ask }),
       told: (words, good) => to({ k: 'told', words, good }),
+      person: (act) => to({ k: 'account', act }),
       visit: (v) => {
         if (v.market) to(coinOf(plug, v.market));
         else if (looking && v.room !== 'money' && v.room !== 'activity' && v.room !== 'markets') return;
+        else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to({ k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
         else if (v.room !== 'desk' && v.room !== 'home' && house.current.leave) house.current.leave(v);

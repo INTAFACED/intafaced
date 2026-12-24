@@ -61,7 +61,8 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
 export function hrefOf(to: Visit): string {
   if (to.room === 'coin') return to.part ? NEXT_COIN + encodeURIComponent(to.part) : PATHS.home;
   if (to.room === 'desk') return to.market ? `${DESK}?${new URLSearchParams({ symbol: to.market }).toString()}` : DESK;
-  if (to.room === 'door') return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: PATHS.home }).toString()}`;
+  if (to.room === 'door')
+    return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
 }
 /** The door, with the way back to where somebody is now. */

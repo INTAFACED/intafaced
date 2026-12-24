@@ -12,7 +12,7 @@ export interface Stand {
 const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
 /** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. */
 const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost']);
-const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity']);
+const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity', 'account']);
 /** Where a stand is, for the address: the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {
   const p = s.trail.findLast((x) => x.k === 'coin');
@@ -26,7 +26,7 @@ export function standAt(at: Visit | undefined): Stand {
     return cut < 0 ? kept.s : { room: kept.s.room, trail: kept.s.trail.slice(0, cut) };
   }
   const page = pageAt(at);
-  return { room: at && ROOMS.has(at.room) ? (at.room as Room) : 'home', trail: page ? [page] : [] };
+  return { room: at && ROOMS.has(at.room) ? (at.room as Room) : 'home', trail: page && (page.k !== 'account' || page.act) ? [page] : [] };
 }
 /** `href`: the address of a stand, where the house has addresses. */
 export function useWayBack(now: Stand, restore: (s: Stand) => void, href?: (s: Stand) => string): void {

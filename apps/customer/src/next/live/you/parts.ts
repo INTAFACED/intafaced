@@ -72,6 +72,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'identity.device_not_found': 'That device isn’t on the list any more.',
   'identity.confirm_from_another_device': 'Say it from a device you used before, not from the new one.',
   'auth.code_expired': 'That took too long. Nothing changed.',
+  'auth.reset_proof_invalid': 'That code didn’t match, or it is too old. Take the one from the newest mail.',
 };
 const RAW = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
 export function wordsOf({ code, message }: Failed): string {
@@ -123,5 +124,7 @@ export function badCode(proof: { with: Proof; code?: string }): string | null {
     return /^\d{6}$/.test(code) ? null : 'It is the 6 digits your authenticator shows.';
   if (proof.with === 'recovery code') return code.length >= 6 && code.length <= 64 ? null : 'Type one of the codes you kept.';
   if (proof.with === 'password') return proof.code ? null : 'Type your password.';
+  if (proof.with === 'new password') return proof.code ? null : 'Type the new password.';
+  if (proof.with === 'mailed code') return code ? null : 'Type the code from the mail.';
   return null;
 }

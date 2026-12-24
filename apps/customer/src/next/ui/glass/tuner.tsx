@@ -27,7 +27,7 @@ const step = (by: number): void => {
   look.set({ tone: TONES[(i + by + TONES.length) % TONES.length]!.id, h: null });
 };
 
-/** Typing "colours" opens it: `turn(true)`. Nothing on the screen does, and it is closed again the next time the page opens. */
+/** Typing "colours" opens it, and its line in the account: `turn(true)`. It is closed again the next time the page opens. */
 export function useTuner(): [boolean, (on: boolean) => void] {
   open_ ??= new URLSearchParams(location.search).get('colours') === '1';
   const on = useSyncExternalStore(watch, () => open_!);

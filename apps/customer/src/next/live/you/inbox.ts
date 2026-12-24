@@ -46,6 +46,9 @@ function weight({ kind, severity }: Notification): Message['weight'] {
   if (severity === 'critical' || kind === 'trade.position.liquidated' || kind.startsWith('trade.exit_failed.')) return 'urgent';
   return severity === 'action' ? 'act' : 'calm';
 }
+/** The service's advice names pages of today's front. Here it names what stands beside the notice. */
+const advice = (words: string): string =>
+  words.replace(/If (?:this|that|it) was not you, .*$/s, 'If that wasn’t you, press “Somebody got in”.');
 /** One fill in our own words, from its own figures. Null: it doesn't carry them, and then the service's words stand. */
 function fill({ params }: Notification): Pick<Message, 'title' | 'words'> | null {
   const market = text(params.symbol) ?? text(params.marketId),
@@ -55,14 +58,17 @@ function fill({ params }: Notification): Pick<Message, 'title' | 'words'> | null
   const exit = EXIT[text(params.exit) as keyof typeof EXIT],
     [result, fee, open, asset] = [figure(params.result), figure(params.fee), figure(params.stillOpen), text(params.asset)],
     sold = params.side === 'sell',
-    what = `${sold ? 'Sold' : 'Bought'} ${fmtAmount(qty)} ${coin(market)} at ${fmtPrice(price, null)}`;
+    what = `${sold ? 'Sold' : 'Bought'} ${fmtAmount(qty)} ${coin(market)}`,
+    at = `at ${fmtPrice(price, null)}`;
   const after =
     result && fee && open && asset
       ? ` Result ${compare(dec(result)!, 0n) > 0 ? '+' : ''}${fmtAmount(result)} ${asset}, fee ${fmtAmount(fee)}. ${
           compare(dec(open)!, 0n) === 0 ? 'The trade is closed.' : `${fmtAmount(open)} is still open.`
         }`
       : '';
-  return { title: `${coin(market)}: ${exit ? HIT[exit].toLowerCase() : 'order filled'}`, words: `${what}.${after}` };
+  return exit
+    ? { title: `${coin(market)}: ${HIT[exit].toLowerCase()}`, words: `${what} ${at}.${after}` }
+    : { title: what, words: `Your order filled ${at}.${after}` };
 }
 export function messageOf(one: Notification): Message {
   const own = one.kind === 'trade.fill' ? fill(one) : null,
@@ -72,7 +78,7 @@ export function messageOf(one: Notification): Message {
     at: Date.parse(one.createdAt),
     about: about(one.kind),
     title: own?.title ?? cap(bare(one.title)),
-    words: own?.words ?? cap(one.body.trim()),
+    words: own?.words ?? advice(cap(one.body.trim())),
     market,
     weight: weight(one),
     read: one.readAt !== null,

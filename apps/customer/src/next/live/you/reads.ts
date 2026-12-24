@@ -51,7 +51,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
     freeze: own(
       'freeze',
       (signal) => api().call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal }),
-      SOON_MS,
+      SLOW_MS,
       why('Whether it is frozen'),
     ),
     wait: own('freeze-wait', (signal) => api().call(IDENTITY_SELF_FREEZE_MANAGE_WAIT, undefined, { signal }), SLOW_MS, why('The wait')),
