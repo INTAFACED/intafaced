@@ -31,6 +31,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const days = useKnown(plug.money?.days?.('ALL')),
     byWeek = useKnown(plug.money?.days?.('ALL', 'week')),
     trades = useKnown(everyTrade(plug)),
+    untold = useKnown(plug.untold),
     today = keyDay(Date.now()),
     last = trail.at(-1),
     over = !!last && !OWN.has(last.k);
@@ -64,7 +65,8 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
       [plug, s.from, s.to, page, s.more],
     ),
     sums = useKnown(window_)?.sums ?? null,
-    all = useMemo(() => new Map((days ?? []).map((d) => [keyDay(d.at), d])), [days]);
+    all = useMemo(() => new Map((days ?? []).map((d) => [keyDay(d.at), d])), [days]),
+    left = useMemo(() => (untold ?? []).filter((one) => one.at >= s.from && one.at < s.to), [untold, s.from, s.to]);
   // Escape goes back one step at a time: the open line, then the day or the coin, then the words.
   const box = useRef<HTMLDivElement>(null),
     now = useRef(look);
@@ -116,8 +118,8 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
             <Begin />
           ) : (
             <div className="a-under">
-              <Sources trades={s.list} />
-              <Extremes trades={s.list} />
+              <Sources trades={s.list} left={left} />
+              <Extremes trades={s.list} left={left} />
             </div>
           )}
           <List days={all} trades={trades ?? []} />

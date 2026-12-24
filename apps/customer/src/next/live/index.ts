@@ -46,7 +46,7 @@ import { api, firstStep, madeWallet, owner, read, userId, venue, venueStatus, wa
 import { createShared } from './shared';
 import { derive, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
-import { trades } from './trades';
+import { trades, untold } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
@@ -379,6 +379,7 @@ const plug: Plug = {
   orders: account.orders,
   fills: account.fills,
   trades,
+  untold,
   records,
   deal: createDeal(orders),
   past: account.past,
