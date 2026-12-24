@@ -726,11 +726,14 @@ export function createOrders(deps: OrdersDeps) {
       if (held) {
         const ask = { symbol: facts.market.symbol, leverageBps: Number(draft.leverage) * 10_000, marginMode: draft.marginMode };
         const reply = await venue().leverageChange(facts.owner, ask);
-        if (!reply.ok && reply.code !== 'trade.venue.not_offered')
+        if (!reply.ok && reply.code !== 'trade.venue.not_offered') {
+          if (reply.code === 'trade.venue.venue_rejected' || reply.code === 'trade.venue.insufficient_balance')
+            return no(refusedAs(reply), facts);
           return no(
             { refused: 'next.leverage_unread', words: 'The margin change could not be checked. Nothing was sent. Try again.' },
             facts,
           );
+        }
         // When the venue doesn't publish this preview, the figures stay unknown.
         if (reply.ok) {
           const v = reply.data.value;
