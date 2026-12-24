@@ -204,3 +204,33 @@ test('an order that waited tells what filled of it since, and how much of the tr
   );
   expect(box.textContent).toContain('Protected nownot read');
 });
+
+// Catches: "SOL is closed" and "Filled 2.46 SOL" together on a long that had just opened: the trades on the page were still those from before it.
+test('a trade that isn’t in the list yet is not known yet, and never closed', () => {
+  const markets = cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]),
+    records = cell<readonly OrderRecord[]>([]),
+    long = partial<Position>({ market: 'SOL-PERP', side: 'long', size: '2.46', stop: null, target: null, guardsRead: 'unknown' }),
+    out = { result: 'accepted', filled: '2.46', price: '60.468', orders: ['0x1'], protected: true } as Outcome,
+    opens = { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'market' } as Draft,
+    half = { do: 'close', market: 'SOL-PERP', share: '0.5', kind: 'market' } as Draft,
+    heading = (): string => box.querySelector('h2')?.textContent ?? '',
+    seen = (draft: Draft, more: object, positions: readonly Position[] = []): string => {
+      show(draft, { ...out, ...more } as Outcome, { records, markets, positions: cell(positions) });
+      return heading();
+    };
+  expect(seen(opens, {})).toBe('Your order filled');
+  expect(box.textContent).toContain('Filled2.46 SOL at 60.468');
+  expect(box.textContent).not.toContain('What it made');
+  expect(seen(opens, {}, [long])).toBe('SOL long is open');
+  // The stop that went out with it hasn't been read, and that isn't "none".
+  expect(box.textContent).toContain('Protected nownot read');
+  expect(seen(opens, { left: { side: 'long', size: '2.46' } })).toBe('SOL long is open');
+  expect(seen({ ...opens, side: 'short' } as Draft, { left: { side: 'long', size: '1' } })).toBe('SOL is smaller now');
+  expect(seen({ ...opens, side: 'short' } as Draft, { left: null })).toBe('SOL is closed');
+  // A close says what is left, also while the page still shows the trade as it was.
+  expect(seen(half, {}, [long])).toBe('Your order filled');
+  expect(seen(half, {})).toBe('Your order filled');
+  expect(seen(half, { left: { side: 'long', size: '2.46' } })).toBe('SOL is smaller now');
+  expect(seen(half, { left: null }, [long])).toBe('SOL is closed');
+  expect(box.textContent).not.toContain('Protected now');
+});

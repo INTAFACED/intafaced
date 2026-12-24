@@ -34,6 +34,7 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { add, cmp, mul, toPixel } from '../../base/dec';
 import { asMeant, stopPrice, valid } from './parts/plan';
+import { becameOf, madeBy } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 
@@ -618,6 +619,7 @@ function Receipt({
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
   const status = pos ? coverage(pos) : null;
+  const made = madeBy(val(useFeed(p.records ?? NORECORDS)) ?? null, out);
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
@@ -659,6 +661,8 @@ function Receipt({
         o.role !== 'target' &&
         cmp(o.filled, o.size) < 0,
     );
+  /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
+  const became = filled ? becameOf(d, out, made.record, undefined) : null;
   const waiting = d.do === 'open' && !filled,
     failed = out.parts?.some((r) => r.state !== 'done');
   const flat =
@@ -683,11 +687,11 @@ function Receipt({
             : 'No fill confirmed'
         : d.do === 'close'
           ? filled
-            ? !fresh
-              ? 'Close filled'
-              : pos
+            ? became === 'closed'
+              ? 'Position closed'
+              : became === 'smaller'
                 ? 'Position reduced'
-                : 'Position closed'
+                : 'Close filled'
             : 'Close order accepted'
           : d.do === 'close all'
             ? flat
@@ -841,7 +845,11 @@ function Leaves({ close }: { close: () => void }) {
   }, []);
   return null;
 }
-const NOTRADES: NonNullable<Plug['trades']> = { read: () => ({ is: 'known', value: [], at: 0 }), watch: () => () => {} };
+/** Where the engine keeps no such list. One answer for good: a new one at every look would draw the page without end. */
+const NOTHING = { is: 'known', value: [], at: 0 } as const,
+  none = { read: () => NOTHING, watch: () => () => {} };
+const NORECORDS: NonNullable<Plug['records']> = none;
+const NOTRADES: NonNullable<Plug['trades']> = none;
 /** Out of everything: what it all earned, then each market by itself. */
 function Cleared({
   out,

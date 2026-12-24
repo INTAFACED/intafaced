@@ -1,6 +1,6 @@
 /** What a press made, from the exchange's own record of its orders: the same on the Mac, on the phone and after a reload. */
 import { cmp, mul } from '../../base/dec.ts';
-import type { Dec, Draft, OrderRecord, Outcome, Time } from '../../plug.ts';
+import type { Dec, Draft, OrderRecord, Outcome, Position, Time } from '../../plug.ts';
 import { useKnown, usePlug } from './kit.tsx';
 
 export interface Made {
@@ -62,6 +62,30 @@ export function useRecordOf(line: string): Made | null {
   const r = useKnown(usePlug().records)?.find((x) => x.fills.includes(line));
   return r ? madeOf(r) : null;
 }
+/** What an order that filled did to a trade. */
+export type Became = 'open' | 'smaller' | 'closed';
+/**
+ * Said by the exchange's record of the order, or by what the engine read right after it. A trade that isn't in the list yet is not known yet and never
+ * closed: that list may be from before the order. Null: nobody knows it yet.
+ */
+export function becameOf(draft: Draft, out: Outcome, r: OrderRecord | null, p: Position | undefined): Became | null {
+  if (r?.did) return r.did === 'closed' ? 'closed' : r.did === 'made smaller' ? 'smaller' : 'open';
+  if (out.result !== 'accepted' || (draft.do !== 'open' && draft.do !== 'close')) return null;
+  const { left } = out;
+  if (left === null) return 'closed';
+  if (draft.do === 'close') return left ? 'smaller' : null;
+  if (left) return left.side === draft.side ? 'open' : 'smaller';
+  return !draft.closesOnly && p?.side === draft.side ? 'open' : null;
+}
+/** The heading over it. */
+export const becameWords = (became: Became | null, b: string, side: string): string =>
+  became === 'closed'
+    ? `${b} is closed`
+    : became === 'smaller'
+      ? `${b} is smaller now`
+      : became === 'open'
+        ? `${b} ${side} is open`
+        : 'Your order filled';
 /** An order that rests no longer. */
 export function useRecord(id: string | null): Made | null {
   const plug = usePlug(),
