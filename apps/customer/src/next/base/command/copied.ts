@@ -79,5 +79,15 @@ export const askTrades = (copy: CopyPart): Do => ({
   },
 });
 
+/** One press, and no question: it takes nothing from them, and pasting the address again brings it back. */
+export const forgetIt = (copy: CopyPart): Do => ({
+  to: 'work',
+  run: async () => {
+    const now = await copy.forget();
+    if (now?.at === 'copied' && now.made.address === null) return told('We no longer keep the address. Your copy stays as it is.');
+    return told((now?.at === 'copied' && now.refused) || 'That didn’t work, so we still keep the address. Try again.', false);
+  },
+});
+
 /** At once while the copy is as it came: the same address brings it again. Once they have traded on it, the service refuses, and this asks. */
 export const takeBack = (copy: CopyPart, asks: Asks, sure = false): Do => press(copy, 'clear', asks, () => copy.clear(sure));

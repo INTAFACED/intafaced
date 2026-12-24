@@ -61,6 +61,8 @@ export interface World {
   readonly opens: { openMs: number; open: string; high: string; low: string; close: string; volume: string }[];
   restart(): void;
   close(): void;
+  /** Whether this address stands anywhere in the file. */
+  knows(address: string): boolean;
   /** The whole file as a backup takes it, while the venue goes on. */
   copy(): string;
   /** One level each side, `gap` apart, unless whole sides are given. */
@@ -113,6 +115,7 @@ export function world(
     path,
     ...kept,
     close: () => store.close(),
+    knows: (address: string) => store.knows(address),
     restart() {
       store.close();
       store = new PracticeStore(path);

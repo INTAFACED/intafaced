@@ -402,6 +402,27 @@ describe('nothing is lost and nothing happens twice', () => {
     expect((await positionOf(w, who))?.size).toBe(a('0.01'));
   });
 
+  // Catches: an address that stays written down although nobody can reach that copy any more, or a copy that goes together with it.
+  it('the address goes by itself or with its copy, and only a copy that can come back keeps it', async () => {
+    const w = start(rich());
+    const who = person('forgets');
+    const first = await pasted(w, who);
+    const forgotten = (await w.venue.forgetCopied(who.account, { stands: first.stands })).value;
+    expect(forgotten).toMatchObject({ reading: null, stands: first.stands, copy: { address: null, reading: first.copy!.reading } });
+    expect(await coinsOf(w, who)).toEqual({ USDC: '7000' });
+    expect(w.knows(PUBLIC)).toBe(false);
+
+    await pasted(w, who);
+    await send(w, who, buys('0.01'));
+    const other = await allowed(w, who, await pasted(w, who, OTHER));
+    expect([w.knows(PUBLIC), w.knows(OTHER)]).toEqual([true, true]);
+    const back = await cleared(w, who, other);
+    expect(back).toMatchObject({ copy: { address: PUBLIC }, traded: true });
+    expect([w.knows(PUBLIC), w.knows(OTHER)]).toEqual([true, false]);
+    await cleared(w, who, back, true);
+    expect(w.knows(PUBLIC)).toBe(false);
+  });
+
   it('a stop in the middle leaves the account as it was', async () => {
     const from = rich();
     const w = start(from);

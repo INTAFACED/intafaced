@@ -13,7 +13,7 @@ import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
-import { askTrades, takeBack } from './copied.ts';
+import { askTrades, forgetIt, takeBack } from './copied.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -299,6 +299,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'undo copy copied account trades hyperliquid back',
         takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked !== null),
         asked ?? '',
+      );
+    if (now && now.at !== 'none' && now.made?.address)
+      one(
+        'forget the address',
+        'Forget the address I copied',
+        'delete remove hyperliquid account private privacy',
+        forgetIt(plug.copy),
+        'your copy stays',
       );
   }
   if (plug.again) {
