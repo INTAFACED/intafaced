@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rename
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ensureBuilt } from './ensure-built.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, '..', '..');
@@ -201,6 +202,7 @@ export async function run(argv, { cwd = process.cwd() } = {}) {
   const plan = planOf(argv, cwd, checkerOf());
   if (!plan.buildInfo && plan.checker !== 'tsrs') return tsc(plan.args, cwd);
   if (!plan.buildInfo) return build(plan.args, cwd);
+  await ensureBuilt(dirname(plan.project));
   const args = process.stdout.isTTY && !argv.some((a) => a.startsWith('--pretty')) ? [...plan.args, '--pretty'] : plan.args;
   const release = await lock(plan.buildInfo, plan.project);
   const seed = seedOf(plan.project, plan.checker);
