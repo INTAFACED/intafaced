@@ -52,7 +52,7 @@ import {
   toldWords,
   UNSENT,
 } from './holds';
-import { asExchange } from './ends';
+import { asExchange, endsFirst } from './ends';
 import { keepLine, lookAt, owes, type KeepStep } from './keep';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
@@ -512,21 +512,26 @@ export function createOrders(deps: OrdersDeps) {
     return { ok: true, made: { draft, plan, words: plan.words, turn, owner: owner!, judgedAt }, facts, from };
   }
 
-  /** Every new order of a move, judged by our service and the exchange. One that they refuse stays where it is and is named. */
+  /** Every new order of a move, judged by our service and the exchange. One that they refuse, or that the exchange would
+   * close by force before its stop, stays where it is and is named. */
   async function judgeMoves(
     draft: Extract<Draft, { do: 'move orders' }>,
     plan: Plan,
     facts: Facts,
   ): Promise<{ plan: Plan; judgedAt: string | null } | Refusal> {
-    const orders = plan.steps.flatMap((step) => (step.do === 'order' && step.moves ? [{ id: step.moves.id, intent: step.intent }] : []));
-    const answers = await Promise.all(orders.map(({ intent }) => venue().preview(facts.owner, intent)));
+    const orders = plan.steps.flatMap((step) => (step.do === 'order' && step.moves ? [{ id: step.moves.id, step }] : []));
+    const answers = await Promise.all(orders.map(({ step }) => venue().preview(facts.owner, step.intent)));
     const turned = new Map<string, string>();
     let judgedAt: string | null = null;
     for (const [i, answer] of answers.entries()) {
       if (!answer.ok) {
         const why = notSent({ kind: 'refused', code: answer.code, message: answer.message, beforeWallet: true })!;
         turned.set(orders[i]!.id, why.words);
-      } else if (judgedAt === null || Date.parse(answer.data.asOf) < Date.parse(judgedAt)) judgedAt = answer.data.asOf;
+        continue;
+      }
+      const early = endsFirst(orders[i]!.step, answer.data.value);
+      if (early) turned.set(orders[i]!.id, early.words);
+      if (judgedAt === null || Date.parse(answer.data.asOf) < Date.parse(judgedAt)) judgedAt = answer.data.asOf;
     }
     if (turned.size === 0) return { plan, judgedAt };
     const planned = planMoves(draft, facts, turned);

@@ -99,6 +99,28 @@ describe('moving every order that waits', () => {
   });
 
   // Catches: "3 moved" while one of them filled, was cancelled or was changed since the review, or a second order for one that is gone.
+  // Catches: an order that goes to a price where its trade would be closed by force before its stop could help.
+  it('leaves an order where it is when the exchange itself would close its trade before its stop', async () => {
+    const { x, tab } = await bids(['45000', '44000']);
+    x.state.ends = ({ price }) => (price === '45100' ? '40500' : '39000');
+    const made = await reviewed(tab, move('100'));
+    expect(made.preview.problems[0]?.words).toBe(
+      '45,000 stays: the exchange would close this trade near 40,500, before your stop is reached.',
+    );
+    expect(lines(await running(tab.send(made)))).toEqual(['done: Buy 0.1 BTC at 44,000 → 44,100']);
+    expect([at(x), stops(x)]).toEqual([['45000', '44100'], 2]);
+  });
+
+  it('changes no single order either when the exchange itself would close its trade before its stop', async () => {
+    const { x, tab } = await bids(['45000']);
+    const change: Draft = { do: 'change order', orderId: idAt(x, '45000'), price: '45100' };
+    x.state.ends = '40500';
+    expect(await running(tab.review(change))).toMatchObject({ refused: 'next.stop_past_liquidation' });
+    expect([at(x), stops(x)]).toEqual([['45000'], 1]);
+    x.state.ends = '39000';
+    expect((await reviewed(tab, change)).preview.liquidation.after).toBe('39000');
+  });
+
   it('names what filled, went or changed meanwhile, and moves the others', async () => {
     const { x, tab } = await bids(['45000', '44000', '43000', '42000', '41000'], 'none');
     const made = await reviewed(tab, move('100'));

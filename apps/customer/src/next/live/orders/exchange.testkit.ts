@@ -82,7 +82,7 @@ export function exchange() {
     /** What our own engine says it still has to set on the parts of an entry that filled. */
     owed: [] as OwedExit[],
     /** Where the exchange says it would close the position by force after an order. Undefined: it doesn't say. */
-    ends: undefined as string | undefined,
+    ends: undefined as string | ((intent: Intent) => string | undefined) | undefined,
     /** What happens at the exchange while an action is on its way to it. */
     onTheWay: null as null | (() => void),
   };
@@ -345,7 +345,10 @@ export function exchange() {
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
     builderFeeApproval: async () => as('1'),
-    preview: async () => as(state.ends ? { perpetual: { liquidationPrice: { known: true, value: state.ends } } } : {}),
+    preview: async (_owner: string, intent: Intent) => {
+      const value = typeof state.ends === 'function' ? state.ends(intent) : state.ends;
+      return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});
+    },
     orderByClientId: async (_owner: string, id: string) => (state.settle ? as(orders.get(id) ?? null) : lost),
     prepare: async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) =>
       ok(keep(intent.actionKey ?? intent.clientOrderKey ?? actionKey, intent, reviewedAt)),
