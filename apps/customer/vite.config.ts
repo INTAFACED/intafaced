@@ -193,10 +193,46 @@ const runnerNoStyles: Plugin = {
 };
 
 const VITE_CONFIG_FILE = fileURLToPath(import.meta.url);
+const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const WORKSPACE_PACKAGES_DIR = join(REPO_ROOT, 'packages');
+const PNPM_LOCK_FILE = join(REPO_ROOT, 'pnpm-lock.yaml');
+const BUILD_SCRIPT_DEPS = [
+  VITE_CONFIG_FILE,
+  PNPM_LOCK_FILE,
+  join(CUSTOMER_ROOT, 'scripts', 'copy-languages.mjs'),
+  join(CUSTOMER_ROOT, 'scripts', 'strip-contracts.mjs'),
+  join(CUSTOMER_ROOT, 'deployment', 'test-banner.mjs'),
+];
 const RUNNER_CACHE_FILE = join(CUSTOMER_ROOT, 'node_modules', '.cache', 'intafaced-vite-runner-v1.json');
 const OWN_PAGES_CACHE_DIR = join(CUSTOMER_ROOT, 'node_modules', '.cache', 'intafaced-own-pages-v1');
 const UI_THEME_DIR = fileURLToPath(new URL('../../packages/ui/theme', import.meta.url));
 const RACY_STAT_MS = 50;
+
+function walkJsFiles(dir: string, out: string[]): void {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walkJsFiles(full, out);
+    else if (entry.isFile() && /\.(?:m?js|cjs|json)$/.test(entry.name)) out.push(full);
+  }
+}
+
+let cachedWorkspaceDistFiles: string[] | null = null;
+function listWorkspaceDistFiles(): string[] {
+  if (cachedWorkspaceDistFiles) return cachedWorkspaceDistFiles;
+  const out: string[] = [];
+  if (existsSync(WORKSPACE_PACKAGES_DIR)) {
+    for (const pkg of readdirSync(WORKSPACE_PACKAGES_DIR, { withFileTypes: true })) {
+      if (!pkg.isDirectory()) continue;
+      const pkgDir = join(WORKSPACE_PACKAGES_DIR, pkg.name);
+      const pkgJson = join(pkgDir, 'package.json');
+      if (existsSync(pkgJson)) out.push(pkgJson);
+      walkJsFiles(join(pkgDir, 'dist'), out);
+    }
+  }
+  cachedWorkspaceDistFiles = out;
+  return out;
+}
 
 function fileStatSig(file: string): string | null {
   try {
@@ -295,7 +331,7 @@ async function withRunner<R>(run: (load: <M>(id: string) => Promise<M>) => Promi
   await environment.init();
   try {
     const value = await run(<M>(id: string) => environment.runner.import<M>(id));
-    const files: string[] = [VITE_CONFIG_FILE];
+    const files: string[] = [...BUILD_SCRIPT_DEPS, ...listWorkspaceDistFiles()];
     for (const mod of environment.moduleGraph.idToModuleMap.values()) {
       if (mod.file && isAbsolute(mod.file)) files.push(mod.file);
     }
@@ -444,12 +480,13 @@ export function walkAwayPage(env: Record<string, string | undefined>): Plugin {
 }
 
 function ownPageEnvKey(env: Record<string, string | undefined>): string {
-  return JSON.stringify({
-    money: env.VITE_MONEY ?? '',
-    localTest: env.VITE_LOCAL_TEST ?? '',
-    strip: env.INTAFACED_STRIP_CONTRACTS ?? '',
-    fastFront: env.LOCAL_STACK_FAST_FRONT ?? '',
-  });
+  const relevant: Record<string, string> = {};
+  for (const key of Object.keys(env).sort()) {
+    if (key.startsWith('VITE_') || key.startsWith('INTAFACED_') || key.startsWith('LOCAL_STACK_')) {
+      relevant[key] = env[key] ?? '';
+    }
+  }
+  return JSON.stringify(relevant);
 }
 
 function listFilesFlat(dir: string): string[] {
@@ -545,7 +582,7 @@ function ownPages(env: Record<string, string | undefined>, copyCache: CopySplits
         tasks.push(
           buildOwnPage(signDir, 'sign.html', signingPagePlugins(env, copyCache), fastFront).then((res) => {
             const deps = [
-              VITE_CONFIG_FILE,
+              ...BUILD_SCRIPT_DEPS,
               join(CUSTOMER_ROOT, 'sign.html'),
               join(CUSTOMER_ROOT, 'src', 'shared', 'styles.css'),
               join(CUSTOMER_ROOT, 'src', 'app', 'redesign.css'),
@@ -562,7 +599,7 @@ function ownPages(env: Record<string, string | undefined>, copyCache: CopySplits
         tasks.push(
           buildOwnPage(walkDir, 'walk-away.html', walkAwayPagePlugins(env), fastFront).then((res) => {
             const deps = [
-              VITE_CONFIG_FILE,
+              ...BUILD_SCRIPT_DEPS,
               join(CUSTOMER_ROOT, 'walk-away.html'),
               join(CUSTOMER_ROOT, 'src', 'next', 'public', 'ground.css'),
               join(CUSTOMER_ROOT, 'src', 'next', 'base', 'fonts.css'),
