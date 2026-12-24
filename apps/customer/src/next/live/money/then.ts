@@ -13,6 +13,7 @@ import { have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
 import type { Leg, Moved } from './moved';
 import {
+  cameIn,
   changeOf,
   driftOf,
   feesBefore,
@@ -22,6 +23,7 @@ import {
   madeOf,
   pastOf,
   readable,
+  touches,
   unread,
   within,
   type Made,
@@ -166,6 +168,7 @@ const assetsIn = perObject((moved: readonly Moved[]) => [
 
 /** When anything of theirs moved first. */
 const firstMove = perObject((moved: readonly Moved[]): Time => moved.reduce((least, { at }) => Math.min(least, at), Infinity));
+const atTrading = perObject((moved: readonly Moved[]) => moved.filter((one) => touches(one, ['trading'])));
 
 /** For more markets than this the candles that everybody shares have to do: each of them is a read of the exchange. */
 const MOST_OWN = 8;
@@ -304,6 +307,7 @@ const ground = perKey((key) => {
 
     // ---- everything the lists tell has to explain the dollars that lie there now
     const { moved } = lists.value;
+    const there = cameIn(moved);
     const here = holdings.filter((one) => one.where === 'trading' && !one.onItsWay);
     const dollars = sumOf(here.filter((one) => isDollar(one.asset)).map((one) => dec(one.amount) ?? ZERO));
     const open = sumOf(held.value.map((one) => positive(times(dec(one.size) ?? ZERO, dec(one.markPrice) ?? ZERO))));
@@ -312,16 +316,16 @@ const ground = perKey((key) => {
     const began = all.value.accountValue.known ? all.value.accountValue.value[0] : undefined;
     const drift =
       // the record counts from nothing, also where its first point already holds the first trade
-      driftOf(dollars, { at: -Infinity, worth: ZERO, made: last }, moved, open) ??
+      driftOf(dollars, { at: -Infinity, worth: ZERO, made: last }, there, open) ??
       // an account that didn't start empty, such as one with play money: from what the exchange recorded first
-      (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, moved, open) : null);
+      (began ? driftOf(dollars, { at: Date.parse(began.at), worth: dec(began.value) ?? ZERO, made: sub(last, first) }, there, open) : null);
 
     const time = Date.now();
     const silent = !atExchange(of) && spent(get, holdings);
     const without = silent && of === 'recorded';
     const only: Pick<PastIn, 'only'> = atExchange(of) ? { only: ['trading'] } : without ? { only: ['trading', 'wallet'] } : {};
     const dark = atExchange(of) ? '[]' : darkOf(get, new Set(hidden.map((one) => one.id)));
-    const counted = of === 'trading' ? dollarsOf(moved) : seenOnly({ moved, dark });
+    const counted = of === 'trading' ? dollarsOf(there) : seenOnly({ moved: atExchange(of) ? there : moved, dark });
     const lying = of === 'place' ? here : without ? holdings.filter((one) => one.where !== 'spending') : holdings;
     const aside = without ? sumOf(holdings.map((one) => (one.where === 'spending' ? (dec(one.value) ?? ZERO) : ZERO))) : ZERO;
     const counts: PastIn['has'] =
@@ -573,7 +577,8 @@ export const began = live<Time | null>(whichOne, (get): Answer<Time | null> => {
   const all = account.historyOf(get, 'all');
   const worth = has(all) && all.value.accountValue.known ? all.value.accountValue.value : [];
   const held = worth.find((one) => (dec(one.value) ?? ZERO) > ZERO);
-  const first = Math.min(firstMove(on.value.lists.moved), held ? Date.parse(held.at) : Infinity);
+  const { moved } = on.value.lists;
+  const first = Math.min(firstMove(atExchange(on.value.of) ? atTrading(cameIn(moved)) : moved), held ? Date.parse(held.at) : Infinity);
   const known = atExchange(on.value.of) ? [] : reaches(get, on.value.lists, on.value.time);
   // a line has only moments that the exchange recorded
   const recordedFrom = on.value.records[0]?.at ?? 0;
