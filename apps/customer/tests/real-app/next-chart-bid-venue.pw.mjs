@@ -57,11 +57,11 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await expect.poll(async () => toUnits(await ticket.inputValue()), wait).toBe(toUnits(picked));
   await fillTicket(page, draft);
   await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
+  await readyToTrade(page);
   const line = (name) => chart.locator('..').getByRole('button', { name });
   await expect(line(/^Draft 2,900(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
   expect(writes()).toHaveLength(0);
   expect(await entries()).toEqual([]);
-  await readyToTrade(page);
   const act = theTrade(page);
   const { sends, words } = await review(act);
   expect(sends, words).toBe(true);
