@@ -965,8 +965,13 @@ function AgentPermission({ owner }: { owner: string }) {
   }
 
   async function readRevoke(): Promise<{ value: RevokeFacts } | { why: string }> {
-    const [positions, orders, listed] = await Promise.all([venue.positions(owner), venue.openOrders(owner), venue.protections(owner)]);
-    if (!positions.ok || !orders.ok || !listed.ok) return { why: t('Review unread') };
+    const [positions, orders, listed, permission] = await Promise.all([
+      venue.positions(owner),
+      venue.openOrders(owner),
+      venue.protections(owner),
+      venue.protectionAgent(owner),
+    ]);
+    if (!positions.ok || !orders.ok || !listed.ok || !permission.ok) return { why: t('Review unread') };
     const protections = listed.data.protections;
     const ends = protections.filter((p) => p.restsOn === 'engine' && p.status === 'armed');
     const lost = stopsLost({
@@ -975,7 +980,7 @@ function AgentPermission({ owner }: { owner: string }) {
       protections,
       leaving: new Set(ends.map((p) => p.id.toLowerCase())),
     });
-    return { value: { ends, lost, readAt: positions.data.asOf } };
+    return { value: { ends, lost, others: permission.data.otherUses ?? 0, readAt: positions.data.asOf } };
   }
 
   const revokeReview = useSendReview<true, RevokeFacts>({
@@ -987,7 +992,8 @@ function AgentPermission({ owner }: { owner: string }) {
     check: async (was) => {
       const now = await readRevoke();
       if ('why' in now) return now;
-      const said = ({ ends, lost }: RevokeFacts) => JSON.stringify([ends.map((p) => p.id), lost.map((x) => [x.position.symbol, x.covers])]);
+      const said = ({ ends, lost, others }: RevokeFacts) =>
+        JSON.stringify([ends.map((p) => p.id), lost.map((x) => [x.position.symbol, x.covers]), others]);
       return said(now.value) === said(was) ? 'same' : 'changed';
     },
     send: () => revoke(),

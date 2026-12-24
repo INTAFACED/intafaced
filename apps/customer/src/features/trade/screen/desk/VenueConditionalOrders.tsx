@@ -573,6 +573,12 @@ function NumberField({ label, value, onChange }: { label: string; value: string;
   return <Field label={label} aria-label={label} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
+interface SpotRevokeFacts {
+  readonly ends: readonly SpotConditionalView[];
+  /** How much else signs with this permission: it ends too. */
+  readonly others: number;
+}
+
 export function AgentPermission({ owner }: { owner: string }) {
   const { t } = spotConditionalCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -603,11 +609,12 @@ export function AgentPermission({ owner }: { owner: string }) {
     }
   }
 
-  const readEnds = async (): Promise<{ ends: readonly SpotConditionalView[] } | null> => {
-    const list = await venue.spotOrders(owner);
-    return list.ok ? { ends: list.data.orders.filter((o) => LIVE.has(o.status)) } : null;
+  const readEnds = async (): Promise<SpotRevokeFacts | null> => {
+    const [list, permission] = await Promise.all([venue.spotOrders(owner), venue.spotAgent(owner)]);
+    if (!list.ok || !permission.ok) return null;
+    return { ends: list.data.orders.filter((o) => LIVE.has(o.status)), others: permission.data.otherUses ?? 0 };
   };
-  const revokeReview = useSendReview<true, { ends: readonly SpotConditionalView[] }>({
+  const revokeReview = useSendReview<true, SpotRevokeFacts>({
     scope: `spot-revoke:${owner}`,
     read: async () => {
       const now = await readEnds();
@@ -616,7 +623,8 @@ export function AgentPermission({ owner }: { owner: string }) {
     check: async (was) => {
       const now = await readEnds();
       if (!now) return { why: t('Orders unread') };
-      return now.ends.length === was.ends.length && now.ends.every((o, i) => o.id === was.ends[i]!.id) ? 'same' : 'changed';
+      const said = ({ ends, others }: SpotRevokeFacts) => JSON.stringify([ends.map((o) => o.id), others]);
+      return said(now) === said(was) ? 'same' : 'changed';
     },
     send: () => revoke().catch(() => setRefusal({ message: t('Change unknown'), code: null })),
     noAnswer: t('Orders unread'),
@@ -694,6 +702,7 @@ export function AgentPermission({ owner }: { owner: string }) {
           signedBy="wallet or engine"
         >
           <p>{revokeReview.shown.ends.length === 0 ? t('Revoke none') : t('Revoke orders', { count: revokeReview.shown.ends.length })}</p>
+          {revokeReview.shown.others > 0 ? <p>{t('Revoke others', { count: revokeReview.shown.others })}</p> : null}
           <ReviewRows
             rows={revokeReview.shown.ends.map((o) => [o.id, `${t(`kind_${o.kind}`)} ${o.symbol}`, sizeLine(t, o, null), o.quantity])}
           />

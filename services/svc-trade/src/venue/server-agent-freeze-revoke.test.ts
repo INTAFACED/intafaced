@@ -464,12 +464,12 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
         await device('trade-session');
         await device('trade-session2');
         await signAndSend(await protections.prepareAgent(person, owner));
-        expect((await agents()).map((one) => one.name).sort()).toEqual(['protections', 'trade-session', 'trade-session2']);
+        expect(await names()).toEqual(['protections', 'trade-session', 'trade-session2']);
         expect(await spot.agent(person, owner)).toMatchObject({ approved: true, agentName: 'protections' });
 
         await spot.create(person, { owner, symbol: sym, ...coinStop, clientOrderId: id('coin') }, REGION);
         await protections.create(person, { owner, ...trail, clientOrderId: id('trail') }, REGION);
-        expect([(await spot.agent(person, owner)).activeUses, (await protections.agent(person, owner)).activeUses]).toEqual([2, 2]);
+        for (const one of [spot, protections]) expect(await one.agent(person, owner)).toMatchObject({ activeUses: 1, otherUses: 1 });
 
         const taken = await { protections, spot }[side].revokeAgent(person, owner);
         const left = [...(await spot.list(person, owner)), ...(await protections.list(person, owner))];
@@ -478,14 +478,26 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
           ['cancelled', 'agent_revoked'],
         ]);
         await signAndSend(taken.revoke!);
-        expect((await agents()).map((one) => one.name).sort()).toEqual(['trade-session', 'trade-session2']);
+        expect(await names()).toEqual(['trade-session', 'trade-session2']);
       },
     );
 
+    const old = async () =>
+      signAndSend(
+        (
+          await new ServerAgentKeys({ store: keys, keySeed: SEED, now: () => clock }).prepareApproval({
+            door,
+            principal: person,
+            kind: 'spot-orders',
+            owner,
+          })
+        ).answer,
+      );
+    const names = async () => (await agents()).map((one) => one.name).sort();
+
     it('one approved under its old name still sells, and a freeze ends it too', async () => {
       const { spot } = both();
-      const own = new ServerAgentKeys({ store: keys, keySeed: SEED, now: () => clock });
-      await signAndSend((await own.prepareApproval({ door, principal: person, kind: 'spot-orders', owner })).answer);
+      await old();
       const sell = () =>
         spot.sendAsAgent(
           { userId: USER, owner, region: REGION },
@@ -508,6 +520,26 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
       await spot.applySelfFreeze(USER);
       expect(await sell()).toMatchObject({ kind: 'refused' });
       expect(await free(baseAsset)).toBe(sub(had, a('1')));
+    });
+
+    // Catches: the old agent keeps one of the three places, while the page neither shows it nor offers to take it back.
+    it('one approved under its old name is shown and taken back by itself, after the shared one', async () => {
+      await openIsolatedEthLong();
+      const { protections, spot } = both();
+      await old();
+      expect(await spot.agent(person, owner)).toMatchObject({ approved: true, agentName: 'spot-orders' });
+      await spot.create(person, { owner, symbol: sym, ...coinStop, clientOrderId: id('coin') }, REGION);
+      await signAndSend(await protections.prepareAgent(person, owner));
+      await protections.create(person, { owner, ...trail, clientOrderId: id('trail') }, REGION);
+
+      // both are there: taking back the one that signs leaves the other, and each names what ends with it
+      expect(await protections.agent(person, owner)).toMatchObject({ activeUses: 1, otherUses: 1 });
+      await signAndSend((await protections.revokeAgent(person, owner)).revoke!);
+      expect((await spot.list(person, owner))[0]).toMatchObject({ status: 'cancelled', cancelReason: 'agent_revoked' });
+      expect(await names()).toEqual(['spot-orders']);
+      expect(await spot.agent(person, owner)).toMatchObject({ approved: true, agentName: 'spot-orders', activeUses: 0, otherUses: 0 });
+      await signAndSend((await spot.revokeAgent(person, owner)).revoke!);
+      expect(await names()).toEqual([]);
     });
   });
 });

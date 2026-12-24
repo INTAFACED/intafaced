@@ -391,21 +391,19 @@ const sameTerms = (row: SpotConditional, p: Parsed, symbol: string) =>
   row.entryTif === p.entryTif &&
   (row.expireAt?.getTime() ?? null) === (p.expireAt?.getTime() ?? null);
 
-const AGENT = 'protections';
-/** Until December 2026 a stop on a coin had an agent of its own. One that was approved then still sells, cancels and freezes. */
-const AGENT_BEFORE = 'spot-orders';
+/** Until December 2026 a stop on a coin had an agent of its own. Whoever approved that one keeps it until it is taken back or runs out. */
+const AGENTS = ['protections', 'spot-orders'] as const;
 
 export class VenueSpotConditionals implements AgentUse {
   private readonly rt: VenueBotRuntime;
+  private readonly before: VenueBotRuntime;
   /** When each armed stop was last held against its coin, and whether nothing was left of it then. */
   private readonly looked = new Map<string, { readonly at: number; readonly empty: boolean }>();
 
   constructor(private readonly deps: SpotConditionalsDeps) {
-    this.rt = new VenueBotRuntime({
-      kind: AGENT,
+    const shared = {
       door: deps.door,
       ...(deps.keys ? { keys: deps.keys } : {}),
-      ...(deps.sharedWith ? { sharedWith: deps.sharedWith } : {}),
       keySeed: deps.keySeed,
       freeze: deps.freeze,
       now: deps.now,
@@ -415,7 +413,21 @@ export class VenueSpotConditionals implements AgentUse {
           'no key seed is set for spot-order agent keys (owner value blank), so no order runs on our engine',
           503,
         ),
-    });
+    };
+    this.rt = new VenueBotRuntime({ ...shared, kind: AGENTS[0], ...(deps.sharedWith ? { sharedWith: deps.sharedWith } : {}) });
+    this.before = new VenueBotRuntime({ ...shared, kind: AGENTS[1] });
+  }
+
+  /** The agent that signs for this account's coins. */
+  private async agentOf(userId: string, owner: string): Promise<VenueBotRuntime> {
+    const { venue, account } = await this.rt.venueOf(owner);
+    let left: VenueBotRuntime | null = null;
+    for (const one of [this.rt, this.before]) {
+      const { approved, pendingRevoke } = await one.keys.statusOnVenue({ userId, kind: one.kind, venue, account });
+      if (approved) return one;
+      if (pendingRevoke) left ??= one;
+    }
+    return left ?? this.rt;
   }
 
   private get keys() {
@@ -430,15 +442,20 @@ export class VenueSpotConditionals implements AgentUse {
     return this.rt.deriveKey(userId, owner, generation);
   }
 
-  agent(principal: Principal, owner: string) {
-    return this.rt.agentSummary({
+  async agent(principal: Principal, owner: string) {
+    this.requireSeed();
+    return (await this.agentOf(principal.userId, owner)).agentSummary({
       principal,
       owner,
-      activeUses: (account) => this.uses(principal.userId, account.owner),
+      activeUses: (account) => this.running(principal.userId, account.owner),
     });
   }
 
   async uses(userId: string, owner: string): Promise<number> {
+    return (await this.agentOf(userId, owner)) === this.rt ? this.running(userId, owner) : 0;
+  }
+
+  private async running(userId: string, owner: string): Promise<number> {
     const liveCond = (await this.deps.store.listForOwner(userId, owner)).filter((r) => LIVE.includes(r.status)).length;
     return liveCond + (this.deps.activeAlgoCount ? await this.deps.activeAlgoCount(userId, owner) : 0);
   }
@@ -448,7 +465,8 @@ export class VenueSpotConditionals implements AgentUse {
     await this.cancelRowsForStop(await this.deps.store.listForOwner(userId, owner), reason);
   }
 
-  prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
+  async prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
+    this.requireSeed();
     return this.rt.prepareAgentApproval({
       principal,
       owner,
@@ -461,21 +479,18 @@ export class VenueSpotConditionals implements AgentUse {
     });
   }
 
-  revokeAgent(principal: Principal, owner: string) {
-    return this.rt.revokeAgent({
+  async revokeAgent(principal: Principal, owner: string) {
+    this.requireSeed();
+    return (await this.agentOf(principal.userId, owner)).revokeAgent({
       principal,
       owner,
-      afterStop: async (account) => {
-        const before = { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind: AGENT_BEFORE } as const;
-        await this.keys.stopKey(before, 'user_revoke');
-        await this.stopUses(principal.userId, account.owner, 'agent_revoked');
-      },
+      afterStop: (account) => this.stopUses(principal.userId, account.owner, 'agent_revoked'),
     });
   }
 
   async freezeOwners(userId: string, extraOwners: readonly { readonly venueId: string; readonly owner: string }[]): Promise<void> {
     if (this.deps.keySeed.trim() === '') return;
-    for (const kind of [AGENT, AGENT_BEFORE] as const)
+    for (const kind of AGENTS)
       await this.keys.freezeUser({ door: this.deps.door, principal: freezePrincipal(userId, 'none'), userId, kind, extraOwners });
   }
 
@@ -487,8 +502,7 @@ export class VenueSpotConditionals implements AgentUse {
         const k = `${r.venueId}\u0000${r.owner.toLowerCase()}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        for (const kind of [AGENT, AGENT_BEFORE] as const)
-          await this.keys.stopKey({ userId, venueId: r.venueId, owner: r.owner, kind }, 'account_frozen');
+        for (const kind of AGENTS) await this.keys.stopKey({ userId, venueId: r.venueId, owner: r.owner, kind }, 'account_frozen');
       }
     }
     const pending = await this.cancelRowsForStop(rows, 'account_frozen');
@@ -1257,11 +1271,11 @@ export class VenueSpotConditionals implements AgentUse {
     const actor = engineActor(row.userId, tier);
     this.requireSeed();
     const venue = await this.deps.door.venue();
-    const scope = { userId: row.userId, venueId: venue.venue.id, owner: row.owner };
-    const how = { venue, allowStoppedForCancel: intent.kind !== 'place_order' };
-    const signing =
-      (await this.keys.signingKeyFor({ ...scope, kind: AGENT }, how)) ??
-      (await this.keys.signingKeyFor({ ...scope, kind: AGENT_BEFORE }, how));
+    const { kind } = await this.agentOf(row.userId, row.owner);
+    const signing = await this.keys.signingKeyFor(
+      { userId: row.userId, venueId: venue.venue.id, owner: row.owner, kind },
+      { venue, allowStoppedForCancel: intent.kind !== 'place_order' },
+    );
     if (!signing) {
       return {
         kind: 'refused',

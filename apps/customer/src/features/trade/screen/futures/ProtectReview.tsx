@@ -44,6 +44,8 @@ export interface DropFacts {
 }
 
 export interface RevokeFacts {
+  /** How much on their coins signs with this permission: it ends too. */
+  readonly others: number;
   readonly ends: readonly ProtectionView[];
   readonly lost: readonly StopLost[];
   readonly readAt: string;
@@ -219,6 +221,7 @@ export function RevokeReview<A>({ review, shown }: { review: SendReview<A, Revok
       signedBy="wallet or engine"
     >
       <p>{shown.ends.length === 0 ? t('Revoke review none') : t('Revoke review orders', { count: shown.ends.length })}</p>
+      {shown.others > 0 ? <p>{t('Revoke review others', { count: shown.others })}</p> : null}
       <LostStops lost={shown.lost} />
       <ReviewRows
         rows={shown.ends.map((p) => [

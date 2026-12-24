@@ -50,6 +50,7 @@ export const isTypedData = (v: unknown): v is TypedDataDefinition =>
 
 /** What signs with the same agent. The exchange gives an account three places for named agents, and each device that trades takes one, so what guards a person's trades and coins shares one. */
 export interface AgentUse {
+  /** How much runs with it now. */
   uses(userId: string, owner: string): Promise<number>;
   /** The agent is taken back: nothing that needs it goes on. */
   stopUses(userId: string, owner: string, reason: string): Promise<void>;
@@ -77,6 +78,10 @@ export class VenueBotRuntime {
       keySeed: deps.keySeed,
       now: deps.now,
     });
+  }
+
+  get kind(): ServerAgentKeyKind {
+    return this.deps.kind;
   }
 
   private sharers(): readonly AgentUse[] {
@@ -377,13 +382,17 @@ export class VenueBotRuntime {
     renewBefore: Date | null;
     needsRenewal: boolean;
     activeUses: number;
+    /** What else signs with this agent, and ends with it. */
+    otherUses: number;
     revokePending: boolean;
   }> {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
     const status = await this.keys.statusOnVenue({ userId: spec.principal.userId, kind: this.deps.kind, venue, account });
-    const others = this.sharers().map((one) => one.uses(spec.principal.userId, account.owner));
-    const activeUses = (await Promise.all([spec.activeUses(account), ...others])).reduce((all, one) => all + one, 0);
+    const [activeUses, ...others] = await Promise.all([
+      spec.activeUses(account),
+      ...this.sharers().map((one) => one.uses(spec.principal.userId, account.owner)),
+    ]);
     const nextGen = status.active
       ? status.active.generation
       : await this.keys.nextGeneration({
@@ -401,6 +410,7 @@ export class VenueBotRuntime {
       renewBefore: status.renewBefore,
       needsRenewal: status.needsRenewal,
       activeUses,
+      otherUses: others.reduce((all, one) => all + one, 0),
       revokePending: status.active === null && status.pendingRevoke !== null,
     };
   }
@@ -428,12 +438,15 @@ export class VenueBotRuntime {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
     if (spec.beforeStop) await spec.beforeStop(account);
+    // Asked while the key still signs: what goes on with another one isn't ended.
+    const ending: AgentUse[] = [];
+    for (const one of this.sharers()) if ((await one.uses(spec.principal.userId, account.owner)) > 0) ending.push(one);
     const stopped = await this.keys.stopKey(
       { userId: spec.principal.userId, venueId: account.venueId, owner: account.owner, kind: this.deps.kind },
       'user_revoke',
     );
     if (spec.afterStop) await spec.afterStop(account);
-    for (const one of this.sharers()) await one.stopUses(spec.principal.userId, account.owner, 'agent_revoked');
+    for (const one of ending) await one.stopUses(spec.principal.userId, account.owner, 'agent_revoked');
     const rev = await this.keys.prepareRevokeIfListed({
       door: this.deps.door,
       principal: spec.principal,
