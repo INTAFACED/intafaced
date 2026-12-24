@@ -1048,10 +1048,13 @@ export function say(
     return text(a.n);
   };
   /** The same trade with its target in R where that much is really made, fees paid. */
-  const paid = <D extends Draft>(draft: D, at: Dec | 'none' | 'keep', dir: Dir, aim: (target: Dec) => D): D =>
-    typeof targetAim === 'object' && targetAim?.unit === 'r' && at !== 'none' && at !== 'keep'
-      ? aim(targetOf(look, m!, at, dir === 1, targetAim.n, aim))
-      : draft;
+  const paid = <D extends Draft, U>(draft: D, at: Dec | 'none' | 'keep', dir: Dir, aim: (target: Dec | U) => D, unknown: U): D => {
+    if (typeof targetAim !== 'object' || targetAim?.unit !== 'r' || at === 'none' || at === 'keep') return draft;
+    const found = targetOf(look, m!, at, dir === 1, targetAim.n, aim);
+    // Twice the way to the stop is too near, so until the fees are read there is no target, and nothing that could be sent. A target that stands stays.
+    if (found === null) problems.push({ field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops' });
+    return aim(found ?? unknown);
+  };
   const nothing = (): Said =>
     no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
   if (verb === 'flip') {
@@ -1162,7 +1165,7 @@ export function say(
           : price(targetAim, 'target', p.dir, typeof targetAim === 'object' && targetAim.unit === 'r' ? div(p.cost, p.size) : mark, at);
       if (!st || !tg) return done(null);
       const guard = (target: Dec | 'none' | 'keep') => ({ do: 'protect', market: m!.id, stop: st, target }) as const;
-      return done(paid(guard(tg), tg, p.dir, guard));
+      return done(paid(guard(tg), tg, p.dir, guard, 'keep' as const));
     }
     if ((lev !== null || mode) && spare('lev mode')) {
       // Half of it was said. The other half is what stands there now, and while that isn't read nothing is made up.
@@ -1294,7 +1297,7 @@ export function say(
       stop: st,
       target,
     }) as const;
-  return done(paid(trade(tg), tg, dir, trade));
+  return done(paid(trade(tg), tg, dir, trade, 'none' as const));
 }
 
 /** Two percent away, on the market's step, written as it is typed. */
