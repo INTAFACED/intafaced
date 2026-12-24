@@ -605,7 +605,7 @@ function Gains({ span }: { span: Span }): JSX.Element {
 function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const n = readNow(plug),
     base = (id: string): string => n.markets.get(id)?.base ?? id,
-    of = (e: string): string[] => i.ends.filter((q) => q.ends === e).map((q) => base(q.market));
+    of = (e: string): string[] => i.ends.filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
   const stops = of('stop'),
     targets = of('target'),
     gone = of('liquidation'),

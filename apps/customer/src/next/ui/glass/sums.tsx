@@ -174,14 +174,12 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     </dl>
   );
 }
-/** The orders that wait and fill before the prices are there: "BTC buy at 46,860". */
+/** What fills before the prices are there: "BTC buy at 46,860". A stop or a target that closes only a part stands here too, because the trade doesn’t end at it. */
 export const onTheWay = (plug: Plug, ends: If['ends']): string =>
   ends
     .flatMap((e) =>
       (e.met ?? []).flatMap((x) =>
-        x.what === 'buy' || x.what === 'sell'
-          ? [`${baseOf(plug, e.market)} ${x.what} at ${priced(marketsBy(plug).get(e.market) ?? null, x.price)}`]
-          : [],
+        x.what !== e.ends ? [`${baseOf(plug, e.market)} ${x.what} at ${priced(marketsBy(plug).get(e.market) ?? null, x.price)}`] : [],
       ),
     )
     .join(', ');
