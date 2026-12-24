@@ -4,7 +4,7 @@ import type { VenueDepositRoute, VenueWithdrawalTerms } from '../../../features/
 import type { Way } from '../../plug/money';
 import type { Answer } from '../store';
 import { ago, hash, iso, month, moved, none, NOW, passed } from './month.testkit';
-import { movedOf, type Landing, type Left, type Own } from './moved';
+import { movedOf, type Departed, type Landing, type Left, type Moved, type Own } from './moved';
 import { movesOf, peopleOf } from './moves';
 import { waysOf, type WaysIn } from './ways';
 
@@ -101,6 +101,22 @@ describe('where money is that moves', () => {
       expect(first({ left: [left(fast)] })).toMatchObject({ amount: '101.05', fee: '1.25', arrives: '99.8' });
       expect(first({ left: [left({ ...state, networkFee: { known: false } })] })).toMatchObject({ fee: null, arrives: null });
     }
+  });
+
+  // Catches: a withdrawal the exchange lists by itself told a dollar higher or lower than the same one signed here.
+  it('tells a withdrawal the same, whichever list knows it', () => {
+    const line = (destination: string, kind: Departed['kind']) => {
+      const one: Departed = { departureId: 'x', kind, asset: 'USDC', amount: '99', accountFee: '1', destination, leftAt: iso(ago(5)) };
+      const [{ amount, fee, legs }] = movedOf({ ...none, departed: [one] }) as [Moved];
+      return {
+        amount,
+        fee: fee && str(fee.amount),
+        left: str(legs.filter((l) => l.where === 'trading').reduce((sum, l) => sum + l.amount, 0n)),
+      };
+    };
+    expect(line(none.address, 'withdrawal')).toEqual({ amount: '99', fee: '1', left: '-100' });
+    expect(line('0xmara', 'withdrawal')).toEqual({ amount: '-100', fee: '1', left: '-100' });
+    expect(line('0xmara', 'transfer_out')).toEqual({ amount: '-99', fee: '1', left: '-100' });
   });
 
   it('knows who money was sent to, and doesn’t count a person’s own wallet', () => {
