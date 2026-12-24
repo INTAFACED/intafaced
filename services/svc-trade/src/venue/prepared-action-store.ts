@@ -63,6 +63,8 @@ export interface PreparedActionStore {
     kind?: PlacingKind,
   ): Promise<StoredVenueAction[]>;
   signedSince(userId: string, since: Date): Promise<readonly StoredVenueAction[]>;
+  /** What one person signed for one of their accounts in one market, the newest first, each with the time it was signed. */
+  signedInMarket(ask: SignedInMarket): Promise<readonly StoredVenueAction[]>;
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
   builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]): Promise<ReadonlyMap<string, Amount>>;
   sentBuilderFeeOrders(
@@ -95,6 +97,15 @@ export interface PreparedActionStore {
     userId: string,
     account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
   ): Promise<readonly StoredVenueAction[]>;
+}
+
+export interface SignedInMarket {
+  readonly userId: string;
+  readonly account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null };
+  readonly symbol: string;
+  readonly since: Date;
+  readonly kinds: readonly VenueIntent['kind'][];
+  readonly limit: number;
 }
 
 export interface SendClaim {
@@ -276,6 +287,9 @@ function sentWithOurFee(row: StoredVenueAction, venueId: string, account: { owne
     .map((o) => o.venueClientOrderId);
 }
 
+const marketsOf = (intent: VenueIntent): readonly string[] =>
+  'orders' in intent ? intent.orders.map((one) => one.symbol) : 'symbol' in intent ? [intent.symbol] : [];
+
 const afterCursor = (row: StoredVenueAction, after: { createdAt: Date; businessKey: string } | null) =>
   !after ||
   row.createdAt.getTime() > after.createdAt.getTime() ||
@@ -378,6 +392,24 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
 
   async signedSince(userId: string, since: Date) {
     return this.signedAfter(userId, since);
+  }
+
+  async signedInMarket({ userId, account, symbol, since, kinds, limit }: SignedInMarket) {
+    return [...this.rows.values()]
+      .filter(
+        ({ userId: whose, signature, sentAt, prepared: { venueId, account: of, intent } }) =>
+          whose === userId &&
+          signature !== null &&
+          !!sentAt &&
+          sentAt >= since &&
+          kinds.includes(intent.kind) &&
+          venueId === account.venueId &&
+          sameAddress(of.owner, account.owner) &&
+          sameAddress(of.subAccount ?? null, account.subAccount) &&
+          marketsOf(intent).includes(symbol),
+      )
+      .sort((a, b) => b.sentAt!.getTime() - a.sentAt!.getTime() || (a.businessKey < b.businessKey ? 1 : -1))
+      .slice(0, limit);
   }
 
   async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date = new Date(), claim: MarketClaim | null = null) {
@@ -775,6 +807,19 @@ export class SqlPreparedActionStore implements PreparedActionStore {
 
   async signedSince(userId: string, since: Date) {
     return this.signedAfter(this.sql, userId, since);
+  }
+
+  async signedInMarket({ userId, account, symbol, since, kinds, limit }: SignedInMarket) {
+    const rows = await this.sql<Row[]>`
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, signed_at AS sent_at FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND signature IS NOT NULL AND signed_at >= ${since} AND kind = ANY(${[...kinds]})
+        AND venue_id = ${account.venueId} AND lower(prepared->'account'->>'owner') = ${account.owner.toLowerCase()}
+        AND lower(prepared->'account'->>'subAccount') IS NOT DISTINCT FROM ${account.subAccount?.toLowerCase() ?? null}
+        AND (prepared->'intent'->>'symbol' = ${symbol}
+          OR prepared->'intent'->'orders' @> ${this.sql.json([{ symbol }])}::jsonb)
+      ORDER BY signed_at DESC, business_key DESC
+      LIMIT ${limit}`;
+    return rows.map(fromRow);
   }
 
   async signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date, claim: MarketClaim | null = null) {

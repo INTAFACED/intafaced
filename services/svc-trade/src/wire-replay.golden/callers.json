@@ -123,6 +123,7 @@
   { "path": "venueAction.settle", "type": "mutation", "caller": "scope" },
   { "path": "venueConvert.resolveUnanswered", "type": "mutation", "caller": "scope" },
   { "path": "venueOrderLabels.list", "type": "query", "caller": "scope" },
+  { "path": "venueOwnActions.list", "type": "query", "caller": "scope" },
   { "path": "venueReview.positions", "type": "query", "caller": "scope" },
   { "path": "venueReview.quote", "type": "mutation", "caller": "scope" }
 ]
