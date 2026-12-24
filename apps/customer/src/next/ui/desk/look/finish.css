@@ -6,7 +6,7 @@
 
 /* 2: one sheet. Hairlines instead of boxes, square corners, narrow letters, the tightest rows. */
 .summit[data-finish="2"]{
-  --font:"Instrument Sans",system-ui,sans-serif;font-stretch:91%;word-spacing:.07em;letter-spacing:.004em;font-weight:460;
+  --font:"Instrument Sans",system-ui,sans-serif,Keys;font-stretch:91%;word-spacing:.07em;letter-spacing:.004em;font-weight:460;
   --fg:#fff;--text:#e4e6e7;--soft:#a7abae;--dim:#82878a;--line:#ffffff14;--edge:#ffffff24;
   --accent:#e4e6e7;--up:#4fe06b;--down:#ff7a5c;--warn:#f0c674;--risk:#ff7a7d;
   --sheet:#0b0c0c;--seam:#25282a;--scene:var(--sheet);--wash:var(--sheet);--canvas:#0b0c0c;--panel:#0b0c0c;
@@ -38,7 +38,7 @@
 }
 /* 3: deep. True black, quiet boxes without outlines, brighter figures, smaller words. */
 .summit[data-finish="3"]{
-  --font:Geist,system-ui,sans-serif;letter-spacing:-.004em;font-weight:440;
+  --font:Geist,system-ui,sans-serif,Keys;letter-spacing:-.004em;font-weight:440;
   --fg:#fff;--text:#eceeef;--soft:#b0b5b8;--dim:#848a8e;--line:#ffffff0e;--edge:#ffffff1c;
   --accent:#cfe9da;--up:#58e873;--down:#ff8468;--warn:#ffd27a;--risk:#ff8285;
   --scene:#000;--wash:#0e0f10;--canvas:#000;--panel:#0e0f10;--lift:#1b1e1f;--hover:#24282a;--quiet:#ffffff08;--inset:#181a1b;

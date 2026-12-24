@@ -42,7 +42,8 @@
     450 13px/25px Columns,
     Inter,
     system-ui,
-    sans-serif;
+    sans-serif,
+    Keys;
   font-variant-numeric: tabular-nums;
   font-feature-settings:
     'tnum',
