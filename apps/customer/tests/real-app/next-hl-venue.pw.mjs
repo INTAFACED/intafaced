@@ -1,6 +1,7 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
+import { chooseMargin, marginOf } from './next-coins.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { hyperliquidForThisFile, sameDecimal } from './venue.mjs';
 import {
@@ -18,6 +19,7 @@ import {
   openToTrade,
   ordersShown,
   positionsShown,
+  readyToTrade,
   reverse,
   review,
   send,
@@ -33,7 +35,9 @@ import {
 // proof is what the exchange says today. In a pull request it runs on the TEST exchange, which then takes orders as Hyperliquid does.
 // Every price comes from the exchange's own book, and every size from its own lot. Every figure is TEST.
 const SYMBOL = 'ETH-PERP';
-const { run, exchange, pace, trader, around, quiet } = nextOnHyperliquid('hl', () => hyperliquidForThisFile(test, 'next-hl-venue'));
+const { run, exchange, pace, trader, around, quiet, margined } = nextOnHyperliquid('hl', () =>
+  hyperliquidForThisFile(test, 'next-hl-venue'),
+);
 
 /** The review names these figures, and nothing leaves the browser before Send. Then it is sent, with an impatient second press. */
 async function reviewedAndSent(page, one, figures) {
@@ -241,4 +245,57 @@ test('on Hyperliquid’s test network an order that waits gets another price and
   await exchange.holds(owner, {}, 'nothing rests');
   await expect.poll(() => ordersShown(page), { timeout: 90_000 }).toBe('none');
   await honestAccount(page, owner);
+});
+
+// Catches: margin that goes in twice, into another trade or as another amount than was reviewed, and a stop that is lost with it.
+test('on Hyperliquid’s test network more margin goes into a trade and part of it comes out again', async ({ page }) => {
+  test.setTimeout(900_000);
+  await pace.ready();
+  const { privateKey, owner } = await trader();
+  const { under, halfAt } = await around(SYMBOL);
+  const [size, stop] = [halfAt(under(100)), under(90)];
+  // A new account there shares its margin, and only a trade with a margin of its own has some to add.
+  await margined(privateKey, SYMBOL, 50_000, 'cross');
+  const before = await exchange.account(owner);
+  const began = Date.now() - 1_000;
+  await quiet();
+  await openToTrade(page, run.read().person, privateKey);
+  await quiet();
+  await chooseMargin(page, 'ETH', 'isolated');
+  await expect.poll(() => exchange.mode(owner, 'ETH'), { timeout: 60_000, message: 'the margin that was typed' }).toBe('isolated');
+  await quiet();
+  await page.goto('/trade/futures');
+  await readyToTrade(page);
+  await fillTicket(page, { market: SYMBOL, side: 'long', size, stop });
+  await reviewedAndSent(page, theTrade(page), [size, stop]);
+  const stands = { positions: [`long ${size} ${SYMBOL}`], exits: [`stop_loss ${stop}`] };
+  await exchange.holds(owner, stands, 'the trade and its stop');
+  expect(
+    (await exchange.positions(owner)).map((one) => [one.marginMode, one.leverage]),
+    'the leverage stayed',
+  ).toEqual([['isolated', 5]]);
+
+  for (const [way, amount, said] of [
+    ['add', '3', 'Margin added'],
+    ['take', '2', 'Margin taken out'],
+  ]) {
+    await quiet();
+    const was = toUnits(await exchange.behind(owner, SYMBOL));
+    const { hold } = await marginOf(page, { coin: 'ETH', way, amount });
+    await expect(hold).toBeEnabled({ timeout: 60_000 });
+    expect(toUnits(await exchange.behind(owner, SYMBOL)), 'a review moves nothing').toBe(was);
+    await hold.click({ delay: 1_200 });
+    const moved = async () => fromUnits(toUnits(await exchange.behind(owner, SYMBOL)) - was);
+    await expect.poll(moved, { timeout: 60_000, message: 'what was reviewed, once' }).toBe(way === 'add' ? amount : `-${amount}`);
+    await expect(page.getByText(said, { exact: true })).toBeVisible({ timeout: 60_000 });
+    await exchange.holds(owner, stands, 'the trade and its stop are as they were');
+  }
+
+  await quiet();
+  await page.goto('/trade/futures');
+  await readyToTrade(page);
+  await reviewedAndSent(page, closeAll(page, SYMBOL), [size]);
+  await exchange.holds(owner, {}, 'nothing is open and nothing rests');
+  await madeAndCost(page, owner, { before, began });
+  await margined(privateKey, SYMBOL, 10_000, 'cross');
 });

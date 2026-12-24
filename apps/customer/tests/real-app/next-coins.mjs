@@ -2,7 +2,7 @@ import { expect } from './journey.mjs';
 import { toUnits, fromUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
 import { START } from './next-venue.mjs';
-import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy } from './next-front.mjs';
+import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy, windowsAway } from './next-front.mjs';
 
 export async function coinsOnRecord(page, owner, review, home, displayStep) {
   const read = async (path, extra) => (await venueRecord(owner, path, extra)).value;
@@ -101,4 +101,36 @@ export async function reviewCoin(page, { coin, buy, typed, granted }) {
   const hold = page.getByRole('button', { name: new RegExp(`^Hold to ${buy ? 'buy' : 'sell'} .*${coin}`, 'i') });
 
   return { hold, size: page.getByText('Size', { exact: true }).locator('..').locator('b') };
+}
+
+/** Types "ETH isolated" where a person says what to do, and holds the review of it. The exchange takes that only while nothing is open there. */
+export async function chooseMargin(page, coin, mode) {
+  await page.goto('/trade');
+  await expectFront(page, 'next');
+  const line = page.getByRole('combobox', { name: 'Search or say what to do', exact: true });
+  await line.fill(`${coin} ${mode}`, { timeout: 30_000 });
+  await line.press('Enter');
+  const hold = page.getByRole('button', { name: 'Hold to change the leverage', exact: true, disabled: false });
+  await allowUntil(page, hold, new Set());
+  await hold.click({ delay: 1_200 });
+}
+
+/** In a coin's own room: opens the margin of the trade that is open in it, and reads the review. `hold` sends it. */
+export async function marginOf(page, { coin, way, amount }) {
+  await windowsAway(page);
+  await page.goto('/trade');
+  await expectFront(page, 'next');
+  await page
+    .getByRole('listbox', { name: 'Markets' })
+    .getByRole('option', { name: new RegExp(`\\b${coin}\\b`) })
+    .click({ timeout: 30_000 });
+  await page.getByRole('button', { name: /^Its own margin/ }).click({ timeout: 60_000 });
+  if (way === 'take') await page.getByRole('tab', { name: 'Take out', exact: true }).click();
+  await page.getByRole('textbox', { name: way === 'add' ? 'Put into this trade' : 'Take out of this trade' }).fill(amount);
+  await page.getByRole('button', { name: /^Review\b/, disabled: false }).click({ timeout: 60_000 });
+  const does = way === 'add' ? `add margin to ${coin}` : `take margin out of ${coin}`;
+  // Before the page knows that this browser may trade, the button stands there asleep, and then makes way for that question.
+  const hold = page.getByRole('button', { name: `Hold to ${does}`, exact: true, disabled: false });
+  await allowUntil(page, hold, new Set());
+  return { hold };
 }

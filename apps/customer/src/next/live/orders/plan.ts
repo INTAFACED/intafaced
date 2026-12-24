@@ -567,6 +567,10 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
     return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
   if (!market.marginModes.includes(draft.marginMode)) return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
+  // External: Hyperliquid answers "Cannot switch leverage type with open position." (its test network, 25 Dec 2026).
+  const open = positionIn(f);
+  if (open && open.marginMode !== draft.marginMode)
+    return no('next.margin_mode_open', `Isolated or cross can only be changed while you have nothing open in ${coin}.`);
   const step = leverageStep(f, { symbol: market.symbol, leverageBps, marginMode: draft.marginMode });
   return {
     ok: true,
