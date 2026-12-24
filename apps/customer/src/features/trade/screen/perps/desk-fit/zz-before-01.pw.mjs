@@ -12,6 +12,21 @@ async function deskWithSession(page, width, height) {
   let world;
   await openDesk(page, width, height, async () => {
     await publishLiveFigures(page);
+    await page.addInitScript(() => {
+      window.looks = [];
+      const every = window.setInterval;
+      window.setInterval = (run, ms, ...rest) =>
+        every(
+          (...args) => {
+            if (ms !== 250) return run(...args);
+            if (window.lookAway) return undefined;
+            window.looks.push(performance.now());
+            return run(...args);
+          },
+          ms,
+          ...rest,
+        );
+    });
     await routeBusyAccount(page, account);
     await routeOwnerSignedReview(page);
     world = await routeSessionVenue(page, { ...sessionWorld(), lost: 0 }, { closeSlippageBps: 50, cancelsPerAction: 10 });
@@ -61,13 +76,8 @@ test.describe('on a phone', () => {
   test.use({ isMobile: true, hasTouch: true });
 
   // Catches: a finger, which is nowhere until it presses, that holds the card that just moved to where it was aimed.
-  for (let n = 0; n < 6; n += 1)
-    test(`measure seen ${n}`, async ({ page }) => {
-      await page.addInitScript(() => {
-        const every = window.setInterval.bind(window);
-        window.setInterval = (run, ms, ...rest) =>
-          every((...args) => (ms === 250 && window.lookAway ? undefined : run(...args)), ms, ...rest);
-      });
+  for (let n = 0; n < 40; n += 1)
+    test(`measure before ${n}`, async ({ page }) => {
       const { close, leaves, row } = await deskWithSession(page, 390, 844);
       await page.evaluate(() => {
         const there = () => document.querySelector('[data-testid="venue-positions"] tr[data-symbol="BTC-PERP"]');
@@ -76,8 +86,16 @@ test.describe('on a phone', () => {
           else window.wentAt = performance.now();
         };
         tick();
-        addEventListener('scroll', () => (window.scrolledAt ??= performance.now()), true);
-        addEventListener('pointerdown', () => (window.pressed = performance.now()), true);
+        addEventListener('scroll', () => (window.scrolledAt = window.wentAt ? window.scrolledAt : performance.now()), true);
+        addEventListener(
+          'pointerdown',
+          (event) => {
+            window.pressed = performance.now();
+            const key = event.target.closest('button, label, [role="checkbox"]');
+            window.hit = `${key?.textContent?.slice(0, 20) ?? event.target.tagName} in ${key?.closest('tr')?.dataset.symbol ?? 'no row'}`;
+          },
+          true,
+        );
       });
       const finger = await page.context().newCDPSession(page);
       const touch = (type, touchPoints) => finger.send('Input.dispatchTouchEvent', { type, touchPoints });
@@ -89,17 +107,24 @@ test.describe('on a phone', () => {
       await leaves('BTC');
       const [x, y] = await middle(close('ETH'));
       await touch('touchStart', [{ x, y }]);
-      const answer = page
-        .getByTestId('list-press-refused')
-        .or(page.getByTestId('venue-close-reading'))
-        .or(page.getByTestId('venue-close-holding'));
-      await expect(answer.first()).toBeVisible();
-      const [gap, stood, said] = await page.evaluate(() => [
-        Math.round(window.pressed - window.wentAt),
-        Math.round(window.wentAt - window.scrolledAt),
-        document.querySelectorAll('[data-testid="list-press-refused"]').length,
-      ]);
-      console.log('GAP seen pressed', gap, 'ms after it went, which was', stood, 'ms after the scroll:', said ? 'refused' : 'NOT refused');
+      const refused = page.getByTestId('list-press-refused');
+      const held = page.getByTestId('venue-close-reading').or(page.getByTestId('venue-close-holding'));
+      const said = await refused
+        .or(held)
+        .first()
+        .waitFor({ timeout: 3_000 })
+        .then(
+          async () => ((await refused.count()) ? 'refused' : 'HELD'),
+          () => 'NOTHING',
+        );
+      const seen = await page.evaluate(() => ({
+        gap: Math.round(window.pressed - window.wentAt),
+        stood: Math.round(window.wentAt - window.scrolledAt),
+        looks: window.looks.filter((at) => at > window.scrolledAt && at < window.wentAt).length,
+        all: window.looks.length,
+        hit: window.hit,
+      }));
+      console.log('GAP before', said, JSON.stringify(seen));
       await touch('touchEnd', []);
     });
 });
