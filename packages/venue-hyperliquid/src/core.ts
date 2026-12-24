@@ -344,6 +344,7 @@ export abstract class HyperliquidCore {
       sequencedDepth: false,
       proofLevel: 'partner-sandbox',
       figureStaleAfterMs: 60_000,
+      publicAccounts: true,
       // External: An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337, which no wallet signs on.
       tradesSignedBy: 'session_key',
       signsExpiry: true,

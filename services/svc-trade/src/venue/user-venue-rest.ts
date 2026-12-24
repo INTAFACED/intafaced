@@ -1129,7 +1129,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     if (!(await admit(req, reply, 'trade:read'))) return;
     return answer(
       reply,
-      async (d) => (await d.venue()).withdrawal(await d.account(req.query.owner ?? '', req.query.subAccount ?? null), req.params.nonce),
+      async (d) =>
+        (await d.venue()).withdrawal(await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null), req.params.nonce),
       req.query.venueId,
     );
   });
@@ -1418,7 +1419,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     if (!principal) return;
     return answer(
       reply,
-      async (d) => d.orderHistory(principal, await d.account(req.query.owner ?? '', req.query.subAccount ?? null), req.query),
+      async (d) => d.orderHistory(principal, await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null), req.query),
       req.query.venueId,
     );
   });
@@ -1428,7 +1429,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(
       reply,
       async (d) =>
-        d.orderRecord(principal, await d.account(req.query.owner ?? '', req.query.subAccount ?? null), req.query.clientOrderId ?? ''),
+        d.orderRecord(
+          principal,
+          await d.readableAccount(req.query.owner ?? '', req.query.subAccount ?? null),
+          req.query.clientOrderId ?? '',
+        ),
       req.query.venueId,
     );
   });

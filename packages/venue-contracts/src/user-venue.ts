@@ -1508,6 +1508,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly proofLevel: 'simulator' | 'partner-sandbox' | 'live';
   /** Play money at the real market's prices: every balance and order here is practice, never money a person can lose or take out. */
   readonly practice?: true;
+  /**
+   * External: This venue itself shows every account to anybody who knows its wallet address (Hyperliquid's `info` endpoint takes any
+   * `user`). On a venue that doesn't say so, an account is shown only to the person whose wallet it is.
+   */
+  readonly publicAccounts?: true;
   readonly figureStaleAfterMs?: number;
   readonly agentValidityMaxMs?: number;
   readonly namedAgentsOnMain?: number;

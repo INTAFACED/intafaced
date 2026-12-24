@@ -16,8 +16,11 @@ export interface VenueWalletConnectionGate {
 
 const TIMEOUT_MS = 5_000;
 
+/** Taking back an order or a permission never waits for a live connection. */
+export const TAKES_BACK: ReadonlySet<unknown> = new Set(['cancel_order', 'cancel_orders', 'revoke_agent'] satisfies VenueIntent['kind'][]);
+
 export function requiresLiveWalletConnection(intent: VenueIntent, opts?: { readonly protectionEngine?: boolean }): boolean {
-  if (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders' || intent.kind === 'revoke_agent') return false;
+  if (TAKES_BACK.has(intent.kind)) return false;
   if (opts?.protectionEngine && intent.kind === 'place_order' && intent.reduceOnly === true) return false;
   return true;
 }
