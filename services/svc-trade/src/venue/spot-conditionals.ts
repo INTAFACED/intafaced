@@ -626,7 +626,7 @@ export class VenueSpotConditionals {
         409,
       );
     }
-    if (!existing) await this.assertFree(account, market, p);
+    if (!existing) await this.assertFree(principal.userId, account, market, p);
     const now = this.deps.now();
     const stored = await this.deps.store.createOnce({
       id: randomUUID(),
@@ -679,22 +679,26 @@ export class VenueSpotConditionals {
     return { restsOn: 'engine', conditional: await this.view(now2, new Map()), reused, entry };
   }
 
-  private async assertFree(account: UserVenueAccount, market: UserVenueMarket, p: Parsed): Promise<void> {
+  private async assertFree(userId: string, account: UserVenueAccount, market: UserVenueMarket, p: Parsed): Promise<void> {
     if (ENTRY_KINDS.has(p.kind)) return;
     const venue = await this.deps.door.venue();
     const balances = (await venue.balances(account)).value;
-    // A stop holds nothing while it waits, and takes down the sales that hold the coin when it fires: what counts is what the person owns.
+    // A stop holds nothing while it waits, and takes down the sales that hold the coin when it fires: what counts is what the person owns,
+    // without the part that another stop with its target sells.
     const waits = p.side === 'sell' && p.kind !== 'oco';
+    const paired = waits
+      ? [...(await this.inPairs(userId, account.owner, p.symbol, null)).values()].reduce((sum, part) => add(sum, part), ZERO)
+      : ZERO;
     const asset = p.side === 'sell' ? market.baseAsset : market.quoteAsset;
     const held = balances.find((b) => b.asset === asset);
-    const has = (waits ? held?.total : held?.free) ?? ZERO;
+    const has = sub((waits ? held?.total : held?.free) ?? ZERO, paired);
     const price = p.prices.limitPrice ?? p.prices.triggerPrice!;
     const need = p.side === 'sell' ? p.quantity : mul(p.quantity, p.kind === 'oco' ? (p.prices.limitPrice ?? price) : price, 'ceil');
     if (compare(has, need) < 0) {
       throw new SpotConditionalError(
         'trade.spot_conditional_insufficient',
         waits
-          ? `this ${KIND_WORDS[p.kind]} would sell ${formatAmount(need)} ${asset}, and you have ${formatAmount(has)} on the venue; nothing was placed`
+          ? `this ${KIND_WORDS[p.kind]} would sell ${formatAmount(need)} ${asset}, and you have ${formatAmount(has)} on the venue${paired === ZERO ? '' : ` beside the ${formatAmount(paired)} that another stop with its target sells`}; nothing was placed`
           : `this ${KIND_WORDS[p.kind]} needs ${formatAmount(need)} ${asset} free on the venue when it is sent, and ${formatAmount(has)} is free; nothing was placed`,
         400,
       );
@@ -1065,8 +1069,10 @@ export class VenueSpotConditionals {
         await this.deps.store.move(row.id, 'firing', 'cancelled', this.deps.now(), { cancelReason: 'nothing_left' });
         return;
       }
-      if (room.is === 'held') return this.settle(row, null, 'other orders still hold all of the coin, so there was nothing free to sell');
-      size = room.size;
+      if (room.is === 'no') return this.settle(row, null, room.why);
+      const { free } = await this.coinOf(row);
+      if (free === ZERO) return;
+      if (compare(free, size) < 0) size = free;
     }
     const limit = row.limitPrice;
     const intent: PlaceUserOrderIntent = {
@@ -1097,35 +1103,56 @@ export class VenueSpotConditionals {
     return { free: floorTo(held?.free ?? ZERO, market.lotSize), total: floorTo(held?.total ?? ZERO, market.lotSize) };
   }
 
+  /** The coin that other live pairs of a stop and a target hold in their take profits: each sells its own part, so nothing else touches it. */
+  private async inPairs(userId: string, owner: string, symbol: string, but: string | null): Promise<ReadonlyMap<string, Amount>> {
+    const held = new Map<string, Amount>();
+    for (const row of await this.deps.store.listForOwner(userId, owner)) {
+      if (row.id === but || row.symbol !== symbol || !LIVE.includes(row.status) || (row.kind !== 'oco' && row.kind !== 'bracket')) continue;
+      const order = (await this.orderOf(row, this.exitKey(row)))?.order;
+      if (order?.venueClientOrderId && order.side === 'sell' && !VENUE_ORDER_FINAL[order.status])
+        held.set(order.venueClientOrderId.toLowerCase(), order.remaining);
+    }
+    return held;
+  }
+
   /**
    * What a stop that fires can sell: never more than the person still has of the coin. Their own sales that wait at a better price hold
-   * it, so those are taken down first: a stop that stands behind a target has to sell all the same.
+   * it, so as many of those as it takes are taken down first, the furthest one first. None is touched before it is known that the stop's
+   * own sale may go out, and none that belongs to another stop.
    */
   private async makeRoom(
     row: SpotConditional,
     wanted: Amount,
-  ): Promise<{ readonly is: 'sell' | 'wait' | 'nothing' | 'held'; readonly size: Amount }> {
-    let coin = await this.coinOf(row);
-    if (compare(coin.free, wanted) < 0 && compare(coin.total, coin.free) > 0) {
-      const venue = await this.deps.door.venue();
-      const resting = (await venue.openOrders({ venueId: row.venueId, owner: row.owner, subAccount: null })).value.filter(
-        (o) => o.symbol === row.symbol && o.side === 'sell' && !VENUE_ORDER_FINAL[o.status],
-      );
-      for (const { venueClientOrderId: id } of resting) {
-        if (id === null) continue;
-        const gone = await this.sendAsAgent(row, {
-          kind: 'cancel_orders',
-          orders: [{ symbol: row.symbol, venueClientOrderId: id }],
-          actionKey: spotKeys.frees(row, id),
-        });
-        // A refusal means that it filled or went meanwhile, or can't be taken down: then what is free now decides.
-        if (gone.kind === 'pending' || gone.kind === 'not_sent') return { is: 'wait', size: ZERO };
-      }
-      coin = await this.coinOf(row);
+  ): Promise<{ readonly is: 'sell' | 'wait' | 'nothing' } | { readonly is: 'no'; readonly why: string }> {
+    const enough = (free: Amount) => compare(free, wanted) >= 0;
+    const coin = await this.coinOf(row);
+    if (enough(coin.free)) return { is: 'sell' };
+    if (coin.total === ZERO) return { is: 'nothing' };
+    if (compare(coin.total, coin.free) <= 0) return { is: 'sell' };
+    const venue = await this.deps.door.venue();
+    const pairs = await this.inPairs(row.userId, row.owner, row.symbol, row.id);
+    const resting = (await venue.openOrders({ venueId: row.venueId, owner: row.owner, subAccount: null })).value
+      .filter((o) => o.symbol === row.symbol && o.side === 'sell' && !VENUE_ORDER_FINAL[o.status])
+      .filter((o) => o.venueClientOrderId !== null && !pairs.has(o.venueClientOrderId.toLowerCase()))
+      .sort((x, y) => compare(y.price, x.price));
+    if (resting.length > 0) {
+      const barred = await this.mayPlace(row);
+      const why = 'detail' in barred ? barred.detail : await this.ownFinalRefusal(row, 'sell', wanted);
+      if (why !== null) return { is: 'no', why: `${why}; your sales that wait were left as they are` };
     }
-    if (coin.total === ZERO) return { is: 'nothing', size: ZERO };
-    if (coin.free === ZERO) return { is: 'held', size: ZERO };
-    return { is: 'sell', size: compare(coin.free, wanted) < 0 ? coin.free : wanted };
+    let free = coin.free;
+    for (const { venueClientOrderId: id } of resting) {
+      const gone = await this.sendAsAgent(row, {
+        kind: 'cancel_orders',
+        orders: [{ symbol: row.symbol, venueClientOrderId: id! }],
+        actionKey: spotKeys.frees(row, id!),
+      });
+      // A refusal means that it filled or went meanwhile, or can't be taken down: then what is free now decides.
+      if (gone.kind === 'pending' || gone.kind === 'not_sent') return { is: 'wait' };
+      free = (await this.coinOf(row)).free;
+      if (enough(free)) break;
+    }
+    return free === ZERO ? { is: 'no', why: 'other orders still hold all of the coin, so there was nothing free to sell' } : { is: 'sell' };
   }
 
   /** The person sold the coin another way, so its stop would only wait to sell what they buy next. Two looks have to say so. */
@@ -1174,6 +1201,25 @@ export class VenueSpotConditionals {
     await this.deps.store.move(row.id, 'firing', 'failed', at, { firedAt: at, failure });
   }
 
+  /** Whether our engine may send an order for this person now, and with which level. */
+  private async mayPlace(
+    row: Pick<SpotConditional, 'userId' | 'region'>,
+  ): Promise<{ readonly tier: Principal['tier'] } | { readonly detail: string }> {
+    if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
+    if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
+    const tier = await this.deps.liveTier(row.userId);
+    if (await this.deps.freeze.frozen(row.userId)) return { detail: 'your account is frozen, so our engine sent no order' };
+    try {
+      assertPlaceEligible({ tier, region: row.region });
+    } catch (err) {
+      if (err instanceof AuthError) return { detail: `your verification level no longer allows an order (${err.message})` };
+      if (err instanceof JurisdictionError)
+        return { detail: `trading is no longer allowed for this account (${err.message}), so nothing was sent` };
+      throw err;
+    }
+    return { tier };
+  }
+
   async sendAsAgent(
     row: Pick<SpotConditional, 'userId' | 'owner' | 'region'>,
     intent:
@@ -1186,20 +1232,9 @@ export class VenueSpotConditionals {
   ): Promise<AgentSend> {
     let tier: Principal['tier'] = 'none';
     if (intent.kind === 'place_order') {
-      if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');
-      if (!this.deps.freeze) throw new Error('the account freeze cannot be read here, so our engine sends no order');
-      tier = await this.deps.liveTier(row.userId);
-      if (await this.deps.freeze.frozen(row.userId))
-        return { kind: 'refused', detail: 'your account is frozen, so our engine sent no order' };
-      try {
-        assertPlaceEligible({ tier, region: row.region });
-      } catch (err) {
-        if (err instanceof AuthError)
-          return { kind: 'refused', detail: `your verification level no longer allows an order (${err.message})` };
-        if (err instanceof JurisdictionError)
-          return { kind: 'refused', detail: `trading is no longer allowed for this account (${err.message}), so nothing was sent` };
-        throw err;
-      }
+      const may = await this.mayPlace(row);
+      if ('detail' in may) return { kind: 'refused', detail: may.detail };
+      tier = may.tier;
     }
     const actor = engineActor(row.userId, tier);
     this.requireSeed();

@@ -329,6 +329,39 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       expect(await balance(BASE)).toMatchObject({ free: a('0'), locked: a('0') });
     });
 
+    it('takes down no more of the waiting sales than it needs, and never the target of another stop', async () => {
+      const row = await stopFor('4');
+      const [near, far] = [await sale('3', '120'), await sale('3', '130')];
+      const pair = await s.create(person, req({ kind: 'oco', takeProfitPrice: '125', triggerPrice: '80', quantity: '3' }), REGION);
+      if (pair.restsOn !== 'engine') throw new Error('expected the engine');
+      // 10 in all, 3 of them in the pair: 7 are there for stops of their own.
+      await expect(s.create(person, req({ kind: 'stop_market', triggerPrice: '95', quantity: '7.1' }), REGION)).rejects.toMatchObject({
+        code: 'trade.spot_conditional_insufficient',
+      });
+      await buyers('20', '94');
+      await printAt('94');
+      await s.tick();
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'fired' });
+      expect((await order(spotKeys.fire(row())))!.filled).toBe(a('4'));
+      expect([(await order(near))!.status, (await order(far))!.status]).toEqual(['open', 'canceled']);
+      expect(store.rows.get(pair.conditional.id)).toMatchObject({ status: 'open' });
+      expect(await order(spotKeys.leg(store.rows.get(pair.conditional.id)!, 'tp'))).toMatchObject({ status: 'open', amount: a('3') });
+    });
+
+    it.each(['routing', 'freeze'] as const)('leaves the waiting sales alone when the stop itself may not sell: %s', async (how) => {
+      const row = await stopFor('10');
+      const target = await sale('10', '120');
+      await buyers('20', '93');
+      if (how === 'routing') await stopRouting();
+      else freeze.frozenUsers.add(USER);
+      await printAt('94');
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'failed', failure: expect.stringContaining('your sales that wait were left as they are') });
+      expect(await order(target)).toMatchObject({ status: 'open', amount: a('10') });
+      expect(await door.stored(person, spotKeys.fire(row()))).toBeNull();
+    });
+
     it('a stop whose way to the exchange breaks while it takes down a waiting sale goes on where it was, and sells once', async () => {
       const row = await stopFor('10');
       const target = await sale('10', '120');
