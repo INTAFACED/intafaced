@@ -85,12 +85,12 @@ export function Stops({
   };
   return (
     <>
-      <Part name={now ? 'Then your stops' : 'Your stops'} a="at" b="brings" c="away" />
+      <Part name={now ? 'Then your stops' : 'Your stops'} a="at" b="from now" c="away" />
       {list.map(row('stop'))}
       {total('stop')}
       {targets ? (
         <>
-          <Part name="Your targets" a="at" b="brings" c="away" />
+          <Part name="Your targets" a="at" b="from now" c="away" />
           {list.map(row('target'))}
           {total('target')}
         </>

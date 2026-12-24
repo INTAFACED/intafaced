@@ -292,7 +292,17 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
             id="do:stop"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'stop' }}
             warn={!p.stop}
-            name={p.stop ? 'Stop' : p.fired ? 'Stop fired' : p.guardsRead === 'known' ? 'No stop' : 'Stop not read'}
+            name={
+              p.stop
+                ? p.stop.ahead
+                  ? 'Stop, from now'
+                  : 'Stop'
+                : p.fired
+                  ? 'Stop fired'
+                  : p.guardsRead === 'known'
+                    ? 'No stop'
+                    : 'Stop not read'
+            }
             a={p.stop ? priced(m, p.stop.trigger) : p.fired ? stillGoes({ side: p.side, fired: p.fired }, a.symbol, (x) => many(x, 8)) : ''}
             b={p.stop ? <span className={tone(atExit(p.stop))}>{cash(atExit(p.stop), true)}</span> : p.fired ? '' : 'Set one'}
             c={p.stop ? <Away id={p.market} to={p.stop.trigger} /> : ''}
@@ -300,7 +310,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Row
             id="do:target"
             to={{ k: 'exit', id: a.id, market: p.market, what: 'target' }}
-            name={p.target ? 'Target' : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
+            name={p.target ? (p.target.ahead ? 'Target, from now' : 'Target') : p.guardsRead === 'known' ? 'No target' : 'Target not read'}
             a={p.target ? priced(m, p.target.trigger) : ''}
             b={p.target ? <span className={tone(atExit(p.target))}>{cash(atExit(p.target), true)}</span> : 'Set one'}
             c={p.target ? <Away id={p.market} to={p.target.trigger} /> : ''}
