@@ -92,3 +92,52 @@ jobs:
           path: ${{ runner.temp }}/weight-ruler-${{ matrix.profile }}.json
           retention-days: 7
           if-no-files-found: warn
+
+  ten-stacks:
+    name: Target #4 (10 stacks side by side)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
+      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: ./.github/actions/journey-runner
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: The Rust builds' key
+        id: bins-key
+        run: |
+          id=$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | sha256sum | cut -c1-24)
+          { echo "key=stack-bins-$RUNNER_OS-$id"; echo "prefix=stack-bins-$RUNNER_OS-"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            crates/*/dist
+          key: ${{ steps.bins-key.outputs.key }}
+          restore-keys: ${{ steps.bins-key.outputs.prefix }}
+      - name: Drop the builds of crates that left
+        run: |
+          for dir in crates/*/; do
+            [ -n "$(git ls-files -- "$dir" | head -n 1)" ] || rm -rf -- "$dir"
+          done
+      - name: Run 10-stacks side-by-side proof
+        env:
+          TEN_STACKS_OUT_JSON: ${{ runner.temp }}/ten-stacks.json
+          TEN_STACKS_ROOT: ${{ runner.temp }}/ten-stacks-state
+        run: node tooling/scripts/neon-weight-ten-stacks.mjs
+      - name: Upload 10-stacks JSON
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: weight-ruler-ten-stacks
+          path: ${{ runner.temp }}/ten-stacks.json
+          retention-days: 7
+          if-no-files-found: warn
