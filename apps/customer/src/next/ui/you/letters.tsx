@@ -124,8 +124,12 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
 
 const at = (t: number): string => (when(t) === hour(t) ? hour(t) : `${when(t)}, ${hour(t)}`);
 export function Letter({ id, phone = false, go }: { id: string; phone?: boolean; go: Go }): JSX.Element {
-  const letters = usePlug().person?.letters,
+  const { person, daily } = usePlug(),
+    letters = person?.letters,
     all = useKnown(letters?.list),
+    /** Our answer in it, as the notice that is still new. */ fresh = useKnown(daily?.inbox)?.list.find(
+      (m) => m.letter === id && !m.read,
+    )?.id,
     lines = useKnown(letters?.lines(id)),
     one = all?.find((x) => x.id === id),
     box = useRef<HTMLTextAreaElement>(null),
@@ -136,6 +140,10 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
   useOn([n], () => {
     if (n) end.current?.scrollIntoView({ block: 'nearest' });
   });
+  // It stands here in full, so it isn't new any more.
+  useEffect(() => {
+    if (fresh && n) void daily?.inbox.mark([fresh]);
+  }, [fresh, n, daily]);
   if (!letters || !all) return <Why what="Your letter" of={[letters?.list]} />;
   if (!one)
     return (

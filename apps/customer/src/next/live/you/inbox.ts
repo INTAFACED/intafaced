@@ -12,6 +12,7 @@ import {
   type Notification,
 } from '../../../features/notifications/screen/notify-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { Live } from '../../plug';
 import type { Inbox, MarketsPart, Message } from '../../plug/markets';
 import { cell } from '../cell';
 import { refusedAs } from '../orders/words';
@@ -102,6 +103,30 @@ async function readFirst(api: ApiClient, signal: AbortSignal): Promise<ApiResult
   return { ok: true, data: { items: page.data.items, cursor: page.data.nextCursor ?? null, unread: unread.data } };
 }
 
+/** Calls once for each new message of this person, and never for what stood there already. */
+export const arrivalsOf =
+  (now: Live<Inbox>, userId: Store<string | null>): MarketsPart['inbox']['arrives'] =>
+  (hear) => {
+    let known: { of: string | null; ids: Set<string> } | null = null;
+    const look = (): void => {
+      const at = now.read(),
+        of = userId.read();
+      if (!('value' in at)) return;
+      const { list } = at.value;
+      if (known?.of !== of) {
+        known = { of, ids: new Set(list.map(({ id }) => id)) };
+        return;
+      }
+      for (const one of [...list].reverse())
+        if (!known.ids.has(one.id)) {
+          known.ids.add(one.id);
+          if (!one.read && Date.now() - one.at < NEW_MS) hear(one);
+        }
+    };
+    look();
+    return now.watch(look);
+  };
+
 export function createInbox(deps: { api: () => ApiClient; userId: Store<string | null>; own: MakeOwn }): MarketsPart['inbox'] {
   const { api, userId } = deps;
   const first = deps.own<First>('inbox', (signal) => readFirst(api(), signal), EVERY_MS, 'What happened can’t be read right now.');
@@ -172,25 +197,6 @@ export function createInbox(deps: { api: () => ApiClient; userId: Store<string |
       put({ items: [...items, ...answer.data.items.filter(({ id }) => !have.has(id))], cursor: answer.data.nextCursor ?? null });
       return answer.data.nextCursor !== null;
     },
-    arrives(hear) {
-      let known: { of: string | null; ids: Set<string> } | null = null;
-      const look = (): void => {
-        const at = now.read(),
-          of = userId.read();
-        if (!('value' in at)) return;
-        const { list } = at.value;
-        if (known?.of !== of) {
-          known = { of, ids: new Set(list.map(({ id }) => id)) };
-          return;
-        }
-        for (const one of [...list].reverse())
-          if (!known.ids.has(one.id)) {
-            known.ids.add(one.id);
-            if (!one.read && Date.now() - one.at < NEW_MS) hear(one);
-          }
-      };
-      look();
-      return now.watch(look);
-    },
+    arrives: arrivalsOf(now, userId),
   };
 }

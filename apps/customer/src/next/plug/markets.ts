@@ -263,10 +263,12 @@ export interface Way {
 export interface Message {
   id: string;
   at: Time;
-  about: 'alert' | 'order' | 'money' | 'security' | 'news';
+  about: 'alert' | 'order' | 'money' | 'security' | 'support' | 'news';
   title: string;
   words: string;
   market: MarketId | null;
+  /** The letter to Support that it is about, one of `person.letters`. */
+  letter?: string;
   /** What closed, and what the whole trade earned, fees and funding included: "BTC stopped −$78.63". The result is `Trade.result`. Absent while it isn't known. */
   closed?: { by: 'stop' | 'target' | 'liquidation'; result: Dec };
   /**

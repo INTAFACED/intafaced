@@ -55,6 +55,7 @@ import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { createInbox, createPerson } from './you';
+import { withAnswers } from './you/answers';
 
 const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
@@ -378,6 +379,20 @@ const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as 
 
 /** The exchange says it of itself. Somebody without an account may only read its public list, which says it too. */
 const practice = (): boolean => access.status()?.venue.practice ?? market.prices.read() === 'real';
+const person = createPerson({
+  api: () => api.read(),
+  userId,
+  own,
+  changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
+  said: derive((get) => {
+    const user = get(userId);
+    const now = user === null ? null : get(madeWallet(user));
+    return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
+  }),
+  readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
+  trading: access,
+});
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -447,22 +462,10 @@ const plug: Plug = {
     lists,
     alerts,
     swap: (ask) => opensFirst(coins.swap(ask)),
-    inbox: createInbox({ api: () => api.read(), userId, own }),
+    inbox: withAnswers(createInbox({ api: () => api.read(), userId, own }), person.letters.list, kept('answers-read', {}), userId),
     ...day.part,
   }),
-  person: createPerson({
-    api: () => api.read(),
-    userId,
-    own,
-    changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
-    said: derive((get) => {
-      const user = get(userId);
-      const now = user === null ? null : get(madeWallet(user));
-      return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
-    }),
-    readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
-    trading: access,
-  }),
+  person,
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review(draft) {
     if (coinStops.isMine(draft)) return coinStops.review(draft);
