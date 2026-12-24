@@ -319,6 +319,8 @@ function standsAt(frames, until) {
 
 /** One question and its answer between somebody in Bali and the beta, as measured there: the first byte after 150 to 210 ms. */
 const FAR_MS = 150;
+/** Bytes a second of a good phone line: 20 Mbit. */
+const LINE = 2_500_000;
 
 async function measure() {
   const kept = JSON.parse(fs.readFileSync(KEPT, 'utf8'));
@@ -422,11 +424,12 @@ async function measure() {
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false,
         latency: away ? FAR_MS : 0,
-        downloadThroughput: -1,
-        uploadThroughput: -1,
+        downloadThroughput: away ? LINE : -1,
+        uploadThroughput: away ? LINE : -1,
       });
       await page.goto('about:blank');
-      if (fresh) await cdp.send('Network.clearBrowserCache');
+      // emptying the cache never ends over HTTP/2, so this opening leaves it aside
+      await cdp.send('Network.setCacheDisabled', { cacheDisabled: fresh });
       await wait(400);
       await page.goto(SCREENS[screen], { waitUntil: 'commit' });
       await wait(openS * 1000);
@@ -434,6 +437,7 @@ async function measure() {
       (fresh ? cold : away ? far : stands).push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy, f.waits.slice(0, 4).join(' | ')]), waterfall: net.waterfall() }); // prettier-ignore
     }
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: false });
     await page.evaluate(() => sessionStorage.removeItem('ruler-time'));
     all[what] = { opened, atRest, stands, far, cold };
     if (given('pictures', null)) await page.screenshot({ path: path.join(given('pictures'), `${screen}-${device}.png`) });

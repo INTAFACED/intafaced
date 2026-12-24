@@ -8,6 +8,7 @@ import http2 from 'node:http2';
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { localStackState, stackUrl } from '../scripts/local-test-facts.mjs';
 
@@ -33,15 +34,30 @@ const asked = (headers) => {
 };
 /** What HTTP/2 doesn't know. */
 const OLD = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-connection']);
-const agent = new http.Agent({ keepAlive: true, maxSockets: 256 });
+/** Files go out packed, as the beta's do. */
+const packed = new Map();
+const PACKS = /javascript|css|html|json|svg/;
 const server = http2.createSecureServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert), allowHTTP1: true }, (req, res) => {
   const up = http.request(
-    { host: to.hostname, port: to.port, method: req.method, path: req.url, headers: asked(req.headers), agent },
+    { host: to.hostname, port: to.port, method: req.method, path: req.url, headers: asked(req.headers), agent: false },
     (got) => {
       const headers = Object.fromEntries(Object.entries(got.headers).filter(([name]) => !OLD.has(name)));
       if (typeof headers.location === 'string') headers.location = headers.location.replace(to.origin, own.origin);
-      res.writeHead(got.statusCode, headers);
-      got.pipe(res);
+      const packs = PACKS.test(headers['content-type'] ?? '') && !headers['content-encoding'] && /gzip/.test(req.headers['accept-encoding'] ?? '') && got.statusCode === 200 && req.method === 'GET'; // prettier-ignore
+      if (!packs || /event-stream/.test(headers['content-type'])) return (res.writeHead(got.statusCode, headers), void got.pipe(res));
+      delete headers['content-length'];
+      headers['content-encoding'] = 'gzip';
+      const file = req.url.startsWith('/assets/') ? req.url : null,
+        kept = file && packed.get(file);
+      if (kept) return (got.resume(), res.writeHead(200, headers), void res.end(kept));
+      const parts = [];
+      got.on('data', (part) => parts.push(part));
+      got.on('end', () => {
+        const all = zlib.gzipSync(Buffer.concat(parts), { level: 5 });
+        if (file) packed.set(file, all);
+        res.writeHead(200, headers);
+        res.end(all);
+      });
     },
   );
   up.on('error', () => (res.headersSent ? res.end() : (res.writeHead(502), res.end())));
