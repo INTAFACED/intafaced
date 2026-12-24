@@ -19,7 +19,7 @@ export function run(command, args, { input, quiet = false, allow = false } = {})
     stdio: quiet || input ? 'pipe' : ['ignore', 'inherit', 'inherit'],
   });
   if (out.status !== 0 && !allow)
-    throw new Error(`${command} ${args.slice(0, 6).join(' ')} ended with ${out.status}: ${(out.stderr ?? '').slice(-1500)}`);
+    throw new Error(`${command} ${args.slice(0, 6).join(' ')} ended with ${out.status}: ${(out.stderr ?? '').slice(-4000)}`);
   return { ok: out.status === 0, text: `${out.stdout ?? ''}${out.stderr ?? ''}`, stdout: out.stdout ?? '' };
 }
 export const compose = (args, options) => run('docker', ['compose', ...files, ...args], options);

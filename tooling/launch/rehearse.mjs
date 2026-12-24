@@ -20,7 +20,7 @@ const fail = (line) => {
 
 async function build() {
   const from = Date.now();
-  compose(['build', '--quiet']);
+  compose(['--progress', 'plain', 'build'], { quiet: true });
   note(`every image built in ${Math.round((Date.now() - from) / 1000)} s`);
 }
 

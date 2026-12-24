@@ -24,7 +24,7 @@ export const SIGN_UP_NEEDS_KYC_KEY =
 export function assertSignUpCanLeadToTrading(env: {
   APP_ENV?: string | undefined;
   IDENTITY_KYC_DOC_KEY: string;
-  REGISTRATION_OPEN: boolean;
+  REGISTRATION_OPEN?: boolean | undefined;
 }): void {
   if (env.APP_ENV !== 'prod' && env.APP_ENV !== 'staging') return;
   if (env.REGISTRATION_OPEN && !parseKycDocKey(env.IDENTITY_KYC_DOC_KEY)) throw new Error(SIGN_UP_NEEDS_KYC_KEY);

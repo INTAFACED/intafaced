@@ -67,6 +67,7 @@ function given(posture) {
     EDGE_TRUST_PROXY: '172.30.0.10,172.30.0.11',
     WS_TRUST_PROXY: '172.30.0.10,172.30.0.11',
     ADMIN_SESSION_SECRET: secret(),
+    PG_BACKUP_PASSWORD: secret(),
     API_KEY_SIGNING_ENC_KEY: secret(),
     IDENTITY_TOTP_SECRET_KEY: secret(),
     IDENTITY_FLOW_SUBJECT_KEY: secret(),
@@ -105,7 +106,6 @@ function given(posture) {
       NODE_EXTRA_CA_CERTS: '/launch/ca.pem',
     },
     'svc-protocol': { PROTOCOL_WALLET_SESSION_SECRET: secret() },
-    'pg-backup': { PGPASSWORD: secret() },
   };
   return { env, own };
 }
@@ -194,5 +194,5 @@ export function writeSettings(root, posture, change = () => {}) {
   const sql = roles
     .map((name) => `ALTER ROLE ${name.replace(/_DB_PASSWORD$/, '').toLowerCase()} PASSWORD '${settings.env[name]}';\n`)
     .join('');
-  return { sql: `${sql}ALTER ROLE intafaced PASSWORD '${settings.own['pg-backup'].PGPASSWORD}';\n`, undecided };
+  return { sql: `${sql}ALTER ROLE intafaced PASSWORD '${settings.env.PG_BACKUP_PASSWORD}';\n`, undecided };
 }
