@@ -1332,8 +1332,8 @@
     border-color: rgba(var(--t1), 0.75);
   }
   &:active {
-    background: var(--main);
-    color: rgb(var(--g1));
+    background: var(--main-down);
+    color: var(--w1);
   }
 }
 .money .m-amount {

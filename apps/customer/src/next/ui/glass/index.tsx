@@ -24,6 +24,7 @@ import { AccountRoom } from '../you/room.tsx';
 import { Me } from './me.tsx';
 import { Dock, Stage, useStageKeys, type RoomProps } from './stage.tsx';
 import { Tuner, useTuner } from './tuner.tsx';
+import { useWake } from './wake.ts';
 import { standAt, useWayBack, visitOf } from './way-back.ts';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
@@ -143,6 +144,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     [plug, open, times, cmd, leave, elsewhere, href, visit],
   );
   // The strip of colours lies over everything, so Escape takes it away first.
+  useWake();
   const [tuner, tune] = useTuner();
   useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
   useStageKeys(!under && !tuner && !trail.length, () => times.line.now());
