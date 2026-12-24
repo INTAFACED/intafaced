@@ -397,7 +397,7 @@ export function lookRound(size, only = null) {
       await whole('buy-ready');
       await review.tap();
       const h = top().locator('.hold');
-      await h.waitFor();
+      await W(1200);
       await allow(h);
       await W(800);
       await pic('buy-review');
@@ -436,7 +436,7 @@ export function lookRound(size, only = null) {
       await whole('long-ready');
       await review.tap();
       const h = top().locator('.hold');
-      await h.waitFor();
+      await W(1200);
       await allow(h);
       await W(800);
       await pic('long-review');
@@ -459,13 +459,16 @@ export function lookRound(size, only = null) {
       await pic('coin-trade-futures');
       await button(top(), 'Close').tap();
       const h = top().locator('.hold');
-      await h.waitFor();
+      await W(1200);
       await allow(h);
       await W(600);
       await pic('close-review');
       await hold(h, 'close');
       await W(5000);
       await pic('close-receipt');
+      await home();
+      await W(2500);
+      await pic('home-after-close');
     });
     await step('send', async () => {
       await home('/money');
@@ -519,7 +522,7 @@ export function lookRound(size, only = null) {
     });
     await step('the search line', async () => {
       await home();
-      const f = page.getByRole('textbox', { name: 'Search or say what to do' });
+      const f = page.getByRole('combobox', { name: 'Search or say what to do' });
       await f.tap();
       await W(900);
       await pic('search-keys');
