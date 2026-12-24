@@ -10,12 +10,14 @@ import {
 import { priceStepOf } from '../../features/trade/screen/perps/price-step';
 import type { VenueMarket } from '../../features/trade/venue-api';
 import { liveBest, liveBook, liveCandles, liveTape } from '../../features/trade/venue/live-updates';
+import { candlesOf as linesOf } from '../../data/venue-day-lines';
 import { coinFullName } from '../../shared/coin-names';
 import { chartValue } from '../../shared/chart-value';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue } from './services';
 import { cell } from './cell';
+import { everyHour } from './markets/pasts';
 import { dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { derive, has, live, map, perKey, type Answer, type Get } from './store';
 
@@ -353,3 +355,8 @@ const candlesOf = perKey((key): Live<readonly Candle[]> & { older(): Promise<boo
   return { ...both, older: () => (reading ??= page().finally(() => (reading = null))) };
 });
 export const candles = (market: MarketId, step: Step) => candlesOf(`${market} ${step}`);
+
+/** One read for a whole list: thirty small lines that each asked for their own candles used up what the exchange answers in a minute. */
+export const lately: Live<Readonly<Record<MarketId, readonly Candle[]>>> = live(everywhere, (get) =>
+  map(get(everyHour), (lines) => Object.fromEntries(Object.entries(lines).map(([id, line]) => [id, linesOf(line).map(drawn)]))),
+);

@@ -702,6 +702,11 @@ export interface Plug {
   book(market: MarketId, group?: Dec): Live<Book>;
   prints(market: MarketId): Live<readonly Print[]>; // newest first
   candles(market: MarketId, step: Step): Live<readonly Candle[]> & { older(): Promise<boolean> };
+  /**
+   * The last day of every market by the hour, kept by our service for everybody: a list draws its small lines from this one read and asks the
+   * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.
+   */
+  lately?: Live<Readonly<Record<MarketId, readonly Candle[]>>>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;

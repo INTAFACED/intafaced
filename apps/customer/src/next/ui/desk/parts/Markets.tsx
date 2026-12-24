@@ -2,7 +2,7 @@ import { useChange } from '../change';
 import { newYork, usListed } from '../sessions';
 import { EquityCurve } from './Equity';
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import type { Market, MarketId } from '../../../plug';
+import type { Candle, Live, Market, MarketId } from '../../../plug';
 import { cmp, div, toPixel } from '../../../base/dec';
 import {
   Tick,
@@ -187,20 +187,46 @@ export function Wallet() {
     </section>
   );
 }
-function RowTrend({ id, live, mark, change }: { id: MarketId; live: boolean; mark?: string; change?: string | null }) {
+const NONE_KEPT = { is: 'known', value: {}, at: 0 } as const;
+const NO_DAYS: Live<Readonly<Record<MarketId, readonly Candle[]>>> = {
+  read: () => NONE_KEPT,
+  watch: () => () => {},
+};
+/** `day`: this market's last day from the one read for the whole list. The price of now is its last point. */
+function RowTrend({
+  id,
+  live,
+  mark,
+  change,
+  day,
+}: {
+  id: MarketId;
+  live: boolean;
+  mark?: string;
+  change?: string | null;
+  day?: readonly Candle[];
+}) {
   const p = usePlug(),
     source = useMemo(() => p.candles(id, '1h'), [p, id]);
   const snapshot = useMemo(() => ({ read: source.read, watch: () => () => {} }), [source]);
   const state = useFeed(live ? source : snapshot),
-    bars = val(state);
+    own = val(state),
+    bars = own && own.length > 1 ? own : day;
   const samples = useRef<{ t: number; v: number }[]>([]);
   useEffect(() => {
     if (!mark || (bars && bars.length > 1) || samples.current.at(-1)?.v === toPixel(mark)) return;
     samples.current.push({ t: Date.now(), v: toPixel(mark) });
     if (samples.current.length > 24) samples.current.shift();
   }, [mark, bars]);
-  const series = bars && bars.length > 1 ? bars.slice(-25) : samples.current.length >= 3 ? samples.current : []; // two points are a ruler, not a trend
-  const title = bars && bars.length > 1 ? (state.is === 'old' ? 'Recorded · hourly' : 'Hourly') : 'Mark since you opened the desk';
+  const hours = bars && bars.length > 1 ? bars.slice(-25) : null;
+  const series = hours
+    ? bars === day && mark
+      ? [...hours, { t: hours.at(-1)!.t, v: toPixel(mark) }]
+      : hours
+    : samples.current.length >= 3
+      ? samples.current
+      : []; // two points are a ruler, not a trend
+  const title = hours ? (bars === own && state.is === 'old' ? 'Recorded · hourly' : 'Hourly') : 'Mark since you opened the desk';
   return (
     <span title={title} className={'trend' + (series.length > 1 ? '' : ' wait')}>
       {series.length > 1 && <Spark points={series} color={trendInk(change)} />}
@@ -212,6 +238,7 @@ const WatchRow = memo(function WatchRow({
   active,
   trend,
   live,
+  day,
   select,
   reveal,
   hide,
@@ -220,6 +247,7 @@ const WatchRow = memo(function WatchRow({
   active: boolean;
   trend: boolean;
   live: boolean;
+  day?: readonly Candle[];
   select: () => void;
   reveal: ReturnType<typeof useMarketPeek>['reveal'];
   hide: () => void;
@@ -257,7 +285,7 @@ const WatchRow = memo(function WatchRow({
         {m.base}
         {change.stock && <small> NY</small>}
       </b>
-      {trend ? <RowTrend id={id} change={change.value} mark={s.is === 'known' ? q?.mark : undefined} live={live} /> : <i />}
+      {trend ? <RowTrend id={id} change={change.value} mark={s.is === 'known' ? q?.mark : undefined} live={live} day={day} /> : <i />}
       {q ? (
         <>
           <span>{price(q.mark, m)}</span>
@@ -314,10 +342,14 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
   const extra =
     mode !== 'All markets' ? popular.filter((id) => !ids?.includes(id)).slice(0, Math.max(12, visible - (ids?.length ?? 0))) : [];
   const { peek, hide, reveal } = useMarketPeek();
+  const lately = useFeed(p.lately ?? NO_DAYS),
+    days = val(lately);
+  // Only a market that isn't in the one read asks the exchange for its own candles.
+  const asks = (id: MarketId) => lately.is !== 'loading' && !days?.[id];
   const ready = useChartPriority(
     market,
-    (ids ?? []).slice(first, first + seats + 1),
-    w >= 260 ? extra.filter((_, i) => trend(i + (ids?.length ?? 0))) : [],
+    (ids ?? []).slice(first, first + seats + 1).filter(asks),
+    w >= 260 ? extra.filter((id, i) => trend(i + (ids?.length ?? 0)) && asks(id)) : [],
   );
   const split = !!extra.length && (ids?.length ?? 0) < seats;
   const room = h - (split ? whole(20) : 0) - (source.is === 'known' ? 0 : whole(20)),
@@ -393,6 +425,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
             hide={hide}
             trend={trend(i)}
             live={ready.has(id)}
+            day={days?.[id]}
             id={id}
             active={id === market}
             select={() => go('desk', id)}
@@ -413,6 +446,7 @@ function WatchPanel({ lists }: { lists?: readonly import('../../../plug/markets'
                 hide={hide}
                 trend={trend(i + (ids?.length ?? 0))}
                 live={ready.has(id)}
+                day={days?.[id]}
                 id={id}
                 active={id === market}
                 select={() => go('desk', id)}
