@@ -1,8 +1,8 @@
 {
-  "oldRef": "91a3af936a",
-  "newRef": "bdef2f0b6c",
+  "oldRef": "96376f8f52",
+  "newRef": "5867cad475",
   "turns": 2,
   "restSeconds": 12,
   "tickHz": 6,
-  "label": "bisect-r1-17013-vs-pre16984"
+  "label": "bisect-r2-16984-vs-17096"
 }
