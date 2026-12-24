@@ -1,0 +1,241 @@
+// World: book, restart
+import { test, expect, devices } from './journey.mjs';
+import { signIn } from './desk.mjs';
+import { toUnits, fromUnits } from './stack.mjs';
+import { installTestWallet } from './test-wallet.mjs';
+import { venueInfo, venueRecord } from './venue.mjs';
+import { expectFront, openWallet } from './next-front.mjs';
+import { button, coin, allow } from './next-phone.mjs';
+import { nextVenue, wallet, START } from './next-venue.mjs';
+import { afterClosing } from './next-balances.mjs';
+
+test.use({ ...devices['iPhone 15'], viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
+const run = nextVenue('phone-recovery');
+const wait = { timeout: 30_000 };
+
+// Catches a second entry after the phone misses its answer, a lost exit when editing the other one,
+// and a half close leaving a full-size exit behind.
+test('one phone long survives a lost reply, a reconnect and a second tab, then both exits follow the remaining size', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(480_000);
+  page.setDefaultTimeout(30_000);
+  const { privateKey, owner } = await wallet('BTC-PERP');
+  const { chainId } = await venueInfo();
+  const browserWallet = await installTestWallet(page, { privateKey, chainId });
+  const record = async (path) => (await venueRecord(owner, path)).value;
+  const entries = async () => (await record('/order-history')).filter(({ order }) => !order.reduceOnly && !order.trigger).length;
+  const state = async (size, stop, target) => {
+    const exits = [];
+    for (const [role, price] of [
+      ['stop_loss', stop],
+      ['take_profit', target],
+    ]) {
+      if (price) exits.push(['BTC-PERP', 'sell', true, role, 'mark', 'waiting', toUnits(price), size]);
+    }
+    await expect
+      .poll(async () => (await record('/positions')).map((p) => [p.symbol, p.side, toUnits(p.size)]), wait)
+      .toEqual(size ? [['BTC-PERP', 'long', size]] : []);
+    await expect
+      .poll(
+        async () =>
+          (await record('/open-orders'))
+            .map((o) => [
+              o.symbol,
+              o.side,
+              o.reduceOnly,
+              o.trigger?.role,
+              o.trigger?.source,
+              o.trigger?.state,
+              toUnits(o.trigger.price),
+              toUnits(o.remaining),
+            ])
+            .sort(),
+        wait,
+      )
+      .toEqual(exits);
+    expect(await entries()).toBe(1);
+  };
+  const bitcoin = (tab) => tab.getByRole('dialog').filter({ has: tab.getByText('Bitcoin', { exact: true }) });
+  const show = async (tab, stop, target, expectedSize = size) => {
+    const panel = bitcoin(tab);
+    await expect(button(panel, stop ? 'Move stop' : 'Set stop')).toBeVisible(wait);
+    await expect(panel.getByText('Long', { exact: true })).toBeVisible(wait);
+    await expect(panel.getByText('Size and worth', { exact: true }).locator('..')).toContainText(fromUnits(expectedSize) + ' BTC', wait);
+    for (const [kind, price] of [
+      ['Stop', stop],
+      ['Target', target],
+    ]) {
+      if (price) await expect(button(panel, new RegExp('^' + kind + ' ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
+      else await expect(panel.getByText('No ' + kind.toLowerCase(), { exact: true })).toBeVisible(wait);
+    }
+  };
+  const review = async (scope, asked) => {
+    const go = button(scope, 'Review');
+    await allow(scope, go, asked, browserWallet);
+    await go.tap();
+  };
+  const confirm = async (label, asked) => {
+    const hold = button(page, 'Hold to ' + label);
+    const dialog = page.getByRole('dialog', { name: label[0].toUpperCase() + label.slice(1), exact: true });
+    await allow(dialog, hold, asked, browserWallet);
+    await expect(hold).toBeEnabled();
+    return { hold, dialog };
+  };
+  const reviewedSize = (dialog) => dialog.getByText('Size', { exact: true }).locator('..').locator('b');
+  const fill = async (name, value) => {
+    const field = page.getByRole('textbox', { name });
+    await field.fill(value);
+    await field.blur();
+  };
+  await signIn(page, run.read().listed, '/verification');
+  await coin(page);
+  await button(bitcoin(page), 'Long').tap();
+  await fill(/^Worth/, '607');
+  await fill('Stop, a price', '57000');
+  await fill('Target, a price', '63000');
+  const asked = new Set();
+  await review(page.getByRole('dialog', { name: 'Long Bitcoin', exact: true }), asked);
+  const entry = await confirm('long BTC', asked);
+  await expect(entry.dialog.getByText(/^Stop at 57,000/)).toBeVisible();
+  await expect(entry.dialog.getByText(/^Target at 63,000/)).toBeVisible();
+  await expect(reviewedSize(entry.dialog)).toHaveText('0.01 BTC');
+  const size = toUnits('0.01');
+  const submitted = '**/api/v1/venue/submit';
+  let lost = 0;
+  await page.route(submitted, async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    if ((await entries()) === 0) return route.fulfill({ response });
+    lost++;
+    await route.abort('connectionreset');
+  });
+  await entry.hold.click({ delay: 1200 });
+  await expect.poll(() => lost, wait).toBe(1);
+  await state(size, '57000', '63000');
+  await expect(page.getByRole('heading', { name: /^(No answer yet|There is an answer now|BTC long is open)$/ })).toBeVisible(wait);
+  try {
+    await context.setOffline(true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    expect(await entries()).toBe(1);
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
+  await page.reload();
+  await expectFront(page, 'next');
+  const market = async (tab) => {
+    await button(tab.getByRole('navigation', { name: 'Rooms' }), 'Markets').tap(wait);
+    await button(tab.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap(wait);
+  };
+  // The address remembers the open Bitcoin sheet on reload.
+  // Synthetic display mismatch only. The TEST venue record stays exactly as it was.
+  await button(bitcoin(page), /^Target 63,000 /).evaluate((one) => {
+    one.textContent = 'Target 63,001';
+  });
+  await show(page, '57000', '63000');
+  const second = await context.newPage();
+  try {
+    await installTestWallet(second, { privateKey, chainId });
+    await second.goto(page.url());
+    await expectFront(second, 'next');
+    await expect(second.locator('html')).toHaveAttribute('data-phone', '');
+    const details = bitcoin(second);
+    const giveAccess = button(details, 'Long');
+    await expect(button(details, 'Move stop').or(giveAccess)).toBeVisible(wait);
+    if (await giveAccess.isVisible()) {
+      await giveAccess.tap(wait);
+      const form = second.getByRole('dialog', { name: 'Long Bitcoin', exact: true });
+      await openWallet(second, 'tap');
+      await expect(button(details, 'Move stop')).toBeVisible(wait);
+      await button(form, 'Close this page').tap(wait);
+    }
+    await show(second, '57000', '63000');
+    await state(size, '57000', '63000');
+    expect(lost).toBe(1);
+  } finally {
+    await second.close();
+    await page.unroute(submitted);
+  }
+  // The second tab can renew sign-in. Wait for a read begun here after it closes before asking for a new permission (#17651).
+  await page.waitForRequest(async (request) => {
+    const url = new URL(request.url());
+    return (
+      request.method() === 'GET' &&
+      url.pathname === '/api/v1/venue/session' &&
+      url.searchParams.get('owner') === owner &&
+      (await request.response())?.ok() === true
+    );
+  }, wait);
+  const closeSheets = async () => {
+    const close = button(page, 'Close this page');
+    for (let i = 0; i < 4 && (await close.count()); i++) {
+      const before = await close.count();
+      await close.last().tap();
+      await expect.poll(() => close.count(), wait).toBeLessThan(before);
+    }
+    await expect(close).toHaveCount(0);
+  };
+  const edited = new Set();
+  const move = async (what, price) => {
+    const panel = bitcoin(page);
+    if (what === 'target') await button(panel, 'More').tap();
+    await button(panel, what === 'stop' ? 'Move stop' : 'Target').tap();
+    await fill(what === 'stop' ? /^Sell if it falls to/ : /^Sell when it reaches/, price);
+    await review(
+      page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: /^Sell (if it falls to|when it reaches)/ }) }),
+      edited,
+    );
+    const { hold, dialog } = await confirm('set the ' + what, edited);
+    await expect(
+      dialog.getByText(new RegExp('^' + (what === 'stop' ? 'Stop' : 'Target') + ' at ' + BigInt(price).toLocaleString('en-US'))),
+    ).toBeVisible();
+    await hold.click({ delay: 1200 });
+    await expect(page.getByRole('heading', { name: 'Your ' + what + ' stands', exact: true })).toBeVisible(wait);
+  };
+  await move('stop', '58000');
+  await state(size, '58000', '63000');
+  await closeSheets();
+  await market(page);
+  await show(page, '58000', '63000');
+  await move('target', '64000');
+  await state(size, '58000', '64000');
+  await closeSheets();
+  await market(page);
+  await show(page, '58000', '64000');
+  const close = async (part) => {
+    await button(bitcoin(page), part ? 'Close half' : 'Close').tap();
+    const { dialog, hold } = await confirm(part ? 'close half of BTC' : 'close BTC', edited);
+    await expect(reviewedSize(dialog)).toHaveText(fromUnits(size / 2n) + ' BTC');
+    await hold.click({ delay: 1200 });
+    await expect(page.getByRole('heading', { name: part ? 'BTC is smaller now' : 'BTC is closed', exact: true })).toBeVisible(wait);
+  };
+  await close(true);
+  await state(size / 2n, '58000', '64000');
+  await closeSheets();
+  const remove = async (what) => {
+    const search = page.getByRole('textbox', { name: 'Search or say what to do' });
+    await search.fill('BTC no ' + what);
+    await button(page, 'Review').tap(wait);
+    const { hold, dialog } = await confirm('take the ' + what + ' away', edited);
+    await expect(dialog).toContainText('This takes your ' + what + ' away.');
+    await hold.click({ delay: 1200 });
+    await expect(page.getByRole('heading', { name: 'The ' + what + ' is gone', exact: true })).toBeVisible(wait);
+  };
+  await remove('target');
+  await state(size / 2n, '58000', null);
+  await closeSheets();
+  await market(page);
+  await show(page, '58000', null, size / 2n);
+  await closeSheets();
+  await remove('stop');
+  await state(size / 2n, null, null);
+  await closeSheets();
+  await market(page);
+  await show(page, null, null, size / 2n);
+  await close(false);
+  await state(0n, null, null);
+  await afterClosing(page, owner, START, true);
+  expect(await entries()).toBe(1);
+});
