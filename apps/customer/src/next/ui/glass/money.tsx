@@ -13,7 +13,7 @@ import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, type Page } from '../columns/trail.ts';
 import { Form, MoveCard, NAME, Review, Waits, draftOf, planOf, useTill } from './money-form.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
-import { Picture } from './money-picture.tsx';
+import { CENT, Picture } from './money-picture.tsx';
 import { Pane } from './pool.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
@@ -241,7 +241,7 @@ function useSlices(): readonly Slice[] {
         to: m ? { k: 'move', id: m.id } : { k: 'activity' },
       });
     });
-  return all.filter((x) => toPixel(x.amount) > 0);
+  return all.filter((x) => toPixel(x.amount) >= CENT);
 }
 const SAYS: Record<Slice['is'], string> = { free: 'can leave', held: 'held', way: 'coming' };
 /** The sum, and one bar of all of it: first what can leave now, then what is held and by what. */

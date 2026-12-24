@@ -37,6 +37,8 @@ import { Pane } from './pool.tsx';
 import { Small } from './small.tsx';
 
 type Pour = (from: Where, to: Where, text: string) => void;
+/** What is less than this would stand there as "$0.00", so it gets no line of its own. */
+export const CENT = 0.005;
 export function Picture({
   plan,
   pour,
@@ -299,7 +301,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     account = useKnown(plug.account),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
-    held = (p?.stuck ?? []).filter((s) => s.why !== 'coins'),
+    held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
     [box, { w }] = useSize<HTMLDivElement>(),
     // where one row would be drawn out into a long thin line, the coins stand in two columns
     pair = coins.length > 5 && (held.length ? w * 0.65 : w) > 1400;
