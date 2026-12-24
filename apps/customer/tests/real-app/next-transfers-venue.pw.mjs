@@ -9,10 +9,26 @@ import { totp } from './person-door.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueRecord } from './venue.mjs';
 import { expectFront } from './next-front.mjs';
-import { nextVenue, wallet } from './next-venue.mjs';
+import { api, restartWithSetting } from './stack.mjs';
+import { FRONT, nextVenue, wallet } from './next-venue.mjs';
 
 const run = nextVenue('transfers');
 const wait = { timeout: 30_000 };
+
+// The control counts painted frames, not wall time. Release once the review has gone to the wallet.
+async function confirm(page, hold) {
+  await expect(hold).toBeEnabled(wait);
+  await hold.scrollIntoViewIfNeeded();
+  await hold.focus();
+  await expect(hold).toBeFocused();
+  await expect(hold).toBeEnabled();
+  await page.keyboard.down('Space');
+  try {
+    await expect(hold).toHaveCount(0, { timeout: 12_000 });
+  } finally {
+    await page.keyboard.up('Space');
+  }
+}
 
 // Catches crediting a deposit twice on reload or taking the network fee from the wrong end of a withdrawal.
 test('move dollars to trading and back once, matching the review to the chain and the exchange', async ({ page }) => {
@@ -62,7 +78,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     const hold = page.getByRole('button', { name: inbound ? /^Hold to move \$25\.00/ : /^Hold to move \$11\.00/ });
     for (const risk of await page.getByRole('checkbox').all()) await risk.check();
     await expect(hold).toBeEnabled(wait);
-    await hold.press('Enter', { delay: 3000 });
+    await confirm(page, hold);
   };
   await open('$1,000.00');
   await move(true);
@@ -96,6 +112,9 @@ test('move dollars to trading and back once, matching the review to the chain an
 test('send dollars to the checked address once and reconcile both wallets on the chain', async ({ page }) => {
   test.setTimeout(180_000);
   page.setDefaultTimeout(30_000);
+  // The withdrawal customer enrolled an authenticator. Give this second wallet its own customer.
+  const { other: sender } = run.read();
+  restartWithSetting('identity', FRONT, (await api(sender)).userId);
   const privateKey = testWalletKey();
   const owner = privateKeyToAccount(privateKey).address.toLowerCase();
   const friend = privateKeyToAccount(testWalletKey()).address.toLowerCase();
@@ -108,7 +127,7 @@ test('send dollars to the checked address once and reconcile both wallets on the
   const balance = chainUsd;
   const before = await balance(owner);
   expect(await balance(friend)).toBe(0n);
-  await signIn(page, run.read().listed, '/verification');
+  await signIn(page, sender, '/verification');
   await page.goto('/money');
   await expectFront(page, 'next');
   const button = (name) => page.getByRole('button', { name });
@@ -132,10 +151,13 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await four.fill(friend.slice(-4));
   for (const risk of await page.getByRole('checkbox').all()) await risk.check();
   expect(browserWallet.sends).toHaveLength(0);
-  await hold.press('Enter', { delay: 3000 });
+  await confirm(page, hold);
   await expect.poll(() => browserWallet.sends[0]?.hash, wait).toBeTruthy();
   await mineBlocks(2);
   expect(await chainTransfers(browserWallet.sends[0].hash)).toEqual([{ token: TOKEN_USD.address, to: friend, value: 4_270_000n }]);
+  const receipt = page.getByRole('region', { name: 'Move, send, add' });
+  await expect(receipt.getByRole('heading', { name: 'It arrived' })).toBeVisible({ timeout: 60_000 });
+  await expect(receipt.getByText('Arrived', { exact: true }).locator('..').locator('strong')).toHaveText('$4.27');
   await page.reload();
   await expectFront(page, 'next');
   expect(await balance(owner)).toBe(before - 4_270_000n);
