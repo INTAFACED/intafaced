@@ -350,6 +350,8 @@ export interface Sums {
   in: Dec;
   /** What was sent to somebody or to another address, below zero. The same as `Change.withdrawals`. */
   out: Dec;
+  /** To and from their own sub-accounts and vaults, which no total counts. The same as `Change.apart`. Left out: nothing. */
+  apart?: Dec;
   closed: Dec;
   funding: Dec;
   fees: Dec; // below zero
@@ -382,6 +384,8 @@ export interface Statement {
   start: Dec;
   in: Dec;
   out: Dec;
+  /** The same as `Change.apart`. */
+  apart?: Dec;
   trading: Dec;
   coins: Dec;
   funding: Dec;

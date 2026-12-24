@@ -40,6 +40,7 @@ export const USER_VENUE_READS = {
   deposits: { path: '/deposits', args: ['account'] },
   arrivals: { path: '/arrivals', args: ['account'] },
   departures: { path: '/departures', args: ['account'] },
+  ownMoves: { path: '/own-moves', args: ['account'] },
   builderFeeApproval: { path: '/builder-fee-approval', args: ['account', 'builder'] },
   feeStatus: { path: '/fee-status', args: ['account'] },
   builderTotals: { path: '/builder-totals', args: ['builder'] },

@@ -9,7 +9,7 @@ import type { Time } from '../../plug';
 import * as account from '../account';
 import { answered, api, owner, read, userId, venueStatus } from '../services';
 import { all, derive, has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
-import { movedOf, type Arrived, type Departed, type Moved, type Passed } from './moved';
+import { movedOf, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
 import { intoSpending, mine, spending, takenName } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
@@ -42,6 +42,11 @@ const allFunding = account.own<VenueFundingPayment[]>(
 const departed = account.own<Departed[]>(
   (one) => `next-departures:${one}`,
   (from, one, signal) => orNone(from.departures(one, signal)),
+  15_000,
+);
+const apart = account.own<Apart[]>(
+  (one) => `next-own-moves:${one}`,
+  (from, one, signal) => orNone(from.ownMoves(one, signal)),
   15_000,
 );
 const arrived = account.own<Arrived[]>(
@@ -205,6 +210,7 @@ export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
       landings: coming,
       left: went,
       departed: sent,
+      apart: [],
       passed: [],
       own: bank,
       door: null,
@@ -250,6 +256,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   const coming = take(landings(get), 'trading', `Deposits on their way ${trading}`);
   const went = take(left(get), 'trading', `Your withdrawals ${trading}`);
   const sent = take(departed(get), 'trading', `What you sent ${trading}`);
+  const beside = take(apart(get), 'trading', `What you moved to and from sub-accounts and vaults ${trading}`);
   const passed = passages(get).flatMap(
     ({ name, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`) ?? [],
   );
@@ -268,6 +275,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     landings: coming ?? [],
     left: went ?? [],
     departed: sent ?? [],
+    apart: beside ?? [],
     passed: passed.flatMap((one) => one.rows),
     own: own ?? [],
     door: get(venueStatus).up?.deposit?.address ?? null,
