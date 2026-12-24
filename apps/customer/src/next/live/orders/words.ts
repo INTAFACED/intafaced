@@ -85,8 +85,13 @@ export function passedWords(side: 'long' | 'short', entry: string, now: string):
 
 /** A moment as a service writes it down. Nobody reads "2026-12-25T00:00:00.000Z". */
 const WRITTEN = /\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z/g;
+/** Our own exchange signs its files with this name, so that whoever gets one can tell. In a sentence it is the exchange. */
+const ITS_NAME = /\bPractice\b/g;
 export const said = (words: string): string => {
-  const text = words.trim().replace(WRITTEN, (at) => clock(at));
+  const text = words
+    .trim()
+    .replace(WRITTEN, (at) => clock(at))
+    .replace(ITS_NAME, 'the exchange');
   if (!text) return 'Nothing was sent.';
   const first = text[0]!.toUpperCase() + text.slice(1);
   return /[.!?]$/.test(first) ? first : `${first}.`;

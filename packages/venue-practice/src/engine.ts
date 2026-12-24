@@ -254,13 +254,13 @@ export class PracticeEngine {
   }
 
   protected market(symbol: string): Market {
-    return this.traded.get(symbol) ?? this.refuse('unknown_market', `${symbol} is not in practice trading`);
+    return this.traded.get(symbol) ?? this.refuse('unknown_market', `${symbol} isn’t traded here`);
   }
 
   /** Where the book and the price of a symbol are read: a coin has those of its own future. */
   protected shownBy(symbol: string): Market {
     const m = this.traded.get(tradedAs(symbol));
-    return m ?? this.refuse('unknown_market', `${symbol} is not in practice trading`);
+    return m ?? this.refuse('unknown_market', `${symbol} isn’t traded here`);
   }
 
   protected readonly marketOf = (symbol: string): Market => this.market(symbol);
@@ -671,7 +671,7 @@ export class PracticeEngine {
     }
     const free = side === 'buy' ? this.riskNow(s).leaves : ZERO;
     if (free >= ZERO) return { order: o.order, short: null };
-    return { order: o.order, short: this.shortOf(`this needs ${this.missing(free)} ${ASSET} more than the practice money you have free`) };
+    return { order: o.order, short: this.shortOf(`this needs ${this.missing(free)} ${ASSET} more than the money you have free`) };
   }
 
   /** What an order gets from the real book at once. Refused: one that may only wait and wouldn't, and one that may only trade now and can't. */
@@ -785,7 +785,7 @@ export class PracticeEngine {
   protected checkOrder(m: Market, intent: PlaceUserOrderIntent): void {
     const { mark } = this.openFor(m);
     if (intent.type !== 'market' && intent.type !== 'limit')
-      this.refuse('not_offered', `${String(intent.type)} orders are not offered in practice`);
+      this.refuse('not_offered', `${String(intent.type)} orders are not offered here`);
     if (intent.type === 'market' && intent.timeInForce !== 'IOC')
       this.refuse('venue_rejected', 'a market order fills at once or not at all');
     if (coinOf(intent.symbol) !== null) this.checkCoinOrder(intent);
@@ -929,7 +929,7 @@ export class PracticeEngine {
       if (intent.reduceOnly || compare(amount, closable) <= 0) return { order: o.order, short: null };
       const { free } = this.riskNow(s);
       if (free >= ZERO) return { order: o.order, short: null };
-      const lacks = this.shortOf(`this order needs ${this.missing(free)} ${ASSET} more than the practice money you have free`);
+      const lacks = this.shortOf(`this order needs ${this.missing(free)} ${ASSET} more than the money you have free`);
       if (short === 'refuse') throw new VenueRefusalError(lacks);
       return { order: o.order, short: lacks };
     });
