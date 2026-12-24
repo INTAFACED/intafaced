@@ -374,6 +374,10 @@ export interface Danger {
   words: string;
   /** The most it would cost, when that can be worked out. `words` say this same figure, so a screen shows one of the two. */
   cost: Dec | null;
+  /** `near liquidation`: how far the price still has to go, "0.091" is 9.1 %. There is a stop before it: without one the danger is `no stop`. */
+  far?: Dec;
+  /** `weekend`: when its price from outside comes back. Left out: nobody says. */
+  until?: Time;
   fix: Draft | null;
   /** Not there yet: the trade in the ticket would bring it. */
   draft?: true;
