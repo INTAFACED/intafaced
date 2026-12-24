@@ -351,7 +351,9 @@ export function Dock({
                 </Answer>
               ) : null}
               {rows.length ? (
-                rows.map((r, i) => <FoundRow key={r.id} id={`${LIST}-${i}`} r={r} on={!one && r === on} press={() => take(r)} />)
+                rows.map((r, i) => (
+                  <FoundRow key={r.id} id={lists ? `${LIST}-${i}` : undefined} r={r} on={!one && r === on} press={() => take(r)} />
+                ))
               ) : one ? null : typed.text ? (
                 <p className="words">
                   {typed.hint ?? (typed.loading ? 'Reading…' : 'I don’t understand that yet. Say it like “close half of btc”.')}
@@ -564,14 +566,13 @@ function RowFace({ r }: { r: Found }): JSX.Element {
     />
   );
 }
-function FoundRow({ id, r, on, press }: { id: string; r: Found; on: boolean; press(): void }): JSX.Element {
+function FoundRow({ id, r, on, press }: { id: string | undefined; r: Found; on: boolean; press(): void }): JSX.Element {
   const t = r.thing;
   return (
     <button
       type="button"
-      id={id}
-      role="option"
-      aria-selected={on}
+      // One of a list only where they are one: beside an answer each is a button.
+      {...(id ? { id, role: 'option', 'aria-selected': on } : {})}
       aria-disabled={!!r.off || undefined}
       className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}${on && r.wait ? ' whole' : ''}`}
       onPointerDown={(e) => e.preventDefault()}
