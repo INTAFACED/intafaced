@@ -579,6 +579,26 @@ describe('what a person types', () => {
     expect(swap({ ...ask, at: '0' })).toMatchObject({ problems: [], draft: null });
   });
 
+  it('keeps a waiting order available in either direction when the market stops instant trades', () => {
+    const buy = { from: 'USDC', to: 'BTC', give: '100' };
+    const sell = { from: 'BTC', to: 'USDC', give: '0.1' };
+    w.state.mode = 'limit_only';
+    for (const ask of [buy, sell]) {
+      expect(swap(ask)).toMatchObject({ draft: null, problems: [{ field: 'market', words: 'BTC takes only limit orders right now.' }] });
+      expect(swap({ ...ask, at: '40000' }).draft).toMatchObject({
+        kind: 'limit',
+        market: 'BTC-USDC',
+        do: 'open',
+        side: ask === buy ? 'long' : 'short',
+      });
+    }
+    w.state.mode = 'cancel_only';
+    for (const ask of [buy, sell])
+      for (const form of [ask, { ...ask, at: '40000' }]) {
+        expect(swap(form)).toMatchObject({ draft: null, problems: [{ field: 'market', words: 'BTC takes no new orders right now.' }] });
+      }
+  });
+
   it('names what can’t be done in one sentence', () => {
     const words = (ask: SwapAsk) => swap(ask).problems.map((one) => one.words);
     expect(words({ from: 'BTC', to: 'ETH', give: '1' })).toEqual(['This goes through USDC: sell your BTC first, then buy ETH.']);
