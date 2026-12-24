@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { Market } from '../../../plug';
 import { Shell, useShell, useMarket, State, useFeed, usePlug, val } from '../core';
 import type { BoxProps } from '../parts';
@@ -10,33 +10,55 @@ import { Activity } from './History';
 import { Ledger } from './Ledger';
 import { AfterLine } from '../after';
 
+/** What a box draws when the market it needs isn't there. */
+function Missing() {
+  const markets = useFeed(usePlug().markets);
+  return (
+    <div className="pending">
+      <State of={markets} />
+      {val(markets) && 'Market unavailable'}
+    </div>
+  );
+}
 /** Use the box's market and link even when two boxes disagree about the active market. */
-function linked<S = unknown>(Panel: ComponentType<{ m: Market; w: number; h: number; chosen: S; choose(next: S): void }>, stays = false) {
-  return function Linked({ market, show, w, h, chosen, choose }: BoxProps<S>) {
-    const shell = useShell(),
-      m = useMarket(market),
-      markets = useFeed(usePlug().markets);
-    if (!m)
-      return (
-        <div className="pending">
-          <State of={markets} />
-          {val(markets) && 'Market unavailable'}
-        </div>
-      );
+function Linked({ market, show, children }: Pick<BoxProps, 'market' | 'show'> & { children: ReactNode }) {
+  const shell = useShell();
+  return (
+    <Shell.Provider value={{ ...shell, market, go: (page, id) => (page === 'desk' && id ? show(id) : shell.go(page, id)) }}>
+      {children}
+    </Shell.Provider>
+  );
+}
+function linked<S = unknown>(Panel: ComponentType<{ m: Market; w: number; h: number; chosen: S; choose(next: S): void }>) {
+  return function OfMarket({ market, show, w, h, chosen, choose }: BoxProps<S>) {
+    const m = useMarket(market);
+    if (!m) return <Missing />;
     return (
-      <Shell.Provider value={{ ...shell, market, go: (page, id) => (page === 'desk' && id ? show(id) : shell.go(page, id)) }}>
-        <Panel key={stays ? undefined : market} m={m} w={w} h={h} chosen={chosen} choose={choose} />
-      </Shell.Provider>
+      <Linked market={market} show={show}>
+        <Panel key={market} m={m} w={w} h={h} chosen={chosen} choose={choose} />
+      </Linked>
+    );
+  };
+}
+/** The watchlist, the positions and the orders are of every market: the one in front is only marked in them, so they stand without it too. */
+function ofAll(Panel: ComponentType) {
+  return function OfAll({ market, show }: BoxProps) {
+    const listed = val(useFeed(usePlug().markets));
+    if (!listed) return <Missing />;
+    return (
+      <Linked market={market} show={show}>
+        <Panel />
+      </Linked>
     );
   };
 }
 export const book = linked(({ m }) => <BookBox m={m} />);
 export const trades = linked(Trades);
 export const ticket = linked(Ticket);
-export const watchlist = linked(Watch, true);
+export const watchlist = ofAll(Watch);
 export const account = Wallet;
-export const positions = linked(() => <Ledger type="Positions" />, true);
-export const orders = linked(() => <Ledger type="Open orders" />, true);
+export const positions = ofAll(() => <Ledger type="Positions" />);
+export const orders = ofAll(() => <Ledger type="Open orders" />);
 export const history = () => (
   <section className="panel ledger">
     <Head name="History" />
