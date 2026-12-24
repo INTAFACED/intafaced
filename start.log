@@ -1,0 +1,12 @@
+2026-12-24T05:58:31.522Z
+CREATE ROLE
+CREATE DATABASE
+intafaced-services: postgres up (intafaced_test schemas 14/14), redis PONG, nats up, chains 8545 up, 8546 up
+remote up after 2
+2026-12-24T05:58:37.331Z
+e60ba04e main
+5f1888dd fix(venue): the desk's order book moves twice a second again, read from the venue's l2 stream (#16506) (#16537)
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+2026-12-24T05:58:38.479Z
