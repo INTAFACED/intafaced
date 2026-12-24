@@ -529,7 +529,7 @@ function While(): JSX.Element {
             {Number(is.trades) ? (
               <Item to={{ k: 'activity' }} className="soon">
                 <Sign of="chart" />
-                <span className="name">Your trades, fees inside</span>
+                <span className="name">Your trades and other fees</span>
                 <span className={`n ${tone(is.trades)}`}>{cash(is.trades, true)}</span>
                 <span className="n far" />
               </Item>

@@ -121,6 +121,10 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     exits: { stop, target },
     liquidation: { before: blank(f).liquidation.before, after: gets.liquidation.after },
     before: blank(f).before,
+    // An order that waits here goes against the one trade and with the other, so what it keeps changes, and only the exchange knows how much.
+    ...(f.orders.some((o) => o.symbol === market.symbol && !o.reduceOnly && !o.trigger)
+      ? { after: { ...gets.after, free: null, marginUsed: null } }
+      : {}),
     problems: [...gets.problems, ...(stop ? [] : [{ field: 'stop', words: `The new ${now} has no stop.`, weight: 'warns' } as const])],
   };
   const { order } = closing;

@@ -835,7 +835,8 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
             ? 'Withdraw to your wallet'
             : `Move to ${AT[draft.to]}`}
       </h3>
-      <strong className="m-sum">{sum(v?.amount ?? (draft.amount === 'all' ? null : draft.amount))}</strong>
+      {/* It stands here until the exchange took it, so it is the amount that its card and its receipt go on with. */}
+      <strong className="m-sum">{sum(v ? carried(v) : no && draft.amount !== 'all' ? draft.amount : null)}</strong>
       {no || bad ? <Trouble>{bad ?? no}</Trouble> : <p className="m-lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
       {r?.changed?.map((x) => (
         <Trouble key={x}>{x}</Trouble>
@@ -846,6 +847,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
       {draft.do === 'send' ? <p className="m-address">{draft.to}</p> : null}
       {v ? (
         <div className="m-facts">
+          <Fact name="Leaves">{sum(v.amount)}</Fact>
           <Fact name="Costs">{!v.fee ? 'Not known' : !isZero(v.fee) ? sum(v.fee) : 'Nothing'}</Fact>
           <Fact name="Arrives">
             <strong>{sum(v.arrives)}</strong>
