@@ -1,0 +1,63 @@
+// World: book, restart
+import { test, expect } from './journey.mjs';
+import { wallet, nextVenue } from './next-venue.mjs';
+import { testVenue, venueRecord } from './venue.mjs';
+import { toUnits } from './stack.mjs';
+import { expectFront, fillTicket, numbersIn, openToTrade } from './next-front.mjs';
+
+const run = nextVenue('restore');
+const wait = { timeout: 30000 };
+const symbol = 'ETH-PERP';
+// Catches a desk restored by name only, with a detached book still sitting over the chart or quoting a different market.
+test('J-charts-desk-07 #2 drag the order book across the chart, resize and restore the trading desk', async ({ page }) => {
+  test.setTimeout(210000);
+  page.setDefaultTimeout(30000);
+  const { owner, privateKey } = await wallet(symbol);
+  await openToTrade(page, run.read().listed, privateKey);
+  await fillTicket(page, { market: symbol, side: 'long', size: '0.1', stop: '2800' });
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const handle = button('Order book box');
+  const panel = page
+    .locator('section')
+    .filter({ has: handle })
+    .filter({ has: page.getByRole('combobox', { name: 'Price grouping' }) })
+    .last();
+  const chart = page.getByRole('application', { name: /^ETH chart, 1h/ }).first();
+  const bounds = async () => {
+    const rect = await panel.boundingBox();
+    return rect && [rect.x, rect.y, rect.width, rect.height].map(Math.round);
+  };
+  const live = async () => {
+    const { bids } = (await testVenue('/book', { symbol, depth: 5 })).body.value;
+    await expect(chart).toBeVisible(wait);
+    const price = panel.getByLabel('Bids', { exact: true }).getByRole('button').first();
+    await expect.poll(async () => toUnits(numbersIn(await price.innerText())[0]), wait).toBe(toUnits(bids[0].price));
+    await handle.click({ trial: true });
+    expect((await venueRecord(owner, '/order-history')).value).toEqual([]);
+  };
+  await live();
+  const initial = await bounds();
+  const from = page.getByRole('tab', { name: 'Order book', exact: true });
+  const target = await chart.boundingBox();
+  expect(initial[0]).toBeGreaterThan(target.x);
+  await from.dragTo(chart, { targetPosition: { x: Math.round(target.width / 10), y: Math.round(target.height / 2) } });
+  await expect.poll(async () => (await bounds())?.[0], wait).toBeLessThan(initial[0]);
+  await live();
+  const shifted = await bounds();
+  expect(shifted[0]).toBeLessThan((await chart.boundingBox()).x);
+  await handle.click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Order book box' })).toBeHidden(wait);
+  await page.keyboard.press('Alt+BracketRight');
+  await expect.poll(async () => (await bounds())?.[2], wait).toBeGreaterThan(shifted[2]);
+  await live();
+  await button('Desks').click();
+  await button('Trading back to how it came').click();
+  await page.keyboard.press('Escape');
+  await expect.poll(bounds, wait).toEqual(initial);
+  await live();
+  await page.reload();
+  await expectFront(page, 'next');
+  await live();
+  await expect.poll(bounds, wait).toEqual(initial);
+});
