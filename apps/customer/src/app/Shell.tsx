@@ -56,14 +56,23 @@ function useSignOut() {
   const { logout, retryLogout } = useSession();
   const [logoutNote, setLogoutNote] = useState<'not-confirmed' | null>(null);
   const afterSignOut = (from: string) => (result: { ok: boolean }) => {
-    if (!result.ok) setLogoutNote('not-confirmed');
-    else if (currentReturnLocation() === from) navigate('/', true);
+    setLogoutNote(result.ok ? null : 'not-confirmed');
+    if (result.ok && currentReturnLocation() === from) navigate('/', true);
   };
   return {
     logoutNote,
     signOut: () => void logout().then(afterSignOut(currentReturnLocation())),
     retrySignOut: () => void retryLogout().then(afterSignOut(currentReturnLocation())),
   };
+}
+
+/** Counts who left: at a sign-out, and when another person or sub-account takes over. A guest who signs in leaves nobody behind. */
+function useLeavings(owner: string | null): number {
+  const [seen, setSeen] = useState({ owner, left: 0 });
+  if (seen.owner === owner) return seen.left;
+  const left = seen.owner === null ? seen.left : seen.left + 1;
+  setSeen({ owner, left });
+  return left;
 }
 
 function ShellSearch(props: ComponentProps<typeof TopSearch>) {
@@ -82,11 +91,23 @@ function ShellSearch(props: ComponentProps<typeof TopSearch>) {
   );
 }
 
-export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
+type ShellProps = { door?: Door; path: string; children: ReactNode };
+
+/**
+ * The page and its frame are made anew when somebody leaves, so nothing they read or typed stays for the next one. Not when a
+ * guest signs in: the sign-in page still has to go on to the next page. What a sign-out has to say outlives the frame.
+ */
+export function Shell(props: ShellProps) {
+  const { session } = useSession();
+  const left = useLeavings(session ? `${session.userId}:${session.subAccountId ?? ''}` : null);
+  const signOut = useSignOut();
+  return <Frame key={left} {...props} {...signOut} />;
+}
+
+function Frame({ door, path, children, logoutNote, signOut, retrySignOut }: ShellProps & ReturnType<typeof useSignOut>) {
   const { t } = shellCopy.useCopy();
   const { hideBalances } = usePreferences();
   const { session, restoring } = useSession();
-  const { logoutNote, signOut, retrySignOut } = useSignOut();
   const product = useProduct();
   const onPhone = useAppProduct() === 'phone';
   const held = useHeldSearch();
@@ -106,7 +127,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const notice = desk ? 'ds' : 'tb';
   const body = (
     <>
-      {logoutNote === 'not-confirmed' && (
+      {logoutNote === 'not-confirmed' && !session && (
         <p className={`${notice}-note`} role="status">
           {t('Not signed out yet. Reloading would sign you back in.')}{' '}
           <Key variant="grey" onClick={retrySignOut}>
