@@ -254,7 +254,11 @@ export function MarketsList({
               ? `None of these rose ${WHEN[back]}.`
               : sort === 'far'
                 ? 'What is usual here isn’t known yet.'
-                : 'Your list is empty.'}
+                : sort === 'yours'
+                  ? 'Your list is empty.'
+                  : buy
+                    ? 'No coin can be bought here right now. You can still trade its price: open it in Markets.'
+                    : 'Nothing of this kind is traded here right now.'}
         </p>
       ) : !all.length ? (
         <Why what="The markets" of={[plug.daily?.assets]} />

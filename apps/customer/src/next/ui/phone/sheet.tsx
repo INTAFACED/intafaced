@@ -17,7 +17,7 @@ import { useKeyboard, type Any, type Keyboard } from './opens.ts';
 import { MarketsList } from './rooms.tsx';
 import { Slide, depthOf, give, rest, type Part } from './slide.ts';
 import { PhoneSure, PhoneSureMoney, PhoneSureSell } from './sure.tsx';
-import { SWIPES, meant, type From } from './touch.ts';
+import { EDGE, SWIPES, meant, type From } from './touch.ts';
 import { useOnLayout } from '../columns/kept.ts';
 
 export interface Sheet {
@@ -33,7 +33,6 @@ const TALL = new Set(['coin', 'markets', 'activity', 'worth', 'place', 'next', '
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');
 /** How far below its place a sheet is out of sight, how near the left edge a push aside begins, and how far ahead a throw is thought through, in ms. */
 const GONE = 30,
-  EDGE = 24,
   AHEAD = 420;
 interface SheetProps {
   sheet: Sheet;

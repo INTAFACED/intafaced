@@ -22,7 +22,7 @@ import { DOWN, UP, tint, useLook } from '../glass/tone.ts';
 import { useWould } from '../glass/would.ts';
 import { onOpen } from './opens.ts';
 import { Roll } from './roll.tsx';
-import { tick } from './touch.ts';
+import { EDGE, SWIPES, tick } from './touch.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 
 const PAST = 0.58,
@@ -33,6 +33,8 @@ const PAST = 0.58,
   LOW = 76,
   TOP = 22,
   FOOT = 26;
+/** So long a finger rests before it reads the line, in ms: a thumb that is about to scroll is never still that long. */
+const REST = 220;
 const SPANS: readonly (readonly [Span, string])[] = [
   ['day', 'Day'],
   ['week', 'Week'],
@@ -310,6 +312,7 @@ export function Scrub(): JSX.Element {
   useEffect(() => {
     const el = box.current!;
     let on = false,
+      rested = false,
       x0 = 0,
       y0 = 0,
       at = 0,
@@ -338,18 +341,28 @@ export function Scrub(): JSX.Element {
       },
       end = (): void => {
         clearTimeout(wait);
-        on = false;
+        on = rested = false;
         was = '';
+      },
+      // The browser took the finger for itself, to go back or to scroll: what it touched on its way was never meant.
+      cancel = (): void => {
+        cancelAnimationFrame(run);
+        run = 0;
+        if (on) latest.current.times.line.now();
+        end();
       };
     const ts = (e: TouchEvent): void => {
       const t = e.touches[0]!;
-      if (e.touches.length > 1) {
+      if (e.touches.length > 1 || (SWIPES && t.clientX < EDGE)) {
         end();
         return;
       }
       x0 = at = t.clientX;
       y0 = t.clientY;
-      wait = setTimeout(begin, 90);
+      wait = setTimeout(() => {
+        rested = true;
+        begin();
+      }, REST);
     };
     const tm = (e: TouchEvent): void => {
       const t = e.touches[0]!,
@@ -363,8 +376,14 @@ export function Scrub(): JSX.Element {
         }
         if (dx < 4 || dx < dy) return;
         begin();
+      } else if (rested && dy > 7 && dy > dx * 1.5) {
+        // It only rested before it began to scroll.
+        cancel();
+        return;
       }
-      if (e.cancelable) e.preventDefault();
+      if (dx > 7) rested = false;
+      // Held back from the first pixel on, the page could never scroll with this finger any more.
+      if (e.cancelable && !rested) e.preventDefault();
       go(t.clientX);
     };
     const pd = (e: PointerEvent): void => {
@@ -382,7 +401,7 @@ export function Scrub(): JSX.Element {
     el.addEventListener('touchstart', ts, { passive: true });
     el.addEventListener('touchmove', tm, { passive: false });
     el.addEventListener('touchend', end);
-    el.addEventListener('touchcancel', end);
+    el.addEventListener('touchcancel', cancel);
     el.addEventListener('pointerdown', pd);
     el.addEventListener('pointermove', pm);
     el.addEventListener('pointerup', pu);
@@ -392,7 +411,7 @@ export function Scrub(): JSX.Element {
       el.removeEventListener('touchstart', ts);
       el.removeEventListener('touchmove', tm);
       el.removeEventListener('touchend', end);
-      el.removeEventListener('touchcancel', end);
+      el.removeEventListener('touchcancel', cancel);
       el.removeEventListener('pointerdown', pd);
       el.removeEventListener('pointermove', pm);
       el.removeEventListener('pointerup', pu);
