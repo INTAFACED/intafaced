@@ -61,7 +61,7 @@ async function secondDevice(page, person, front) {
 
 /** What the open desk asks by itself in a minute, and what it keeps open. */
 async function minuteAtTheDesk(page, owner) {
-  const desk = { owner, ms: 60_000, calls: [], streams: [], sockets: [] };
+  const desk = { owner, ms: 60_000, calls: [], bytes: {}, streams: [], sockets: [] };
   const from = Date.now();
   let settled = false;
   page.on('websocket', (socket) => {
@@ -75,6 +75,12 @@ async function minuteAtTheDesk(page, owner) {
     const path = url.pathname + url.search;
     if (url.pathname.endsWith('stream')) desk.streams.push(path);
     else if (settled) desk.calls.push({ at: Date.now() - from, path });
+  });
+  page.on('requestfinished', async (request) => {
+    const { pathname } = new URL(request.url());
+    if (!settled || !pathname.startsWith('/api/')) return;
+    const { responseBodySize } = await request.sizes().catch(() => ({ responseBodySize: 0 }));
+    desk.bytes[pathname] = (desk.bytes[pathname] ?? 0) + responseBodySize;
   });
   // Loaded again so that what stays open is seen being opened; what only a first load asks doesn't count.
   await page.reload();

@@ -8,6 +8,7 @@ import { stranger } from './stranger.mjs';
 
 const STAGES = [10, 25, 35, 50, 75, 100, 150, 200, 300];
 const LOOK_MS = 45_000;
+const kilobytes = (bytes) => `${Math.round(bytes / 1000)} kB`;
 /** Seconds of processor the whole machine and this rehearsal have used so far. */
 const used = () => {
   const { user, system } = process.cpuUsage();
@@ -19,10 +20,11 @@ export async function load({ note, fail, ca }) {
   const desk = await stranger({ note, fail, stay: true });
   if (!desk.calls) return fail('nobody got to the desk, so there is no minute to repeat');
   note(
-    `a desk that is open and left alone asks ${desk.calls.length} things a minute and keeps ${desk.streams.length} streams and ${desk.sockets.length} sockets open`,
+    `a desk that is open and left alone asks ${desk.calls.length} things a minute, takes ${kilobytes(Object.values(desk.bytes).reduce((all, one) => all + one, 0))} for them and keeps ${desk.streams.length} streams and ${desk.sockets.length} sockets open`,
   );
   const asks = Map.groupBy(desk.calls, ({ path }) => path.split('?')[0]);
-  for (const [path, all] of [...asks].sort((a, b) => b[1].length - a[1].length)) console.log(`  ${all.length} ${path}`);
+  for (const [path, all] of [...asks].sort((a, b) => b[1].length - a[1].length))
+    console.log(`  ${all.length} ${path} ${kilobytes(desk.bytes[path] ?? 0)}`);
   await exchange('/test/switches', { weightBudgetPerMinute: 1_000_000_000 });
   const crowds = [];
   const out = [];
