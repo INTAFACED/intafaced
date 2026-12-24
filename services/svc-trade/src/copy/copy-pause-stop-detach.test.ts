@@ -276,7 +276,7 @@ describe('trade.copy pause/stop/detach (PTX-M26-R05)', () => {
 
   it('product mount: pause then planMirror is PRECONDITION_FAILED; leader resume is FORBIDDEN', async () => {
     const copy = wiredCopy(async () => ({ orderId: 'unused' }));
-    const follower = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const follower = createTradeRouter({} as TradeService, copy).createCaller(signed());
     const follow = await follower.copy.follow({
       clientRequestId: 'test-request-1',
       leaderId: LEADER,
@@ -298,7 +298,7 @@ describe('trade.copy pause/stop/detach (PTX-M26-R05)', () => {
         notional: '50',
       }),
     ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-    const leader = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed(LEADER));
+    const leader = createTradeRouter({} as TradeService, copy).createCaller(signed(LEADER));
     await expect(leader.copy.resume({ followId: follow.followId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

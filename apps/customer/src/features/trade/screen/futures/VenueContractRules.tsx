@@ -1,96 +1,27 @@
 import { displayAmount } from '../../../../shared/money';
 import { priceAtTick } from '../../venue/own-step';
 import { leverageTimes, type MaybeKnown, type VenueMarket, type VenueMarketEvent, type VenueSession } from '../../venue-api';
-import { Known, word } from '../../venue/VenueKit';
+import { word } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { venueSelfTrade } from '../desk/venue-desk';
 import { useApi } from '../../../session';
 import { readRateCosts } from '../../../developers';
 import { usePreferences } from '../../../../shared/preferences';
-import { clockTime, stamp } from '../../../../shared/time';
+import { stamp } from '../../../../shared/time';
 import { useResource } from '../../../../shared/resource';
 import { usePublicStep } from '../../venue/public-reads';
 import { usePublicState } from '../../venue/public-figures';
 import { intervalText } from './venue-funding-logic';
 import { percentOf } from './VenueTicket';
-import { stepAt } from '../perps/price-step';
 import { Stamp } from '../../../../shared/Stamp';
 import { deskName } from '../../venue/desk-name';
+export { ContractStrip } from './VenueContractStrip';
 
 const HOUR_SECONDS = 3_600;
 
 function builderDeployed(market: VenueMarket): boolean {
   return market.listedBy.known && market.listedBy.value.kind === 'hip3';
-}
-
-export function ContractStrip({ market }: { market: VenueMarket }) {
-  const { timeZone } = usePreferences();
-  const { t } = futuresVenueCopy.useCopy();
-  const funding = market.funding.known ? market.funding.value : null;
-  return (
-    <section className="lt-panel" aria-label={t('Contract strip')} data-testid="venue-contract-strip">
-      <h2 className="lt-panel-title">{deskName(market.symbol)}</h2>
-      <dl className="lt-kv">
-        <div>
-          <dt>{t('Family')}</dt>
-          <dd data-testid="venue-family">{t(builderDeployed(market) ? 'family_builder_perpetual' : 'family_perpetual')}</dd>
-        </div>
-        <div>
-          <dt>{t('Settle asset')}</dt>
-          <dd data-testid="venue-settle-asset">{market.quoteAsset}</dd>
-        </div>
-        <div>
-          <dt>{t('Contract size')}</dt>
-          <dd className="lt-num" data-testid="venue-contract-size">
-            {market.contractSize.known
-              ? t('Contract size value', { size: market.contractSize.value, base: deskName(market.baseAsset) })
-              : t('Not published')}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Lot size')}</dt>
-          <dd className="lt-num">{t('Lot size value', { lot: market.lotSize, base: deskName(market.baseAsset) })}</dd>
-        </div>
-        <div>
-          <dt>{t('Tick size')}</dt>
-          <dd className="lt-num" data-testid="venue-tick-size">
-            <TickSize market={market} />
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Max leverage')}</dt>
-          <dd className="lt-num" data-testid="venue-max-leverage">
-            {market.maxLeverageBps === null ? <Known value={{ known: false }} /> : `${leverageTimes(market.maxLeverageBps)}x`}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Mark price')}</dt>
-          <dd className="lt-num" data-testid="venue-mark" data-value={market.mark.known ? market.mark.value : undefined}>
-            {market.mark.known ? priceAtTick(market.mark.value, market.tickSize) : t('Not published')}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Funding')}</dt>
-          <dd data-testid="venue-funding" data-rate={funding?.rate}>
-            {funding ? (
-              <>
-                <span className="lt-num" data-testid="venue-funding-rate">
-                  {t('Funding rate value', { percent: percentOf(funding.rate), every: intervalText(funding.intervalSeconds) })}
-                </span>{' '}
-                {t('Funding next')}{' '}
-                <time dateTime={funding.nextFundingAt} data-testid="venue-funding-next">
-                  {clockTime(funding.nextFundingAt, timeZone)}
-                </time>
-              </>
-            ) : (
-              t(!market.funding.known && market.funding.unread ? 'Funding unread' : 'Not published')
-            )}
-          </dd>
-        </div>
-      </dl>
-    </section>
-  );
 }
 
 const REST_OF_RULES = { 'sign-in': 'Rest of rules sign-in', verify: 'Rest of rules verify', unread: 'Rest of rules unread' } as const;
@@ -386,20 +317,5 @@ function SessionRules({ session, symbol, venueName }: { session: VenueSession; s
         </div>
       </dl>
     </div>
-  );
-}
-
-function TickSize({ market }: { market: VenueMarket }) {
-  const { t } = futuresVenueCopy.useCopy();
-  const figures = market.priceSignificantFigures;
-  if (!figures) return <>{market.tickSize}</>;
-  const mark = market.mark.known ? market.mark.value : null;
-  const step = stepAt(market.tickSize, figures, mark);
-  return (
-    <>
-      {step === null || mark === null
-        ? t('Tick size figures', { tick: market.tickSize, count: String(figures) })
-        : t('Tick size figures at mark', { tick: market.tickSize, count: String(figures), step, mark: displayAmount(mark) })}
-    </>
   );
 }

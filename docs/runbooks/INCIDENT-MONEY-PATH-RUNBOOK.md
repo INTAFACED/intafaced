@@ -4,14 +4,13 @@ Kill-switch commands: [`OPS-KILL-SWITCH-RUNBOOK.md`](OPS-KILL-SWITCH-RUNBOOK.md)
 
 ## 0. Which door
 
-- Book unverifiable: ledger freeze `POST /admin/ledger/freeze` on svc-edge (`admin:treasury` + MFA); a module kill is no substitute. New trade risk with the book posting: edge kill `trade` via `POST /admin/kill-switches` (`admin:write` + MFA). Spot only: `TRADE_SPOT_ENABLED=false`; futures only: `TRADE_FUTURES_ENABLED=false`; stop new rest: `MATCHING_ENGINE_ENABLED=false` (an edge kill of `matching` is audit-only).
-- Protocol / INTACHAIN / bridge / dex self-custody: edge kill `protocol`, `dex` or `indexer`. That refuses writes through our edge; reads still pass, a wallet can still call the contract directly, and no contract has a platform pause. Tell the owner at once, do not wait for a reply to write the fix, and ship it as a normal reviewed PR. Contract deploys, keys, real funds, host backup, secret rotation, prod RPC, sanctions list and licence are the owner's (with counsel). Restoring Postgres or the matching journal is not authorized (section 4).
+- Book unverifiable: ledger freeze `POST /admin/ledger/freeze` on svc-edge (`admin:treasury` + MFA); a module kill is no substitute. New trade risk with the book posting: edge kill `trade` via `POST /admin/kill-switches` (`admin:write` + MFA). We run no order book of our own: every order goes to the person's own venue account, and the edge kill `trade` stops new ones.
+- Protocol / INTACHAIN / bridge / dex self-custody: edge kill `protocol`, `dex` or `indexer`. That refuses writes through our edge; reads still pass, a wallet can still call the contract directly, and no contract has a platform pause. Tell the owner at once, do not wait for a reply to write the fix, and ship it as a normal reviewed PR. Contract deploys, keys, real funds, host backup, secret rotation, prod RPC, sanctions list and licence are the owner's (with counsel). Restoring Postgres is not authorized (section 4).
 
 ## 1. Detect: traps the code does not state
 
 - Unauthenticated `/ready` is for load balancers; svc-edge `/ready` omits `disabledModules`. The halt list is `GET /admin/status` and `GET /admin/kill-switches`. A frozen ledger leaves LB rotation but `/health` stays 200. An edge kill cannot halt `svc-ws`.
-- svc-trade `/ready` 503: engine sequence regression against `trade.fills` or unreadable engine counter. No `/metrics`.
-- Resting orders replay with no local proof of ledger holds; compare with `POST /reconcile`. `TRADE_RECONCILE_JOBS_ENABLED` defaults off; alarm only, never auto-delete funded orders.
+- svc-trade has no `/metrics`.
 
 ## 2. Contain
 
@@ -25,11 +24,11 @@ Kill-switch commands: [`OPS-KILL-SWITCH-RUNBOOK.md`](OPS-KILL-SWITCH-RUNBOOK.md)
 
 ## 4. Restore is not authorized by this runbook
 
-A local `ledger`-schema drill ran; it does not authorize `pg_restore`, journal replay, volume copying or cutover. Production/PITR/off-host and coordinated restore are unproven; restoring only one of journal and Postgres fills causes the sequence-regression 503 ([`../adr/2026-08-07-fill-sequence-key-stays.md`](../adr/2026-08-07-fill-sequence-key-stays.md)). Unfreeze only when posting is legal on the proved book.
+A local `ledger`-schema drill ran; it does not authorize `pg_restore`, volume copying or cutover. Production/PITR/off-host restore is unproven. Unfreeze only when posting is legal on the proved book.
 
 ## 5. After contain
 
-Confirm cancels work. Reconcile with `POST /operator/reconcile`; freeze-on-mismatch is coded, do not skip it. `503 ledger.reconcile_incomplete` is neither green nor red (5a); `409 ledger.reconcile_in_progress`: wait. If `TRADE_RECONCILE_JOBS_ENABLED` logs `REFUSE`, an operator resolves it.
+Confirm cancels work. Reconcile with `POST /operator/reconcile`; freeze-on-mismatch is coded, do not skip it. `503 ledger.reconcile_incomplete` is neither green nor red (5a); `409 ledger.reconcile_in_progress`: wait.
 
 ## 5a. Reconcile incomplete or stale
 

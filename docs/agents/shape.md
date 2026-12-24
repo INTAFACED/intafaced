@@ -40,7 +40,7 @@ Held by these, which floor 4 includes: `tooling/ci/boundary-scan.mjs` (another s
 
 A service makes its stores and clients once, when it starts, in `services/<service>/src/index.ts`. Copy `services/svc-quant/src/index.ts`, or `crates/svc-tax/src/service.rs` for Rust.
 
-Behaviour that you add to another module's class is a layer, applied there with `layered()`. Copy `withFokPlace` in `services/svc-trade/src/spot/fok-place.ts`. Nothing checks yet for a module that installs itself by being imported.
+Never let a module install itself by being imported: whatever it adds is applied there, where a reader can see it. Nothing checks this yet.
 
 ## 6. Code makes the lists
 

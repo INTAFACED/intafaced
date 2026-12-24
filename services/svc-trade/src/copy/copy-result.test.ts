@@ -12,7 +12,7 @@ import type { Principal } from '@intafaced/auth';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
 import { copyMirrorClientOrderId } from './auto-mirror-place.js';
-import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
+import { truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
 import { attachCopyExportRoute } from './copy-export-rest.js';
 import { CopyService } from '../controls/test-admission.js';
 import { SqlCopyFollowStore } from './follow-store.js';
@@ -554,7 +554,7 @@ describe('copy follow result, trail and export', () => {
     expect(denied.json()).toMatchObject({ intafacedCode: 'trade.copy_not_following' });
     await app.close();
 
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed(OTHER));
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed(OTHER));
     await expect(caller.copy.result({ followId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 

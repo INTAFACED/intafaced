@@ -20,8 +20,6 @@ export type RouteWords = {
   path: string;
   product: Product;
   signedOut?: SignedOut;
-  onlyWithFuturesMatching?: true;
-  signedOutWithoutMatching?: SignedOut;
   summary: string;
   refusals?: readonly { status: '400' | '501'; codes: readonly string[] }[];
 };
@@ -98,14 +96,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'spot',
 
     summary: 'Tickers of every market with a book',
-  },
-  {
-    name: 'fetchSpreads',
-    method: 'GET',
-    path: '/api/v1/spreads',
-    product: 'spot',
-
-    summary: 'The bid-ask spread of every market with a book',
   },
   {
     name: 'fetchMarketAnalytics',
@@ -211,23 +201,7 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary: 'The published fee schedule per market, pair group and tier; an unpublished schedule refuses',
   },
-  { name: 'createOrder', method: 'POST', path: '/api/v1/orders', product: 'spot', summary: 'Place an order' },
-  {
-    name: 'createConvertQuote',
-    method: 'POST',
-    path: '/api/v1/convert/quote',
-    product: 'spot',
-
-    summary: 'A firm convert price for an amount of one coin into another; nothing is held',
-  },
-  {
-    name: 'acceptConvertQuote',
-    method: 'POST',
-    path: '/api/v1/convert/accept',
-    product: 'spot',
-
-    summary: 'Convert at a quoted price; the same quote id again answers the same conversion',
-  },
+  { name: 'createOrder', method: 'POST', path: '/api/v1/orders', product: 'spot', summary: 'Place a paper option order' },
   {
     name: 'cancelOrder',
     method: 'DELETE',
@@ -236,10 +210,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary: 'Cancel one open order',
   },
-  { name: 'cancelAllOrders', method: 'DELETE', path: '/api/v1/orders', product: 'spot', summary: 'Cancel open orders' },
-  { name: 'fetchOrder', method: 'GET', path: '/api/v1/orders/:id', product: 'spot', summary: 'One order' },
-  { name: 'fetchOpenOrders', method: 'GET', path: '/api/v1/orders/open', product: 'spot', summary: 'Open orders' },
-  { name: 'fetchClosedOrders', method: 'GET', path: '/api/v1/orders/closed', product: 'spot', summary: 'Closed orders' },
   {
     name: 'previewOrder',
     method: 'POST',
@@ -250,69 +220,24 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     signedOut: TRADE_UNAUTHENTICATED,
   },
   {
-    name: 'batchAmendOrders',
-    method: 'POST',
-    path: '/api/v1/orders/batch-amend',
+    name: 'cancelOrderByClientId',
+    method: 'DELETE',
+    path: '/api/v1/orders/by-client-id/:clientOrderId',
     product: 'spot',
 
-    summary: 'Amend several open orders one by one, with a result for each',
+    summary: 'Cancel one open order by its client order id; symbol is required',
   },
   {
-    name: 'batchCancelOrders',
-    method: 'POST',
-    path: '/api/v1/orders/batch-cancel',
+    name: 'cancelOrderByClient',
+    method: 'DELETE',
+    path: '/api/v1/orders/by-client/:clientOrderId',
     product: 'spot',
 
-    summary: 'Cancel several orders by id one by one, with a result for each',
+    summary: 'The same cancel under its shorter path',
   },
-  {
-    name: 'massCancelOrders',
-    method: 'POST',
-    path: '/api/v1/markets/:marketId/orders/mass-cancel',
-    product: 'spot',
-
-    summary: 'Cancel the caller’s open orders in one market',
-  },
-  {
-    name: 'cancelAllOrdersAfter',
-    method: 'POST',
-    path: '/api/v1/orders/cancel-all-after',
-    product: 'spot',
-
-    summary: 'Arm or disarm the switch that cancels every open order after a timeout',
-  },
-  {
-    name: 'fetchCancelAllAfter',
-    method: 'GET',
-    path: '/api/v1/orders/cancel-all-after',
-    product: 'spot',
-
-    summary: 'Whether the cancel-all switch is armed, and the timeouts allowed',
-  },
-  {
-    name: 'createOrders',
-    method: 'POST',
-    path: '/api/v1/orders/batch',
-    product: 'spot',
-
-    summary: 'Place several orders one by one, with a result for each',
-  },
-  {
-    name: 'editOrder',
-    method: 'PATCH',
-    path: '/api/v1/orders/:id',
-    product: 'spot',
-
-    summary: 'Amend an open order in the book; a change of side, market or price is named a cancel and replace',
-  },
-  {
-    name: 'replaceOrder',
-    method: 'POST',
-    path: '/api/v1/orders/:id/replace',
-    product: 'spot',
-
-    summary: 'Cancel an open order, then place its replacement once the cancel has settled',
-  },
+  { name: 'fetchOrder', method: 'GET', path: '/api/v1/orders/:id', product: 'spot', summary: 'One order' },
+  { name: 'fetchOpenOrders', method: 'GET', path: '/api/v1/orders/open', product: 'spot', summary: 'Open orders' },
+  { name: 'fetchClosedOrders', method: 'GET', path: '/api/v1/orders/closed', product: 'spot', summary: 'Closed orders' },
   {
     name: 'fetchOrderAmendments',
     method: 'GET',
@@ -320,14 +245,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'spot',
 
     summary: 'Each amend and replace of one order, oldest first',
-  },
-  {
-    name: 'fetchOrderQueuePosition',
-    method: 'GET',
-    path: '/api/v1/orders/:id/queue',
-    product: 'spot',
-
-    summary: 'Orders and size ahead of one of your resting orders in the matching queue, with a fill estimate when the window is set',
   },
   {
     name: 'fetchOrderTrades',
@@ -352,31 +269,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'spot',
 
     summary: 'The same read under its shorter path',
-  },
-  {
-    name: 'cancelOrderByClientId',
-    method: 'DELETE',
-    path: '/api/v1/orders/by-client-id/:clientOrderId',
-    product: 'spot',
-
-    summary: 'Cancel one open order by its client order id; symbol is required',
-  },
-  {
-    name: 'cancelOrderByClient',
-    method: 'DELETE',
-    path: '/api/v1/orders/by-client/:clientOrderId',
-    product: 'spot',
-
-    summary: 'The same cancel under its shorter path',
-  },
-  {
-    name: 'closeSpotPosition',
-    method: 'POST',
-    path: '/api/v1/spot/positions/close',
-    product: 'spot',
-
-    summary: 'Flatten a spot position through the matching engine; a flat position refuses',
-    signedOut: TRADE_UNAUTHENTICATED,
   },
   {
     name: 'previewLiveDeploy',
@@ -405,38 +297,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     refusals: [{ status: '501', codes: ['trade.funding_rate_spot_market', 'trade.funding_rate_unavailable'] }],
   },
   {
-    name: 'fetchFuturesOrderTypes',
-    method: 'GET',
-    path: '/api/v1/futures/order-types',
-    product: 'derivatives',
-
-    summary: 'Order types, time in force and flags per futures market',
-  },
-  {
-    name: 'fetchFuturesMarginModes',
-    method: 'GET',
-    path: '/api/v1/futures/margin-modes',
-    product: 'derivatives',
-
-    summary: 'Futures margin modes, whether each is offered, and the typed refusal of each that is not',
-  },
-  {
-    name: 'fetchFuturesTicker',
-    method: 'GET',
-    path: '/api/v1/futures/ticker',
-    product: 'derivatives',
-
-    summary: 'The futures strip; a market fact not yet known is null',
-  },
-  {
-    name: 'fetchLeverageTiers',
-    method: 'GET',
-    path: '/api/v1/futures/tiers',
-    product: 'derivatives',
-
-    summary: 'The leverage and margin tiers per futures market, as published',
-  },
-  {
     name: 'fetchOutcomeMarkets',
     method: 'GET',
     path: '/api/v1/outcomes/markets',
@@ -451,355 +311,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'derivatives',
 
     summary: 'Open positions',
-  },
-  {
-    name: 'fetchClosedPositions',
-    method: 'GET',
-    path: '/api/v1/positions/closed',
-    product: 'derivatives',
-
-    summary: 'Closed and liquidated positions',
-  },
-  {
-    name: 'fetchPosition',
-    method: 'GET',
-    path: '/api/v1/positions/:id',
-    product: 'derivatives',
-
-    summary: 'One position',
-  },
-  {
-    name: 'fetchPositionMarginCall',
-    method: 'GET',
-    path: '/api/v1/positions/:id/margin-call',
-    product: 'derivatives',
-
-    summary: 'The margin call open on one position',
-  },
-  {
-    name: 'openPosition',
-    method: 'POST',
-    path: '/api/v1/positions',
-    product: 'derivatives',
-
-    summary: 'Open an isolated futures position at the mark, with the leverage named',
-  },
-  {
-    name: 'closePositionQuantity',
-    method: 'POST',
-    path: '/api/v1/positions/:id/close',
-    product: 'derivatives',
-
-    summary: 'Close a position, in full or in part',
-  },
-  {
-    name: 'closePosition',
-    method: 'DELETE',
-    path: '/api/v1/positions/:id',
-    product: 'derivatives',
-
-    summary: 'Mounted to refuse a cancel-shaped close; a position closes through its close route',
-  },
-  {
-    name: 'addIsolatedMargin',
-    method: 'POST',
-    path: '/api/v1/positions/margin',
-    product: 'derivatives',
-
-    summary: 'Add collateral to an isolated position',
-  },
-  {
-    name: 'reduceIsolatedMargin',
-    method: 'POST',
-    path: '/api/v1/positions/margin/reduce',
-    product: 'derivatives',
-
-    summary: 'Take excess collateral out of an isolated position',
-  },
-  {
-    name: 'fetchAdlDisclosure',
-    method: 'GET',
-    path: '/api/v1/futures/adl-disclosure',
-    product: 'derivatives',
-
-    summary: 'The auto-deleveraging disclosure, and whether this account has acknowledged it',
-  },
-  {
-    name: 'ackAdlDisclosure',
-    method: 'POST',
-    path: '/api/v1/futures/adl-disclosure/ack',
-    product: 'derivatives',
-
-    summary: 'Acknowledge the current auto-deleveraging disclosure',
-  },
-  {
-    name: 'fetchAdlDisclosureEvents',
-    method: 'GET',
-    path: '/api/v1/futures/adl-events',
-    product: 'derivatives',
-
-    summary: 'Auto-deleveraging events disclosed to this account',
-  },
-  {
-    name: 'setLeverage',
-    method: 'POST',
-    path: '/api/v1/positions/leverage',
-    product: 'derivatives',
-
-    summary: 'Change the leverage of an isolated position',
-    refusals: [{ status: '400', codes: ['trade.leverage_too_high', 'trade.leverage_would_liquidate', 'trade.insufficient_margin'] }],
-  },
-  {
-    name: 'setMarginMode',
-    method: 'POST',
-    path: '/api/v1/positions/margin-mode',
-    product: 'derivatives',
-
-    summary: 'Mounted only to refuse: margin mode is chosen when a position opens',
-    refusals: [{ status: '501', codes: ['trade.margin_mode_unsupported'] }],
-  },
-  {
-    name: 'fetchGatedList',
-    method: 'GET',
-    path: '/api/v1/account/gated-list',
-    product: 'derivatives',
-
-    summary: 'Each futures contract open or blocked for this account, with every reason',
-  },
-  {
-    name: 'fetchPositionLiquidation',
-    method: 'GET',
-    path: '/api/v1/positions/:id/liquidation',
-    product: 'derivatives',
-
-    summary: 'The liquidation state of one position',
-  },
-  {
-    name: 'fetchLiquidations',
-    method: 'GET',
-    path: '/api/v1/futures/liquidations',
-    product: 'derivatives',
-
-    summary: 'This account’s liquidation rungs',
-  },
-  {
-    name: 'fetchFuturesPayouts',
-    method: 'GET',
-    path: '/api/v1/futures/payouts',
-    product: 'derivatives',
-
-    summary: 'This account’s profit payouts: paid, or owed while the clearing pot is short',
-  },
-  {
-    name: 'fetchFundingPayments',
-    method: 'GET',
-    path: '/api/v1/positions/:id/funding-payments',
-    product: 'derivatives',
-
-    summary: 'Funding paid and received on one position',
-  },
-  {
-    name: 'closeAllPositions',
-    method: 'POST',
-    path: '/api/v1/futures/positions/close-all',
-    product: 'derivatives',
-
-    summary: 'Close every open position, or those in one market; clientBatchId is required',
-  },
-  {
-    name: 'fetchMarginSummary',
-    method: 'GET',
-    path: '/api/v1/futures/margin-summary',
-    product: 'derivatives',
-
-    summary: 'This account’s futures margin in one summary',
-  },
-  {
-    name: 'fetchPositionMode',
-    method: 'GET',
-    path: '/api/v1/futures/position-mode',
-    product: 'derivatives',
-
-    summary: 'This account’s position mode',
-  },
-  {
-    name: 'setPositionMode',
-    method: 'PUT',
-    path: '/api/v1/futures/position-mode',
-    product: 'derivatives',
-
-    summary: 'Change this account’s position mode',
-  },
-  {
-    name: 'setFuturesLeverage',
-    method: 'POST',
-    path: '/api/v1/futures/leverage',
-    product: 'derivatives',
-
-    summary: 'The same leverage change as POST /api/v1/positions/leverage',
-    refusals: [{ status: '400', codes: ['trade.leverage_too_high', 'trade.leverage_would_liquidate', 'trade.insufficient_margin'] }],
-  },
-  {
-    name: 'calculateFuturesRisk',
-    method: 'POST',
-    path: '/api/v1/futures/calculator',
-    product: 'derivatives',
-
-    summary: 'Margin, liquidation price and tier for a position you describe; nothing is placed',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'fetchCollateral',
-    method: 'GET',
-    path: '/api/v1/futures/collateral',
-    product: 'derivatives',
-
-    summary: 'Collateral by class, the buying power it leaves, and the classes refused with their code',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'createConditionalOrder',
-    method: 'POST',
-    path: '/api/v1/futures/conditional-orders',
-    product: 'derivatives',
-
-    summary: 'Place a conditional order that arms on its trigger',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'fetchConditionalOrders',
-    method: 'GET',
-    path: '/api/v1/futures/conditional-orders',
-    product: 'derivatives',
-
-    summary: 'This account’s conditional orders',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'fetchConditionalOrder',
-    method: 'GET',
-    path: '/api/v1/futures/conditional-orders/:id',
-    product: 'derivatives',
-
-    summary: 'One conditional order',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'cancelConditionalOrder',
-    method: 'DELETE',
-    path: '/api/v1/futures/conditional-orders/:id',
-    product: 'derivatives',
-
-    summary: 'Cancel one conditional order',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'setPositionProtection',
-    method: 'PUT',
-    path: '/api/v1/positions/:id/protection',
-    product: 'derivatives',
-
-    summary: 'Set the protective orders of one position',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'fetchPositionRiskStop',
-    method: 'GET',
-    path: '/api/v1/positions/:id/risk-stop',
-    product: 'derivatives',
-
-    summary: 'The pre-liquidation stop on one position, its close price and the margin ratio now',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'setPositionRiskStop',
-    method: 'PUT',
-    path: '/api/v1/positions/:id/risk-stop',
-    product: 'derivatives',
-
-    summary: 'Set or clear the pre-liquidation stop of one position',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'fetchEntryProtection',
-    method: 'GET',
-    path: '/api/v1/futures/entry-protection',
-    product: 'derivatives',
-
-    summary: 'What each opening order asked to be protected with, and how far its legs have armed',
-    signedOut: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'createFuturesOrder',
-    method: 'POST',
-    path: '/api/v1/futures/orders',
-    product: 'derivatives',
-
-    summary: 'Place a futures order in the book',
-    signedOutWithoutMatching: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'fetchFuturesOrders',
-    method: 'GET',
-    path: '/api/v1/futures/orders',
-    product: 'derivatives',
-
-    summary: 'This account’s futures orders',
-    signedOutWithoutMatching: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'fetchFuturesOrder',
-    method: 'GET',
-    path: '/api/v1/futures/orders/:id',
-    product: 'derivatives',
-
-    summary: 'One futures order: where it came from, its label, what its hold did',
-    onlyWithFuturesMatching: true,
-  },
-  {
-    name: 'fetchFuturesExecutions',
-    method: 'GET',
-    path: '/api/v1/futures/executions',
-    product: 'derivatives',
-
-    summary: 'This account’s futures executions: fills, liquidations and auto-deleverages',
-    onlyWithFuturesMatching: true,
-  },
-  {
-    name: 'cancelFuturesOrder',
-    method: 'DELETE',
-    path: '/api/v1/futures/orders/:id',
-    product: 'derivatives',
-
-    summary: 'Cancel one futures order',
-    signedOutWithoutMatching: TRADE_UNAUTHENTICATED,
-  },
-  {
-    name: 'createSplitFuturesOrder',
-    method: 'POST',
-    path: '/api/v1/futures/orders/split',
-    product: 'derivatives',
-
-    summary: 'Place one futures order as several children; the answer lists each child placed',
-    onlyWithFuturesMatching: true,
-  },
-  {
-    name: 'reversePosition',
-    method: 'POST',
-    path: '/api/v1/positions/:id/reverse',
-    product: 'derivatives',
-
-    summary: 'Close a position and open the opposite one; the same request id never places a leg twice',
-    onlyWithFuturesMatching: true,
-  },
-  {
-    name: 'previewPosition',
-    method: 'POST',
-    path: '/api/v1/positions/preview',
-    product: 'derivatives',
-
-    summary: 'The risk of a futures position before it opens; nothing is placed',
-    signedOut: TRADE_UNAUTHENTICATED,
   },
   {
     name: 'previewGreeksWhatIf',
@@ -2111,76 +1622,12 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Approve a rotation request. A key never approves its own: refused identity.rotation_self_approval',
   },
   {
-    name: 'fetchConvertExport',
-    method: 'GET',
-    path: '/api/v1/convert/export',
-    product: 'accounts',
-
-    summary: 'This account’s convert history as a CSV file',
-  },
-  {
     name: 'fetchCopyExport',
     method: 'GET',
     path: '/api/v1/copy/export',
     product: 'accounts',
 
     summary: 'This account’s copy-trading history as a CSV file',
-  },
-  {
-    name: 'createLeadOrder',
-    method: 'POST',
-    path: '/api/v1/copy/lead/orders',
-    product: 'accounts',
-    summary: 'Place an order as an approved copy-trading lead, on an instrument your lead listing names; then as Place an order',
-  },
-  {
-    name: 'fetchRfqExport',
-    method: 'GET',
-    path: '/api/v1/rfq/export',
-    product: 'accounts',
-
-    summary: 'This account’s request-for-quote history as a CSV file',
-  },
-  {
-    name: 'fetchGridBots',
-    method: 'GET',
-    path: '/api/v1/bots/grid',
-    product: 'spot',
-
-    summary: 'This account’s spot grid bots',
-  },
-  {
-    name: 'fetchGridBot',
-    method: 'GET',
-    path: '/api/v1/bots/grid/:id',
-    product: 'spot',
-
-    summary: 'One spot grid bot, with its levels and orders',
-  },
-  {
-    name: 'createGridBot',
-    method: 'POST',
-    path: '/api/v1/bots/grid',
-    product: 'spot',
-
-    summary: 'Start a neutral spot grid bot; the same clientId returns the same bot',
-  },
-  {
-    name: 'stopGridBot',
-    method: 'POST',
-    path: '/api/v1/bots/grid/:id/stop',
-    product: 'spot',
-
-    summary: 'Stop a grid bot; what it bought stays in the balance (settlement keep)',
-  },
-  {
-    name: 'withdrawGridProfit',
-    method: 'POST',
-    path: '/api/v1/bots/grid/:id/withdraw',
-    product: 'spot',
-
-    summary:
-      'Refused for every key (403 trade.api_withdraw_not_allowed): no API key or bot can withdraw; you withdraw from the venue with your own wallet, and nothing moves',
   },
   {
     name: 'fetchRecurringBuys',
@@ -2239,14 +1686,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     product: 'spot',
 
     summary: 'End a recurring buy; what it bought is sold back to the quote once',
-  },
-  {
-    name: 'fetchAlgoOrders',
-    method: 'GET',
-    path: '/api/v1/algo',
-    product: 'spot',
-
-    summary: 'Your algo orders (TWAP, VWAP, POV, chase), newest first; limit is required',
   },
   {
     name: 'fetchAlgoOrder',
@@ -2448,8 +1887,6 @@ export function openApiDocument() {
       'x-access': route.access,
       'x-scopes': scopes,
       'x-signed-out': signedOut,
-      ...(route.signedOutWithoutMatching ? { 'x-signed-out-without-futures-matching': route.signedOutWithoutMatching } : {}),
-      ...(route.onlyWithFuturesMatching ? { 'x-only-with': 'futures-matching' } : {}),
       'x-cost': CALL_COST,
       responses,
     };
@@ -2463,8 +1900,7 @@ export function openApiDocument() {
         'Every trading REST route, each once, as GET /api/v1/routes lists it. x-access says who may call it: public answers ' +
         'without a key, private needs a key or a session, internal is service to service only. x-scopes is every permission ' +
         'an API key needs. x-signed-out is the refusal a caller with no credential gets: its status, the body field and the ' +
-        'code. x-only-with futures-matching marks a route mounted only while futures orders go through matching. x-cost is ' +
-        'what one call takes from the rate-limit bucket. Amounts are decimal strings. No server is listed: the owner has not ' +
+        'code. x-cost is what one call takes from the rate-limit bucket. Amounts are decimal strings. No server is listed: the owner has not ' +
         'set the hosts (see /developers/hosts).',
     },
     tags: PRODUCTS.map((name) => ({ name })),

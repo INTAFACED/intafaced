@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { EDGE, ORIGIN, DEVICE_KEY, ROOT, json, stackUrl, worldState } from './stack.mjs';
+import { ROOT, stackUrl, worldState } from './stack.mjs';
 import { declaredWorld } from './world-line.mjs';
 import { STATUS_MS, healStack } from './services.mjs';
 
@@ -11,7 +11,8 @@ import { STATUS_MS, healStack } from './services.mjs';
  * Putting the shared world back between journey files (world-line.mjs, held by tooling/scripts/journey-world.mjs). Each file declares, in its
  * `// World:` line, what it changes; before the next file's first step this takes down what the last file left:
  *
- * - book: every open order, running algo and running grid bot of the TEST accounts the file signed up or acted as.
+ * - restart: a service the file left down is started again;
+ * - book: nothing. We run no order book, so no order of a TEST account rests on one.
  *
  * The TEST venue is not put back: each file gets one of its own (`ownVenueFor`, below), whatever its line says.
  *
@@ -32,87 +33,19 @@ function worldOf(file) {
   }
 }
 
-/** One account's own session on Edge, or null when it cannot sign in (an account with an authenticator, a frozen one). */
-async function sessionOf(who) {
-  const res = await fetch(`${EDGE}/api/identity/trpc/auth.login`, {
-    method: 'POST',
-    headers: { origin: ORIGIN, 'content-type': 'application/json' },
-    body: JSON.stringify({ deviceKey: DEVICE_KEY, identifier: who.email, password: who.password }),
-    signal: AbortSignal.timeout(10_000),
-  }).then(json);
-  const token = res.body?.result?.data?.accessToken;
-  if (!token) return null;
-  return (method, route, body) =>
-    fetch(`${EDGE}${route}`, {
-      method,
-      headers: { origin: ORIGIN, authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(10_000),
-    }).then(json);
-}
-
-const rows = (body, ...keys) => {
-  if (Array.isArray(body)) return body;
-  for (const k of keys) if (Array.isArray(body?.[k])) return body[k];
-  return [];
-};
-const ACTIVE_ALGO = new Set(['active', 'paused']); // svc-trade's AlgoStatus that can still send a slice
-const STOPPABLE_GRID = new Set(['initializing', 'running', 'paused_range']); // svc-trade grid-service.ts STOPPABLE
-
-/** Everything one account still has working on the shared books, taken down. Returns what was left, in words. */
-async function clearAccountBooks(who) {
-  const call = await sessionOf(who);
-  if (!call) return [`${who.email}: could not sign in to take its orders down`];
-  const left = [];
-  const ok = (res) => res.status < 300 || res.status === 404 || res.status === 409;
-  // Spot (and whatever else the one cancel-all takes), then each futures order on its own.
-  const all = await call('DELETE', '/api/v1/orders');
-  if (!ok(all)) left.push(`${who.email}: cancel-all answered ${all.status}`);
-  /** A list read, or null after saying it could not be read (so nothing it would have listed is taken for gone). */
-  const list = async (route, what, ...keys) => {
-    const res = await call('GET', route);
-    if (res.status === 200) return rows(res.body, ...keys);
-    left.push(`${who.email}: could not list its ${what} (${res.status})`);
-    return [];
-  };
-  for (const o of await list('/api/v1/futures/orders?scope=open&limit=100', 'open futures orders', 'orders', 'items')) {
-    const id = o.orderId ?? o.id;
-    const res = await call('DELETE', `/api/v1/futures/orders/${encodeURIComponent(id)}`);
-    if (!ok(res)) left.push(`${who.email}: futures order ${id} answered ${res.status}`);
-  }
-  for (const a of await list('/api/v1/algo?limit=500', 'algos', 'rows', 'items')) {
-    if (!ACTIVE_ALGO.has(String(a.status ?? a.state ?? '').toLowerCase())) continue;
-    const res = await call('POST', `/api/v1/algo/${encodeURIComponent(a.id)}/cancel`);
-    if (!ok(res)) left.push(`${who.email}: algo ${a.id} answered ${res.status}`);
-  }
-  for (const g of await list('/api/v1/bots/grid', 'grid bots', 'bots', 'items')) {
-    if (!STOPPABLE_GRID.has(String(g.state ?? g.status ?? ''))) continue;
-    const res = await call('POST', `/api/v1/bots/grid/${encodeURIComponent(g.id)}/stop`, { settlement: 'keep' });
-    if (!ok(res)) left.push(`${who.email}: grid bot ${g.id} answered ${res.status}`);
-  }
-  return left;
-}
-
-/** The restore's own time, under journey.mjs's 150 s for the worldBetweenFiles fixture, and what taking orders down keeps. */
+/** The restore's own time, under journey.mjs's 150 s for the worldBetweenFiles fixture. */
 const RESTORE_MS = 140_000;
-const BOOK_RESERVE_MS = 20_000;
 
 /**
- * Put back what the journey file `file` declared it changes, for the TEST `accounts` it signed up or acted as.
- * Returns what it printed.
+ * Put back what the journey file `file` declared it changes. Returns what it printed.
  */
-async function restoreWorld(file, { accounts = [] }) {
+async function restoreWorld(file) {
   const parts = worldOf(file);
   const said = [];
   if (parts.has('restart')) {
     // A service the file restarted answers again before anything else here signs in (services.mjs). The heal's start
-    // gets what the restore's own time (journey.mjs, 150 s) leaves after the book's.
-    const healMs = RESTORE_MS - BOOK_RESERVE_MS - 2 * STATUS_MS;
-    said.push(...(await healStack({ healMs })));
-  }
-  if (parts.has('book')) {
-    const cleared = await Promise.all(accounts.map((who) => clearAccountBooks(who).catch((err) => [`${who.email}: ${err.message}`])));
-    for (const lines of cleared) said.push(...lines);
+    // gets what the restore's own time (journey.mjs, 150 s) leaves.
+    said.push(...(await healStack({ healMs: RESTORE_MS - 2 * STATUS_MS })));
   }
   for (const line of said) console.log(`WORLD RESTORE after ${file.split('/').at(-1)}: ${line}`);
   return said;
@@ -198,7 +131,7 @@ export async function enterFile(file) {
     if (last.venueId) process.env[VENUE_ID_SETTING] = last.venueId;
     return;
   }
-  if (last.file) await restoreWorld(last.file, last);
+  if (last.file) await restoreWorld(last.file);
   const venue = await ownVenueFor();
   for (const line of venue.said) console.log(`WORLD RESTORE before ${file.split('/').at(-1)}: ${line}`);
   worldState.write({ file, accounts: [], venueId: venue.id });

@@ -1,8 +1,5 @@
-import { z } from 'zod';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
-import { lifecycleAdmissionProofSchema } from '../lifecycle-proof.js';
 import { REGULAR_FEE_TIER } from './fee-schedule.js';
-import type { EngineSubmitRequest } from './matching-client.js';
 import type { Market, OrderRecord, OrderSide, OrderStatus, OrderType, RecoveryReason, TimeInForce } from './types.js';
 
 export interface MarketRow {
@@ -139,77 +136,11 @@ export interface OrderRow {
   reject_code: string | null;
   recovery_reason: RecoveryReason | null;
   reconciliation_key: string | null;
-  lifecycle_proof: unknown | null;
-  engine_request?: unknown | null;
   replacement_of: string | null;
   replacement_request_hash: string | null;
   session_id: string | null;
   api_key_id: string | null;
   created_at: Date;
-}
-
-function readLifecycleProof(value: unknown): OrderRecord['lifecycleProof'] {
-  if (value == null) return null;
-  const parsed = typeof value === 'string' ? (JSON.parse(value) as unknown) : value;
-  return lifecycleAdmissionProofSchema.parse(parsed);
-}
-
-const engineComboLegSchema = z.object({
-  name: z.string().nullable(),
-  ratio: z.string().nullable(),
-  strike: z.string().nullable(),
-  expiry: z.string().nullable(),
-});
-
-const engineSubmitRequestSchema: z.ZodType<EngineSubmitRequest> = z
-  .object({
-    orderId: z.string().min(1),
-    accountId: z.string().min(1),
-    type: z.enum(['market', 'limit', 'stop', 'stop_limit', 'option']),
-    side: z.enum(['buy', 'sell']),
-    qty: z.string().min(1),
-    price: z.string().nullable().optional(),
-    stopPrice: z.string().nullable().optional(),
-    stopPx: z.string().nullable().optional(),
-    tif: z.enum(['GTC', 'IOC', 'FOK', 'PO', 'MOC', 'GTD', 'GTT']),
-    expireAt: z.string().optional(),
-    reduceOnly: z.boolean().optional(),
-    iceberg: z.boolean().optional(),
-    displayQty: z.string().nullable().optional(),
-    trail: z.string().nullable().optional(),
-    mark: z.string().nullable().optional(),
-    minQty: z.string().nullable().optional(),
-    aon: z.boolean().optional(),
-    peg: z.boolean().optional(),
-    midpoint: z.boolean().optional(),
-    relative: z.boolean().optional(),
-    auction: z.boolean().optional(),
-    benchmark: z.boolean().optional(),
-    collar: z.boolean().optional(),
-    min: z.string().nullable().optional(),
-    max: z.string().nullable().optional(),
-    strike: z.string().nullable().optional(),
-    expiry: z.string().nullable().optional(),
-    exercise: z.boolean().optional(),
-    assign: z.boolean().optional(),
-    combo: z.boolean().optional(),
-    legs: z.array(engineComboLegSchema).nullable().optional(),
-    lifecycleProof: lifecycleAdmissionProofSchema.optional(),
-  })
-  .passthrough();
-
-function readEngineRequest(value: unknown): EngineSubmitRequest | null {
-  if (value == null) return null;
-  let parsed: unknown = value;
-  if (typeof value === 'string') {
-    try {
-      parsed = JSON.parse(value);
-    } catch {
-      return null;
-    }
-  }
-  const checked = engineSubmitRequestSchema.safeParse(parsed);
-  return checked.success ? checked.data : null;
 }
 
 export function toOrder(row: OrderRow): OrderRecord {
@@ -242,8 +173,6 @@ export function toOrder(row: OrderRow): OrderRecord {
     rejectCode: row.reject_code,
     recoveryReason: row.recovery_reason,
     reconciliationKey: row.reconciliation_key,
-    lifecycleProof: readLifecycleProof(row.lifecycle_proof),
-    engineRequest: readEngineRequest(row.engine_request),
     replacementOf: row.replacement_of,
     replacementRequestHash: row.replacement_request_hash,
     sessionId: row.session_id ?? null,

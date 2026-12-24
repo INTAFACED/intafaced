@@ -1,5 +1,5 @@
 import { tradeOpsRoute } from '@/lib/trade-ops/bff';
-import { proposeRiskSet, readPriceBand, readRisk, readRiskHistory, writeRisk } from '@/lib/trade-ops/desk-reads';
+import { proposeRiskSet, readRisk, readRiskHistory, writeRisk } from '@/lib/trade-ops/desk-reads';
 import type { RiskRead } from '@/lib/trade-ops/desk-parse';
 import type { TradeCtx } from '@/lib/trade-ops/edge';
 import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
@@ -30,22 +30,10 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
   const market = body.market;
 
   if (action === 'read') {
-    const [current, history, band] = await Promise.all([
-      readRisk(ctx, market),
-      readRiskHistory(ctx, market),
-      body.band === true ? readPriceBand(ctx, market) : null,
-    ]);
+    const [current, history] = await Promise.all([readRisk(ctx, market), readRiskHistory(ctx, market)]);
     if (current.kind !== 'ok') return current;
     if (history.kind !== 'ok') return history;
-    return ok<RiskRead>(
-      {
-        current: current.data,
-        history: history.data,
-        band: band?.kind === 'ok' ? band.data : null,
-        bandRefusal: band === null || band.kind === 'ok' ? null : band.message,
-      },
-      current.asOf,
-    );
+    return ok<RiskRead>({ current: current.data, history: history.data }, current.asOf);
   }
 
   if (action !== 'hash' && action !== 'propose' && action !== 'apply')

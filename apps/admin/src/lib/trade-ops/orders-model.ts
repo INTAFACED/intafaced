@@ -111,7 +111,7 @@ export interface HoldExplanation {
 
 export function explainHold(reason: string | null): HoldExplanation {
   const meaning =
-    'Funds for this order are reserved. The outcome at the matching engine is not known. The reconcile sweep in svc-trade decides it; an operator cannot force it from here.';
+    'Funds for this order are reserved. The outcome at our own order book, which we no longer run, was never known. Nothing settles it by itself, and an operator cannot force it from here.';
   switch (reason) {
     case 'OUTCOME_UNKNOWN':
       return {
