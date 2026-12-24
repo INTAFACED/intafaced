@@ -403,6 +403,31 @@ pub fn build_books() -> Json {
                     ),
                 ),
                 (
+                    "builderFeeEarn",
+                    post(
+                        "builder-fee:test-venue:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:fill-bind",
+                        "trade",
+                        "trade.builder_fee.earned",
+                        Some(Json::obj([
+                            ("venueId", Json::str("test-venue")),
+                            (
+                                "venueAccount",
+                                Json::str("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+                            ),
+                            ("fillId", Json::str("fill-bind")),
+                            ("userId", Json::str(UA)),
+                        ])),
+                        vec![
+                            leg(av("house", "fees:builder", "USDT"), "debit", "1"),
+                            leg(
+                                av("treasury", "venue-builder-fee:test-venue", "USDT"),
+                                "credit",
+                                "1",
+                            ),
+                        ],
+                    ),
+                ),
+                (
                     "chargeEarnTrade",
                     post(
                         "charge:earned:trade:sale-bind",

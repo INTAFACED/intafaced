@@ -337,7 +337,6 @@ export async function createDeveloperKey(
     if (twin) return twin;
     throw err;
   }
-  // Copy trading left the code until its turn (project-state decision PR #5314), so nobody is an approved lead.
   if (checked.scopes.includes('copy:lead')) {
     throw new DeveloperKeyError('A lead trading key is only for an approved lead', 'identity.key_lead_not_approved');
   }

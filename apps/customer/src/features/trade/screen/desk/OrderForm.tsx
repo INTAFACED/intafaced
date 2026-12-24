@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMounted, useTimeout } from '../../../../shared/outside';
 import { useBackoffPoll } from '../../../../shared/backoff-poll';
 import { useResource } from '../../../../shared/resource';
@@ -15,7 +15,7 @@ import type { BookPick } from './OrderBook';
 import { deskCopy } from './copy';
 import { useDeskApi, useFeeToken, useMyFees, useOpenOrders, useRefreshPrivate } from './data';
 import { feeTokenChoice, type FeeTokenChoice } from './fee-token';
-import { Amount, Bone, Button, Checkbox, DateInput, StateBlock } from '@intafaced/ui/lit';
+import { Amount, Bone, Button, DateInput, StateBlock } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice, refusalCopy, type Loadable } from './deps';
 import { SPOT_TICKET_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';

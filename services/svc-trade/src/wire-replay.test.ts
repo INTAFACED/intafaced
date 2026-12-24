@@ -227,16 +227,13 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const userVenueWiring = wireUserVenue({ app, sql, bus, stepUp, perks, outS2s: undefined, doorS2s: undefined });
   const { userVenueDoors, userVenue, userVenueRouter, userVenueStore, venueListings, venueDelistingNotices, venueSellQuotes } =
     userVenueWiring;
-  const {
-    agentAccountStore,
-    agentAccountValues,
-    agentAccounts,
-    agentOrders,
-    agentActivity,
-    agentDesk,
-    ownAgentTrading,
-    ownAgentRebalance,
-  } = wireVenueAgents({ sql, userVenue, stepUp, outS2s: undefined, agentConnectionStore });
+  const { agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } = wireVenueAgents({
+    sql,
+    userVenue,
+    stepUp,
+    outS2s: undefined,
+    agentConnectionStore,
+  });
   const protectionTier: ReturnType<typeof createLiveTierClient> = stub('protectionTier');
   const venueProtections = userVenue
     ? new VenueProtections({
@@ -292,7 +289,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     now: () => new Date('2026-06-01T00:00:00.000Z'),
     marketIdBySymbol: async (symbol) => (await trade.marketBySymbol(symbol))?.id ?? null,
   });
-  const readPlatformPauses = () => platformPauses.snapshot();
   const signalDesk = new SignalDesk({
     sql,
     now: () => new Date('2026-06-01T00:00:00.000Z'),

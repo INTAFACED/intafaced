@@ -120,7 +120,7 @@ fn binding_posts_an_allowed_pair_signed_by_that_services_own_key_and_refuses_ano
         let Some((_db, k)) = bound(Some(mode)) else {
             return;
         };
-        let body = cb("budgetFund");
+        let body = cb("builderFeeEarn");
         booked(k.keyed("svc-trade", "/trpc/post", &body));
         assert_eq!(k.rows(&s(&body, "idempotencyKey")), 1);
         assert!(counts(&k).is_empty(), "{mode:?}: {:?}", counts(&k));
@@ -171,7 +171,7 @@ fn binding_counts_and_logs_an_off_list_key_signed_post_and_refuses_it_in_dual_mo
     let Some((_db, k)) = bound(Some(Mode::Dual)) else {
         return;
     };
-    let body = cb("budgetFund");
+    let body = cb("builderFeeEarn");
     refused(
         k.keyed("svc-agents", "/trpc/post", &body),
         403,
@@ -192,7 +192,7 @@ fn binding_keypair_refuses_the_shared_secret_before_anything_is_judged() {
     let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
         return;
     };
-    let body = cb("budgetFund");
+    let body = cb("builderFeeEarn");
     refused(
         k.shared("svc-trade", "/trpc/post", &body),
         401,
@@ -207,7 +207,7 @@ fn binding_does_not_fall_back_to_the_shared_secret_when_a_key_signed_call_fails(
     let Some((_db, k)) = bound(Some(Mode::Dual)) else {
         return;
     };
-    let body = cb("budgetFund");
+    let body = cb("builderFeeEarn");
     let text = body.compact();
     let mut headers = k.keyed_headers("svc-trade", "/trpc/post", &text, "svc-bank");
     headers.extend(legacy_headers("svc-trade", SECRET, &text, system_seconds()).unwrap());
@@ -221,7 +221,7 @@ fn binding_refuses_a_replay_of_the_same_signed_post() {
     let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
         return;
     };
-    let body = cb("budgetFund");
+    let body = cb("builderFeeEarn");
     let text = body.compact();
     let headers = k.keyed_headers("svc-trade", "/trpc/post", &text, "svc-ledger");
     booked(k.send_with("/trpc/post", &text, &headers));
@@ -238,7 +238,7 @@ fn binding_refuses_a_call_signed_for_another_audience() {
     let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
         return;
     };
-    let body = cb("budgetFund");
+    let body = cb("builderFeeEarn");
     let text = body.compact();
     let headers = k.keyed_headers("svc-trade", "/trpc/post", &text, "svc-bank");
     let (status, res) = k.send_with("/trpc/post", &text, &headers);

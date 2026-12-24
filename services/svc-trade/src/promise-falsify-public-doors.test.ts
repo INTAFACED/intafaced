@@ -4,7 +4,6 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger } from '@intafaced/ledger-client';
 import { createTradeRouter } from './router.js';
 import { TradeError } from './spot/types.js';
 import { registerPublicRest, fakeMarket } from './public-rest.js';
@@ -21,7 +20,6 @@ afterEach(() => {
 
 const EDGE_SECRET = 'trade-promise-falsify-public-doors-edge-secret-32';
 const USER = '11111111-1111-4111-8111-111111111111';
-const LEADER = '22222222-2222-4222-8222-222222222222';
 const SESSION = '33333333-3333-4333-8333-333333333333';
 
 const edgeContext = createEdgeContext({ secret: EDGE_SECRET, serviceName: 'svc-trade' });
@@ -68,21 +66,6 @@ async function mountTrpc(): Promise<{ app: ReturnType<typeof Fastify> }> {
   });
   await app.ready();
   return { app };
-}
-
-async function postTrpc(
-  app: ReturnType<typeof Fastify>,
-  path: string,
-  input: Record<string, unknown>,
-  headers: Record<string, string> = signedHeaders(),
-): Promise<{ statusCode: number; body: WireBody }> {
-  const res = await app.inject({
-    method: 'POST',
-    url: `/trpc/${path}`,
-    headers: { 'content-type': 'application/json', ...headers },
-    payload: input,
-  });
-  return { statusCode: res.statusCode, body: res.json() as WireBody };
 }
 
 async function getTrpc(
