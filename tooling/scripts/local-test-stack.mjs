@@ -540,8 +540,9 @@ const BUSY_PARTS = ['edge', 'trade', 'test-venue', 'test-venue-b'];
 /**
  * The page keeps a process of its own. A process takes in one new connection per listener each turn of its loop, and with every
  * service in that loop a turn is long: people arrived faster than the page let them in, and it stopped answering anyone.
+ * The TEST chain holds people's test coins, and in the shared process it ended with the services at every new version (#17396).
  */
-const runsInHost = (name) => useSingleHost() && name !== 'customer' && !(BUSY_PARTS.includes(name) && publicOrigin());
+const runsInHost = (name) => useSingleHost() && name !== 'customer' && !([...BUSY_PARTS, 'chain'].includes(name) && publicOrigin());
 const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
 
 let cachedHostMark;
@@ -2207,7 +2208,7 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
   renewed = await startNewAnvil(
     procs,
     bin,
-    useSingleHost() ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
+    runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
   );
   await waitForChain();
   const hash = chainSeedHash();
