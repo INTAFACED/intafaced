@@ -744,7 +744,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     title = !all.length
       ? `You have no open trade${a ? ` in ${nameOf(a)}` : ''} that can lose`
       : held.length
-        ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose ${usd(Math.abs(v), false)} down to ${held.length === 1 ? 'the stop' : 'their stops'}`
+        ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(Math.abs(v), false)} down to ${held.length === 1 ? 'the stop' : 'their stops'}`
         : dark.length
           ? `${mine.replace(/ trades?$/, '')} stop${dark.length === 1 ? '' : 's'} can’t be read right now`
           : all.length === 1

@@ -3,7 +3,7 @@ import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
@@ -107,10 +107,15 @@ export function Ends({
     <div className="ends read">
       <div className={`end${s ? '' : ' none'}`}>
         <span>Stop</span>
-        <strong className={s ? tone(stop.most) : 'warn'}>{s ? makes(stop.most) : 'None'}</strong>
+        <strong className={s ? tone(stop.makes) : 'warn'}>{s ? makes(stop.makes) : 'None'}</strong>
         <small>
           {s
-            ? `${stop.near ? `at most, at ${priced(m, s)}. ${makes(stop.near)} if it fills at ${priced(m, v.price)}` : `at ${priced(m, s)}`}${stop.whole ? `${stop.near ? '.' : ' for this order.'} The whole trade: ${makes(stop.whole)}` : ''}`
+            ? [
+                `about, at ${priced(m, s)}${stop.whole ? ' for this order' : ''}`,
+                ...(stop.near ? [`${STOP_SAYS.opened(priced(m, v.price))}: ${makes(stop.near)}`] : []),
+                ...(stop.reach ? [`${STOP_SAYS.reach(priced(m, stop.reach.price))}: ${makes(stop.reach.makes)}`] : []),
+                ...(stop.whole ? [`The whole trade: ${makes(stop.whole)}`] : []),
+              ].join('. ')
             : 'all of it can go'}
         </small>
       </div>
@@ -148,7 +153,7 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
     market,
     lines: [
       ...others(all).filter((l) => !(stop && l.kind === 'stop') && !(target && l.kind === 'target')),
-      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${makes(ends[0].most)}`, kind: 'stop' as const, bright: true }] : []),
+      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${makes(ends[0].makes)}`, kind: 'stop' as const, bright: true }] : []),
       ...(target
         ? [{ id: 'new:target', price: target, word: `Target ${makes(ends[1].makes)}`, kind: 'target' as const, bright: true }]
         : []),

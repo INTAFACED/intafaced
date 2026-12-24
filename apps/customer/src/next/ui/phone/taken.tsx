@@ -94,7 +94,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
         {taking.is === 'open' ? (
           <>
             <Amount
-              label="You can lose"
+              label="Loss at the stop"
               unit="$"
               text={x.text}
               set={x.type}
@@ -119,7 +119,7 @@ export function TakenForm({ at }: { at: number }): JSX.Element {
             ) : null}
             <div className="facts">
               <Fact name={stop.at ? `If the stop at ${priced(m, stop.at)} fires` : 'If the stop fires'}>
-                {stop.most ? <span className={tone(stop.most)}>{makes(stop.most)}</span> : '–'}
+                {stop.makes ? <span className={tone(stop.makes)}>{makes(stop.makes)}</span> : '–'}
               </Fact>
               {t.target ? (
                 <Fact name="At the target">{target.makes ? <span className={tone(target.makes)}>{makes(target.makes)}</span> : '–'}</Fact>
