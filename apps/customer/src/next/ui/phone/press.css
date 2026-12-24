@@ -12,7 +12,9 @@
   --hl: 0.7px;
   --r: calc(5px * var(--k));
   --quick: 0.12s cubic-bezier(0.2, 0, 0, 1);
-  --plate: rgba(var(--t1), 0.17);
+  /* What is chosen: a breath of light on the same glass and a thin line, never a grey slab. */
+  --plate: rgba(var(--t3), 0.1);
+  --plate-line: rgba(var(--t1), 0.36);
   /* The one thing to do, all of it in these lines: the plate, the light that comes over it under the pointer, the plate while it is pressed, what a hold
      fills up with, and the line, brightest at its top like the edge of every glass. */
   --main: rgb(8, 27, 23);
@@ -130,6 +132,7 @@
   }
   &:is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true']) {
     background: var(--plate);
+    border-color: var(--plate-line);
     color: var(--w1);
     &.up,
     &.down {
@@ -372,6 +375,7 @@
     top: 0;
     border-radius: calc(var(--r) - 2px);
     background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
     transition:
       transform 0.2s cubic-bezier(0.3, 0, 0, 1),
       width 0.2s cubic-bezier(0.3, 0, 0, 1);
@@ -487,6 +491,7 @@
     transition: none;
   }
   &.on:not(.v-group) {
-    background: rgba(var(--t2), 0.13);
+    background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
   }
 }
