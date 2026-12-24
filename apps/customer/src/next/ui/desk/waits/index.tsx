@@ -2,6 +2,7 @@
 import { toPixel } from '../../../base/dec.ts';
 import { atStop, atTarget } from '../../../base/exits.ts';
 import { still } from '../../../base/still';
+import { whileAway } from '../../../base/waits.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Danger, Draft, Live, Preview, Step } from '../../../plug';
 import type { Leaving, Wait, WaitLook, When } from '../../../plug/waits';
@@ -166,7 +167,7 @@ export function WaitCard({ look }: { look: WaitLook }) {
         <small>
           {look.closes ? <Closes at={look.closes} wide /> : 'At the trigger'}
           <br />
-          Until {day(look.until)} {clock(look.until)}, while this page is open
+          {whileAway(look)}
         </small>
       </div>
       {look.warns && <p className="warn">{look.warns}</p>}

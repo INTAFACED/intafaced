@@ -155,8 +155,7 @@
     .a-chip,
     .a-older,
     .x,
-    .tn-shut,
-    .tone-press
+    .tn-shut
   ):not([aria-pressed='true'], [aria-checked='true'], [aria-selected='true']) {
   background: none;
   color: var(--w2);
@@ -184,7 +183,7 @@
     .item.need:first-child > em,
     .ttl + .need > em,
     .c-bar .main,
-    .top > :not(.tone-press)
+    .top > *
   ) {
   border-color: transparent;
   background: var(--main);

@@ -1,6 +1,6 @@
 /**
- * An order that waits for the market: "if btc closes the hour below 44k, close half". It waits here and not at the exchange, so it
- * watches only while a page is open. It gives control; a stop protects. What it waited for is read from the market's own candles, also
+ * An order that waits for the market: "if btc closes the hour below 44k, close half". It waits with us and not at the exchange: our service
+ * watches, also while no page is open, and then it asks. It gives control; a stop protects. What it waited for is read from the market's own candles, also
  * for the time nobody looked, and is always said with its moment.
  */
 import type { Dec, Draft, Live, MarketId, Preview, Refused, Time } from '../plug.ts';

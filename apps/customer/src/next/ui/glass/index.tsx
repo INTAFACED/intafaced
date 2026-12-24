@@ -1,5 +1,5 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps } from '../../base/house.ts';
 import { usePrices } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -21,7 +21,7 @@ import { MarketsRoom } from './markets.tsx';
 import { MoneyRoom } from './money.tsx';
 import { Me } from './me.tsx';
 import { Dock, Stage, useStageKeys, type RoomProps } from './stage.tsx';
-import { Drop, Tuner, useTuner } from './tuner.tsx';
+import { Tuner, useTuner } from './tuner.tsx';
 import { standAt, useWayBack, visitOf } from './way-back.ts';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
@@ -107,7 +107,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
     [plug, open, times, cmd, leave, elsewhere],
   );
   // The strip of colours lies over everything, so Escape takes it away first.
-  const [tuner, tune] = useTuner(false);
+  const [tuner, tune] = useTuner();
   useStageKeys(tuner || trail.length > 0, () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
   useStageKeys(!tuner && !trail.length, () => times.line.now());
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.amount).join());
@@ -129,9 +129,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
                 <Mark />
               </span>
               <Palette plug={plug} cmd={cmd} go={(p) => open('home', 0, '', p)} />
-              <Who plug={plug} leave={leave} out={out}>
-                <Drop on={tuner} set={tune} />
-              </Who>
+              <Who plug={plug} leave={leave} out={out} />
             </header>
             <Pane as="nav" className="rail" r={12} edge={16} label="Rooms">
               <Lens<Room>
@@ -185,23 +183,12 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
     </HouseIs.Provider>
   );
 }
-function Who({
-  plug,
-  leave,
-  out,
-  children,
-}: {
-  plug: Plug;
-  leave: ProductProps['leave'];
-  out: ProductProps['out'];
-  children?: ReactNode;
-}): JSX.Element {
+function Who({ plug, leave, out }: { plug: Plug; leave: ProductProps['leave']; out: ProductProps['out'] }): JSX.Element {
   const open = useOpen(),
     who = known(useLive(plug.who)),
     p = usePrices(useLive(plug.quotes));
   return (
     <div className="who">
-      {children}
       <span className={p.live ? 'live' : p.quiet ? '' : 'warn'}>
         <i />
         {p.live ? 'Live' : p.say}
