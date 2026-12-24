@@ -199,6 +199,26 @@ describe('questions about the own account', () => {
       title: '$600.50 can leave your trading account',
       lines: [{ amount: '1000' }, { amount: '399.5' }, { amount: '600.5' }],
     });
+    // Catches: "Spending $0.00" for somebody whose money there only can't be moved, and a held line in the middle of what makes up the sum.
+    const lies = (name: string, mayLeave: string, stuck: readonly (readonly [string, string])[]) =>
+      partial<Place>({ name, mayLeave, stuck: stuck.map(([words, amount]) => ({ why: 'other', words, amount, until: null })) });
+    reads.places.set(
+      known([
+        lies('Trading', '11263.89', [['In coins', '59936.11']]),
+        lies('Your wallet', '5678.18', []),
+        lies('Spending', '0', [['In Spending', '1450']]),
+      ]),
+    );
+    reads.mayLeave.set(known('16942.07'));
+    expect(told('how much can I withdraw')).toMatchObject({
+      title: '$16,942.07 can leave now',
+      lines: [
+        { words: 'Trading', amount: '11263.89' },
+        { words: 'Your wallet', amount: '5678.18' },
+        { words: 'In coins', amount: '59936.11' },
+        { words: 'In Spending', amount: '1450' },
+      ],
+    });
   });
 
   // Catches: "$0.04 for $100 of Bitcoin", the price of a trade, told to somebody who asked what they paid and has paid nothing.
