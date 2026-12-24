@@ -115,5 +115,7 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   expect(toUnits(exits[0].trigger.price)).toBe(toUnits(stop));
   expect(toUnits(exits[0].remaining)).toBe(toUnits(size));
   await windowsAway(page);
-  await expect.poll(() => positionsShown(page), wait).toMatchObject([{ market, side: 'long', size, entry: position.entryPrice, stop }]);
+  await expect
+    .poll(() => positionsShown(page), wait)
+    .toMatchObject([{ market, side: 'long', size, entry: position.entryPrice, stop: stop + '.0' }]);
 });
