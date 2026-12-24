@@ -108,6 +108,7 @@ function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
     ours: new Set(),
     subAccountsInUse: 0,
     loans: '0',
+    onePot: false,
     full: x.full.map(symbolOf),
     sliced: [],
     silent: () => false,
@@ -190,6 +191,21 @@ describe('can I walk away', () => {
     expect(on(true, market('10', '10'))).toMatchObject({ is: 'cant tell', line: expect.stringContaining('BTC is full') });
     for (const unread of [null, [{ symbol: 'BTC-PERP' }]]) expect(on(true, unread).is).toBe('cant tell');
     expect(on(false, market('1', '10')).is).toBe('cant tell');
+  });
+
+  // Catches: a person on practice money who holds a stock with a stop and is never told that they can go.
+  it('is a yes on the practice exchange with a stock too, whose market doesn’t say there which money backs it', () => {
+    const id = 'xyz:NVDA';
+    const x = new Exchange('one for all');
+    x.hours = 24;
+    x.cash.USDC = 20;
+    x.held = [held({ id, shared: false, own: 20 })];
+    x.stops = [stop(95, { id })];
+    const all = ownOf(x);
+    const own = { ...all, markets: all.markets.map((one) => ({ ...one, marginAccount: { known: false } as const })) };
+    const open = [{ symbol: `${id}-PERP`, openInterest: { known: true, value: { size: '1', capSize: null } } }] as const;
+    expect(walkOf({ ...own, ...untold(true, open) }).is).toBe('go');
+    expect(walkOf(own)).toMatchObject({ is: 'cant tell', line: expect.stringContaining('isn’t a market I know') });
   });
 
   it.each<[string, Partial<Own>, RegExp]>([

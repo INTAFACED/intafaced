@@ -6,7 +6,7 @@ title = "intafaced"
 useDefault = true
 
 [allowlist]
-description = "Vendor, fixtures, i18n key names, local-dev anvil keys — real product secrets still fail"
+description = "Other people's code, lockfiles, i18n key names, local-dev anvil keys — real product secrets still fail"
 paths = [
   '''(^|/)vendor/''',
   '''(^|/)node_modules/''',
@@ -14,14 +14,6 @@ paths = [
   '''pnpm-lock\.yaml$''',
   '''package-lock\.json$''',
   '''yarn\.lock$''',
-  '''(^|/)docs/''',
-  '''\.env\.example$''',
-  '''\.env\.sample$''',
-  '''.*\.test\.(ts|tsx|js|mjs|cjs)$''',
-  '''.*\.spec\.(ts|tsx|js|mjs)$''',
-  '''.*\.mutation\.mjs$''',
-  '''(^|/)tooling/uiproof/''',
-  '''(^|/)services/.*/scripts/.*e2e\.mjs$''',
 ]
 regexTarget = "match"
 regexes = [
@@ -42,6 +34,16 @@ regexes = [
   # most of what this file exists to catch.
   '''c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470''',
   '''4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45''',
+]
+
+# The rule that guesses from a name and from randomness meets test files full of made-up keys, so it alone skips them.
+# Every rule that knows a real key's shape reads a test file like any other.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "made-up keys in test files"
+paths = [
+  '''\.(test|spec)\.(ts|tsx|js|mjs|cjs)$''',
 ]
 
 # A 0x + 64-hex value (an EVM private key's shape) under a key-like name, with no stopwords. The default

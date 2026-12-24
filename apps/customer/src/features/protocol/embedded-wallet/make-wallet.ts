@@ -48,13 +48,13 @@ export function walletMaker(clientOf: (provider: ProtocolEmbeddedWalletProvider)
     if (!provider) return { status: 'refused', failure: refusal('wallet.embedded_provider_unset'), provider };
     const client = clientOf(provider);
     if (!client) return { status: 'refused', failure: refusal('wallet.embedded_provider_unwired'), provider };
-    if (!passkey) {
+    if (!passkey && !provider.noPasskey) {
       const fresh = await client.createPasskey();
       if (!fresh.ok)
         return { status: 'no_passkey', failure: fresh.failure, provider, ...(fresh.nothingSent ? { nothingSent: fresh.nothingSent } : {}) };
       passkey = fresh.data;
     }
-    const made = await embedded.create(passkey);
+    const made = await embedded.create(passkey ?? undefined);
     if (!made.ok) {
       if (codeOf(made) === 'wallet.embedded_wallet_mismatch') passkey = null;
       lost = answerLost(made) ? made : null;

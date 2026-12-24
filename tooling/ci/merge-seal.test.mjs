@@ -219,7 +219,7 @@ test("main's run to judge against: the newest whole one the commit holds, else t
 });
 
 // Catches: two changes to one file, or to one money service, each green alone, merging untested together; and a finished
-// change checked again because something else changed (Nino, 22 Dec 2026, project-state#5338).
+// change checked again because something else changed (the owner, 22 Dec 2026, project-state#5338).
 test('main moved: only the same file holds a change, and for money, sign-in and permissions the code around it', async () => {
   const main =
     (filename, ahead_by = 1) =>

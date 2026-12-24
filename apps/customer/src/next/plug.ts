@@ -344,6 +344,8 @@ export interface Change {
   to: Dec;
   deposits: Dec;
   withdrawals: Dec;
+  /** To and from their own sub-accounts and vaults, which `from` and `to` don't count: neither lost nor sent to somebody. Left out: nothing. */
+  apart?: Dec;
   trading: Dec;
   coins: Dec;
   funding: Dec;
@@ -438,6 +440,12 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
       leverage?: Dec;
       stop: Dec | 'none';
       target: Dec | 'none';
+      /**
+       * Only counts when it adds to a position that has a stop, and brings none of its own: whether the added part gets that stop too, signed
+       * together with the order. `as meant`: yes where the old stop is for all of the position, no where it is for a part. Absent: nobody asks,
+       * and the order goes as it is written. `Preview.cover` says what comes of it.
+       */
+      cover?: 'as meant' | 'yes' | 'no';
       /** Waits until the market gets there. */
       when?: Dec;
       /**
@@ -518,6 +526,12 @@ export interface Preview {
    * their stops, their share of the fees so far included. With a stop of its own `ifStop` is null then, and `ownIfStop` speaks for it.
    */
   stops?: { covers: Dec; of: Dec };
+  /**
+   * Only for a draft with `cover`, where the stop of the position leaves out what this order adds: that `stop`, the size it `adds`, and whether
+   * it was for all of the position. `taken`: it goes out with the order, and every figure here counts it. Not taken, the added part has no stop:
+   * `why` says what keeps it from standing there, and without `why` it is an offer.
+   */
+  cover?: { stop: Dec; adds: Dec; was: 'all' | 'part'; taken: boolean; why?: string };
   /** Only when it adds to a position: what this order alone makes or loses at the stop, both of its fees included. */
   ownIfStop?: Dec | null;
   ownIfTarget?: Dec | null;
@@ -737,6 +751,11 @@ export interface Plug {
   whatIf(prices: Readonly<Record<MarketId, Dec>>, after?: Draft | null): WhatIf;
   /** What is there already, never a wait. Null: too little of the past is known. */
   lasts?(draft: Draft): Lasts | null;
+  /**
+   * How far from their entry this person usually puts a stop, as a share of it: "0.009" is 0.9%. Null: their own past stops aren't steady,
+   * or too few are known. `base/usual-stop.ts` says when they are and turns it into a price. Only an offer: it never fills in or sends.
+   */
+  usualStop?: Live<Dec | null>;
   /** The free money in each of these markets now, for a list. Cheap enough for forty rows at every price. `side` is long when absent. */
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */

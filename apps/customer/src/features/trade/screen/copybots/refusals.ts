@@ -103,10 +103,6 @@ const COPY: Readonly<Record<string, Words>> = {
     title: 'Say how many leaders to show',
     body: 'A page size is required. Nothing was listed.',
   },
-  'trade.copy_follow_events_limit_unset': {
-    title: 'Say how many updates to show',
-    body: 'A page size is required.',
-  },
   'trade.copy_leaders_cursor_invalid': {
     title: 'That page isn’t valid',
     body: 'Start again from the first page. Nothing was changed.',
@@ -162,14 +158,6 @@ const COPY: Readonly<Record<string, Words>> = {
   'trade.copy_leader_search_invalid': {
     title: 'That search is too long',
     body: 'Search with 80 characters or fewer.',
-  },
-  'trade.copy_leader_trades_limit_unset': {
-    title: 'This lead’s trades can’t be shown',
-    body: 'The page size wasn’t sent. Refresh the page.',
-  },
-  'trade.copy_leader_trades_cursor_invalid': {
-    title: 'That page of trades has changed',
-    body: 'Go back to the first page.',
   },
   'trade.copy_fixed_size_above_cap': {
     title: 'The fixed amount is above your limit',

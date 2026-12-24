@@ -22,7 +22,7 @@ import { shownStamp } from './clock.mjs';
 
 // J-wallet-01, in the running app (docs/roadmap/journeys.json): I see what I hold and what I can actually withdraw.
 // One test per step, titled "J-wallet-01 #<n>", run in order by one verified TEST person with one TEST browser wallet.
-// The launch model (OWNER 226): INTAFACED holds none of these funds. Assets (`/money`, with svc-trade's user-venue door on
+// The launch model: INTAFACED holds none of these funds. Assets (`/money`, with svc-trade's user-venue door on
 // for this file, venueForThisFile) shows the connected wallet, read from the stack's TEST chain at one block, and the
 // venue account, read from the stack's TEST venue simulator, each with its own as-of time and never added into one total.
 // TEST setup (beforeAll, not a step) gives the journey its start: a verified account, a TEST wallet funded on the TEST

@@ -79,7 +79,7 @@ export const GATES = [
     script: 'tooling/ci/screening-content-scan.mjs',
     doctrine: '§24 Lane A / Class X',
     why:
-      'sanctions list CONTENT is counsel + Nitro human (Class X). The screening mechanism ships empty; a populated ' +
+      'sanctions list CONTENT comes from counsel and the owner (Class X). The screening mechanism ships empty; a populated ' +
       'default in source, env examples, or compose would invent a legal control nobody signed. Unit tests already say ' +
       '"ships empty" — this gate re-derives it on every verify so list content cannot land as a helpful default.',
   },
@@ -178,9 +178,9 @@ function manifestCheck() {
           '      Put the `pnpm gates` step back, rather than re-listing individual scans as steps.',
       );
     }
-    if (/--without-tooling-tests\b/.test(ci) && !/tooling\/scripts\/tooling-tests\.mjs\s+--shard\b/.test(ci)) {
+    if (/--without-tooling-tests\b/.test(ci) && !/^ +run: node tooling\/scripts\/tooling-tests\.mjs$/m.test(ci)) {
       problems.push(
-        '.github/workflows/ci.yml skips tooling-tests in `pnpm gates` without running `tooling/scripts/tooling-tests.mjs --shard`.\n' +
+        '.github/workflows/ci.yml skips tooling-tests in `pnpm gates` without running all of `tooling/scripts/tooling-tests.mjs`.\n' +
           '      Every tooling test must still run on every PR.',
       );
     }
@@ -284,7 +284,7 @@ async function main() {
 
   console.log(`\n══ DOCTRINE GATES (${gates.length}) ══\n`);
   if (changedOnly && changed === null) console.log(`  --changed: the diff against ${base} is unreadable, so every gate runs\n`);
-  else if (withoutTooling) console.log('  --without-tooling-tests: tooling tests run in their own sharded job\n');
+  else if (withoutTooling) console.log('  --without-tooling-tests: tooling tests run in the next step\n');
   else if (gates.length < GATES.length)
     console.log('  --changed: nothing under tooling/ or .github/ changed, so the tooling tests are left to CI\n');
 

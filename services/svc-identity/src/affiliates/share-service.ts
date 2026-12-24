@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
-import { IpMinuteWindow, SESSION_KEY_PATTERN, SHARE_SURFACES, signShareTag, verifyShareTag, type ShareSurface } from './share-tag.js';
+import { IpMinuteWindow, SESSION_KEY_PATTERN, verifyShareTag, type ShareSurface } from './share-tag.js';
 
 export type ShareErrorCode =
   | 'share.invalid'
@@ -31,17 +30,7 @@ export type ShareRecord = {
   readonly createdAt: Date;
 };
 
-export type ShareHitResult = {
-  readonly token: string;
-  readonly referrerId: string;
-  readonly hits: number;
-};
-
-export type ShareTag = { readonly tag: string; readonly token: string; readonly surface: ShareSurface };
-
 export type ShareTagHit = { readonly token: string; readonly surface: ShareSurface; readonly counted: boolean };
-
-export type ShareSurfaceStats = { readonly token: string; readonly surfaces: Array<{ surface: ShareSurface; visits: number }> };
 
 export type ShareTagOptions = {
   readonly tagKey?: string;
@@ -53,67 +42,6 @@ function requireId(value: string, label: string): string {
   const t = value.trim();
   if (!t) throw new ShareError(`${label} is required`, 'share.invalid');
   return t;
-}
-
-export class MemoryShareStore {
-  private readonly byToken = new Map<string, ShareRecord>();
-  private readonly alive = new Set<string>();
-
-  rememberUser(userId: string): void {
-    this.alive.add(userId);
-  }
-
-  forgetUser(userId: string): void {
-    this.alive.delete(userId);
-  }
-
-  createShare(referrerId: string, now?: Date): ShareRecord {
-    const id = requireId(referrerId, 'referrerId');
-    if (!this.alive.has(id)) throw new ShareError('Referrer profile is gone [share.profile_gone]', 'share.profile_gone');
-    for (const rec of this.byToken.values()) {
-      if (rec.referrerId === id && rec.revokedAt === null) return rec;
-    }
-    const createdAt = now ?? new Date();
-    const rec: ShareRecord = {
-      token: randomUUID(),
-      referrerId: id,
-      hits: 0,
-      revokedAt: null,
-      createdAt,
-    };
-    this.byToken.set(rec.token, rec);
-    return rec;
-  }
-
-  referrerOf(token: string): string | null {
-    const rec = this.byToken.get(requireId(token, 'token'));
-    return rec && rec.revokedAt === null ? rec.referrerId : null;
-  }
-
-  revokeShare(referrerId: string, now?: Date): ShareRecord {
-    const id = requireId(referrerId, 'referrerId');
-    for (const rec of this.byToken.values()) {
-      if (rec.referrerId === id && rec.revokedAt === null) {
-        const next: ShareRecord = { ...rec, revokedAt: now ?? new Date() };
-        this.byToken.set(rec.token, next);
-        return next;
-      }
-    }
-    throw new ShareError('No active share token [share.not_found]', 'share.not_found');
-  }
-
-  shareHits(token: string): ShareHitResult {
-    const t = requireId(token, 'token');
-    const rec = this.byToken.get(t);
-    if (!rec) throw new ShareError('Share token is unknown [share.unknown]', 'share.unknown');
-    if (rec.revokedAt) throw new ShareError('Share token is revoked [share.revoked]', 'share.revoked');
-    if (!this.alive.has(rec.referrerId)) {
-      throw new ShareError('Referrer profile is gone [share.profile_gone]', 'share.profile_gone');
-    }
-    const next: ShareRecord = { ...rec, hits: rec.hits + 1 };
-    this.byToken.set(t, next);
-    return { token: next.token, referrerId: next.referrerId, hits: next.hits };
-  }
 }
 
 type TokenRow = {
@@ -149,18 +77,6 @@ export class ShareService {
     return this.tags.tagKey;
   }
 
-  async createTag(referrerId: string, surface: ShareSurface): Promise<ShareTag> {
-    const key = this.requireKey();
-    const id = requireId(referrerId, 'referrerId');
-    await this.assertReferrerAlive(id);
-    const live = await this.sql<Array<{ token: string }>>`
-      SELECT token FROM affiliate_share_tokens WHERE referrer_id = ${id} AND revoked_at IS NULL LIMIT 1
-    `;
-    const token = live[0]?.token;
-    if (!token) throw new ShareError('No active share token [share.not_found]', 'share.not_found');
-    return { tag: signShareTag(key, token, surface), token, surface };
-  }
-
   async tagHit(tag: string, sessionKey: string, ip: string | undefined): Promise<ShareTagHit> {
     if (!this.window) {
       throw new ShareError('The share door is shut: its per-IP visit limit is not set [share.rate_unset]', 'share.rate_unset');
@@ -191,21 +107,6 @@ export class ShareService {
     return { token: verified.token, surface: verified.surface, counted: inserted.length > 0 };
   }
 
-  async surfaceStats(referrerId: string): Promise<ShareSurfaceStats> {
-    const id = requireId(referrerId, 'referrerId');
-    await this.assertReferrerAlive(id);
-    const live = await this.sql<Array<{ token: string }>>`
-      SELECT token FROM affiliate_share_tokens WHERE referrer_id = ${id} AND revoked_at IS NULL LIMIT 1
-    `;
-    const token = live[0]?.token;
-    if (!token) throw new ShareError('No active share token [share.not_found]', 'share.not_found');
-    const rows = await this.sql<Array<{ surface: string; visits: number }>>`
-      SELECT surface, count(*)::int AS visits FROM affiliate_share_hits WHERE token = ${token} GROUP BY surface
-    `;
-    const by = new Map(rows.map((r) => [r.surface, Number(r.visits)]));
-    return { token, surfaces: SHARE_SURFACES.map((surface) => ({ surface, visits: by.get(surface) ?? 0 })) };
-  }
-
   private async assertReferrerAlive(referrerId: string): Promise<void> {
     const rows = await this.sql<Array<{ id: string; status: string }>>`
       SELECT id, status FROM users WHERE id = ${referrerId} LIMIT 1
@@ -213,38 +114,6 @@ export class ShareService {
     const row = rows[0];
     if (!row || row.status === 'closed') {
       throw new ShareError('Referrer profile is gone [share.profile_gone]', 'share.profile_gone');
-    }
-  }
-
-  async createShare(referrerId: string): Promise<ShareRecord> {
-    const id = requireId(referrerId, 'referrerId');
-    await this.assertReferrerAlive(id);
-    const existing = await this.sql<TokenRow[]>`
-      SELECT token, referrer_id, hits, revoked_at, created_at
-        FROM affiliate_share_tokens
-       WHERE referrer_id = ${id} AND revoked_at IS NULL
-       LIMIT 1
-    `;
-    if (existing[0]) return toRecord(existing[0]);
-    try {
-      const rows = await this.sql<TokenRow[]>`
-        INSERT INTO affiliate_share_tokens (referrer_id)
-        VALUES (${id})
-        RETURNING token, referrer_id, hits, revoked_at, created_at
-      `;
-      return toRecord(rows[0]!);
-    } catch (err) {
-      const code = (err as { code?: string } | null)?.code;
-      if (code === '23505') {
-        const again = await this.sql<TokenRow[]>`
-          SELECT token, referrer_id, hits, revoked_at, created_at
-            FROM affiliate_share_tokens
-           WHERE referrer_id = ${id} AND revoked_at IS NULL
-           LIMIT 1
-        `;
-        if (again[0]) return toRecord(again[0]);
-      }
-      throw err;
     }
   }
 
@@ -265,27 +134,5 @@ export class ShareService {
     `;
     if (!rows[0]) throw new ShareError('No active share token [share.not_found]', 'share.not_found');
     return toRecord(rows[0]);
-  }
-
-  async shareHits(token: string): Promise<ShareHitResult> {
-    const t = requireId(token, 'token');
-    const rows = await this.sql<TokenRow[]>`
-      SELECT token, referrer_id, hits, revoked_at, created_at
-        FROM affiliate_share_tokens
-       WHERE token = ${t}
-       LIMIT 1
-    `;
-    const rec = rows[0];
-    if (!rec) throw new ShareError('Share token is unknown [share.unknown]', 'share.unknown');
-    if (rec.revoked_at) throw new ShareError('Share token is revoked [share.revoked]', 'share.revoked');
-    await this.assertReferrerAlive(rec.referrer_id);
-    const updated = await this.sql<Array<{ hits: number }>>`
-      UPDATE affiliate_share_tokens
-         SET hits = hits + 1
-       WHERE token = ${t} AND revoked_at IS NULL
-      RETURNING hits
-    `;
-    if (!updated[0]) throw new ShareError('Share token is revoked [share.revoked]', 'share.revoked');
-    return { token: rec.token, referrerId: rec.referrer_id, hits: Number(updated[0].hits) };
   }
 }

@@ -197,10 +197,12 @@ test('check 7: earlierFailures reads only failed Tests jobs on earlier heads of 
   };
   const text = async (path) => {
     if (path.endsWith('/jobs/20/logs')) return log;
+    if (path.endsWith('/jobs/21/logs')) return '  ✖ tooling/ci/a.test.mjs: 1 failed, 0 cancelled\n';
     throw new Error(`unexpected ${path}`);
   };
   const got = await earlierFailures({ repo: 'o/r', branch: 'x', headSha: H }, { api, text });
-  eq(got.length, 2, 'earlier failures: one failed Tests job on one earlier head');
+  eq(got.length, 3, 'earlier failures: a failed Tests job and a failed tooling test of the gates, on one earlier head');
+  eq(got.at(-1).file, 'tooling/ci/a.test.mjs', 'the tooling tests are a step of the Doctrine gates');
   let refused = '';
   await earlierFailures(
     { repo: 'o/r', branch: 'x', headSha: H },

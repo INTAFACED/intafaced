@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // No pull request deletes, skips or loosens a test that failed on an earlier head of it, unless the file is still byte for byte
-// what failed there (Nino, 24 Dec 2026, project-state#5207): what left before a failure didn't leave to get green. Any other
+// what failed there (the owner, 24 Dec 2026, project-state#5207): what left before a failure didn't leave to get green. Any other
 // test that goes is only named here until the launch (phase.mjs); then the pull request says why on a `Test-change:` line.
 import { building } from './phase.mjs';
 import { runJobs } from './run-jobs.mjs';
@@ -37,7 +37,7 @@ const BROWSER_TOLERANCE = /\b(maxDiffPixels|maxDiffPixelRatio|threshold)\s*:\s*(
 export const UNDECLARED_HINT =
   'If a change is intended, say why in the PR description on a line starting "Test-change:", then re-run the Rules from main job: an edit to the description starts no CI run.';
 export const DECLARED = /^\s*Test-change:\s*\S.{7,}$/m;
-// Tests of the factory's own conveniences: they go, or lose a case, without a line (Nino, 23 Dec 2026, project-state#5338).
+// Tests of the factory's own conveniences: they go, or lose a case, without a line (the owner, 23 Dec 2026, project-state#5338).
 // Each was read and guards no money, sign-in, permission, secret, launch journey or merge.
 const CONVENIENCE =
   /^tooling\/(?:ci\/why-red|lint\/deep-entries|scripts\/(?:stack-rule|static-encoding)|uiproof\/playwright-browsers|vitest\/budget)\.test\.mjs$/;
@@ -177,7 +177,7 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
     if (run.head_sha === headSha || run.head_repository?.full_name !== headRepo) continue;
     const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, api)) ?? [];
     for (const job of jobs) {
-      if (!/^(?:Tooling tests|Tests) \(/.test(job.name) || job.conclusion !== 'failure') continue;
+      if (!/^(?:(?:Tooling tests|Tests) \(|Doctrine gates$)/.test(job.name) || job.conclusion !== 'failure') continue;
       const { packages, files } = failedInLog(await text(`/repos/${repo}/actions/jobs/${job.id}/logs`));
       for (const file of files) out.push({ sha: run.head_sha, job: job.name, packages, file });
     }

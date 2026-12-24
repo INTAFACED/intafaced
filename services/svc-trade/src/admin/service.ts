@@ -48,7 +48,13 @@ import {
   UNPUBLISHED_FEE_SCHEDULE,
   type OwnerFeeSchedule,
 } from '../spot/fee-schedule.js';
-import { feeScheduleAt, feeScheduleHistory, latestFeeScheduleVersion, type FeeScheduleVersionRow } from '../spot/fee-schedule-store.js';
+import {
+  feeScheduleAt,
+  feeScheduleHistory,
+  invalidateFeeScheduleCache,
+  latestFeeScheduleVersion,
+  type FeeScheduleVersionRow,
+} from '../spot/fee-schedule-store.js';
 import { BuilderFeeVersionError, assertWithinVenueCaps, parseBuilderFees, sameBuilderFees } from '../venue/builder-fee-versions.js';
 import { VenueRefusalError, type UserVenueMarket } from '@intafaced/venue-contracts';
 import { VipReviewAdmin } from './vip-review.js';
@@ -421,6 +427,7 @@ export class TradeOpsAdmin {
       }
       throw err;
     }
+    invalidateFeeScheduleCache(this.deps.sql);
     await writeOperatorAudit(
       this.deps.sql,
       {

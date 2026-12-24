@@ -30,6 +30,8 @@ const schema = serviceEnvSchema
       /** External: Hyperliquid's test network limits reads to 1200 weight a minute per IP. */
       TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      /** How long the week's profit that a profit lock read stands before it is read again (src/venue/profit-lock.ts). 0 reads it on every pass. */
+      TRADE_PROFIT_LOCK_READ_EVERY_MS: z.coerce.number().int().min(0).default(0),
       /** How often one listed market's day of hourly candles is read ahead (src/venue/venue-day-lines.ts). Blank reads none ahead. */
       TRADE_VENUE_DAY_LINES_PACE_MS: z.string().default(''),
       /** NO DEFAULT trade.wallet_watch_unset */
@@ -212,8 +214,6 @@ const schema = serviceEnvSchema
        * NO DEFAULT trade.copy_lead_balance_threshold_unset */
       TRADE_COPY_LEAD_MIN_VENUE_USDC: z.string().default(''),
 
-      TRADE_COPY_LEAD_MISSION_MIN_USDC: z.string().default(''),
-
       TRADE_COPY_LEAD_DAILY_BUY_CAP: z.string().default(''),
 
       TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS: z.string().default(''),
@@ -232,7 +232,6 @@ const schema = serviceEnvSchema
 
       /** Copy lead-page metric definitions (CB-copy-02). JSON or empty.
        * NO DEFAULT */
-      TRADE_COPY_METRIC_DEFINITIONS: z.string().default(''),
 
       /** Spot maker/taker fee/rebate schedule (PTX-M21). JSON or empty.
        * NO DEFAULT */

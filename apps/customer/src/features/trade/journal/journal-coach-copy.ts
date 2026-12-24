@@ -32,7 +32,7 @@ export const journalCoachCopy = defineCopy('trade.journalCoach', {
     'Stop: set it before you open. Your last trade with a stop set before entry, {market}, had its stop at {stop} on an entry of {entry}: 1R of {oneR}. {withStop} of your {read} closed trades here had a stop set before entry.',
   stopNone: 'Stop: none of your {read} closed trades here had a stop set before entry. Set one before you open.',
   sizeItem: 'Size: your last trade, {market}, was {size} at {entry}, {value} at entry.',
-  lossOn: 'Daily loss limit: {limit} {asset}, {mode}. Today’s realised loss: {loss} {asset}.',
+  lossOn: 'Daily loss limit: {limit} {asset}, {mode}. Today’s loss: {loss} {asset}.',
   lossReached: 'Reached: you are at or past your own limit today.',
   lossLeft: '{left} {asset} before your limit is reached.',
   lossTodayUnread: 'Daily loss limit: {limit} {asset}, {mode}. Today’s loss could not be read just now; it is not counted as no loss.',

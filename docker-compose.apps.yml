@@ -592,15 +592,11 @@ services:
       # The owner sets the JSON on the host (see the private records). Blank host still refuse-closed.
       TRADE_COPY_FEE_SHARE_LAW: ${TRADE_COPY_FEE_SHARE_LAW:-}
       TRADE_COPY_JURISDICTION_LAW: ${TRADE_COPY_JURISDICTION_LAW:-}
-      # CB-copy-02 lead-page metric definitions. Empty = no metric number shown.
-      TRADE_COPY_METRIC_DEFINITIONS: ${TRADE_COPY_METRIC_DEFINITIONS:-}
       # CB-copy-03 copy verification level. Empty = every follow refuses.
       TRADE_COPY_MIN_TIER: ${TRADE_COPY_MIN_TIER:-}
       # CB-copy-12 wait before a rejected lead applicant may apply again. Empty = applying again refuses.
       TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS: ${TRADE_COPY_LEAD_REAPPLY_WAIT_SECONDS:-}
       TRADE_COPY_LEAD_MIN_VENUE_USDC: ${TRADE_COPY_LEAD_MIN_VENUE_USDC:-}
-      # CB-copy-12 the new-trader mission minimum on the applicant's own venue account. Empty = "Not set by the platform".
-      TRADE_COPY_LEAD_MISSION_MIN_USDC: ${TRADE_COPY_LEAD_MISSION_MIN_USDC:-}
       # CB-copy-16 the lead daily buy cap. Empty = every lead buy refuses.
       TRADE_COPY_LEAD_DAILY_BUY_CAP: ${TRADE_COPY_LEAD_DAILY_BUY_CAP:-}
       # CB-copy-16 the lead per-pair holding limits, JSON of pair to decimal. Empty = every lead trade refuses.
@@ -913,10 +909,6 @@ services:
       # Owner-set number of saved withdrawal addresses per customer. Blank refuses
       # `bank.address_book_cap_unset` on save rather than inventing a limit.
       BANK_ADDRESS_BOOK_CAP: ${BANK_ADDRESS_BOOK_CAP:-}
-      # Owner-set deposit addresses open at once per asset and network, and days an extra one lasts (W-deposit-02).
-      # Blank refuses making another address rather than inventing a limit or an expiry.
-      BANK_DEPOSIT_ADDRESS_CAP: ${BANK_DEPOSIT_ADDRESS_CAP:-}
-      BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS: ${BANK_DEPOSIT_ADDRESS_EXPIRY_DAYS:-}
       # Money-out step-up (off | required). Outside APP_ENV=dev|test, svc-bank refuses
       # to boot unless this is `required`, so sends to other people, standing orders to
       # them, business payments and card unfreeze/issue always require a fresh

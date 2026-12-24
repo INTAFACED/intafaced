@@ -110,6 +110,7 @@ import {
   venueSimStrictOn,
   walletProviderNodes,
 } from './local-test-venue.mjs';
+import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
@@ -1316,7 +1317,7 @@ function commonEnv(secrets, name, port) {
     INTERNAL_SERVICE_BODY_BIND: 'accept-both',
     JWT_ACCESS_SECRET: secrets.jwt,
     ...screeningEnv(),
-    // LOCAL TEST ONLY, option B approved by Nitro on 2026-10-13: the stack may stand in for the compliance
+    // LOCAL TEST ONLY, option B approved by the owner on 2026-10-13: the stack may stand in for the compliance
     // officer who accepts a sanctions list. The list stays the labelled test fixture kept outside this repo
     // (STATE/screening.local.json); turning the fail-closed refusal off lets that fixture be read as "a list
     // exists" so Bank, Pay and Trade answer test accounts. packages/config/src/jurisdiction.ts
@@ -1916,6 +1917,7 @@ function testWalletProviderEnv(env = process.env) {
     APP_ENV: 'dev',
     ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
     TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env),
+    ...(shortWayIn(origin, env) ? { TEST_WALLET_PROVIDER_NO_PASSKEY: 'on' } : {}),
   };
 }
 
@@ -2806,7 +2808,7 @@ async function cmdStart(flags) {
   const allOk = await healthTable();
   say('');
   if (!screeningSet()) {
-    say('  Edge will refuse money reads: edge.screening_unset — decision pending with Nitro');
+    say('  Edge will refuse money reads: edge.screening_unset, until the owner sets a list');
     say('  (INTAFACED_SANCTIONS_REGIONS / INTAFACED_SANCTIONS_LIST_SOURCE are not set; this script will not invent them.)');
   } else {
     say(
@@ -3597,6 +3599,7 @@ async function runCli() {
       stateFile: path.join(STATE, 'test-wallet-provider.json'),
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
+      noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
     });
   else if (cmd === '__serve-test-venue')
     await serveTestVenue({

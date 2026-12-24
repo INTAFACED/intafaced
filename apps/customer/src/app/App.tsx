@@ -337,16 +337,18 @@ export function App() {
         <NotFound path={path} />
       </Suspense>
     );
+  const shellOwner = session ? `${session.userId}:${session.subAccountId ?? ''}` : null;
+  const shellKey = shellOwner ?? 'guest';
   const content = openingHome ? (
     framedFallback
   ) : redirectTo ? null : restoring ? (
     framedFallback
   ) : arrival && restoreFailed ? (
-    <Shell door={room?.door} path={path}>
+    <Shell key={shellKey} door={room?.door} path={path}>
       <SessionRetryPanel retry={retryRestore} />
     </Shell>
   ) : (room?.area === 'public' && (!room.publicFrame || wayInDesk)) || (guestSupport && desktop) ? (
-    <Shell door={undefined} path={path}>
+    <Shell key={shellKey} door={undefined} path={path}>
       {ribbon}
       <NotOfferedNote path={path} />
       <RoomBoundary key={path}>
@@ -379,7 +381,7 @@ export function App() {
       </div>
     )
   ) : (
-    <Shell door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
+    <Shell key={shellKey} door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
       {ribbon}
       <NotOfferedNote path={path} />
       <RoomBoundary key={path}>{body}</RoomBoundary>

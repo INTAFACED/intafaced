@@ -1,6 +1,6 @@
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
-import { COOL_DOWN_GET, COOL_DOWN_OFF, COOL_DOWN_SET } from '@intafaced/contracts/trade-cool-down-procedures';
+import { COOL_DOWN_GET, COOL_DOWN_HOLD, COOL_DOWN_OFF, COOL_DOWN_SET } from '@intafaced/contracts/trade-cool-down-procedures';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { CoolDownError, type VenueCoolDowns } from './cool-down.js';
 import { venueChecks } from './venue-trade-clear.js';
@@ -35,6 +35,7 @@ export function coolDownRouter(coolDowns: VenueCoolDowns | null | undefined) {
   return router({
     get: mountRecord(COOL_DOWN_GET, ({ ctx, input }) => call((c) => c.get(ctx.principal, input.owner)), guards),
     set: mountRecord(COOL_DOWN_SET, ({ ctx, input }) => call((c) => c.set(ctx.principal, input)), guards),
+    hold: mountRecord(COOL_DOWN_HOLD, ({ ctx, input }) => call((c) => c.hold(ctx.principal, input)), guards),
     off: mountRecord(COOL_DOWN_OFF, ({ ctx, input }) => call((c) => c.off(ctx.principal, input.owner)), guards),
   });
 }

@@ -1,4 +1,4 @@
-// The browser walks a pull request waits for (Nino, 19 Dec 2026, project-state#5091): a change to these paths runs every
+// The browser walks a pull request waits for (the owner, 19 Dec 2026, project-state#5091): a change to these paths runs every
 // walk of the journeys beside them, or the walk file named there. A very wide change runs every launch walk (journey-pick.mjs),
 // and any other change runs none. Main runs every walk right after the merge and tells the pull request that broke one, and the
 // beta takes only a version that passed. This is the only such list: the run and the merge seal both pick from it (journey-pick.mjs).

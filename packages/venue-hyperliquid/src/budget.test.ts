@@ -35,4 +35,17 @@ describe('the box venue weight budget', () => {
     expect(await b.admit('order', '0xa', 15)).toMatchObject({ ok: false, refusal: { reason: 'account_share_spent' } });
     expect((await b.admit('order', '0xb', 15)).ok).toBe(true);
   });
+
+  // Catches: the margin watch refused because page reads or other jobs spent its room, so a warning near liquidation comes
+  // hours late (#17180), or the watch taking more than its own; types see one more number, and the cases above have no watch.
+  it('the margin watch has its own room while everybody else has spent theirs, and no more than that', async () => {
+    const { b, tick } = setup({ background: 40, watch: 10, perAccount: 70, waitMs: 0 });
+    for (const lane of ['background', 'person'] as const) while ((await b.admit(lane, lane === 'person' ? '0xa' : null, 2)).ok);
+    expect(b.used()).toBe(90);
+    for (let i = 0; i < 5; i += 1) expect((await b.admit('watch', '0xb', 2)).ok).toBe(true);
+    expect(await b.admit('watch', '0xb', 2)).toMatchObject({ ok: false, refusal: { reason: 'background_share_spent' } });
+    tick(60_000);
+    for (let i = 0; i < 5; i += 1) expect((await b.admit('watch', '0xb', 2)).ok).toBe(true);
+    expect((await b.admit('watch', '0xb', 2)).ok).toBe(false);
+  });
 });

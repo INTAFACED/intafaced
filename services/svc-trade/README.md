@@ -23,7 +23,7 @@ Off unless `TRADE_USER_VENUE_URL` is set; no ledger post, no event. Owner values
 
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 
-Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice (OWNER 288). Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide (OWNER 288 change 1e); unknown totals read `totals_unknown`. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).
+Post `builderFeeEarn` once per fill on an order our door signed; both sides of one trade post twice. Other fills are `not_our_order`, never posted. `admin.builderFees.recon` is read only and the venue's totals decide; unknown totals read `totals_unknown`. Collect posts one `builderFeeReceive` per claim (docs/adr/2026-11-10-launch-money-model.md, rule 5).
 
 ## Events
 
@@ -42,4 +42,5 @@ The ledger lets this service post our own money only (project-state decision PR 
 - `IDENTITY_ADMISSION_SECRET` must match identity's `IDENTITY_TRADE_ADMISSION_SECRET` and differ from every other key.
 - Standing-instruction convert stays OFF until svc-identity decides the `standing_instruction` authority.
 - Notices from a person's own accounts: the venue balance watch publishes `intafaced.trade.venue_order.filled` once per fill of their own venue order (spot or perpetual; not for fills already there at its first read), and the wallet watch publishes `intafaced.trade.wallet_arrival.confirmed` once per token transfer into the wallet that signs for their venue account. The wallet watch needs all four `TRADE_WALLET_WATCH_*` owner values (RPC URL, chain id, `ASSET:0xtoken:decimals` list, confirmations); all blank logs `trade.wallet_watch_unset` and watches nothing, some blank refuses boot. It starts at the chain head it first reads, so a transfer from before then, or while the service was down, sends no notice. It reads only; it holds no funds and posts nothing.
+- Margin warnings (`src/venue/margin-use-watch.ts`): an account that may hold a position is read first, in a part of the venue's request limit that no other job can use (`watch` in `packages/venue-hyperliquid/src/budget.ts`). When one can't be read for 5 minutes, `workItems.list` refuses `trade.margin_use_unread`, so Home says it couldn't check Trade, and the log's `trade.margin_use_watch.minute` line becomes a warning.
 - A key-signed call that fails is never retried against the shared secret (`crates/svc-ledger/CALLER-BINDING.md`).

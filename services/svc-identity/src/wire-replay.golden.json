@@ -282,51 +282,6 @@
       "type": "mutation"
     },
     {
-      "path": "affiliates.accrue",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.accrueDryRun",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.applyPartner",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.attachWindow",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.attribute",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.createCode",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.createShare",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.decidePartner",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.decideRebind",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "affiliates.freeze",
       "type": "mutation",
       "caller": "scope"
@@ -337,97 +292,7 @@
       "caller": "scope"
     },
     {
-      "path": "affiliates.lapseLog",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.members",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.myAccruals",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.myAncestors",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.myCode",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.myLapse",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.myPartnerApplication",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.myRebind",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.myReferrer",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.mySubTree",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.node",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.partnerEligibility",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.partnerQueue",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.rebindQueue",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.requestRebind",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "affiliates.revokeShare",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.shareHits",
-      "type": "mutation",
-      "caller": "public"
-    },
-    {
-      "path": "affiliates.shareStats",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.shareTag",
       "type": "mutation",
       "caller": "scope"
     },
@@ -437,22 +302,7 @@
       "caller": "public"
     },
     {
-      "path": "affiliates.treeStatus",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
       "path": "affiliates.unfreeze",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.unpaidCommissions",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "affiliates.withdrawRebind",
       "type": "mutation",
       "caller": "scope"
     },
@@ -599,6 +449,11 @@
     },
     {
       "path": "auth.oauthStart",
+      "type": "mutation",
+      "caller": "public"
+    },
+    {
+      "path": "auth.outerLogin",
       "type": "mutation",
       "caller": "public"
     },
@@ -1564,15 +1419,6 @@
       "path": "users.resolveHandle",
       "type": "query",
       "caller": "scope"
-    },
-    {
-      "path": "users.searchPayees",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "users.setPayeeSearchConsent",
-      "type": "mutation"
     },
     {
       "path": "waitlist.enroll",

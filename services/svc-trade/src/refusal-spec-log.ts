@@ -17,7 +17,7 @@ export const REFUSAL_SPEC_NOTES = {
   'trade.min_fee_recipe_unavailable': 'SP-fees-vip-01 amount-level fee recipe',
   'trade.leverage_too_high': 'DIRECTION §1 sealed 10× cap',
   'trade.insurance_fund_empty': 'DIRECTION:33 empty insurance fund blocks real-money futures list',
-  paperListPolicy: 'Nitro product N3 exclude paper markets from the public list',
+  paperListPolicy: 'Product decision N3 exclude paper markets from the public list',
 } as const;
 
 export type RefusalSpecCode = keyof typeof REFUSAL_SPEC_NOTES;

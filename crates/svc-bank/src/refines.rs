@@ -15,33 +15,6 @@ fn business_profile(s: &str) -> bool {
         })
 }
 
-fn calendar_day(day: &str) -> bool {
-    let b = day.as_bytes();
-    if b.len() != 10 || b.get(4) != Some(&b'-') || b.get(7) != Some(&b'-') {
-        return false;
-    }
-    let num = |r: std::ops::Range<usize>| -> Option<u32> {
-        let part = day.get(r)?;
-        if part.bytes().all(|c| c.is_ascii_digit()) {
-            part.parse().ok()
-        } else {
-            None
-        }
-    };
-    let (Some(y), Some(m), Some(d)) = (num(0..4), num(5..7), num(8..10)) else {
-        return false;
-    };
-    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    let days = match m {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return false,
-    };
-    (1..=days).contains(&d)
-}
-
 impl Refiner for BankRefines {
     fn refine(&self, id: &str, value: &Value) -> Result<bool, String> {
         match id {
@@ -58,12 +31,6 @@ impl Refiner for BankRefines {
                 .js_string()
                 .bytes()
                 .any(|c| (b'1'..=b'9').contains(&c))),
-            "calendar_day" => Ok(calendar_day(&value.js_string())),
-            "at_most_eight_keys" => Ok(match value {
-                Value::Object(o) => o.len() <= 8,
-                _ => true,
-            }),
-            "two_different_users" => Ok(value.get("fromUserId") != value.get("toUserId")),
             other => Err(format!("no refine named {other}")),
         }
     }

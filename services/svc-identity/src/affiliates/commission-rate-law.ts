@@ -8,7 +8,7 @@ export const UNPUBLISHED_ACCRUAL_TIER_LAW: AccrualTierLaw = { published: false }
 export const AFFILIATE_ACCRUAL_RATE_RESIDUAL =
   'DIRECTION §8 fee-share / IB rates are owner-only — refuse-closed at accrual (never invent commission percentages)';
 
-export type AccrualRateRefuseCode = 'affiliate.accrual.rates_unset' | 'affiliate.accrual.invent_refused';
+export type AccrualRateRefuseCode = 'affiliate.accrual.rates_unset';
 
 export class AccrualRateRefuseError extends Error {
   constructor(
@@ -70,23 +70,13 @@ export function parseAccrualTierLawJson(raw: string | null | undefined): Accrual
   return { published: true, tiers };
 }
 
-export function resolveAccrualTiers(input: {
-  readonly requestTiers?: readonly TierRate[] | null | undefined;
-  readonly law: AccrualTierLaw;
-}): readonly TierRate[] {
-  if (input.requestTiers && input.requestTiers.length > 0) {
-    return input.requestTiers;
-  }
-  if (input.law.published) {
-    return input.law.tiers;
+export function resolveAccrualTiers(law: AccrualTierLaw): readonly TierRate[] {
+  if (law.published) {
+    return law.tiers;
   }
   throw new AccrualRateRefuseError(
     'Affiliate commission accrual is refuse-closed until owner-published fee-share rates exist',
     'affiliate.accrual.rates_unset',
     AFFILIATE_ACCRUAL_RATE_RESIDUAL,
   );
-}
-
-export function accrualTierLawIsPublished(law: AccrualTierLaw): boolean {
-  return law.published === true;
 }

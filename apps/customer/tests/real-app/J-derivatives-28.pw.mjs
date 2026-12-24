@@ -24,7 +24,7 @@ import { moreOrderOptions } from './ticket-more.mjs';
 // J-derivatives-28, "My order goes to the best venue I can sign for", in the running app against the stack's two TEST
 // venue simulators (LOCAL_STACK_USER_VENUE=two: the first venue with its 1 BTC a level TEST ladder, and a second TEST venue
 // with 5 BTC a level), the same BTC-PERP perpetual listed on both. One test per step, titled "J-derivatives-28 #<n>".
-// #7 is Later (OWNER 226: our own book as one more venue) and is not here. #8 (the builder-fee approval before the first
+// #7 is Later (our own book as one more venue) and is not here. #8 (the builder-fee approval before the first
 // order on a venue) runs before #3, since the first routed order on a venue is the one that asks for it, and #9 (reading
 // that approval before signing it) runs before #8, while the venue still has no approval. Every figure is
 // TEST. The door is on, with both venues, for this file only.

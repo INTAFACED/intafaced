@@ -1,10 +1,5 @@
 import { keyRateLimitSchema } from '@intafaced/contracts/api-rate-limits';
-import {
-  IDENTITY_ME,
-  IDENTITY_USERS_PAYEE_CARD,
-  IDENTITY_USERS_RESOLVE_HANDLE,
-  IDENTITY_USERS_SEARCH_PAYEES,
-} from '@intafaced/contracts/identity-handles';
+import { IDENTITY_ME, IDENTITY_USERS_PAYEE_CARD, IDENTITY_USERS_RESOLVE_HANDLE } from '@intafaced/contracts/identity-handles';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal, signedInUser } from './record-refusal.js';
 import { SecurityLockError } from './auth/security-lock.js';
@@ -27,11 +22,12 @@ import {
   IDENTITY_KYC_PROFILE_UPLOAD,
 } from '@intafaced/contracts/identity-kyc-profile-procedures';
 import { z } from 'zod';
-import { router, publicProcedure, protectedProcedure, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, publicProcedure, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { callFounderControl, type FounderControlsPort } from './controls/founder-controls-router.js';
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
 import { SignUpError } from './auth/sign-up.js';
+import { outerLoginAddress } from './auth/outer-login.js';
 import { breachedPasswordScreening } from './auth/passwords.js';
 import { LoginCodeError } from './auth/login-code.js';
 import { TrustedDeviceError } from './auth/trusted-devices.js';
@@ -62,38 +58,13 @@ import {
 } from './auth/auth-service.js';
 import type { RankService } from './rank/rank-service.js';
 import { HANDLE_LOOKUP_RATE_LIMITED, HandleLookupLimiter, normaliseHandleQuery, type HandleLookupLimiterPort } from './handle-lookup.js';
-import { normalisePayeeEmail, normalisePayeePhone } from './payee-search.js';
-import { affiliateFreezeHonestyLine, affiliateMemberListStatusLine, affiliateTreeStatusLine } from './affiliates/admin-tree-read.js';
-import {
-  AffiliateProgrammeDepthInvalidError,
-  AffiliateProgrammeDepthUnsetError,
-  requireProgrammeDepth,
-} from './affiliates/programme-depth.js';
+import { affiliateFreezeHonestyLine } from './affiliates/admin-tree-read.js';
 import { ReferralError } from './affiliates/referral-tree.js';
-import { AffiliateMembersLimitUnsetError, type ReferralService } from './affiliates/referral-service.js';
+import type { ReferralService } from './affiliates/referral-service.js';
 import { ShareError } from './affiliates/share-service.js';
 import type { ShareService } from './affiliates/share-service.js';
-import type { ReferralCodeService } from './affiliates/referral-code.js';
-import type { RebindRequest, ReferralRebindService } from './affiliates/referral-rebind.js';
-import {
-  PARTNER_REJECT_CATEGORIES,
-  PartnerError,
-  type PartnerApplication,
-  type PartnerApplicationService,
-} from './affiliates/partner-application.js';
-import type { ReferralLapse, ReferralLapseService } from './affiliates/referral-lapse.js';
-import { attachWindowStatus } from './affiliates/attach-window.js';
 import { FreezeError } from './affiliates/freeze-store.js';
 import { AffiliateFreezesLimitUnsetError, type FreezeService } from './affiliates/freeze-service.js';
-import { CommissionError } from './affiliates/commission.js';
-import {
-  AccrualRateRefuseError,
-  accrualTierLawIsPublished,
-  type AccrualTierLaw,
-  UNPUBLISHED_ACCRUAL_TIER_LAW,
-} from './affiliates/commission-rate-law.js';
-import { accrueTreeUnderRateAuthority, accrualTreeAuthorityStatusLine } from './affiliates/accrual-tree-authority.js';
-import { AccrualConflictError, AccrualsLimitUnsetError, type AccrualStore } from './affiliates/accrual-store.js';
 import { KYC_VAULT_UNWIRED } from './kyc/boot-vault.js';
 import { KycDocumentError, KycDocumentsListLimitUnsetError, type KycDocumentVault, type StoredDocumentMeta } from './kyc/document-store.js';
 import {
@@ -102,7 +73,7 @@ import {
   type BindProviderRefResult,
   type DocumentReview,
 } from './kyc/provider-ref-bind.js';
-import { FlagDisabledError } from '@intafaced/config';
+import { FlagDisabledError, type BetaShortcuts } from '@intafaced/config';
 import { WaitlistError, type WaitlistPosition, type WaitlistService } from './waitlist/waitlist-service.js';
 import type { WaitlistWave } from './waitlist/waitlist-store.js';
 import { ACTION_APPROVAL_MISSING, PrivilegedDualControlError, requirePrivilegedDualControl } from './auth/privileged-dual-control.js';
@@ -128,15 +99,7 @@ import type { SubAccountDeleteService } from './sub-accounts/sub-account-delete.
 import { type SubAccountEditService } from './sub-accounts/sub-account-edit.js';
 import { createSubAccountEditProcedures } from './sub-accounts/sub-account-edit-router.js';
 import { revokeCauseOf } from './auth/revoke-all-api-keys.js';
-import {
-  sessionOutput,
-  socialProviderName,
-  waveOutput,
-  waitlistPlaceOutput,
-  partnerForCustomer,
-  lapseOutput,
-  rebindForCustomer,
-} from '@intafaced/contracts/identity-call-schemas';
+import { sessionOutput, socialProviderName, waveOutput, waitlistPlaceOutput } from '@intafaced/contracts/identity-call-schemas';
 import {
   IDENTITY_AUTH_CHALLENGE,
   IDENTITY_AUTH_DEVICE_APPROVE,
@@ -164,6 +127,7 @@ import {
   IDENTITY_AUTH_LOGIN,
   IDENTITY_AUTH_REGISTER,
   IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS,
+  IDENTITY_AUTH_OUTER_LOGIN,
   IDENTITY_AUTH_VISITOR_FRONT,
   IDENTITY_AUTH_REFRESH,
   IDENTITY_AUTH_LOGOUT,
@@ -209,29 +173,7 @@ import {
   IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
 import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
-import {
-  IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION,
-  IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY,
-  IDENTITY_AFFILIATES_APPLY_PARTNER,
-  IDENTITY_AFFILIATES_MY_SUB_TREE,
-  IDENTITY_AFFILIATES_CREATE_SHARE,
-  IDENTITY_AFFILIATES_REVOKE_SHARE,
-  IDENTITY_AFFILIATES_MY_CODE,
-  IDENTITY_AFFILIATES_CREATE_CODE,
-  IDENTITY_AFFILIATES_MY_REFERRER,
-  IDENTITY_AFFILIATES_MY_LAPSE,
-  IDENTITY_AFFILIATES_MY_ANCESTORS,
-  IDENTITY_AFFILIATES_MY_ACCRUALS,
-  IDENTITY_AFFILIATES_UNPAID_COMMISSIONS,
-  IDENTITY_AFFILIATES_SHARE_STATS,
-  IDENTITY_AFFILIATES_SHARE_TAG,
-  IDENTITY_AFFILIATES_ATTACH_WINDOW,
-  IDENTITY_AFFILIATES_MY_REBIND,
-  IDENTITY_AFFILIATES_WITHDRAW_REBIND,
-  IDENTITY_AFFILIATES_SHARE_TAG_HIT,
-  IDENTITY_AFFILIATES_SHARE_HITS,
-  IDENTITY_AFFILIATES_REQUEST_REBIND,
-} from '@intafaced/contracts/identity-affiliates-procedures';
+import { IDENTITY_AFFILIATES_REVOKE_SHARE, IDENTITY_AFFILIATES_SHARE_TAG_HIT } from '@intafaced/contracts/identity-affiliates-procedures';
 import {
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
@@ -435,40 +377,8 @@ export function toTrpcError(err: unknown): TRPCError {
         return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
       case 'referral.invalid':
         return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-      case 'referral.attach_window_closed':
-      case 'referral.rebind_interested':
-        return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
-      case 'referral.attach_window_unset':
-      case 'referral.code_length_unset':
       case 'referral.lapse_period_unset':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
-      case 'referral.code_exhausted':
-      case 'referral.rebind_open':
-      case 'referral.rebind_not_needed':
-      case 'referral.rebind_not_open':
-      case 'referral.rebind_stale':
-        return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
-      case 'referral.rebind_not_found':
-        return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
-    }
-  }
-
-  if (err instanceof PartnerError) {
-    switch (err.code) {
-      case 'partner.eligibility_unset':
-      case 'partner.reapply_unset':
-        return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${err.message} [${err.code}]`, cause: err });
-      case 'partner.not_eligible':
-      case 'partner.not_partner':
-      case 'partner.self_decision':
-        return new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
-      case 'partner.reapply_too_soon':
-      case 'partner.not_open':
-        return new TRPCError({ code: 'CONFLICT', message: `${err.message} [${err.code}]`, cause: err });
-      case 'partner.not_found':
-        return new TRPCError({ code: 'NOT_FOUND', message: `${err.message} [${err.code}]`, cause: err });
-      case 'partner.invalid':
-        return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
     }
   }
 
@@ -503,30 +413,6 @@ export function toTrpcError(err: unknown): TRPCError {
     }
   }
 
-  if (err instanceof CommissionError) {
-    return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-  }
-
-  if (err instanceof AffiliateProgrammeDepthUnsetError) {
-    return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${err.message} [${err.code}]`, cause: err });
-  }
-
-  if (err instanceof AffiliateProgrammeDepthInvalidError) {
-    return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
-  }
-
-  if (err instanceof AccrualConflictError) {
-    return new TRPCError({ code: 'CONFLICT', message: `${err.message} [${err.code}]`, cause: err });
-  }
-
-  if (err instanceof AccrualRateRefuseError) {
-    return new TRPCError({
-      code: 'PRECONDITION_FAILED',
-      message: `${err.message} [${err.residual}]`,
-      cause: err,
-    });
-  }
-
   if (err instanceof FlagDisabledError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${err.message} [${err.code}]`, cause: err });
   }
@@ -552,14 +438,6 @@ export function toTrpcError(err: unknown): TRPCError {
   }
 
   if (err instanceof KycDocumentsListLimitUnsetError) {
-    return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
-  }
-
-  if (err instanceof AccrualsLimitUnsetError) {
-    return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
-  }
-
-  if (err instanceof AffiliateMembersLimitUnsetError) {
     return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
   }
 
@@ -702,10 +580,6 @@ export function toTrpcError(err: unknown): TRPCError {
     case 'auth.email_confirm_used':
     case 'auth.email_confirm_code_invalid':
       return new TRPCError({ code: 'BAD_REQUEST', message, cause: err });
-    case 'auth.payee_email_unconfirmed':
-    case 'auth.payee_phone_unverified':
-    case 'auth.payee_phone_unset':
-      return new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     case 'auth.request_window_unset':
       return new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     case 'auth.step_up_required':
@@ -817,8 +691,6 @@ function toSocialTrpcError(err: unknown): TRPCError {
   return toTrpcError(err);
 }
 
-const iso = (d: Date | null) => (d ? d.toISOString() : null);
-
 function waitlistPlaceView(out: WaitlistPosition): z.infer<typeof waitlistPlaceOutput> {
   return {
     ...out,
@@ -838,68 +710,7 @@ function waveView(w: WaitlistWave): z.infer<typeof waveOutput> {
   };
 }
 
-const rebindForOperator = rebindForCustomer.extend({ userId: z.string().uuid(), decidedBy: z.string().uuid().nullable() });
-const lapseView = (l: ReferralLapse): z.infer<typeof lapseOutput> => ({
-  userId: l.userId,
-  referrerId: l.referrerId,
-  attributedAt: l.attributedAt.toISOString(),
-  lastActivityAt: l.lastActivityAt.toISOString(),
-  periodSeconds: l.periodSeconds,
-  lapsedAt: l.lapsedAt.toISOString(),
-});
-function customerRebind(r: RebindRequest): z.infer<typeof rebindForCustomer> {
-  return {
-    requestId: r.id,
-    state: r.state,
-    fromReferrerId: r.fromReferrerId,
-    toReferrerId: r.toReferrerId,
-    reason: r.reason,
-    decisionReason: r.decisionReason,
-    createdAt: r.createdAt.toISOString(),
-    reviewEndsAt: iso(r.approvalExpiresAt),
-    decidedAt: iso(r.decidedAt),
-    appliedAt: iso(r.appliedAt),
-  };
-}
-function operatorRebind(r: RebindRequest): z.infer<typeof rebindForOperator> {
-  return { ...customerRebind(r), userId: r.userId, decidedBy: r.decidedBy };
-}
-
-const partnerForOperator = partnerForCustomer.extend({
-  userId: z.string().uuid(),
-  decidedBy: z.string().uuid().nullable(),
-  decisionReason: z.string().nullable(),
-});
-function customerPartner(a: PartnerApplication): z.infer<typeof partnerForCustomer> {
-  return {
-    applicationId: a.id,
-    state: a.state,
-    qualifiedCount: a.qualifiedCount,
-    requiredCount: a.requiredCount,
-    approvalReason: a.state === 'approved' ? a.decisionReason : null,
-    rejectCategory: a.rejectCategory,
-    reapplyAt: iso(a.reapplyAt),
-    createdAt: a.createdAt.toISOString(),
-    decidedAt: iso(a.decidedAt),
-  };
-}
-function operatorPartner(a: PartnerApplication): z.infer<typeof partnerForOperator> {
-  return { ...customerPartner(a), userId: a.userId, decidedBy: a.decidedBy, decisionReason: a.decisionReason };
-}
-
 const inlineSchema1 = z.object({ ok: z.boolean(), service: z.literal('svc-identity') });
-const inlineSchema2 = z
-  .object({
-    emailConsent: z.boolean().optional(),
-    phoneConsent: z.boolean().optional(),
-    phone: z.string().max(32).nullable().optional(),
-  })
-  .strict()
-  .refine(
-    (value) => value.emailConsent !== undefined || value.phoneConsent !== undefined || value.phone !== undefined,
-    'Nothing to change',
-  );
-const inlineSchema3 = z.object({ emailConsent: z.boolean(), phoneConsent: z.boolean(), phoneOnFile: z.boolean() });
 const inlineSchema4 = z.object({
   invite: z.string().min(1).max(100),
   handle: z.string().regex(/^[a-zA-Z0-9_]{3,32}$/, 'handle must be 3-32 letters, numbers or underscores'),
@@ -959,29 +770,6 @@ const inlineSchema13 = z.object({
   rateLimit: keyRateLimitSchema.nullable().optional(),
   apiVersionDefault: z.string().nullable().optional(),
 });
-const inlineSchema18 = z.object({ referrerId: z.string().guid() });
-const inlineSchema19 = z.object({
-  userId: z.string().guid(),
-  referrerId: z.string().guid(),
-  attributedAt: z.string(),
-});
-const inlineSchema20 = z.object({ limit: z.number().int().min(1).max(100) });
-const inlineSchema21 = z.array(rebindForOperator);
-const inlineSchema22 = z.object({
-  requestId: z.string().uuid(),
-  decision: z.enum(['approve', 'reject']),
-  reason: z.string().min(3).max(500),
-});
-const inlineSchema23 = z.object({ limit: z.number().int().min(1).max(100) });
-const inlineSchema24 = z.array(partnerForOperator);
-const inlineSchema25 = z.object({
-  applicationId: z.string().uuid(),
-  decision: z.enum(['approve', 'reject']),
-  reason: z.string().min(3).max(500),
-  category: z.enum(PARTNER_REJECT_CATEGORIES).optional(),
-});
-const inlineSchema26 = z.object({ limit: z.number().int().min(1).max(100) });
-const inlineSchema27 = z.array(lapseOutput);
 const inlineSchema28 = z.object({
   beneficiaryId: z.string().guid(),
   reason: z.string().min(3).max(500),
@@ -1018,122 +806,6 @@ const inlineSchema33 = z.array(
     frozenAt: z.string(),
   }),
 );
-const inlineSchema34 = z.object({
-  edges: z.number().int().nonnegative(),
-  referrers: z.number().int().nonnegative(),
-  maxDepth: z.number().int().nonnegative(),
-  frozenCount: z.number().int().nonnegative(),
-  maxDepthCap: z.number().int().positive(),
-  statusLine: z.string(),
-  rateAuthorityPublished: z.boolean(),
-  rateAuthorityStatusLine: z.string(),
-});
-const inlineSchema35 = z.object({ userId: z.string().guid() });
-const inlineSchema36 = z.object({
-  userId: z.string().guid(),
-  referrerId: z.string().guid().nullable(),
-  depth: z.number().int().nonnegative(),
-  ancestors: z.array(z.string().guid()),
-  directDownline: z.array(z.string().guid()),
-  directDownlineCount: z.number().int().nonnegative(),
-  frozen: z.boolean(),
-  attributedAt: z.string().nullable(),
-});
-const inlineSchema37 = z.object({
-  rootId: z.string().guid().optional(),
-  limit: z.number().int().min(1).max(500),
-});
-const inlineSchema38 = z.object({
-  members: z.array(
-    z.object({
-      userId: z.string().guid(),
-      referrerId: z.string().guid(),
-      depth: z.number().int().nonnegative(),
-      frozen: z.boolean(),
-      attributedAt: z.string().nullable(),
-    }),
-  ),
-  total: z.number().int().nonnegative(),
-  frozenInList: z.number().int().nonnegative(),
-  maxDepthInList: z.number().int().nonnegative(),
-  rootId: z.string().guid().nullable(),
-  statusLine: z.string(),
-});
-const inlineSchema40 = z.object({
-  feeEventId: z.string().min(1).max(120),
-  userId: z.string().guid(),
-  feeAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/),
-  asset: z.string().min(1).max(32),
-  sourceModule: z
-    .string()
-    .regex(/^[a-z][a-z0-9_-]{0,31}$/)
-    .optional(),
-  at: z.string().datetime().optional(),
-  tiers: z
-    .array(
-      z.object({
-        hop: z.number().int().min(0).max(20),
-        rate: z.string().regex(/^(0(\.\d{1,18})?|1(\.0{1,18})?)$/),
-      }),
-    )
-    .max(20)
-    .optional(),
-});
-const inlineSchema41 = z.object({
-  rows: z.array(
-    z.object({
-      feeEventId: z.string(),
-      beneficiaryId: z.string().guid(),
-      payerId: z.string().guid(),
-      hop: z.number().int(),
-      rate: z.string(),
-      feeAmount: z.string(),
-      commissionAmount: z.string(),
-      asset: z.string(),
-      accruedAt: z.string(),
-      sourceModule: z.string(),
-    }),
-  ),
-  frozenSkipped: z.number().int(),
-});
-const inlineSchema42 = z.object({
-  feeEventId: z.string().min(1).max(120),
-  userId: z.string().guid(),
-  feeAmount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/),
-  asset: z.string().min(1).max(32),
-  sourceModule: z
-    .string()
-    .regex(/^[a-z][a-z0-9_-]{0,31}$/)
-    .optional(),
-  at: z.string().datetime().optional(),
-  tiers: z
-    .array(
-      z.object({
-        hop: z.number().int().min(0).max(20),
-        rate: z.string().regex(/^(0(\.\d{1,18})?|1(\.0{1,18})?)$/),
-      }),
-    )
-    .max(20)
-    .optional(),
-});
-const inlineSchema43 = z.object({
-  inserted: z.number().int(),
-  rows: z.array(
-    z.object({
-      feeEventId: z.string(),
-      beneficiaryId: z.string().guid(),
-      payerId: z.string().guid(),
-      hop: z.number().int(),
-      rate: z.string(),
-      feeAmount: z.string(),
-      commissionAmount: z.string(),
-      asset: z.string(),
-      accruedAt: z.string(),
-      sourceModule: z.string(),
-    }),
-  ),
-  frozenSkipped: z.number().int(),
-});
 const inlineSchema44 = z.object({
   email: z.string().email().max(320),
   referralCode: z
@@ -1179,6 +851,8 @@ export function createIdentityRouter(
     registrationAllowlist?: ReadonlySet<string>;
     nextFrontUserIds?: ReadonlySet<string>;
     nextFrontForEveryone?: boolean;
+    /** Only the beta's shortcut sets it: a ticket signed with this key is a sign-in. */
+    outerLogin?: BetaShortcuts['outerLogin'];
     directRegister?: boolean;
     signInChallenge?: SignInChallengeService;
     founderEnrolment?: { invites?: FounderEnrolmentConfig | undefined; now?: () => Date };
@@ -1194,15 +868,7 @@ export function createIdentityRouter(
     privilegedUserIds?: readonly string[];
     referral?: ReferralService;
     share?: ShareService;
-    referralCodes?: ReferralCodeService;
-    referralRebind?: ReferralRebindService;
-    partnerApplications?: PartnerApplicationService;
-    referralLapse?: ReferralLapseService;
-    referralAttachWindowSeconds?: number;
     freeze?: FreezeService;
-    accruals?: AccrualStore;
-    accrualTierLaw?: AccrualTierLaw;
-    programmeDepth?: number;
     kycDocs?: KycDocumentVault;
     bindKycProviderRef?: (input: BindProviderRefInput) => Promise<BindProviderRefResult>;
     kycDocumentReviews?: (userId: string, documentIds: readonly string[]) => Promise<Map<string, DocumentReview>>;
@@ -1262,9 +928,6 @@ export function createIdentityRouter(
   const referral = options.referral;
   const share = options.share;
   const freeze = options.freeze;
-  const accruals = options.accruals;
-  const accrualTierLaw = options.accrualTierLaw ?? UNPUBLISHED_ACCRUAL_TIER_LAW;
-  const programmeDepth = options.programmeDepth;
   const kycDocs = options.kycDocs;
   const bindKycProviderRef = options.bindKycProviderRef;
   const kycDocumentReviews = options.kycDocumentReviews;
@@ -1306,35 +969,6 @@ export function createIdentityRouter(
     return referral;
   }
 
-  function requirePartners(): PartnerApplicationService {
-    if (!options.partnerApplications) {
-      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Partner applications are not configured' });
-    }
-    return options.partnerApplications;
-  }
-
-  function requireReferralRebind(): ReferralRebindService {
-    if (!options.referralRebind) {
-      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Referrer change review is not configured' });
-    }
-    return options.referralRebind;
-  }
-
-  function requireReferralLapse(): ReferralLapseService {
-    if (!options.referralLapse) {
-      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Referral lapse is not configured' });
-    }
-    return options.referralLapse;
-  }
-
-  function requireReferralCodes(): ReferralCodeService {
-    if (!options.referralCodes) {
-      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Referral codes are not configured' });
-    }
-    return options.referralCodes;
-  }
-  const lateAttach = () => ({ windowSeconds: options.referralAttachWindowSeconds });
-
   function requireShare(): ShareService {
     if (!share) {
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Affiliate share store is not configured' });
@@ -1347,13 +981,6 @@ export function createIdentityRouter(
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Affiliate freeze store is not configured' });
     }
     return freeze;
-  }
-
-  function requireAccruals(): AccrualStore {
-    if (!accruals) {
-      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Affiliate accrual store is not configured' });
-    }
-    return accruals;
   }
 
   function requireKycSelfie(): KycSelfieDesk {
@@ -1554,55 +1181,6 @@ export function createIdentityRouter(
         },
         codedRefusal,
       ),
-
-      searchPayees: mountRecord(
-        IDENTITY_USERS_SEARCH_PAYEES,
-        async ({ ctx, input }) => {
-          if (ctx.principal.kid) {
-            throw new TRPCError({ code: 'FORBIDDEN', message: 'Payee search needs a signed-in session' });
-          }
-          if (!(await handleLookupLimiter.tryTake(ctx.principal.userId))) {
-            throw new TRPCError({
-              code: 'TOO_MANY_REQUESTS',
-              message: `Too many lookups. Try again in a minute. [${HANDLE_LOOKUP_RATE_LIMITED}]`,
-            });
-          }
-          const email = input.email === undefined ? undefined : normalisePayeeEmail(input.email);
-          const phone = input.phone === undefined ? undefined : normalisePayeePhone(input.phone);
-          if (email === null || phone === null || (email === undefined && phone === undefined)) return { found: false as const };
-          const hit = await auth.searchPayee(email !== undefined ? { email } : { phone: phone as string });
-          if (!hit) return { found: false as const };
-          return { found: true as const, userId: hit.userId, handle: hit.handle, self: hit.userId === ctx.principal.userId };
-        },
-        codedRefusal,
-      ),
-
-      setPayeeSearchConsent: protectedProcedure
-        .input(inlineSchema2)
-        .output(inlineSchema3)
-        .mutation(async ({ ctx, input }) => {
-          if (ctx.principal.kid) {
-            throw new TRPCError({ code: 'FORBIDDEN', message: 'Payee search settings need a signed-in session' });
-          }
-          let phone: string | null | undefined;
-          if (input.phone === undefined) phone = undefined;
-          else if (input.phone === null) phone = null;
-          else {
-            phone = normalisePayeePhone(input.phone);
-            if (phone === null) {
-              throw new TRPCError({ code: 'BAD_REQUEST', message: 'Phone numbers are stored as E.164 [identity.payee_phone_invalid]' });
-            }
-          }
-          try {
-            return await auth.setPayeeSearchConsent(ctx.principal.userId, {
-              ...(input.emailConsent !== undefined ? { emailConsent: input.emailConsent } : {}),
-              ...(input.phoneConsent !== undefined ? { phoneConsent: input.phoneConsent } : {}),
-              ...(phone !== undefined ? { phone } : {}),
-            });
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
     }),
 
     auth: router({
@@ -1676,6 +1254,29 @@ export function createIdentityRouter(
             return { open: await auth.founderEnrolmentOpen(founderInvites, founderNow()) };
           } catch (err) {
             throw toTrpcError(err);
+          }
+        },
+        kycProfileRefusal,
+      ),
+
+      outerLogin: mountRecord(
+        IDENTITY_AUTH_OUTER_LOGIN,
+        async ({ input, ctx }) => {
+          const email = options.outerLogin ? outerLoginAddress(options.outerLogin.key, input.ticket, new Date()) : null;
+          if (!options.outerLogin || !email) return { next: 'sign_in' as const };
+          const { legalName, country, dateOfBirth } = options.outerLogin.person;
+          try {
+            const entered = await auth.enterByOuterLogin({
+              email,
+              person: { country, dateOfBirth },
+              mayOpen: () => assertRegistrationOpen(email),
+              check: (userId) => signUpTradingCheck(userId, { legalName, country }),
+              ip: requestIpAls.getStore(),
+              deviceKey: presentedDeviceKey(ctx, undefined),
+            });
+            return entered ? { ...sessionWire(ctx, entered.session), opened: entered.opened } : { next: 'sign_in' as const };
+          } catch (err) {
+            throw signUpTrpcError(err);
           }
         },
         kycProfileRefusal,
@@ -3122,41 +2723,6 @@ export function createIdentityRouter(
     }),
 
     affiliates: router({
-      attribute: scopedProcedure('identity:write')
-        .input(inlineSchema18)
-        .output(inlineSchema19)
-        .mutation(async ({ ctx, input }) => {
-          try {
-            const edge = await requireReferral().attribute(
-              {
-                userId: ctx.principal.userId,
-                referrerId: input.referrerId,
-              },
-              lateAttach(),
-            );
-            return {
-              userId: edge.userId,
-              referrerId: edge.referrerId,
-              attributedAt: edge.attributedAt.toISOString(),
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      createShare: mountRecord(
-        IDENTITY_AFFILIATES_CREATE_SHARE,
-        async ({ ctx }) => {
-          try {
-            const rec = await requireShare().createShare(ctx.principal.userId);
-            return { token: rec.token, referrerId: rec.referrerId, hits: rec.hits };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
       revokeShare: mountRecord(
         IDENTITY_AFFILIATES_REVOKE_SHARE,
         async ({ ctx }) => {
@@ -3175,344 +2741,11 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      shareTag: mountRecord(
-        IDENTITY_AFFILIATES_SHARE_TAG,
-        async ({ ctx, input }) => {
-          try {
-            return await requireShare().createTag(ctx.principal.userId, input.surface);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      shareStats: mountRecord(
-        IDENTITY_AFFILIATES_SHARE_STATS,
-        async ({ ctx }) => {
-          try {
-            return await requireShare().surfaceStats(ctx.principal.userId);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
       shareTagHit: mountRecord(
         IDENTITY_AFFILIATES_SHARE_TAG_HIT,
         async ({ input }) => {
           try {
             return await requireShare().tagHit(input.tag, input.sessionKey, requestIpAls.getStore());
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      shareHits: mountRecord(
-        IDENTITY_AFFILIATES_SHARE_HITS,
-        async ({ ctx, input }) => {
-          try {
-            if (ctx.principal && (await requireShare().referrerOf(input.token)) === ctx.principal.userId) {
-              throw new ReferralError('Self-referral is refused', 'referral.self');
-            }
-            const rec = await requireShare().shareHits(input.token);
-            let attributed = false;
-            if (ctx.principal) {
-              try {
-                await requireReferral().attribute({ userId: ctx.principal.userId, referrerId: rec.referrerId }, lateAttach());
-                attributed = true;
-              } catch (err) {
-                if (!(err instanceof ReferralError && err.code === 'referral.already_set')) throw err;
-                const edge = await requireReferral().edgeOf(ctx.principal.userId);
-                if (edge?.referrerId !== rec.referrerId) throw err;
-                attributed = true;
-              }
-            }
-            return { hits: rec.hits, attributed };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      myReferrer: mountRecord(
-        IDENTITY_AFFILIATES_MY_REFERRER,
-        async ({ ctx }) => {
-          try {
-            const edge = await requireReferral().edgeOf(ctx.principal.userId);
-            if (!edge) return null;
-            return {
-              userId: edge.userId,
-              referrerId: edge.referrerId,
-              attributedAt: edge.attributedAt.toISOString(),
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      myCode: mountRecord(
-        IDENTITY_AFFILIATES_MY_CODE,
-        async ({ ctx }) => {
-          try {
-            const rec = await requireReferralCodes().codeOf(ctx.principal.userId);
-            return rec ? { code: rec.code, createdAt: rec.createdAt.toISOString() } : null;
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      createCode: mountRecord(
-        IDENTITY_AFFILIATES_CREATE_CODE,
-        async ({ ctx }) => {
-          try {
-            const rec = await requireReferralCodes().createCode(ctx.principal.userId);
-            return { code: rec.code, createdAt: rec.createdAt.toISOString() };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      attachWindow: mountRecord(
-        IDENTITY_AFFILIATES_ATTACH_WINDOW,
-        async ({ ctx }) => {
-          try {
-            const age = await requireReferral().accountAge(ctx.principal.userId);
-            if (!age) throw new TRPCError({ code: 'NOT_FOUND', message: 'Account not found' });
-            const status = attachWindowStatus(age.reopenedAt ?? age.createdAt, options.referralAttachWindowSeconds, age.now);
-            return {
-              state: status.state,
-              accountCreatedAt: age.createdAt.toISOString(),
-              reopenedAt: age.reopenedAt?.toISOString() ?? null,
-              windowSeconds: status.state === 'unset' ? null : status.windowSeconds,
-              closesAt: status.state === 'unset' ? null : status.closesAt.toISOString(),
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      requestRebind: mountRecord(
-        IDENTITY_AFFILIATES_REQUEST_REBIND,
-        async ({ ctx, input }) => {
-          try {
-            const toReferrerId = await requireShare().referrerOf(input.token);
-            if (!toReferrerId) throw new ShareError('This invitation link is revoked or unknown [share.revoked]', 'share.revoked');
-            return customerRebind(await requireReferralRebind().request(ctx.principal.userId, toReferrerId, input.reason));
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      myRebind: mountRecord(
-        IDENTITY_AFFILIATES_MY_REBIND,
-        async ({ ctx }) => {
-          try {
-            const rec = await requireReferralRebind().latestOf(ctx.principal.userId);
-            return rec ? customerRebind(rec) : null;
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      withdrawRebind: mountRecord(
-        IDENTITY_AFFILIATES_WITHDRAW_REBIND,
-        async ({ ctx, input }) => {
-          try {
-            return customerRebind(await requireReferralRebind().withdraw(ctx.principal.userId, input.requestId));
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      rebindQueue: scopedProcedure('admin:compliance')
-        .input(inlineSchema20)
-        .output(inlineSchema21)
-        .query(async ({ ctx, input }) => {
-          try {
-            requireMfa(ctx.principal);
-            return (await requireReferralRebind().queue(input.limit)).map(operatorRebind);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      decideRebind: scopedProcedure('admin:compliance')
-        .input(inlineSchema22)
-        .output(rebindForOperator)
-        .mutation(async ({ ctx, input }) => {
-          try {
-            requireMfa(ctx.principal);
-            return operatorRebind(
-              await requireReferralRebind().decide(ctx.principal.userId, input.requestId, input.decision, input.reason),
-            );
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      partnerEligibility: mountRecord(
-        IDENTITY_AFFILIATES_PARTNER_ELIGIBILITY,
-        async ({ ctx }) => {
-          try {
-            return await requirePartners().eligibility(ctx.principal.userId);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      applyPartner: mountRecord(
-        IDENTITY_AFFILIATES_APPLY_PARTNER,
-        async ({ ctx }) => {
-          try {
-            return customerPartner(await requirePartners().apply(ctx.principal.userId));
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      myPartnerApplication: mountRecord(
-        IDENTITY_AFFILIATES_MY_PARTNER_APPLICATION,
-        async ({ ctx }) => {
-          try {
-            const a = await requirePartners().latestOf(ctx.principal.userId);
-            return a ? customerPartner(a) : null;
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      partnerQueue: scopedProcedure('admin:compliance')
-        .input(inlineSchema23)
-        .output(inlineSchema24)
-        .query(async ({ ctx, input }) => {
-          try {
-            requireMfa(ctx.principal);
-            return (await requirePartners().queue(input.limit)).map(operatorPartner);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      decidePartner: scopedProcedure('admin:compliance')
-        .input(inlineSchema25)
-        .output(partnerForOperator)
-        .mutation(async ({ ctx, input }) => {
-          try {
-            requireMfa(ctx.principal);
-            return operatorPartner(
-              await requirePartners().decide(ctx.principal.userId, input.applicationId, input.decision, input.reason, input.category),
-            );
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      mySubTree: mountRecord(
-        IDENTITY_AFFILIATES_MY_SUB_TREE,
-        async ({ ctx }) => {
-          try {
-            const tree = await requirePartners().subTree(ctx.principal.userId);
-            return {
-              depth: tree.depth,
-              members: tree.members.map((m) => ({ handle: m.handle, level: m.level, joinedAt: m.joinedAt.toISOString() })),
-              beyondDepth: tree.beyondDepth,
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      myLapse: mountRecord(
-        IDENTITY_AFFILIATES_MY_LAPSE,
-        async ({ ctx }) => {
-          try {
-            const lapse = requireReferralLapse();
-            const { standing, ended } = await lapse.viewOf(ctx.principal.userId);
-            return {
-              state: standing.state,
-              periodSeconds: standing.state === 'active' ? standing.periodSeconds : null,
-              lastActivityAt: standing.state === 'active' ? standing.lastActivityAt.toISOString() : null,
-              endsAt: standing.state === 'active' ? standing.endsAt.toISOString() : null,
-              ended: ended ? lapseView(ended) : null,
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      lapseLog: scopedProcedure('admin:compliance')
-        .input(inlineSchema26)
-        .output(inlineSchema27)
-        .query(async ({ ctx, input }) => {
-          try {
-            requireMfa(ctx.principal);
-            return (await requireReferralLapse().log(input.limit)).map(lapseView);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      myAncestors: mountRecord(
-        IDENTITY_AFFILIATES_MY_ANCESTORS,
-        async ({ ctx }) => {
-          try {
-            return await requireReferral().ancestorsOf(ctx.principal.userId);
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      myAccruals: mountRecord(
-        IDENTITY_AFFILIATES_MY_ACCRUALS,
-        async ({ ctx, input }) => {
-          try {
-            const store = requireAccruals();
-            const rows = await store.listByBeneficiary(ctx.principal.userId, input.limit);
-            return {
-              rows: rows.map((r) => ({
-                feeEventId: r.feeEventId,
-                beneficiaryId: r.beneficiaryId,
-                payerId: r.payerId,
-                hop: r.hop,
-                rate: r.rate,
-                feeAmount: r.feeAmount,
-                commissionAmount: r.commissionAmount,
-                asset: r.asset,
-                accruedAt: r.accruedAt.toISOString(),
-                sourceModule: r.sourceModule,
-              })),
-            };
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -3603,192 +2836,6 @@ export function createIdentityRouter(
               reason: r.reason,
               frozenAt: r.frozenAt.toISOString(),
             }));
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      treeStatus: scopedProcedure('admin:read')
-        .output(inlineSchema34)
-        .query(async () => {
-          try {
-            const frozen = freeze ? await requireFreeze().frozenIds() : new Set<string>();
-            const board = await requireReferral().treeBoard(frozen);
-            return {
-              ...board,
-              statusLine: affiliateTreeStatusLine(board),
-              rateAuthorityPublished: accrualTierLawIsPublished(accrualTierLaw),
-              rateAuthorityStatusLine: accrualTreeAuthorityStatusLine(accrualTierLaw),
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      node: scopedProcedure('admin:read')
-        .input(inlineSchema35)
-        .output(inlineSchema36)
-        .query(async ({ input }) => {
-          try {
-            const frozen = freeze ? await requireFreeze().frozenIds() : new Set<string>();
-            const node = await requireReferral().nodeStatus(input.userId, frozen);
-            return {
-              userId: node.userId,
-              referrerId: node.referrerId,
-              depth: node.depth,
-              ancestors: [...node.ancestors],
-              directDownline: [...node.directDownline],
-              directDownlineCount: node.directDownlineCount,
-              frozen: node.frozen,
-              attributedAt: node.attributedAt,
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      members: scopedProcedure('admin:read')
-        .input(inlineSchema37)
-        .output(inlineSchema38)
-        .query(async ({ input }) => {
-          try {
-            const frozen = freeze ? await requireFreeze().frozenIds() : new Set<string>();
-            const rootId = input.rootId ?? null;
-            const { members, board } = await requireReferral().listMembers(frozen, rootId, input.limit);
-            return {
-              members: members.map((m) => ({
-                userId: m.userId,
-                referrerId: m.referrerId,
-                depth: m.depth,
-                frozen: m.frozen,
-                attributedAt: m.attributedAt,
-              })),
-              total: board.total,
-              frozenInList: board.frozenInList,
-              maxDepthInList: board.maxDepthInList,
-              rootId: board.rootId,
-              statusLine: affiliateMemberListStatusLine(board),
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      unpaidCommissions: mountRecord(
-        IDENTITY_AFFILIATES_UNPAID_COMMISSIONS,
-        async ({ input }) => {
-          try {
-            const { total, rows } = await requireAccruals().listUnpaid(input.limit);
-            return {
-              total,
-              rows: rows.map((r) => ({
-                feeEventId: r.feeEventId,
-                hop: r.hop,
-                beneficiaryId: r.beneficiaryId,
-                commissionAmount: r.commissionAmount,
-                asset: r.asset,
-                accruedAt: r.accruedAt.toISOString(),
-                status: r.payout.status,
-                reason: r.payout.reason,
-              })),
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        },
-        kycProfileRefusal,
-      ),
-
-      accrueDryRun: scopedProcedure('admin:read')
-        .input(inlineSchema40)
-        .output(inlineSchema41)
-        .query(async ({ input }) => {
-          try {
-            const maxDepth = requireProgrammeDepth(programmeDepth);
-            const parent = await requireReferral().loadParentMap();
-            const frozen = await requireFreeze().frozenIds();
-            const fee = {
-              feeEventId: input.feeEventId,
-              userId: input.userId,
-              feeAmount: input.feeAmount,
-              asset: input.asset,
-              sourceModule: input.sourceModule,
-              at: input.at ? new Date(input.at) : new Date(),
-            };
-            const out = accrueTreeUnderRateAuthority({
-              fee,
-              parent,
-              law: accrualTierLaw,
-              frozenBeneficiaryIds: frozen,
-              simulationTiers: input.tiers,
-              maxDepth,
-              mode: 'dryRun',
-            });
-            return {
-              frozenSkipped: out.frozenSkipped,
-              rows: out.rows.map((r) => ({
-                feeEventId: r.feeEventId,
-                beneficiaryId: r.beneficiaryId,
-                payerId: r.payerId,
-                hop: r.hop,
-                rate: r.rate,
-                feeAmount: r.feeAmount,
-                commissionAmount: r.commissionAmount,
-                asset: r.asset,
-                accruedAt: r.accruedAt.toISOString(),
-                sourceModule: r.sourceModule,
-              })),
-            };
-          } catch (err) {
-            throw toTrpcError(err);
-          }
-        }),
-
-      accrue: scopedProcedure('admin:write')
-        .input(inlineSchema42)
-        .output(inlineSchema43)
-        .mutation(async ({ ctx, input }) => {
-          try {
-            await requireLiveStaffSession(ctx.principal);
-            const maxDepth = requireProgrammeDepth(programmeDepth);
-            const parent = await requireReferral().loadParentMap();
-            const frozen = await requireFreeze().frozenIds();
-            const store = requireAccruals();
-            const fee = {
-              feeEventId: input.feeEventId,
-              userId: input.userId,
-              feeAmount: input.feeAmount,
-              asset: input.asset,
-              sourceModule: input.sourceModule,
-              at: input.at ? new Date(input.at) : new Date(),
-            };
-            const out = accrueTreeUnderRateAuthority({
-              fee,
-              parent,
-              law: accrualTierLaw,
-              frozenBeneficiaryIds: frozen,
-              simulationTiers: input.tiers,
-              maxDepth,
-              mode: 'durable',
-            });
-            const inserted = await store.saveRows(out.rows);
-            const stored = await store.listByFeeEvent(input.feeEventId);
-            return {
-              inserted,
-              frozenSkipped: out.frozenSkipped,
-              rows: stored.map((r) => ({
-                feeEventId: r.feeEventId,
-                beneficiaryId: r.beneficiaryId,
-                payerId: r.payerId,
-                hop: r.hop,
-                rate: r.rate,
-                feeAmount: r.feeAmount,
-                commissionAmount: r.commissionAmount,
-                asset: r.asset,
-                accruedAt: r.accruedAt.toISOString(),
-                sourceModule: r.sourceModule,
-              })),
-            };
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -3903,5 +2950,3 @@ export function createIdentityRouter(
     }),
   });
 }
-
-export type IdentityRouter = ReturnType<typeof createIdentityRouter>;

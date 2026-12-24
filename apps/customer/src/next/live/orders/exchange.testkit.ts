@@ -6,6 +6,7 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { add, compare, dec, roundScaled, str, sub, times, ZERO } from '../../../data/decimal';
 import type { VenueOrder } from '../../../features/trade/plain';
 import { createOrders, type OrdersDeps } from './engine';
+import type { OwedExit } from './guards';
 import { soFar } from './so-far';
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
@@ -76,6 +77,12 @@ export function exchange() {
     /** How many reads of its fills don't show the last ones yet. */
     fillsBehind: 0,
     submits: 0,
+    /** Whether INTAFACED may set a stop on each part that fills. */
+    stopsAllowed: true,
+    /** What our own engine says it still has to set on the parts of an entry that filled. */
+    owed: [] as OwedExit[],
+    /** Where the exchange says it would close the position by force after an order. Undefined: it doesn't say. */
+    ends: undefined as string | undefined,
     /** What happens at the exchange while an action is on its way to it. */
     onTheWay: null as null | (() => void),
   };
@@ -327,7 +334,7 @@ export function exchange() {
       return as(fills.slice(0, fills.length - hidden).filter((one) => String(one.filledAt) >= since));
     },
     fundingPayments: read(() => []),
-    entryExits: async () => ok({ exits: [] }),
+    entryExits: async () => ok({ exits: state.owed }),
     accountSummary: read(() => ({
       equity: '100000',
       free: '80000',
@@ -336,9 +343,9 @@ export function exchange() {
     })),
     feeTier: async () => as({ account: { perpetual: null } }),
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
-    protectionAgent: async () => ok({ approved: true }),
+    protectionAgent: async () => ok({ approved: state.stopsAllowed }),
     builderFeeApproval: async () => as('1'),
-    preview: async () => as({}),
+    preview: async () => as(state.ends ? { perpetual: { liquidationPrice: { known: true, value: state.ends } } } : {}),
     orderByClientId: async (_owner: string, id: string) => (state.settle ? as(orders.get(id) ?? null) : lost),
     prepare: async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) =>
       ok(keep(intent.actionKey ?? intent.clientOrderKey ?? actionKey, intent, reviewedAt)),
@@ -520,6 +527,11 @@ export function exchange() {
     /** What is open now: more than zero is a long. */
     held: (symbol: string) => str(size.get(symbol) ?? ZERO),
     resting: (symbol?: string) => [...orders.values()].filter((o) => live(o) && (!symbol || o.symbol === symbol)),
+    /** This much of an order that rests trades at its price. What came with it waits until all of it has. */
+    fill(id: string, amount: string) {
+      const o = orders.get(id)!;
+      orders.set(id, trade(o, dec(o.price)!, dec(amount)!));
+    },
     /** Something another program of the same person placed. */
     place: (intent: Partial<Intent>) =>
       place({

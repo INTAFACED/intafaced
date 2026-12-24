@@ -34,8 +34,7 @@ if (!available) {
     migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
   });
   const referral = new ReferralService(db.sql);
-  const lapse = (periodSeconds: number | 'blank' = 30 * DAY) =>
-    new ReferralLapseService(db.sql, { periodSeconds: periodSeconds === 'blank' ? undefined : periodSeconds });
+  const lapse = (periodSeconds = 30 * DAY) => new ReferralLapseService(db.sql, { periodSeconds });
 
   async function seedUser(id: string, handle: string, ageSeconds: number) {
     await db.sql`
@@ -44,8 +43,10 @@ if (!available) {
     `;
   }
   async function attachAged(userId: string, referrerId: string, ageSeconds: number) {
-    await referral.attribute({ userId, referrerId });
-    await db.sql`UPDATE referral_edges SET attributed_at = attributed_at - make_interval(secs => ${ageSeconds}) WHERE user_id = ${userId}`;
+    await db.sql`
+      INSERT INTO referral_edges (user_id, referrer_id, attributed_at)
+      VALUES (${userId}, ${referrerId}, now() - make_interval(secs => ${ageSeconds}))
+    `;
   }
   async function feeEvent(payerId: string, ageSeconds: number) {
     await lapse().recordFeeEvent(payerId);
@@ -87,46 +88,15 @@ if (!available) {
 
     expect(await edgeOf(FRIEND)).toBeNull();
     expect(await lapseRows()).toHaveLength(1);
-    expect(await referral.ancestorsOf(FRIEND)).toEqual([]);
+    expect(await referral.loadParentMap()).toEqual(new Map());
     expect(await db.sql`SELECT * FROM affiliate_commission_accruals ORDER BY fee_event_id`).toEqual(stored);
-    expect(await lapse().latestOf(FRIEND)).toMatchObject({ userId: FRIEND, referrerId: REFERRER });
-    expect(await lapse().standingOf(FRIEND)).toEqual({ state: 'none' });
   });
 
-  it('the standing and the latest ended relationship come from one statement, so a sweep between reads cannot tear them (#12040)', async () => {
-    await attachAged(FRIEND, REFERRER, 31 * DAY);
-    let statements = 0;
-    const between = new Proxy(db.sql, {
-      apply: (target, self, args: Parameters<typeof db.sql>) => {
-        statements += 1;
-        return Reflect.apply(target, self, args).then(async (rows: unknown) => {
-          if (statements === 1) expect(await lapse().sweep()).toHaveLength(1);
-          return rows;
-        });
-      },
-    });
-    const racing = new ReferralLapseService(between, { periodSeconds: 30 * DAY });
-
-    const before = await racing.viewOf(FRIEND);
-    expect(before.standing.state).toBe('active');
-    expect(before.ended).toBeNull();
-    expect(statements).toBe(1);
-    const after = await lapse().viewOf(FRIEND);
-    expect(after.standing).toEqual({ state: 'none' });
-    expect(after.ended).toMatchObject({ userId: FRIEND, referrerId: REFERRER, periodSeconds: 30 * DAY });
-  });
-
-  it('a fee event inside the period keeps the relationship and moves its end date', async () => {
+  it('a fee event inside the period keeps the relationship and moves its end', async () => {
     await attachAged(FRIEND, REFERRER, 300 * DAY);
     await feeEvent(FRIEND, 10 * DAY);
     expect(await lapse().sweep()).toEqual([]);
     expect(await edgeOf(FRIEND)).toMatchObject({ referrer_id: REFERRER });
-    const standing = await lapse().standingOf(FRIEND);
-    expect(standing.state).toBe('active');
-    if (standing.state !== 'active') return;
-    expect(standing.endsAt.getTime() - standing.lastActivityAt.getTime()).toBe(30 * DAY * 1000);
-    const [dbNow] = await db.sql<Array<{ now: Date }>>`SELECT now() AS now`;
-    expect(Math.abs(standing.endsAt.getTime() - (dbNow!.now.getTime() + 20 * DAY * 1000))).toBeLessThan(60_000);
     expect(await lapse(5 * DAY).sweep()).toHaveLength(1);
   });
 
@@ -137,7 +107,7 @@ if (!available) {
     const ended = await lapse().sweep();
     expect(ended.map((l) => l.userId)).toEqual([FRIEND]);
     expect(await edgeOf(INVITEE)).toMatchObject({ referrer_id: FRIEND });
-    expect(await referral.ancestorsOf(INVITEE)).toEqual([FRIEND]);
+    expect(await referral.loadParentMap()).toEqual(new Map([[INVITEE, FRIEND]]));
   });
 
   it('two sweeps at once end the relationship once', async () => {

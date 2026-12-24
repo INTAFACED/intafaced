@@ -904,7 +904,7 @@ test('a revoked tester gets nothing from the front: no app, no call; everyone el
 
 test('under the test runner a front refuses the live beta folder and names the fix; its own folder is served (#13727)', async () => {
   const { frontApp } = await import('./beta-front.mjs');
-  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, answersFile .*pass dir: /);
+  assert.throws(() => frontApp(), /live beta's statusFile, changedFile, invitedFile, eventsFile, answersFile, secretsFile .*pass dir: /);
   assert.throws(
     () => frontApp({ dir: ownBetaDir(), eventsFile: join(homedir(), '.intafaced', 'beta', 'front-events.log') }),
     /live beta's eventsFile /,
@@ -1354,23 +1354,27 @@ test('while the beta switches versions an order waits and is sent once; whoever 
 });
 
 // Catches: a preview of an unmerged change shown to somebody who never opened it, its cookie reaching the stack, or its crash
-// filed as the beta's own; the front's other tests know one build only.
+// filed as the beta's own, or the new screens opened for somebody without the link; the front's other tests know one build only.
 test('a preview shows only to whoever opened its link, until the way back, and leaves no trace in what the beta reports', async () => {
   const [fs, http] = await Promise.all([import('node:fs'), import('node:http')]);
   const { frontApp } = await import('./beta-front.mjs');
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
   const dir = ownBetaDir();
-  const make = (name, at) => {
+  const make = (name, at, front) => {
     fs.mkdirSync(join(dir, 'tries', name, 'site', 'assets'), { recursive: true });
-    fs.writeFileSync(join(dir, 'tries', name, 'try.json'), JSON.stringify({ at }));
+    fs.writeFileSync(join(dir, 'tries', name, 'try.json'), JSON.stringify({ at, front }));
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'index.html'), `<html><head></head><body>${name}</body></html>`);
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'assets', 'a.js'), name);
   };
   make('one-1', new Date().toISOString());
+  make('new-1', new Date().toISOString(), 'next');
   make('old-1', new Date(Date.now() - 3 * 86_400_000).toISOString());
   const seen = [];
+  const session = { result: { data: { accessToken: 'a', userId: 'u' } } };
+  const visitor = { result: { data: { front: null } } };
   const stack = http.createServer((req, res) => {
     seen.push(req.headers.cookie);
+    if (req.url.startsWith('/api/identity/trpc/')) return res.end(JSON.stringify(req.url.endsWith('auth.refresh') ? session : visitor));
     res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "connect-src 'self'" });
     res.end('<html><head></head><body>the beta</body></html>');
   });
@@ -1405,6 +1409,14 @@ test('a preview shows only to whoever opened its link, until the way back, and l
     assert.equal((await ask('/?try=old-1')).status, 404);
     assert.match((await ask('/trade?try=off', cookie)).headers['set-cookie'][0], /^intafaced_try=; .*Max-Age=0/);
     assert.ok(!seen.join().includes('intafaced_try'), 'the stack never sees the cookie');
+
+    const refresh = async (cookie) =>
+      JSON.parse((await ask('/api/identity/trpc/auth.refresh', cookie, { method: 'POST', body: '{}' })).text);
+    assert.deepEqual(await refresh('intafaced_try=new-1.x'), { result: { data: { ...session.result.data, front: 'next' } } });
+    for (const other of ['', cookie, 'intafaced_try=nobody.x'])
+      assert.deepEqual(await refresh(other), session, 'the list on the server decides for everybody else');
+    const asked = await ask('/api/identity/trpc/auth.visitorFront', 'intafaced_try=new-1.x');
+    assert.deepEqual(JSON.parse(asked.text), visitor, 'a visitor still gets the screens that can sign them in');
 
     await ask('/__beta/error', cookie, crash);
     assert.ok(!fs.existsSync(join(dir, 'front-events.log')));

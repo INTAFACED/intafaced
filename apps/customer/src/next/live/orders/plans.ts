@@ -111,7 +111,10 @@ export function together(
       ]
     : [
         draft.orders === 'all'
-          ? `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your stops and targets stay.`
+          ? [
+              `Cancel ${some(resting, 'order')} in ${list(going.map(coinOf))}. Your stops and targets stay.`,
+              ...plans.flatMap((one) => one.keeps ?? []),
+            ].join(' ')
           : plans.map((one) => one.words).join(' '),
       ];
   return {

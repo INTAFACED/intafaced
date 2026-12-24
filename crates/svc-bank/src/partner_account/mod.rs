@@ -28,7 +28,7 @@ impl Wiring {
     pub fn from_env(env: &BTreeMap<String, String>) -> Result<Wiring, String> {
         Ok(Wiring {
             account_details: account_details::Wiring::from_env(env)?,
-            deposits: deposits::Wiring::from_env(env)?,
+            deposits: deposits::Wiring::from_env(env),
             recovery: recovery::Wiring::from_env(env)?,
             closure: closure::Wiring::from_env(env)?,
         })

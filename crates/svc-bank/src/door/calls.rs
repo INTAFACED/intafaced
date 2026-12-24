@@ -43,7 +43,7 @@ impl Slice {
 }
 
 /// Every call, sorted by path.
-pub static CALLS: [Call; 141] = [
+pub static CALLS: [Call; 136] = [
     Call {
         path: "accountDetails.list",
         kind: Kind::Query,
@@ -551,78 +551,6 @@ pub static CALLS: [Call; 141] = [
         has_input: true,
     },
     Call {
-        path: "deposits.address",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "bank:write",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::PartnerAccount,
-        has_input: true,
-    },
-    Call {
-        path: "deposits.addresses.create",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "bank:write",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::PartnerAccount,
-        has_input: true,
-    },
-    Call {
-        path: "deposits.addresses.label",
-        kind: Kind::Mutation,
-        access: Access::Scope(Scoped {
-            scope: "bank:write",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::PartnerAccount,
-        has_input: true,
-    },
-    Call {
-        path: "deposits.addresses.list",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "bank:read",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::PartnerAccount,
-        has_input: true,
-    },
-    Call {
         path: "deposits.assets",
         kind: Kind::Query,
         access: Access::Scope(Scoped {
@@ -639,24 +567,6 @@ pub static CALLS: [Call; 141] = [
         }),
         slice: Slice::PartnerAccount,
         has_input: false,
-    },
-    Call {
-        path: "deposits.list",
-        kind: Kind::Query,
-        access: Access::Scope(Scoped {
-            scope: "bank:read",
-            tier: None,
-            person: false,
-            region: Some(Region {
-                kyc: Some(Kyc {
-                    module: "bank",
-                    min_tier: "full",
-                }),
-            }),
-            own_session: None,
-        }),
-        slice: Slice::PartnerAccount,
-        has_input: true,
     },
     Call {
         path: "deposits.pending",

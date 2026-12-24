@@ -1,10 +1,12 @@
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
 import { useRunning } from './running';
 
+export type WalletHostStopReason = 'unmount' | 'sign-out' | 'sign-in';
+
 export interface WalletConnectionHostHandle {
   readonly id: number;
   readonly token: object;
-  readonly onStop: (stop: (reason: 'unmount' | 'user-change') => void) => void;
+  readonly onStop: (stop: (reason: WalletHostStopReason) => void) => void;
 }
 
 const Context = createContext<WalletConnectionHostHandle | null>(null);
@@ -24,7 +26,7 @@ export function WalletConnectionHost({ ownerKey, children }: { ownerKey: string 
   const state = useMemo(() => {
     const id = nextHostId++;
     const token = {};
-    const stops = new Set<(reason: 'unmount' | 'user-change') => void>();
+    const stops = new Set<(reason: WalletHostStopReason) => void>();
     const handle: WalletConnectionHostHandle = {
       id,
       token,
@@ -35,7 +37,7 @@ export function WalletConnectionHost({ ownerKey, children }: { ownerKey: string 
     const runner = {
       start: () => undefined,
       stop: () => {
-        const reason = latestOwner.current !== ownerKey ? 'user-change' : 'unmount';
+        const reason: WalletHostStopReason = latestOwner.current === ownerKey ? 'unmount' : ownerKey !== null ? 'sign-out' : 'sign-in';
         for (const stop of stops) stop(reason);
       },
     };

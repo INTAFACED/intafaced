@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { isBetaPosture, isExplicitDevOrTest } from '@intafaced/config';
 import type {
   EmbeddedWalletPasskey,
@@ -26,9 +27,15 @@ export interface EmbeddedWalletProviderAdapter {
   createWallet(input: {
     ownerRef: string;
     idempotencyKey: string;
-    passkey: EmbeddedWalletPasskey;
+    passkey?: EmbeddedWalletPasskey;
     forwarded?: Record<string, string>;
   }): Promise<ProviderWallet>;
+}
+
+/** The stack's TEST provider where the beta leaves the passkey out. */
+export interface NoPasskeyProvider extends EmbeddedWalletProviderAdapter {
+  /** Null while the provider doesn't answer. */
+  signerTicket(wallet: { walletId: string; ownerRef: string }): Promise<string | null>;
 }
 
 export class ProviderRefusedError extends Error {
@@ -269,6 +276,7 @@ export function identityProvisionAdapter(
     async createWallet(input) {
       if (!input.forwarded || Object.keys(input.forwarded).length === 0)
         throw new ProviderUnavailableError(info.displayName, 'was not asked: no signed-in person on this request');
+      if (!input.passkey) throw new ProviderRefusedError(info.displayName, 400);
       const sent = trpcRecordRequest(IDENTITY_EMBEDDED_WALLET_PROVISION, identityUrl, { passkey: input.passkey });
       const bodyText = sent.body ?? '';
       const serviceHeaders = sign({ method: sent.method, url: new URL(sent.url), body: bodyText, forwarded: input.forwarded });
@@ -308,13 +316,10 @@ function readWallet(body: unknown): ProviderWallet | null {
   return { walletId, address: getAddress(address), ownerRef };
 }
 
-export function testProviderAdapter(
-  origin: string,
-  fetcher: typeof fetch = fetch,
-  offers: { export: boolean } = { export: true },
-): EmbeddedWalletProviderAdapter {
-  const info = testProviderInfo(offers);
-  const call = async (path: string, init?: RequestInit): Promise<{ status: number; body: unknown }> => {
+type TestProviderCall = (path: string, init?: RequestInit) => Promise<{ status: number; body: unknown }>;
+
+function testProviderCall(origin: string, info: ProtocolEmbeddedWalletProvider, fetcher: typeof fetch): TestProviderCall {
+  return async (path, init) => {
     let res: Response;
     try {
       res = await fetcher(`${origin}${path}`, { ...init, signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) });
@@ -330,18 +335,47 @@ export function testProviderAdapter(
     }
     return { status: res.status, body };
   };
+}
+
+const posted = (value: object): RequestInit => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(value),
+});
+
+export function testProviderAdapter(
+  origin: string,
+  fetcher: typeof fetch = fetch,
+  offers: { export: boolean } = { export: true },
+): EmbeddedWalletProviderAdapter {
+  const info = testProviderInfo(offers);
+  const call = testProviderCall(origin, info, fetcher);
   return {
     info,
     async createWallet(input) {
-      const { status, body } = await call('/server/wallets', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(input),
-      });
+      const { status, body } = await call('/server/wallets', posted(input));
       if (status >= 400) throw new ProviderRefusedError(info.displayName, status);
       const wallet = status === 200 ? readWallet(body) : null;
       if (!wallet) throw new ProviderUnavailableError(info.displayName, `answered ${status} with no wallet`);
       return wallet;
+    },
+  };
+}
+
+const ticketSchema = z.object({ ticket: z.string().min(1) });
+
+export function noPasskeyProvider(rawUrl: string | undefined, fetcher: typeof fetch = fetch): NoPasskeyProvider {
+  const origin = requireLoopbackUrl(rawUrl);
+  const adapter = testProviderAdapter(origin, fetcher);
+  const info: ProtocolEmbeddedWalletProvider = { ...adapter.info, noPasskey: true };
+  const call = testProviderCall(origin, info, fetcher);
+  return {
+    ...adapter,
+    info,
+    async signerTicket(wallet) {
+      const answer = await call('/server/tickets', posted(wallet)).catch(() => null);
+      const read = ticketSchema.safeParse(answer?.status === 200 ? answer.body : null);
+      return read.success ? read.data.ticket : null;
     },
   };
 }

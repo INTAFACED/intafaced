@@ -138,7 +138,7 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     );
   });
 
-  it('keeps one row per venue, account and fill: the two sides of one trade are two rows (OWNER 288 1a)', async () => {
+  it('keeps one row per venue, account and fill: the two sides of one trade are two rows', async () => {
     const store = new SqlBuilderFeeStore(db!.sql);
     const other = { venueId: 'test-venue-sim', owner: '0x00000000000000000000000000000000000000b2', subAccount: null };
     const sub = { venueId: 'test-venue-sim', owner: OWNER, subAccount: '0x00000000000000000000000000000000000000c3' };
@@ -225,7 +225,7 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
   });
 });
 
-describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres (OWNER 288 1b)', () => {
+describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres', () => {
   let db: TestDatabase | undefined;
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'trade', url: adminUrl(), migrations });

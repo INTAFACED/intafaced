@@ -17,6 +17,7 @@ import type { Draft, Preview } from '../../plug';
 import type { Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { isExit } from './guards';
+import { amongWords, keepSteps, restsOf, restWords } from './keep';
 import {
   blank,
   coverWords,
@@ -69,6 +70,17 @@ export type Step = {
       readonly after?: string;
     }
   | { readonly do: 'move'; readonly order: VenueOrder; readonly at: string; readonly after?: string }
+  /** After a cancel: the part of that order that filled keeps this stop or target. It looks first, and sets only what isn't there. */
+  | {
+      readonly do: 'keep';
+      readonly role: ExitLeg[0];
+      readonly at: string;
+      readonly entry: string;
+      readonly entrySide: 'buy' | 'sell';
+      readonly entryAt: string;
+      /** Our engine has it on its list, so setting it is its job first. */
+      readonly engine: boolean;
+    }
   /** After a close: what it leaves behind goes too, so that no old stop sits on the next position. */
   | { readonly do: 'sweep'; readonly orders: 'cancel' | 'keep'; /** Nothing should be open any more. */ readonly whole: boolean }
 );
@@ -77,6 +89,8 @@ export interface Plan {
   readonly market: string;
   readonly preview: Preview;
   readonly words: string;
+  /** What a cancel leaves open, for a review that says one thing about several markets. */
+  readonly keeps?: readonly string[];
   readonly steps: readonly Step[];
   /** It uses money that another order may use at the same moment, so such orders go one after another. */
   readonly spends: boolean;
@@ -229,16 +243,24 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}`
     : '';
   steps.push({ do: 'order', words: entry, intent, together });
+  const brings = ({ stops, cover }: Preview): string => {
+    if (!cover || !stops) return `Stop at ${shown(stop!)}${costs}.`;
+    const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
+    return `The added ${shown(cover.adds)} ${coin} gets your stop at ${shown(stop!)} too${costs}. ${coverWords(both, coin, order.rests)}`;
+  };
   const say = (made: Preview) => ({
     preview: made,
     words: [
       ...before,
       entry,
-      stop ? `Stop at ${shown(stop)}${costs}.` : bareWords(made, coin, order.rests, market.quoteAsset),
+      stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset),
+      ...(made.cover?.why ? [made.cover.why] : []),
       ...(target ? [`Target at ${shown(target)}.`] : []),
     ].join(' '),
   });
-  const fixed = { ...draft, size: { in: 'base', amount: order.size } } as const;
+  const { cover: _asked, ...asked } = draft;
+  /** What was reviewed: the size and the stop don't follow the account on the way out. */
+  const fixed = { ...asked, size: { in: 'base', amount: order.size }, stop: stop ?? 'none' } as const;
   return {
     ok: true,
     plan: {
@@ -445,30 +467,39 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   const position = positionIn(f);
   const left = position ? protectionIn({ ...f, orders: f.orders.filter((o) => !wanted.includes(o)) }, position) : [];
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
+  const rests = restsOf(f, wanted);
+  const keeps = rests.flatMap(amongWords);
   const words = [
-    ids.length === 1
-      ? `Cancel your ${coin} order at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}.`
-      : `Cancel ${ids.length} ${coin} orders.`,
+    ids.length > 1
+      ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
+      : rests[0]
+        ? restWords(rests[0])
+        : `Cancel your ${coin} order at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}.`,
     ...(draft.orders === 'all' && position && left.length > 0
       ? [`The ${left.join(' and ')} on your position ${left.length > 1 ? 'stay' : 'stays'}.`]
       : []),
     ...(removes.includes('stop') ? ['Your position then has no stop.'] : []),
   ].join(' ');
+  const holds = keepSteps(f, rests);
+  /** Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */
+  const cancelled = (some: readonly string[]) => {
+    if (some.length !== ids.length || (holds.length > 0 && some.length > 1)) return `${some.length} ${coin} orders are cancelled.`;
+    return holds.length > 0 ? `${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)} is cancelled.` : words;
+  };
   return {
     ok: true,
     plan: {
       market: market.symbol,
       preview: { ...blank(f), removes },
       words,
-      steps: batches(ids, f).map((some) => ({
-        ...cancelStep(
-          f,
-          some,
-          some.length === ids.length ? words : `${some.length} ${coin} orders are cancelled.`,
-          removes.includes('stop'),
-        ),
-        asked: true as const,
-      })),
+      ...(keeps.length > 0 ? { keeps } : {}),
+      steps: [
+        ...batches(ids, f).map((some) => ({
+          ...cancelStep(f, some, cancelled(some), removes.includes('stop')),
+          asked: true as const,
+        })),
+        ...holds,
+      ],
       spends: false,
       closes: false,
       again: (now) => {

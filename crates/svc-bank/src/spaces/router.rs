@@ -181,31 +181,45 @@ fn spaces_list(
     };
     let mut sub_balances: std::collections::HashMap<usize, service_kit::money::Amount> =
         std::collections::HashMap::with_capacity(sub_spaces.len());
-    if sub_spaces.len() > 1 {
-        let fetched: Vec<(usize, Result<service_kit::money::Amount, Refusal>)> =
+    if !matches!(primary_balances, Some(Err(_))) && sub_spaces.len() > 1 {
+        const MAX_SPACE_BALANCE_WORKERS: usize = 8;
+        let workers = sub_spaces.len().min(MAX_SPACE_BALANCE_WORKERS);
+        let chunk_size = sub_spaces.len().div_ceil(workers);
+        let fetched: Vec<Vec<(usize, Result<service_kit::money::Amount, Refusal>)>> =
             std::thread::scope(|scope| {
                 let handles: Vec<_> = sub_spaces
-                    .iter()
-                    .map(|&(idx, s)| scope.spawn(move || (idx, money.balance_of(s))))
+                    .chunks(chunk_size)
+                    .map(|chunk| {
+                        scope.spawn(move || {
+                            chunk
+                                .iter()
+                                .map(|&(idx, s)| (idx, money.balance_of(s)))
+                                .collect::<Vec<_>>()
+                        })
+                    })
                     .collect();
                 handles
                     .into_iter()
                     .map(|h| {
                         h.join().unwrap_or_else(|_| {
-                            (
+                            vec![(
                                 0,
                                 Err(Refusal::Other(
                                     "sub-account balance worker panicked".to_owned(),
                                 )),
-                            )
+                            )]
                         })
                     })
                     .collect()
             });
-        for (idx, res) in fetched {
-            sub_balances.insert(idx, res?);
+        for chunk in fetched {
+            for (idx, res) in chunk {
+                sub_balances.insert(idx, res?);
+            }
         }
-    } else if let Some(&(idx, s)) = sub_spaces.first() {
+    } else if !matches!(primary_balances, Some(Err(_)))
+        && let Some(&(idx, s)) = sub_spaces.first()
+    {
         sub_balances.insert(idx, money.balance_of(s)?);
     }
 

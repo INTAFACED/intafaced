@@ -124,45 +124,7 @@ export const approvalId = z.string().min(1).max(128).nullish();
 
 export const code = z.string().trim().min(6).max(64);
 
-export const PARTNER_REJECT_CATEGORIES = ['not_enough_activity', 'incomplete_application', 'compliance', 'other'] as const;
-
-export const partnerForCustomer = z.object({
-  applicationId: z.string().uuid(),
-  state: z.enum(['submitted', 'approved', 'rejected']),
-  qualifiedCount: z.number().int().nonnegative(),
-  requiredCount: z.number().int().positive(),
-  approvalReason: z.string().nullable(),
-  rejectCategory: z.enum(PARTNER_REJECT_CATEGORIES).nullable(),
-  reapplyAt: z.string().nullable(),
-  createdAt: z.string(),
-  decidedAt: z.string().nullable(),
-});
-
-export const lapseOutput = z.object({
-  userId: z.string().uuid(),
-  referrerId: z.string().uuid(),
-  attributedAt: z.string(),
-  lastActivityAt: z.string(),
-  periodSeconds: z.number().int(),
-  lapsedAt: z.string(),
-});
-
 export const SHARE_SURFACES = ['promotion', 'card', 'token', 'strategy', 'receipt'] as const;
-
-export const rebindStateSchema = z.enum(['submitted', 'under_review', 'approved', 'rejected', 'withdrawn', 'expired']);
-
-export const rebindForCustomer = z.object({
-  requestId: z.string().uuid(),
-  state: rebindStateSchema,
-  fromReferrerId: z.string().uuid().nullable(),
-  toReferrerId: z.string().uuid(),
-  reason: z.string(),
-  decisionReason: z.string().nullable(),
-  createdAt: z.string(),
-  reviewEndsAt: z.string().nullable(),
-  decidedAt: z.string().nullable(),
-  appliedAt: z.string().nullable(),
-});
 
 export const SESSION_KEY_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
 

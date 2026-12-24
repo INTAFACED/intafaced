@@ -1,6 +1,6 @@
 # ADR: HSTS is ramped in stages from an env-driven setting, and never preloaded
 
-Accepted 2026-10-14. Nitro decides anything that touches the live apex site or its DNS.
+Accepted 2026-10-14. The owner decides anything that touches the live apex site or its DNS.
 
 `preload` is removed permanently: it is one-way, and removal takes months. Reopening it needs a new ADR, at least a year of a clean apex under our control, and a bank partner, regulator or pen test that requires it.
 

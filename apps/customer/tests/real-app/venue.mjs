@@ -307,6 +307,25 @@ export async function continueInWallet(page) {
 }
 
 /**
+ * Presses a key in one of the desk's lists as a person does. Where another row stood a moment ago the desk does nothing and says so
+ * (features/trade/venue/still-rows.tsx); only on those words is the key pressed again, once they are gone. So nothing is sent twice.
+ */
+export async function pressInList(page, key, options) {
+  const refused = page.getByTestId('list-press-refused');
+  for (let tries = 0; tries < 3; tries++) {
+    await key.click(options);
+    const said = await refused.waitFor({ state: 'visible', timeout: 1_000 }).then(
+      () => true,
+      () => false,
+    );
+    if (!said) return;
+    await expect(refused).toHaveText('The list just moved, so this press did nothing. Press again.');
+    await expect(refused).toHaveCount(0, { timeout: 10_000 });
+  }
+  throw new Error('the desk refused three presses on a list that stood still');
+}
+
+/**
  * Opens (or refreshes) svc-protocol's signed venue-wallet connection for `who` and `privateKey`, as `/wallet/venue`
  * does, without visiting that room (whose balance and deposit reads are outside a desk file's Hyperliquid recording).
  * Required before signed venue actions whenever svc-trade enforces its venue-wallet connection gate (`hl-testnet`).

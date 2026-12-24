@@ -142,7 +142,6 @@ import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 import { parseCopyFeeShareLawJson, parseCopyJurisdictionLawJson } from './copy/fee-share-law.js';
-import { parseCopyMetricDefinitionsJson } from './copy/leader-profile.js';
 import { parseCopyMinTier } from './copy/follow-gate.js';
 import { parseCopyMinInvestment, parseCopyOwnerDay } from './copy/follow-rules.js';
 import { CopyService } from './copy/copy-service.js';
@@ -256,7 +255,6 @@ const trade = new TradeService(sql, {
 });
 const copyFeeShareLaw = parseCopyFeeShareLawJson(env.TRADE_COPY_FEE_SHARE_LAW);
 const copyJurisdictionLaw = parseCopyJurisdictionLawJson(env.TRADE_COPY_JURISDICTION_LAW);
-const copyMetricDefinitions = parseCopyMetricDefinitionsJson(env.TRADE_COPY_METRIC_DEFINITIONS);
 const copyMinTier = parseCopyMinTier(env.TRADE_COPY_MIN_TIER);
 const copyMinInvestment = parseCopyMinInvestment(env.TRADE_COPY_MIN_INVESTMENT);
 const copyOwnerDay = parseCopyOwnerDay(env.TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES);
@@ -425,6 +423,7 @@ const venueBalanceWatch = userVenue
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
       publishFill: async (userId, fill) => {
+        marginUseWatch.filled(fill);
         await bus.publish('venueOrderFilled', { ...fill, userId }, { idempotencyKey: `${fill.fillKey}:${userId}` });
       },
       now: () => new Date(),
@@ -443,6 +442,7 @@ const venueMarginSamples = new VenueMarginSamples(sql, (err) => app.log.warn({ e
 const marginUseWatch = new MarginUseWatch({
   venue: userVenue ? () => userVenue.venue() : null,
   accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
   store: new SqlMarginUseStore(sql),
   keepForMarginHistory: (account, read) => venueMarginSamples.keep(account, read),
   publish: async (w) => {
@@ -450,11 +450,11 @@ const marginUseWatch = new MarginUseWatch({
   },
   levels: marginUseLevelsSet,
   now: () => new Date(),
-  pace: new AccountPace(
-    accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
-      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
-    () => new Date(),
-  ),
+  // A look for a position weighs a sixth of what the balance watch asks for an account.
+  restPerMinute:
+    2 *
+    (accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE),
 });
 const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date() }) : null;
 const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
@@ -472,6 +472,7 @@ const venueProfitLocks = userVenue
         .map((a) => a.trim().toLowerCase())
         .filter((a) => a !== ''),
       now: () => new Date(),
+      readEveryMs: env.TRADE_PROFIT_LOCK_READ_EVERY_MS,
     })
   : null;
 const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
@@ -632,7 +633,6 @@ const copy = new CopyService(ledger, {
   accountAdmission: tradingControls,
   feeShareLaw: copyFeeShareLaw,
   jurisdictionLaw: copyJurisdictionLaw,
-  metricDefinitions: copyMetricDefinitions,
   minTier: copyMinTier,
   minInvestment: copyMinInvestment,
   ownerDay: copyOwnerDay,
@@ -734,7 +734,6 @@ const leadDesk = new LeadDesk({
   minVenueUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MIN_VENUE_USDC),
   following: (userId) => leadFollowing({ follows: copyStore, directory: leaderDirectory }, userId),
   venueUsdc: (userId) => leadVenueUsdc({ venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore }, userId),
-  missionMinUsdc: parseLeadMinVenueUsdc(env.TRADE_COPY_LEAD_MISSION_MIN_USDC),
   limits: {
     dailyBuyCap: parseLeadDailyBuyCap(env.TRADE_COPY_LEAD_DAILY_BUY_CAP),
     pairHolding: parseLeadPairHolding(env.TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS),

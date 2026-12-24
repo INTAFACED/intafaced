@@ -35,6 +35,7 @@ import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, typ
 import { createShared } from './shared';
 import { derive, LOADING, map, perKey, type Answer } from './store';
 import { trades } from './trades';
+import { usualStop } from './usual';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
 
@@ -282,6 +283,7 @@ const plug: Plug = {
     return orders.preview(draft);
   },
   lasts: lasting.lasts,
+  usualStop,
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);

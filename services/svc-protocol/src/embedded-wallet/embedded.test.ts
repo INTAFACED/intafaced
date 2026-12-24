@@ -20,6 +20,7 @@ import {
   TEST_PROVIDER_DISPLAY_NAME,
   embeddedWalletFromSetting,
   identityProvisionAdapter,
+  noPasskeyProvider,
   type EmbeddedWalletProviderAdapter,
   type EmbeddedWalletSetting,
   type ProviderWallet,
@@ -131,6 +132,64 @@ describe('the owner’s provider, made through svc-identity', () => {
       { verifier, mode: 'keypair' },
     );
     expect(verdict).toMatchObject({ service: 'svc-protocol', scheme: 'keypair', rejected: null });
+  });
+});
+
+describe('the beta leaves the passkey out', () => {
+  const TICKET = 'TEST-ticket';
+  const provider = () => {
+    const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const fetcher: typeof fetch = async (input, init) => {
+      const path = String(input).slice(URL.length);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      sent.push({ path, body });
+      const answer = path === '/server/tickets' ? { ticket: TICKET } : { walletId: 'w-1', address: ADDRESS, ownerRef: body.ownerRef };
+      return new Response(JSON.stringify(answer), { status: 200 });
+    };
+    return { sent, noPasskey: noPasskeyProvider(URL, fetcher) };
+  };
+  const real = () =>
+    deps({ kind: 'ready', adapter: identityProvisionAdapter(URL, async () => new Response('{}', { status: 500 }), PROVISION_AUTH) });
+
+  it('makes the wallet at the TEST provider and hands its ticket to its owner only', async () => {
+    const { sent, noPasskey } = provider();
+    const d = { ...real(), noPasskey };
+    expect(await caller(d).embeddedWallet.status()).toMatchObject({ provider: { id: 'test', test: true, noPasskey: true }, wallet: null });
+    expect(await caller(d).embeddedWallet.create({})).toMatchObject({ created: true, wallet: { test: true, signerTicket: TICKET } });
+    expect(sent.at(-1)).toEqual({ path: '/server/tickets', body: { walletId: 'w-1', ownerRef: ALICE } });
+    expect(await caller(d).embeddedWallet.status()).toMatchObject({ wallet: { address: ADDRESS, signerTicket: TICKET } });
+    const asked = sent.length;
+    expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
+    expect(sent).toHaveLength(asked);
+  });
+
+  it('a wallet a person already keeps at the real provider stays there, with its passkey', async () => {
+    const { sent, noPasskey } = provider();
+    const d = { ...real(), noPasskey };
+    d.store.rows.set(embeddedWalletKey(ALICE), {
+      userId: ALICE,
+      idempotencyKey: embeddedWalletKey(ALICE),
+      provider: 'turnkey',
+      providerWalletId: 'sub-org/wallet',
+      address: ADDRESS,
+      test: false,
+      createdAt: T0,
+    });
+    const status = await caller(d).embeddedWallet.status();
+    expect(status.provider).toMatchObject({ id: 'turnkey', test: false });
+    expect(status.provider).not.toHaveProperty('noPasskey');
+    expect(status.wallet).not.toHaveProperty('signerTicket');
+    expect(sent).toEqual([]);
+  });
+
+  it('everywhere else a wallet without a passkey is refused before a provider is asked, and no ticket is given', async () => {
+    const { adapter, calls } = fakeProvider();
+    const d = deps({ kind: 'ready', adapter });
+    await expect(caller(d).embeddedWallet.create({})).rejects.toMatchObject({ cause: { code: 'wallet.embedded_wallet_mismatch' } });
+    expect(calls).toEqual([]);
+    expect(d.store.rows.size).toBe(0);
+    await caller(d).embeddedWallet.create({ passkey: PASSKEY });
+    expect((await caller(d).embeddedWallet.status()).wallet).not.toHaveProperty('signerTicket');
   });
 });
 
@@ -269,7 +328,7 @@ describe('embeddedWallet.* mounted', () => {
     });
   });
 
-  it('#1 refuses a visitor from a region on the per-country switch, with its reason, before the provider is asked (OWNER 237)', async () => {
+  it('#1 refuses a visitor from a region on the per-country switch, with its reason, before the provider is asked', async () => {
     process.env[SANCTIONS_REGIONS_ENV] = 'US:TEST blocked at launch';
     process.env[SANCTIONS_SOURCE_ENV] = 'TEST fixture for J-wallet-22';
     const { adapter, calls } = fakeProvider();

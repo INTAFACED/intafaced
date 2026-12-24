@@ -48,7 +48,6 @@ export type CopyErrorCode =
   | 'trade.copy_trail_cursor_invalid'
   | 'trade.copy_divergence_basis_unset'
   | 'trade.copy_leaders_limit_unset'
-  | 'trade.copy_follow_events_limit_unset'
   | 'trade.copy_leaders_cursor_invalid'
   | 'trade.copy_leader_suspended'
   | 'trade.copy_leader_delisted'
@@ -63,8 +62,6 @@ export type CopyErrorCode =
   | 'trade.copy_leader_state_reason_unset'
   | 'trade.copy_leader_mode_invalid'
   | 'trade.copy_leader_search_invalid'
-  | 'trade.copy_leader_trades_limit_unset'
-  | 'trade.copy_leader_trades_cursor_invalid'
   | 'trade.copy_fixed_size_above_cap'
   | 'trade.copy_tier_unset'
   | 'trade.tier_insufficient'
@@ -133,5 +130,3 @@ export class CopyError extends Error {
 export const COPY_FEE_SHARE_RESIDUAL = 'Copy trading is not available yet: the leader fee share is not set.';
 
 export const COPY_JURISDICTION_RESIDUAL = 'Copy trading is not available yet: the list of served regions is not set.';
-
-export const COPY_LAW_RESIDUAL = 'Copy trading is not available yet: the leader fee share and the list of served regions are not set.';
