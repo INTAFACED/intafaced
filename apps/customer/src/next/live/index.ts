@@ -21,6 +21,7 @@ import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import { createLasts, type Counted } from './lasts';
+import { createMoves } from './moves';
 import { createOrders } from './orders/engine';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
@@ -76,6 +77,7 @@ const offer = (what: Allow) => {
   const waiting = 'value' in asked && asked.value.waiting;
   return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => access.allow(what)) };
 };
+const { coins } = createMoves({ access, offer, changed: orders.lookAgain });
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
   const now = get(account.who);
@@ -272,6 +274,7 @@ const plug: Plug = {
   watchlist,
   kept,
   preview(draft) {
+    if (coins.isMine(draft)) return coins.preview(draft);
     lasting.soon(draft);
     return orders.preview(draft);
   },
@@ -283,10 +286,10 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
-  daily: createDaily({ userId, lists, alerts }),
-  review: (draft) => lasting.beside(draft, waiting.review(draft)),
+  daily: createDaily({ userId, lists, alerts, swap: coins.swap }),
+  review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send: (reviewed) =>
-    waiting.send(reviewed).then((answer) => {
+    (coins.made(reviewed) ? coins.send(reviewed) : waiting.send(reviewed)).then((answer) => {
       const { draft } = reviewed;
       if (answer.result === 'accepted' && draft.do === 'open' && draft.size.in === 'risk') lastRisk.set(draft.size.amount);
       return answer;
