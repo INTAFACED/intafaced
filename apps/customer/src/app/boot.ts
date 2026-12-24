@@ -75,8 +75,11 @@ type NextFiles = { readonly start: readonly string[] } & Readonly<Record<NextPag
 /** Which page each address opens in a wide window, where that isn't Home. */
 const NEXT_PAGES = Object.fromEntries(NEXT_PATHS.map((path) => [path, pageAt(path)]).filter(([, page]) => page !== 'home'));
 
-/** The head script of a page whose old front needs these style sheets, and whose new front these files. */
-export const bootScript = (oldSheets: readonly string[], next: NextFiles) => `(function () {
+/** The head script of a page whose old front needs these files, and whose new front those. Each front asks only for its own. */
+export const bootScript = (
+  old: { readonly sheets: readonly string[]; readonly scripts: readonly string[] },
+  next: NextFiles,
+) => `(function () {
   var html = document.documentElement;
   // the product whose colours and sizes the frame is drawn in, until the app follows it (shared/product.ts)
   html.setAttribute('data-product', matchMedia('(min-width: 1024px)').matches ? 'desktop' : 'phone');
@@ -120,8 +123,11 @@ export const bootScript = (oldSheets: readonly string[], next: NextFiles) => `(f
     return drop();
   }
   // written while the head is parsed, so they hold the first paint back exactly as links in the page would
-  ${JSON.stringify(oldSheets)}.forEach(function (href) {
+  ${JSON.stringify(old.sheets)}.forEach(function (href) {
     document.write('<link rel="stylesheet" crossorigin href="' + href + '">');
+  });
+  ${JSON.stringify(old.scripts)}.forEach(function (href) {
+    document.write('<link rel="modulepreload" crossorigin fetchpriority="low" href="' + href + '">');
   });
   try {
     ${deskOutlineScript}
@@ -235,52 +241,98 @@ export function wayToTheOldFront(bundle: Rolldown.OutputBundle): string[] | null
   return null;
 }
 
-/**
- * One file for what the old front starts with, as before the new one existed, and one for what both fronts start with,
- * so that opening the new front never brings an old module or sheet along.
- */
-export function frontChunks(): Rolldown.CodeSplittingGroup[] {
-  let starts: { old: Set<string>; next: Set<string> } | null = null;
-  const reach = (from: string, ctx: Rolldown.ChunkingContext, later = false) => {
+/** What the modules of a build belong to. Every set holds whatever its members import, too. */
+interface Parts {
+  readonly old: ReadonlySet<string>;
+  /** What the old front fetches at any time. */
+  readonly oldEver: ReadonlySet<string>;
+  /** What the new front fetches at any time, with the page's own start and the door that asks the server. */
+  readonly nextEver: ReadonlySet<string>;
+  readonly page: ReadonlySet<string>;
+  readonly door: ReadonlySet<string>;
+  readonly start: ReadonlySet<string>;
+  /** The pages of the new front and whatever else it fetches only once it is needed, by name. */
+  readonly later: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+function partsOf(id: string, ctx: Rolldown.ChunkingContext): Parts | null {
+  const reach = (from: string, later = false) => {
     const seen = new Set<string>();
     const queue = [from];
-    for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      const info = ctx.getModuleInfo(id);
+    for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+      if (seen.has(at)) continue;
+      seen.add(at);
+      const info = ctx.getModuleInfo(at);
       queue.push(...(info?.importedIds ?? []), ...((later && info?.dynamicallyImportedIds) || []));
     }
     return seen;
   };
-  const both = (id: string, ctx: Rolldown.ChunkingContext): boolean | null => {
-    if (!starts) {
-      const roots = new Map<string, string>();
-      const seen = new Set<string>();
-      const queue = [id];
-      // any module leads back to the page's entry through its importers, and from there to both fronts
-      for (let at = queue.pop(); at !== undefined && roots.size < 4; at = queue.pop()) {
-        if (seen.has(at)) continue;
-        seen.add(at);
-        if (OLD_FRONT.test(at)) roots.set('old', at);
-        if (NEXT_FRONT.test(at)) roots.set('next', at);
-        if (PAGE.test(at)) roots.set('page', at);
-        if (DOOR.test(at)) roots.set('door', at);
-        const info = ctx.getModuleInfo(at);
-        queue.push(...(info?.importers ?? []), ...(info?.dynamicImporters ?? []), ...(info?.dynamicallyImportedIds ?? []));
-      }
-      // asked first about something no front leads to (the page's own HTML): leave it, and look again at the next one
-      if (roots.size < 4) return null;
-      const set = (name: string, later = false) => (roots.has(name) ? reach(roots.get(name)!, ctx, later) : new Set<string>());
-      // The page's own start and the door that asks the server run without the old front too. So does whatever the new front
-      // fetches later: a file of its own that leaned on the old front's start would draw the old front over it.
-      starts = { old: set('old'), next: new Set([...set('next', true), ...set('page'), ...set('door')]) };
+  let [old, next, page, door]: (string | undefined)[] = [];
+  const seen = new Set<string>();
+  const queue = [id];
+  // any module leads back to the page's entry through its importers, and from there to both fronts
+  for (let at = queue.pop(); at !== undefined && !(old && next && page && door); at = queue.pop()) {
+    if (seen.has(at)) continue;
+    seen.add(at);
+    if (OLD_FRONT.test(at)) old = at;
+    if (NEXT_FRONT.test(at)) next = at;
+    if (PAGE.test(at)) page = at;
+    if (DOOR.test(at)) door = at;
+    const info = ctx.getModuleInfo(at);
+    queue.push(...(info?.importers ?? []), ...(info?.dynamicImporters ?? []), ...(info?.dynamicallyImportedIds ?? []));
+  }
+  if (!old || !next || !page || !door) return null;
+  const nextEver = reach(next, true);
+  const later = new Map<string, Set<string>>();
+  for (const from of nextEver) {
+    for (const root of ctx.getModuleInfo(from)?.dynamicallyImportedIds ?? []) {
+      const page = Object.entries(NEXT_PAGE).find(([, is]) => is.test(root))?.[0];
+      if (root !== next) later.set(page ?? root.replace(/^.*\/src\/|(\/index)?\.\w+$/g, '').replaceAll('/', '_'), reach(root));
     }
-    return starts.old.has(id) ? starts.next.has(id) : null;
+  }
+  // The page's own start and the door that asks the server run without the old front too. So does whatever the new front
+  // fetches later: a file of its own that leaned on the old front's start would draw the old front over it.
+  const starts = { page: reach(page), door: reach(door) };
+  for (const start of Object.values(starts)) for (const one of start) nextEver.add(one);
+  return { ...starts, old: reach(old), oldEver: reach(old, true), nextEver, start: reach(next), later };
+}
+
+/** More than the parts that the new front fetches later, twice. */
+const RANKS = 40;
+
+/**
+ * One file for what the old front starts with, as before the new one existed, and one for what both fronts start with,
+ * so that opening the new front never brings an old module or sheet along.
+ *
+ * What only the new front starts with is one file for the door that asks the server and one for the front itself. What its pages
+ * need beside that is one file for each set of parts that shares it, so nothing comes along that a page doesn't use. Cut by the
+ * bundler alone, a page came in a hundred files, most of them tiny. A module that a later room of the old front needs too goes in
+ * a file beside: the first one holds the new front, and nobody may start both.
+ */
+export function frontChunks(): Rolldown.CodeSplittingGroup[] {
+  let parts: Parts | null = null;
+  const fileOf = (id: string, ctx: Rolldown.ChunkingContext): { name: string; rank: number } | null => {
+    // asked first about something no front leads to (the page's own HTML): leave it, and look again at the next one
+    parts ??= partsOf(id, ctx);
+    if (!parts) return null;
+    if (parts.old.has(id))
+      return parts.nextEver.has(id) ? { name: 'both-fronts', rank: RANKS - 1 } : { name: 'entry-core', rank: RANKS - 2 };
+    if (parts.page.has(id)) return null;
+    const rooms = parts.oldEver.has(id);
+    const file = (name: string, rank: number) => ({ name: `next-${name}${rooms ? '-and-rooms' : ''}`, rank: rank + Number(rooms) });
+    if (parts.door.has(id)) return file('ask', RANKS - 4);
+    if (parts.start.has(id)) return file('start', RANKS - 6);
+    const by = [...parts.later].filter(([, all]) => all.has(id)).map(([name]) => name);
+    return by.some((name) => name in NEXT_PAGE) ? file(by.sort().join('-'), 2 * by.length) : null;
   };
-  return [
-    { name: (id, ctx) => (both(id, ctx) === true ? 'both-fronts' : null), priority: 20 },
-    { name: (id, ctx) => (both(id, ctx) === false ? 'entry-core' : null), priority: 10 },
-  ];
+  // A group takes along what its modules import. Whatever more parts lean on is therefore taken first, into its own file.
+  return Array.from({ length: RANKS }, (_, rank) => ({
+    name: (id, ctx) => {
+      const file = fileOf(id, ctx);
+      return file?.rank === rank ? file.name : null;
+    },
+    priority: rank + 1,
+  }));
 }
 
 export function homeBoot(small: (script: string) => string = (script) => script): Plugin {
@@ -306,25 +358,16 @@ export function homeBoot(small: (script: string) => string = (script) => script)
       if (way) return this.error(`home-boot: opening the new front would start the old one too: ${way.join(' -> ')}`);
       const html = bundle['index.html'];
       if (!html || html.type !== 'asset' || typeof html.source !== 'string') return this.error('home-boot: index.html is missing');
-      const source = small(
-        bootScript(
-          sheets.map((name) => base + name),
-          nextFiles(bundle, html.source, base),
-        ),
-      );
+      // what the page itself links comes without the head script
+      const early = (name: string) => !(html.source as string).includes(name);
+      const old = { sheets: sheets.map((name) => base + name), scripts: scripts.filter(early).map((name) => base + name) };
+      const source = small(bootScript(old, nextFiles(bundle, html.source, base)));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
       if (!html.source.includes('</title>')) return this.error('home-boot: index.html has no <title>');
       const linked = sheets.find((name) => (html.source as string).includes(name));
       if (linked) return this.error(`home-boot: the page itself loads ${linked}, so the new front would open with old styles`);
-      // The old front is what nearly everybody opens, so the page itself still asks for its files early. A hint only
-      // fetches: in the new front none of them runs or draws, and its own files go before them.
-      const early = (name: string) => !(html.source as string).includes(name);
-      const hints = [
-        ...scripts.filter(early).map((name) => `<link rel="modulepreload" crossorigin fetchpriority="low" href="${base}${name}">`),
-        ...sheets.map((name) => `<link rel="preload" as="style" crossorigin fetchpriority="low" href="${base}${name}">`),
-      ];
-      const head = [`<script src="${base}${fileName}"></script>`, ...hints].map((tag) => `\n    ${tag}`).join('');
+      const head = `\n    <script src="${base}${fileName}"></script>`;
       html.source = html.source.replace('</title>', `</title>${head}`);
     },
   };

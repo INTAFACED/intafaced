@@ -10,7 +10,7 @@
   --blur:none;
   --control:#909698;--hover:#ffffff12;--pressed:#ffffff1e;--inset:#03070825;--quiet:#ffffff09;
   --sm:11px;--body:12px;--heading:13px;--mid:15px;--last:16px;--equity:20px;
-  --font:Inter,system-ui,sans-serif;
+  --font:Inter,system-ui,sans-serif,Keys;
   --square:0;--r:4px;--corner:5px;--float:7px;--round:50%;
   --rim:inset 0 1px #ffffff06;--hair:inset 0 0 0 var(--one,1px) var(--edge);--tick:inset 0 0 0 var(--one,1px) #ffffff57;
   --shadow:0 12px 36px #000a;
