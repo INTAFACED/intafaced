@@ -1,0 +1,127 @@
+diff --git a/apps/customer/src/next/live/store.test.ts b/apps/customer/src/next/live/store.test.ts
+new file mode 100644
+index 0000000..37548ca
+--- /dev/null
++++ b/apps/customer/src/next/live/store.test.ts
+@@ -0,0 +1,76 @@
++// @vitest-environment node
++import { describe, expect, it } from 'vitest';
++import { derive, live, type Answer, type Store } from './store';
++
++/** A read of the exchange: it has an answer, and tells who watches it in the order they came. */
++function exchange<T>(first: T): Store<T> & { says(next: T): void } {
++  let now = first;
++  const watchers = new Set<() => void>();
++  return {
++    read: () => now,
++    watch(onChange) {
++      const own = () => onChange();
++      watchers.add(own);
++      return () => void watchers.delete(own);
++    },
++    says(next) {
++      now = next;
++      for (const tell of watchers) tell();
++    },
++  };
++}
++/** A place on the page: it draws again only when it is told, as a screen does. */
++function place<T>(one: Store<T>) {
++  const seen = { shows: one.read(), told: 0, leave: () => undefined as void };
++  seen.leave = one.watch(() => {
++    seen.shows = one.read();
++    seen.told += 1;
++  });
++  return seen;
++}
++
++type Held = { market: string; size: string };
++const HELD: Answer<Held[]> = { value: [{ market: 'ETH-PERP', size: '0.1' }], at: 1 };
++const FLAT: Answer<Held[]> = { value: [], at: 2 };
++
++// Catches: a position that is closed stays on the page for good, because the account beside it read the list before the list was told.
++describe('a figure that something else reads first', () => {
++  const page = () => {
++    const held = exchange<Answer<Held[]>>(HELD);
++    const list = live<readonly Held[]>(
++      () => 'me',
++      (get) => get(held),
++    );
++    const count = derive((get) => {
++      get(held);
++      const now = get(list);
++      return 'value' in now ? now.value.length : null;
++    });
++    return { held, list, count };
++  };
++
++  it('still tells its own watchers, once, whoever came first', () => {
++    for (const order of ['the other first', 'itself first'] as const) {
++      const { held, list, count } = page();
++      const other = order === 'the other first' ? place(count) : null;
++      const rows = place(list);
++      const beside = other ?? place(count);
++      held.says(FLAT);
++      expect(beside.shows, order).toBe(0);
++      expect(rows.shows, order).toEqual({ is: 'known', value: [], at: 2 });
++      expect(rows.told, order).toBe(1);
++      held.says(FLAT);
++      expect(rows.told, order).toBe(1);
++    }
++  });
++
++  it('also tells when somebody without a watch asked in between', () => {
++    const { held, list } = page();
++    let asked: unknown;
++    held.watch(() => (asked = list.read()));
++    const rows = place(list);
++    held.says(FLAT);
++    expect(asked).toBe(rows.shows);
++    expect(rows.shows).toMatchObject({ value: [] });
++  });
++});
+diff --git a/apps/customer/src/next/live/store.ts b/apps/customer/src/next/live/store.ts
+index 5215081..fff0d4f 100644
+--- a/apps/customer/src/next/live/store.ts
++++ b/apps/customer/src/next/live/store.ts
+@@ -17,6 +17,8 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+   let made: { value: T; from: Map<Store<unknown>, unknown> } | null = null;
+   const watchers = new Set<() => void>();
+   const links = new Map<Store<unknown>, () => void>();
++  /** It changed and the watchers don't know yet. Whoever reads first works the new value out, and that may be somebody else. */
++  let untold = false;
+ 
+   const read = (): T => {
+     if (made && [...made.from].every(([one, seen]) => one.read() === seen)) return made.value;
+@@ -25,7 +27,9 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       if (!from.has(one)) from.set(one, one.read());
+       return from.get(one) as ReturnType<typeof one.read>;
+     });
+-    made = { value: made ? (share(made.value, value) as T) : value, from };
++    const next = made ? (share(made.value, value) as T) : value;
++    if (made && next !== made.value) untold = true;
++    made = { value: next, from };
+     if (watchers.size > 0) link(from);
+     return made.value;
+   };
+@@ -39,8 +43,10 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       }
+   };
+   const changed = () => {
+-    const before = made?.value;
+-    if (watchers.size === 0 || read() === before) return;
++    if (watchers.size === 0) return;
++    read();
++    if (!untold) return;
++    untold = false;
+     for (const watcher of watchers) watcher();
+   };
+ 
+@@ -51,6 +57,7 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       watchers.add(own);
+       if (watchers.size === 1) {
+         read();
++        untold = false;
+         if (made) link(made.from);
+       }
+       return () => {
