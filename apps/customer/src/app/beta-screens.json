@@ -1,12 +1,4 @@
 {
-  "run": "47748976995",
-  "leftOut": {
-    "J-home-ia-02": "walks every door and area of the full app (its #1 checks the full menu)"
-  },
-  "shownWithoutStep": {
-    "/account/investing": "the account overview’s address, which opens Money at the trading account (issues 14390, 15059); no journey step shows it yet",
-    "/money/move": "the Move money sheet's own address (issue 15312), one of the beta's app screens; no journey step opens it by address yet"
-  },
   "rooms": [
     "/",
     "/account/investing",

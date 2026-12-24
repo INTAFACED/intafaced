@@ -122,8 +122,8 @@ export interface Who {
   name: string | null;
   /** Why this person can't trade right now, in plain words; null when they can. */
   blocked: string | null;
-  /** The one step that gets them going again: start the session, change the network, connect the wallet. */
-  next?: { words: string; start(): Promise<void> };
+  /** The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be read or sent. */
+  next?: { words: string; wallet?: true; start(): Promise<void> };
 }
 
 export interface Account {
@@ -141,6 +141,10 @@ export interface Account {
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
   unread?: readonly 'withdrawable'[];
+  /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
+  inTrading?: Dec | null;
+  /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
+  forCoins?: { all: Dec; free: Dec };
 }
 
 export type Side = 'long' | 'short';

@@ -131,7 +131,7 @@ export async function claimKeyIdempotency(
 }
 
 export function openKeyIdempotencyRepository(
-  env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined },
+  env: { DATABASE_URL?: string | undefined; DATABASE_POOL_MAX?: string | undefined; sharedSql?: Sql | undefined },
   connect: (url: string, max: number) => Sql,
 ): { repository: KeyIdempotencyRepository; close: () => Promise<void> } {
   const url = env.DATABASE_URL?.trim();
@@ -139,6 +139,7 @@ export function openKeyIdempotencyRepository(
   if (!url || !Number.isInteger(pool) || pool < 1 || pool > 200) {
     return { repository: refusingKeyIdempotencyRepository(), close: async () => undefined };
   }
+  if (env.sharedSql) return { repository: createPostgresKeyIdempotencyRepository(env.sharedSql), close: async () => undefined };
   const sql = connect(url, pool);
   return { repository: createPostgresKeyIdempotencyRepository(sql), close: () => sql.end({ timeout: 5 }) };
 }

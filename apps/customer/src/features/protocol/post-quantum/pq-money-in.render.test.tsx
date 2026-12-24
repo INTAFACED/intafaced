@@ -14,6 +14,7 @@ const PQ = `0x${'b'.repeat(40)}`;
 const venue = {
   sendKeys: [] as string[],
   definite: false,
+  away: false,
 };
 
 vi.mock('../embedded-wallet/provider-client', () => ({ embeddedWalletClient: () => ({ signTypedData: vi.fn() }) }));
@@ -29,6 +30,7 @@ const testApi: ApiClient = Object.assign({} as ApiClient, {
     if (path === '/venue/prepare') {
       const ask = opts?.body as { intent: { sendKey: string } };
       venue.sendKeys.push(ask.intent.sendKey);
+      if (venue.away) return { ok: false, reason: 'error', code: 'edge.not_sent', message: 'TEST not sent' };
       return { ok: true, data: { signed: true, actionKey: `action:${ask.intent.sendKey}`, prepared: { digest: '0x01' } } };
     }
     if (path === '/venue/submit')
@@ -48,6 +50,7 @@ beforeEach(() => {
   localStorage.clear();
   venue.sendKeys = [];
   venue.definite = false;
+  venue.away = false;
   host = document.createElement('div');
   document.body.append(host);
 });
@@ -114,6 +117,28 @@ describe('Post-quantum money-in keeps an unknown send’s key (#13962)', () => {
       await moveIn('5');
       expect(venue.sendKeys).toHaveLength(2);
       expect(venue.sendKeys[1]).toBe(venue.sendKeys[0]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // Catches: a second try that went nowhere taken as the end of the first, so the third press sends the money again (#17295).
+  it('a second press that was never sent keeps the unknown send’s key', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (const [at, away] of [
+        [1_000, false],
+        [2_000, true],
+        [3_000, false],
+      ] as const) {
+        vi.setSystemTime(at);
+        venue.away = away;
+        await mount();
+        await moveIn('5');
+        unmount();
+      }
+      expect(venue.sendKeys).toHaveLength(3);
+      expect(new Set(venue.sendKeys).size).toBe(1);
     } finally {
       vi.useRealTimers();
     }

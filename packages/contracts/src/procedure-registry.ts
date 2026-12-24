@@ -210,7 +210,6 @@ import * as m_token_procedures from './token-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_auto_top_up_procedures from './trade-auto-top-up-procedures.js';
-import * as m_trade_bots_procedures from './trade-bots-procedures.js';
 import * as m_trade_builder_mode_procedures from './trade-builder-mode-procedures.js';
 import * as m_trade_coin_facts_procedures from './trade-coin-facts-procedures.js';
 import * as m_trade_cool_down_procedures from './trade-cool-down-procedures.js';
@@ -218,7 +217,6 @@ import * as m_trade_daily_loss_procedures from './trade-daily-loss-procedures.js
 import * as m_trade_day_lines_procedures from './trade-day-lines-procedures.js';
 import * as m_trade_desk_snapshot from './trade-desk-snapshot.js';
 import * as m_trade_entry_exits_procedures from './trade-entry-exits-procedures.js';
-import * as m_trade_grid_procedures from './trade-grid-procedures.js';
 import * as m_trade_headlines_procedures from './trade-headlines-procedures.js';
 import * as m_trade_journal_procedures from './trade-journal-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
@@ -1876,14 +1874,6 @@ const part_trade_auto_top_up_procedures: readonly ProcedureRecord[] = [
   m_trade_auto_top_up_procedures.AUTO_TOP_UP_OFF,
 ];
 
-const part_trade_bots_procedures: readonly ProcedureRecord[] = [
-  m_trade_bots_procedures.TRADE_BOTS_GRID_STOP,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_WITHDRAW_PROFIT,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_CREATE,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_GET,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_LIST,
-];
-
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
   m_trade_builder_mode_procedures.TRADE_BUILDER_ACCOUNT_MODE,
   m_trade_builder_mode_procedures.TRADE_BUILDER_RECOVERY,
@@ -1911,8 +1901,6 @@ const part_trade_day_lines_procedures: readonly ProcedureRecord[] = [m_trade_day
 const part_trade_desk_snapshot: readonly ProcedureRecord[] = [m_trade_desk_snapshot.TRADE_DESK_SNAPSHOT];
 
 const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [m_trade_entry_exits_procedures.ENTRY_EXITS_LIST];
-
-const part_trade_grid_procedures: readonly ProcedureRecord[] = [m_trade_grid_procedures.GRID_SUBMIT_PERMISSION];
 
 const part_trade_headlines_procedures: readonly ProcedureRecord[] = [m_trade_headlines_procedures.TRADE_HEADLINES];
 
@@ -2225,7 +2213,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_account_controls_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_auto_top_up_procedures,
-  ...part_trade_bots_procedures,
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_cool_down_procedures,
@@ -2233,7 +2220,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_day_lines_procedures,
   ...part_trade_desk_snapshot,
   ...part_trade_entry_exits_procedures,
-  ...part_trade_grid_procedures,
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_limit_procedures,

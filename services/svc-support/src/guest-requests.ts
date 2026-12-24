@@ -227,7 +227,7 @@ export class GuestRequests {
 
     const origin = this.origin();
     if (!this.door.configured || origin === null) {
-      await this.settle(row, 'pending_delivery', 'vendor.email');
+      await this.settle(held, row, { status: 'pending_delivery', code: 'vendor.email' });
       throw notConnected();
     }
     let status: Row['status'] = 'delivery_unknown';
@@ -251,7 +251,7 @@ export class GuestRequests {
     } catch (error) {
       if (error instanceof GuestVerificationRefusal) [status, code] = ['pending_delivery', error.code];
     }
-    await this.settle(row, status, code);
+    await this.settle(held, row, { status, code });
     if (status === 'sent') return this.answer({ ...row, status });
     if (code === 'vendor.email') throw notConnected();
     if (status === 'delivery_unknown')
@@ -265,8 +265,8 @@ export class GuestRequests {
     return { guestRequestId: row.id, state: 'check_email', linkExpiresAt: row.token_expires_at!.toISOString() };
   }
 
-  private async settle(row: Row, status: Row['status'], code: string | null): Promise<void> {
-    await this.sql`UPDATE support.guest_requests SET status = ${status}, delivery_code = ${code}, updated_at = now()
+  private async settle(db: Sql, row: Row, outcome: { status: Row['status']; code: string | null }): Promise<void> {
+    await db`UPDATE support.guest_requests SET status = ${outcome.status}, delivery_code = ${outcome.code}, updated_at = now()
       WHERE id = ${row.id} AND send_ordinal = ${row.send_ordinal} AND status <> 'verified'`;
   }
 

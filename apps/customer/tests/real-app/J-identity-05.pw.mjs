@@ -546,11 +546,17 @@ test.describe('factor notices', () => {
     // Removing a factor needs the second step first, as adding one did: confirm with the code, and the removal goes ahead.
     await page.getByTestId('failure').getByRole('button', { name: 'Confirm it is you', exact: true }).click();
     await confirmSheet();
+    // It was the only passkey, so every session ended with it, this one too: the sign-in page opens, and the password with
+    // the authenticator app signs back in.
+    await expect(page).toHaveURL(/\/login/);
+    await fillSignIn(page, who, await code());
+    await page.waitForURL((url) => url.pathname !== '/login');
+    await page.goto('/uc/safe');
     await openSecurity(page, 'checklist');
     await expect(page.getByTestId('security__checklist').getByText(/1 on this account/i)).toHaveCount(0);
     await notified('passkey_removed', 'Passkey removed');
 
-    // The same session replaces the app: its "Confirm it is you" with the old app's code starts and finishes the replace.
+    // The new session replaces the app: its "Confirm it is you" with the old app's code starts and finishes the replace.
     await page.goto('/uc/safe');
     await expect(page).not.toHaveURL(/\/login/);
     await openSecurity(page, 'authenticator');

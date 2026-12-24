@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { RECURRING_FREQUENCIES } from '@intafaced/contracts/trade-recurring-procedures';
 import { privateRead, privateWrite } from '../route-inventory.js';
-import { createBotRestHelper, type BotRestAuthDeps } from '../grid/bot-rest.js';
+import { createBotRestHelper, type BotRestAuthDeps } from './bot-rest.js';
 import { RecurringError, type RecurringBuys, type RecurringView } from './recurring-buys.js';
 import { recurringTrpcError } from './router.js';
 

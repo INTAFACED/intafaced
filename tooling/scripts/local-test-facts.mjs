@@ -62,7 +62,7 @@ export function stackPids(state) {
   try {
     pg = Number(fs.readFileSync(path.join(state, 'data', 'postgres', 'postmaster.pid'), 'utf8').split('\n')[0]);
   } catch {}
-  return [...procs, pg].filter((pid) => Number.isInteger(pid) && pid > 0);
+  return [...new Set([...procs, pg].filter((pid) => Number.isInteger(pid) && pid > 0))];
 }
 
 export function slotClaims(home = os.homedir()) {

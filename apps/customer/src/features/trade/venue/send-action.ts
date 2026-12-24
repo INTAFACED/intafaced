@@ -1,5 +1,5 @@
 import { venueClientOrderId } from '@intafaced/venue-contracts';
-import type { ApiResult } from '../../../shared/api';
+import { wentNowhere, type ApiResult } from '../../../shared/api';
 import { signWithSessionKey, type SignRequest, type SignResult, type WalletConnected } from '../../protocol/plain';
 import {
   keys,
@@ -125,6 +125,7 @@ function reconcileAcceptedCancel(opts: {
 
 export const SESSION_NEEDED = 'trade.venue_session_needed';
 export const SESSION_KEY_GONE = 'trade.venue_session_key_gone';
+/** The press sent nothing: preparing it had no answer, or the call was never passed on. The same one may be pressed again. */
 export const PREPARE_UNREAD = 'trade.venue_prepare_unread';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -209,9 +210,15 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
    */
   const notPrepared = ({ say }: Acting, key: string, failed: Failed): ActionResult => {
     const before = lost.get(key);
-    if (before && unanswered(failed)) return before;
-    if (unanswered(failed) && !saysWhy(failed))
-      return { kind: 'refused', code: PREPARE_UNREAD, message: say('Prepare unread'), beforeWallet: true };
+    const nobodySaid = unanswered(failed) || wentNowhere(failed);
+    if (before && nobodySaid) return before;
+    if (nobodySaid && !saysWhy(failed))
+      return {
+        kind: 'refused',
+        code: PREPARE_UNREAD,
+        message: wentNowhere(failed) ? failed.message : say('Prepare unread'),
+        beforeWallet: true,
+      };
     return { kind: 'refused', code: failed.code, message: failed.message, beforeWallet: true };
   };
 
@@ -257,6 +264,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
         return { kind: 'unknown', clientOrderId: prepared.venueClientOrderId, nonce: prepared.nonce, ...(cancel ? { cancel } : {}) };
       }
       refusedBeforeSend.add(key);
+      if (wentNowhere(sent)) return { kind: 'refused', code: PREPARE_UNREAD, message: sent.message, beforeWallet: false };
       return { kind: 'refused', code: sent.code, message: sent.message, beforeWallet: false };
     }
     refusedBeforeSend.delete(key);
@@ -411,11 +419,17 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     );
     if ('kind' in prepared) return { kind: 'unknown', clientOrderId: null, nonce: null };
     if (!prepared.ok) {
-      if (unanswered(prepared) && !refusedBeforeSend.has(key))
+      if ((unanswered(prepared) || wentNowhere(prepared)) && !refusedBeforeSend.has(key))
         return lost.get(key) ?? { kind: 'unknown', clientOrderId: null, nonce: null, ...(isCancel(intent) ? { cancel: true } : {}) };
       return notPrepared(now, key, prepared);
     }
-    return noted(key, await sendSigned(now, leave, key, prepared.data.prepared, kept, opts));
+    const neverLeft = refusedBeforeSend.has(key);
+    const { venueClientOrderId: clientOrderId, nonce } = prepared.data.prepared;
+    const sent = await sendSigned(now, leave, key, prepared.data.prepared, kept, opts);
+    if (sent.kind !== 'refused' || sent.code !== PREPARE_UNREAD || neverLeft) return noted(key, sent);
+    // Only this second try went nowhere. The first may stand, also when it was sent before the page was loaded again.
+    refusedBeforeSend.delete(key);
+    return noted(key, lost.get(key) ?? { kind: 'unknown', clientOrderId, nonce, ...(isCancel(intent) ? { cancel: true } : {}) });
   };
 
   const sendPrepared: VenueActions['sendPrepared'] = async (answer, { intent, onSigned, signatures: known = signatures, around }) => {

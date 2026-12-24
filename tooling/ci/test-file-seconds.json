@@ -1158,7 +1158,6 @@
       "src/grid/grid-rest.test.ts": 1830,
       "src/grid/grid-service.test.ts": 1253,
       "src/grid/store.pg.test.ts": 2927,
-      "src/grid/venue-grid.test.ts": 4386,
       "src/index.boot.test.ts": 3005,
       "src/jsonb-binding-guard.test.ts": 1707,
       "src/ledger-client.http.test.ts": 2606,

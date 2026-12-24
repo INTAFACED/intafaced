@@ -101,7 +101,16 @@ export const FILLS_GRID_MS = 3_600_000;
 const READ_HOLD_MS = 10_000;
 const READ_HOLD_MAX_MS = 60_000;
 export const parseJson = (text: string): Json => JSON.parse(text);
-const PER_ITEM_READS = new Set(['recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime', 'fundingHistory', 'userFunding']);
+// External: each of these weighs 1 more per 20 entries answered (Hyperliquid's rate limits, which call the last one `nonUserFundingUpdates`).
+const PER_ITEM_READS = new Set([
+  'recentTrades',
+  'historicalOrders',
+  'userFills',
+  'userFillsByTime',
+  'fundingHistory',
+  'userFunding',
+  'userNonFundingLedgerUpdates',
+]);
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
@@ -199,6 +208,8 @@ export interface HyperliquidTestnetOptions {
   readonly budget?: VenueWeightBudget;
   readonly keepMs?: Readonly<Record<string, number>>;
   readonly lane?: () => VenueLane;
+  /** Aborted once whoever asked for the read has left. Left out or null: the read is always wanted. */
+  readonly caller?: () => AbortSignal | null;
   readonly perpDexs?: readonly string[];
   readonly warn?: (message: string) => void;
   readonly readBackGapMs?: number;
@@ -261,6 +272,9 @@ export function refusal(venueId: string, code: VenueRefusalCode, detail: string)
   return new VenueRefusalError({ venueId, code, detail });
 }
 
+/** A read that was dropped while it waited for room, because everybody who asked for it had left. */
+class NobodyWaitsError extends VenueRefusalError {}
+
 /** The server's stream unpacks with Node's zlib; the browser's follows only the trader's own account, which comes unpacked, and never loads it. */
 export type OpenMarketStream = (options: MarketStreamOptions) => HyperliquidMarketStream;
 
@@ -280,13 +294,17 @@ export abstract class HyperliquidCore {
   private readonly shareReads: boolean;
   private readonly weightBudget: WeightBudget | null;
   private readonly laneOf: () => VenueLane;
+  private readonly callerOf: () => AbortSignal | null;
   private readonly keepMs: Readonly<Record<string, number>>;
   private readonly ownRead: () => boolean;
   protected readonly marketStream: HyperliquidMarketStream | null;
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
   private readonly kept = new Map<string, { text: string; atMs: number; user: string | null; type: string }>();
-  private readonly reading = new Map<string, { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean }>();
+  private readonly reading = new Map<
+    string,
+    { read: Promise<string>; user: string | null; type: string; waitsForRoom: () => boolean; callers: Set<AbortSignal | null> }
+  >();
   private readonly readsEpoch = new Map<string, { orders: number; named: Map<string, number> }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
   private readonly onStreamed: ((body: Record<string, Json>, text: string) => void) | null;
@@ -369,6 +387,7 @@ export abstract class HyperliquidCore {
     this.shareReads = options.shareReads === true;
     this.weightBudget = options.budget ? new WeightBudget(options.budget, this.clock) : null;
     this.laneOf = options.lane ?? (() => 'background');
+    this.callerOf = options.caller ?? (() => null);
     this.keepMs = options.keepMs ?? {};
     this.ownRead = options.ownRead ?? (() => false);
     const stream = options.marketStream;
@@ -416,18 +435,23 @@ export abstract class HyperliquidCore {
     }
   }
 
-  /** `withinMs`: the oldest answer this caller can use, where that is newer than the read is kept for. */
-  protected async info(body: Record<string, Json>, how: { fresh?: boolean; withinMs?: number } = {}): Promise<Json> {
+  /**
+   * `withinMs`: the oldest answer this caller can use, where that is newer than the read is kept for.
+   * `forAll`: more callers than this one wait for the answer, so it is read even when this one leaves.
+   */
+  protected async info(body: Record<string, Json>, how: { fresh?: boolean; withinMs?: number; forAll?: boolean } = {}): Promise<Json> {
     return parseJson(await this.infoText(body, how));
   }
 
   /** The answer as it came, for a caller that needs to know whether it is still the same one. */
   protected async infoText(
     body: Record<string, Json>,
-    { fresh = false, withinMs }: { fresh?: boolean; withinMs?: number } = {},
+    { fresh = false, withinMs, forAll = false }: { fresh?: boolean; withinMs?: number; forAll?: boolean } = {},
   ): Promise<string> {
-    if (!this.shareReads) return await this.readOnce(body);
-    if (this.ownRead()) return await this.readOnce(body, { retry429: true });
+    const caller = forAll ? null : this.callerOf();
+    const callerWaits = () => caller?.aborted !== true;
+    if (!this.shareReads) return await this.readOnce(body, { wanted: callerWaits });
+    if (this.ownRead()) return await this.readOnce(body, { retry429: true, wanted: callerWaits });
     const key = JSON.stringify(body);
     const user = typeof body.user === 'string' ? body.user.toLowerCase() : null;
     const type = String(body.type);
@@ -449,11 +473,13 @@ export abstract class HyperliquidCore {
     if (this.laneOf() === 'order' && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
+      const callers = new Set([caller]);
+      const wanted = () => [...callers].some((one) => one?.aborted !== true);
       let startedMs = now;
       let waitsForRoom = this.weightBudget !== null;
       const send = () => {
         startedMs = this.clock().getTime();
-        return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false) });
+        return this.readOnce(body, { retry429: true, onRoom: () => (waitsForRoom = false), wanted });
       };
       const live = stream?.untilLive(body) ?? null;
       const onceLive = () => {
@@ -474,14 +500,17 @@ export abstract class HyperliquidCore {
         .finally(() => {
           if (this.reading.get(key)?.read === read) this.reading.delete(key);
         });
-      inFlight = { read, user, type, waitsForRoom: () => waitsForRoom };
+      inFlight = { read, user, type, waitsForRoom: () => waitsForRoom, callers };
       this.reading.set(key, inFlight);
     }
+    inFlight.callers.add(caller);
     try {
       return await inFlight.read;
     } catch (error) {
+      // It was dropped just as this caller joined it.
+      if (error instanceof NobodyWaitsError && callerWaits()) return await this.readOnce(body, { retry429: true, wanted: callerWaits });
       if (this.laneOf() !== 'background' && error instanceof VenueRefusalError && error.refusal.detail.includes(BACKGROUND_SPENT)) {
-        return await this.readOnce(body, { retry429: true });
+        return await this.readOnce(body, { retry429: true, wanted: callerWaits });
       }
       throw error;
     }
@@ -614,16 +643,30 @@ export abstract class HyperliquidCore {
 
   private async readOnce(
     body: Record<string, Json>,
-    { retry429 = false, held = false, onRoom }: { retry429?: boolean; held?: boolean; onRoom?: () => void } = {},
+    {
+      retry429 = false,
+      held = false,
+      onRoom,
+      wanted = () => true,
+    }: { retry429?: boolean; held?: boolean; onRoom?: () => void; wanted?: () => boolean } = {},
   ): Promise<string> {
     const type = String(body.type);
     const user = typeof body.user === 'string' ? body.user : null;
     let counted: Awaited<ReturnType<WeightBudget['admit']>> | null = null;
     if (this.weightBudget !== null) {
       const lane = this.laneOf();
-      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, askedWeight(body));
+      counted = await this.weightBudget.admit(lane, user?.toLowerCase() === NO_ACCOUNT ? null : user, {
+        weight: askedWeight(body),
+        wanted,
+      });
       if (!counted.ok) {
         const { reason, retryInMs } = counted.refusal;
+        if (reason === 'nobody_waits')
+          throw new NobodyWaitsError({
+            venueId: this.venue.id,
+            code: 'venue_down',
+            detail: `info ${type} not sent: nobody waits for it any more`,
+          });
         const words =
           reason === 'background_share_spent'
             ? BACKGROUND_SPENT
@@ -670,7 +713,7 @@ export abstract class HyperliquidCore {
         if (retry429) {
           clearTimeout(timer);
           await new Promise((r) => setTimeout(r, holdMs));
-          return await this.readOnce(body, { held: true });
+          return await this.readOnce(body, { held: true, wanted });
         }
         throw new VenueReadsHeldError(
           this.venue.id,
@@ -741,7 +784,7 @@ export abstract class HyperliquidCore {
   /** A read the venue was asked and failed is remembered. One held back here (it says for how long) cost nothing, so the next caller may ask. */
   private async listingRead(type: 'meta' | 'spotMeta'): Promise<Json> {
     try {
-      return await this.info({ type });
+      return await this.info({ type }, { forAll: true });
     } catch (error) {
       const now = this.clock().getTime();
       const stands = this.marketsFailed !== null && now < this.marketsFailed.untilMs;
@@ -838,7 +881,7 @@ export abstract class HyperliquidCore {
     if (this.perpDexs.length === 0) return [];
     let dexs: Json[];
     try {
-      dexs = arr(await this.info({ type: 'perpDexs' }), 'perpDexs');
+      dexs = arr(await this.info({ type: 'perpDexs' }, { forAll: true }), 'perpDexs');
     } catch (error) {
       const kept = this.perpDexs.flatMap((name) => this.lastReadOfDex(name));
       this.warn(
@@ -881,7 +924,7 @@ export abstract class HyperliquidCore {
     readonly tokens: ReadonlyMap<number, DexTokenRow>;
   }): Promise<(HlMarket & { canonical: boolean })[]> {
     const fullName = typeof dex.fullName === 'string' && dex.fullName !== '' ? dex.fullName : name;
-    const both = arr(await this.info({ type: 'metaAndAssetCtxs', dex: name }), `metaAndAssetCtxs ${name}`);
+    const both = arr(await this.info({ type: 'metaAndAssetCtxs', dex: name }, { forAll: true }), `metaAndAssetCtxs ${name}`);
     const ctxs = arr(both[1], `asset contexts ${name}`);
     const out: (HlMarket & { canonical: boolean })[] = [];
     const meta = obj(both[0], `metaAndAssetCtxs ${name} meta`);

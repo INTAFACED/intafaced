@@ -424,7 +424,25 @@ export interface Fees {
 
 // ---------------------------------------------------------------- the money part of the plug
 
+/**
+ * Selling a coin that lies in the wallet. The dollars land in the wallet too, and nothing touches the trading account.
+ * The price is the one the coin counts with everywhere else, less the exchange's fee.
+ */
+export interface SaleAsk { asset: string; amount: Dec | 'all' }
+export interface Sale {
+  asset: string;
+  /** What lies there to be sold, and what is asked of it. Null: no amount was understood. */
+  have: Dec; amount: Dec | null; price: Dec | null; value: Dec | null; fee: Dec | null; gets: Dec | null;
+  /** What stays: of the coin, and the dollars in the wallet before and after. */
+  left: Dec | null; dollars: { before: Dec; after: Dec } | null;
+  /** Why it can't be reviewed. */
+  problem: string | null;
+}
+export interface SaleReviewed { readonly id: string; readonly ask: SaleAsk; readonly sale: Sale; readonly words: string; readonly until: Time; readonly changed?: readonly string[] }
+export type SaleOutcome = { result: 'accepted'; sale: Sale; at: Time } | { result: 'refused'; words: string };
+
 export interface Money {
+  sale?: { look(ask: SaleAsk): Sale; review(ask: SaleAsk): Promise<SaleReviewed | Refused>; send(r: SaleReviewed): Promise<SaleOutcome> };
   places: Live<readonly Place[]>;
   pieces?: Live<readonly Piece[]>;
   /** The sum of `Place.mayLeave`. */

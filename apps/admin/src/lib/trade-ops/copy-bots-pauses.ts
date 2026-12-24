@@ -2,7 +2,6 @@ export type PauseScopeKind = 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';
 
 export const BOT_TYPES = [
-  { value: 'grid', label: 'Grid' },
   { value: 'twap', label: 'TWAP' },
   { value: 'dca', label: 'Recurring buy' },
 ] as const;
