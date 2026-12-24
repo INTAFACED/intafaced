@@ -89,7 +89,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
     addEventListener('keydown', f, true);
     return () => removeEventListener('keydown', f, true);
   }, [over, put]);
-  const shown = [...s.days.values()],
+  const shown = useMemo(() => [...s.days.values()], [s.days]),
     name = s.days.size ? `Trading made, ${day(shown[0]!.at)} to ${page ? day(shown.at(-1)!.at) : 'today'}` : 'What trading made';
   return (
     <RoomIs.Provider value={room}>
@@ -116,7 +116,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
             <Begin />
           ) : (
             <div className="a-under">
-              <Sources trades={s.list} />
+              <Sources trades={s.list} days={shown} />
               <Extremes trades={s.list} />
             </div>
           )}

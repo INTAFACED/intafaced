@@ -171,8 +171,8 @@ export function standsOf(d: Deal): string {
     }
   }
 }
-/** What it cost, never shown smaller than it is, as its receipts do. */
-export const feesOf = (d: Deal): Dec => neg(round(d.fees, 2, 'ceil'));
+/** What was paid for it, to the nearest cent, as Activity and the search say the same fees. */
+export const feesOf = (d: Deal): Dec => neg(round(d.fees, 2, 'half-up'));
 /** What it made, line by line, so that the last is the sum of the others. `open`: what the exchange says is still open, at the price of now. */
 export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value: Dec; whole?: true }[] {
   if (d.is !== 'open' && d.is !== 'closed') return [];
