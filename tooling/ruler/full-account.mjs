@@ -666,6 +666,54 @@ async function hold() {
   await one.context.close();
 }
 
+/** What each question of an opening costs the services: asked again thirty times, one after the other, with what the page itself sent along. */
+async function price() {
+  const one = await open(saved());
+  const [screen, device] = rest[0].split('/');
+  await as(one, device);
+  await withAccount(one);
+  const asked = new Map();
+  one.page.on('request', (req) => {
+    if (req.method() === 'GET' && req.url().includes('/api/')) asked.set(req.url(), req.allHeaders());
+  });
+  await one.page.goto(SCREENS[screen]);
+  await wait(9_000);
+  const all = await Promise.all([...asked].map(async ([url, headers]) => [url, await headers]));
+  await one.page.goto('about:blank');
+  await wait(4_000);
+  const { cookies } = await one.context.storageState();
+  const cookie = cookies.map((c) => `${c.name}=${c.value}`).join('; ');
+  const sum = (x) => Object.values(x).reduce((s, v) => s + v, 0);
+  const q0 = sum(servicesCpu()),
+    t0 = Date.now();
+  await wait(12_000);
+  const quiet = (sum(servicesCpu()) - q0) / ((Date.now() - t0) / 1000);
+  const rows = [],
+    N = 30;
+  for (const [url, headers] of all) {
+    const send = Object.fromEntries(Object.entries(headers).filter(([k]) => !k.startsWith(':') && k !== 'host'));
+    const plain = url.replace(ORIGIN, PLAIN);
+    let size = 0,
+      status = 0;
+    const c0 = sum(servicesCpu()),
+      from = Date.now();
+    for (let i = 0; i < N; i += 1) {
+      const got = await fetch(plain, { headers: { ...send, cookie, origin: PLAIN, referer: `${PLAIN}/` } });
+      status = got.status;
+      size = (await got.arrayBuffer()).byteLength;
+    }
+    const took = (Date.now() - from) / 1000;
+    rows.push([(1000 * (sum(servicesCpu()) - c0 - quiet * took)) / N, (1000 * took) / N, size, status, new URL(url).pathname.replace('/api/', '') + new URL(url).search.replace(/0x[0-9a-f]{40}/g, '0x…').slice(0, 70)]); // prettier-ignore
+  }
+  rows.sort((a, b) => b[0] - a[0]);
+  console.log(
+    `${what_(rows.length)} together ${rows.reduce((s, r) => s + r[0], 0).toFixed(0)} ms of processor; quiet ${(100 * quiet).toFixed(1)}%`,
+  );
+  for (const [cpu, ms, size, status, name] of rows) console.log(`${cpu.toFixed(1).padStart(7)} ms cpu ${ms.toFixed(1).padStart(7)} ms  ${String(Math.round(size / 1024)).padStart(5)} kB ${status} ${name}`); // prettier-ignore
+  await one.context.close();
+}
+const what_ = (n) => `${n} questions`;
+
 async function trace() {
   const kept = saved(),
     folder = given('out', path.join(STATE, 'ruler-profiles')),
@@ -739,6 +787,7 @@ else if (command === 'fill') await fill();
 else if (command === 'allow') await allow();
 else if (command === 'measure') await measure();
 else if (command === 'press') await press();
+else if (command === 'price') await price();
 else if (command === 'trace') await trace();
 else if (command === 'hold') await hold();
 else if (command === 'profile') await profile();
