@@ -18,7 +18,7 @@ const book = (page) =>
     .last();
 async function levels(page, symbol) {
   const value = (await testVenue('/book', { symbol, depth: 5 })).body.value;
-  await expect(page.getByRole('application', { name: new RegExp('^' + symbol.split('-')[0] + ' chart') })).toBeVisible(wait);
+  await expect(page.getByRole('application', { name: new RegExp('^' + symbol.split('-')[0] + ' chart, 1h') })).toBeVisible(wait);
   const panel = book(page);
   for (const side of ['Bids', 'Asks']) {
     const first = value[side.toLowerCase()].slice(0, 3);
