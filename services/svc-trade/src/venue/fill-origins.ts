@@ -1,13 +1,23 @@
 import {
+  isLastingWire,
+  lastingWire,
   orderOriginOf,
   type AsOf,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,
+  type UserVenueOrderRecord,
   type VenueOrderOrigin,
 } from '@intafaced/venue-contracts';
 
 export type FillOfOrder = Omit<UserVenueFill, 'origin'> & { readonly origin?: VenueOrderOrigin };
+
+interface Told {
+  readonly orders: readonly UserVenueOrderRecord[];
+  readonly fills: readonly FillOfOrder[];
+}
+/** What was told of lists that can't change any more. Every open page asks for the same ones. */
+const told = new WeakMap<readonly UserVenueFill[], Told>();
 
 /**
  * The fills, each with what its order was: placed by the person, their stop or target, or the venue itself. A venue lists only
@@ -23,15 +33,16 @@ export async function withOrigins(
   if (fills.value.length === 0) return fills;
   const orders = await (venue.orderHistory?.(account) ?? Promise.resolve(null)).catch(() => null);
   if (!orders) return fills;
+  const before = told.get(fills.value);
+  if (before?.orders === orders.value) return { ...fills, value: before.fills };
   const origins = new Map(
     orders.value.flatMap(({ order }) => (order.venueClientOrderId ? [[order.venueClientOrderId, order] as const] : [])),
   );
-  return {
-    ...fills,
-    value: fills.value.map((fill) => {
-      if (fill.origin) return fill;
-      const order = fill.venueClientOrderId === null ? undefined : origins.get(fill.venueClientOrderId);
-      return order ? { ...fill, origin: orderOriginOf(order) } : fill;
-    }),
-  };
+  const value = fills.value.map((fill) => {
+    if (fill.origin) return fill;
+    const order = fill.venueClientOrderId === null ? undefined : origins.get(fill.venueClientOrderId);
+    return order ? { ...fill, origin: orderOriginOf(order) } : fill;
+  });
+  if (isLastingWire(fills.value) && isLastingWire(orders.value)) told.set(fills.value, { orders: orders.value, fills: lastingWire(value) });
+  return { ...fills, value };
 }

@@ -248,6 +248,56 @@ export function decodeVenueWire<T>(value: unknown): T {
   return decode(value, null, null) as T;
 }
 
+/** The values nobody can change any more, each with its text once there is one. A value takes its text along when it goes. */
+const lasting = new WeakMap<object, string | null>();
+
+/**
+ * A value that stays as it is from here on. `text` is what it reads as on the wire, for whoever just read it from there and checked
+ * it. Without one, `venueWireText` writes it the first time somebody asks.
+ */
+export function lastingWire<T extends object>(value: T, text: string | null = null): T {
+  if (text !== null || !lasting.has(value)) lasting.set(value, text);
+  return Object.freeze(value);
+}
+export const isLastingWire = (value: object): boolean => lasting.has(value);
+
+function lastingText(value: object): string {
+  const before = lasting.get(value) ?? null;
+  if (before !== null) return before;
+  const text = JSON.stringify(encodeVenueWire(value));
+  lasting.set(value, text);
+  return text;
+}
+
+/** The same text as `JSON.stringify(encodeVenueWire(answer))`. What stands under `value` and lasts is not written again for each reader. */
+export function venueWireText(answer: unknown): string {
+  const written = () => JSON.stringify(encodeVenueWire(answer));
+  if (answer === null || typeof answer !== 'object' || !('value' in answer)) return written();
+  const { value } = answer;
+  if (value === null || typeof value !== 'object' || !lasting.has(value)) return written();
+  const fields = Object.entries(answer).flatMap(([key, inner]) => {
+    const text = key === 'value' ? lastingText(value) : JSON.stringify(encodeVenueWire({ [key]: inner })).slice(1, -1);
+    return text === '' ? [] : [key === 'value' ? `"value":${text}` : text];
+  });
+  return `{${fields.join(',')}}`;
+}
+
+const ANSWER_FIELDS = 'venueId,value,asOf,reportedAt';
+const ANSWER_BEGINS = /^\{"venueId":"[^"\\]*","value":/;
+const ANSWER_ENDS = /^,"asOf":"[^"\\]*","reportedAt":(?:null|"[^"\\]*")\}$/;
+
+/** Reads an answer that came as `text`. What it says under `value` keeps the very words it came in, for whoever passes it on. */
+export function readVenueAnswer<T>(text: string, parsed: unknown = JSON.parse(text)): T {
+  const answer = decodeVenueWire<T>(parsed);
+  if (answer === null || typeof answer !== 'object' || Object.keys(answer).join() !== ANSWER_FIELDS || !('value' in answer)) return answer;
+  const { value } = answer;
+  const begins = ANSWER_BEGINS.exec(text)?.[0].length ?? 0;
+  const ends = text.lastIndexOf(',"asOf":');
+  if (value !== null && typeof value === 'object' && begins > 0 && ANSWER_ENDS.test(text.slice(ends)))
+    lastingWire(value, text.slice(begins, ends));
+  return answer;
+}
+
 const MONEY_VALUE_PARENTS: ReadonlySet<string> = new Set([
   'crossAvailable',
   'whole',

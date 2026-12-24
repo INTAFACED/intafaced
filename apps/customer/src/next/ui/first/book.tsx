@@ -352,7 +352,7 @@ function Keep() {
     return (
       <>
         <small>
-          Nothing is saved yet. Keep a copy to trade with play money.
+          Keep a copy to trade with play money.
           {first.now?.at === 'read' && first.now.found.address ? ' We save the address with your copy.' : ''}
         </small>
         <div className="ft-row ft-keep">

@@ -84,6 +84,8 @@
   margin: 0;
 }
 .ph .me > button {
+  /* each is the frame of its own touch area: without it the name's covers the eye */
+  position: relative;
   background: none !important;
   box-shadow: none !important;
   padding: 0 6px !important;

@@ -2,6 +2,7 @@ import type http from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import { loadOrderRecording, RECORDED_ORDER_NOW_MS, replayRecording, startHyperliquidVenueServer } from '@intafaced/venue-hyperliquid';
+import { encodeVenueWire, venueWireText } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 
 let server: http.Server | null = null;
@@ -44,5 +45,39 @@ describe('the Hyperliquid test network behind the HTTP venue protocol (hl-record
     moved = true;
     expect(before).toMatch(/^[1-8]/);
     expect(await btcMark()).toBe(before?.replace(/^\d/, '9'));
+  });
+});
+
+describe('the long lists of accounts', () => {
+  const fillsOf = (owner: string) =>
+    Array.from({ length: 600 }, (_, i) => ({
+      fillId: `${owner}-${i}`,
+      venueClientOrderId: null,
+      symbol: 'BTC-PERP',
+      side: 'buy',
+      price: '60000.5',
+      amount: '0.1',
+      filledAt: new Date(i * 1_000).toISOString(),
+    }));
+
+  // Catches: one person's trades shown to another who asks right after, and a list kept with an old time.
+  it('are read out once for each account, and nobody gets the list of another', async () => {
+    let now = 0;
+    const said = vi.fn(async (url: URL | RequestInfo, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/venue')
+        return Response.json({ venue: { id: 'practice', displayName: 'TEST', proofLevel: 'simulator' }, chainId: 1, deposit: null });
+      const { account } = JSON.parse(String(init?.body)) as { account: { owner: string } };
+      const at = new Date((now += 1_000)).toISOString();
+      return Response.json({ venueId: 'practice', value: fillsOf(account.owner), asOf: at, reportedAt: at });
+    });
+    const venue = await HttpUserVenue.connect({ baseUrl: 'http://test.invalid', timeoutMs: 1_000, fetch: said });
+    const read = (owner: string) => venue.fills({ venueId: 'practice', owner, subAccount: null }, new Date(0), true);
+    const [mine, theirs, again] = [await read('0x01'), await read('0x02'), await read('0x01')];
+    expect(new Set(mine.value.map((f) => f.fillId.split('-')[0]))).toEqual(new Set(['0x01']));
+    expect(new Set(theirs.value.map((f) => f.fillId.split('-')[0]))).toEqual(new Set(['0x02']));
+    expect(again.value).toBe(mine.value);
+    expect(again.asOf).toEqual(new Date(3_000));
+    expect(venueWireText(theirs)).toBe(JSON.stringify(encodeVenueWire(theirs)));
   });
 });
