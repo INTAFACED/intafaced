@@ -39,7 +39,7 @@ for (const [pid] of busy.filter(([pid, share]) => share > 0.02 && isNode(pid)).s
   const { profile } = await send('Profiler.stop');
   fs.writeFileSync(path.join(folder, `${name}-${names.get(pid) ?? pid}.cpuprofile`), JSON.stringify(profile));
   // the next one opens the same door
-  await send('Runtime.evaluate', { expression: "process.mainModule?.require('inspector').close()", includeCommandLineAPI: true }).catch(() => undefined); // prettier-ignore
+  await send('Runtime.evaluate', { expression: "process.getBuiltinModule('inspector').close()", includeCommandLineAPI: true }).catch(() => undefined); // prettier-ignore
   socket.close();
   await wait(500);
   if (busy.filter(([, share]) => share > 0.02).length > 1) console.log('profiled', names.get(pid) ?? pid);

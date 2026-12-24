@@ -24,3 +24,10 @@ for turn in 1 2 3 4; do
     fi
   done
 done
+# what the browser itself does while a screen opens, of the oldest and the newest version
+if [ "$what" = open ]; then
+  for front in "${fronts[0]}" "${fronts[${#fronts[@]} - 1]}"; do
+    node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
+    node tooling/ruler/full-account.mjs openings "$first/$device,$second/$device" --out "ruler-out/openings-$(basename "$front")" > /dev/null || true
+  done
+fi

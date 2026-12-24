@@ -714,6 +714,85 @@ async function price() {
 }
 const what_ = (n) => `${n} questions`;
 
+/** The page's own thread while a screen opens, a tenth of a second at a time: what it did, or waited for, by the clock. */
+export function overTime(events, { step = 100, until = 4_000, most = 6 } = {}) {
+  const main = events.find((e) => e.name === 'thread_name' && e.args.name === 'CrRendererMain' && events.some((x) => x.pid === e.pid && x.name === 'navigationStart')) ?? events.find((e) => e.name === 'thread_name' && e.args.name === 'CrRendererMain'); // prettier-ignore
+  const list = events.filter((e) => e.ph === 'X' && e.pid === main.pid && e.tid === main.tid && e.dur > 0).sort((a, b) => a.ts - b.ts || b.dur - a.dur); // prettier-ignore
+  const from = Math.max(...events.filter((e) => e.name === 'navigationStart' && e.pid === main.pid).map((e) => e.ts), list[0]?.ts ?? 0);
+  const label = (e) => {
+    const d = e.args?.data ?? {};
+    const file = (d.url ?? d.fileName ?? '').replace(/^.*\//, '').replace(/-[\w-]{8}\.js/, '');
+    return `${e.name}${d.functionName ? ` ${d.functionName}` : ''}${file ? ` ${file}` : ''}${d.type ? ` ${d.type}` : ''}`;
+  };
+  const bins = new Map(), all = new Map(); // prettier-ignore
+  const add = (map, name, us) => map.set(name, (map.get(name) ?? 0) + us);
+  const spend = (name, a, b) => {
+    for (let t = a; t < b;) {
+      const bin = Math.floor((t - from) / 1000 / step), end = Math.min(b, from + (bin + 1) * step * 1000); // prettier-ignore
+      if (bin >= 0 && bin * step < until) {
+        if (!bins.has(bin)) bins.set(bin, new Map());
+        add(bins.get(bin), name, end - t);
+        add(all, name, end - t);
+      }
+      t = Math.max(end, t + 1);
+    }
+  };
+  // each moment belongs to the innermost thing that was going on
+  const open = [];
+  let at = 0;
+  const close = (to) => {
+    while (open.length && open.at(-1).end <= to) {
+      const one = open.pop();
+      if (one.end > at) spend(one.name, at, one.end);
+      at = Math.max(at, one.end);
+    }
+  };
+  for (const e of list) {
+    close(e.ts);
+    if (open.length && e.ts > at) spend(open.at(-1).name, at, e.ts);
+    at = Math.max(at, e.ts);
+    open.push({ name: label(e), end: e.ts + e.dur });
+  }
+  close(Infinity);
+  const top = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n).filter(([, us]) => us > 2_000).map(([name, us]) => `${(us / 1000).toFixed(0)} ${name}`); // prettier-ignore
+  return [
+    ...[...bins].sort((a, b) => a[0] - b[0]).map(([bin, map]) => `${String(bin * step).padStart(5)} ${String(Math.round([...map.values()].reduce((x, y) => x + y, 0) / 1000)).padStart(4)}: ${top(map, most).join(' | ')}`), // prettier-ignore
+    `--- until ${until} ms`,
+    ...top(all, 45),
+  ].join('\n');
+}
+
+/** The browser's own record of one opening. `openings home/mac,desk/mac` */
+async function openings() {
+  const folder = given('out', path.join(STATE, 'ruler-profiles'));
+  fs.mkdirSync(folder, { recursive: true });
+  const one = await open(saved());
+  const { page, cdp, context } = one;
+  for (const what of rest[0].split(',')) {
+    const [screen, device] = what.split('/');
+    await as(one, device);
+    await withAccount(one);
+    await page.goto(SCREENS[screen]);
+    await wait(6_000);
+    await page.goto('about:blank');
+    await wait(500);
+    const events = [];
+    const take = ({ value }) => events.push(...value);
+    cdp.on('Tracing.dataCollected', take);
+    const done = new Promise((ok) => cdp.once('Tracing.tracingComplete', ok));
+    await cdp.send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordAsMuchAsPossible', includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8', 'v8.execute', 'blink.user_timing', 'cc', 'gpu', 'blink', '__metadata'], excludedCategories: ['*'] } }); // prettier-ignore
+    await page.goto(SCREENS[screen], { waitUntil: 'commit' });
+    await wait(4_500);
+    await cdp.send('Tracing.end');
+    await done;
+    cdp.off('Tracing.dataCollected', take);
+    const words = overTime(events);
+    fs.writeFileSync(path.join(folder, `${screen}-${device}-opening.txt`), words);
+    console.log(`--- ${what}\n${words.slice(0, 3000)}`);
+  }
+  await context.close();
+}
+
 async function trace() {
   const kept = saved(),
     folder = given('out', path.join(STATE, 'ruler-profiles')),
@@ -789,6 +868,7 @@ else if (command === 'measure') await measure();
 else if (command === 'press') await press();
 else if (command === 'price') await price();
 else if (command === 'trace') await trace();
+else if (command === 'openings') await openings();
 else if (command === 'hold') await hold();
 else if (command === 'profile') await profile();
 else {
