@@ -16,7 +16,10 @@ export const fits = (points: readonly Point[] | null, ms: number): number => {
 /** Only the spans that would show more than the one before. */
 export function useSpans(all: readonly (readonly [Span, string])[]): readonly (readonly [Span, string])[] {
   const plug = usePlug(),
-    first = useKnown(plug.worth('1Y', 'everything'))?.find((p) => p.v > 0)?.t;
+    // the line of a year is a read of the exchange for each coin: only without the plain answer
+    began = useKnown(plug.began),
+    year = useKnown(plug.began ? undefined : plug.worth('1Y', 'everything')),
+    first = began ?? year?.find((p) => p.v > 0)?.t;
   return useMemo(() => all.filter((_, i) => i < 2 || !first || spanOf(all[i - 1]![0]).ms < Date.now() - first), [first, all]);
 }
 /** That a figure can't be known now, and why, where the reason is one for people. */

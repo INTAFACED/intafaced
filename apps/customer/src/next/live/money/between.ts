@@ -24,8 +24,8 @@ export interface BetweenIn {
   readonly open: readonly Open[];
   readonly moved: readonly Moved[];
   readonly closes: (market: MarketId) => readonly Closes[];
-  /** How close together the moments stand. */
-  readonly every: number;
+  /** How close together the moments stand. Null: only the exchange's own, and the one at which they last looked. */
+  readonly every: number | null;
   /** A moment whose prices somebody wrote down: when this person last looked. */
   readonly seen?: { readonly at: Time; readonly price: (market: MarketId) => Scaled | null } | null;
 }
@@ -49,7 +49,7 @@ export function between({ now, made, drift, open, moved, closes, every, seen }: 
   if (first === undefined || !explains(open, moved)) return made;
   const records = new Map(made.map((one) => [one.at, one.until]));
   const grid: Time[] = [];
-  for (let at = Math.ceil(first / every) * every; at < now; at += every) grid.push(at);
+  if (every !== null) for (let at = Math.ceil(first / every) * every; at < now; at += every) grid.push(at);
   if (seen && seen.at > first && seen.at < now) grid.push(seen.at);
   const moments = [...new Set([...records.keys(), ...grid])].sort((a, b) => b - a);
 

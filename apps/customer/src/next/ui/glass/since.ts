@@ -2,9 +2,9 @@
  * What became of everything since a moment, coins first: one sum, and what it is made of. The parts always add up to it. The card on Home, the page
  * behind it and the answer to "why am I down today" all ask here, so they never say two things.
  */
-import { add, mul, toPixel } from '../../base/dec.ts';
+import { add, round, sub, toPixel } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Plug, Range } from '../../plug.ts';
+import type { Change, CoinChange, Dec, Live, Plug, Range } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 
@@ -16,101 +16,99 @@ const DAY = 86_400_000,
     ['3M', 91 * DAY],
     ['1Y', 365 * DAY],
   ] as const satisfies readonly (readonly [Range, number])[];
-export interface Became {
-  made: number;
-  /** Coins, the largest change first. `change` is the price alone: "0.031" is +3.1 %. */ each: readonly {
-    asset: string;
-    name: string;
-    made: number;
-    change: number;
-  }[];
-  /** The others they own, the largest first: what each did isn't known yet. */ unread: readonly { asset: string; name: string }[];
-  coins: number;
-  trades: number;
-  costs: number;
-  /** Money that came in or went out since then. It is no gain and no loss. */ put: number;
+/** One coin, wherever it lies. `made`: in whole cents, the fees of its own trades inside. `share`: how far that is, "0.031" is +3.1 %. */
+interface Moved {
+  asset: string;
+  name: string;
+  made: Dec;
+  share: number | null;
 }
-type Split = { deposits: Dec; withdrawals: Dec; trading: Dec; coins: Dec; funding: Dec; fees: Dec };
+export interface Became {
+  /** In whole cents, like every part of it. */
+  made: Dec;
+  /** Nothing moved at all, not even by a part of a cent. */
+  still: boolean;
+  /** Coins, the largest change first. */
+  each: readonly Moved[];
+  /** The coins they own, the largest first, where nobody can tell what each did. */
+  unread: readonly { asset: string; name: string }[];
+  coins: Dec;
+  /** Trades and what they cost, fees and funding: all that isn't a coin. */
+  trades: Dec;
+  /** Money that came in or went out since then. It is no gain and no loss. */
+  put: Dec;
+}
 export const spanFrom = (from: number): Range => (SPANS.find(([, ms]) => Date.now() - from <= ms) ?? SPANS.at(-1)!)[0];
+const cents = (v: Dec): Dec => round(v, 2, 'half-up'),
+  sum = (all: readonly Dec[]): Dec => all.reduce((a, b) => add(a, b), '0'),
+  zero = (v: Dec): boolean => !Number(v);
 
-/** `from`: a moment, or null for the whole span. `went`: how far a coin's price came since that moment, where it is known. */
-export function became(plug: Plug, span: Range, from: number | null, went?: (asset: string) => number | null): Became | null {
-  const all = known(plug.change(span, 'everything').read()) as Split | null,
-    then = from === null ? null : ((plug.changeUntil?.(span, from, 'everything') as Split | null | undefined) ?? null);
-  if (!all || (from !== null && plug.changeUntil && !then)) return null; // without that moment the sum of the whole span would stand there as if it were theirs
-  const of = (k: keyof Split): number => Number(all[k]) - Number(then?.[k] ?? 0),
-    start = from ?? Date.now() - SPANS.find(([k]) => k === span)![1],
-    by = new Map<string, { name: string; value: number; day: number | null; since: boolean }>(),
-    rows = known(plug.daily?.board?.read())?.rows;
-  /** What a coin did since it was bought has its fee inside, so the same fee doesn't count a second time below. */
-  let inside = 0;
-  for (const h of known(plug.holdings.read()) ?? [])
-    if (h.asset !== 'USDC' && h.value) {
-      const x = by.get(h.asset) ?? { name: h.name ?? h.asset, value: 0, day: 0, since: true },
-        b = h.bought && h.bought.at > start ? h.bought : null,
-        day = b ? b.gain : h.day;
-      x.value += Number(h.value);
-      x.day = x.day === null || day === null ? null : x.day + Number(day);
-      x.since &&= !!b;
-      if (b) inside += toPixel(add(b.cost, mul(`-${b.price}`, h.amount, 'half-up')));
-      by.set(h.asset, x);
-    }
+/** `from`: since that moment, or null for the whole span. */
+export function became(plug: Plug, span: Range, from: number | null): Became | null {
+  const all = known((from === null ? plug.change(span, 'everything') : plug.changeSince?.(from))?.read());
+  if (!all) return null;
+  const own = (known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)),
+    names = new Map((known(plug.daily?.assets?.read()) ?? []).flatMap((a) => (a.name ? [[a.symbol, a.name] as const] : [])));
+  for (const h of own) if (h.name) names.set(h.asset, h.name);
+  const exact = sum([all.trading, all.coins, all.funding, all.fees]),
+    made = cents(exact),
+    by = new Map<string, CoinChange[]>();
+  for (const x of all.by ?? []) if (!zero(x.made) || own.some((h) => h.asset === x.asset)) by.set(x.asset, [...(by.get(x.asset) ?? []), x]);
   const each = [...by]
-    .flatMap(([asset, x]) => {
-      const id = known(plug.daily?.asset(asset).read())?.id ?? asset,
-        far = from !== null ? (went?.(asset) ?? null) : span === '1W' ? rows?.[id]?.week : span === '1M' ? rows?.[id]?.month : null;
-      if ((from === null && span === '1D') || x.since)
-        return x.day === null ? [] : [{ asset, name: x.name, made: x.day, change: x.day / (x.value - x.day || 1) }];
-      if (far === null || far === undefined) return [];
-      const c = Number(far);
-      return [{ asset, name: x.name, made: x.value - x.value / (1 + c), change: c }];
-    })
-    .sort((a, b) => Math.abs(b.made) - Math.abs(a.made));
-  const coins = of('coins') - inside,
-    trades = of('trading'),
-    paid = of('funding') + of('fees') + inside,
-    // sums of floats: what is left of nothing is nothing
-    costs = Math.abs(paid) < 0.005 ? 0 : paid;
+      .map(([asset, parts]): Moved => {
+        const had = sum(parts.map((x) => x.had));
+        return {
+          asset,
+          name: names.get(asset) ?? asset,
+          made: sum(parts.map((x) => x.made)),
+          share: Number(had) > 0 ? toPixel(sum(parts.map((x) => x.exact))) / toPixel(had) : null,
+        };
+      })
+      .sort((a, b) => Math.abs(Number(b.made)) - Math.abs(Number(a.made))),
+    coins = all.by ? sum(each.map((x) => x.made)) : cents(all.coins);
   return {
-    made: coins + trades + paid,
+    made,
+    still: zero(exact),
     each,
-    unread: [...by]
-      .filter(([a]) => !each.some((x) => x.asset === a))
-      .sort((a, b) => b[1].value - a[1].value)
-      .map(([asset, x]) => ({ asset, name: x.name })),
+    unread: all.by
+      ? []
+      : [...new Set([...own].sort((a, b) => Number(b.value) - Number(a.value)).map((h) => h.asset))].map((asset) => ({
+          asset,
+          name: names.get(asset) ?? asset,
+        })),
     coins,
-    trades,
-    costs,
-    put: of('deposits') + of('withdrawals'),
+    trades: sub(made, coins),
+    put: cents(add(all.deposits, all.withdrawals)),
   };
 }
-/** The first few of them, and the others as one line, so that the lines add up. A coin that isn't read yet keeps its line, so nothing below it jumps when it is. */
+/** The first few of them, and the others as one line, so that the lines come to the sum. Where no coin can be told by itself, each keeps its line without a figure. */
 export function told(
   b: Became,
   most: number,
-  own: number,
 ): {
   each: Became['each'];
   unread: Became['unread'];
   more: number;
-  rest: number;
-  /** What the last line holds. As long as a coin above it isn't read, its part is in there too, and the line says so. */ name: string;
+  rest: Dec;
+  /** What the last line holds. */ name: string;
 } {
-  const n = own - 1 <= most ? own : most,
+  const own = b.each.length + b.unread.length,
+    n = own - 1 <= most ? own : most,
     each = b.each.slice(0, n),
-    unread = b.unread.slice(0, n - each.length);
+    unread = b.unread.slice(0, n),
+    more = own - each.length - unread.length;
   return {
     each,
     unread,
-    more: own - each.length - unread.length,
-    name: b.unread.length
-      ? each.length
-        ? `The other ${own - each.length} together`
-        : own === 1
-          ? 'Your coin'
-          : `All ${own} coins together`
-      : `${own - each.length} more coin${own - each.length > 1 ? 's' : ''}`,
-    rest: b.coins - each.reduce((n, x) => n + x.made, 0),
+    more,
+    name: b.each.length
+      ? `${more} more coin${more > 1 ? 's' : ''}`
+      : own === 1
+        ? 'Your coin'
+        : own
+          ? `All ${own} coins together`
+          : 'Your coins',
+    rest: sub(b.coins, sum(each.map((x) => x.made))),
   };
 }
 
@@ -120,29 +118,29 @@ if (typeof document !== 'undefined')
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) came = Date.now();
   });
-/** Since they left; for who was never away, the last day. */
+/** Since they left; for who was never away, the last day. `of`: what it waits for. */
 export function useSince(): {
   from: number;
   away: boolean;
   came: number;
   is: Became | null;
   /** It can't be known now, and this is the reason, in words. */ why: string | null;
-  own: number;
+  of: Live<Change>;
 } {
   const plug = usePlug(),
     away = useKnown(plug.daily?.away),
     from = away?.since ?? Date.now() - DAY,
-    span = away ? spanFrom(from) : '1D';
-  const change = useLive(plug.change(span, 'everything')),
-    holdings = useKnown(plug.holdings);
-  const went = new Map((away?.moved ?? []).map((m) => [m.asset.symbol, Number(m.change)]));
-  const is = became(plug, span, away ? from : null, (a) => went.get(a) ?? null);
+    span = away ? spanFrom(from) : '1D',
+    of = (away ? plug.changeSince?.(from) : null) ?? plug.change(span, 'everything'),
+    change = useLive(of);
+  useKnown(plug.holdings);
+  const is = became(plug, span, away ? from : null);
   return {
     from,
     away: !!away,
     came,
-    own: new Set((holdings ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)).map((h) => h.asset)).size,
     is,
     why: change.is === 'unknown' ? change.why : !is && change.is === 'known' ? 'Some prices of that time are missing.' : null,
+    of,
   };
 }

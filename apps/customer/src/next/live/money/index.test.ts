@@ -24,6 +24,7 @@ const w = vi.hoisted(() => {
     venueStatus: store<{ up: unknown; closed: string | null }>({ up: null, closed: null }),
     owner: store<{ address: string | null; unknown: boolean }>({ address: '0xann', unknown: false }),
     walletNow: store<unknown>(null),
+    tickers: {} as Record<string, unknown>,
   };
 });
 
@@ -41,7 +42,7 @@ vi.mock('../services', () => {
     listing: w.listing,
     venueStatus: w.venueStatus,
     madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
-    polled: () => w.store({ value: { value: { markets: [] } }, at: 1 }),
+    polled: () => w.store({ value: { value: { ...w.tickers, markets: [] } }, at: 1 }),
     read: (key: string) => {
       if (!w.readings.has(key)) w.readings.set(key, w.store(w.answers.get(/^next-(passage|wallet):/.exec(key)?.[1] ?? key) ?? nothing));
       return w.readings.get(key);
@@ -91,6 +92,7 @@ beforeEach(() => {
   vi.resetModules();
   w.answers.clear();
   w.readings.clear();
+  w.tickers = {};
   w.userId.set('ann');
   w.listing.set({ data: null, failure: null, at: 0 });
   w.owner.set({ address: '0xann', unknown: false });
@@ -198,6 +200,58 @@ describe('whose money it is', () => {
     w.owner.set({ address: '0xben', unknown: false });
     expect(change('1W', 'everything').read().is).toBe('loading');
     expect(changeUntil('1W', Date.now(), 'everything')).toBeNull();
+  });
+  // Catches: "In the last 24 hours" standing empty until the price history of every coin was read, and a coin's own day that is another figure than
+  // its line under that sum.
+  it('knows the last 24 hours without any price history, and each coin says the same as the sum', async () => {
+    account('0xann', 'ann', '8836.9342');
+    history('0xann');
+    const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const pnl = [5.1, 1.01, 0.5, 0].map((days) => ({ at: at(days), value: '0' }));
+    const record = ok({ pnl: { known: true, value: pnl }, accountValue: { known: false } });
+    for (const range of ['day', 'week', 'month', 'all']) w.answers.set(`perps-account-history:0xann:${range}`, record);
+    const came = { arrivalId: '1:0x1', kind: 'deposit', asset: 'USDC', amount: '10000', arrivedAt: at(5) };
+    w.answers.set('next-arrived:0xann', ok([came]));
+    const fill = (fillId: string, side: string, amount: string, price: string, venueFee: string, days: number) => ({
+      fillId,
+      venueClientOrderId: null,
+      symbol: 'BTC-USDC',
+      side,
+      price,
+      amount,
+      role: 'taker',
+      venueFee,
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: null,
+      filledAt: at(days),
+    });
+    w.answers.set(
+      'next-fills-all:0xann',
+      ok([fill('b', 'sell', '0.007', '91234.5', '0.4473', 0.4), fill('a', 'buy', '0.02', '90000', '1.26', 0.8)]),
+    );
+    const lies = (asset: string, total: string) => ({ asset, free: total, locked: '0', total });
+    w.answers.set('b:0xann', ok([lies('USDC', '8836.9342'), lies('BTC', '0.013')]));
+    w.tickers = { 'BTC-USDC': { mark: '90555.55', last: '90555.55', changePct: '0.01' } };
+
+    const then = await import('./then');
+    expect(then.worth('1D', 'everything').read().is).toBe('loading');
+    expect(then.began.read()).toMatchObject({ is: 'known', value: Date.parse(came.arrivedAt) });
+    expect(then.change('1D', 'everything').read()).toMatchObject({
+      is: 'known',
+      value: {
+        from: '10000',
+        to: '10014.15635',
+        coins: '15.86365',
+        fees: '-1.7073',
+        by: [{ asset: 'BTC', where: 'trading', made: '14.16', exact: '14.15635', had: '1800' }],
+      },
+    });
+    const own = then.holdings.read();
+    expect('value' in own && own.value.map(({ asset, day }) => [asset, day])).toEqual([
+      ['USDC', '0'],
+      ['BTC', '14.16'],
+    ]);
   });
   // Catches: "not known" for good on every range after a move to a sub-account or a vault, and that move told as a loss or as money sent away.
   it('still knows what changed after a move to a sub-account and into a vault and back', async () => {

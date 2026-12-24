@@ -888,17 +888,15 @@ function missed(plug: Plug, t: string): Asked | null {
   if (!/\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what is new$/.test(t)) return null;
   const away = known(plug.daily?.away.read()),
     from = away?.since ?? null,
-    went = new Map((away?.moved ?? []).map((m) => [m.asset.symbol, Number(m.change)])),
-    b = became(plug, from === null ? '1D' : spanFrom(from), from, (x) => went.get(x) ?? null);
+    b = became(plug, from === null ? '1D' : spanFrom(from), from);
   if (!b) return null;
-  const own = new Set((known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)).map((h) => h.asset)).size,
-    x = partsOf(b, 4, own);
+  const x = partsOf(b, 4);
   return say(
-    `You are ${b.made < 0 ? 'down' : 'up'} ${usd(Math.abs(b.made), false)} ${from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`}`,
+    `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`}`,
     [
       ...x.each.map((c) => gain(c.name, c.made)),
-      ...(x.more > 0 ? [gain(`${x.more} more coins`, x.rest)] : []),
-      ...(b.trades || b.costs ? [gain('Your trades, fees inside', b.trades + b.costs)] : []),
+      ...(x.more > 0 || Number(x.rest) ? [gain(x.name, x.rest)] : []),
+      ...(Number(b.trades) ? [gain('Your trades, fees inside', b.trades)] : []),
     ],
     ['See all that happened', { k: 'away' }],
   );

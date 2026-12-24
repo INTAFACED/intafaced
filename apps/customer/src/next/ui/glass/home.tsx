@@ -37,7 +37,7 @@ import { Hero } from './hero.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
 import { notYet } from './reach.ts';
-import { spanFrom, told, useSince } from './since.ts';
+import { told, useSince } from './since.ts';
 import { Small, SmallOf } from './small.tsx';
 import { brief } from './stage.tsx';
 import { Tiles } from './tiles.tsx';
@@ -387,11 +387,10 @@ export const Level = ({ m, at }: { m: MarketId; at: Dec }): JSX.Element => {
 function While(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    { from, away, came, is, why, own } = useSince(),
+    { from, away, came, is, why, of } = useSince(),
     lines = useKnown(plug.money?.activity({ from, what: 'trades' }))?.lines,
     big = innerHeight > 1300,
-    t = is ? told(is, big ? 5 : 3, own) : null,
-    changes = plug.change(away ? spanFrom(from) : '1D', 'everything');
+    t = is ? told(is, big ? 5 : 3) : null;
   const did = (lines ?? known(plug.events.read()) ?? [])
     .filter(
       (e) => e.at > from && e.at < came && e.what !== 'funding' && e.state === 'done' && e.market && !/ (opened|increased)/.test(e.words),
@@ -401,7 +400,7 @@ function While(): JSX.Element {
     <Pane className="while" label="Since you left">
       <Title
         press={() => open('', away ? { k: 'away' } : { k: 'activity' })}
-        more={is ? <span className={tone(String(is.made))}>{cash(String(is.made), true)}</span> : null}
+        more={is ? <span className={tone(is.made)}>{cash(is.made, true)}</span> : null}
       >
         {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
       </Title>
@@ -410,7 +409,7 @@ function While(): JSX.Element {
           why ? (
             <p className="words">{notYet(why)}.</p>
           ) : (
-            <Why what="What changed" of={[plug.account, changes]} />
+            <Why what="What changed" of={[plug.account, of]} />
           )
         ) : (
           <>
@@ -418,8 +417,8 @@ function While(): JSX.Element {
               <Item key={x.asset} to={{ k: 'coin', id: x.asset }} className="soon">
                 <Face of={x.asset} />
                 <span className="name">{x.name}</span>
-                <span className={`n ${tone(String(x.made))}`}>{cash(String(x.made), true)}</span>
-                <span className="n far">{pct(String(x.change), 1)}</span>
+                <span className={`n ${tone(x.made)}`}>{cash(x.made, true)}</span>
+                <span className="n far">{x.share === null ? '' : pct(String(x.share), 1)}</span>
               </Item>
             ))}
             {t.unread.map((x) => (
@@ -430,19 +429,19 @@ function While(): JSX.Element {
                 <span className="n far" />
               </Item>
             ))}
-            {t.more > 0 || t.unread.length ? (
+            {t.more > 0 || Number(t.rest) ? (
               <Item to={{ k: 'worth' }} className="soon">
                 <Sign of="line" />
                 <span className="name">{t.name}</span>
-                <span className={`n ${tone(String(t.rest))}`}>{cash(String(t.rest), true)}</span>
+                <span className={`n ${tone(t.rest)}`}>{cash(t.rest, true)}</span>
                 <span className="n far" />
               </Item>
             ) : null}
-            {is.trades || is.costs ? (
+            {Number(is.trades) ? (
               <Item to={{ k: 'activity' }} className="soon">
                 <Sign of="chart" />
                 <span className="name">Your trades, fees inside</span>
-                <span className={`n ${tone(String(is.trades + is.costs))}`}>{cash(String(is.trades + is.costs), true)}</span>
+                <span className={`n ${tone(is.trades)}`}>{cash(is.trades, true)}</span>
                 <span className="n far" />
               </Item>
             ) : null}
@@ -453,7 +452,7 @@ function While(): JSX.Element {
                 <span className="n far">{when(e.at)}</span>
               </Item>
             ))}
-            {!t.each.length && !is.trades && !did.length ? <p className="words">Nothing changed.</p> : null}
+            {!t.each.length && !Number(t.rest) && !Number(is.trades) && !did.length ? <p className="words">Nothing changed.</p> : null}
           </>
         )}
       </div>
