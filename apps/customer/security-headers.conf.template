@@ -3,7 +3,7 @@
 # /etc/nginx/snippets/security-headers.conf (see the Dockerfile), and nginx.conf
 # includes the result. Only the two CUSTOMER_CSP_* placeholders in the CSP line
 # are substituted; csp-origins.envsh builds them from CUSTOMER_STORAGE_ORIGIN,
-# CUSTOMER_MEDIA_ORIGINS and CUSTOMER_SANDBOX_API_ORIGIN.
+# CUSTOMER_MEDIA_ORIGINS, CUSTOMER_SANDBOX_API_ORIGIN and CUSTOMER_EXCHANGE_ORIGIN.
 #
 # Roll this out with one staging pass and the browser console open (a chart, a
 # passkey login): a CSP violation is
