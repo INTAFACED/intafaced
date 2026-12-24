@@ -22,7 +22,7 @@ import type { MarketId, Plug } from '../../plug.ts';
 import { sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known, needs, type Page } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
+import { endsHere } from '../glass/asked.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
 import { WouldIs, useWould, wouldOf } from '../glass/would.ts';
@@ -174,17 +174,8 @@ export function Dock({
     at = exact >= 0 ? exact : typed.at === 0 ? Math.max(0, first) : typed.at,
     on = typed.rows[at];
   // ---- a sentence that was understood: one answer, and the page behind it stands as it would afterwards
-  const told = useKept([typed.open, typed.text, typed.rows], () =>
-    exact >= 0 || !typed.open
-      ? null
-      : asked(
-          plug,
-          typed.text,
-          typed.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line')),
-        ),
-  );
-  const move = typed.open && !told ? whatIf(typed.text) : null,
-    lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
+  const move = typed.open ? whatIf(typed.text) : null,
+    lead = useKept([on, said, move], () => (on && said && move === null ? cmd.lead(on) : null)),
     page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null,
     key = page ? JSON.stringify(page) : '';
   useOn([key, plug, would], () => {
@@ -216,14 +207,6 @@ export function Dock({
     field.current?.blur();
   };
   const take = (r: Found | undefined): void => {
-    if (told && r === on) {
-      const to = leadsTo(told);
-      if (to) {
-        open(to[1], 99);
-        leave();
-      }
-      return;
-    }
     if (move !== null && r === on) {
       stays.current = true;
       leave();
@@ -238,7 +221,7 @@ export function Dock({
   };
   // The keyboard pushes the line up instead of covering it.
   const kb = useKeyboard(),
-    one = !!told || move !== null || !!page,
+    one = move !== null || !!page,
     rows =
       !typed.open || !typed.text
         ? []
@@ -287,11 +270,7 @@ export function Dock({
         {up ? (
           <div className="found nodrag">
             <div className="found-in" ref={list}>
-              {told ? (
-                <Answer title={titleOf(told)} go={leadsTo(told)?.[0] ?? null} press={() => take(on)} foot={footOf(told)}>
-                  <ToldSum x={told} />
-                </Answer>
-              ) : move !== null ? (
+              {move !== null ? (
                 <Answer
                   title={`If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
                     .toFixed(1)

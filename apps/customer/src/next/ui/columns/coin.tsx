@@ -1,5 +1,4 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and everything you can do with it. */
-import { numberWords } from './locale.ts';
 import { add, neg } from '../../base/dec.ts';
 import { memo, useContext, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
@@ -336,8 +335,8 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           <Fact name={`${did.trades} trades, ${did.won} won`} b={<span className={tone(did.closed)}>{cash(did.closed, true)}</span>} c="" />
           <Fact
             name="Best and worst"
-            b={<span className="up">{cash(did.best, true)}</span>}
-            c={<span className="down">{did.worst ? `−$${numberWords(Math.round(Math.abs(Number(did.worst))))}` : ''}</span>}
+            b={<span className={tone(did.best)}>{cash(did.best, true)}</span>}
+            c={<span className={tone(did.worst)}>{did.worst ? cash(did.worst, true).split('.')[0] : ''}</span>}
           />
         </>
       ) : null}

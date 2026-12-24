@@ -211,7 +211,7 @@ function Amount({
     money = usd(asset);
   const nice = (k: number): string => {
     if (k >= 0.995) return money ? cents(most) : (most ?? '');
-    if (k <= 0.004) return '';
+    if (k <= 0.004 || !(all > 0)) return '';
     const v = k * all,
       step = 10 ** Math.floor(Math.log10(all / 60));
     return String(Number((Math.floor(v / step) * step).toPrecision(8)));
@@ -698,7 +698,7 @@ export function Copy({ text, words = 'Copy' }: { text: string; words?: string })
 function AddForm({ set }: { set: Set }): JSX.Element {
   const plug = usePlug(),
     money = plug.money!,
-    ways = waysOf(plug).filter((w) => w.from === 'outside'),
+    ways = waysOf(plug).filter((w) => w.from === 'outside' && w.network),
     own = waysOf(plug).find((w) => w.from === 'wallet' && w.to === 'trading'),
     [busy, work] = useState(false);
   return (
@@ -706,7 +706,7 @@ function AddForm({ set }: { set: Set }): JSX.Element {
       {ways.map((w) => (
         <div key={w.id} className="m-in">
           <h4>
-            Send {usd(w.asset) ? 'USDC dollars' : w.asset} on {w.network ?? 'this network'} to
+            Send {usd(w.asset) ? 'USDC dollars' : w.asset} on {w.network} to
           </h4>
           <p className="m-address">{w.address}</p>
           <CopyBig text={w.address ?? ''} />

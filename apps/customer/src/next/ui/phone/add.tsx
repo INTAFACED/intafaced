@@ -22,7 +22,7 @@ const Grouped = ({ of }: { of: string }): JSX.Element => (
 
 export function AddMoney(): JSX.Element {
   const plug = usePlug(),
-    ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside'),
+    ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside' && w.network),
     own = (useKnown(plug.money?.ways) ?? []).find((w) => w.from === 'wallet' && w.to === 'trading'),
     moves = useKnown(plug.money?.moves) ?? [],
     [said, tell] = useState('');
@@ -33,7 +33,7 @@ export function AddMoney(): JSX.Element {
       <div className="body">
         {ways.map((w) => (
           <div key={w.id}>
-            <Part name={`Send ${w.asset} on ${w.network ?? 'this network'} to`} />
+            <Part name={`Send ${w.asset} on ${w.network} to`} />
             <Grouped of={w.address ?? ''} />
             <Go
               kind="quiet"

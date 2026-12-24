@@ -325,7 +325,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
 
 export function Add(): JSX.Element {
   const plug = usePlug(),
-    ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside'),
+    ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside' && w.network),
     own = (useKnown(plug.money?.ways) ?? []).find((w) => w.from === 'wallet' && w.to === 'trading'),
     [said, tell] = useState('');
   return (
@@ -334,7 +334,7 @@ export function Add(): JSX.Element {
       <div className="body">
         {ways.map((w) => (
           <div key={w.id}>
-            <Part name={`Send ${w.asset} on ${w.network ?? 'this network'} to`} />
+            <Part name={`Send ${w.asset} on ${w.network} to`} />
             <p className="address">{w.address}</p>
             <Go
               kind="quiet"

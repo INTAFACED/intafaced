@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { cmp, div, isDec, mul, toStep } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
+import { NOT_YET } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Preview, Problem } from '../../plug.ts';
 import { COIN_NOW, buysWith, coinWaits } from './can.ts';
@@ -111,10 +112,8 @@ function Exchange({ id, way, amount }: { id: string; way: 'buy' | 'sell'; amount
     [at, wait] = useState(''),
     [kind, turn] = useState<'now' | 'at'>('now'),
     waits = coinWaits(plug);
-  if (a?.own) {
-    useLive(plug.quote(a.own));
-    useLive(plug.book(a.own));
-  }
+  useLive(a?.own ? plug.quote(a.own) : NOT_YET);
+  useLive(a?.own ? plug.book(a.own) : NOT_YET);
   const name = a?.name ?? id,
     buys = way === 'buy';
   // "0.01 btc" and "$500" say themselves what they count.
