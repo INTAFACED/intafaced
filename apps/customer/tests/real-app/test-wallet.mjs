@@ -182,7 +182,20 @@ export async function installTestWallet(
       const provider = {
         async request({ method, params }) {
           if (method === 'eth_requestAccounts') return (await window.__testWalletAuthorised(true), [address]);
-          if (method === 'eth_accounts') return (await window.__testWalletAuthorised()) ? [address] : [];
+          if (method === 'eth_accounts') {
+            const authorised = await window.__testWalletAuthorised();
+            // PROOF ONLY, never merged: on Activity the wallet comes back the moment "More" is pressed, or after 3 s.
+            if (authorised && location.pathname === '/money/activity')
+              await new Promise((back) => {
+                setTimeout(back, 3000);
+                window.addEventListener(
+                  'click',
+                  (e) => /^(More|Filters)$/.test(e.target.closest?.('button')?.textContent.trim() ?? '') && back(),
+                  true,
+                );
+              });
+            return authorised ? [address] : [];
+          }
           if (method === 'eth_chainId') return hex(chain);
           if (method === 'eth_call') {
             const answer = calls[`${String(params[0].to).toLowerCase()}:${String(params[0].data).toLowerCase()}`];
