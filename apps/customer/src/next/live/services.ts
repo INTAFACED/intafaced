@@ -8,7 +8,7 @@ import { createWalletConnection } from '../../features/protocol/wallet/connectio
 import { browserStore } from '../../features/protocol/wallet/remembered';
 import { sessionApi } from '../../features/session/session-api';
 import { pageSession } from '../../features/session/page-session';
-import { venueApi, type VenueApi, type VenueUp } from '../../features/trade/venue-api';
+import { heldReadSeconds, venueApi, type VenueApi, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
@@ -88,10 +88,13 @@ export function read<T>(
 const readWords = ({ code, message }: { code?: string; message: string }, why: string): string =>
   code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : code?.startsWith('trade.venue.') ? why : message || why;
 
-/** A venue answer (`{ value, asOf }`) as this front counts it. A failed newest read makes the last good one late. */
+/**
+ * A venue answer (`{ value, asOf }`) as this front counts it. A failed newest read makes the last good one late. One that has to
+ * wait its turn is still loading: the exchange is there, and the read comes back by itself.
+ */
 export function answered<T>(one: Reading<{ value: T }>, why = 'It could not be read.'): Answer<T> {
   if (one.data) return { value: one.data.value, at: one.at, ...(one.failure ? { late: true } : {}) };
-  return one.failure ? { missing: 'unread', why: readWords(one.failure, why) } : LOADING;
+  return one.failure && heldReadSeconds(one.failure) === null ? { missing: 'unread', why: readWords(one.failure, why) } : LOADING;
 }
 
 /** One of the app's shared sources (`data/poll.ts`), which Home and Markets read in the old front. */
