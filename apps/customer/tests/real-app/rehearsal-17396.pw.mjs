@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { ROOT, stackUrl } from './stack.mjs';
 import { GATE_URL } from '../../../../tooling/scripts/local-test-facts.mjs';
+import { stackRecordsFile } from '../../../../tooling/scripts/local-test-facts.mjs';
 import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
 
 // Throwaway, never merged: the beta's own move, from main's stack script to this branch's, then a move after that.
@@ -29,13 +30,14 @@ const stack = (...args) => {
   return { status: r.status, out };
 };
 const pids = () => {
-  const file = path.join(STATE, 'run');
-  const recs = JSON.parse(readFileSync(path.join(file, 'procs.json'), 'utf8'));
+  const recs = JSON.parse(readFileSync(stackRecordsFile(STATE), 'utf8'));
   return Object.fromEntries(['chain', 'test-venue', 'customer', 'trade', 'edge'].map((n) => [n, recs[n]?.pid ?? null]));
 };
 
 test('the beta moves to a version with the venue and the chain in processes of their own', async () => {
   test.setTimeout(20 * 60_000);
+  // A whole stop first: the machine started on this branch, whose chain would otherwise go on beside the old host.
+  expect(stack('stop').status).toBe(0);
   scripts('');
   expect(stack('start').status).toBe(0);
   const old = pids();
