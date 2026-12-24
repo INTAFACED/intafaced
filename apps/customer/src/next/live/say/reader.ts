@@ -722,6 +722,11 @@ export function say(
       t.means = w;
       continue;
     }
+    // "Isolated margin", "cross margin": it only says of what, and the other word says which.
+    if (w === 'margin' && tk.some((x) => x.low === 'cross' || x.low === 'isolated')) {
+      t.means = '';
+      continue;
+    }
     if (w === 'market') {
       atMarket = true;
       t.means = 'at market';

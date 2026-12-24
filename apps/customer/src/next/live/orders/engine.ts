@@ -632,7 +632,10 @@ export function createOrders(deps: OrdersDeps) {
     // What stops these still leaves figures to show.
     const offered = ({ problems, preview: figures }: Pick<Judged<unknown>, 'problems' | 'preview'>): Preview => ({
       ...figures,
-      problems: problems.map(({ allow, ...problem }) => (allow && offer ? { ...problem, next: offer(allow) } : problem)),
+      // Asked for and not given: why stands where it was asked for, or the button seems to do nothing.
+      problems: problems.map(({ allow, ...problem }) =>
+        allow && offer ? { ...problem, words: whyNot?.(allow) ?? problem.words, next: offer(allow) } : problem,
+      ),
     });
     const coin = ofCoin(draft, facts);
     if (coin) return offered(judgeCoin(coin, facts));
