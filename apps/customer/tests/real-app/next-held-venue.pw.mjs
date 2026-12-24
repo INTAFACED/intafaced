@@ -62,7 +62,11 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
   const listed = money.getByRole('button', { name: /BTC buy/ });
   const inspect = async (order) => {
     const account = await summary();
-    const kept = order ? toUnits(order.locked) : 0n;
+    const reserved = await orders();
+    const kept = reserved.reduce((sum, o) => sum + toUnits(o.locked), 0n);
+    const fee = reserved.find((o) => o.trigger);
+    expect(reserved).toHaveLength(order ? 2 : 0);
+    const protectedSale = money.getByRole('button', { name: /BTC sell/ });
     expect(toUnits(account.equity)).toBe(toUnits(START));
     expect(toUnits(original.withdrawable) - toUnits(account.withdrawable)).toBe(kept);
     await money.goto('/home');
@@ -79,11 +83,16 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
       await expect(listed).toHaveCount(1, wait);
       await expect(listed).toContainText(order.price);
       await expect(listed).toContainText(size);
-      await expect(listed).toContainText(dollars(kept));
+      await expect(listed).toContainText(dollars(toUnits(order.locked)));
+      expect(toUnits(fee.locked)).toBeGreaterThan(0n);
+      await expect(protectedSale).toHaveCount(1, wait);
+      await expect(protectedSale).toContainText(dollars(toUnits(fee.locked)));
+      await expect(protectedSale).toContainText(size);
       await expect(money.getByRole('button', { name: /^Can leave now/ })).toContainText(dollars(toUnits(account.withdrawable)));
     } else {
       await expect(line).toHaveCount(0);
       await expect(listed).toHaveCount(0);
+      await expect(protectedSale).toHaveCount(0);
     }
   };
   await fillTicket(page, { market, size, side: 'long', price, stop });
