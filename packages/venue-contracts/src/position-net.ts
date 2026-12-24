@@ -74,6 +74,29 @@ function throughMoment(walk: Walk, moment: readonly OpeningFill[]): Walk | null 
   return ends.every(same) ? first : null;
 }
 
+// Two fills can start at the same size when the position visits it twice. Only a single complete ordering proves the path.
+function uniqueTail<F extends OpeningFill>(held: Amount, fills: readonly F[]): F[] | null {
+  if (fills.length > MOST_TRIED_AT_ONCE) return null;
+  const paths: F[][] = [];
+  const follow = (at: Amount, left: readonly F[], path: F[]): void => {
+    if (left.length === 0) {
+      paths.push(path);
+      return;
+    }
+    for (const [i, f] of left.entries()) {
+      if (paths.length > 1) return;
+      if (f.positionBefore !== at) continue;
+      follow(
+        add(at, f.side === 'buy' ? f.amount : -f.amount),
+        left.filter((_, j) => j !== i),
+        [...path, f],
+      );
+    }
+  };
+  follow(held, fills, []);
+  return paths.length === 1 ? (paths[0] ?? null) : null;
+}
+
 export function fillChainFrom<F extends OpeningFill>(held: Amount, moment: readonly F[]): F[] | null {
   if (moment.some((f) => f.positionBefore === undefined)) return null;
   const left = [...moment];
@@ -82,7 +105,11 @@ export function fillChainFrom<F extends OpeningFill>(held: Amount, moment: reado
   while (left.length > 0) {
     const next = left.filter((f) => f.positionBefore !== undefined && compare(f.positionBefore, at) === 0);
     const f = next[0];
-    if (f === undefined || next.length !== 1) return null;
+    if (f === undefined) return null;
+    if (next.length > 1) {
+      const tail = uniqueTail(at, left);
+      return tail ? [...chain, ...tail] : null;
+    }
     left.splice(left.indexOf(f), 1);
     chain.push(f);
     at = add(at, f.side === 'buy' ? f.amount : -f.amount);

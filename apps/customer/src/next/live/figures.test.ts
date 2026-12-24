@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dec, str } from '../../data/decimal';
+import { add, dec, str } from '../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import { whatIf } from './act';
@@ -230,7 +230,22 @@ describe('the stop that a position shows', () => {
       trigger,
       result,
       open,
+      // the price stands at the entry: what lies ahead is the result without the 0.05 for coming in
+      ...(result === null ? {} : { ahead: str(add(dec(result)!, dec('0.05')!)) }),
       ...(covers === undefined ? {} : { covers }),
     });
+  });
+  // Catches: "Comes next: stop −$2,247.37" beside "$2,248.80 from now" for the same stop, on one page (seen on the beta).
+  it('counts what lies ahead from the price of now', () => {
+    const ahead = (markPrice: string, side: 'long' | 'short', at: string) =>
+      exitTold({ ...held(), side, markPrice }, [{ ...rests(at, '1'), side: side === 'long' ? 'sell' : 'buy' }], 'stop_loss', {
+        sum,
+        bps: dec('5'),
+      })?.ahead;
+    expect([ahead('110', 'long', '95'), ahead('97', 'long', '95'), ahead('90', 'short', '105')]).toEqual([
+      '-15.0475',
+      '-2.0475',
+      '-15.0525',
+    ]);
   });
 });

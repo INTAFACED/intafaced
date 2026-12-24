@@ -328,6 +328,8 @@ export interface ActivityAsk {
   to?: Time;
   what?: 'money' | 'trades' | 'funding' | 'all';
   market?: MarketId;
+  /** The one line that has this id, or an order of which this is a part. */
+  id?: string;
   /** Words, a coin, an address, a transaction, an amount ("250", ">100", "<5") or a day ("today", "12 dec", "december"). All of them have to fit. */
   text?: string;
 }

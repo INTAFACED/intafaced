@@ -85,7 +85,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {cash(stop.whole, true)}
           </Pair>
         ) : null}
-        {target.at && (target.makes !== null || !stop.whole) ? (
+        {target.at ? (
           <Pair name={`Target ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
             <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>

@@ -28,6 +28,8 @@ export interface Context {
   forwardedPrincipal?: { readonly raw: string; readonly signature: string; readonly region: string };
   traceparent?: string;
   requestId: string;
+  /** Where the call came from, as our gateway says it. Only a service that limits visitors sets it. */
+  callerIp?: string;
   ownerPayGrant?: OwnerPayGrantRecheck;
   operatorAuthority?: OperatorAuthority;
 }

@@ -3,7 +3,8 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Draft, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told } from '../../plug.ts';
+import type { Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told } from '../../plug.ts';
+import { Brings, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
@@ -312,4 +313,15 @@ test('a refusal offers the order again, and a missing step only where nothing wo
   expect(buttons()).not.toContain('Allow stops');
   show(close, slow, missing({ words: 'Open your wallet', wallet: true }));
   expect(buttons()).toContain('Open your wallet');
+});
+
+// Catches: Home's "Comes next" kept the loss from an earlier price beside the words "from now".
+test('what comes next is counted again with every price', () => {
+  const sol = (ahead: string): Position => partial<Position>({ market: 'SOL-PERP', stop: partial<Exit>({ trigger: '52', ahead }) as Exit });
+  const positions = cell<readonly Position[]>([sol('-1109.95')]);
+  const x = partial<Soon>({ id: 'stop:SOL-PERP', page: { k: 'exit', id: 'SOL', market: 'SOL-PERP', what: 'stop' }, brings: '-1109.95' });
+  draw(<Brings x={x} />, { positions });
+  expect(box.textContent).toBe('−$1,109.95');
+  act(() => positions.set([sol('-1114.32')]));
+  expect(box.textContent).toBe('−$1,114.32');
 });

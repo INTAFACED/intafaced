@@ -18,7 +18,10 @@ COPY tooling/ci/test-results-reporter.mjs ./tooling/ci/
 RUN pnpm install --frozen-lockfile --filter '@intafaced/customer...'
 # Blank or test: a test-money build, whose page carries the TEST banner. real: a real-money build, which has none.
 ARG VITE_MONEY
-ENV VITE_MONEY=$VITE_MONEY
+# Our support address, and the project id a phone's own wallet connects through. Blank leaves each out of the page.
+ARG VITE_SUPPORT_EMAIL
+ARG VITE_WALLET_RELAY_PROJECT_ID
+ENV VITE_MONEY=$VITE_MONEY VITE_SUPPORT_EMAIL=$VITE_SUPPORT_EMAIL VITE_WALLET_RELAY_PROJECT_ID=$VITE_WALLET_RELAY_PROJECT_ID
 RUN node apps/customer/deployment/validate-env.mjs \
     && pnpm --filter '@intafaced/customer^...' build \
     && pnpm --filter @intafaced/customer build:image
@@ -38,7 +41,8 @@ COPY apps/customer/security-headers-api.conf /etc/nginx/snippets/security-header
 COPY apps/customer/security-headers-sign.conf /etc/nginx/snippets/security-headers-sign.conf
 COPY apps/customer/security-headers-look.conf /etc/nginx/snippets/security-headers-look.conf
 COPY apps/customer/csp-origins.envsh /docker-entrypoint.d/16-customer-csp-origins.envsh
-RUN chmod 0755 /docker-entrypoint.d/16-customer-csp-origins.envsh
+COPY apps/customer/next-front.envsh /docker-entrypoint.d/17-customer-next-front.envsh
+RUN chmod 0755 /docker-entrypoint.d/16-customer-csp-origins.envsh /docker-entrypoint.d/17-customer-next-front.envsh
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/snippets \
     NGINX_ENVSUBST_FILTER=^CUSTOMER_CSP_
 COPY --from=build /app/apps/customer/dist /usr/share/nginx/html

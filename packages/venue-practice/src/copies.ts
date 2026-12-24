@@ -31,8 +31,8 @@ export interface Standing {
 export interface CopiesDeps {
   readonly now: () => number;
   readonly standing: (owner: string) => Standing;
-  /** What the copy would hold, with nothing written. Null: nothing that could be copied. */
-  readonly look: (no: number, source: CopySource) => AccountFound | null;
+  /** What the copy would hold, with nothing written. Null: nothing that could be copied. A visitor has no account it would take the place of (`no` null). */
+  readonly look: (no: number | null, source: CopySource) => AccountFound | null;
   /** Opens the copy in place of this account, whole and at once. */
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
@@ -53,10 +53,18 @@ const BESIDES_MS = 2_000;
 /** A reading that takes longer has failed, so that it holds up nobody who waits behind it. */
 const LOOK_MS = 15_000;
 const DOLLAR_WORTH = parseAmount('1');
+/**
+ * Somebody without an account here is read after everybody with one, and never takes more than this of what the exchange allows us. The reading
+ * itself comes over the open line. What it was worth before costs weight, so only the first of a minute get it.
+ */
+const VISITORS = { atOnce: 2, line: 40, kept: 300, inMinute: 30, recordsInMinute: 10 } as const;
+const MINUTE_MS = 60_000;
 
 interface Job {
   readonly id: string;
   readonly owner: string;
+  /** They have no account here: it is only shown. */
+  readonly visitor: boolean;
   /** What they pasted, or whose book they borrow. */
   readonly address: string;
   /** The borrowed book. Then nothing that is told may say whose it is. */
@@ -80,6 +88,9 @@ export class AccountCopies {
   private readonly since: number;
   private asked = 0;
   private readingNow = 0;
+  private visitorsNow = 0;
+  /** When a visitor was read in the last minute, and when one was told what the account was worth before. */
+  private readonly lately: Record<'read' | 'record', number[]> = { read: [], record: [] };
 
   constructor(
     private readonly reads: AddressReads,
@@ -105,8 +116,19 @@ export class AccountCopies {
     return [...this.jobs.values()].some((job) => job.address === address && job.book === null);
   }
 
+  /** Whoever has an account here comes first. */
   private waiting(): Job[] {
-    return [...this.jobs.values()].filter(({ state }) => state === 'waiting');
+    const all = [...this.jobs.values()].filter(({ state }) => state === 'waiting');
+    return [...all.filter(({ visitor }) => !visitor), ...all.filter(({ visitor }) => visitor)];
+  }
+
+  /** Whether the last minute has room for one more visitor. Asking counts. */
+  private roomFor(what: 'read' | 'record'): boolean {
+    const now = this.deps.now();
+    const lately = (this.lately[what] = this.lately[what].filter((at) => now - at < MINUTE_MS));
+    if (lately.length >= (what === 'read' ? VISITORS.inMinute : VISITORS.recordsInMinute)) return false;
+    lately.push(now);
+    return true;
   }
 
   private readingOf(job: Job): AccountReading {
@@ -119,15 +141,34 @@ export class AccountCopies {
 
   /** The same address again while it is being read is the same wish. Another one takes its place. */
   read(owner: string, from: AccountCopyFrom): UserVenueAccountCopy {
+    this.ask(owner, from, false);
+    return this.view(owner);
+  }
+
+  /** The same for somebody without an account here: `visitor` is all we know of them, and it never becomes an account. */
+  readFor(visitor: string, from: AccountCopyFrom): AccountReading | null {
+    this.ask(nameOf(visitor), from, true);
+    return this.readingFor(visitor);
+  }
+
+  /** What a visitor asked for last. Null: nothing, or it is forgotten. */
+  readingFor(visitor: string): AccountReading | null {
+    const job = this.jobOf(nameOf(visitor));
+    return job && this.readingOf(job);
+  }
+
+  private ask(owner: string, from: AccountCopyFrom, visitor: boolean): void {
     const book = 'book' in from ? from.book : null;
     const address = 'book' in from ? this.deps.bookOf(from.book) : AddressReader.address(from.address);
     const before = this.jobOf(owner);
-    if (before && runs(before) && before.address === address && before.book === book) return this.view(owner);
+    if (before && runs(before) && before.address === address && before.book === book) return;
     this.jobs.delete(owner);
-    const failure = address === null ? 'not_an_address' : this.waiting().length >= LINE_MOST ? 'too_many_waiting' : null;
+    const line = this.waiting().filter((job) => job.visitor === visitor).length;
+    const failure = address === null ? 'not_an_address' : line >= (visitor ? VISITORS.line : LINE_MOST) ? 'too_many_waiting' : null;
     this.jobs.set(owner, {
       id: `${this.since}-${++this.asked}`,
       owner,
+      visitor,
       address: address ?? '',
       book,
       askedAt: this.deps.now(),
@@ -139,12 +180,20 @@ export class AccountCopies {
       found: null,
       refused: null,
     });
-    for (const [other, job] of this.jobs) {
-      if (this.jobs.size <= KEPT_MOST) break;
-      if (!runs(job)) this.jobs.delete(other);
-    }
+    this.forgetOldest(true, VISITORS.kept);
+    this.forgetOldest(false, KEPT_MOST);
     this.next();
-    return this.view(owner);
+  }
+
+  /** Many visitors never push out what somebody with an account is looking at. */
+  private forgetOldest(visitor: boolean, most: number): void {
+    const all = [...this.jobs.values()].filter((job) => job.visitor === visitor);
+    for (const job of all.slice(0, Math.max(0, all.length - most))) if (!runs(job)) this.jobs.delete(job.owner);
+  }
+
+  /** A minute that was full has room again. */
+  tick(): void {
+    if (this.readingNow < READ_AT_ONCE) this.next();
   }
 
   /** Copies what was read. The reading is its key: a second press, or a call whose answer was lost, finds the copy that is there. */
@@ -186,8 +235,11 @@ export class AccountCopies {
   private next(): void {
     for (const job of this.waiting()) {
       if (this.readingNow >= READ_AT_ONCE) return;
+      // Behind the first visitor stand only visitors.
+      if (job.visitor && (this.visitorsNow >= VISITORS.atOnce || !this.roomFor('read'))) return;
       job.state = 'reading';
       this.readingNow += 1;
+      if (job.visitor) this.visitorsNow += 1;
       void this.run(job);
     }
   }
@@ -195,13 +247,16 @@ export class AccountCopies {
   private async run(job: Job): Promise<void> {
     try {
       const looked = within<AccountReadFailure | null>(LOOK_MS, this.look(job), () => 'no_answer');
-      job.failure = await looked.finally(() => (this.readingNow -= 1));
+      job.failure = await looked.finally(() => {
+        this.readingNow -= 1;
+        if (job.visitor) this.visitorsNow -= 1;
+      });
       job.state = job.failure ? 'failed' : 'done';
       this.next();
       if (job.failure) return;
       await this.besides(job);
       // Another address took its place, or they took the copy back: then this one is nobody's wish any more.
-      if (this.jobs.get(job.owner) === job) this.take(job, null);
+      if (!job.visitor && this.jobs.get(job.owner) === job) this.take(job, null);
     } catch (error) {
       job.failure = error instanceof AddressReaderError && error.code !== 'unreadable' ? 'no_answer' : 'unreadable';
       job.state = 'failed';
@@ -225,7 +280,7 @@ export class AccountCopies {
     const [real, coins] = await Promise.all([this.reads.account(address), this.reads.coins()]);
     if (isEmpty(real)) return 'nothing_there';
     const source = { address, shown: job.book === null, real, coins, volume: null, record: null };
-    job.found = this.deps.look(this.deps.standing(job.owner).no, source);
+    job.found = this.deps.look(job.visitor ? null : this.deps.standing(job.owner).no, source);
     if (!job.found) return 'nothing_to_copy';
     job.source = source;
     return null;
@@ -242,6 +297,12 @@ export class AccountCopies {
     if (!job.source) return;
     const { address } = job.source;
     const later = (more: Partial<CopySource>) => job.source && (job.source = { ...job.source, ...more });
+    if (job.visitor) {
+      // Nothing of theirs is copied, so the fee tier isn't asked for, and what is asked goes behind everybody who has an account.
+      if (this.roomFor('record'))
+        await within(BESIDES_MS, settled(this.reads.record(address, 'past').then((record) => later({ record }))), () => undefined);
+      return;
+    }
     const asked = Promise.allSettled([
       this.reads.volume(address).then((volume) => later({ volume })),
       this.reads.record(address).then((record) => later({ record })),
@@ -264,6 +325,11 @@ async function within<T>(ms: number, work: Promise<T>, late: () => T): Promise<T
   });
   return Promise.race([work, over]).finally(() => clearTimeout(timer));
 }
+
+const settled = (work: Promise<unknown>): Promise<unknown> => Promise.allSettled([work]);
+
+/** No wallet's address begins like this. */
+const nameOf = (visitor: string): string => `visitor:${visitor}`;
 
 const runs = ({ state }: Job): boolean => state === 'waiting' || state === 'reading';
 

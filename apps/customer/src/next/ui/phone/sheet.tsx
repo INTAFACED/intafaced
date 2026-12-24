@@ -64,6 +64,11 @@ interface SheetProps {
   /** It is out of sight. */ gone(): void;
   /** What stepped back behind it, or null when that stays back for another sheet. */ under(): HTMLElement | null;
 }
+/** It comes down after the keyboard: the way its style gives it, and no second one over that. */
+const comesDown = (box: HTMLElement): boolean =>
+  box.getAnimations().some((x) => 'transitionProperty' in x && x.transitionProperty === 'max-height');
+/** So far up, and the name at the top of a page is out of sight: from there on it stands in the narrow line. The keyboard likes to stop just past it. */
+const NAME_UP = 22;
 export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under }: SheetProps): JSX.Element {
   const el = useRef<HTMLDivElement>(null),
     veil = useRef<HTMLDivElement>(null),
@@ -82,7 +87,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
       const b = body.getBoundingClientRect(),
         r = f.getBoundingClientRect(),
         below = r.bottom - b.bottom + (body.querySelector<HTMLElement>('.hold-box')?.offsetHeight ?? 0) + 8,
-        above = b.top + (body.scrollTop > 46 ? 44 : 0) - r.top;
+        above = b.top + (body.scrollTop > NAME_UP ? 44 : 0) - r.top;
       if (below > 0) body.scrollTop += below;
       else if (above > 0) body.scrollTop -= above;
     };
@@ -231,7 +236,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         was = high,
         by = h - was;
       high = h;
-      if (!by || aside || latest.current.out || box.classList.contains('typing')) return;
+      if (!by || aside || latest.current.out || box.classList.contains('typing') || comesDown(box)) return;
       if (slide.flying) {
         const v = slide.hold();
         slide.set(slide.p + by);
@@ -430,7 +435,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
     const box = el.current!,
       f = (): void => {
         const b = box.querySelector<HTMLElement>('.sh-body'),
-          over = (b?.scrollTop ?? 0) > 46;
+          over = (b?.scrollTop ?? 0) > NAME_UP;
         thin(over ? (b!.querySelector('h2,.c-name b,.s-head b')?.textContent ?? '') : null);
       };
     box.addEventListener('scroll', f, { capture: true, passive: true });

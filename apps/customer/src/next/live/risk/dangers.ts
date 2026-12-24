@@ -220,7 +220,7 @@ function ranked(around: Around): Ranked[] {
         words: `${name} ${pct(away)} ${way}: ${ahead === null ? 'what its stop costs isn’t known right now' : `${loss(lost)} from now if it fills at the stop`}.${since}`,
         cost: lost > ZERO ? str(lost) : null,
         title: `${name}: a large loss at its stop`,
-        when: `from now, ${goes(away)} to its stop`,
+        when: `from now, ${goes(away)}`,
         fix: much ? half(market) : null,
       });
       if (equity !== null && value > equity * 2n)

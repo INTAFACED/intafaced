@@ -1,10 +1,13 @@
+import { useFirst } from '../first/entry.ts';
+import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
+import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
 import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
-import { sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
+import { Brings, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   costOf,
   Away,
@@ -92,16 +95,26 @@ export const Item = ({
 };
 
 export const GlassHome = memo(function GlassHome({ under }: { under: boolean }): JSX.Element {
+  const first = useFirst();
+  return (
+    <FirstHome first={first}>
+      <GlassBody first={first} under={under} />
+    </FirstHome>
+  );
+});
+function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under: boolean }): JSX.Element {
+  const reading = useReading();
   const plug = usePlug(),
     open = useOpen();
+
   useLines(plug);
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
-  const need = needs(plug),
+  const need = reading?.snapshot ? [] : needs(plug),
     holdings = known(seenOf(plug).holdings.read()),
     positions = known(plug.positions.read()),
     visits = useVisits(under),
-    next = soon(plug);
+    next = reading?.snapshot ? [] : soon(plug);
   const worth = (asset: string): number => (holdings ?? []).reduce((n, h) => (h.asset === asset ? n + Number(h.value ?? 0) : n), 0);
   const coins = useKept([holdings && lines(holdings)], () =>
     [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
@@ -121,16 +134,30 @@ export const GlassHome = memo(function GlassHome({ under }: { under: boolean }):
     few = waits || (holdings !== null && coins.length < 5),
     quiet = waits || (positions !== null && next.length < 5);
   return (
-    <div className={`home${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
+    <div className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
       {visits ? (
         <Pane className="hero" label="The market today" edge={20}>
           <Today />
+        </Pane>
+      ) : reading ? (
+        <Pane className="hero" label="Everything you have" edge={20}>
+          <ReadLine />
+          <Vial />
+        </Pane>
+      ) : first.visible ? (
+        <Pane className="hero ft-entry" label="Your trades" edge={20}>
+          <Welcome first={first} />
         </Pane>
       ) : (
         <Pane className="hero" label="Everything you have" edge={20}>
           <Hero>
             {/* Which of them lead anywhere is known a moment later. Until then none is shown, so that none takes another one's place under a finger. */}
             <nav className={`do${plug.money && ways.is === 'loading' ? ' waits' : ''}`} aria-label="Your money">
+              {first.available && !first.previewing ? (
+                <button type="button" onClick={first.back}>
+                  First look
+                </button>
+              ) : null}
               {(
                 [
                   ['Add', 'in', { k: 'add' }],
@@ -154,10 +181,25 @@ export const GlassHome = memo(function GlassHome({ under }: { under: boolean }):
       <div className="aside">
         {visits ? null : (
           <>
-            <Needs all={need} />
-            <Received />
-            <While />
-            <Coming all={next} short={quiet} />
+            {reading ? (
+              <Pane className="ft-focus" label="What needs you">
+                <Finding />
+              </Pane>
+            ) : first.visible && !need.length ? (
+              <Pane label="Play money">
+                <Balance />
+              </Pane>
+            ) : (
+              <Needs all={need} />
+            )}
+            {!reading?.snapshot ? (
+              <>
+                {reading && need.length ? <Needs all={need} /> : null}
+                <Received />
+                <While />
+              </>
+            ) : null}
+            {!reading?.snapshot ? <Coming all={next} short={quiet} /> : null}
           </>
         )}
         {quiet ? <Movers busy={vast} /> : null}
@@ -171,13 +213,16 @@ export const GlassHome = memo(function GlassHome({ under }: { under: boolean }):
               {trades.map((p) => (
                 <Trade key={p.market} id={p.market} />
               ))}
-              <Coming1 />
+              {!reading ? <Coming1 /> : null}
             </div>
           </Pane>
         ) : null}
         <Tiles
           many={!trades.length ? 9 : tall ? (vast ? 15 : 12) : 8}
-          begins={waits || (holdings !== null && !coins.length && !trades.length)}
+          begins={
+            waits ||
+            (!reading && !first.previewing && !first.visible && positions !== null && holdings !== null && !coins.length && !trades.length)
+          }
           mine={new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))])}
         />
       </div>
@@ -214,11 +259,11 @@ export const GlassHome = memo(function GlassHome({ under }: { under: boolean }):
             </div>
           </Pane>
         )}
-        {few ? <Offer has={coins.map((h) => h.asset)} /> : null}
+        {few ? reading ? <Movers busy /> : <Offer has={coins.map((h) => h.asset)} /> : null}
       </div>
     </div>
   );
-});
+}
 
 /** The shares as they are written, in tenths of a percent. A price that moves them by less leaves the tube alone: it would flow without end and nobody would see it. */
 const thousandths = (plug: Plug): ReturnType<typeof sharesOf> => {
@@ -330,7 +375,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
       </Pane>
     );
   const trades = (known(plug.positions.read()) ?? []).length > 0,
-    starts = !trades && todo.length > 0 && !why?.startsWith('Reading');
+    starts = !trades && todo.length > 0 && !why && plug.positions.read().is === 'known' && plug.holdings.read().is === 'known';
   return (
     <Pane className="needs calm" label="What needs you">
       <Title>{why && !starts ? 'What needs you' : trades || !todo.length ? 'You can leave it alone' : 'Where to begin'}</Title>
@@ -388,7 +433,7 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
     fit = Math.max(3, Math.floor(h / 30));
   return (
     <Pane className={`coming${short ? ' short' : ''}`} label="Comes next">
-      <Title press={() => open('', { k: 'next' })} more={<span className="dim">by itself</span>}>
+      <Title press={() => open('', { k: 'next' })} more={<span className="dim">by itself, from now</span>}>
         Comes next
       </Title>
       <div className="list" ref={box}>
@@ -403,7 +448,7 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
                 </small>
               ) : null}
             </span>
-            <span className={`n ${x.brings ? tone(x.brings) : ''}`}>{x.brings ? cash(x.brings, true) : ''}</span>
+            <Brings x={x} className="n" />
             <span className="n far">
               {x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
             </span>
@@ -503,9 +548,14 @@ function While(): JSX.Element {
 }
 
 function Sum(): JSX.Element {
+  const reading = useReading();
   const plug = usePlug(),
     a = usePart(plug.account, (x) => x.openProfit),
     made = 'value' in a ? a.value : null;
+  if (reading?.project && reading.account && reading.answer?.trades) {
+    const amount = add(reading.account.openProfit, reading.answer.trades);
+    return <span className={tone(amount)}>{cash(amount, true)}</span>;
+  }
   return (
     <At
       of={(t) =>
@@ -525,6 +575,8 @@ function Sum(): JSX.Element {
 /** A row hears every price and draws only when one of its own words changed. */
 const said = (k: Known<string>): string[] => ('value' in k ? k.value.split('|') : []);
 const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
+  const reading = useReading(),
+    projected = reading?.projected(id);
   const plug = usePlug(),
     of = (): Position | undefined => known(plug.positions.read())?.find((x) => x.market === id),
     b = baseOf(plug, id),
@@ -546,9 +598,12 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
     }),
   );
   const p = then ? of() : undefined;
-  if (then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
+  if (!reading && then && p) return <Then id={id} t={then} was={p.value} lever={p.leverage} />;
   return (
-    <Item to={coinOf(plug, id)} className="trade">
+    <Item
+      {...(reading ? { press: () => reading.choose(id) } : { to: coinOf(plug, id) })}
+      className={reading?.focus?.market === id ? 'trade ft-chosen' : 'trade'}
+    >
       <Face of={b} share={share(plug, id)} />
       <span className="name">
         <b>{b}</b>
@@ -562,13 +617,23 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
           )}
         </small>
       </span>
-      <Track id={id} />
+      <Track id={id} projected={projected?.price} />
       <span className="two">
         <b>
-          <At of={(t) => tradeMade(t, id)}>{side ? <span className={madeIs}>{made}</span> : ''}</At>
+          <At of={(t) => tradeMade(t, id)}>
+            {projected ? (
+              <span className={tone(projected.profit)}>{cash(projected.profit, true)}</span>
+            ) : side ? (
+              <span className={madeIs}>{made}</span>
+            ) : (
+              ''
+            )}
+          </At>
         </b>
         <small>
-          <At of={(t) => tradeShare(t, id)}>{share_ ? <span className={shareIs}>{share_}</span> : ''}</At>
+          <At of={(t) => tradeShare(t, id)}>
+            {projected ? (projected.ends ?? 'projected') : share_ ? <span className={shareIs}>{share_}</span> : ''}
+          </At>
         </small>
       </span>
     </Item>

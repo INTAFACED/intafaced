@@ -1,0 +1,734 @@
+/** Home can read one public snapshot before the copy is ready. Only the confirmed practice account can ever open a review. */
+import { createContext, useContext, useMemo, useState, type ReactNode, type PointerEvent } from 'react';
+import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
+import { coinIn } from '../sheet/rows.ts';
+import { guarding, ifMoved, resting, withWaits } from '../../base/if-moved.ts';
+import type { Plug } from '../../plug.ts';
+import { dateWords } from '../columns/locale.ts';
+import { Face, HouseIs, cash, hour, many, pct, priced, tone, useKnown, useMarket, useOpen, usePlug } from '../columns/kit.tsx';
+import { baseOf, coinOf, idOf, known } from '../columns/trail.ts';
+import { Opens } from '../phone/opens.ts';
+import { Stop } from './risk.tsx';
+import { formsOf } from '../glass/stage-ask.ts';
+import { Percent } from './percent.tsx';
+import { showLine, type First } from './entry.ts';
+
+export function FirstHome({ first, children }: { first: First; children: ReactNode }) {
+  const plug = usePlug();
+  const state = first.now;
+  const found = state?.at === 'read' || (state?.at === 'copied' && !first.copied) ? state.found : null;
+  const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [plug, found, first.copy]);
+  if (!first.active) return children;
+  const source = read ?? (first.copied ? plug : null);
+  if (!source)
+    return (
+      <div className="ft-first">
+        <p role="status">Reading your practice account…</p>
+        <button type="button" className="ft-link" onClick={first.leave}>
+          Home
+        </button>
+      </div>
+    );
+  return (
+    <Reading first={first} source={source}>
+      {children}
+    </Reading>
+  );
+}
+
+function useAccount(first: First, source: Plug) {
+  const original = usePlug(),
+    snapshot = original !== source;
+  const positions = useKnown(source.positions),
+    holdings = useKnown(source.holdings),
+    account = useKnown(source.account);
+  useKnown(source.daily?.assets);
+  const orders = useKnown(source.orders);
+  const owned = useKnown(source.owned);
+  const markets = useKnown(source.markets);
+  const trades = positions ?? [],
+    coins = holdings ?? [];
+  const bare = trades.filter((p) => !p.stop && p.guardsRead !== 'unknown' && p.guardsRead !== 'old').sort((a, b) => cmp(b.value, a.value));
+  const near = trades.filter((p) => p.room !== null && cmp(p.room, '0.10') <= 0).sort((a, b) => cmp(a.room!, b.room!))[0];
+  // What the account says first, from the same sums as "read my trading". It stays about the trade it names.
+  const told = useKnown(source.reading)?.first ?? null;
+  const lead = trades.find((p) => p.market === told?.market) ?? near ?? bare[0] ?? trades[0];
+  // Keep the selected trade as a read becomes a copy, even when the exchange reorders the rows.
+  const [asset, select] = useState(lead?.market);
+  const focus = trades.find((p) => p.market === asset) ?? lead;
+  const [move, change] = useState<number | null>(null),
+    [all, together] = useState(false);
+  const symbol = focus ? baseOf(source, focus.market) : null;
+  const every = all || !focus;
+  const about = told && focus && told.market === focus.market ? told : null;
+  const hurts = about?.opens.to === 'what if' ? Number(about.opens.move) * 100 : focus?.side === 'short' ? 5 : -5;
+  const distance = move ?? hurts;
+  const empty = !!positions && !!holdings && !trades.length && !coins.some((h) => h.asset !== 'USDC');
+  const ready =
+    !!account &&
+    !!positions &&
+    !!holdings &&
+    !!orders &&
+    !coins.some((h) => h.value === null) &&
+    source.positions.read().is === 'known' &&
+    source.holdings.read().is === 'known';
+  const [editing, edit] = useState(false);
+  const choose = (market: string) => {
+    select(market);
+    change(null);
+    together(false);
+    edit(false);
+    const node = document.querySelector('.ph .ft-finding');
+    if (node) node.scrollIntoView({ block: 'center', behavior: 'instant' });
+  };
+  const set = (n: number) => {
+    together(false);
+    change(n);
+  };
+  const calc = useMemo(() => {
+    if (!ready || empty || !positions || !holdings) return null;
+
+    const affected = every ? positions : focus ? [focus] : [];
+    const quotes = known(source.quotes.read());
+    const byId = new Map(markets?.map((m) => [m.id, m]));
+    const own = withWaits(
+      every ? holdings : holdings.filter((h) => h.asset === symbol),
+      resting(orders ?? []),
+      guarding(owned),
+      (market) => {
+        const coin = coinIn(byId.get(market));
+        return every || coin === symbol ? coin : null;
+      },
+      (market) => quotes?.[market]?.mark ?? null,
+    );
+    const opening = every
+      ? (orders ?? []).flatMap(({ market }) => {
+          const mark = coinIn(byId.get(market)) || positions.some((p) => p.market === market) ? null : quotes?.[market]?.mark;
+          return mark ? [{ market, mark }] : [];
+        })
+      : [];
+    return (n: number) => ifMoved(source.whatIf, affected, own, mul(String(n), '0.01', 'half-up'), opening);
+  }, [ready, empty, every, positions, holdings, orders, owned, markets, focus, symbol, source]);
+  const answer = calc?.(distance);
+  const end = focus ? answer?.ends.find((p) => p.market === focus.market) : null;
+  // Somebody who owns the coin as well gets both counted, as the sum above it does.
+  const held = !every && coins.some((h) => h.asset === symbol && h.value !== null && cmp(h.value, '1') >= 0);
+  const project = move !== null && move !== 0 && !!answer?.change;
+  const projected = (id: string) => (project ? answer?.ends.find((p) => p.market === id) : undefined);
+  const state = first.now;
+  const made = state?.at === 'copied' ? state.made : null;
+  const info = state?.at === 'read' ? state.found : made;
+  return {
+    first,
+    original,
+    snapshot,
+    focus,
+    choose,
+    set,
+    change,
+    move,
+    distance,
+    answer,
+    end,
+    project,
+    projected,
+    editing,
+    edit,
+    every,
+    together,
+    calc,
+    ready,
+    empty,
+    account,
+    near,
+    bare,
+    says: about ? (about.stands ?? about.words) : null,
+    held,
+    symbol,
+    state,
+    made,
+    info,
+  };
+}
+const ReadingIs = createContext<ReturnType<typeof useAccount> | null>(null);
+export const useReading = () => useContext(ReadingIs);
+
+function Reading({ first, source, children }: { first: First; source: Plug; children: ReactNode }) {
+  const house = useContext(HouseIs),
+    r = useAccount(first, source);
+  const select = (id: string) => {
+    const trade = known(source.positions.read())?.find((p) => idOf(source, p.market) === id);
+    if (trade) r.choose(trade.market);
+  };
+  // A read is local to Home. The session's time line, order tools and private account pages belong to the signed-in trader.
+  const content = r.snapshot ? (
+    <HouseIs.Provider
+      value={{
+        plug: source,
+        finds: house.finds,
+        open: (_lane, _at, _id, page) => {
+          if (page?.k === 'coin') select(page.id);
+          else if (page?.k === 'markets') house.open(_lane, _at, _id, page);
+        },
+        desk: () => {},
+      }}
+    >
+      <Opens.Provider
+        value={(page) => {
+          if (page?.k === 'coin') select(page.id);
+        }}
+      >
+        {children}
+      </Opens.Provider>
+    </HouseIs.Provider>
+  ) : (
+    children
+  );
+  return <ReadingIs.Provider value={r}>{content}</ReadingIs.Provider>;
+}
+
+export function Source({ phone = false }: { phone?: boolean }) {
+  const { first, state, info, made, snapshot, focus } = useReading()!;
+  const house = useContext(HouseIs),
+    open = useOpen();
+  const read = state?.at === 'read' ? state : null;
+  const time = info?.at;
+  const label = info?.address ? 'Hyperliquid' : made?.past ? 'Copied account' : 'Borrowed account';
+  const [clear, confirm] = useState(false),
+    [pending, wait] = useState(false);
+  const restore = async (approved = false) => {
+    if (!first.copy || pending || state?.at !== 'copied') return;
+    if (state.asks && !approved) {
+      confirm(true);
+      return;
+    }
+    wait(true);
+    try {
+      const next = await first.copy.clear(approved);
+      if (next?.at === 'copied') confirm(!!next.asks);
+    } finally {
+      wait(false);
+    }
+  };
+  return (
+    <div className="ft-first ft-source">
+      <div className="ft-row">
+        <span>
+          {label}
+          {time ? ' · ' + hour(time) : ''}
+          {snapshot ? (read?.asks ? ' · Read only' : '') : ' · Play money'}
+        </span>
+        <div className="ft-row ft-modes">
+          {!snapshot && focus ? (
+            <button
+              type="button"
+              className="ft-link"
+              onClick={() => (phone ? open('', coinOf(house.plug, focus.market)) : house.desk(focus.market))}
+            >
+              {phone ? 'Open trade' : 'Open desk'} ↗
+            </button>
+          ) : null}
+          {read ? (
+            <button type="button" className="ft-link" onClick={first.back}>
+              Change
+            </button>
+          ) : null}
+          {made && !clear ? (
+            <button type="button" className="ft-link" disabled={pending} onClick={() => void restore()}>
+              Clear
+            </button>
+          ) : null}
+          <button type="button" aria-label="Close reading" className="ft-link ft-close" onClick={first.leave}>
+            ×
+          </button>
+        </div>
+      </div>
+      {state?.at === 'copied' && state.refused ? <p role="alert">{state.refused}</p> : null}
+      {clear && state?.at === 'copied' && state.asks ? (
+        <div className="ft-row ft-confirm">
+          <p>{state.asks}</p>
+          <button type="button" className="ft-link" disabled={pending} onClick={() => confirm(false)}>
+            Keep
+          </button>
+          <button type="button" className="press" disabled={pending} onClick={() => void restore(true)}>
+            Restore account
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Acceptance() {
+  const { first, state, info, snapshot } = useReading()!;
+  const read = state?.at === 'read' ? state : null;
+  const [pending, wait] = useState(false);
+  const [expanded, expand] = useState(false);
+  if (!info) return null;
+  const different = cash(info.there) !== cash(info.here);
+  const list = !!(info.left.length || info.turned.length || info.others.length || (info.elsewhere && cmp(info.elsewhere, '0') > 0));
+  return (
+    <div className="ft-accept">
+      {info.byKey ? <small>{info.byKey}</small> : null}
+      {info.restless ? <small>{info.restless}</small> : null}
+      {different ? (
+        <small>
+          {cash(info.there)} on Hyperliquid · {cash(info.here)} in play money
+        </small>
+      ) : null}
+      {list ? (
+        <>
+          <button type="button" className="ft-meta" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+            <span>{info.line ?? (info.others.length ? 'Other accounts (' + info.others.length + ')' : 'Account details')}</span>
+            <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+          </button>
+          {expanded ? (
+            <div className="ft-list">
+              {info.left.concat(info.turned).map((v, i) => (
+                <p key={i}>{v.words}</p>
+              ))}
+              {info.elsewhere && cmp(info.elsewhere, '0') > 0 ? (
+                <p>About {cash(info.elsewhere)} in vaults and staking stays on Hyperliquid.</p>
+              ) : null}
+              {info.others.map((o) => (
+                <button
+                  type="button"
+                  className="ft-link"
+                  key={o.address}
+                  disabled={pending}
+                  onClick={() => void first.copy?.read({ address: o.address })}
+                >
+                  Read {o.name} ↗
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </>
+      ) : info.line ? (
+        <small>{info.line}</small>
+      ) : null}
+      {read?.refused ? (
+        <p role="alert">{read.refused}</p>
+      ) : read?.asks ? (
+        <>
+          <small>Your current practice account will be set aside. Use Clear to bring it back.</small>
+          <button
+            type="button"
+            className="press"
+            disabled={pending}
+            onClick={() => {
+              if (pending || !first.copy) return;
+              wait(true);
+              void first.copy.copy().finally(() => wait(false));
+            }}
+          >
+            {pending ? 'Copying…' : 'Copy to play money'}
+          </button>
+        </>
+      ) : snapshot ? (
+        <p role="status">Opening your practice account…</p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The public record ends where the exchange stopped reporting it. The separate price scale starts at the read. */
+function Past({ history }: { history: NonNullable<import('../../plug/copy.ts').Found['history']> }) {
+  const { points, words } = history;
+  const date = (t: number) => dateWords(t, { day: 'numeric', month: 'short', year: '2-digit' });
+  const first = points[0]!,
+    last = points[points.length - 1]!;
+  const ink = useMemo(() => {
+    let lo = first.v,
+      hi = first.v;
+    for (const p of points) {
+      lo = Math.min(lo, p.v);
+      hi = Math.max(hi, p.v);
+    }
+    const x = (t: number) => ((t - first.t) * 1000) / Math.max(1, last.t - first.t);
+    const y = (v: number) => (hi === lo ? 85 : 157 - ((v - lo) * 144) / (hi - lo));
+    return {
+      path: points.map((p, i) => (i && !p.gap ? 'L' : 'M') + x(p.t).toFixed(2) + ' ' + y(p.v).toFixed(2)).join(' '),
+      end: y(last.v),
+    };
+  }, [points, first, last]);
+  return (
+    <div
+      className="ft-past"
+      title={words}
+      role="img"
+      aria-label={'Account value on Hyperliquid from ' + date(first.t) + ' to ' + date(last.t) + '. ' + words}
+    >
+      <div className="ft-bend">
+        <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true">
+          {[11, 48, 85, 122, 159].map((t) => (
+            <path key={t} d={'M0 ' + t + 'H1000'} stroke="var(--hair)" strokeDasharray="2 4" vectorEffect="non-scaling-stroke" />
+          ))}
+          <path
+            className="ft-trace"
+            d={ink.path}
+            stroke="var(--w1)"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            fill="none"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+        <i style={{ right: 0 }}>
+          <b style={{ top: ink.end / 1.7 + '%' }} />
+        </i>
+      </div>
+      <div className="ft-axis">
+        <span>{date(first.t)}</span>
+        <span>{date(last.t)}</span>
+      </div>
+    </div>
+  );
+}
+
+const mark = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
+export function ReadLine({ phone = false }: { phone?: boolean }) {
+  const { symbol, every, together, account, change, move, project, answer, calc, empty, focus, state } = useReading()!;
+  const history = state?.at === 'read' || state?.at === 'copied' ? state.found?.history : null;
+  const record = history && history.points.length >= 2 ? history : null;
+  const points = useMemo(() => (calc ? Array.from({ length: 41 }, (_, i) => calc(i - 20).change) : []), [calc]);
+  const knownLine = points.length && points.every((p) => p !== null);
+  const peak = Math.max(1, ...points.map((p) => Math.abs(toPixel(p ?? '0'))));
+  const y = (n: number) => 85 - (74 * n) / peak;
+  const path = points.map((p, i) => (i ? 'L' : 'M') + i * 25 + ' ' + y(toPixel(p ?? '0'))).join(' ');
+  const total = account?.everything;
+  const then = total && project && answer?.change ? add(total, answer.change) : total;
+  const [whole, cents] = cash(then).split('.');
+  const slide = (e: PointerEvent<HTMLDivElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    change(Math.max(-20, Math.min(20, Math.round(((e.clientX - box.left) / box.width) * 400 - 200) / 10)));
+  };
+  return (
+    <div className="ft-read">
+      <Source phone={phone} />
+      <header className="hero-head">
+        <div className="hero-sum">
+          <h2>{project ? 'You would have' : 'Everything you have'}</h2>
+          <strong>
+            {whole}
+            {cents ? <i>.{cents}</i> : null}
+          </strong>
+          <p>
+            {project ? (
+              <>
+                <span className={tone(answer?.change)}>{cash(answer?.change, true)}</span> · now {cash(total)}
+              </>
+            ) : empty ? (
+              'No open trades or coins'
+            ) : every ? (
+              'If every price moves'
+            ) : (
+              'If only ' + symbol + ' moves'
+            )}
+          </p>
+        </div>
+        {empty ? null : (
+          <div className="ft-scale">
+            {project ? (
+              <button type="button" onClick={() => change(null)}>
+                Back to now
+              </button>
+            ) : null}
+            {focus ? (
+              <button
+                type="button"
+                onClick={() => {
+                  together(!every);
+                  change(null);
+                }}
+              >
+                {every ? symbol + ' only' : 'If every price moves'}
+              </button>
+            ) : null}
+            {project ? (
+              <b>
+                {every ? 'Every price' : symbol} {mark(move ?? 0)}
+              </b>
+            ) : null}
+          </div>
+        )}
+      </header>
+      {knownLine || record ? (
+        <div className="ft-plot">
+          {record ? <Past history={record} /> : null}
+          {knownLine ? (
+            <div className="ft-forecast">
+              <div
+                className="ft-bend"
+                role="slider"
+                tabIndex={0}
+                aria-label={every ? 'Move every price' : 'Move ' + symbol}
+                aria-valuemin={-20}
+                aria-valuemax={20}
+                aria-valuenow={move ?? 0}
+                aria-valuetext={mark(move ?? 0)}
+                onPointerDown={(e) => {
+                  if (e.button === 0) {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                    slide(e);
+                  }
+                }}
+                onPointerMove={(e) => {
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) slide(e);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    change(Math.min(20, Math.max(-20, (move ?? 0) + (e.key === 'ArrowRight' ? 1 : -1))));
+                  } else if (e.key === 'Home') change(null);
+                }}
+              >
+                <svg viewBox="0 0 1000 170" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="ft-shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="170">
+                      <stop stopColor="var(--up)" />
+                      <stop offset=".499" stopColor="var(--up)" />
+                      <stop offset=".501" stopColor="var(--down)" />
+                      <stop offset="1" stopColor="var(--down)" />
+                    </linearGradient>
+                  </defs>
+                  {[11, 48, 85, 122, 159].map((t) => (
+                    <path
+                      key={t}
+                      d={'M0 ' + t + 'H1000'}
+                      stroke={t === 85 ? 'var(--w4)' : 'var(--hair)'}
+                      strokeDasharray={t === 85 ? '' : '2 4'}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
+                  {[0, 250, 500, 750, 1000].map((x) => (
+                    <path key={x} d={'M' + x + ' 0V170'} stroke="var(--hair)" vectorEffect="non-scaling-stroke" />
+                  ))}
+                  <path d={path + ' L1000 85H0Z'} fill="url(#ft-shade)" opacity=".08" />
+                  <path d={path} stroke="url(#ft-shade)" strokeWidth="1.65" fill="none" vectorEffect="non-scaling-stroke" />
+                </svg>
+                <i style={{ left: ((move ?? 0) + 20) * 2.5 + '%' }}>
+                  <b style={{ top: y(project ? toPixel(answer?.change ?? '0') : 0) / 1.7 + '%' }} />
+                </i>
+              </div>
+              <div className="ft-axis">
+                {(phone && record ? [-20, 0, 20] : [-20, -10, 0, 10, 20]).map((n) => (
+                  <span key={n}>{n ? mark(n) : 'Now'}</span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : empty ? null : (
+        <p role="status">Waiting for prices…</p>
+      )}
+      {record ? <p className="ft-note">{record.words}</p> : null}
+    </div>
+  );
+}
+
+export function Finding({ phone = false }: { phone?: boolean }) {
+  const {
+    symbol,
+    focus,
+    distance,
+    set,
+    change: rChange,
+    near,
+    bare,
+    says,
+    held,
+    answer,
+    end,
+    ready,
+    empty,
+    snapshot,
+    first,
+    every,
+  } = useReading()!;
+  const plug = usePlug(),
+    m = useMarket(focus?.market);
+  const books = useKnown(first.copy?.books);
+  const exposed = focus && bare.includes(focus);
+  const sign = distance > 0 || (!distance && focus?.side === 'short') ? 1 : -1;
+  const urgent = focus && focus === near;
+  const amount = answer?.change;
+  const gone = answer?.ends.filter((p) => p.ends === 'liquidation') ?? [];
+  return (
+    <div className="ft-first ft-finding">
+      {empty ? (
+        <>
+          <h2>No open trades or coins here.</h2>
+          <button type="button" className="ft-link" onClick={first.back}>
+            Read another address
+          </button>
+          {books?.[0] ? (
+            <button type="button" className="ft-link" onClick={() => void first.copy?.read({ book: books[0]!.id })}>
+              Borrow a public account · {books[0].words}
+            </button>
+          ) : null}
+        </>
+      ) : !ready ? (
+        <p role="status">Reading positions and prices…</p>
+      ) : (
+        <>
+          {focus ? (
+            <div className="ft-row ft-instrument">
+              <Face of={symbol!} share={m?.group === 'stock'} />
+              <b>{symbol}</b>
+              <span>
+                {focus.leverage}× {focus.side}
+              </span>
+              <span>{priced(m, focus.mark)}</span>
+            </div>
+          ) : null}
+          <h2>
+            {says ? (
+              says + ' '
+            ) : focus ? (
+              <>
+                Your {symbol} {focus.side}
+                {urgent
+                  ? ' is about ' + pct(focus.room, 1, false) + ' from liquidation. '
+                  : exposed
+                    ? ' has no stop. '
+                    : focus.stop
+                      ? ' has a stop at ' + priced(m, focus.stop.trigger) + '. '
+                      : ' is open. '}
+              </>
+            ) : null}
+            {every ? 'If every price' : 'If it'} {sign === 1 ? 'rises' : 'falls'}{' '}
+            <Percent
+              label="Price change in percent"
+              value={Math.abs(distance)}
+              change={(n) => (every ? rChange(n * sign) : set(n * sign))}
+            />{' '}
+            {amount != null ? (
+              <>
+                {cmp(amount, '0') < 0 ? 'you lose ' : cmp(amount, '0') > 0 ? 'you gain ' : 'your change is '}
+                <b className={tone(amount)}>{cash(abs(amount))}</b>
+                {held ? ', your ' + symbol + ' counted in' : ''}.
+              </>
+            ) : (
+              'the result is unknown.'
+            )}
+          </h2>
+          <small>
+            From now · before fees
+            {!every && end?.ends && end.ends !== 'liquidation' ? ' · ' + end.ends + ' at ' + priced(m, end.price) : ''}
+          </small>
+          {gone.length ? (
+            <p>{gone.map((p) => baseOf(plug, p.market)).join(', ')} · liquidation on the way. The exchange may keep more.</p>
+          ) : null}
+          {answer?.unsure ? <p>Margin data is incomplete. These figures assume no further liquidations.</p> : null}
+          {!snapshot && focus ? <Follow phone={phone} /> : null}
+        </>
+      )}
+      <Acceptance />
+    </div>
+  );
+}
+
+/** One useful action on the practice account. Remember only which tools were opened for this copy. */
+function Follow({ phone }: { phone: boolean }) {
+  const { original, made, focus, symbol, editing, edit, bare } = useReading()!;
+  const house = useContext(HouseIs);
+  const open = useOpen();
+  const market = useMarket(focus?.market);
+  const reading = useKnown(original.reading);
+  const positions = useKnown(original.positions);
+  const saved = useMemo(() => original.kept?.('first-look-tools', { copy: 0, stop: false, half: false, opened: false }), [original]);
+  const previous = useKnown(saved);
+  if (!focus || !symbol || !made) return null;
+  const done = previous?.copy === made.copied ? previous : { copy: made.copied, stop: false, half: false, opened: false };
+  const used = (what: 'stop' | 'half' | 'opened') => saved?.set({ ...done, [what]: true });
+  if (bare.includes(focus) && (editing || !done.stop)) {
+    return (
+      <>
+        <button
+          type="button"
+          className="ft-query"
+          aria-expanded={editing}
+          onClick={() => {
+            if (!editing) used('stop');
+            edit(!editing);
+          }}
+        >
+          <span>{editing ? 'Stop preview' : 'Try a stop on ' + symbol}</span>
+          <b>{editing ? 'Hide' : '↗'}</b>
+        </button>
+        {editing ? <Stop key={focus.market} source={original} trade={focus} snapshot={false} phone={phone} /> : null}
+      </>
+    );
+  }
+  const query = 'close half of ' + symbol.toLowerCase();
+  // The same first match as the search line. Don't suggest it for two markets with the same name.
+  const match = done.half ? null : formsOf(original, query)[0];
+  const draft = !match?.which && match?.page.k === 'sure' ? match.page.draft : null;
+  if (draft?.do === 'close' && draft.share === '0.5' && draft.market === focus.market) {
+    const preview = original.preview(draft);
+    if (
+      preview.size &&
+      cmp(preview.size, '0') > 0 &&
+      cmp(preview.size, focus.size) < 0 &&
+      !preview.problems.some((p) => p.weight === 'stops')
+    ) {
+      return (
+        <div className="ft-follow">
+          <p>
+            Closing half would leave you {focus.side}{' '}
+            <b>
+              {many(sub(focus.size, preview.size), 32)} {symbol}
+            </b>
+            .
+          </p>
+          <button
+            className="ft-query"
+            type="button"
+            onClick={() => {
+              showLine(original, query);
+              used('half');
+            }}
+          >
+            <span>{query}</span>
+            <b>Preview ↗</b>
+          </button>
+        </div>
+      );
+    }
+  }
+  if (done.opened) return null;
+  const detail = reading?.all.find((f) => f.market === focus.market && f.opens.to === 'break even');
+  const unsure = positions?.some((p) => p.guardsRead === 'old' || p.guardsRead === 'unknown');
+  const walk = !unsure && bare.length > 0 && phone;
+  return (
+    <div className="ft-follow">
+      <p>
+        {walk
+          ? bare.length === 1
+            ? 'One open trade has no stop.'
+            : bare.length + ' open trades have no stop.'
+          : (detail?.words ?? (
+              <>
+                You entered at <b>{priced(market, focus.entry)}</b>. Open P&L{' '}
+                <b className={tone(focus.profit)}>{cash(focus.profit, true)}</b>.
+              </>
+            ))}
+      </p>
+      <button
+        className="ft-query"
+        type="button"
+        onClick={() => {
+          used('opened');
+          if (walk) showLine(original, 'Can I walk away?');
+          else if (phone) open('', coinOf(original, focus.market));
+          else house.desk(focus.market);
+        }}
+      >
+        <span>{walk ? 'Can I walk away?' : phone ? 'Open the ' + symbol + ' chart' : 'Open the desk on ' + symbol}</span>
+        <b>↗</b>
+      </button>
+    </div>
+  );
+}

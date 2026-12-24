@@ -1016,7 +1016,7 @@ await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    createContext: ({ req }) => edgeContext(req),
+    createContext: ({ req }) => ({ ...edgeContext(req), callerIp: String(req.headers['x-intafaced-client-ip'] ?? '') }),
     onError: ({ path, type, error }) => logTrpcServerFault(app.log, { path, type, error }),
   } satisfies FastifyTRPCPluginOptions<TradeRouter>['trpcOptions'],
 });

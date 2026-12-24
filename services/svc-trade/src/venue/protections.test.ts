@@ -1287,7 +1287,8 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   });
 
   it('#11089: an approval the venue refused (agent_removal_pending) is prepared and sent again under a new key; an accepted one never twice', async () => {
-    let pending = 6;
+    // The refusal uses the approval up at Hyperliquid, so each one is sent once and the next one is a new one.
+    let pending = 1;
     const sends: string[] = [];
     const held = new UserVenueDoor({
       connect: async () => {
@@ -1337,7 +1338,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       held.submit(person, x.actionKey, await signed(x.prepared));
     const first = await q.prepareAgent(person, owner);
     expect((await sendHeld(first)).outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'agent_removal_pending' } });
-    expect(sends).toHaveLength(5);
+    expect(sends).toHaveLength(1);
     expect(await q.agent(person, owner)).toMatchObject({ approved: false });
     await expect(
       held.prepare(person, {
@@ -1358,15 +1359,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     expect(second.prepared.digest).not.toBe(first.prepared.digest);
     const answered = await sendHeld(second);
     expect(answered).toMatchObject({ replayed: false, outcome: { definite: true, accepted: true } });
-    expect(sends).toHaveLength(7);
-    expect(sends[6]).toBe(second.prepared.digest);
+    expect(sends).toHaveLength(2);
+    expect(sends[1]).toBe(second.prepared.digest);
     expect(await q.agent(person, owner)).toMatchObject({ approved: true });
     const third = await q.prepareAgent(person, owner);
     expect(third).toMatchObject({ actionKey: second.actionKey, reused: true, signed: true });
     expect(await sendHeld(third)).toMatchObject({ replayed: true, outcome: { accepted: true } });
-    expect(sends).toHaveLength(7);
+    expect(sends).toHaveLength(2);
     expect(await sendHeld(first)).toMatchObject({ replayed: true, outcome: { accepted: false } });
-    expect(sends).toHaveLength(7);
+    expect(sends).toHaveLength(2);
   });
 
   describe('#12956: a fired stop whose first send got no answer', () => {

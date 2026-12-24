@@ -148,7 +148,7 @@ export function wireUserVenue(deps: {
   const signerRecovery =
     userVenueUrls.length > 0
       ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS, {
-          warm: process.env.APP_ENV === 'production' || process.env.APP_ENV === 'staging',
+          warm: process.env.APP_ENV === 'prod' || process.env.APP_ENV === 'staging',
           late: (afterMs) =>
             process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.signer_recovery.thread_late', afterMs })}\n`),
         })
