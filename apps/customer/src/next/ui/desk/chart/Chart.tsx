@@ -251,6 +251,7 @@ function View({
         tool: hold,
         write,
         menu: (x, y, price, mark, drawing) => open({ x, y, price, mark, drawing }),
+        beside: () => now.current.shell.market !== m.id,
         still: (host.current!.ownerDocument.defaultView ?? window).matchMedia('(prefers-reduced-motion: reduce)').matches,
       },
     );

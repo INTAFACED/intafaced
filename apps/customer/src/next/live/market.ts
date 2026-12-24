@@ -246,8 +246,8 @@ const bookOf = perKey((key): Live<Book> => {
       }),
   );
 });
-export const book = (market: MarketId, group?: Dec): Live<Book> => {
-  queueMicrotask(() => look(market));
+export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book> => {
+  if (!beside) queueMicrotask(() => look(market));
   return bookOf(group ? `${market} ${group}` : market);
 };
 
