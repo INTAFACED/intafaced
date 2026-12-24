@@ -1081,3 +1081,9 @@
     }
   }
 }
+.ph .rooms button > .y-new {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: calc(50% + 11px);
+  margin: 0;
+}
