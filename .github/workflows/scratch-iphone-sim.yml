@@ -1,0 +1,27 @@
+# Scratch, never merged: opens a page in Mobile Safari on Apple's simulator and keeps pictures.
+name: Scratch iPhone simulator
+on:
+  push:
+    branches: ['look/iphone-round']
+    paths: ['apps/customer/tests/real-app/sim/**', '.github/workflows/scratch-iphone-sim.yml']
+permissions:
+  contents: read
+concurrency:
+  group: scratch-iphone-sim
+  cancel-in-progress: true
+jobs:
+  sim:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: apps/customer/tests/real-app/sim
+      - run: bash apps/customer/tests/real-app/sim/run.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sim
+          path: out
+          retention-days: 1
