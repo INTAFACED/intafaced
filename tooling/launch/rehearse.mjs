@@ -41,8 +41,8 @@ const saysWhy = (broken) => {
 };
 
 /** The whole platform with its public address open. It can't be `prod`: there nobody gets in without the owner's sanctions list. */
-async function open() {
-  const { sql, undecided } = writeSettings(ROOT, 'test');
+async function open(change) {
+  const { sql, undecided } = writeSettings(ROOT, 'test', change);
   setDefaultCACertificates([...getCACertificates(), writeCertificate(ROOT)]);
   alsoUse('tooling/launch/stand-in.yml');
   await build();
@@ -62,6 +62,17 @@ async function open() {
 async function badDay() {
   const { badDay: play } = await import('./bad-day.mjs');
   await open();
+  await play({ note, fail, ca: readFileSync(`${ROOT}/.env.d/ca.pem`, 'utf8') });
+}
+
+async function load() {
+  const { load: play } = await import('./load.mjs');
+  // The whole crowd comes from one address here, so what one address may do is lifted; on the launch day it isn't.
+  await open(({ env, own }) => {
+    env.EDGE_RATE_LIMIT_MAX = '10000000';
+    for (const name of ['WS_MAX_CONNECTIONS', 'WS_PER_IP_MAX_CONNECTIONS', 'WS_MUX_MAX_SEATS']) env[name] = '20000';
+    own['svc-identity'].IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX = '100000';
+  });
   await play({ note, fail, ca: readFileSync(`${ROOT}/.env.d/ca.pem`, 'utf8') });
 }
 
@@ -116,7 +127,7 @@ async function refuses(service, code, words, more = []) {
   console.log(said(service));
 }
 
-const PARTS = { prod, stranger: walk, 'bad-day': badDay };
+const PARTS = { prod, stranger: walk, 'bad-day': badDay, load };
 if (!PARTS[part]) {
   console.error(`usage: rehearse.mjs <${Object.keys(PARTS).join('|')}>`);
   process.exit(2);

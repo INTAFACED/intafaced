@@ -34,22 +34,62 @@ async function signUp(page, person) {
   await page.waitForURL((url) => !/register|login/.test(url.pathname), wait);
 }
 
-async function secondDevice(browser, person, front) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await context.newPage();
+async function secondDevice(page, person, front) {
   await page.goto(`${SITE}/login`);
-  const { count } = await post(person.email);
+  let { count } = await post(person.email);
+  const next = async () => {
+    const mail = await post(person.email, count);
+    count = mail.count;
+    return mail.code;
+  };
   await page.getByLabel('Email, phone or handle').fill(person.email, wait);
   await page.getByRole('button', { name: 'Send me a code', exact: true }).click();
-  await page.getByLabel('The 6 digits', { exact: true }).fill((await post(person.email, count)).code, wait);
-  // A browser this account never used may be asked for one more code.
-  await page.waitForURL((url) => !/login/.test(url.pathname), wait);
+  await page.getByLabel('The 6 digits', { exact: true }).fill(await next(), wait);
+  // A browser this account never used is asked for one more code.
+  const inside = page.waitForURL((url) => !/login/.test(url.pathname), { timeout: 60_000 });
+  await Promise.race([
+    inside,
+    page
+      .getByRole('heading', { name: 'New on this browser' })
+      .waitFor(wait)
+      .then(async () => page.getByLabel('The 6 digits', { exact: true }).fill(await next(), wait)),
+  ]).catch(() => {});
+  await inside;
   await front.expectFront(page, 'next');
-  return page;
 }
 
-/** Runs the walk and returns how far it got. `note` and `fail` write the report. */
-export async function stranger({ note, fail }) {
+/** What the open desk asks by itself in a minute, and what it keeps open. */
+async function minuteAtTheDesk(page, owner) {
+  const desk = { owner, ms: 60_000, calls: [], streams: [], sockets: [] };
+  const from = Date.now();
+  let settled = false;
+  page.on('websocket', (socket) => {
+    const one = { url: socket.url(), sent: [] };
+    desk.sockets.push(one);
+    socket.on('framesent', ({ payload }) => one.sent.push(String(payload)));
+  });
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith('/api/') || request.method() !== 'GET') return;
+    const path = url.pathname + url.search;
+    if (/stream$/.test(url.pathname)) desk.streams.push(path);
+    else if (settled) desk.calls.push({ at: Date.now() - from, path });
+  });
+  // Loaded again so that what stays open is seen being opened; what only a first load asks doesn't count.
+  await page.reload();
+  await pause(15_000);
+  settled = true;
+  desk.sockets = desk.sockets.map(({ url, sent }) => ({ url, sent: [...sent] }));
+  const start = Date.now() - from;
+  await pause(desk.ms);
+  return { ...desk, calls: desk.calls.map((one) => ({ ...one, at: one.at - start })) };
+}
+
+/**
+ * Runs the walk and returns how far it got; `note` and `fail` write the report. With `stay` they don't close, and what their
+ * desk asks in a minute comes back.
+ */
+export async function stranger({ note, fail, stay = false }) {
   mkdirSync(PICTURES, { recursive: true });
   const front = await import(new URL('next-front.mjs', walks).href);
   const { installTestWallet } = await import(new URL('test-wallet.mjs', walks).href);
@@ -90,6 +130,7 @@ export async function stranger({ note, fail }) {
         `the page at ${page.url()} says:\n${said.slice(0, 2500)}\nand these calls failed: ${[...new Set(troubles)].slice(0, 25).join(', ')}`,
       );
     }
+    await pause(1_500); // until the page is drawn
     await page
       .screenshot({ path: `${PICTURES}/${String(reached).padStart(2, '0')}-${words.replace(/[^a-z]+/gi, '-').slice(0, 40)}.png` })
       .catch(() => {});
@@ -102,11 +143,11 @@ export async function stranger({ note, fail }) {
   };
 
   await step('signs up at the public address', () => signUp(page, person));
-  await step('signs in on a second device', async () => {
-    const other = await secondDevice(browser, person, front);
-    await other.screenshot({ path: `${PICTURES}/second-device.png` });
-    await other.context().close();
-  });
+  const first = page;
+  page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await step('signs in on a second device', () => secondDevice(page, person, front));
+  await page.context().close();
+  page = first;
   await step('connects a wallet and may trade', async () => {
     await deposit(person.owner, '1000');
     await page.goto(`${SITE}/trade/futures`);
@@ -122,6 +163,11 @@ export async function stranger({ note, fail }) {
     if (result !== 'accepted') throw new Error(said);
     await until(holds, 'long 0.01', 'the exchange holds');
   });
+  if (stay) {
+    const desk = stopped ? {} : await minuteAtTheDesk(page, person.owner);
+    await browser.close();
+    return desk;
+  }
   await step('closes it', async () => {
     const close = front.closeAll(page, MARKET);
     const { sends, words } = await front.review(close);
