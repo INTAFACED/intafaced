@@ -3,6 +3,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import { ratio, sumOf } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/plain';
 import type { Dec, Order, OrderRecord, Past } from '../../plug';
+import { feeForNext } from '../trades-of';
 import { add, dec, str, sub, times, ZERO, type Scaled } from './amounts';
 import { endedBy } from './words';
 
@@ -49,7 +50,8 @@ function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf, res
   const worth = sumOf(all.map((one) => times(one.amount!, one.price!)));
   const price = ratio(worth, filled);
   if (price === null) return null;
-  const fee = sumOf(parts.flatMap((one) => [dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO]));
+  const feeOf = (one: VenueFill) => add(dec(one.venueFee) ?? ZERO, dec(one.builderFee) ?? ZERO);
+  const fee = sumOf(parts.map(feeOf));
   const feeIn = coinName(first.feeAsset);
   const same = {
     id,
@@ -79,7 +81,16 @@ function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf, res
   if (!said || does.includes(null)) return null;
   const closing = parts.filter((_, i) => does[i] !== 'opened' && does[i] !== 'added');
   const made = closing.map((one) => dec(one.realisedPnl));
-  const brings = closing.length === 0 || made.includes(null) ? null : str(sub(sumOf(made as Scaled[]), fee));
+  // The receipt lists the full order fee. Its closing result pays only for the size taken off the old position.
+  const closeFee = sumOf(
+    closing.map((one) => {
+      const cost = feeOf(one),
+        amount = dec(one.amount)!,
+        before = size(dec(one.positionBefore)!);
+      return sub(cost, feeForNext(cost, sub(amount, before), amount));
+    }),
+  );
+  const brings = closing.length === 0 || made.includes(null) ? null : str(sub(sumOf(made as Scaled[]), closeFee));
   const end = parts.find((_, i) => does[i] === 'closed' || does[i] === 'turned');
   const whole = end ? wholeOf(market, Date.parse(end.filledAt), end.fillId) : null;
   return { ...same, did: said, brings, ...(whole === undefined ? {} : { whole }) };

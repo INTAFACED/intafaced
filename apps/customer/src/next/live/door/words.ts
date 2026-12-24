@@ -12,7 +12,7 @@ const WORDS: Readonly<Record<string, string>> = {
   'auth.webauthn_invalid': NO_MATCH,
   'auth.code_invalid': 'That code didn’t match. Take the newest one.',
   'auth.code_expired': 'That code has run out. Ask for a new one.',
-  'auth.mfa_invalid': 'That code didn’t match, or it was used already. Wait for the next one.',
+  'auth.mfa_invalid': 'That code didn’t match, or it was used already. Take another one.',
   'auth.codes_unwired': 'Codes are switched off here. Use your password.',
   'vendor.email': 'Mail is switched off here, so no code can come. Use your password.',
   'vendor.sms': 'Texts are switched off here. Use your e-mail address.',

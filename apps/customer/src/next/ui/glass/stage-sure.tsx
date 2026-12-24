@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, stopOf, targetOf } from '../../base/exits.ts';
-import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
 import { becameOf, becameWords, closed, turnedWords, useMade, useTurned, worthOf, type Made } from '../columns/made.ts';
@@ -30,7 +30,19 @@ import {
 } from '../columns/kit.tsx';
 import { dealAfter, tellPressed, trades } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
-import { GOING, arrives, guarded, leaving, priceIs, useCuts, useLost, useParts, useReview, type Going } from '../columns/sure.tsx';
+import {
+  GOING,
+  arrives,
+  closesWhat,
+  guarded,
+  leaving,
+  priceIs,
+  useCuts,
+  useLost,
+  useParts,
+  useReview,
+  type Going,
+} from '../columns/sure.tsx';
 import { baseOf, coinOf, known, needs, type Page } from '../columns/trail.ts';
 import { keepTyped } from '../columns/typed.ts';
 import { others, useShown } from './stage-lines.ts';
@@ -38,7 +50,7 @@ import { Hold } from './hold.tsx';
 import { Group, Line, Press, Say, Tell, useAfter, useGoing } from './stage-parts.tsx';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
-const TITLE = (d: Draft, b: string, spot: boolean): string => {
+const TITLE = (d: Draft, b: string, spot: boolean, name: (market: MarketId) => string): string => {
   switch (d.do) {
     case 'open':
       return `${spot ? (d.side === 'long' ? 'Buy' : 'Sell') : d.side === 'long' ? 'Long' : 'Short'} ${b}`;
@@ -59,7 +71,7 @@ const TITLE = (d: Draft, b: string, spot: boolean): string => {
     case 'flip':
       return `Turn ${b} around`;
     case 'close all':
-      return 'Close everything';
+      return closesWhat(d, name);
     case 'leverage':
       return 'Change the leverage';
     case 'margin':
@@ -248,7 +260,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
   const v = r?.preview,
     own = v ? marginRows(m, v) : null,
     cuts = useCuts(draft, v),
-    title = cuts ?? TITLE(draft, b, m?.kind === 'spot'),
+    title = cuts ?? TITLE(draft, b, m?.kind === 'spot', (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none'),
     sized = draft.do !== 'protect' && draft.do !== 'cancel',
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
