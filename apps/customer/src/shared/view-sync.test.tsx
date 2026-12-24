@@ -147,4 +147,44 @@ describe('AccountViewSync early user preference changes (J-portfolio-02 #6)', ()
     expect(currentPreferences().hideBalances).toBe(true);
     expect(writes).toEqual([]);
   });
+
+  // Catches: User A editing a preference and signing out before push finishes must not overwrite User B's remote setting.
+  it('clears pending edit markers on sign-out so User A edits never overwrite User B remote preferences', async () => {
+    const a = makeApi((ns) =>
+      Promise.resolve({ ok: true, data: { namespace: ns, version: 1, value: ns === 'ui.view' ? { hideBalances: false } : null } }),
+    );
+    const b = makeApi((ns) =>
+      Promise.resolve({ ok: true, data: { namespace: ns, version: 4, value: ns === 'ui.view' ? { hideBalances: false } : null } }),
+    );
+
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'user-a' }, api: a.api }}>
+          <AccountViewSync />
+        </TestSessionProvider>,
+      );
+    });
+    // User A toggles hideBalances and signs out before the 500ms settle push runs.
+    savePreferences({ hideBalances: true });
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, api: a.api }}>
+          <AccountViewSync />
+        </TestSessionProvider>,
+      );
+    });
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'user-b' }, api: b.api }}>
+          <AccountViewSync />
+        </TestSessionProvider>,
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+
+    expect(currentPreferences().hideBalances).toBe(false);
+    expect(b.writes).toEqual([]);
+  });
 });

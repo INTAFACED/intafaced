@@ -215,7 +215,7 @@ function LiveWalletProvider({ children, discovery = true, scope, chainId: config
     const created = createWalletConnection(browserStore(), { discovery: true });
     hostedConnections.set(host.token, created);
     host.onStop((reason) => {
-      if (reason === 'user-change' && created.getState().connected?.info.rdns === EMBEDDED_WALLET_RDNS) {
+      if (reason === 'sign-out' || (reason === 'sign-in' && created.getState().connected?.info.rdns === EMBEDDED_WALLET_RDNS)) {
         created.disconnect();
       }
       created.stop();

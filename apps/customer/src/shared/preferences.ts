@@ -76,6 +76,9 @@ export function preferenceEditSeq(field: keyof Preferences): number {
 export function clearPreferenceEdit(field: keyof Preferences, seq: number): void {
   if (edited.get(field) === seq) edited.delete(field);
 }
+export function clearAllPreferenceEdits(): void {
+  edited.clear();
+}
 let preferenceObservation = 0;
 export function currentPreferenceObservation() {
   return preferenceObservation;

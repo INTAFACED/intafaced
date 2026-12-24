@@ -329,4 +329,39 @@ describe('wallet provider', () => {
       window.removeEventListener('eip6963:requestProvider', announce);
     }
   });
+
+  it('WalletConnectionHost disconnects user A browser wallet on sign-out so user B does not inherit it', async () => {
+    const extA = wallet([ADDR]);
+    const announce = () =>
+      window.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: { info: extA.info, provider: extA.provider } }));
+    window.addEventListener('eip6963:requestProvider', announce);
+    try {
+      await act(async () =>
+        root.render(
+          <WalletConnectionHost ownerKey="user-a">
+            <WalletProvider scope="/wallet">
+              <Probe />
+            </WalletProvider>
+          </WalletConnectionHost>,
+        ),
+      );
+      await act(async () => api.connect(extA));
+      expect(api).toMatchObject({ status: 'connected', address: ADDR });
+      expect(sessionStorage.getItem('if.web3.wallet')).toBe(extA.info.rdns);
+
+      await act(async () =>
+        root.render(
+          <WalletConnectionHost ownerKey={null}>
+            <WalletProvider scope="/wallet">
+              <Probe />
+            </WalletProvider>
+          </WalletConnectionHost>,
+        ),
+      );
+      expect(api).toMatchObject({ status: 'disconnected', address: null });
+      expect(sessionStorage.getItem('if.web3.wallet')).toBeNull();
+    } finally {
+      window.removeEventListener('eip6963:requestProvider', announce);
+    }
+  });
 });
