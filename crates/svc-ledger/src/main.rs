@@ -1,6 +1,6 @@
 //! The svc-ledger process: `svc-ledger` serves; `svc-ledger migrate` applies the ledger schema's migrations.
 //!
-//! Serving starts in this order: the pool, the chain tip, the bus, the custody boot check and the startup freeze, then
+//! Serving starts in this order: the pool, the chain tip, the bus, the check that no customer balance is open and the startup freeze, then
 //! the outbox recovery at boot and every five seconds, then the port.
 
 use std::collections::BTreeMap;
@@ -29,7 +29,7 @@ use svc_ledger::freeze::{Bus, FreezeRelay, JetStreamBus};
 use svc_ledger::migrate;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 use svc_ledger::posting::{Posting, TxRelay};
-use svc_ledger::reconcile::{self, CustodyLayer};
+use svc_ledger::reconcile;
 use svc_ledger::reconciler::{self, DEFAULT_MAX_CONSECUTIVE_INCOMPLETE, TickOptions, TickState};
 
 fn process_env() -> BTreeMap<String, String> {
@@ -85,7 +85,6 @@ fn door(
     let posting = Posting::new(
         bus.clone(),
         str_of("SERVICE_NAME"),
-        env.str("LEDGER_CUSTODY_LAYER") == Some("on"),
         EngineOptions {
             conflict: if env.idempotency_conflict_mode == "refuse" {
                 Conflict::Refuse
@@ -95,7 +94,6 @@ fn door(
             clock_skew_bound_ms: env.clock_skew_bound_ms,
             clock_ms: system_ms,
         },
-        keys.is_some(),
         Some(log.clone()),
     )
     .binding_claimed_names(env.production_posture);
@@ -118,7 +116,6 @@ fn door(
         clock_skew_bound_ms: env.clock_skew_bound_ms,
         now_ms: system_ms,
         log: log.clone(),
-        custody: CustodyLayer::from_on(env.str("LEDGER_CUSTODY_LAYER") == Some("on")),
         reconcile_statement_timeout_ms: env
             .int("LEDGER_RECONCILE_STATEMENT_TIMEOUT_MS")
             .unwrap_or(reconcile::DEFAULT_STATEMENT_TIMEOUT_MS),
@@ -239,11 +236,7 @@ fn serve(
         producer: str_of("SERVICE_NAME"),
         now_ms: system_ms,
     };
-    boot::assert_custody_layer_bootable(
-        door.store(),
-        env.str("LEDGER_CUSTODY_LAYER") == Some("on"),
-    )
-    .map_err(|e| failed(&e))?;
+    boot::assert_no_customer_balances(door.store()).map_err(|e| failed(&e))?;
     let freeze_at_boot = boot::apply_startup_policy(
         door.store(),
         env.flag("LEDGER_POSTING_ENABLED"),

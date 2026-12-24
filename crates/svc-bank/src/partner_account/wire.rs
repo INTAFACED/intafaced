@@ -42,11 +42,6 @@ pub fn ledger_from_env(env: &BTreeMap<String, String>) -> Result<Box<dyn Ledger>
             let base = env_value(env, "LEDGER_URL").unwrap_or("http://localhost:4001");
             Box::new(ledger::HttpLedger {
                 base: base.to_owned(),
-                post: Some(Box::new(crate::spaces::ports::LedgerHttp::new(
-                    base,
-                    signer.clone(),
-                    Box::new(UreqFetch::new()),
-                ))),
                 signer,
                 fetch: Box::new(UreqFetch::new()),
             })

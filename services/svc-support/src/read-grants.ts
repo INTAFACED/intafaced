@@ -21,7 +21,6 @@ import {
   SUPPORT_READ_LIST_MAX,
   SUPPORT_VENUE_LINKS_READ,
   SUPPORT_VENUE_WITHDRAWALS_READ,
-  SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
 } from '@intafaced/contracts/support-read-grants';
 import { SUPPORT_DISCLOSURE_KINDS, SUPPORT_DISCLOSURE_OWNER } from '@intafaced/contracts/support-verification-checks';
 import { identitySecretSet } from './identity-grounding-honesty.js';
@@ -202,7 +201,6 @@ type S2s = { signer: ServiceSigner; mode: ServiceAuthMode };
 
 export function createReadOwners(input: {
   tradeUrl?: string;
-  payUrl?: string;
   internalSecret: string;
   s2s?: S2s;
   venueWithdrawals?: VenueWithdrawalOwner | null;
@@ -232,26 +230,7 @@ export function createReadOwners(input: {
       }
     };
   }
-  if (input.venueWithdrawals !== undefined) {
-    if (input.venueWithdrawals) owners.destinations = input.venueWithdrawals;
-  } else if (input.payUrl) {
-    const baseUrl = input.payUrl;
-    const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-pay', legacySecret: input.internalSecret, s2s: input.s2s });
-    owners.destinations = async (ask) => {
-      try {
-        const reply = await callHttpRecord(SUPPORT_WITHDRAWAL_DESTINATIONS_READ, {
-          baseUrl,
-          input: ask,
-          sign,
-          errorOf: refusal,
-          fetcher: within(5_000),
-        });
-        return reply.withdrawals;
-      } catch {
-        return null;
-      }
-    };
-  }
+  if (input.venueWithdrawals) owners.destinations = input.venueWithdrawals;
   return owners;
 }
 

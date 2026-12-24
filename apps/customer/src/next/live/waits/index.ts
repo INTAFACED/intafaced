@@ -70,6 +70,9 @@ const OVER = no(
   'over',
   'This one is over already: it was sent, or it may have been, or it was taken off the list. Nothing was sent now. Look at your orders and your position before you type it again.',
 );
+const MOVED_WHY =
+  'You wrote it when we traded on another exchange. Its prices and your position there don’t count here, so it ended and nothing was sent.';
+const MOVED = no('moved', `${MOVED_WHY} Type it again if you still want it.`);
 const UNHEARD = no(
   'over',
   'This one left, and no answer came, so it may have gone out. We are finding out. Nothing was sent now: if it never arrived, it asks you again.',
@@ -118,6 +121,7 @@ export function createWaits(deps: WaitsDeps) {
   function whyOf(row: WaitRow, state: Wait['state'], now: number, held: readonly Held[] | null): string | null {
     const { wait, expiresAt } = row;
     if (state === 'over') {
+      if (wait.moved) return MOVED_WHY;
       if (row.status === 'stopped') return 'It was stopped, so it asks nothing.';
       if (row.status !== 'expired') return GONE;
       return wait.unread
@@ -132,6 +136,7 @@ export function createWaits(deps: WaitsDeps) {
 
   function stateOf(row: WaitRow, now: number, held: readonly Held[] | null): Wait['state'] | null {
     if (left.has(row.id) || unheard(row.id)) return null;
+    if (row.wait.moved) return now - Date.parse(row.wait.moved) < SHOWN_MS ? 'over' : null;
     const state = waitState(answered(row) ? row : { ...row, wait: { ...row.wait, answer: null } }, now);
     if (row.status === 'expired' && !row.wait.fired) return row.expiresAt && now - Date.parse(row.expiresAt) < SHOWN_MS ? 'over' : null;
     if (state === null) return null;
@@ -252,7 +257,7 @@ export function createWaits(deps: WaitsDeps) {
       if (row === 'unread') return KEPT;
       if (!row || row.wait.answer === 'passed') return no('gone', 'It doesn’t wait any more.');
       if (answered(row) || unheard(id)) return WENT;
-      if (row.wait.fired) return null;
+      if (row.wait.fired && !row.wait.moved) return null;
       const taken = await deletePriceAlert(api(), id);
       again();
       if (!taken.ok) return KEPT;
@@ -272,7 +277,8 @@ export function createWaits(deps: WaitsDeps) {
     if (row === 'unread')
       return no('unread', 'What waits can’t be read right now, so we can’t tell whether this one is still yours to send. Try again.');
     if (!row) return OVER;
-    const { fired, plan } = row.wait;
+    const { fired, plan, moved } = row.wait;
+    if (moved) return MOVED;
     if (!fired) return no('early', 'It still waits: its moment hasn’t come.');
     if (unheard(id)) return UNHEARD;
     if (answered(row)) return OVER;
@@ -324,6 +330,7 @@ export function createWaits(deps: WaitsDeps) {
           if (unheard(id)) return UNHEARD;
           const taken = await takeWaitHere(api(), user, id);
           if (taken === 'answered') return OVER;
+          if (taken === 'moved') return MOVED;
           if (taken === 'unread') return UNSURE;
           mine = taken;
           return null;

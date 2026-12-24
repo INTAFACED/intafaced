@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { LEDGER_ACK_INVALID_MESSAGE, createHttpLedgerClient, createLedgerTransport } from './http-client.js';
 import { postRecipeRequest, type PostRecipeCall } from './post-recipe-record.js';
 import { LedgerError } from './types.js';
-
-const USER = '11111111-1111-4111-8111-111111111111';
 const recipeCall: PostRecipeCall = {
-  recipe: 'deposit',
-  input: { userId: USER, assetId: 'USDT', amount: '50', rail: 'test', railRef: 'http-client-1' },
+  recipe: 'sweepFeesToRewards',
+  input: { windowId: 'http-client-1', sourceModule: 'trade', assetId: 'USDT', amount: '50' },
 };
 const request = postRecipeRequest(recipeCall).request;
 const AT = '2026-10-13T12:00:00.000Z';

@@ -68,11 +68,11 @@ function fakeSql(row: unknown) {
 }
 
 describe('svc-trade PX-S01 lifecycle authority', () => {
-  it('opens a paper option while any plane is on, and no live option (#12722)', async () => {
+  it('opens a paper option while the switch is on, and no live option (#12722)', async () => {
     const paper = fakeMarket({ id: 'market-sql-paper-option', kind: 'options', paper: true });
     const state = async (market: typeof paper, futuresEnabled: boolean) =>
       (
-        await new SqlMarketLifecycleAuthority(fakeSql(publication(market.id)), { spotEnabled: false, futuresEnabled }).snapshot(market, {
+        await new SqlMarketLifecycleAuthority(fakeSql(publication(market.id)), { futuresEnabled }).snapshot(market, {
           now: '2026-08-24T12:01:00.000Z',
         })
       ).reasonCode;

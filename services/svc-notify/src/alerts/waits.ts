@@ -12,13 +12,33 @@ export type WaitSpan = { readonly from: Date; readonly to: Date };
 
 export type VenueCandleRead = { readonly openAt: Date; readonly high: string; readonly low: string; readonly close: string };
 export type VenueCandlesRead =
-  | { readonly kind: 'ok'; readonly asOf: Date; readonly candles: readonly VenueCandleRead[] }
+  | { readonly kind: 'ok'; readonly venueId: string; readonly asOf: Date; readonly candles: readonly VenueCandleRead[] }
   | { readonly kind: 'unavailable'; readonly detail: string };
 export type CandleReader = (
   symbol: string,
   interval: '1m' | WaitFrame,
   span: { readonly since: Date; readonly before: Date },
 ) => Promise<VenueCandlesRead>;
+
+/** The exchange we trade on right now. */
+export type Exchange = { readonly id: string; readonly practice: boolean };
+
+/**
+ * Written on another exchange than the one we trade on now. Practice money came after the first waiting orders, so one that names no
+ * exchange was not written there.
+ */
+export const isElsewhere = ({ venue }: AlertWait, here: Exchange): boolean => (venue ? venue !== here.id : here.practice);
+
+/** Prices of one exchange only: what comes from any other is no price for this order. */
+export function pricesOf(here: Exchange | null, { mark, candles }: { readonly mark: MarkQuote; readonly candles: CandleReader }) {
+  const detail = 'the exchange of this price is not the one the order was written on';
+  const own = mark.kind !== 'ok' || (here !== null && mark.venueId === here.id);
+  const readOwn: CandleReader = async (symbol, interval, span) => {
+    const read = await candles(symbol, interval, span);
+    return read.kind !== 'ok' || (here !== null && read.venueId === here.id) ? read : { kind: 'unavailable', detail };
+  };
+  return { mark: own ? mark : ({ kind: 'unavailable', reason: 'refused', detail } as const), candles: readOwn };
+}
 
 export type WaitVerdict =
   | { readonly kind: 'hold'; readonly judgedTo: Date | null }
@@ -198,6 +218,13 @@ export const waitEndedMessage = (alert: WaitingAlert, unread: WaitSpan): WaitMes
   },
 });
 
+/** We trade on another exchange now, so it ends instead of being judged on prices that were never meant. */
+export const waitMovedMessage = ({ id, marketId, wait }: PriceAlert & { readonly wait: AlertWait }): WaitMessage => ({
+  titleKey: 'notify.wait.moved.title',
+  bodyKey: 'notify.wait.moved.body',
+  params: { market: coinOf(marketId), sentence: wait.sentence, waitId: id },
+});
+
 export const firedWire = (fired: {
   readonly price: string;
   readonly at: Date;
@@ -219,7 +246,7 @@ export function firedFromWire(raw: unknown): { price: string; at: Date; late: Wa
 }
 
 /** The address that opens the one review for this waiting order. */
-export const waitHref = (alert: WaitingAlert): string =>
+export const waitHref = (alert: PriceAlert & { readonly wait: AlertWait }): string =>
   `/trade/futures?symbol=${encodeURIComponent(alert.wait.plan.symbol)}&wait=${encodeURIComponent(alert.id)}`;
 
 /** When a new waiting order ends: when the person said, and never later than the longest one may wait. */

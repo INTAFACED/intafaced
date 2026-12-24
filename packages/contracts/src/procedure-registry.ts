@@ -1917,7 +1917,6 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   m_support_read_grants.SUPPORT_GRANT_READ,
   m_support_read_grants.SUPPORT_READ_ACCESS,
   m_support_read_grants.SUPPORT_CUSTOMER_BALANCE_READ,
-  m_support_read_grants.SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
   m_support_read_grants.SUPPORT_VENUE_WITHDRAWALS_READ,
   m_support_read_grants.SUPPORT_VENUE_LINKS_READ,
   m_support_read_grants.SUPPORT_LINKED_RECORDS_READ,

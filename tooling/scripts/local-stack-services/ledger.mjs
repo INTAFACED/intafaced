@@ -1,4 +1,3 @@
-import { startCustodyLayer } from '../local-test-state.mjs';
 import { STATEMENT_RAILS, railStatementEnv } from '../local-test-rail-statements.mjs';
 
 function outsideSnapshot() {
@@ -15,7 +14,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
     ...c('svc-ledger', PORTS.ledger),
     DATABASE_URL: dbUrl('svc_ledger', secrets),
     LEDGER_POSTING_ENABLED: 'true',
-    LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     LEDGER_CLOCK_SKEW_BOUND_MS: '1000',
     RECONCILE_CRON_MINUTES: '60',
     IDENTITY_URL: urlOf('identity'),

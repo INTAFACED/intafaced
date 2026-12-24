@@ -11,9 +11,7 @@ use service_kit::json::Json;
 use service_kit::s2s::Mode;
 use support::TestDb;
 use support::door::{DIRECT, Kit, Setup, fx, migrated};
-use svc_ledger::errors::{
-    CALLER_FORBIDDEN, CUSTODY_LAYER_OFF, FROZEN, IDEMPOTENCY_CONFLICT, INSUFFICIENT_FUNDS,
-};
+use svc_ledger::errors::{CALLER_FORBIDDEN, FROZEN, IDEMPOTENCY_CONFLICT, INSUFFICIENT_FUNDS};
 use svc_ledger::freeze;
 
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -61,7 +59,6 @@ fn door() -> Option<(TestDb, Kit)> {
         &Setup {
             mode: None,
             services: &[],
-            custody_on: false,
         },
     );
     Some((db, k))
@@ -162,7 +159,6 @@ fn campaigns_door() -> Option<(TestDb, Kit)> {
         &Setup {
             mode: Some(Mode::Keypair),
             services: &["svc-campaigns", "svc-agents"],
-            custody_on: false,
         },
     );
     k.engine(&Json::obj([
@@ -309,7 +305,6 @@ fn trade_door() -> Option<(TestDb, Kit)> {
         &Setup {
             mode: Some(Mode::Keypair),
             services: &["svc-trade", "svc-agents"],
-            custody_on: false,
         },
     );
     Some((db, k))
@@ -457,62 +452,14 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
     );
 }
 
-fn quote_account(owner_type: &str, owner_id: &str, asset_id: &str, order: &str) -> Json {
-    let mut fields = vec![
-        ("ownerType", Json::str(owner_type)),
-        ("ownerId", Json::str(owner_id)),
-        ("assetId", Json::str(asset_id)),
-        (
-            "kind",
-            Json::str(if order.is_empty() {
-                "available"
-            } else {
-                "hold"
-            }),
-        ),
-    ];
-    if !order.is_empty() {
-        fields.push(("purpose", Json::str(format!("order:{order}"))));
-    }
-    Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
-}
-
-fn seed_quote(k: &Kit, key: &str, to: Json, asset_id: &str, amount: &str) {
-    k.engine(&Json::obj([
-        ("idempotencyKey", Json::str(key)),
-        ("module", Json::str("ledger")),
-        ("reason", Json::str("deposit")),
-        (
-            "entries",
-            Json::Array(vec![
-                Json::obj([
-                    (
-                        "account",
-                        quote_account("treasury", "rail:crypto-native", asset_id, ""),
-                    ),
-                    ("direction", Json::str("credit")),
-                    ("amount", Json::str(amount)),
-                ]),
-                Json::obj([
-                    ("account", to),
-                    ("direction", Json::str("debit")),
-                    ("amount", Json::str(amount)),
-                ]),
-            ]),
-        ),
-    ]));
-}
-
-const PAY_USER: &str = "44444444-4444-4444-8444-444444444444";
 /// No service may post most payment recipes, so these tests book them with the shared secret, which names no service.
-fn pay_door(custody_on: bool) -> Option<(TestDb, Kit)> {
+fn pay_door() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
         &db,
         &Setup {
             mode: Some(Mode::Dual),
-            services: &["svc-bank"],
-            custody_on,
+            services: &["svc-agents"],
         },
     );
     Some((db, k))
@@ -537,68 +484,132 @@ fn usdc_account(owner_type: &str, owner_id: &str, kind: &str, purpose: Option<&s
 
 const PAY_MERCHANT: &str = "66666666-6666-4666-8666-666666666666";
 
-fn pay_chargeback(recipe: &str, dispute: &str, clearing: &str, settled: &str) -> Json {
+const PAY_PAYMENT_ID: &str = "99999999-9999-4999-8999-999999999999";
+
+fn pay_merchant_fee(module: &str, payment_id: &str, gross: &str, bps: Option<i64>) -> Json {
     call(
-        recipe,
+        "merchantFeeEarn",
         Json::obj([
-            ("disputeId", Json::str(dispute)),
-            ("paymentId", Json::str("pay-cb-1")),
+            ("module", Json::str(module)),
             ("merchantId", Json::str(PAY_MERCHANT)),
-            ("merchantUserId", Json::str(PAY_USER)),
+            ("paymentId", Json::str(payment_id)),
             ("assetId", Json::str("USDC")),
-            ("rail", Json::str("card-sandbox")),
-            ("fromClearing", Json::str(clearing)),
-            ("fromMerchantBalance", Json::str(settled)),
+            ("grossAmount", Json::str(gross)),
+            (
+                "rate",
+                Json::obj([("bps", bps.map_or(Json::Null, Json::int))]),
+            ),
         ]),
     )
 }
 
-fn pay_shortfall(recipe: &str, dispute: &str, amount: &str) -> Json {
+fn pay_partner_fee(
+    partner_id: &str,
+    module: &str,
+    payment_id: &str,
+    gross: &str,
+    bps: Option<i64>,
+) -> Json {
     call(
-        recipe,
+        "partnerFeeEarn",
         Json::obj([
-            ("disputeId", Json::str(dispute)),
-            ("paymentId", Json::str("pay-cb-1")),
-            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("partnerId", Json::str(partner_id)),
+            ("module", Json::str(module)),
+            ("paymentId", Json::str(payment_id)),
             ("assetId", Json::str("USDC")),
-            ("rail", Json::str("card-sandbox")),
-            ("amount", Json::str(amount)),
+            ("grossAmount", Json::str(gross)),
+            (
+                "rate",
+                Json::obj([("bps", bps.map_or(Json::Null, Json::int))]),
+            ),
         ]),
     )
 }
 
 #[test]
-fn pay_a_chargeback_moves_a_merchants_pot_so_the_custody_layer_off_refuses_it_and_the_funds_cover_still_books()
- {
-    let Some((_db, k)) = pay_door(false) else {
+fn pay_outside_custody_fees_book_once_each_and_a_blank_rate_and_a_wrong_caller_are_refused() {
+    let Some((_db, k)) = pay_door() else {
         return;
     };
-    let fund = usdc_account("house", "insurance-fund", "available", None);
-    seed_quote(
-        &k,
-        "deposit:test:insurance-fund",
-        fund.clone(),
-        "USDC",
-        "10",
+    let fees = usdc_account("house", "fees:pay", "available", None);
+    let merchant_recv = usdc_account(
+        "treasury",
+        &format!("charge-receivable:pay.{PAY_MERCHANT}"),
+        "available",
+        None,
     );
-    for body in [
-        pay_chargeback("chargebackOpen", "dsp_1", "30", "5"),
-        pay_chargeback("chargebackWon", "dsp_1", "30", "5"),
-    ] {
-        let (status, reply) = pay(&k, &body);
-        assert_eq!(
-            (status, code(&reply).as_deref()),
-            (412, Some(CUSTODY_LAYER_OFF)),
-            "{}",
-            reply.compact()
-        );
-    }
-    assert_eq!(k.rows("pay.chargeback.open:dsp_1"), 0);
-    booked(pay(
+    let partner_recv = usdc_account(
+        "treasury",
+        "partner-fee-receivable:card-sandbox",
+        "available",
+        None,
+    );
+    let mfee = pay_merchant_fee("pay", PAY_PAYMENT_ID, "100", Some(100));
+    let m1 = booked(pay(&k, &mfee));
+    let m2 = booked(pay(&k, &mfee));
+    assert_eq!(s(&m1, "txId"), s(&m2, "txId"));
+    assert_eq!(
+        k.rows(&format!("merchant-fee:earned:pay:{PAY_PAYMENT_ID}")),
+        1
+    );
+    assert_eq!(
+        (k.bal(&fees), k.bal(&merchant_recv)),
+        ("1".to_owned(), "-1".to_owned())
+    );
+    let (status, body) = pay(&k, &pay_merchant_fee("pay", "pay-blank-1", "100", None));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.merchant_fee_unset")),
+        "{}",
+        body.compact()
+    );
+    let wrong_module = pay_merchant_fee("trade", "pay-mod-1", "100", Some(100));
+    let (status, body) = pay(&k, &wrong_module);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.recipe_required")),
+        "{}",
+        body.compact()
+    );
+    let (status, body) = k.keyed("svc-agents", "/trpc/postRecipe", &wrong_module);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+    let pfee = pay_partner_fee("card-sandbox", "pay", PAY_PAYMENT_ID, "100", Some(250));
+    booked(pay(&k, &pfee));
+    booked(pay(&k, &pfee));
+    assert_eq!(
+        k.rows(&format!("partner-fee:earned:card-sandbox:{PAY_PAYMENT_ID}")),
+        1
+    );
+    assert_eq!(
+        (k.bal(&fees), k.bal(&partner_recv)),
+        ("3.5".to_owned(), "-2.5".to_owned())
+    );
+    let (status, body) = pay(
         &k,
-        &pay_shortfall("chargebackShortfall", "dsp_1", "10"),
-    ));
-    assert_eq!(k.bal(&fund), "0");
+        &pay_partner_fee("card-sandbox", "pay", "pay-blank-2", "100", None),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.partner_fee_rate_unset")),
+        "{}",
+        body.compact()
+    );
+    let (status, body) = k.keyed(
+        "svc-agents",
+        "/trpc/postRecipe",
+        &pay_partner_fee("card-sandbox", "pay", "pay-unauth", "1", Some(250)),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
 }
 
 #[test]

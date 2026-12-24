@@ -2,10 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { houseFees, insuranceFund, marketMaker, orderHoldAccount, railBoundary, userAvailable } from '../accounts.js';
-import { MemoryLedger } from '../memory-ledger.js';
-import { formatAmount, parseAmount as amt } from '../money.js';
+import { describe, expect, it } from 'vitest';
 import { recipes, type RecipeName } from './index.js';
 import {
   RECIPE_SOCKETS,
@@ -115,98 +112,14 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
 }
 
 const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
-  { name: 'marketMakerSeedFund', fingerprint: 'f0ed307f9c4c' },
-  { name: 'tradeFillFeeCorrection', fingerprint: '1948c544d9f1' },
-  { name: 'orderHoldAmend', fingerprint: 'eb8454c78c05' },
-  { name: 'marketListingFee', fingerprint: 'c7ac508ec159' },
-  { name: 'marketPremiumPlacement', fingerprint: '7bdb3be8e070' },
   { name: 'academyPurchase', fingerprint: 'e2d6ee265438' },
   { name: 'academyPurchaseRefund', fingerprint: '0021da0c46b2' },
-  { name: 'marketPurchase', fingerprint: 'e77fed85d908' },
-  { name: 'marketPurchaseHold', fingerprint: 'f466e230c7d5' },
-  { name: 'marketPurchaseRefund', fingerprint: '7336ddfc744c' },
-  { name: 'marketPurchaseRelease', fingerprint: 'f2f38f161a93' },
-  { name: 'buybackOrderHold', fingerprint: 'f006107ab0ec' },
-  { name: 'buybackOrderHoldRelease', fingerprint: '1fa8881e4bc8' },
-  { name: 'buybackTakerFill', fingerprint: 'e00606eaf273' },
-  { name: 'bankTransferReversal', fingerprint: '56a8770216cd' },
   { name: 'feeSharePayOut', fingerprint: '8c5f9df47085' },
   { name: 'partnerFeeSettle', fingerprint: 'fa297367e6cc' },
   { name: 'feeGiveBackOwe', fingerprint: '3c7e9fe3e86f' },
   { name: 'feeGiveBackPayOut', fingerprint: 'f7f6a98f3e44' },
-  { name: 'futuresInsuranceTopup', fingerprint: '2d8edd9251a5' },
-  { name: 'subAccountTransfer', fingerprint: 'aaa5700f0086' },
-  { name: 'burn', fingerprint: 'e8507c42df5e' },
-  { name: 'mintEmission', fingerprint: '7606a5226ce8' },
-  { name: 'businessApprovalHold', fingerprint: 'ec44b1ea0276' },
-  { name: 'businessApprovalRelease', fingerprint: 'ec44b1ea0276' },
-  { name: 'businessApprovalSettle', fingerprint: 'ec44b1ea0276' },
-  { name: 'businessPayroll', fingerprint: 'ec44b1ea0276' },
-  { name: 'earnDeposit', fingerprint: 'ec44b1ea0276' },
-  { name: 'earnInterest', fingerprint: 'ec44b1ea0276' },
-  { name: 'earnPoolFund', fingerprint: 'ec44b1ea0276' },
-  { name: 'earnWithdraw', fingerprint: 'ec44b1ea0276' },
-  { name: 'loanBadDebt', fingerprint: 'ec44b1ea0276' },
-  { name: 'loanCollateralLock', fingerprint: 'ec44b1ea0276' },
-  { name: 'loanCollateralRelease', fingerprint: 'ec44b1ea0276' },
-  { name: 'loanDraw', fingerprint: 'ec44b1ea0276' },
-  { name: 'loanLiquidate', fingerprint: 'ec44b1ea0276' },
-  { name: 'loanRepay', fingerprint: 'ec44b1ea0276' },
-  { name: 'loanReserveFund', fingerprint: 'ec44b1ea0276' },
-  { name: 'deposit', fingerprint: 'ec44b1ea0276' },
-  { name: 'payReceivedHold', fingerprint: 'ec44b1ea0276' },
-  { name: 'payReceivedRelease', fingerprint: 'ec44b1ea0276' },
-  { name: 'payReceivedReturn', fingerprint: 'ec44b1ea0276' },
-  { name: 'withdrawHold', fingerprint: 'ec44b1ea0276' },
-  { name: 'withdrawReverse', fingerprint: 'ec44b1ea0276' },
-  { name: 'withdrawSettle', fingerprint: 'ec44b1ea0276' },
-  { name: 'escrowLock', fingerprint: '2b1e30fcd18a' },
-  { name: 'escrowRelease', fingerprint: '2b1e30fcd18a' },
-  { name: 'escrowRefund', fingerprint: '2b1e30fcd18a' },
-  { name: 'stake', fingerprint: '1b2652bd8dc4' },
-  { name: 'unstake', fingerprint: '1b2652bd8dc4' },
-  { name: 'staffHoldPlace', fingerprint: '471974fb3e4e' },
-  { name: 'staffHoldRelease', fingerprint: '471974fb3e4e' },
-  { name: 'staffHoldConfirm', fingerprint: '471974fb3e4e' },
-  { name: 'campaignRewardUnlock', fingerprint: 'a2c7f4c1eb98' },
-  { name: 'feeCharge', fingerprint: 'f36e52ed213e' },
-  { name: 'futuresFundingPay', fingerprint: '48c653f5312b' },
-  { name: 'futuresMarginAdd', fingerprint: '48c653f5312b' },
-  { name: 'futuresMarginLock', fingerprint: '48c653f5312b' },
-  { name: 'futuresMarginRelease', fingerprint: '48c653f5312b' },
-  { name: 'futuresOrderMarginApply', fingerprint: '48c653f5312b' },
-  { name: 'futuresOrderMarginHold', fingerprint: '48c653f5312b' },
-  { name: 'futuresOrderMarginRelease', fingerprint: '48c653f5312b' },
-  { name: 'futuresRealizeLoss', fingerprint: '48c653f5312b' },
-  { name: 'futuresRealizeProfit', fingerprint: '48c653f5312b' },
-  { name: 'marketMakerMakerFill', fingerprint: '48c653f5312b' },
-  { name: 'marketMakerOrderHold', fingerprint: '48c653f5312b' },
-  { name: 'marketMakerOrderHoldRelease', fingerprint: '48c653f5312b' },
-  { name: 'orderHold', fingerprint: '48c653f5312b' },
-  { name: 'orderHoldRelease', fingerprint: '48c653f5312b' },
-  { name: 'tradeFill', fingerprint: '48c653f5312b' },
-  { name: 'tradeFillMakerRebate', fingerprint: '48c653f5312b' },
-  { name: 'rewardPay', fingerprint: 'a4b6902930d4' },
-  { name: 'depositReverse', fingerprint: '0243d7d0bbd1' },
-  { name: 'withdrawReturned', fingerprint: '1203f5332b80' },
-  { name: 'paymentCapture', fingerprint: '95c376f97742' },
-  { name: 'paymentRefund', fingerprint: '71c4a5f9fe0d' },
-  { name: 'paymentRefundReverse', fingerprint: '9b2517c7eabf' },
   { name: 'merchantFeeEarn', fingerprint: '53ec059384aa' },
   { name: 'partnerFeeEarn', fingerprint: '516de354a608' },
-  { name: 'merchantSettlement', fingerprint: '2f08953831ed' },
-  { name: 'merchantProceedsPayoutHold', fingerprint: 'a3b21b5edcbd' },
-  { name: 'merchantProceedsPayoutSettle', fingerprint: '022168997cde' },
-  { name: 'merchantProceedsPayoutReverse', fingerprint: '7f1fb10a1538' },
-  { name: 'chargebackOpen', fingerprint: 'c5cb7f99a8de' },
-  { name: 'chargebackShortfall', fingerprint: '6cbaa6287dcd' },
-  { name: 'chargebackWon', fingerprint: '0898322b8993' },
-  { name: 'chargebackShortfallRecovered', fingerprint: '9284588ec41f' },
-  { name: 'fxConversionHold', fingerprint: '0ec52d2e43f4' },
-  { name: 'fxConversionRelease', fingerprint: '21bb57983ad0' },
-  { name: 'fxConversion', fingerprint: 'e09d10a9f945' },
-  { name: 'fxConversionReverse', fingerprint: '65eaadc2b2ce' },
-  { name: 'fxConversionLateFill', fingerprint: '58c476f6deb7' },
 ];
 
 describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
@@ -219,11 +132,11 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     expect(inventory.live.length + inventory.sockets.length).toBe(inventory.recipes.length);
   });
 
-  it('pins live vs §13 socket counts on tip (107 = 15 live + 92 socket)', () => {
+  it('pins live vs §13 socket counts on tip (22 = 14 live + 8 socket)', () => {
     const counts = countByKind(inventory);
-    expect(counts).toEqual({ live: 15, socket: 92 });
-    expect(inventory.recipes).toHaveLength(107);
-    expect(liveRecipeKeys(inventory)).toHaveLength(15);
+    expect(counts).toEqual({ live: 14, socket: 8 });
+    expect(inventory.recipes).toHaveLength(22);
+    expect(liveRecipeKeys(inventory)).toHaveLength(14);
     expect(socketRecipeKeys(inventory)).toEqual(PINNED_SOCKETS.map((s) => s.name).sort());
   });
 
@@ -251,137 +164,5 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
     for (const name of callers.keys()) {
       expect(inventory.recipes, `unknown production recipes.${name}`).toContain(name);
     }
-  });
-});
-
-describe('D26-P2-11 executed MemoryLedger for §13 socket recipes', () => {
-  let ledger: MemoryLedger;
-  const USER = '11111111-1111-4111-8111-111111111111';
-  const MERCHANT = '22222222-2222-4222-8222-222222222222';
-
-  beforeEach(() => {
-    ledger = new MemoryLedger();
-  });
-
-  it('marketMakerSeedFund conserves (socket — ops seed door)', async () => {
-    await ledger.post(recipes.marketMakerSeedFund({ assetId: 'USDT', amount: amt('100'), seedId: 'd26-mm' }));
-    expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('100');
-    expect(formatAmount((await ledger.balance(railBoundary('mm-seed', 'USDT'))).amount)).toBe('-100');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('futuresMarginAdd conserves (live — isolated re-leverage extra lock)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('200'), rail: 'test', railRef: 'd26-add' }));
-    await ledger.post(recipes.futuresMarginLock({ positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('100') }));
-    await ledger.post(recipes.futuresMarginAdd({ positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('50'), sequence: 1 }));
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('50');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('orderHoldAmend conserves (socket — qty-up extra hold, same pot as orderHold)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('200'), rail: 'test', railRef: 'd26-amend' }));
-    await ledger.post(recipes.orderHold({ orderId: 'o-1', userId: USER, assetId: 'USDT', amount: amt('100') }));
-    await ledger.post(recipes.orderHoldAmend({ orderId: 'o-1', userId: USER, assetId: 'USDT', amount: amt('50'), sequence: 1 }));
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('50');
-    expect(formatAmount((await ledger.balance(orderHoldAccount(USER, 'USDT', 'o-1'))).amount)).toBe('150');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('futuresInsuranceTopup conserves (socket — no service posts it)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('80'), rail: 'test', railRef: 'd26-ins' }));
-    await ledger.post(
-      recipes.feeCharge({
-        chargeId: 'd26-fee',
-        userId: USER,
-        module: 'trade',
-        mode: 'asset',
-        assetId: 'USDT',
-        amount: amt('80'),
-      }),
-    );
-    await ledger.post(recipes.futuresInsuranceTopup({ topupId: 'd26-top', assetId: 'USDT', amount: amt('80') }));
-    expect(formatAmount((await ledger.balance(insuranceFund('USDT'))).amount)).toBe('80');
-    expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('0');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('chargebackOpen + shortfall conserves (socket — no service posts it)', async () => {
-    await ledger.post(
-      recipes.paymentCapture({
-        paymentId: 'pay-d26',
-        merchantId: MERCHANT,
-        assetId: 'USDT',
-        amount: amt('100'),
-        rail: 'card-sandbox',
-        railRef: 'ch_d26',
-      }),
-    );
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('40'), rail: 'test', railRef: 'd26-cb-ins' }));
-    await ledger.post(
-      recipes.feeCharge({
-        chargeId: 'd26-cb-fee',
-        userId: USER,
-        module: 'trade',
-        mode: 'asset',
-        assetId: 'USDT',
-        amount: amt('40'),
-      }),
-    );
-    await ledger.post(recipes.futuresInsuranceTopup({ topupId: 'd26-cb-top', assetId: 'USDT', amount: amt('40') }));
-
-    await ledger.post(
-      recipes.chargebackOpen({
-        disputeId: 'disp-1',
-        paymentId: 'pay-d26',
-        merchantId: MERCHANT,
-        merchantUserId: USER,
-        assetId: 'USDT',
-        fromClearing: amt('60'),
-        fromMerchantBalance: amt('0'),
-        rail: 'card-sandbox',
-      }),
-    );
-    await ledger.post(
-      recipes.chargebackShortfall({
-        disputeId: 'disp-1',
-        paymentId: 'pay-d26',
-        merchantId: MERCHANT,
-        assetId: 'USDT',
-        amount: amt('40'),
-        rail: 'card-sandbox',
-      }),
-    );
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('marketListingFee conserves (socket — D26-P1-M2 vendor fee)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('25'), rail: 'test', railRef: 'd26-list' }));
-    await ledger.post(
-      recipes.marketListingFee({
-        listingId: 'listing-d26',
-        vendorUserId: USER,
-        assetId: 'USDT',
-        amount: amt('25'),
-      }),
-    );
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('0');
-    expect(formatAmount((await ledger.balance(houseFees('market', 'USDT'))).amount)).toBe('25');
-    expect(ledger.reconcile()).toEqual({ ok: true });
-  });
-
-  it('marketPremiumPlacement conserves (socket — D26-P1-M2 placement fee)', async () => {
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: amt('15'), rail: 'test', railRef: 'd26-prem' }));
-    await ledger.post(
-      recipes.marketPremiumPlacement({
-        placementId: 'place-d26',
-        listingId: 'listing-d26',
-        vendorUserId: USER,
-        assetId: 'USDT',
-        amount: amt('15'),
-      }),
-    );
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'USDT'))).amount)).toBe('0');
-    expect(formatAmount((await ledger.balance(houseFees('market', 'USDT'))).amount)).toBe('15');
-    expect(ledger.reconcile()).toEqual({ ok: true });
   });
 });

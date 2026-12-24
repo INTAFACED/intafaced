@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { isRecord } from '@intafaced/contracts/guards';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
+import { useRunning } from '../../../../shared/running';
 import type { LadderDraft } from './ladder-plan';
 import type { LeverageDraft } from './MarginStep';
 import { isEntryKind, type EntryKind } from '../../venue/waiting-entry';
@@ -101,8 +102,12 @@ type Kept = readonly (readonly [string, unknown])[];
 
 const MOST_KEPT = 40;
 const LONGEST_TEXT = 64;
+const DRAFT_FLUSH_MS = 250;
 const nameOf = (owner: string) => `if.venue.ticket.${owner.toLowerCase()}`;
 const memory = new Map<string, Kept>();
+const parsedCache = new Map<string, { store: Store; raw: string | null; kept: Kept }>();
+const pendingWrites = new Map<string, { store: Store; beforeRaw: string | null; kept: Kept; timer: ReturnType<typeof setTimeout> }>();
+let flushWired = false;
 
 function tabStore(): Store | null {
   try {
@@ -112,16 +117,57 @@ function tabStore(): Store | null {
   }
 }
 
+function flushWrite(name: string): void {
+  const pending = pendingWrites.get(name);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingWrites.delete(name);
+  try {
+    const raw = JSON.stringify(pending.kept);
+    pending.store.setItem(name, raw);
+    parsedCache.set(name, { store: pending.store, raw, kept: pending.kept });
+  } catch {}
+}
+
+function flushAllPending(): void {
+  for (const name of Array.from(pendingWrites.keys())) flushWrite(name);
+}
+
+function ensureFlushOnHide(): void {
+  if (flushWired || typeof window === 'undefined') return;
+  flushWired = true;
+  window.addEventListener('pagehide', flushAllPending);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushAllPending();
+    });
+  }
+}
+
 function keptOf(owner: string, store: Store | null): Kept {
   const name = nameOf(owner);
   try {
     if (store === null) return memory.get(name) ?? [];
+    const pending = pendingWrites.get(name);
+    if (pending && pending.store === store) {
+      const currentRaw = store.getItem(name);
+      if (currentRaw === pending.beforeRaw) return pending.kept;
+      clearTimeout(pending.timer);
+      pendingWrites.delete(name);
+    }
     const raw = store.getItem(name);
-    if (raw === null) return [];
+    const cached = parsedCache.get(name);
+    if (cached && cached.store === store && cached.raw === raw) return cached.kept;
+    if (raw === null) {
+      parsedCache.set(name, { store, raw: null, kept: [] });
+      return [];
+    }
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed)
+    const kept: Kept = Array.isArray(parsed)
       ? parsed.filter((one): one is [string, unknown] => Array.isArray(one) && one.length === 2 && typeof one[0] === 'string')
       : [];
+    parsedCache.set(name, { store, raw, kept });
+    return kept;
   } catch {
     return memory.get(name) ?? [];
   }
@@ -175,12 +221,69 @@ export function writeDraft(owner: string, market: string, draft: TicketDraft | n
   const others = keptOf(owner, store).filter(([at]) => at !== market);
   const next: Kept = draft === null ? others : [...others, [market, draft] as const].slice(-MOST_KEPT);
   memory.set(name, next);
+  const pending = pendingWrites.get(name);
+  if (pending) {
+    clearTimeout(pending.timer);
+    pendingWrites.delete(name);
+  }
+  if (!store) return;
   try {
-    store?.setItem(name, JSON.stringify(next));
+    const raw = JSON.stringify(next);
+    store.setItem(name, raw);
+    parsedCache.set(name, { store, raw, kept: next });
   } catch {}
 }
 
-const sameDraft = (a: TicketDraft, b: TicketDraft): boolean => JSON.stringify(a) === JSON.stringify(b);
+function writeDraftDeferred(owner: string, market: string, draft: TicketDraft): void {
+  const store = tabStore();
+  if (!store) return writeDraft(owner, market, draft, null);
+  const name = nameOf(owner);
+  const others = keptOf(owner, store).filter(([at]) => at !== market);
+  const next: Kept = [...others, [market, draft] as const].slice(-MOST_KEPT);
+  memory.set(name, next);
+  const existing = pendingWrites.get(name);
+  const beforeRaw = existing && existing.store === store ? existing.beforeRaw : store.getItem(name);
+  if (existing) clearTimeout(existing.timer);
+  ensureFlushOnHide();
+  const timer = setTimeout(() => flushWrite(name), DRAFT_FLUSH_MS);
+  pendingWrites.set(name, { store, beforeRaw, kept: next, timer });
+}
+
+export function sameDraft(a: TicketDraft, b: TicketDraft): boolean {
+  if (a === b) return true;
+  return (
+    a.type === b.type &&
+    a.entersOn === b.entersOn &&
+    a.triggerPrice === b.triggerPrice &&
+    a.ladder === b.ladder &&
+    a.ladderDraft.start === b.ladderDraft.start &&
+    a.ladderDraft.end === b.ladderDraft.end &&
+    a.ladderDraft.count === b.ladderDraft.count &&
+    a.unit === b.unit &&
+    a.typedIn === b.typedIn &&
+    a.size === b.size &&
+    a.value === b.value &&
+    a.share === b.share &&
+    a.fromRisk === b.fromRisk &&
+    a.risk === b.risk &&
+    a.price === b.price &&
+    a.priceTyped === b.priceTyped &&
+    a.adjustPrice === b.adjustPrice &&
+    a.marginAsset === b.marginAsset &&
+    a.exitUnit === b.exitUnit &&
+    a.takeProfit.unit === b.takeProfit.unit &&
+    a.takeProfit.text === b.takeProfit.text &&
+    a.stopLoss.unit === b.stopLoss.unit &&
+    a.stopLoss.text === b.stopLoss.text &&
+    a.reduceOnly === b.reduceOnly &&
+    a.label === b.label &&
+    a.tif === b.tif &&
+    a.leverage.times === b.leverage.times &&
+    a.leverage.mode === b.leverage.mode &&
+    a.sizeTyped === b.sizeTyped &&
+    a.typeChosen === b.typeChosen
+  );
+}
 const withoutBookPrice = (draft: TicketDraft): TicketDraft => (draft.priceTyped ? draft : { ...draft, price: '' });
 
 type Standing = Pick<StandingOrder, 'type' | 'size'>;
@@ -215,6 +318,7 @@ export interface TicketDraftPlace {
 }
 
 export function useTicketDraft({ owner, market, blank, offers, standing = NOTHING_STANDS }: TicketDraftPlace) {
+  useRunning(useMemo(() => ({ start: () => {}, stop: () => flushWrite(nameOf(owner)) }), [owner]));
   const [draft, setDraft] = useState<TicketDraft>(() => {
     const kept = readDraft(owner, market);
     return kept && offers(kept) ? kept : blank;
@@ -238,7 +342,8 @@ export function useTicketDraft({ owner, market, blank, offers, standing = NOTHIN
     };
     latest.current = next;
     const alreadySent = lastSent.current !== null && same(withoutBookPrice(next), lastSent.current);
-    writeDraft(owner, market, alreadySent || same(next, start) ? null : next);
+    if (alreadySent || same(next, start)) writeDraft(owner, market, null);
+    else writeDraftDeferred(owner, market, next);
     setDraft(next);
   };
   const sent = (whole: boolean) => {

@@ -97,10 +97,7 @@ test('each shared part is found directly, through a computed subcommand, and thr
   assert.deepEqual([...directWorld("await me.get('/api/v1/orders/open?symbol=BTC%2FUSDT')")], []);
   assert.deepEqual([...directWorld("await fetch(`${EDGE}/api/v1/orders/open`, { headers }); await page.goto('/x');")], []);
   assert.deepEqual([...directWorld("await fetch(`${EDGE}/api/v1/orders`, { method: 'GET', headers });")], []);
-  assert.deepEqual(
-    [...directWorld("tool('local-test-gates.mjs', 'verify'); tool('local-test-stack.mjs', 'fund', email, 'USDT', '10')")],
-    [],
-  );
+  assert.deepEqual([...directWorld("tool('local-test-gates.mjs', 'verify')")], []);
 });
 
 test('a helper passes on what the helpers it calls change, however deep', () => {

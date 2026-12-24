@@ -212,16 +212,14 @@ impl Kit {
         let p = Posting::new(
             Arc::new(MemoryBus::default()),
             "svc-ledger".to_owned(),
-            true,
             EngineOptions {
                 conflict: Conflict::Refuse,
                 clock_skew_bound_ms: None,
                 clock_ms,
             },
-            false,
             None,
         );
-        posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
+        support::engine_post(&self.store, &p, &request);
     }
 
     fn post_own_asset(
@@ -239,13 +237,11 @@ impl Kit {
         let p = Posting::new(
             Arc::new(MemoryBus::default()),
             "svc-ledger".to_owned(),
-            true,
             EngineOptions {
                 conflict: Conflict::Refuse,
                 clock_skew_bound_ms: None,
                 clock_ms: system_ms,
             },
-            false,
             None,
         );
         posting::post(&self.store, &p, None, "dual", &request, None).unwrap();

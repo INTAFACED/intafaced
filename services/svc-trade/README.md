@@ -35,7 +35,7 @@ The ledger lets this service post our own money only (project-state decision PR 
 
 ## Operations
 
-- `TRADE_SPOT_ENABLED` and `TRADE_FUTURES_ENABLED` are about our own markets and stay `false`; the venue's markets don't read them.
+- `TRADE_FUTURES_ENABLED` opens the practice options and nothing else; the venue's markets don't read it.
 - `trade.markets` is the only authority on what we list, and which markets list or delist is the owner's decision. A delisting or halt stops new risk.
 - An algo parent is a schedule: it never holds a balance, hold or fill. Its children are ordinary venue orders. An algo fee or a default participation rate is the owner's.
 - Copy: `TRADE_COPY_FEE_SHARE_LAW` is 1000 bps (D26-P0-02); blank `TRADE_COPY_JURISDICTION_LAW` refuses, never seed region codes (D26-P0-15). The list comes from the owner and counsel; never infer one from KYC tier, IP, `INTAFACED_SANCTIONS_REGIONS` or the jurisdiction matrix.

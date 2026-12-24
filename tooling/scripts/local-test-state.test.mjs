@@ -43,7 +43,7 @@ try {
   assert.equal(JSON.parse(result.stdout).stateDir, state);
   assert.equal(fs.existsSync(state), false, 'plan must remain read-only');
   for (const [script, args] of [
-    ['local-test-stack.mjs', ['fund', 'test@example.invalid', 'USDT', '1']],
+    ['local-test-stack.mjs', ['seed-own-record', 'venue', 'test-venue', 'USDT', '1', '--ref', 'test-1']],
     ['local-test-gates.mjs', ['apply']],
   ]) {
     result = run(script, ...args);
@@ -57,7 +57,7 @@ try {
   else process.env.LOCAL_STACK_STATE = previous;
   fs.rmSync(home, { recursive: true, force: true });
 }
-console.log('local-test-state: helper isolation, read-only plan and fund refusal passed');
+console.log('local-test-state: helper isolation, read-only plan and refusals without a stack passed');
 
 const stateDir = '/fixture/fresh';
 const repo = '/fixture/checkout';

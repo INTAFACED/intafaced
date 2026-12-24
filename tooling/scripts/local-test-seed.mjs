@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * LOCAL TEST CONTENT — labelled rows so Earn, Convert and P2P show data.
+ * LOCAL TEST CONTENT — labelled rows so P2P and Home show data.
  *
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs apply  [--state <dir>]
  *   LOCAL_TEST=1 node tooling/scripts/local-test-seed.mjs home   [--notice-minutes <n>] [--state <dir>]
@@ -13,14 +13,11 @@
  * Refuses (exit 2, no file write, no database) unless LOCAL_TEST=1, NODE_ENV is
  * not production, APP_ENV (if set) is dev or test, the marker is a local test
  * stack, and every database URL is built only from that directory's secrets.json
- * and marker (loopback, marker postgres port). Ledger posts go to 127.0.0.1 on
- * the marker's ledger port. DATABASE_URL and LEDGER_URL in the environment are
- * not read.
+ * and marker (loopback, marker postgres port). DATABASE_URL in the environment
+ * is not read.
  *
- * Money moves only through packages/ledger-client recipes into that local ledger.
- * Earn reserves are a labelled TEST deposit on rail `local-test` into
- * `LOCAL_TEST_FUNDER_ID`, then a move from that funder's available balance.
- * Values below are illustrative TEST numbers. They are not production defaults.
+ * It posts nothing in our ledger: a TEST person's money is where launch keeps it,
+ * at the TEST partner or on their own TEST venue account.
  * Docs: docs/LOCAL-TEST-STACK.md (section "Local test content").
  */
 import { createRequire } from 'node:module';
@@ -29,9 +26,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { HOME_NOTICE_DAYS, applyHome, homeStatus } from './local-test-home.mjs';
-import { custodyLayerOf, localStackState } from './local-test-state.mjs';
+import { localStackState } from './local-test-state.mjs';
 import { GATE_URL, stackUrl } from './local-test-facts.mjs';
 import { profileOff } from './local-stack-profile.mjs';
 
@@ -41,30 +37,9 @@ const REPO = path.resolve(path.dirname(SCRIPT), '..', '..');
 const MARKER_FILE = 'LOCAL-TEST-STACK.json';
 const MARKER_KIND = 'intafaced-local-test-stack';
 export const FUNDS_LABEL = 'LOCAL TEST FUNDS — not real money';
-const LOCAL_TEST_FUNDER_ID = '00000000-0000-4000-8000-00000000c0de';
-const NAME_PREFIX = 'TEST · ';
-const NAME_SUFFIX = '(local test, not a real rate)';
 export const P2P_METHOD_ID = 'local_test_bank';
 const P2P_COUNTRY = '*';
 const P2P_LABEL = 'TEST bank transfer (local test, not a real rail)';
-const LIST_LIMIT = 200;
-
-const DECIMAL = /^\d+(\.\d+)?$/;
-
-export const TEST_EARN = [
-  { slug: 'usdt-flexible', assetId: 'USDT', kind: 'flexible', aprBps: 400, termDays: null, reserve: '1000000' },
-  { slug: 'usdt-fixed-30d', assetId: 'USDT', kind: 'fixed', aprBps: 600, termDays: 30, reserve: '1000000' },
-  { slug: 'usdc-flexible', assetId: 'USDC', kind: 'flexible', aprBps: 350, termDays: null, reserve: '1000000' },
-  { slug: 'btc-flexible', assetId: 'BTC', kind: 'flexible', aprBps: 100, termDays: null, reserve: '10' },
-];
-
-export const TEST_HOUSE_INVENTORY = [
-  { assetId: 'BTC', amount: '100' },
-  { assetId: 'ETH', amount: '1000' },
-  { assetId: 'USDT', amount: '5000000' },
-  { assetId: 'USDC', amount: '5000000' },
-  { assetId: 'IFC', amount: '1000000' },
-];
 
 const TEST_P2P_FIELDS = [
   { key: 'holder', label: 'TEST holder name' },
@@ -86,60 +61,8 @@ function defaultStateDir(env = process.env) {
   }
 }
 
-function earnPoolName(row) {
-  const kind = row.kind === 'fixed' ? `fixed ${row.termDays} days` : 'flexible';
-  return `${NAME_PREFIX}${row.assetId} ${kind} ${row.aprBps} bps ${NAME_SUFFIX}`;
-}
-
-function earnFundingId(row) {
-  return `local-test-seed-${row.slug}`;
-}
-
-function houseSeedId(assetId) {
-  return `LOCAL-TEST-seed-house-${assetId}-v1`;
-}
-
-function assertDecimal(label, value) {
-  if (typeof value !== 'string' || !DECIMAL.test(value)) {
-    throw new GuardError(`refusing: ${label} must be an exact decimal string (got ${JSON.stringify(value)})`);
-  }
-}
-
-function assertLabelledName(name) {
-  if (!name.startsWith(NAME_PREFIX) || !name.endsWith(NAME_SUFFIX)) {
-    throw new GuardError(`refusing: TEST name is missing its label: ${name}`);
-  }
-}
-
-function assertTestTables() {
-  const slugs = new Set();
-  for (const row of TEST_EARN) {
-    if (slugs.has(row.slug)) throw new GuardError(`refusing: duplicate earn slug ${row.slug}`);
-    slugs.add(row.slug);
-    assertLabelledName(earnPoolName(row));
-    assertDecimal(`earn reserve ${row.slug}`, row.reserve);
-    if (row.kind === 'fixed' && !(Number.isInteger(row.termDays) && row.termDays > 0)) {
-      throw new GuardError(`refusing: fixed earn pool ${row.slug} needs a term in days`);
-    }
-    if (row.kind === 'flexible' && row.termDays != null) {
-      throw new GuardError(`refusing: flexible earn pool ${row.slug} must not set a term`);
-    }
-  }
-  const assets = new Set();
-  for (const row of TEST_HOUSE_INVENTORY) {
-    if (assets.has(row.assetId)) throw new GuardError(`refusing: duplicate house asset ${row.assetId}`);
-    assets.add(row.assetId);
-    assertDecimal(`house ${row.assetId}`, row.amount);
-  }
-}
-
 function codeOf(err) {
   return err && typeof err === 'object' && 'code' in err ? err.code : undefined;
-}
-
-function absentBalance(amount) {
-  if (amount == null || amount === '') return true;
-  return /^0+(?:\.0+)?$/.test(String(amount));
 }
 
 const defaultIo = {
@@ -182,12 +105,6 @@ function databaseUrl(role, secrets, marker) {
   return `postgres://${encodeURIComponent(role)}:${encodeURIComponent(password)}@${host}:${markerPort}/${name}`;
 }
 
-function ledgerUrlOf(marker) {
-  const port = marker?.ports?.ledger;
-  if (port == null || !/^\d+$/.test(String(port))) throw new GuardError('refusing: marker has no ledger port');
-  return `http://127.0.0.1:${port}`;
-}
-
 export function guardSeed(env, stateDir, io = defaultIo) {
   if (env.LOCAL_TEST === undefined) {
     throw new GuardError('refusing: set LOCAL_TEST=1 to confirm this is the local test stack on this machine.');
@@ -215,136 +132,15 @@ export function guardSeed(env, stateDir, io = defaultIo) {
   if (!io.existsSync(secretsPath)) throw new GuardError(`refusing: secrets ${secretsPath} not found.`);
   const secrets = readJson(io, secretsPath, 'secrets.json');
 
-  const bankUrl = databaseUrl('svc_bank', secrets, marker);
   const p2pUrl = databaseUrl('svc_p2p', secrets, marker);
-  const ledgerUrl = ledgerUrlOf(marker);
-  for (const url of [bankUrl, p2pUrl]) {
-    const parsed = new URL(url);
-    if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
-      throw new GuardError(`refusing: database host "${parsed.hostname}" is not loopback (127.0.0.1 or localhost)`);
-    }
-    if (parsed.port !== String(marker.ports.postgres)) {
-      throw new GuardError(`refusing: database port ${parsed.port} is not the marker postgres port ${marker.ports.postgres}`);
-    }
+  const parsed = new URL(p2pUrl);
+  if (parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
+    throw new GuardError(`refusing: database host "${parsed.hostname}" is not loopback (127.0.0.1 or localhost)`);
   }
-  const ledger = new URL(ledgerUrl);
-  if (ledger.hostname !== '127.0.0.1' || ledger.port !== String(marker.ports.ledger)) {
-    throw new GuardError('refusing: ledger URL is not 127.0.0.1 on the marker ledger port');
+  if (parsed.port !== String(marker.ports.postgres)) {
+    throw new GuardError(`refusing: database port ${parsed.port} is not the marker postgres port ${marker.ports.postgres}`);
   }
-  const recordsPath = path.join(stateDir, 'run', 'processes.json');
-  const custodyLayer =
-    marker.runtime === 'compose'
-      ? custodyLayerOf({ ledger: { custodyLayer: marker.custodyLayer } })
-      : custodyLayerOf(io.existsSync(recordsPath) ? readJson(io, recordsPath, 'run/processes.json') : {});
-  return { stateDir, marker, bankUrl, p2pUrl, ledgerUrl, internal: secrets.internal, custodyLayer };
-}
-
-export function toWire(request, formatAmount) {
-  return {
-    idempotencyKey: request.idempotencyKey,
-    module: request.module,
-    reason: request.reason,
-    meta: { ...request.meta, label: FUNDS_LABEL },
-    entries: request.entries.map((entry) => ({
-      account: entry.account,
-      direction: entry.direction,
-      amount: formatAmount(entry.amount),
-    })),
-  };
-}
-
-async function postRecipe(deps, request) {
-  const wire = toWire(request, deps.formatAmount);
-  const posted = await deps.ledger.post(wire);
-  return { wire, posted };
-}
-
-async function openNamed(list, emptyCode) {
-  try {
-    return await list();
-  } catch (err) {
-    if (codeOf(err) === emptyCode) return [];
-    throw err;
-  }
-}
-
-async function fundFromLocalTestDeposit(deps, { slug, assetId, amount, recipe }) {
-  await postRecipe(
-    deps,
-    deps.recipes.deposit({
-      userId: LOCAL_TEST_FUNDER_ID,
-      assetId,
-      amount,
-      rail: 'local-test',
-      railRef: `LOCAL-TEST-seed-funder-${slug}-v1`,
-    }),
-  );
-  await postRecipe(deps, recipe(deps.userAvailable(LOCAL_TEST_FUNDER_ID, assetId)));
-}
-
-async function applyEarn(deps, rows = TEST_EARN) {
-  assertTestTables();
-  const open = await openNamed(() => deps.earn.listPools(undefined, LIST_LIMIT), 'bank.earn_rate_unset');
-  const openNames = new Set(open.filter((pool) => pool.status === undefined || pool.status === 'open').map((pool) => pool.name));
-  let created = 0;
-  let skipped = 0;
-  for (const row of rows) {
-    const name = earnPoolName(row);
-    assertLabelledName(name);
-    assertDecimal(name, row.reserve);
-    const existing = open.find((pool) => pool.name === name);
-    const pool =
-      existing ??
-      (await deps.earn.createPool({
-        assetId: row.assetId,
-        kind: row.kind,
-        name,
-        aprBps: row.aprBps,
-        termDays: row.kind === 'fixed' ? row.termDays : null,
-        minDeposit: deps.parseAmount('0'),
-      }));
-    if (existing && openNames.has(name)) skipped += 1;
-    else {
-      created += 1;
-      open.push(pool);
-      openNames.add(name);
-    }
-    const amount = deps.parseAmount(row.reserve);
-    await fundFromLocalTestDeposit(deps, {
-      slug: row.slug,
-      assetId: row.assetId,
-      amount,
-      recipe: (from) =>
-        deps.recipes.earnPoolFund({
-          poolId: pool.id,
-          fundingId: earnFundingId(row),
-          assetId: row.assetId,
-          amount,
-          from,
-        }),
-    });
-  }
-  return { created, skipped };
-}
-
-async function applyHouse(deps, rows = TEST_HOUSE_INVENTORY) {
-  assertTestTables();
-  let posted = 0;
-  for (const row of rows) {
-    assertDecimal(row.assetId, row.amount);
-    const amount = deps.parseAmount(row.amount);
-    await postRecipe(
-      deps,
-      deps.recipes.marketMakerSeedFund({
-        assetId: row.assetId,
-        amount,
-        seedId: houseSeedId(row.assetId),
-        rail: 'local-test',
-      }),
-    );
-    posted += 1;
-  }
-  return { posted };
+  return { stateDir, marker, p2pUrl };
 }
 
 async function applyP2p(deps) {
@@ -358,20 +154,10 @@ async function applyP2p(deps) {
   return { methodId: schema.methodId ?? P2P_METHOD_ID, label: schema.label ?? P2P_LABEL };
 }
 
-export const CUSTODY_OFF_SEED = 'not loaded: custody off (they hold customer money in our ledger; Later: custody journeys only)';
-
-export async function applyAll(deps, { custodyLayer = 'on', p2pOff = profileOff('p2p') } = {}) {
-  const off = custodyLayer === 'off';
-  const earn = off ? null : await applyEarn(deps);
-  const house = await applyHouse(deps);
+export async function applyAll(deps, { p2pOff = profileOff('p2p') } = {}) {
   const p2p = p2pOff ? null : await applyP2p(deps);
-  const lines = [
-    off ? `earn pools: ${CUSTODY_OFF_SEED}` : `earn pools: created ${earn.created}, skipped ${earn.skipped}`,
-    `house inventory: ${house.posted} assets posted on rail local-test`,
-    p2p ? `p2p method: ${p2p.methodId}` : 'p2p method: not loaded: svc-p2p is off in this profile',
-    FUNDS_LABEL,
-  ];
-  return { earn, house, p2p, lines };
+  const lines = [p2p ? `p2p method: ${p2p.methodId}` : 'p2p method: not loaded: svc-p2p is off in this profile', FUNDS_LABEL];
+  return { p2p, lines };
 }
 
 async function applyHomeContent(deps, { noticeMinutes } = {}) {
@@ -382,8 +168,6 @@ async function applyHomeContent(deps, { noticeMinutes } = {}) {
 }
 
 async function unseedAll(deps) {
-  const poolNames = TEST_EARN.map((row) => earnPoolName(row));
-  const pools = await deps.closePools(poolNames);
   let method = 'absent';
   try {
     const row = await deps.instruments.setMethodSchemaEnabled(P2P_METHOD_ID, P2P_COUNTRY, false, 'low_demand');
@@ -391,67 +175,21 @@ async function unseedAll(deps) {
   } catch (err) {
     if (codeOf(err) !== 'p2p.instrument_method_unknown') throw err;
   }
-  return {
-    pools,
-    method,
-    lines: [`earn pools closed: ${pools} (rows kept)`, `p2p method ${P2P_METHOD_ID}: ${method}`, 'ledger credits are not reversed'],
-  };
+  return { method, lines: [`p2p method ${P2P_METHOD_ID}: ${method}`] };
 }
 
 async function statusReport(deps, now = new Date()) {
   const asOf = now.toISOString();
-  const pools = await deps.readPools(TEST_EARN.map((row) => earnPoolName(row)));
   const method = await deps.instruments.findMethod(P2P_METHOD_ID, P2P_COUNTRY);
-  const house = [];
-  for (const row of TEST_HOUSE_INVENTORY) {
-    const bal = await deps.ledger.balance({
-      ownerType: 'house',
-      ownerId: 'market-maker',
-      assetId: row.assetId,
-      kind: 'available',
-    });
-    if (!absentBalance(bal?.amount)) house.push({ assetId: row.assetId, amount: String(bal.amount) });
-  }
-  const lines = [];
-  const any = pools.length > 0 || method || house.length > 0;
-  lines.push(any ? 'LOCAL TEST content' : 'LOCAL TEST content — nothing seeded');
-  lines.push(`as of ${asOf}`);
-  lines.push(FUNDS_LABEL);
-  if (!any) return lines;
-  if (pools.length > 0) {
-    lines.push('pools:');
-    for (const pool of pools) lines.push(`  ${pool.name}  ${pool.status}  ${pool.assetId}`);
-  }
-  if (house.length > 0) {
-    lines.push('house:');
-    for (const row of house) lines.push(`  ${row.assetId}  ${row.amount}`);
-  }
-  if (method) {
-    lines.push('method:');
-    lines.push(`  ${method.methodId}  ${method.enabled ? 'enabled' : 'disabled'}  ${method.label}`);
-  }
   const wired = deps.home ? await deps.home() : null;
-  lines.push(...(wired ? await homeStatus(wired) : ['home: no enrolled founder pair on this stack']));
+  const lines = [method || wired ? 'LOCAL TEST content' : 'LOCAL TEST content — nothing seeded', `as of ${asOf}`, FUNDS_LABEL];
+  if (method) lines.push('method:', `  ${method.methodId}  ${method.enabled ? 'enabled' : 'disabled'}  ${method.label}`);
+  if (method || wired) lines.push(...(wired ? await homeStatus(wired) : ['home: no enrolled founder pair on this stack']));
   return lines;
 }
 
 async function importFromRepo(rel) {
   return import(pathToFileURL(path.join(REPO, rel)).href);
-}
-
-async function signedCall(plan, contracts, route, body) {
-  if (typeof plan.internal !== 'string' || plan.internal.length === 0) {
-    throw new GuardError('refusing: secrets.json has no internal service secret');
-  }
-  const raw = JSON.stringify(body);
-  const headers = {
-    'content-type': 'application/json',
-    ...contracts.serviceAuthHeadersForBody('local-test-seed', plan.internal, raw),
-  };
-  const res = await fetch(`${plan.ledgerUrl}/trpc/${route}`, { redirect: 'error', method: 'POST', headers, body: raw });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`ledger ${route} refused (${res.status}): ${text.slice(0, 400)}`);
-  return JSON.parse(text);
 }
 
 function resolvePostgres(repo) {
@@ -607,74 +345,24 @@ function homeDeps(plan) {
     })());
 }
 
-const BANK_BIN = path.join(REPO, 'crates', 'svc-bank', 'dist', 'svc-bank');
-
-function earnPoolId(name) {
-  const h = createHash('sha256').update(`local-test-seed earn pool: ${name}`).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
-
-function bankSeed(plan, formatAmount, run = execFileSync) {
-  return (op, input) => {
-    const wire = JSON.stringify(input, (_k, v) => (typeof v === 'bigint' ? formatAmount(v) : v));
-    let out;
-    try {
-      out = run(BANK_BIN, ['test-seed', op], {
-        input: wire,
-        encoding: 'utf8',
-        env: { PATH: process.env.PATH, DATABASE_URL: plan.bankUrl, APP_ENV: 'test' },
-        stdio: ['pipe', 'pipe', 'pipe'],
-        timeout: 60_000,
-      });
-    } catch (err) {
-      const refused = (() => {
-        try {
-          return JSON.parse(String(err.stdout ?? '')).refused;
-        } catch {
-          return undefined;
-        }
-      })();
-      if (refused) throw Object.assign(new Error(refused.message || refused.code), { code: refused.code || undefined });
-      if (err.code === 'ENOENT') throw new Error(`svc-bank is not built (${BANK_BIN}). Run: pnpm local:stack --rebuild`);
-      throw new Error(`svc-bank test-seed ${op} failed: ${String(err.stderr ?? err.message).trim()}`);
-    }
-    return JSON.parse(out);
-  };
-}
-
 async function openLocal(plan) {
   const postgres = resolvePostgres(REPO);
-  let ledgerClient;
-  let contracts;
   let InstrumentService;
   try {
-    [ledgerClient, contracts] = await Promise.all([
-      importFromRepo('packages/ledger-client/dist/index.js'),
-      importFromRepo('packages/contracts/dist/index.js'),
-    ]);
     InstrumentService = (await importFromRepo('services/svc-p2p/dist/instrument-service.js')).InstrumentService;
   } catch (err) {
     throw new Error(`packages are not built (${err.message}). Run: pnpm local:stack --rebuild`);
   }
-  const sqlOpts = (schema) => ({
+  const p2pSql = postgres(plan.p2pUrl, {
     max: 1,
     ssl: false,
     onnotice: () => undefined,
-    connection: { search_path: `${schema},public`, application_name: 'local-test-seed' },
+    connection: { search_path: 'p2p,public', application_name: 'local-test-seed' },
   });
-  const bankSql = postgres(plan.bankUrl, sqlOpts('bank'));
-  const p2pSql = postgres(plan.p2pUrl, sqlOpts('p2p'));
-  const bank = bankSeed(plan, ledgerClient.formatAmount);
-  const earn = {
-    listPools: (_assetId, limit) => bank('list-pools', { limit }),
-    createPool: (input) => bank('create-pool', { ...input, poolId: earnPoolId(input.name) }),
-  };
   const instruments = new InstrumentService(p2pSql);
-  const namesIn = (sql, names) => sql(names);
 
   return {
     home: homeDeps(plan),
-    earn,
     instruments: {
       registerMethodSchema: (input) => instruments.registerMethodSchema(input),
       setMethodSchemaEnabled: (methodId, country, enabled, reason) =>
@@ -691,37 +379,7 @@ async function openLocal(plan) {
         return { methodId: row.method_id, country: row.country, label: row.label, enabled: row.enabled };
       },
     },
-    recipes: ledgerClient.recipes,
-    userAvailable: ledgerClient.userAvailable,
-    parseAmount: ledgerClient.parseAmount,
-    formatAmount: ledgerClient.formatAmount,
-    ledger: {
-      post: (wire) => signedCall(plan, contracts, 'post', wire),
-      balance: (query) => signedCall(plan, contracts, 'balance', query),
-    },
-    async readPools(names) {
-      if (names.length === 0) return [];
-      const rows = await bankSql`
-        SELECT id, name, status, asset_id
-          FROM bank.earn_pools
-         WHERE name IN ${namesIn(bankSql, names)}
-         ORDER BY name ASC
-      `;
-      return rows.map((row) => ({ id: row.id, name: row.name, status: row.status, assetId: row.asset_id }));
-    },
-    async closePools(names) {
-      if (names.length === 0) return 0;
-      const rows = await bankSql`
-        UPDATE bank.earn_pools
-           SET status = 'closed', updated_at = now()
-         WHERE name IN ${namesIn(bankSql, names)}
-           AND status <> 'closed'
-        RETURNING id
-      `;
-      return rows.length;
-    },
     async close() {
-      await bankSql.end({ timeout: 5 });
       await p2pSql.end({ timeout: 5 });
     },
   };
@@ -763,7 +421,7 @@ export function parseArgs(argv) {
 async function dispatch(command, deps, hooks, options = {}) {
   const out = hooks.out ?? ((line) => process.stdout.write(`${line}\n`));
   if (command === 'apply') {
-    const report = await applyAll(deps, { custodyLayer: options.custodyLayer });
+    const report = await applyAll(deps);
     for (const line of report.lines) out(line);
     return 0;
   }
@@ -794,10 +452,7 @@ export async function main(argv, env = process.env, hooks = {}) {
     const load = hooks.load ?? openLocal;
     const deps = hooks.deps ?? (await load(plan));
     try {
-      return await dispatch(parsed.command, deps, hooks, {
-        noticeMinutes: parsed.noticeMinutes,
-        custodyLayer: plan.custodyLayer,
-      });
+      return await dispatch(parsed.command, deps, hooks, { noticeMinutes: parsed.noticeMinutes });
     } finally {
       if (!hooks.deps && deps?.close) await deps.close();
     }

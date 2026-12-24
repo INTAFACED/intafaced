@@ -233,10 +233,6 @@ services:
       # reaches the container. Do not default posting OFF — that would halt the
       # money plane on a clean clone.
       LEDGER_POSTING_ENABLED: ${LEDGER_POSTING_ENABLED:-true}
-      # The custody switch (OWNER 226: no customer money held at launch). Off unless the environment says on: this file
-      # is also staging's deployment unit. The TEST journey stacks (pnpm local:stack, the CX-8 boot) set it on for the
-      # journeys marked Later. tooling/ci/custody-layer-check.mjs fails if this default stops being off.
-      LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
       # Owner-published reconcile cadence — pass-through, no compose default.
       # Blank refuses boot. Host may set 60 explicitly. Never invent 60.
       RECONCILE_CRON_MINUTES: ${RECONCILE_CRON_MINUTES:-}
@@ -571,11 +567,6 @@ services:
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-      # Our own order book is gone (project-state decision PR #5488); `false` is what the app reads as "our own spot
-      # is off". env.ts still refuses boot on "spot on, custody off" (OWNER 288).
-      TRADE_SPOT_ENABLED: ${TRADE_SPOT_ENABLED:-false}
-      # The custody switch, the same variable and default as svc-ledger's (OWNER 226), for the boot guard above.
-      LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
       # Worst price a market BUY may be funded at, above the best ask.
       # Empty = refuse market-buy hold (`trade.slippage_cap_unset`). Never invent 200.
       TRADE_MARKET_SLIPPAGE_CAP_BPS: ${TRADE_MARKET_SLIPPAGE_CAP_BPS:-}
@@ -1208,13 +1199,9 @@ services:
       # mountain moves no value (§0.6) and a refund is a request it files, not a
       # transaction it posts.
       IDENTITY_URL: http://svc-identity:4002
-      # Read-only, for a request's links to the customer's own records (J-support-public-20 #1): svc-trade's
-      # support order read and svc-pay's one-boolean ownership door. Neither moves value.
+      # Read-only, for a request's links to the customer's own records (J-support-public-20 #1): svc-trade answers for a
+      # linked order and for a linked withdrawal, which is the customer's own venue withdrawal. It moves no value.
       TRADE_URL: http://svc-trade:4004
-      PAY_URL: http://svc-pay:4006
-      # The custody switch, as svc-ledger's: off, a linked withdrawal is the customer's own venue withdrawal, which
-      # svc-trade answers for.
-      LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
       # Access-token life + iss/aud (edge/identity defaults). Host `.env` can
       # pin them; without these lines the desk keeps schema-only 900 /
       # intafaced / intafaced.api. No JWT_ACCESS_SECRET here — the desk

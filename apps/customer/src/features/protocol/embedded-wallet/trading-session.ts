@@ -16,13 +16,14 @@ import {
 } from '@intafaced/contracts/protocol-trading-session';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import type { ApiClient } from '../../../shared/api';
+import { onForgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { keyGiveSchema, keyGivenSchema, uncertainOrderSchema } from './held-key';
 import {
   browserChannel,
   derived,
   fromHex,
-  heldKey,
-  keepKey,
+  heldKey as readHeldKey,
+  keepKey as writeHeldKey,
   sealKey,
   storage,
   storeKey,
@@ -32,7 +33,7 @@ import {
   type Storage,
 } from './session-key-channel';
 
-export { heldKey, keepKey, type HeldKey } from './session-key-channel';
+export { type HeldKey } from './session-key-channel';
 
 export type {
   TradingDoorStatus as DoorStatus,
@@ -73,7 +74,44 @@ export function createTradingSessionApi(api: ApiClient) {
 }
 export type TradingSessionApi = ReturnType<typeof createTradingSessionApi>;
 
-const accounts = () => import('viem/accounts');
+type ViemAccounts = typeof import('viem/accounts');
+let accountsPromise: Promise<ViemAccounts> | null = null;
+const accounts = (): Promise<ViemAccounts> => (accountsPromise ??= import('viem/accounts'));
+
+const MAX_SIGNER_ACCOUNTS = 4;
+const signerAccounts = new Map<`0x${string}`, PrivateKeyAccount>();
+let signerGeneration = 0;
+onForgetDeviceSessionKeys(() => {
+  signerGeneration += 1;
+  signerAccounts.clear();
+});
+
+function warmSigner(key: HeldKey | null): void {
+  if (!key || typeof window === 'undefined') return;
+  const gen = signerGeneration;
+  void accounts()
+    .then(({ privateKeyToAccount }) => {
+      if (gen !== signerGeneration || signerAccounts.has(key.privateKey)) return;
+      if (signerAccounts.size >= MAX_SIGNER_ACCOUNTS) {
+        const oldest = signerAccounts.keys().next().value;
+        if (oldest !== undefined) signerAccounts.delete(oldest);
+      }
+      signerAccounts.set(key.privateKey, privateKeyToAccount(key.privateKey));
+    })
+    .catch(() => {});
+}
+
+export function heldKey(userId: string, store: Storage | null = storage()): HeldKey | null {
+  const key = readHeldKey(userId, store);
+  if (key) warmSigner(key);
+  return key;
+}
+
+export function keepKey(userId: string, key: HeldKey, store: Storage | null = storage()): HeldKey {
+  const saved = writeHeldKey(userId, key, store);
+  warmSigner(saved);
+  return saved;
+}
 
 export async function unheldKey(make?: () => `0x${string}`): Promise<HeldKey> {
   const { generatePrivateKey, privateKeyToAccount } = await accounts();
@@ -86,6 +124,9 @@ export async function freshKey(userId: string, store: Storage | null = storage()
 }
 
 export function dropKey(userId: string, store: Storage | null = storage()): void {
+  signerGeneration += 1;
+  const existing = readHeldKey(userId, store);
+  if (existing) signerAccounts.delete(existing.privateKey);
   try {
     store?.removeItem(storeKey(userId));
   } catch {}
@@ -101,8 +142,17 @@ export function keyFor(current: TradingSessionView | null, held: HeldKey | null)
 
 export async function signWithSessionKey(key: HeldKey, prepared: TradingPrepared['prepared']): Promise<VenueSignature> {
   const t = prepared.typedData as Parameters<PrivateKeyAccount['signTypedData']>[0];
-  const { privateKeyToAccount } = await accounts();
-  const signature = await privateKeyToAccount(key.privateKey).signTypedData(t);
+  let account = signerAccounts.get(key.privateKey);
+  if (!account) {
+    const { privateKeyToAccount } = await accounts();
+    account = privateKeyToAccount(key.privateKey);
+    if (signerAccounts.size >= MAX_SIGNER_ACCOUNTS) {
+      const oldest = signerAccounts.keys().next().value;
+      if (oldest !== undefined) signerAccounts.delete(oldest);
+    }
+    signerAccounts.set(key.privateKey, account);
+  }
+  const signature = await account.signTypedData(t);
   return { digest: prepared.digest, signature, signedBy: key.address };
 }
 

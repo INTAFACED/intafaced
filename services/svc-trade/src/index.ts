@@ -52,7 +52,7 @@ import { wireTradeOpsAdmin } from './admin/wire.js';
 import { chartOwnerValuesPublicReader } from './admin/chart-owner-values.js';
 import { chartFeedCandleGate, parseExportRowLimit, parseFallbackSources } from './admin/chart-feed-controls.js';
 import { registerPublicRest } from './public-rest.js';
-import { presentAccountFees, presentCcxtBalances, registerPrivateRest } from './private-rest.js';
+import { presentAccountFees, registerPrivateRest } from './private-rest.js';
 import { registerSupportBalanceRead } from './support/balance-read.js';
 import {
   registerSupportLinkedRecords,
@@ -214,7 +214,6 @@ const tradingControls = new TradingControls(
 const perks = createRankPerksClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
 const marketLifecycle = new SqlMarketLifecycleAuthority(sql, {
-  spotEnabled: env.TRADE_SPOT_ENABLED,
   futuresEnabled: env.TRADE_FUTURES_ENABLED,
 });
 const bus = await JetStreamEventBus.connect({
@@ -253,7 +252,6 @@ const trade = new TradeService(sql, {
   optionsQuoteSource: optionQuoteSource(env.TRADE_OPTIONS_QUOTE_SOURCE),
   paperOptionsStartBalance: parsePaperOptionsStartBalance(env.TRADE_PAPER_OPTIONS_START_BALANCE),
   paperOptionMarks: parsePaperOptionTestMarks(env.TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS, process.env.APP_ENV),
-  spotEnabled: env.TRADE_SPOT_ENABLED,
   futuresEnabled: env.TRADE_FUTURES_ENABLED,
   bus,
   feeSchedule,
@@ -294,13 +292,10 @@ const {
   tradeLimitStore,
 } = userVenueWiring;
 registerSupportBalanceRead(app, {
-  balances:
-    env.LEDGER_CUSTODY_LAYER === 'on'
-      ? async (userId) => presentCcxtBalances(await ledger.balances('user', userId)).balances
-      : async (userId) => {
-          if (!userVenue) throw new Error('the user-venue door is off');
-          return venueBalances({ venue: () => userVenue.venue(), store: userVenueStore }, userId);
-        },
+  balances: async (userId) => {
+    if (!userVenue) throw new Error('the user-venue door is off');
+    return venueBalances({ venue: () => userVenue.venue(), store: userVenueStore }, userId);
+  },
   secret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
 });

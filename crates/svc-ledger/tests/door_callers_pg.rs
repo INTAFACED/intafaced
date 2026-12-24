@@ -54,7 +54,7 @@ fn admits(door: &str, service: &str) -> bool {
         return false;
     }
     match door {
-        "post" | "postRecipe" => !["svc-ops", "svc-tax", "svc-token"].contains(&service),
+        "post" | "postRecipe" => ["svc-agents", "svc-campaigns", "svc-trade"].contains(&service),
         "balance" | "balances" | "txById" | "history" | "historyPage" | "assetsList"
         | "assetsGet" => !["svc-campaigns", "svc-ops"].contains(&service),
         "txByKey" => true,
@@ -75,7 +75,6 @@ fn each_service_door_admits_only_the_services_named_here() {
         &Setup {
             mode: Some(Mode::Keypair),
             services: &SERVICES,
-            custody_on: false,
         },
     );
     let json = [("content-type".to_owned(), "application/json".to_owned())];

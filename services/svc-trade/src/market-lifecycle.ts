@@ -501,7 +501,7 @@ function noBookOfOurOwn(market: Market): AdmissionReadiness {
 export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
   constructor(
     private readonly sql: Sql,
-    private readonly options: { readonly spotEnabled: boolean; readonly futuresEnabled: boolean; readonly env?: LifecycleEnv },
+    private readonly options: { readonly futuresEnabled: boolean; readonly env?: LifecycleEnv },
   ) {}
 
   async snapshot(market: Market, options: MarketLifecycleSnapshotOptions = {}): Promise<MarketStateSnapshot> {
@@ -515,11 +515,7 @@ export class SqlMarketLifecycleAuthority implements MarketLifecyclePort {
       matching?: AdmissionReadiness;
     } = {};
     const paperOption = isPaperOption(market);
-    const productEnabled = paperOption
-      ? this.options.spotEnabled || this.options.futuresEnabled
-      : market.kind === 'futures'
-        ? this.options.futuresEnabled
-        : this.options.spotEnabled;
+    const productEnabled = this.options.futuresEnabled && (paperOption || market.kind === 'futures');
     const status = String(market.status);
     const knownStatus = new Set(['pending', 'active', 'halted', 'delisted']).has(status);
     if (!knownStatus) {

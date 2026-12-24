@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from './journey.mjs';
-import { actedAs, api, bestPrices, fromUnits, fund, signUpInBrowser, toUnits, signOutBrowser } from './stack.mjs';
+import { actedAs, api, bestPrices, fromUnits, signUpInBrowser, toUnits, signOutBrowser } from './stack.mjs';
 
 // What a person does on the spot desk in the running app, shared by the cex-spot journeys. Each journey keeps its own
 // run file; these helpers take the account they act as.
@@ -128,14 +128,6 @@ export async function verify(page, who, level = 'Full') {
   const { accounts, refused } = await verifyPending();
   expect(accounts.find((a) => a.handle === who.handle)?.tiers, JSON.stringify(refused)).toContain(level.toLowerCase());
   await signOutBrowser(page.context());
-}
-
-/** A journey's starting point: signed up, verified, and funded with TEST USDT through the real ledger. Signed out after. */
-export async function fundedTrader(page, prefix, usdt) {
-  const who = await signUp(page, prefix);
-  await verify(page, who);
-  expect(fund(who.email, 'USDT', usdt).tx).toBeTruthy();
-  return who;
 }
 
 export const deskPath = (symbol = 'BTC/USDT') => `/trade/spot/${symbol.replace('/', '-')}`;

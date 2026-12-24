@@ -71,7 +71,7 @@ fn every_recorded_post_is_judged_hashed_and_refused_as_the_typescript_does() {
     let Some(Json::Array(cases)) = g.get("cases") else {
         panic!("no cases")
     };
-    assert!(cases.len() > 500, "the fixture lost its cases");
+    assert!(cases.len() > 100, "the fixture lost its cases");
     let mut checked = 0;
     for c in cases {
         let label = match c.get("label") {

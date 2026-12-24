@@ -27,7 +27,7 @@ pub const WRITE_BLOCKS: [&str; 4] = [
 
 pub const POST_EXPIRED: &str = "ledger.writes_blocked_post_expired";
 
-pub const CALLER_FIXES: [&str; 22] = [
+pub const CALLER_FIXES: [&str; 19] = [
     "ledger.history_range_invalid",
     "ledger.history_range_too_large",
     "ledger.history_page_socket",
@@ -38,10 +38,7 @@ pub const CALLER_FIXES: [&str; 22] = [
     "ledger.recipe_required",
     POST_RECIPE_UNKNOWN,
     POST_RECIPE_INPUT_INVALID,
-    "ledger.rebate_unbound",
     "ledger.campaign_lock_unbound",
-    "ledger.withdraw_return_unbound",
-    "ledger.withdraw_fee_unbound",
     RESTORE_ASOF_INVALID,
     "ledger.reward_ceiling_unset",
     "ledger.reward_ceiling_exceeded",

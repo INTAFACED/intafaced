@@ -45,11 +45,11 @@ describe('a paper option order on the desk (PG-hard)', () => {
   let trade: TradeService;
   let marketId: string;
   const alice = principalFor(ALICE, ['trade:read', 'trade:write']);
-  const service = (spotEnabled: boolean) =>
+  const service = (futuresEnabled: boolean) =>
     new TradeService(db.sql, {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled,
+      futuresEnabled,
       bus,
       optionsTestQuotes: new Map([[CALL, QUOTE]]),
       paperOptionsStartBalance: amt('100000'),
