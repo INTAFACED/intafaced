@@ -6,6 +6,7 @@ import type { Dec, Live, Range, Refused, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
+import { soonOf } from '../moves/sending/pace';
 import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, type Answer, type Get } from '../store';
@@ -224,7 +225,7 @@ const ways = part((get): Answer<readonly Way[]> => {
       dollar: has(now) ? coinName(now.value.asset) : 'USDC',
       terms,
       spending: bank && has(bank) ? { label: bank.value.label, leaves: bank.value.leaves } : null,
-      into: into && has(into) ? into.value : null,
+      into: into && has(into) && into.value ? { ...into.value, ...soonOf(into.value, get) } : null,
     }),
     at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
   };

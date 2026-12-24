@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The launch list (docs/roadmap/journeys.json) shrinks only by the owner's decision: a journey or step that leaves it, or a
 // step newly marked `waits`, needs a line in the pull request's body that names the decision. So does a journey that leaves
-// order 1, because the launch no longer waits for it. A step that stops being about money
+// order 1, because the launch no longer waits for it, and one newly marked `after: "launch"`: only the launch's count leaves it
+// out, and its walks run and are judged as before (project-state decision PR #5610). A step that stops being about money
 // needs a reason there.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -83,6 +84,7 @@ export function shapeProblems(journeys) {
     }
     if (ids.has(id)) out.push(`${id} is used twice`);
     ids.add(id);
+    if (j.after !== undefined && j.after !== 'launch') out.push(`${id} comes after ${JSON.stringify(j.after)}: only "launch" is read`);
     if (!Array.isArray(j.steps)) {
       out.push(`${id} has no steps list`);
       continue;
@@ -101,6 +103,7 @@ export function shapeProblems(journeys) {
 export function drops(base, head) {
   const now = new Map(head.map((j) => [j.id, new Map(j.steps.map((st) => [st.n, st]))]));
   const order = new Map(head.map((j) => [j.id, j.order]));
+  const later = new Set(head.filter((j) => j.after).map((j) => j.id));
   const journeys = [];
   const steps = [];
   const waited = new Set();
@@ -108,6 +111,7 @@ export function drops(base, head) {
     const kept = now.get(j.id);
     if (!kept) journeys.push({ id: j.id, how: 'removed' });
     else if (j.order === 1 && order.get(j.id) !== 1) journeys.push({ id: j.id, how: 'moved out of order 1' });
+    else if (!j.after && later.has(j.id)) journeys.push({ id: j.id, how: 'marked as after the launch' });
     for (const st of j.steps ?? []) {
       if (st.waits) waited.add(`${j.id}#${st.n}`);
       if (kept && !kept.has(st.n)) steps.push({ key: `${j.id}#${st.n}`, how: 'removed' });
@@ -130,6 +134,7 @@ export function unprotected(was, now) {
 const DOES = {
   removed: 'is on the base and this pull request removes it',
   'marked as waiting': 'is marked as waiting by this pull request, so it does not have to pass',
+  'marked as after the launch': 'is marked as after the launch by this pull request, so the launch no longer counts its steps',
   'moved out of order 1': "leaves order 1 by this pull request, so its walks would run with customers' money held",
 };
 const listed = (journeys, keys) => {

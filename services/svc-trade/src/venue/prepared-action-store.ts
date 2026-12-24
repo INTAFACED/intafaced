@@ -104,6 +104,7 @@ export interface SignedInMarket {
   readonly account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null };
   readonly symbol: string;
   readonly since: Date;
+  readonly until: Date | null;
   readonly kinds: readonly VenueIntent['kind'][];
   readonly limit: number;
 }
@@ -394,7 +395,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return this.signedAfter(userId, since);
   }
 
-  async signedInMarket({ userId, account, symbol, since, kinds, limit }: SignedInMarket) {
+  async signedInMarket({ userId, account, symbol, since, until, kinds, limit }: SignedInMarket) {
     return [...this.rows.values()]
       .filter(
         ({ userId: whose, signature, sentAt, prepared: { venueId, account: of, intent } }) =>
@@ -402,6 +403,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
           signature !== null &&
           !!sentAt &&
           sentAt >= since &&
+          (until === null || sentAt <= until) &&
           kinds.includes(intent.kind) &&
           venueId === account.venueId &&
           sameAddress(of.owner, account.owner) &&
@@ -809,10 +811,11 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     return this.signedAfter(this.sql, userId, since);
   }
 
-  async signedInMarket({ userId, account, symbol, since, kinds, limit }: SignedInMarket) {
+  async signedInMarket({ userId, account, symbol, since, until, kinds, limit }: SignedInMarket) {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome, signed_at AS sent_at FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND signature IS NOT NULL AND signed_at >= ${since} AND kind = ANY(${[...kinds]})
+      WHERE user_id = ${userId} AND signature IS NOT NULL AND signed_at >= ${since}
+        AND (${until === null} OR signed_at <= ${until ?? new Date(0)}) AND kind = ANY(${[...kinds]})
         AND venue_id = ${account.venueId} AND lower(prepared->'account'->>'owner') = ${account.owner.toLowerCase()}
         AND lower(prepared->'account'->>'subAccount') IS NOT DISTINCT FROM ${account.subAccount?.toLowerCase() ?? null}
         AND (prepared->'intent'->>'symbol' = ${symbol}

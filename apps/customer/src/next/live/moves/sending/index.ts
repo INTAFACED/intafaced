@@ -29,6 +29,7 @@ import { askTill, depositRoute, spending, till, wallet } from '../../money/reads
 import { refusedAs, type Refusal } from '../../orders/words';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
 import { bookOf, type Book, type Entry } from './book';
+import { soonOf, type Soon } from './pace';
 import { nodeFor, pay } from './pay';
 import type { Known, Purse } from './person';
 import { rowOf, type Row } from './rows';
@@ -101,31 +102,8 @@ const inNow = derive((get): InFacts | Why => {
 
 // ---------------------------------------------------------------- Spending
 
-const BLOCKS = 20;
-/** How long a block takes on a network now, in seconds, from its last ones. Null: they don't say. */
-const paceOn = perKey((key) => {
-  const [address = '', chain = ''] = key.split(' ');
-  return read<{ value: number | null; asOf: string }>(
-    `next-pace:${key}`,
-    async () => {
-      const node = nodeFor(address, Number(chain));
-      const at = async (block: string) => {
-        const now = (await node?.('eth_getBlockByNumber', [block, false]).catch(() => null)) as {
-          number?: string;
-          timestamp?: string;
-        } | null;
-        return now?.number && now.timestamp ? { number: Number(now.number), at: Number(now.timestamp) } : null;
-      };
-      const last = await at('latest');
-      const before = last && last.number > BLOCKS ? await at(`0x${(last.number - BLOCKS).toString(16)}`) : null;
-      const value = last && before && last.at > before.at ? (last.at - before.at) / BLOCKS : null;
-      return { ok: true, data: { value, asOf: new Date().toISOString() } };
-    },
-    60_000,
-  );
-});
 type Told = NonNullable<Extract<ReturnType<typeof till>, { value: unknown }>['value']>;
-function tillFacts({ into, leaves }: Told, rows: readonly Entry[], pace: number | null): TillFacts {
+function tillFacts({ into, leaves }: Told, rows: readonly Entry[], { takes, mined }: Soon): TillFacts {
   const { up } = venueStatus.read();
   const may = dec(leaves);
   return {
@@ -140,7 +118,8 @@ function tillFacts({ into, leaves }: Told, rows: readonly Entry[], pace: number 
       address: into.address,
       blocks: into.blocks,
     },
-    takes: pace === null ? null : Math.ceil(pace * into.blocks),
+    takes,
+    mined,
   };
 }
 const NO_TILL: Refusal = { refused: 'next.no_route', words: 'Spending takes no money in and pays none out right now.' };
@@ -152,8 +131,7 @@ const tillGlance = derive((get): TillFacts | Why => {
   if (now.value === null) return { why: NO_TILL.words };
   if (address === null) return { why: 'Open your wallet first: it signs.' };
   get(venueStatus);
-  const pace = answered(get(paceOn(`${address} ${now.value.into.chainId}`)));
-  return tillFacts(now.value, rows, has(pace) ? pace.value : null);
+  return tillFacts(now.value, rows, soonOf(now.value.into, get));
 });
 
 // ---------------------------------------------------------------- to somebody
@@ -342,8 +320,7 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
       if (!now.ok) return refusedAs(now);
       const { address } = owner.read();
       if (now.data === null || address === null) return NO_TILL;
-      const pace = answered(paceOn(`${address} ${now.data.into.chainId}`).read());
-      return tillFacts(now.data, kept, has(pace) ? pace.value : null);
+      return tillFacts(now.data, kept, soonOf(now.data.into));
     },
     credits: async () => {
       const now = await askTill();

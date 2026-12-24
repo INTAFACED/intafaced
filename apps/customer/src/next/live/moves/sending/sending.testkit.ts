@@ -325,6 +325,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     fee: state.keeps_ === null ? null : dec(state.keeps_),
     door: { chainId: 84_532, network: 'Base Sepolia', token: DOLLAR, decimals: 6, address: state.till, blocks: 12 },
     takes: 60,
+    mined: 5,
   });
   const node = async (method: string, params: unknown[]): Promise<unknown> => {
     if (method === 'eth_blockNumber') return word(BigInt(state.block));

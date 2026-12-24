@@ -60,10 +60,20 @@ export const VENUE_OWN_ACTIONS_LIST = defineProcedure({
   path: 'venueOwnActions.list',
   access: { caller: 'scope', scope: 'trade:read', check: 'venueTradeClear' },
   refusals: refuse({ 'trade.user_venue_off': 'SERVICE_UNAVAILABLE', 'trade.venue_request_invalid': 'BAD_REQUEST' }),
-  input: z.object({ owner: z.string().max(64), symbol: z.string().min(1).max(64), since: z.iso.datetime() }),
+  input: z.object({
+    owner: z.string().max(64),
+    symbol: z.string().min(1).max(64),
+    since: z.iso.datetime(),
+    /** For what is over: the newest actions of that time, whatever came after it. */
+    until: z.iso.datetime().optional(),
+  }),
   output: venueOwnActionsSchema,
   samples: [
     { verdict: 'accept', input: { owner: OWNER, symbol: 'BTC-PERP', since: '2026-12-24T00:00:00.000Z' } },
+    {
+      verdict: 'accept',
+      input: { owner: OWNER, symbol: 'BTC-PERP', since: '2026-12-24T00:00:00.000Z', until: '2026-12-24T09:00:00.000Z' },
+    },
     { verdict: 'refuse', input: { owner: OWNER, symbol: 'BTC-PERP', since: 'yesterday' } },
     { verdict: 'refuse', input: { owner: OWNER } },
   ],

@@ -4048,11 +4048,14 @@ export class UserVenueDoor {
   }
 
   /** What this person signed in one market, whichever device or session of theirs sent it. Rows of anybody else are never read. */
-  async ownActionsOf(principal: Principal, ask: { owner: string; symbol: string; since: string }): Promise<VenueOwnActions> {
+  async ownActionsOf(
+    principal: Principal,
+    ask: { owner: string; symbol: string; since: string; until?: string | undefined },
+  ): Promise<VenueOwnActions> {
     const account = await this.account(ask.owner);
     return readOwnActions(
       this.deps.store,
-      { userId: principal.userId, account, symbol: ask.symbol, since: new Date(ask.since) },
+      { userId: principal.userId, account, symbol: ask.symbol, since: new Date(ask.since), until: ask.until ? new Date(ask.until) : null },
       this.deps.now(),
     );
   }
