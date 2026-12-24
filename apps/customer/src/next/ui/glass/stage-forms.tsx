@@ -997,7 +997,7 @@ function One({
       <div className="f-if">
         <span>{ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
         <strong className={tone(brings ?? ahead)}>{(brings ?? ahead) ? makes(brings ?? ahead) : '–'}</strong>
-        {ahead ? <small>What it made until now can’t be read here, so it isn’t in this.</small> : null}
+        {ahead ? <small>Counted from the price of now, the fee of leaving paid.</small> : null}
         {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
         {brings && price && mark ? (
           <>

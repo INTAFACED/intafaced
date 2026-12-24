@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { api, toUnits } from './stack.mjs';
 import { venueRecord, venueInfo, testDeposit, otherTraderKey, otherTraderRun, testVenue } from './venue.mjs';
-import { expectFront, openToTrade, windowsAway, numbersIn } from './next-front.mjs';
+import { asksFor, expectFront, openToTrade, windowsAway, numbersIn } from './next-front.mjs';
 
 const run = nextVenue('coin-stop');
 const wait = { timeout: 30_000 };
@@ -68,7 +68,11 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
     await expect(page.getByText(/not below the price/)).toBeVisible(wait);
     await expect(button(/^Review\b/)).toBeDisabled();
     await at.fill(price);
+    const allow = page.getByRole('button', { name: asksFor('Allow stops') });
+    // Our service sets this stop, so the first one asks for that, in the form and once.
+    if (!previous) await allow.click(wait);
     await button(/^Review\b/).click();
+    await expect(allow).toHaveCount(0);
     const hold = button(/^Hold to set the stop/i);
     await expect(hold).toBeEnabled(wait);
     const words = page.getByText(/our service watches the price/);

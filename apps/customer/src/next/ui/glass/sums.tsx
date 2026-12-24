@@ -2,7 +2,7 @@
 import { numberWords } from '../columns/locale.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
-import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -56,7 +56,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     b = market ? baseOf(plug, market) : '',
     what = draft.do,
     stop = stopOf(v),
-    target = targetOf(v);
+    target = targetOf(v),
+    far = aheadAt(v, 'stop'),
+    near = aheadAt(v, 'target');
   useProjection(plug, { k: 'sure', draft }, [m, quote, account, positions], v);
   return (
     <>
@@ -77,8 +79,11 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.at ? (
-          <Pair name={STOP_SAYS.at(priced(m, stop.at))} t={tone(stop.makes ?? v.bare?.stop)}>
-            <Makes of={stop.makes} bare={v.bare?.stop} />
+          <Pair
+            name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
+            t={tone(stop.makes ?? far ?? v.bare?.stop)}
+          >
+            <Makes of={stop.makes ?? far} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {stop.near ? (
@@ -97,8 +102,11 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {target.at ? (
-          <Pair name={`Target ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
-            <Makes of={target.makes} bare={v.bare?.target} />
+          <Pair
+            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target ${priced(m, target.at)}`}
+            t={tone(target.makes ?? near ?? v.bare?.target)}
+          >
+            <Makes of={target.makes ?? near} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

@@ -424,7 +424,7 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
   const share = price && mark && isDec(mark) ? div(price, mark, 'half-up') : null,
     far = share ? String(Number(share) - 1) : null,
     brings = stops ? atStop(v) : atTarget(v),
-    ahead = endAhead({ coin: false, entry: null }, what, v),
+    ahead = endAhead({ coin: false }, what, v),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     dangers = useKnown(plug.dangers);
   const tall = tallOf(col.rows, col.span);

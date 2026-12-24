@@ -229,7 +229,7 @@ export interface MoveStep {
 export interface Move {
   id: string;
   kind: 'deposit' | 'withdraw' | 'move' | 'send' | 'receive';
-  /** What every list calls it: "Moving $122 to your wallet · $1 fee", "Sent $35 to Mara", "Not moved: $20 to your wallet". The same words as its line and its event. */
+  /** What every list calls it: "Moving $122 to your wallet · $1 fee", "Sent $35 to Mara", "Not moved: $20 to your wallet". The amount is what arrives (`base/carried.ts`). The same words as its line and its event. */
   words: string;
   asset: string;
   /** What leaves, what it costs and what lands: `amount` = `fee` + `arrives`. `fee` is null as long as nobody knows it. */

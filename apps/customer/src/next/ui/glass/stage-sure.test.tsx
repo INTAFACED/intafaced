@@ -576,6 +576,26 @@ test('Activity tells a coin that was bought or sold as its receipt did', () => {
     },
   );
   for (const says of ['Filled504 DOGE at 0.05', 'You got, after the fee$25.18']) expect(sold).toContain(says);
+  // Its order can't be read any more: size and price are still written for a person, not with all the digits of the exchange.
+  draw(
+    <Story
+      of={[
+        partial<Line>({
+          id: 'b',
+          at: SENT,
+          market,
+          what: 'trade',
+          words: 'DOGE sold',
+          more: '38977 at 0.076865205428842651',
+          effect: '97.99',
+          fee: '2.1',
+        }),
+      ]}
+      trade={undefined}
+    />,
+    { markets, trades: cell([]), records: cell([]) },
+  );
+  expect(box.querySelector('.s-said')?.textContent).toBe('38,977 DOGE at 0.076865');
 });
 
 // Catches: a trade paying funding more than a hundred times whose first payments disappear from its detail.
