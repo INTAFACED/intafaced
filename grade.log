@@ -1,0 +1,40 @@
+    services/svc-bank/src/cards/new-pin.test.ts: 10
+    tooling/scripts/new-scan.test.mjs: 6
+  actual:
+    services/svc-bank/src/cards/new-pin.test.ts: 10
+    tooling/scripts/new-scan.test.mjs: 5
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/user/intafaced/tooling/lint/oxlint-plugin-garden/source-text-test-rule.test.mjs:78:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: data files, a tooling folder or fixture, a path under an unknown root and non-test code stay quiet
+ok 2 - data files, a tooling folder or fixture, a path under an unknown root and non-test code stay quiet
+  ---
+  duration_ms: 156.934246
+  type: 'test'
+  ...
+# Subtest: a path under a folder the test made is a generator's output; each name is the declaration in scope where it is used
+ok 3 - a path under a folder the test made is a generator's output; each name is the declaration in scope where it is used
+  ---
+  duration_ms: 138.410431
+  type: 'test'
+  ...
+# Subtest: a generated file held equal to its generator is the generator's output, not source
+ok 4 - a generated file held equal to its generator is the generator's output, not source
+  ---
+  duration_ms: 137.629519
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 3
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 651.71579

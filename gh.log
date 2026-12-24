@@ -1,0 +1,27 @@
+{"at":"2026-12-24T03:57:56.928Z","a":["api","repos/{owner}/{repo}/pulls?state=open&head={owner}:fix/16313","--jq",".[0].body // \"\""]}
+{"at":"2026-12-24T03:57:57.550Z","a":["pr","view","fix/16313","--json","number,state"]}
+{"at":"2026-12-24T03:57:57.626Z","a":["api","repos/INTAFACED/intafaced/issues/16313","--jq",".title,.state,.body,.labels[].name"]}
+{"at":"2026-12-24T03:57:57.657Z","a":["api","repos/INTAFACED/intafaced/issues/16313/comments","--jq",".[]|.user.login+\": \"+.body"]}
+{"at":"2026-12-24T03:57:57.691Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:58:02.435Z","a":["api","repos/INTAFACED/intafaced/pulls/16317","--jq",".state,.merged,.merged_at,.merge_commit_sha,.head.ref,.body"]}
+{"at":"2026-12-24T03:58:02.462Z","a":["api","repos/INTAFACED/intafaced/issues/16313/comments","--jq",".[]|.created_at"]}
+{"at":"2026-12-24T03:58:02.492Z","a":["api","repos/INTAFACED/intafaced/issues/16313/timeline","--jq",".[]|[.event,.created_at,.source.issue.number//\"\",.source.issue.state//\"\"]|@tsv"]}
+{"at":"2026-12-24T03:58:02.537Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T03:58:02.724Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T03:58:08.005Z","a":["api","repos/INTAFACED/intafaced/branches/main","--jq",".commit.sha,.commit.commit.committer.date"]}
+{"at":"2026-12-24T03:58:08.041Z","a":["api","repos/INTAFACED/intafaced/pulls/16317","--jq",".state,.merged_at,.head.ref"]}
+{"at":"2026-12-24T03:58:08.070Z","a":["api","repos/INTAFACED/intafaced/pulls?state=all&per_page=5","--jq",".[]|[.number,.state,.title]|@tsv"]}
+{"at":"2026-12-24T03:58:08.100Z","a":["api","repos/INTAFACED/intafaced/branches/fix/16313","--jq",".commit.sha"]}
+{"at":"2026-12-24T03:58:08.127Z","a":["api","repos/INTAFACED/intafaced/issues/16313/timeline","--jq","length"]}
+{"at":"2026-12-24T03:58:08.301Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T03:58:21.693Z","a":["api","repos/INTAFACED/intafaced/branches","--jq",".[].name"]}
+{"at":"2026-12-24T03:58:21.724Z","a":["api","-i","repos/INTAFACED/intafaced/git/ref/heads/fix/16313"]}
+{"at":"2026-12-24T03:58:21.757Z","a":["api","repos/INTAFACED/intafaced","--jq",".permissions,.default_branch,.pushed_at"]}
+{"at":"2026-12-24T03:58:21.789Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T03:58:22.058Z","a":["pr","view","fix/16313","--json","url"]}
+{"at":"2026-12-24T04:01:16.714Z","a":["api","repos/{owner}/{repo}/pulls?state=open&head={owner}:fix/16313","--jq",".[0].body // \"\""]}
+{"at":"2026-12-24T04:01:16.742Z","a":["api","repos/{owner}/{repo}/commits/c3bf5138ddaa9f536c09b0d343d52581503ce7fa/check-runs?per_page=100","--jq","[.check_runs[] | select(.status != \"completed\")] | length"]}
+{"at":"2026-12-24T04:01:22.745Z","a":["pr","view","fix/16313","--json","number,state"]}
+{"at":"2026-12-24T04:01:33.604Z","a":["api","-X","POST","repos/INTAFACED/intafaced/pulls","-f","title=fix(tooling): garden/no-source-text-test sees a read from the test's own folder (#16313)","-f","head=fix/16313","-f","base=main","-F","body=@/tmp/claude-0/-home-user-intafaced/9c2b9b40-c21e-5190-a4ef-b2d54f7d3d99/scratchpad/body.md","-F","draft=false"]}
+{"at":"2026-12-24T04:01:43.888Z","a":["api","-X","PUT","repos/INTAFACED/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T04:01:43.918Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","--jq",".state,.draft,.auto_merge,.head.sha"]}
