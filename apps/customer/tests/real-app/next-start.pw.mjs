@@ -1,5 +1,6 @@
 // World: restart, stack, book
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { getAddress, isAddress } from 'viem';
 import { test, expect } from './journey.mjs';
 import { api, nextMailedCode, restartService } from './stack.mjs';
 import { device, recorded } from './embedded-wallet.mjs';
@@ -144,8 +145,11 @@ test('J-wallet-22 #2 the sign-up passkey opens the recorded wallet and replaying
     'providerWalletId',
     'test',
   ]);
-  expect(wallet).toEqual({
-    address: await address.innerText(),
+  // The page uses lower case and the provider can use a checksum. Check both encodings before comparing all 20 bytes.
+  const shown = await address.innerText();
+  expect(isAddress(shown) && isAddress(wallet.address)).toBe(true);
+  expect({ ...wallet, address: getAddress(wallet.address) }).toEqual({
+    address: getAddress(shown),
     providerWalletId: expect.stringMatching(/^testw_[0-9a-f]{24}$/),
     provider: 'test',
     idempotencyKey: 'wallet:embedded:' + userId,
