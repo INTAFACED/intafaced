@@ -26,7 +26,7 @@ import { gaps, mayLeave, places } from './index';
 import { listed, type Listed } from './lists';
 import { movesOf, peopleOf } from './moves';
 import { within } from './past';
-import { depositRoute, spending, wallet } from './reads';
+import { depositRoute, intoSpending, spending, wallet } from './reads';
 import { answer, holdsOn, paidAt, pastFor } from './then';
 import { waysOf } from './ways';
 
@@ -162,7 +162,14 @@ const ways = part((get): Answer<readonly Way[]> => {
   const { up } = get(venueStatus);
   const [networks, route, bank] = [wallet(get), depositRoute(get), spending(get)];
   const terms = has(now) ? account.terms(now.value.asset)(get) : now;
-  const parts: readonly Answer<unknown>[] = [route, terms, ...networks.map((one) => one.coins), ...(bank ? [bank] : [])];
+  const into = bank ? intoSpending(get) : null;
+  const parts: readonly Answer<unknown>[] = [
+    route,
+    terms,
+    ...(into ? [into] : []),
+    ...networks.map((one) => one.coins),
+    ...(bank ? [bank] : []),
+  ];
   if (parts.some((one) => !has(one) && one.missing === 'loading')) return LOADING;
   const read = parts.flatMap((one) => (has(one) ? [one] : []));
   return {
@@ -176,6 +183,7 @@ const ways = part((get): Answer<readonly Way[]> => {
       dollar: has(now) ? coinName(now.value.asset) : 'USDC',
       terms,
       spending: bank && has(bank) ? { label: bank.value.label, leaves: bank.value.leaves } : null,
+      into: into && has(into) ? into.value : null,
     }),
     at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
   };

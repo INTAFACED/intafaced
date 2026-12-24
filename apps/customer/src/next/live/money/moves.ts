@@ -11,12 +11,9 @@ const size = (one: Scaled) => (one < ZERO ? -one : one);
 const time = (one: string | null | undefined): Time | null => (one ? Date.parse(one) : null);
 
 function ends(one: Moved): { from: End; to: End } {
-  const [into, out] = [one.legs.find((leg) => leg.amount > ZERO), one.legs.find((leg) => leg.amount < ZERO)];
-  const left = one.row && 'left' in one.row;
-  if (one.kind === 'own') {
-    const to: Where =
-      into?.where ?? (left ? 'wallet' : one.id.startsWith('spending:') ? (one.where === 'wallet' ? 'spending' : 'wallet') : 'trading');
-    return { from: { where: out?.where ?? one.where ?? 'wallet' }, to: { where: to } };
+  if (one.kind === 'own' && one.to !== null) {
+    const out = one.legs.find((leg) => leg.amount < ZERO && leg.where !== one.to);
+    return { from: { where: out?.where ?? (one.row && 'left' in one.row ? 'trading' : 'wallet') }, to: { where: one.to } };
   }
   if (one.kind === 'in') return { from: { where: 'outside', address: one.other }, to: { where: one.where ?? 'wallet' } };
   const lost = one.row && 'landing' in one.row;

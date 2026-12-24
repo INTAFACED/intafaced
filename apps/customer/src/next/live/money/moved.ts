@@ -37,6 +37,8 @@ export interface Moved {
   /** What closing made before fees, and the funding. In dollars. */
   readonly closed: Scaled;
   readonly funding: Scaled;
+  /** Where a move between their own places ends. */
+  readonly to: Where | null;
   /** The other end when that is somebody else, or nobody knows who: their address. */
   readonly other: string | null;
   /** The row of the service that knows how far it is. */
@@ -123,8 +125,9 @@ export interface Lists {
   readonly departed: readonly Departed[];
   readonly passed: readonly Passed[];
   readonly own: readonly Own[];
-  /** Where a deposit into trading is sent. */
+  /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
+  readonly till?: string | null;
 }
 
 const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
@@ -133,7 +136,7 @@ const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
 const short = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
-const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null } as const;
+const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
 
@@ -170,6 +173,7 @@ function trades(fills: readonly VenueFill[], paid: readonly VenueFundingPayment[
         closed: perp ? of(one.realisedPnl) : ZERO,
         funding: ZERO,
         other: null,
+        to: null,
       };
     }),
     ...paid.map((one): Moved => ({
@@ -222,6 +226,7 @@ export function movedOf(all: Lists): Moved[] {
       id: one.arrivalId,
       at: from ? Math.min(from.at, Date.parse(one.arrivedAt)) : Date.parse(one.arrivedAt),
       kind: from ? 'own' : 'in',
+      to: from ? 'trading' : null,
       what: from ? 'transfer' : 'deposit',
       state: 'done',
       words: `${asset} ${one.kind === 'deposit' ? 'deposited' : 'received'}`,
@@ -247,6 +252,7 @@ export function movedOf(all: Lists): Moved[] {
       id: `deposit:${low(one.txHash)}`,
       at: from ? Math.min(from.at, Date.parse(one.seenAt)) : Date.parse(one.seenAt),
       kind: from ? (lost ? 'out' : 'own') : 'in',
+      to: from && !lost ? 'trading' : null,
       what: from && !lost ? 'transfer' : 'deposit',
       state: lost ? 'failed' : 'on its way',
       words: lost ? `${asset} not credited` : `${asset} on its way to trading`,
@@ -310,7 +316,9 @@ export function movedOf(all: Lists): Moved[] {
         (one.to === null || low(one.to) === all.address),
     );
     if (came) used.add(came.id);
-    const own = came !== undefined || low(one.to) === all.address;
+    const spent = !!all.till && low(one.to) === low(all.till);
+    const own = spent || came !== undefined || low(one.to) === all.address;
+    const end: Where = spent ? 'spending' : 'wallet';
     const never = one.state === 'failed' || one.asking;
     const paid = add(one.fee.inside, one.fee.beside);
     const lands = came ? of(came.amount) : (one.lands ?? one.gross);
@@ -319,10 +327,11 @@ export function movedOf(all: Lists): Moved[] {
       id: one.id,
       at: one.at,
       kind: own ? 'own' : 'out',
+      to: own ? end : null,
       what: own ? 'transfer' : 'withdrawal',
       state: one.state === 'failed' ? 'failed' : one.state === 'pending' ? 'on its way' : 'done',
       words: `${one.asset} withdrawn`,
-      more: own ? 'From trading to your wallet' : one.to ? `To ${short(one.to)}` : null,
+      more: own ? `From trading to ${spent ? 'Spending' : 'your wallet'}` : one.to ? `To ${short(one.to)}` : null,
       asset: one.asset,
       amount: str(own ? lands : -one.gross),
       where: 'trading',
@@ -331,7 +340,7 @@ export function movedOf(all: Lists): Moved[] {
         : legs(
             { where: 'trading', asset: one.asset, amount: -one.gross },
             { where: 'trading', asset: one.fee.asset, amount: -one.fee.beside },
-            ...(own ? [{ where: 'wallet' as const, asset: one.asset, amount: lands }] : []),
+            ...(own ? [{ where: end, asset: one.asset, amount: lands }] : []),
           ),
       fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
       other: own ? null : one.to,
@@ -353,6 +362,7 @@ export function movedOf(all: Lists): Moved[] {
       id: `spending:${one.id}`,
       at: line ? line.at : Date.parse(one.sentAt ?? one.createdAt),
       kind: 'own',
+      to,
       what: 'transfer',
       state: line ? 'done' : 'on its way',
       words: `${one.assetId} moved ${to === 'spending' ? 'to Spending' : 'to your wallet'}`,
@@ -383,6 +393,7 @@ export function movedOf(all: Lists): Moved[] {
         id: one.id,
         at: one.at,
         kind: swap ? 'swap' : door ? 'own' : one.way,
+        to: door ? 'trading' : null,
         what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
         state: one.failed ? 'failed' : door ? 'on its way' : 'done',
         words: `${one.asset} ${door ? 'on its way to trading' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,

@@ -3,6 +3,7 @@
  * They are today's reads (`features/money`, `features/protocol`, `features/trade`), without the screens around them.
  */
 import { BANK_PARTNER_HOLDS } from '@intafaced/contracts/bank-partner-holds-procedures';
+import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { BANK_SPACES_LIST, type BankSpace } from '@intafaced/contracts/bank-spaces-list';
 import type { VenueStatus } from '@intafaced/contracts/protocol-venue-account';
 import { partnerReadOf } from '../../../features/money/screen/partner-read';
@@ -170,4 +171,13 @@ export function spending(get: Get): Answer<Spending> | null {
     ? sure(known.map((one) => ({ asset: one.assetId, amount: one.withdrawable! })))
     : null;
   return { ...now, value: { label: held.label, coins: sure(held.rows), leaves } };
+}
+
+const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), SLOW_MS);
+/** Where a payment from trading into Spending arrives, and what the partner takes for it. Null: the partner takes none. */
+export function intoSpending(get: Get): Answer<{ address: string; chainId: number; fee: string | null } | null> {
+  const now = summary(get);
+  if (!has(now)) return now;
+  const { payIn, partnerFee } = now.value;
+  return { ...now, value: 'unset' in payIn ? null : { address: payIn.address, chainId: payIn.chainId, fee: partnerFee } };
 }
