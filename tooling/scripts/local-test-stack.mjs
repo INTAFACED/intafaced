@@ -535,11 +535,13 @@ export function startProc(name, argv, env, cwd, extra = {}) {
 }
 
 const useSingleHost = (env = process.env) => env.LOCAL_STACK_HOST !== 'off';
+/** What every open page asks all day. Where people come in on a public name, these alone are more than one thread can answer. */
+const BUSY_PARTS = ['edge', 'trade', 'test-venue', 'test-venue-b'];
 /**
  * The page keeps a process of its own. A process takes in one new connection per listener each turn of its loop, and with every
  * service in that loop a turn is long: people arrived faster than the page let them in, and it stopped answering anyone.
  */
-const runsInHost = (name) => useSingleHost() && name !== 'customer';
+const runsInHost = (name) => useSingleHost() && name !== 'customer' && !(BUSY_PARTS.includes(name) && publicOrigin());
 const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
 
 let cachedHostMark;
@@ -571,7 +573,7 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   const on = (name) => !profileOff(name);
   if (secrets) {
     for (const def of serviceDefs(secrets)) {
-      if (def.rust || !on(def.name)) continue;
+      if (def.rust || !on(def.name) || !runsInHost(def.name)) continue;
       units.push({ name: def.name, env: def.env() });
     }
   }
@@ -2401,7 +2403,7 @@ async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   }
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const { argv, cwd, extra } = servicePart(def, env);
-  if (!def.rust && useSingleHost()) {
+  if (!def.rust && runsInHost(def.name)) {
     const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
     const rec = await startHostedUnit({ name: def.name, kind: 'service', entry, env, extra });
     await waitHealthy(def.name, url, rec.pid);
@@ -2767,7 +2769,7 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
     for (let i = 0; i < 50 && (await portOpen(PORTS[name])); i++) await sleep(200);
   }
   if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
-  if (useSingleHost()) {
+  if (runsInHost(name)) {
     const rec = await startHostedUnit({ name, kind: 'helper', env, helperArgs: helperArgsFor(name, env), extra });
     await waitHealthy(name, url, rec.pid, 20_000);
     return;
