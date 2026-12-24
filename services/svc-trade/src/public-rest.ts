@@ -525,9 +525,21 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     return reply.code(200).send({ ...snapshot, upcomingMaintenance: upcomingMaintenanceFor(market.symbol, board, new Date(now())) });
   });
 
+  const PUBLIC_MARKET_CACHE_MS = 30_000;
+  const publicMarketCache = new Map<string, { readonly market: Market; readonly until: number }>();
+
+  const cachedPublicMarket = async (symbol: string): Promise<Market | null> => {
+    const hit = publicMarketCache.get(symbol);
+    const ts = now();
+    if (hit && ts < hit.until) return hit.market;
+    const market = await deps.marketBySymbol(symbol);
+    if (market) publicMarketCache.set(symbol, { market, until: ts + PUBLIC_MARKET_CACHE_MS });
+    return market;
+  };
+
   app.get<{ Params: { symbol: string }; Querystring: { limit?: string } }>('/api/v1/orderbook/:symbol', publicRead, async (req, reply) => {
     const symbol = decodeURIComponent(req.params.symbol);
-    const market = await deps.marketBySymbol(symbol);
+    const market = await cachedPublicMarket(symbol);
     if (!market) return sendCcxt(reply, badSymbol(symbol));
 
     const limit = parsePublicRestLimit(req.query.limit, MAX_DEPTH);
@@ -539,7 +551,7 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
 
   app.get<{ Params: { symbol: string } }>('/api/v1/ticker/:symbol', publicRead, async (req, reply) => {
     const symbol = decodeURIComponent(req.params.symbol);
-    const market = await deps.marketBySymbol(symbol);
+    const market = await cachedPublicMarket(symbol);
     if (!market) return sendCcxt(reply, badSymbol(symbol));
 
     return refuseOwnBook(reply);
@@ -558,7 +570,7 @@ export function registerPublicRest(app: FastifyInstance, deps: PublicRestDeps): 
     publicRead,
     async (req, reply) => {
       const symbol = decodeURIComponent(req.params.symbol);
-      const market = await deps.marketBySymbol(symbol);
+      const market = await cachedPublicMarket(symbol);
       if (!market) return sendCcxt(reply, badSymbol(symbol));
 
       const limit = parsePublicRestLimit(req.query.limit, MAX_TRADES);
