@@ -10,7 +10,7 @@ import { TONES, useLook } from '../glass/tone.ts';
 import { turn } from '../glass/tuner.tsx';
 import { Mark, Press, type MarkOf } from './bits.tsx';
 import { useHidden } from './eye.tsx';
-import { nameOf, safeOf, secondOf, stepOf } from './words.ts';
+import { midway, nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
 export type Go = (act: Act) => void;
 const ago = (at: number, now: number): string => (at && now - at > 59_000 ? `${age(at, now)} ago` : 'just now');
@@ -247,7 +247,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
       <Row
         face="what"
         name="What is still to come"
-        more="signing in with a wallet, new recovery codes by themselves, closing the account"
+        more="signing in with a wallet, fresh recovery codes, closing the account"
         end="not here yet"
       />
     </div>
@@ -453,21 +453,24 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
     st = useKnown(p?.standing),
-    broken = st?.brokenInto;
+    broken = st?.brokenInto,
+    left = midway(st);
   return (
     <div className="y-trouble">
       {broken ? (
         <div className="y-rows">
-          {broken.todo.map((t) => (
-            <Row
-              key={t.what}
-              face={t.done ? 'check' : 'alarm'}
-              className={t.done ? 'did' : ''}
-              name={nameOf(t, s)}
-              end={t.done ? when(t.done) : t.what === 'second step' && st?.is === 'frozen' ? 'once it is open' : 'Do it'}
-              {...(t.done || (t.what === 'second step' && st?.is === 'frozen') ? {} : { press: () => go(stepOf(t, s)) })}
-            />
-          ))}
+          {left
+            ? broken.todo.map((t) => (
+                <Row
+                  key={t.what}
+                  face={t.done ? 'check' : 'alarm'}
+                  className={t.done ? 'did' : ''}
+                  name={nameOf(t, s)}
+                  end={t.done ? when(t.done) : t.what === 'second step' && st?.is === 'frozen' ? 'once it is open' : 'Do it'}
+                  {...(t.done || (t.what === 'second step' && st?.is === 'frozen') ? {} : { press: () => go(stepOf(t, s)) })}
+                />
+              ))
+            : null}
           <Row
             face="mail"
             name="Something is missing"
@@ -495,7 +498,7 @@ export function Trouble({ go }: { go: Go }): JSX.Element {
             </span>
           </button>
         )}
-        {broken ? null : (
+        {left ? null : (
           <button type="button" className="press quiet" onClick={() => go({ do: 'someone got in' })}>
             <Mark of="alarm" />
             <span>

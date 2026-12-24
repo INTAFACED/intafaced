@@ -14,14 +14,14 @@ import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
 import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
-import { titleOfAct } from './words.ts';
+import { midway, titleOfAct } from './words.ts';
 import './you.css';
 
 export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     person = usePlug().person,
     me = useKnown(person?.me),
-    broken = !!useKnown(person?.standing)?.brokenInto,
+    broken = midway(useKnown(person?.standing)),
     last = trail.at(-1),
     act = last?.k === 'account' ? last.act : undefined,
     go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to });

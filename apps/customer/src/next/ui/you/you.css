@@ -988,6 +988,14 @@
     font-weight: 500;
     color: var(--w3);
   }
+  /* The key ends before the first of the three heads begins. */
+  & .y-key {
+    gap: 4px;
+    font-size: 10.5px;
+    & i:not(:first-child) {
+      margin-inline-start: 3px;
+    }
+  }
   & .y-far header small {
     font-size: 10.5px;
     line-height: 13px;
