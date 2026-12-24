@@ -27,7 +27,7 @@ export { centsDown, centsUp, marginShortfall } from './screen/futures/margin-sho
 export { sizeFromRisk, type RiskFees, type RiskSize } from './screen/futures/risk-strip';
 export { partTooSmall, smallestWords, underSmallestOrder } from './screen/futures/smallest-order';
 export { beyondPrice, evenPrice } from './screen/futures/row-stop';
-export type { EntryStopFacts } from './venue/trade-facts';
+export type { EntryStopFacts } from './screen/futures/typed-trade';
 export { stopPastLiquidation } from './screen/futures/stop-past-liquidation';
 export { exitResultAt, type ExitBasis } from './screen/futures/ticket-exits';
 export { inTheWay, isStopOf, stopLeft, stopsResting } from './screen/futures/stop-cover';

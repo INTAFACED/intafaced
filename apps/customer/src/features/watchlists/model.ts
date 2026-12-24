@@ -1,5 +1,5 @@
 import type { WatchlistsValue, WatchlistValue } from '@intafaced/contracts/watchlists-preferences';
-import { type MarketRow, type TickerRow } from '../../data';
+import { type MarketRow, type TickerRow } from '../../data/types';
 import { compareDecimal } from '../../data/decimal';
 
 export type WatchlistSection = WatchlistValue['sections'][number];

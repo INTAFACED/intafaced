@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { compare, dec, SCALE, str, ZERO, type Scaled } from '../../../../data/decimal';
 import { moneyUnit } from '../../venue/own-step';
 import type { VenueAccountSummary } from '../../venue-api';
+import type { Risked } from './risk-strip';
 
 const SETTING = 'intafaced.desk.risk-amount.v1';
 const FIRST_RISK = '200';
@@ -19,14 +20,6 @@ export const isRiskAmount = (value: unknown): value is string => {
   const share = riskShare(value);
   return share === null ? (dec(value) ?? ZERO) > ZERO : share > ZERO && share <= WHOLE;
 };
-
-export type Risked =
-  /** `of`: what a percentage was counted from. */
-  | { readonly ok: true; readonly amount: string; readonly share: string | null; readonly of: string | null }
-  | {
-      readonly ok: false;
-      readonly reason: 'no_risk' | 'unreadable' | 'share_over' | 'share_unread' | 'share_unknown' | 'share_asset' | 'share_none';
-    };
 
 type Account = Pick<VenueAccountSummary, 'equity' | 'whole'> & { readonly asset: string };
 
