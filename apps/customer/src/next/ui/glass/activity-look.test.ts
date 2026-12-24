@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { openLamp, type Lit } from './activity-look.ts';
+import { beganAt, openLamp, type Lit } from './activity-look.ts';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -37,4 +37,13 @@ it('follows the keyboard at once, and the line that was left says nothing more',
   one.light(trade('b'), true);
   vi.advanceTimersByTime(1000);
   expect(told).toEqual(['a', 'b']);
+});
+
+// Catches: "What trading made +$8,514.26", everything ever, that became "+$1,611.09" of five weeks once the days were read (seen on the beta).
+it('knows from the trades how far back it goes, before the days are read', () => {
+  const [old, late] = [{ closedAt: 5 }, { closedAt: 9 }];
+  expect(beganAt(null, [late, old])).toBe(5);
+  expect(beganAt([{ at: 3 }], [late, old])).toBe(3);
+  vi.setSystemTime(1_000);
+  expect([beganAt(null, null), beganAt([], []), beganAt(null, [])]).toEqual([1_000, 1_000, 1_000]);
 });
