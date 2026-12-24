@@ -58,13 +58,33 @@
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         const text = n.data.trim();
         if (!text) continue;
+        // only what a person sees: a room of the phone that isn't open, and what lies below the edge, is no figure they wait for
+        const own = n.parentElement;
+        if (!own?.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })) continue;
+        const b = own.getBoundingClientRect();
+        if (b.bottom <= 0 || b.right <= 0 || b.top >= innerHeight || b.left >= innerWidth) continue;
         if (DIGIT.test(text)) {
           digits += 1;
           // the figure's own place in words: what stands before it, so that a price that moves stays the same figure
           texts.add(text);
-        } else if (WAITS.test(text)) waits.push(text.slice(0, 40));
+        } else if (WAITS.test(text)) {
+          const place = own.closest('section, article, [aria-label], [role="region"], li, button');
+          waits.push(
+            `${text.slice(0, 40)} @ ${(place?.getAttribute('aria-label') ?? place?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 30)}`,
+          );
+        }
       }
-      const busy = root.querySelectorAll('[aria-busy="true"], [data-loading], .skeleton, .ghost, .wait').length;
+      const busy = [...root.querySelectorAll('[aria-busy="true"], [data-loading], .skeleton, .ghost, .wait')].filter((el) => {
+        const b = el.getBoundingClientRect();
+        return (
+          b.width > 0 &&
+          b.bottom > 0 &&
+          b.right > 0 &&
+          b.top < innerHeight &&
+          b.left < innerWidth &&
+          el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        );
+      }).length;
       const last = R.frames.at(-1);
       const now = Math.round(performance.now());
       if (!last || last.digits !== digits || last.busy !== busy || last.waits.join() !== waits.join())

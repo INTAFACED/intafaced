@@ -138,8 +138,24 @@ jobs:
         if: matrix.part != 'profile' && matrix.part != 'services'
         env:
           PART: ${{ matrix.part }}
+          REST_ONLY: ${{ startsWith(inputs.journeys, 'rest:') && '1' || '' }}
         run: |
           read -r first second device <<<"$PART"
+          if [ -n "$REST_ONLY" ]; then
+            fronts=("$HOME"/ruler-fronts/*/)
+            back=()
+            for front in "${fronts[@]}"; do back=("$front" ${back[@]+"${back[@]}"}); done
+            for turn in 1 2 3; do
+              if [ $((turn % 2)) = 1 ]; then now=("${fronts[@]}"); else now=("${back[@]}"); fi
+              for front in "${now[@]}"; do
+                name=$(basename "$front")
+                node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
+                node tooling/ruler/full-account.mjs measure --only "$first/$device,$second/$device" --times 0 --rest 24 --open 6 \
+                  --out "ruler-out/$name-$first-$device-$turn.json" | tee -a "ruler-out/$name.txt"
+              done
+            done
+            exit 0
+          fi
           for turn in 1 2; do
             for front in "$HOME"/ruler-fronts/*/; do
               name=$(basename "$front")
@@ -172,6 +188,8 @@ jobs:
           done
       - name: Where the time goes
         if: matrix.part == 'profile'
+        env:
+          REST_ONLY: ${{ startsWith(inputs.journeys, 'rest:') && '1' || '' }}
         run: |
           for front in "$HOME"/ruler-fronts/*/; do
             node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
@@ -180,6 +198,7 @@ jobs:
               node tooling/ruler/full-account.mjs profile $screen --out "ruler-out/profiles/$(basename "$front")" > /dev/null
             done
           done
+          if [ -n "$REST_ONLY" ]; then exit 0; fi
           # every press, of the last version alone
           node tooling/ruler/full-account.mjs press --only home/mac,desk/mac,money/mac,coin/mac,home/phone,desk/phone --most 10 \
             --profiles "ruler-out/presses" --out ruler-out/presses.json > ruler-out/presses.txt
@@ -202,7 +221,7 @@ jobs:
   # The same on a real Mac with a graphics chip: what an open page costs there. Linux machines have no chip and draw with the processor.
   mac:
     name: real mac ${{ matrix.part }}
-    if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:') && !startsWith(inputs.journeys, 'services:')
+    if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:') && !startsWith(inputs.journeys, 'services:') && !startsWith(inputs.journeys, 'rest:')
     runs-on: macos-15
     timeout-minutes: 90
     strategy:
