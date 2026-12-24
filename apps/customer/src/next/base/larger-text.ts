@@ -5,10 +5,8 @@
  * normal setting, and in every browser that has no such setting, nothing is touched.
  */
 const NORMAL = 17,
-  /** The largest of the ordinary steps of an iPhone. Whoever needs more enlarges the page with two fingers. */
-  MOST = 1.36,
-  /** Every page of the phone was looked at in this width: nothing is cut off. */
-  NARROWEST = 280;
+  MOST = 1.2,
+  NARROWEST = 320;
 
 /** How much larger: 1 at the normal setting and below it. */
 export function largerBy(): number {
