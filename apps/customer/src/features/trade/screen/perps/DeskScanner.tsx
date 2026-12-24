@@ -10,6 +10,7 @@ import { useResizeObserver } from '../../../../shared/outside';
 import { useSession } from '../../../session';
 import { useWatchlists } from '../../../watchlists';
 import { BoundFields, useFilterDraft } from '../../screener/BoundFields';
+import './scanner.css';
 import {
   BLANK_FILTERS,
   COMMON_BOUNDS,

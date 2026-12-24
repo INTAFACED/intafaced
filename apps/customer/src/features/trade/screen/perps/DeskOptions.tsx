@@ -23,6 +23,7 @@ import { perpsCopy } from './copy';
 import { DeskIcon } from './desk-icons';
 import { keptSettings, useDeskSettingsRecord } from './desk-settings';
 import { OptionTicket, switchSide } from './OptionTicket';
+import './options.css';
 import { openTicket, useContractName, type DeskOptions } from './options-state';
 import { useLeaving } from './leaving';
 import { deskOptionsCopy } from './options-copy';

@@ -73,3 +73,4 @@ export {
   type TradeTapeProps,
 } from './components/exchange.js';
 export { ChoiceTile, RadioTrack, WalletCard, type RadioTrackOption } from './components/auth-parts.js';
+export { Skeleton, type SkeletonShape } from './components/skeleton.js';

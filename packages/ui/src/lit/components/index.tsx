@@ -4,7 +4,8 @@ import { BrandLockup, BrandMark, BrandWordmark } from '../../brand/brand.js';
 import { moveFocusByArrow } from './arrow-focus.js';
 import { DateOrInput } from './date-input.js';
 import type { DataMarks } from './b2-table.js';
-import { doors as doorOrder, type Door, type GateReason, type LegalSlotProps, type Refusal } from '../contracts.js';
+import { doors as doorOrder, type Door } from '../doors.js';
+import type { GateReason, LegalSlotProps, Refusal } from '../contracts.js';
 
 type Div = React.HTMLAttributes<HTMLDivElement>;
 

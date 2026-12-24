@@ -5,7 +5,7 @@ import { movedOn } from '../../../../shared/asked-now';
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useWhenSet } from '../../../../shared/outside';
 import { VerifyFirstNote } from '../../../../shared/verify-first';
-import { venueMarketNamed } from '../desk/market';
+import { venueMarketNamed } from '../desk/venue-market-named';
 import { usePublicStep } from '../../venue/public-reads';
 import { usePublicState, useWithPublicTiers } from '../../venue/public-figures';
 import { useVenueRead } from '../../venue/shared-read';

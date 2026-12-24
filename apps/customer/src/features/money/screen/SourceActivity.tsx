@@ -1,9 +1,10 @@
 import { coinName } from '@intafaced/contracts/coin-name';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { useSession } from '../../session';
 import { APP_CHAIN_ID, usePolled, useWallet, WalletProvider } from '../../protocol';
 import { WalletBar, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { usePreferences } from '../../../shared/preferences';
 import { Coin, Door, Icon, Key, PLine, Row, Rows, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
@@ -26,11 +27,14 @@ import {
   type SourceLine,
 } from './activity-sources';
 import { sourcesCopy } from './activity-sources-copy';
-import { CopiedFees } from './CopiedFees';
 import { detailHref } from './activity-detail';
-import { TaxEffects } from './TaxEffects';
-import { CsvExport } from './CsvExport';
-import { sourceCsv, sourceCsvCount } from './activity-csv';
+
+const CopiedFees = lazyPart(() => import('./CopiedFees').then((m) => ({ default: m.CopiedFees })), STAY_ON_PAGE);
+const TaxEffects = lazyPart(() => import('./TaxEffects').then((m) => ({ default: m.TaxEffects })), STAY_ON_PAGE);
+const SourceActivityExport = lazyPart(
+  () => import('./SourceActivityExport').then((m) => ({ default: m.SourceActivityExport })),
+  STAY_ON_PAGE,
+);
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
@@ -199,19 +203,15 @@ function Sources({
           </div>
           <Side>
             <SidePanel title={t('Export title')}>
-              <CsvExport
-                kind="activity"
-                count={sourceCsvCount(shown)}
-                make={() =>
-                  sourceCsv(
-                    shown,
-                    (line) => titleOf(line, t),
-                    (line) => stateWord(line, t),
-                  )
-                }
-              />
+              <Suspense fallback={null}>
+                <SourceActivityExport shown={shown} title={(line) => titleOf(line, t)} state={(line) => stateWord(line, t)} />
+              </Suspense>
             </SidePanel>
-            {!source ? <TaxEffects /> : null}
+            {!source ? (
+              <Suspense fallback={null}>
+                <TaxEffects />
+              </Suspense>
+            ) : null}
           </Side>
           {shown.length === 0 && !anyReading && refusal ? (
             <RefusedBlock refusal={refusal} />
@@ -276,7 +276,11 @@ function Sources({
               </Key>
             </div>
           ) : null}
-          {!source ? <CopiedFees /> : null}
+          {!source ? (
+            <Suspense fallback={null}>
+              <CopiedFees />
+            </Suspense>
+          ) : null}
         </ActivityFrame>
       </div>
     </AppFrame>

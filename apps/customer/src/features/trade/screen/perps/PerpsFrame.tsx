@@ -9,12 +9,13 @@ import { BLANK_FILTERS, SCREEN_STARTS } from '../../screener/model';
 import { DeskSurface } from '../summit/DeskSurface';
 import { addIndependent, summitDesk, summitPlanOf, type Plan } from '../summit/desk-plan';
 import './summit.css';
-import { useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { useAppProduct } from '@intafaced/ui/product';
 import { Button, Segmented, ToastProvider, useToastIfAny } from '@intafaced/ui/lit';
 import { useMessagesHere } from '../../../../shared/messages-here';
 import { RoomFrame } from '@intafaced/ui/lit/templates';
+import { lazyPart, STAY_ON_PAGE } from '../../../../shared/lazy-room';
 import { useTabMarkets } from './tab-markets';
 import type { DeskLinkColour, DeskLinkContext, DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { useUnverified } from '../../venue/public-reads';
@@ -28,9 +29,10 @@ import { useVenueOrdersTitle } from '../../orders/venue-orders-address';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import type { ChartInterval } from '../chart/candles';
 import { perpsCopy, presetNames } from './copy';
-import { DeskAlerts } from './DeskAlerts';
-import { alertAskedInAddress, type AlertDialogState } from './alerts-open';
+import { alertAskedInAddress, useAlertFormAsked, type AlertDialogState } from './alerts-open';
 import { AccountSheet } from './DeskAccount';
+
+const DeskAlerts = lazyPart(() => import('./DeskAlerts').then((m) => ({ default: m.DeskAlerts })), STAY_ON_PAGE);
 import { DeskAsks } from './DeskAsks';
 import { SharedTradeHere } from '../../take/SharedTradeHere';
 import { accountSheetAsked } from './account-sheet-address';
@@ -112,6 +114,9 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
   const [alertsOpen, setAlertsOpen] = useState(() => askedToOpen('alerts'));
   const [outageSlot, setOutageSlot] = useState<HTMLElement | null>(null);
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(alertAskedInAddress);
+  useAlertFormAsked(setAlertDialog);
+  const [alertsMounted, setAlertsMounted] = useState(() => alertsOpen || alertDialog !== null);
+  if ((alertsOpen || alertDialog !== null) && !alertsMounted) setAlertsMounted(true);
   const deskMarket = useMemo<DeskLinkContext>(
     () => ({ symbol: parts.market.symbol, venue: parts.status.venue.id, kind: parts.kind }),
     [parts.market.symbol, parts.status.venue.id, parts.kind],
@@ -534,17 +539,21 @@ export function PerpsFrame(given: DeskParts & { starter?: 'summit' | 'trade' }) 
               </div>
             ) : null}
           </div>
-          <DeskAlerts
-            market={parts.market}
-            perps={parts.perps}
-            listing={parts.listing}
-            venue={parts.status.venue.displayName}
-            panel={alertsOpen}
-            closePanel={() => setAlertsOpen(false)}
-            dialog={alertDialog}
-            setDialog={setAlertDialog}
-            bell={bell}
-          />
+          {alertsMounted ? (
+            <Suspense fallback={null}>
+              <DeskAlerts
+                market={parts.market}
+                perps={parts.perps}
+                listing={parts.listing}
+                venue={parts.status.venue.displayName}
+                panel={alertsOpen}
+                closePanel={() => setAlertsOpen(false)}
+                dialog={alertDialog}
+                setDialog={setAlertDialog}
+                bell={bell}
+              />
+            </Suspense>
+          ) : null}
           {parts.kind === 'perpetual' ? <DeskAsks parts={parts} /> : null}
           {parts.kind === 'perpetual' ? <SharedTradeHere parts={parts} /> : null}
           <FloatingTicket float={ticket} room={layer} market={parts.market} box={ticketBox} />
