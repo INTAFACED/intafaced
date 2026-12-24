@@ -62,7 +62,6 @@ import { parseAttachWindowSeconds } from './affiliates/attach-window.js';
 import { FreezeService } from './affiliates/freeze-service.js';
 import { SqlAccrualStore } from './affiliates/accrual-store.js';
 import { parseAccrualTierLawJson } from './affiliates/commission-rate-law.js';
-import { parseDmaHierarchyLawJson } from './orgs/dma-hierarchy.js';
 import { assertArgon2Available, argon2Available, parseBreachedPasswords, useBreachedPasswords } from './auth/passwords.js';
 import { createIdentityRouter } from './router.js';
 import { PgHandleLookupLimiter } from './handle-lookup.js';
@@ -544,7 +543,6 @@ const referralLapse = new ReferralLapseService(sql, { periodSeconds: referralLap
 const freeze = new FreezeService(sql);
 const accruals = new SqlAccrualStore(sql);
 const accrualTierLaw = parseAccrualTierLawJson(env.IDENTITY_AFFILIATE_ACCRUAL_TIERS_JSON);
-const dmaHierarchyLaw = parseDmaHierarchyLawJson(env.IDENTITY_DMA_HIERARCHY_LAW_JSON);
 
 const vault = bootKycVault(sql, env.IDENTITY_KYC_DOC_KEY);
 const kycUploadCaps = parseKycUploadCaps(env);
@@ -851,7 +849,7 @@ export const appRouter = mergeRouters(
     }),
   ),
   createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, process.env.APP_ENV))),
-  createOrgRouter(sql, dmaHierarchyLaw),
+  createOrgRouter(sql),
   createTotpLifecycleRouter(
     new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
     securityStepUp,

@@ -1,11 +1,6 @@
 {
   "callers": [
     {
-      "path": "acceptOrgInvite",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "account.compromised.markReviewed",
       "type": "mutation"
     },
@@ -287,11 +282,6 @@
       "type": "mutation"
     },
     {
-      "path": "addOrgMember",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "affiliates.accrue",
       "type": "mutation",
       "caller": "scope"
@@ -525,21 +515,6 @@
       "caller": "scope"
     },
     {
-      "path": "assertOrgActor",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "assertOrgPlace",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "assertOrgRisk",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "auth.challenge",
       "type": "mutation",
       "caller": "public"
@@ -736,16 +711,6 @@
       "type": "mutation"
     },
     {
-      "path": "createDmaHierarchyProduct",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "createOrg",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "deathNotice.confirm",
       "type": "mutation",
       "caller": "scope"
@@ -762,11 +727,6 @@
     },
     {
       "path": "deathNotice.reject",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "declineOrgInvite",
       "type": "mutation",
       "caller": "scope"
     },
@@ -902,16 +862,6 @@
     },
     {
       "path": "frozenRead.place",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "getOrg",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "grantOrgRole",
       "type": "mutation",
       "caller": "scope"
     },
@@ -1133,11 +1083,6 @@
       "caller": "scope"
     },
     {
-      "path": "listOrgInvites",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
       "path": "listOrgs",
       "type": "query",
       "caller": "scope"
@@ -1348,11 +1293,6 @@
     },
     {
       "path": "removeOrgMember",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "renameOrg",
       "type": "mutation",
       "caller": "scope"
     },

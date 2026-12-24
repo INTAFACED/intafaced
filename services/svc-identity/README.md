@@ -19,7 +19,6 @@ One account, one verification, one rank: owns accounts, credentials, sessions, K
 - Governed action types are approved under owner rows in `IDENTITY_ACTION_APPROVAL_POLICIES`, read at boot (a changed row refuses older requests `action_approval.policy_changed`).
 - Signing-key rotation (I-signin-sessions-31) is founder-only with four-eyes approval; configure the same key ring in other services before rotating.
 - `accountControls.currentAuthority` snapshots expire within five seconds; consumers must enforce the returned expiry and never cache enabled operator entitlements.
-- `createDmaHierarchyProduct` refuses while owner hierarchy law is unpublished (`identity.dma.hierarchy_law_unset`).
 
 ## Founder controls
 
