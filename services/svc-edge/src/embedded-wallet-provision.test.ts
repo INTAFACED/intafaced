@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
-import { createEdgeContext, router, serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
+import { router } from '@intafaced/contracts/trpc';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { IDENTITY_EMBEDDED_WALLET_PROVISION } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { mountRecord, TRPCError } from '@intafaced/contracts/procedure-mount';
 import { exchangePrincipal } from './principal-exchange.js';

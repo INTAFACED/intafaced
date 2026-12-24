@@ -1,5 +1,5 @@
 import { boolean, integer, numeric, pgSchema, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { createdAt, tstz, updatedAt } from '@intafaced/db';
+import { createdAt, tstz, updatedAt } from '@intafaced/db/drizzle';
 
 export const protocol = pgSchema('protocol');
 

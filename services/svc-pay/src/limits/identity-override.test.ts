@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { verifyServiceHeaders } from '@intafaced/contracts';
+import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createIdentityLimitOverrideClient } from './identity-override.js';

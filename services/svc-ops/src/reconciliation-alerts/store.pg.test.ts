@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, postgresAvailable } from '@intafaced/db';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import type { ReconciliationEvaluation, ReconciliationEvaluationFeed } from '@intafaced/contracts/ledger-reconciliation';
 import { migrateOutreach } from '../db/migrate.js';
 import { createOpsRouter } from '../router.js';

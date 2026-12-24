@@ -6,7 +6,7 @@ import { describe, expect, it, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { SESSION_SCOPES, issueAccessToken, verifyAccessToken } from '@intafaced/auth';
-import { type Context, type SamePersonActionType } from '@intafaced/contracts';
+import type { Context, SamePersonActionType } from '@intafaced/contracts';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { verifyServiceHeaders } from '@intafaced/contracts';
+import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { rewardsEngine } from './accounts.js';
 import { LEDGER_ACK_INVALID_MESSAGE, createHttpLedgerClient, createLedgerTransport } from './http-client.js';

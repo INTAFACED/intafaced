@@ -8,10 +8,10 @@ import {
   generateEdgePrincipalKeyPair,
   encodePrincipal,
   signPrincipalHeader,
-  SERVICE_NAMES,
-  serviceAuthHeadersForBody,
   signPrincipalHeaderEd25519,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/edge';
+import { SERVICE_NAMES } from '@intafaced/contracts/service-keys';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { MODULES } from '@intafaced/config';
 import { missingLake } from './backtest/lake.js';
 import { quantReadyHonesty } from './ready-honesty.js';

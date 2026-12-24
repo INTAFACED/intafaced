@@ -7,7 +7,7 @@ import { describe, expect, it, beforeAll, beforeEach, afterAll, afterEach, vi } 
 import { MemoryEventBus } from '@intafaced/events';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { P2pService } from './p2p-service.js';
 import { testDeals } from './testing/contract-deals.js';
 import { InstrumentService } from './instrument-service.js';

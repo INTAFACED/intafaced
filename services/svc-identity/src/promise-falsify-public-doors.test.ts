@@ -3,15 +3,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
-import {
-  createEdgeContext,
-  encodePrincipal,
-  rawBodyOf,
-  retainRawBody,
-  serviceAuthHeadersForBody,
-  signPrincipalHeader,
-  verifyServiceHeaders,
-} from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { rawBodyOf, retainRawBody } from '@intafaced/contracts/raw-body';
+import { serviceAuthHeadersForBody, verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import { publishedSubAccountsListLimit, type AuthService } from './auth/auth-service.js';
 import type { RankService } from './rank/rank-service.js';
 import { BOOT_TIMEOUT_MS, BOOT_INTERNAL_SECRET, bootIdentity, type SqlCall } from './boot.testkit.js';

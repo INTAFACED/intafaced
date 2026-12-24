@@ -5,16 +5,12 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SCOPES, type Principal, type Scope } from '@intafaced/auth';
 import { z } from 'zod';
-import {
-  createEdgeContext,
-  createIdentityOperationDecisionClient,
-  createStepUpCheck,
-  encodePrincipal,
-  procedureCallers,
-  retainRawBody,
-  serviceAuthHeadersForBody,
-  signPrincipalHeader,
-} from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { createIdentityOperationDecisionClient } from '@intafaced/contracts/operation-identity-client';
+import { createStepUpCheck } from '@intafaced/contracts/step-up-check';
+import { procedureCallers } from '@intafaced/contracts/trpc';
+import { retainRawBody } from '@intafaced/contracts/raw-body';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { edgeTrustFromEnv } from '@intafaced/config';
 import { isTestVenue, VenueRefusalError } from '@intafaced/venue-contracts';
 import { testAgeDoorOpen } from '@intafaced/service-kit';

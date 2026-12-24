@@ -13,7 +13,9 @@ import {
   SCREENING_FAIL_CLOSED_ENV,
   UNSIGNED_SANCTIONS_ROWS_ENV,
 } from '@intafaced/config';
-import { createEdgeContext, encodePrincipal, procedureCallers, signPrincipalHeader, type Context } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { procedureCallers } from '@intafaced/contracts/trpc';
+import type { Context } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { missingLake } from './backtest/lake.js';
 import {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, type TokenConfig } from '@intafaced/auth';
-import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts';
+import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import { exchangePrincipal } from './principal-exchange.js';
 import { currentAuthorityTestReply } from './test-current-authority.js';
 
