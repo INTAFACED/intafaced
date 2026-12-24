@@ -495,6 +495,7 @@ function Confirm({
             </span>
           </Pair>
         )}
+        {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin, true)}</Pair>}
       </div>
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>

@@ -135,7 +135,11 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   return (
     <div className={`home${reading ? ' ft-reading' : ''}${vast ? ' vast' : ''}${trades.length ? '' : ' no-trades'}`} ref={box}>
       {visits ? (
-        <Pane className={first.copy ? 'hero ft-entry' : 'hero'} label="The market today" edge={20}>
+        <Pane
+          className={first.copy ? 'hero ft-entry' : 'hero'}
+          label={first.copy ? 'Your Hyperliquid account' : 'The market today'}
+          edge={20}
+        >
           {first.copy ? <Welcome first={first} beside={<Today />} /> : <Today />}
         </Pane>
       ) : reading ? (

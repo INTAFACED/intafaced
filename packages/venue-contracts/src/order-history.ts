@@ -20,6 +20,7 @@ export interface VenueHistoryQuery {
 
 export interface VenueHistoryPage {
   readonly venueId: string;
+  readonly account?: string;
   readonly venueName?: string;
   readonly orders: readonly UserVenueOrderRecord[];
   readonly next: string | null;
@@ -114,5 +115,6 @@ export function historyPage(read: AsOf<readonly UserVenueOrderRecord[]>, q: Venu
   const last = orders[orders.length - 1];
   const more = start + q.limit < matching.length;
   const next = more && last?.order.venueClientOrderId ? last.order.venueClientOrderId : null;
-  return { venueId: read.venueId, ...(venueName ? { venueName } : {}), orders, next, asOf: read.asOf };
+  const { venueId, account, asOf } = read;
+  return { venueId, ...(account === undefined ? {} : { account }), ...(venueName ? { venueName } : {}), orders, next, asOf };
 }

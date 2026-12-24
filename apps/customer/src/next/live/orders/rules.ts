@@ -126,6 +126,21 @@ export function blank(f: Facts): Preview {
   };
 }
 
+// The exchange decides how much a change locks or releases. Some venues keep isolated margin in place.
+export function leveragePreview(f: Facts, difference: string | null = null): Preview {
+  const now = blank(f);
+  // This quote covers the position. A resting entry can also change how much is held back from free funds, even on an empty market.
+  const reserves = f.orders.some((o) => o.symbol === f.market.symbol && !o.reduceOnly);
+  const margin = positionIn(f) ? difference : '0';
+  // A separate margin account is outside the account summary.
+  const change = f.market.marginAccount?.known ? null : margin;
+  return {
+    ...now,
+    margin,
+    after: { ...now.before, free: reserves ? null : less(now.before.free, change), marginUsed: more(now.before.marginUsed, change) },
+  };
+}
+
 /** The stops and targets that guard a position now: what a person loses when it closes or when they take them off. */
 export function protectionIn(f: Facts, position: VenuePosition): ('stop' | 'target')[] {
   const armed = guardsOf(position, f.orders).filter((guard) => guard.state === 'armed');

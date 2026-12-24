@@ -114,7 +114,8 @@ const MANY = 10;
 function noStop({ trades, coins, whatIf, borrowed }: Open): Finding | null {
   // while one can't be read, nobody can say how many have none
   if (trades.some((one) => one.stop === null && (one.guardsRead ?? 'unknown') === 'unknown')) return null;
-  const none = trades.filter((one) => one.stop === null);
+  // a stop that fired and still sells is another sentence than none
+  const none = trades.filter((one) => one.stop === null && !one.fired);
   // a short on a coin they own is there because of the coin: what a move does to both is another sentence
   const alone = none.filter((one) => one.side === 'long' || worth(heldOf(coins, coinOf(one.market))) * 2n < (dec(one.value) ?? ZERO));
   const largest = (of: readonly Position[]) =>

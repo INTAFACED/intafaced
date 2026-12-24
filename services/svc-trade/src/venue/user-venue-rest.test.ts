@@ -150,6 +150,7 @@ describe('/api/v1/venue/*', () => {
   // Catches: a venue that lists a withdrawal only once it has paid it (Hyperliquid, minutes later) made an accepted withdrawal vanish from the list until then.
   it('#15557: a withdrawal the venue accepted but does not list yet is listed pending with what was signed; once the venue lists it, its record replaces it', async () => {
     let silent = true;
+    let copied = false;
     const deps = doorDeps();
     await mount(
       new UserVenueDoor({
@@ -157,7 +158,7 @@ describe('/api/v1/venue/*', () => {
         connect: async () => {
           const venue = await HttpUserVenue.connect({ baseUrl: url, timeoutMs: 2000 });
           const heldBack = async (account: UserVenueAccount, nonce: string) => {
-            const answer = await venue.withdrawal(account, nonce);
+            const answer = { ...(await venue.withdrawal(account, nonce)), ...(copied ? { account: '2' } : {}) };
             return silent ? { ...answer, value: null } : answer;
           };
           return new Proxy(venue, {
@@ -213,6 +214,12 @@ describe('/api/v1/venue/*', () => {
       fee: { known: false },
       networkFee: { known: false },
     });
+
+    // Catches: a withdrawal of the account from before a copy, told on the copy as money that is still on its way.
+    copied = true;
+    const onTheCopy = await app.inject({ method: 'GET', url: `/api/v1/venue/withdrawals?owner=${mine}` });
+    expect(onTheCopy.json()).toMatchObject({ account: '2', value: [] });
+    copied = false;
 
     silent = false;
     sim.settleWithdrawals('done');

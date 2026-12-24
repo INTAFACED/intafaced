@@ -316,6 +316,20 @@
     color: var(--ft-quiet);
   }
 }
+/* On a first visit the account is the subject. Market breadth is still there to explore. */
+.glass .ft-start.ft-visitor .ft-intro h2 {
+  font-size: clamp(23px, 2.4cqi, 31px);
+  text-wrap: balance;
+}
+.glass .ft-visitor .td strong,
+.ph .home .ft-entry + .td strong {
+  font-size: 19px;
+  line-height: 26px;
+  letter-spacing: -0.02em;
+}
+.ph .home .ft-entry + .td {
+  margin-block-start: 8px;
+}
 .glass .ft-start > .ft-risk::before {
   content: '';
   border-inline-start: 1px solid var(--hair);
@@ -420,6 +434,10 @@
 }
 .ph .ft-first.ft-start .ft-intro h2 {
   font-size: 17px;
+}
+.ph .ft-first.ft-start.ft-visitor .ft-intro h2 {
+  font-size: clamp(19px, 5.35vw, 23px);
+  text-wrap: balance;
 }
 .ph .ft-first.ft-start form {
   --bh: 44px;
@@ -616,6 +634,13 @@
   }
   & .hero-sum p {
     color: var(--w3);
+    min-height: 17px;
+  }
+  & .ft-caption {
+    color: var(--w3);
+    font-size: 11.5px;
+    line-height: 16px;
+    overflow-wrap: anywhere;
   }
   & .hero-sum strong {
     white-space: nowrap;
@@ -951,6 +976,10 @@
   }
   & .ft-past {
     flex: 1.24;
+  }
+  & .ft-caption {
+    font-size: 10.5px;
+    line-height: 13px;
   }
   & .ft-note {
     padding: 0;

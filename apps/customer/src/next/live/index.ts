@@ -18,6 +18,7 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { copyHistory } from './copy/line';
 import { forVisitors } from './copy/visitor';
 import { createDaily } from './daily';
 import { createDeal } from './deal';
@@ -368,7 +369,7 @@ const ownCopy = createCopy({
   },
   coming: pastComes,
 });
-const copied = forVisitors({
+const withVisitors = forVisitors({
   api: () => api.read(),
   who: derive((get) => {
     const now = get(account.who);
@@ -398,6 +399,7 @@ const {
   },
   venue: (get) => get(venueStatus).up?.venue.id ?? null,
 });
+const copied = { ...withVisitors, history: copyHistory(ownCopy.now, remembered) };
 const seenAccount = remembered('account', money.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole

@@ -1,5 +1,6 @@
 /** One trade on the phone: its picture, what it made, what is protected, and every step of it. */
 import type { JSX } from 'react';
+import { isWithout } from '../../base/fired.ts';
 import { signed, standsOf, useDeal } from '../columns/deal.tsx';
 import { nameOf } from '../columns/deal-words.ts';
 import { Face, Fact, Part, Row, Words, day, many, tone, usePlug } from '../columns/kit.tsx';
@@ -23,7 +24,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
         [
           p.stop ? 'Move stop' : 'Set stop',
           { k: 'exit', id: idOf(plug, market), market, what: 'stop' },
-          /* bright only when it is certain that there is none */ p.stop || p.guardsRead === 'unknown' ? '' : 'main',
+          /* bright only when it is certain that there is none */ isWithout(p) ? 'main' : '',
         ],
         ['Close half', { k: 'sure', draft: { do: 'close', market, share: '0.5', kind: 'market' } }],
         ['Close', { k: 'sure', draft: { do: 'close', market, share: '1', kind: 'market' } }],

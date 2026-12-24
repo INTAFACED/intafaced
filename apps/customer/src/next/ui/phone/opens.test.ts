@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Draft, Outcome } from '../../plug.ts';
-import { inSight, keyboardAt, staysUnder, type Any } from './opens.ts';
+import { fills, inSight, keyboardAt, staysUnder, type Any } from './opens.ts';
 
 /** What the page lifts for the keyboard: `page` tall, `v` in sight, and drawn `drawn` times as large by itself. */
 const lift = (page: number, v: { height: number; scale: number; offsetTop: number }, drawn: number): number =>
@@ -18,7 +18,7 @@ it('measures the keyboard, and neither larger text nor two fingers', () => {
 });
 
 // Catches: "It didn’t go out. Review it again" standing under the receipt of the second try, which did go out: one press more sends the order twice.
-it('takes the offer of a refused order away as soon as the next answer is there', () => {
+it('takes the offer of a refused order away as soon as the next try begins', () => {
   const draft: Draft = { do: 'flip', market: 'ETH-PERP' },
     done = (out: Outcome): Any => ({ k: 'done', draft, out, words: 'TEST' }),
     refused = done({ result: 'refused', code: 'next.too_slow', words: 'TEST' }),
@@ -27,8 +27,17 @@ it('takes the offer of a refused order away as soon as the next answer is there'
     sure: Any = { k: 'sure', draft };
   expect(staysUnder([refused, sure], 1, went)).toBe(0);
   expect(staysUnder([coin, sure, refused, sure], 3, went)).toBe(1);
-  // The review opens over the refusal, so that going back still says what happened.
-  expect(staysUnder([refused], 0, sure)).toBe(1);
+  // Catches: going back while the second try was on its way, and reading "It didn’t go out. Review it again" while the exchange was filling it (the beta).
+  expect(staysUnder([refused], 0, sure)).toBe(0);
+  expect(staysUnder([coin, refused], 1, sure)).toBe(1);
+  // The same with the review put away: whatever would send this order again goes, and work on something else stays.
+  expect(staysUnder([refused], 0, went)).toBe(0);
+  const form: Any = { k: 'trade', id: 'ETH', market: 'ETH-PERP' } as Any,
+    other: Any = { k: 'trade', id: 'SOL', market: 'SOL-PERP' } as Any;
+  expect(staysUnder([coin, form], 1, went)).toBe(1);
+  expect(staysUnder([coin, other], 1, went)).toBe(2);
+  expect(staysUnder([coin], 0, went)).toBe(1);
+  expect(staysUnder([coin, { k: 'swap', id: 'ETH', way: 'buy' }], 1, went)).toBe(1);
   // What went through stays: from its receipt somebody went on to another trade.
   expect(staysUnder([went, coin, sure], 2, went)).toBe(2);
 });
@@ -40,4 +49,14 @@ it('measures the page and not the window, also when it was moved up for the keyb
   expect(at(337, -337)).toEqual({ types: true, lift: 0, pan: 337, see: 358 });
   expect(at(120, -120)).toEqual({ types: true, lift: 217, pan: 120, see: 358 });
   expect(at(120, 0)).toEqual({ types: true, lift: 217, pan: 120, see: 358 });
+});
+
+// Catches: "sell all my uni at 6" opening nothing on the phone, and "sell $100 of my sol above 70" opening a form that would have sold 100 SOL.
+it('opens the form of a coin only with an amount that form counts in', () => {
+  const swap = (x: { amount?: string; at?: string }): boolean => fills({ k: 'swap', id: 'UNI', way: 'sell', ...x });
+  expect(swap({ amount: '380.9', at: '6' })).toBe(true);
+  expect(swap({ at: '6' })).toBe(true);
+  expect(swap({ amount: '$100', at: '70' })).toBe(false);
+  expect(swap({ amount: '2 sol' })).toBe(false);
+  expect(swap({})).toBe(false);
 });

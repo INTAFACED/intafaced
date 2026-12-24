@@ -46,7 +46,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   }
   if (orders?.some((g) => g.state === 'asked')) return { status: 'Unconfirmed', full: false };
   if (orders?.some((g) => g.state === 'waiting')) return { status: 'Waiting', full: false };
-  return { status: 'No ' + kind, full: false };
+  return { status: kind === 'stop' && p.fired ? 'Stop fired' : 'No ' + kind, full: false };
 }
 const resting = (p: Position, kind: Guard['kind'] = 'stop') => p.guards?.filter((g) => g.kind === kind && g.state === 'armed') ?? [];
 /** Exits stand at several prices on this position, each for its own part. */

@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
@@ -29,6 +30,7 @@ const testAgeDoor = testAgeDoorOpen(process.env);
 const payFaults = new PayFaults();
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
+  backoff: databaseRetrySeconds,
   idle_timeout: 30,
   ssl: env.DATABASE_SSL ? 'require' : false,
   onnotice: () => undefined,

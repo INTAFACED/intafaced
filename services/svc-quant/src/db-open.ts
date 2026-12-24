@@ -1,3 +1,4 @@
+import { databaseRetrySeconds } from '@intafaced/db';
 import postgres, { type Sql } from 'postgres';
 import { QUANT_DATABASE_POOL_MAX_UNSET, QUANT_DATABASE_URL_UNSET, QuantError } from './errors.js';
 
@@ -42,7 +43,12 @@ export const QUANT_PG_IDLE_TIMEOUT_SECONDS = 30;
 export function openSharedQuantSql(env: QuantDbEnv): Sql | undefined {
   const db = resolveQuantDb(env);
   if (!db.ok) return undefined;
-  return postgres(db.url, { max: db.pool, idle_timeout: QUANT_PG_IDLE_TIMEOUT_SECONDS, onnotice: () => undefined });
+  return postgres(db.url, {
+    max: db.pool,
+    idle_timeout: QUANT_PG_IDLE_TIMEOUT_SECONDS,
+    backoff: databaseRetrySeconds,
+    onnotice: () => undefined,
+  });
 }
 
 export function openQuantRepository<T extends object>(
@@ -52,6 +58,11 @@ export function openQuantRepository<T extends object>(
   const db = resolveQuantDb(env);
   if (!db.ok) return { repository: refuseQuantRepository<T>(db.code, db.detail), close: noopQuantClose };
   if (env.sharedSql) return { repository: create(env.sharedSql), close: noopQuantClose };
-  const sql = postgres(db.url, { max: db.pool, idle_timeout: QUANT_PG_IDLE_TIMEOUT_SECONDS, onnotice: () => undefined });
+  const sql = postgres(db.url, {
+    max: db.pool,
+    idle_timeout: QUANT_PG_IDLE_TIMEOUT_SECONDS,
+    backoff: databaseRetrySeconds,
+    onnotice: () => undefined,
+  });
   return { repository: create(sql), close: () => sql.end({ timeout: 5 }) };
 }

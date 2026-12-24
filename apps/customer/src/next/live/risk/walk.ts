@@ -12,7 +12,10 @@ import { judge, NONE, type Judged } from '../../night/judge';
 import type { Look, Price, Rules } from '../../night/sums';
 import type { Draft, MarketId, Time } from '../../plug';
 import type { Walk } from '../../plug/waits';
+import { firedWay } from '../../base/fired';
+import { firedOf } from '../orders/guards';
 import { coinOf } from '../orders/words';
+import { num } from './words';
 
 export type MarketRules = Pick<
   VenueMarket,
@@ -279,6 +282,15 @@ export function walkOf(own: Own): Walk {
   const markets = new Map(own.markets.map((one) => [nameOf(one), one.symbol]));
   const bare = unbacked(own, coins);
   if (bare) return say('cant tell', `I couldn’t read the money behind your ${coinOf(bare.symbol)} position.`);
+  // The judge knows stops that wait. One that fired and still has a part to go is no reason to set another one, and none to leave.
+  for (const one of own.positions) {
+    const fired = firedOf(one, own.orders);
+    if (fired)
+      return say(
+        'not yet',
+        `The stop on ${coinOf(one.symbol)} fired, and ${num(of(fired.left))} is still ${firedWay(one.side)[1]}. Nothing guarantees its price.`,
+      );
+  }
   const account = accountOf(own, coins);
   const { answer, opens } = judged(own, account);
   const ready = (market: MarketId): boolean => own.closed(market) === null && !own.silent(market);

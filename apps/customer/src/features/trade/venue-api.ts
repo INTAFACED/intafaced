@@ -9,6 +9,7 @@ import { venueAgentsSchema, venueDeparturesSchema, venueOwnMovesSchema } from '@
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
 import { keptHere } from '../../shared/kept-here';
 import { notePractice } from '../../shared/practice';
+import { ofStandingAccount } from '../../shared/account-stands';
 import { fundingSchema } from '@intafaced/contracts/customer-screens-charts-studies-data';
 import type { TypedDataDocument, WithdrawalRoute } from '../protocol';
 import {
@@ -506,7 +507,8 @@ export function venueApi(api: ApiClient) {
     const offer = offerOf(path, query);
     const known = refused.answers.get(offer);
     if (known && Date.now() - known.at < ASKED_AGAIN_AFTER_MS) return known.answer;
-    const answer = named(await api.rest(`/venue${path}`, schema, { query, signal }));
+    const ask = async () => named(await api.rest(`/venue${path}`, schema, { query, signal }));
+    const answer = await (query.owner && !query.subAccount ? ofStandingAccount(query.owner, ask, signal) : ask());
     if (!answer.ok && isNotOffered(answer)) refused.answers.set(offer, { answer, at: Date.now() });
     return answer;
   };

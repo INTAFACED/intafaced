@@ -85,15 +85,17 @@ function staysOpen(all: readonly Position[], names: Names): string {
   const one = all.length === 1;
   const unread = all.filter((p) => p.guardsRead === 'unknown');
   const known = all.filter((p) => p.guardsRead !== 'unknown');
-  const bare = known.filter((p) => !p.stop);
+  const fired = known.filter((p) => !p.stop && p.fired);
+  const bare = known.filter((p) => !p.stop && !p.fired);
   const part = known.filter((p) => p.stop?.covers && cmp(p.stop.covers, '1') < 0);
   const who = all.length <= 3 ? list(all.map(called), 3) : `${all.length} positions`;
   const stays = `${who} ${one ? 'stays' : 'stay'} open`;
-  if (!unread.length && !part.length && !bare.length) return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
+  if (!unread.length && !part.length && !bare.length && !fired.length) return `${stays}, ${one ? 'with its stop' : 'each with its stop'}.`;
   if (bare.length === all.length) return `${stays}, ${one ? 'without a stop' : 'none of them with a stop'}.`;
   return said([
     `${stays}.`,
     bare.length && `Without a stop: ${list(bare.map(called), 6)}.`,
+    fired.length && `Its stop fired and isn’t done: ${list(fired.map(called), 6)}.`,
     part.length && `With a stop for only a part: ${list(part.map(called), 6)}.`,
     unread.length && `Stop can’t be read: ${list(unread.map(called), 6)}.`,
   ]);

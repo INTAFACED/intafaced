@@ -58,10 +58,10 @@ import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { judgeMargin, marginTo } from './margin';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
-import { batches, cancelStep, leftovers, stillOpen, type Moving, type Plan, type Step } from './plan';
+import { batches, cancelStep, CHANGED, leftovers, stillOpen, type Moving, type Plan, type Step } from './plan';
 import { pressBook, unsentWords } from './pressed';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
-import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, PAST_END, type Judged } from './rules';
+import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import { EXCHANGE_AWAY, MOVE_UNFINISHED, TRADING_FIRST, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
@@ -572,6 +572,36 @@ export function createOrders(deps: OrdersDeps) {
       const judged = await judgeMoves(draft, plan, facts);
       if ('refused' in judged) return no(judged, facts);
       ({ plan, judgedAt } = judged);
+    } else if (draft.do === 'leverage') {
+      const held = positionIn(facts);
+      if (held) {
+        const ask = { symbol: facts.market.symbol, leverageBps: Number(draft.leverage) * 10_000, marginMode: draft.marginMode };
+        const reply = await venue().leverageChange(facts.owner, ask);
+        if (!reply.ok && reply.code !== 'trade.venue.not_offered')
+          return no(
+            { refused: 'next.leverage_unread', words: 'The margin change could not be checked. Nothing was sent. Try again.' },
+            facts,
+          );
+        // When the venue doesn't publish this preview, the figures stay unknown.
+        if (reply.ok) {
+          const v = reply.data.value;
+          const before = dec(v.marginNow),
+            after = dec(v.marginAfter);
+          // The venue's cross margin can move between snapshots. Compare the signed change within its own snapshot.
+          if (
+            v.symbol !== ask.symbol ||
+            v.leverageBps !== ask.leverageBps ||
+            v.marginMode !== ask.marginMode ||
+            dec(v.positionSize) !== dec(held.size) ||
+            before === null ||
+            after === null ||
+            sub(after, before) !== dec(v.difference) ||
+            (held.marginMode !== 'cross' && before !== dec(held.margin))
+          )
+            return no(CHANGED, facts);
+          plan = { ...plan, preview: leveragePreview(facts, v.difference) };
+        }
+      }
     } else if (!plan.closes)
       // Our service and the exchange judge a new order too: limits, freezes and what the exchange itself refuses.
       for (const step of plan.steps) {

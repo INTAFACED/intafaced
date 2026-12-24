@@ -442,12 +442,23 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
   };
   for (const q of r.stops) bead(p, X(q.move), y(q.move), 1.9, q.good ? UP : DOWN);
   g.font = '500 11px Glass, sans-serif';
-  const a = bent[0]!,
-    b = bent.at(-1)!;
-  g.fillStyle = a.change < 0 ? DOWN : UP;
-  g.textAlign = 'left';
-  g.fillText(dollars(a.change, 0, true), x0 + 34, Math.min(bottom - 2, Math.max(TOP + 4, s.yr(a.change) + 4)));
-  g.fillStyle = b.change < 0 ? DOWN : UP;
-  g.textAlign = 'right';
-  g.fillText(dollars(b.change, 0, true), x1 - 24, Math.max(TOP, s.yr(b.change) + 3));
+  // A stop can leave the line flat all the way to the edge. Place each amount clear of the whole stretch under it.
+  const label = (end: Bend, left: boolean) => {
+    const word = dollars(end.change, 0, true),
+      x = left ? x0 + 4 : x1 - 4,
+      width = g.measureText(word).width + 8,
+      under = bent.filter((q) => Math.abs(X(q.move) - X(end.move)) <= width).map((q) => s.yr(q.change));
+    const above = Math.min(...under) - 7,
+      below = Math.max(...under) + 15;
+    const at = above >= TOP + 9 && (end.change <= 0 || below > bottom - 2) ? above : Math.min(bottom - 2, below);
+    g.fillStyle = end.change < 0 ? DOWN : UP;
+    g.textAlign = left ? 'left' : 'right';
+    // A very steep move or a second, dotted scenario can pass through both candidate positions.
+    g.strokeStyle = tint('g1');
+    g.lineWidth = 3;
+    g.strokeText(word, x, at);
+    g.fillText(word, x, at);
+  };
+  label(bent[0]!, true);
+  label(bent.at(-1)!, false);
 }

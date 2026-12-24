@@ -334,6 +334,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return { venueId: this.venue.id, value, asOf: now, reportedAt: reportedAt ?? now };
   }
 
+  /** The same, about one account. A copy puts another one behind the same address, so each answer says which one it read. */
+  private about<T>({ no }: Pick<AccountState, 'no'>, value: T, reportedAt?: Date): AsOf<T> {
+    const { venueId, ...told } = this.asOf(value, reportedAt);
+    return { venueId, account: String(no), ...told };
+  }
+
   /** Figures that stand on prices are as old as the oldest price they stand on. */
   private priced<T>(state: AccountState, value: T): AsOf<T> {
     let oldest: Date | undefined;
@@ -341,7 +347,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       const m = this.traded.get(symbol);
       if (m?.away && (!oldest || m.away.since < oldest)) oldest = m.away.since;
     }
-    return this.asOf(value, oldest);
+    return this.about(state, value, oldest);
   }
 
   private of(account: UserVenueAccount): AccountState {
@@ -1234,14 +1240,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {
-    this.of(account);
-    return this.asOf({ mode: 'unified', spot: null, perps: null, actions: null });
+    return this.about(this.of(account), { mode: 'unified', spot: null, perps: null, actions: null });
   }
 
   async positionMode(account: UserVenueAccount, symbol: string): Promise<AsOf<VenuePositionMode>> {
-    this.of(account);
+    const s = this.of(account);
     this.market(symbol);
-    return this.asOf('one_way');
+    return this.about(s, 'one_way');
   }
 
   async accountHistory(account: UserVenueAccount, range: UserVenueHistoryRange): Promise<AsOf<UserVenueAccountHistory>> {
@@ -1282,7 +1287,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async positions(account: UserVenueAccount): Promise<AsOf<readonly UserVenuePosition[]>> {
     const s = this.of(account);
-    if (s.positions.size === 0) return this.asOf([]);
+    if (s.positions.size === 0) return this.about(s, []);
     return this.priced(
       s,
       this.risk(s)
@@ -1294,15 +1299,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const s = this.of(account);
     const holds = this.holdsIn(s);
-    return this.asOf([...s.orders.values()].sort((a, b) => a.seq - b.seq).map((o) => this.shown(o.order, holds)));
+    return this.about(
+      s,
+      [...s.orders.values()].sort((a, b) => a.seq - b.seq).map((o) => this.shown(o.order, holds)),
+    );
   }
 
   async orderByClientId(account: UserVenueAccount, cloid: string): Promise<AsOf<UserVenueOrder | null>> {
     const s = this.of(account);
     const id = String(cloid).toLowerCase();
     const live = s.orders.get(id);
-    if (live) return this.asOf(this.shown(live.order, this.holdsIn(s)));
-    return this.asOf(this.store.order(s.no, id)?.order ?? null);
+    if (live) return this.about(s, this.shown(live.order, this.holdsIn(s)));
+    return this.about(s, this.store.order(s.no, id)?.order ?? null);
   }
 
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
@@ -1310,43 +1318,48 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const holds = this.holdsIn(s);
     const read = () =>
       this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ placedAt: r.placedAt, order: this.shown(r.order, holds) }));
-    return this.asOf(this.store.orderLists.list(s.no, [...holds].join(), read));
+    return this.about(s, this.store.orderLists.list(s.no, [...holds].join(), read));
   }
 
   async fills(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFill[]>> {
     const { no } = this.of(account);
     const before = past ? this.store.pastFills(no, since.getTime()) : [];
     const own = this.store.fills(no, since.getTime());
-    return this.asOf(before.length === 0 ? own : [...before, ...own]);
+    return this.about({ no }, before.length === 0 ? own : [...before, ...own]);
   }
 
   async fundingPayments(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
     const { no } = this.of(account);
     const before = past ? this.store.pastFundings(no, since.getTime()) : [];
     const own = this.store.fundings(no, since.getTime());
-    return this.asOf(before.length === 0 ? own : [...before, ...own]);
+    return this.about({ no }, before.length === 0 ? own : [...before, ...own]);
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {
-    return this.asOf(this.store.liquidations(this.of(account).no, since.getTime()));
+    const s = this.of(account);
+    return this.about(s, this.store.liquidations(s.no, since.getTime()));
   }
 
   async liquidationStatus(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLiquidationStatus>> {
     const { no } = this.of(account);
     this.market(symbol);
     const last = this.store.liquidations(no, 0).findLast((l) => l.symbol === symbol);
-    return this.asOf({
-      symbol,
-      state: last?.state ?? 'none',
-      liquidationId: last?.liquidationId ?? null,
-      priceRule: PRICE_RULE,
-      feeRule: FEE_RULE,
-    });
+    return this.about(
+      { no },
+      {
+        symbol,
+        state: last?.state ?? 'none',
+        liquidationId: last?.liquidationId ?? null,
+        priceRule: PRICE_RULE,
+        feeRule: FEE_RULE,
+      },
+    );
   }
 
   async leverage(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLeverage | null>> {
-    const { x, mode } = settingOf(this.of(account), this.market(symbol));
-    return this.asOf({ symbol, leverageBps: x * BPS_PER_X, marginMode: mode });
+    const s = this.of(account);
+    const { x, mode } = settingOf(s, this.market(symbol));
+    return this.about(s, { symbol, leverageBps: x * BPS_PER_X, marginMode: mode });
   }
 
   async leverageChange(
@@ -1397,12 +1410,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async marginChange(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueMarginChange | null>> {
-    return this.asOf(this.store.marginChange(this.of(account).no, nonce));
+    const s = this.of(account);
+    return this.about(s, this.store.marginChange(s.no, nonce));
   }
 
   async scheduledCancel(account: UserVenueAccount): Promise<AsOf<UserVenueScheduledCancel>> {
-    const { cancelsAt, lastFired } = this.of(account);
-    return this.asOf({ cancelsAt, lastFired });
+    const { no, cancelsAt, lastFired } = this.of(account);
+    return this.about({ no }, { cancelsAt, lastFired });
   }
 
   private ratesOf(s: AccountState): VenueFeeRates {
@@ -1413,7 +1427,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   async feeStatus(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>> {
     const s = account ? this.of(account) : null;
     const volume = s ? volumeOf(s.volume, this.clock()) : ZERO;
-    return this.asOf({
+    const status: VenueFeeStatus = {
       ratesByTier: true,
       schedule: PRACTICE_FEE_SCHEDULE,
       account: s
@@ -1425,11 +1439,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
             tierUpdatedAt: null,
           }
         : null,
-    });
+    };
+    return s ? this.about(s, status) : this.asOf(status);
   }
 
   async builderFeeApproval(account: UserVenueAccount, builder: string): Promise<AsOf<Amount>> {
-    return this.asOf(this.of(account).builderApprovals.get(builder.toLowerCase()) ?? ZERO);
+    const s = this.of(account);
+    return this.about(s, s.builderApprovals.get(builder.toLowerCase()) ?? ZERO);
   }
 
   async builderTotals(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>> {
@@ -1455,7 +1471,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>> {
-    return this.asOf(this.agentsOf(this.of(account)));
+    const s = this.of(account);
+    return this.about(s, this.agentsOf(s));
   }
 
   // Dollars in from a wallet on the TEST chain, and out to one
@@ -1472,24 +1489,26 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
-    return this.asOf(this.store.withdrawal(this.of(account).no, nonce));
+    const s = this.of(account);
+    return this.about(s, this.store.withdrawal(s.no, nonce));
   }
 
   async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {
-    return this.asOf(this.store.chainDeposits(this.of(account).no));
+    const s = this.of(account);
+    return this.about(s, this.store.chainDeposits(s.no));
   }
 
   async arrivals(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueArrival[]>> {
     const { no } = this.of(account);
     const before = past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'arrival' ? [one.row] : [])) : [];
-    return this.asOf([...before, ...this.store.arrivals(no)]);
+    return this.about({ no }, [...before, ...this.store.arrivals(no)]);
   }
 
   async departures(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueDeparture[]>> {
     const { no } = this.of(account);
     const before = past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'departure' ? [one.row] : [])) : [];
     const list = this.store.withdrawals(no).filter((w) => w.status !== 'failed');
-    return this.asOf([
+    return this.about({ no }, [
       ...before,
       ...list.map((one) => ({
         departureId: `withdrawal:${one.nonce}`,
@@ -1630,22 +1649,19 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   /** No account here has a sub-account or a vault, so there are only those from before a copy. */
   async ownMoves(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     const { no } = this.of(account);
-    return this.asOf(past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'own' ? [one.row] : [])) : []);
+    return this.about({ no }, past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'own' ? [one.row] : [])) : []);
   }
 
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {
-    this.of(account);
-    return this.asOf([]);
+    return this.about(this.of(account), []);
   }
 
   async subAccountOpening(account: UserVenueAccount): Promise<AsOf<UserVenueSubAccountOpening>> {
-    this.of(account);
-    return this.asOf({ volumeRule: null });
+    return this.about(this.of(account), { volumeRule: null });
   }
 
   async transfer(account: UserVenueAccount, _nonce: string): Promise<AsOf<UserVenueTransfer | null>> {
-    this.of(account);
-    return this.asOf(null);
+    return this.about(this.of(account), null);
   }
 
   async insuranceFund(): Promise<AsOf<MaybeKnown<UserVenueInsuranceFund>>> {
@@ -1657,8 +1673,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async deleverages(account: UserVenueAccount, _since: Date): Promise<AsOf<readonly UserVenueDeleverage[]>> {
-    this.of(account);
-    return this.asOf([]);
+    return this.about(this.of(account), []);
   }
 }
 
