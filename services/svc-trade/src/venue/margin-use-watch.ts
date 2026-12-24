@@ -204,11 +204,15 @@ export class MarginUseWatch {
   async tick(): Promise<{ accounts: number; read: number; published: number; failed: number }> {
     const levels = this.deps.levels;
     if (levels === null || levels.length === 0 || this.deps.venue === null) return { accounts: 0, read: 0, published: 0, failed: 0 };
+    const nowMs = this.deps.now().getTime();
+    if (this.listed && this.listed.accounts.length === 0 && nowMs - this.listed.at >= 0 && nowMs - this.listed.at < LIST_EVERY_MS) {
+      return { accounts: 0, read: 0, published: 0, failed: 0 };
+    }
     const venue = await this.deps.venue();
     const summaryOf = venue.accountSummary?.bind(venue);
     if (!summaryOf) return { accounts: 0, read: 0, published: 0, failed: 0 };
     const all = await this.watched(venue.venue.id);
-    const nowMs = this.deps.now().getTime();
+    if (all.length === 0) return { accounts: 0, read: 0, published: 0, failed: 0 };
     const mayHold = this.inTurn(all.filter((w) => w.unreadSinceMs !== null));
     const again = (w: Watched) => (nowMs - w.orderedMs < ORDERED_LATELY_MS ? ORDERED_LATELY_AGAIN_MS : REST_AGAIN_MS);
     const rest = this.inTurn(all.filter((w) => w.unreadSinceMs === null && nowMs - w.lastReadMs >= again(w))).slice(0, this.restNow(nowMs));

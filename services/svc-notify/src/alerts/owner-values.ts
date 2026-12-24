@@ -115,7 +115,11 @@ export function planOf(plans: AccountPlans | null, accountPlanId?: string | null
   return plans.defaultPlanId;
 }
 
+const LATEST_CACHE_MS = 15_000;
+
 export class AlertOwnerValues {
+  private latestCache: { readonly at: number; readonly map: Map<string, Row> } | null = null;
+
   constructor(
     private readonly sql: Sql,
     private readonly deployment: DeploymentAlertValues,
@@ -126,13 +130,18 @@ export class AlertOwnerValues {
     return planOf(this.plans, accountPlanId);
   }
 
-  private async latest(): Promise<Map<string, Row>> {
+  private async latest(fresh = false): Promise<Map<string, Row>> {
+    if (!fresh && this.latestCache && Date.now() - this.latestCache.at < LATEST_CACHE_MS) {
+      return this.latestCache.map;
+    }
     const rows = await this.sql<Row[]>`
       SELECT DISTINCT ON (key, coalesce(plan, ''))
              id::text AS id, key, plan, value, old_value, operator_id, reason, created_at
         FROM notify.alert_owner_values
        ORDER BY key, coalesce(plan, ''), alert_owner_values.id DESC`;
-    return new Map(rows.map((r) => [slot(r.key, r.plan), r]));
+    const map = new Map(rows.map((r) => [slot(r.key, r.plan), r]));
+    this.latestCache = { at: Date.now(), map };
+    return map;
   }
 
   private viewOf(key: AlertOwnerKey, plan: AlertPlan | null, row: Row | undefined): OwnerValueView {
@@ -162,7 +171,7 @@ export class AlertOwnerValues {
   }
 
   async get(principal: Principal): Promise<AlertOwnerValuesView> {
-    const latest = await this.latest();
+    const latest = await this.latest(true);
     const history = await this.sql<Row[]>`
       SELECT id::text AS id, key, plan, value, old_value, operator_id, reason, created_at
         FROM notify.alert_owner_values ORDER BY alert_owner_values.id DESC LIMIT ${HISTORY_LIMIT}`;
@@ -224,6 +233,7 @@ export class AlertOwnerValues {
         INSERT INTO notify.alert_owner_values (key, plan, value, old_value, operator_id, reason, client_request_id)
         VALUES (${input.key}, ${plan}, ${input.value}, ${old}, ${principal.sub}, ${reason}, ${input.clientRequestId})`;
     });
+    this.latestCache = null;
     return this.get(principal);
   }
 }

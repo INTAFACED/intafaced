@@ -206,10 +206,15 @@ function orderOf(r: OrderRow): VenueGridOrder {
   };
 }
 
+const EMPTY_CACHE_MS = 10_000;
+
 export class SqlVenueGridStore implements VenueGridStore {
+  private liveEmptyUntil = 0;
+
   constructor(private readonly sql: Sql) {}
 
   async insertOnce(b: VenueGridBot) {
+    this.liveEmptyUntil = 0;
     const levels = b.levels.map((l) => ({
       index: l.index,
       price: formatAmount(l.price),
@@ -246,14 +251,17 @@ export class SqlVenueGridStore implements VenueGridStore {
   }
 
   async live() {
+    if (Date.now() < this.liveEmptyUntil) return [];
     const rows = BotRow.array().parse(
       await this
         .sql`SELECT ${this.sql.unsafe(BOT_COLUMNS)} FROM trade.venue_grid_bots WHERE status IN ('initializing', 'running', 'paused_range')`,
     );
+    if (rows.length === 0) this.liveEmptyUntil = Date.now() + EMPTY_CACHE_MS;
     return rows.map(botOf);
   }
 
   async setStatus({ botId, status, reason, at, from }: StatusMove) {
+    if (status === 'initializing' || status === 'running' || status === 'paused_range') this.liveEmptyUntil = 0;
     const moved = await this.sql`
       UPDATE trade.venue_grid_bots SET status = ${status}, status_reason = ${reason}, updated_at = ${at}
       WHERE bot_id = ${botId} AND status = ANY(${this.sql.array([...from])})`;

@@ -8,8 +8,21 @@ import { OutreachNotificationError, type OutreachNotificationPort } from './noti
 import { privacyReadLock } from './privacy.js';
 
 const retryableRefusals = new Set(['guest.notification_unconfigured', 'guest.configuration_unverified', 'guest.address_rate_limited']);
+const OUTBOX_EMPTY_CACHE_MS = 10_000;
+const TX_SETTLE_GUARD_MS = 2_000;
+let outboxDirtyEpoch = 0;
+let outboxLastWriteAt = 0;
+
+export function markOutreachOutboxDirty(): void {
+  outboxDirtyEpoch += 1;
+  outboxLastWriteAt = Date.now();
+}
 
 export class OutreachNotificationWorker {
+  private emptyUntil = 0;
+  private emptyEpoch = -1;
+  private nextRetryAtMs: number | null = null;
+
   constructor(
     private readonly sql: Sql,
     private readonly notify: OutreachNotificationPort,
@@ -17,6 +30,11 @@ export class OutreachNotificationWorker {
 
   async runOnce(): Promise<boolean> {
     if (!this.notify.configured) return false;
+    const nowMs = Date.now();
+    if (nowMs < this.emptyUntil && this.emptyEpoch === outboxDirtyEpoch && (this.nextRetryAtMs === null || nowMs < this.nextRetryAtMs)) {
+      return false;
+    }
+    const startEpoch = outboxDirtyEpoch;
     const claimed = await transaction(
       this.sql,
       async (tx) => {
@@ -48,7 +66,16 @@ export class OutreachNotificationWorker {
       },
       { isolation: 'read committed' },
     );
-    if (!claimed) return false;
+    if (!claimed) {
+      const doneMs = Date.now();
+      if (this.nextRetryAtMs !== null && doneMs >= this.nextRetryAtMs) this.nextRetryAtMs = null;
+      if (startEpoch === outboxDirtyEpoch && doneMs - outboxLastWriteAt >= TX_SETTLE_GUARD_MS) {
+        this.emptyUntil = doneMs + OUTBOX_EMPTY_CACHE_MS;
+        this.emptyEpoch = startEpoch;
+      }
+      return false;
+    }
+    this.emptyUntil = 0;
     let receipt: GuestNotificationReceipt | null = null;
     let failureCode: string | null = null;
     try {
@@ -89,6 +116,10 @@ export class OutreachNotificationWorker {
       notification_receipt=${receipt ? this.sql.json(receipt) : null},lease_token=NULL,lease_until=NULL,
       retry_at=clock_timestamp()+${delay}*interval '1 second',updated_at=clock_timestamp()
       WHERE id=${claimed.id} AND lease_token=${claimed.token}`;
+    if (status === 'pending' || status === 'unconfigured') {
+      const retryAt = Date.now() + delay * 1000;
+      this.nextRetryAtMs = this.nextRetryAtMs === null ? retryAt : Math.min(this.nextRetryAtMs, retryAt);
+    }
     return true;
   }
 }

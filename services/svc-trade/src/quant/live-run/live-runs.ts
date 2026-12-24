@@ -541,6 +541,7 @@ export class LiveRuns {
         if (moved.moved) {
           await this.log(r, 'started', 'Agent permission signed by your wallet; the run is live.');
           this.workers.add(this.id(r));
+          this.wakeSupervisor?.();
         }
       } else {
         const approveKey = liveApproveKey(r.strategyId, r.runId);
@@ -761,9 +762,7 @@ export class LiveRuns {
     const bps = this.deps.values.bounds.worstPriceBps;
     if (bps === null)
       fail('quant.order_rejected', 'the worst price an order may name is not set (owner value blank), so nothing is sent', 422);
-    const market = (
-      await venue.markets({ venueId: venue.venue.id, owner: '0x0000000000000000000000000000000000000000', subAccount: null })
-    ).value.find((m) => m.symbol === symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol);
     if (!market) fail('quant.order_rejected', `${venue.venue.displayName} lists no market ${symbol}`, 422);
     const mid = await this.mid(venue, symbol);
     if (mid === null)
@@ -851,7 +850,7 @@ export class LiveRuns {
       throw new Error(`order ${order.actionKey} was prepared outside its run's sub-account; nothing is signed`);
     }
     const s = this.signerFor(r, venue);
-    const base = (await venue.markets(this.sub(r))).value.find((m) => m.symbol === order.symbol)?.baseAsset;
+    const base = (await venue.markets(null)).value.find((m) => m.symbol === order.symbol)?.baseAsset;
     if (base) s.marks.set(base, await this.mid(venue, order.symbol));
     let signature: VenueSignature;
     try {
@@ -1145,13 +1144,18 @@ export class LiveRuns {
     return this.view(r, null, true);
   }
 
+  private wakeSupervisor: (() => void) | null = null;
+  private lastTickActive = 0;
+
   async tick(): Promise<void> {
     if (this.ticking) return;
     this.ticking = true;
     try {
       const frozen = new Map<string, boolean | null>();
       const tiers = new Map<string, Principal['tier'] | null>();
-      for (const r of await this.deps.store.listActive()) {
+      const active = await this.deps.store.listActive();
+      this.lastTickActive = active.length;
+      for (const r of active) {
         try {
           await this.locked(r, async () => {
             const run = await this.deps.store.find(r.userId, r.runId);
@@ -1378,6 +1382,7 @@ export class LiveRuns {
     });
     if (!moved.moved) return;
     this.workers.add(this.id(run));
+    this.wakeSupervisor?.();
     await this.log(
       moved.run,
       'restarted',
@@ -1388,9 +1393,36 @@ export class LiveRuns {
   supervise(): () => void {
     const interval = this.deps.values.heartbeatMs;
     if (!this.deps.values.enabled || interval === null) return () => undefined;
-    const timer = setInterval(() => void this.tick(), Math.max(100, Math.floor(interval / 2)));
-    timer.unref();
-    return () => clearInterval(timer);
+    const baseMs = Math.max(100, Math.floor(interval / 2));
+    const maxIdleMs = Math.max(baseMs, 10_000);
+    let delayMs = baseMs;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (stopped) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        void this.tick().finally(() => {
+          delayMs = this.lastTickActive > 0 || this.workers.size > 0 ? baseMs : Math.min(delayMs * 2, maxIdleMs);
+          schedule();
+        });
+      }, delayMs);
+      timer.unref();
+    };
+    const wake = () => {
+      if (stopped) return;
+      delayMs = baseMs;
+      schedule();
+    };
+    this.wakeSupervisor = wake;
+    schedule();
+    return () => {
+      stopped = true;
+      if (this.wakeSupervisor === wake) this.wakeSupervisor = null;
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
   }
 
   private view(r: LiveRunRecord, next: LiveRunView['next'], test: boolean): LiveRunView {

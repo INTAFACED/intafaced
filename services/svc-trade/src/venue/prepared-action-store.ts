@@ -661,6 +661,16 @@ interface MarketTaking {
 
 const STORED_ACTION_COLUMNS = `user_id, business_key, created_at, prepared, signature, GREATEST(signed_at, submitted_at) AS sent_at, last_outcome, builder_fee_bases, guard, reviewed_at`;
 
+const signedActionsEpochs = new WeakMap<Sql, number>();
+
+export function signedActionsEpoch(sql: Sql): number {
+  return signedActionsEpochs.get(sql) ?? 0;
+}
+
+function bumpSignedActionsEpoch(sql: Sql): void {
+  signedActionsEpochs.set(sql, (signedActionsEpochs.get(sql) ?? 0) + 1);
+}
+
 export class SqlPreparedActionStore implements PreparedActionStore {
   constructor(private readonly sql: Sql) {}
 
@@ -787,7 +797,10 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     };
     if (claim) await this.onMarkets({ claim, at, until: null }, sign);
     else await this.sql.begin('isolation level read committed', sign);
-    if (updated.row) return fromRow(updated.row);
+    if (updated.row) {
+      bumpSignedActionsEpoch(this.sql);
+      return fromRow(updated.row);
+    }
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`no prepared venue action under ${businessKey}`);
     return stored;

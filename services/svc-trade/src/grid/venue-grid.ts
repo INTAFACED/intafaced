@@ -99,8 +99,8 @@ export class VenueGrid {
   }
 
   private async market(owner: string, symbol: string): Promise<UserVenueMarket> {
-    const { venue, account } = await this.rt.venueOf(owner);
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
+    const { venue } = await this.rt.venueOf(owner);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol);
     if (!market) throw new GridError(`Market ${symbol} not found on ${venue.venue.displayName}`, 'trade.grid_market_not_found');
     if (market.kind !== 'spot' || (market.status !== null && market.status !== 'trading')) {
       throw new GridError(`${symbol} is not an open spot market`, 'trade.grid_market_not_spot');

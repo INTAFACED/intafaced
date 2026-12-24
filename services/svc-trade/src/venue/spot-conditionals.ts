@@ -533,7 +533,7 @@ export class VenueSpotConditionals {
   private async spotMarket(owner: string, symbol: string) {
     const account = await this.deps.door.account(owner);
     const venue = await this.deps.door.venue();
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'spot') bad(`${symbol} is not a spot market on ${venue.venue.displayName}`);
     return { account, venue, market };
   }
@@ -924,7 +924,7 @@ export class VenueSpotConditionals {
     if (order.filled === ZERO) return ZERO;
     const venue = await this.deps.door.venue();
     const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === row.symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
     const lot = market?.lotSize ?? ZERO;
     if (row.side === 'sell') return floorTo(order.filled, lot);
     const base = market?.baseAsset ?? '';

@@ -111,11 +111,32 @@ const inlineSchema1 = z.object({ trade_id: z.string() }).array();
 const inlineSchema2 = z.object({ sequence: pgBigint }).array();
 const inlineSchema3 = z.object({ sequence: pgBigint }).array();
 
+const MAX_SEEN_PRINTS_PER_MARKET = 2_000;
+
 export class SqlVenueHistory {
+  private readonly seenPrints = new Map<string, Set<string>>();
+
   constructor(
     private readonly sql: Sql,
     private readonly files: SqlHistoryDatasets,
   ) {}
+
+  private rememberPrints(key: string, ids: readonly string[]): void {
+    let seen = this.seenPrints.get(key);
+    if (!seen) {
+      seen = new Set();
+      this.seenPrints.set(key, seen);
+    }
+    for (const id of ids) seen.add(id);
+    if (seen.size > MAX_SEEN_PRINTS_PER_MARKET) {
+      const drop = seen.size - MAX_SEEN_PRINTS_PER_MARKET;
+      let i = 0;
+      for (const old of seen) {
+        seen.delete(old);
+        if (++i >= drop) break;
+      }
+    }
+  }
 
   async recordPrints(
     market: VenueMarket,
@@ -124,7 +145,10 @@ export class SqlVenueHistory {
     const { venueId, symbol } = market;
     const readAt = read.at;
     if (read.prints.length === 0) return { kept: 0, broken: false };
-    return this.sql.begin(async (tx) => {
+    const cacheKey = `${venueId}\u0000${symbol}`;
+    const cached = this.seenPrints.get(cacheKey);
+    if (cached && read.prints.every((p) => cached.has(p.tradeId))) return { kept: 0, broken: false };
+    const result = await this.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`trade.history_venue_prints:${venueId}:${symbol}`}))`;
       const ids = [...new Set(read.prints.map((p) => p.tradeId))];
       const kept = new Set(
@@ -176,6 +200,11 @@ export class SqlVenueHistory {
       }
       return { kept: fresh.length, broken };
     });
+    this.rememberPrints(
+      cacheKey,
+      read.prints.map((p) => p.tradeId),
+    );
+    return result;
   }
 
   async captureBook(

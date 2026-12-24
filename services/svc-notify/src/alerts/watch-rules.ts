@@ -243,12 +243,20 @@ function ruleOf(row: RuleRow): WatchRule {
   };
 }
 
+const WATCH_RULES_EMPTY_CACHE_MS = 15_000;
+
 export class PostgresWatchRuleStore implements WatchRuleStore {
+  private writeEpoch = 0;
+  private activeEmpty: { until: number; epoch: number } | null = null;
+
   constructor(private readonly sql: Sql) {}
 
   async create(rule: NewWatchRule, inputs: readonly CreatePriceAlertInput[], maxOpen: number, at: Date) {
     try {
-      return await this.createOnce(rule, inputs, maxOpen, at);
+      const created = await this.createOnce(rule, inputs, maxOpen, at);
+      this.writeEpoch += 1;
+      this.activeEmpty = null;
+      return created;
     } catch (err) {
       if ((err as { code?: string }).code === '23505') throw new WatchRuleError('alert.watchlist_already_followed');
       throw err;
@@ -297,9 +305,18 @@ export class PostgresWatchRuleStore implements WatchRuleStore {
   }
 
   async active() {
+    if (this.activeEmpty && this.activeEmpty.epoch === this.writeEpoch && Date.now() < this.activeEmpty.until) {
+      return [];
+    }
+    const startEpoch = this.writeEpoch;
     const rows = await this.sql<RuleRow[]>`
       SELECT ${this.sql.unsafe(COLUMNS)} FROM notify.watchlist_alerts WHERE status = 'active' ORDER BY created_at
     `;
+    if (rows.length === 0 && startEpoch === this.writeEpoch) {
+      this.activeEmpty = { until: Date.now() + WATCH_RULES_EMPTY_CACHE_MS, epoch: startEpoch };
+    } else if (rows.length > 0) {
+      this.activeEmpty = null;
+    }
     return rows.map(ruleOf);
   }
 
