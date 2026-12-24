@@ -42,7 +42,7 @@ import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, Makes, MoneySum, Pair, WhatSum, atMost, whatIf } from './sums.tsx';
 import { turn } from './tuner.tsx';
 import { WouldIs, wouldOf } from './would.ts';
-import { useKept, useOn } from '../columns/kept.ts';
+import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
@@ -579,6 +579,9 @@ function found(
   return forms.length ? out.filter((e) => e.key.startsWith('form') || !e.page || !opens.has(JSON.stringify(e.page))) : out;
 }
 
+/** What stays free between the card and the picture that answers, and how narrow the card may get before it lies over it after all. */
+const GAP = 14,
+  LEAST = 330;
 export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd: ReturnType<typeof useCommand> }): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
     s = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
@@ -649,6 +652,17 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     };
   }, [move, times]);
   const stays = useRef(false);
+  // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from
+  // the middle of the line, which stays where it is while the line grows.
+  const line = useRef<HTMLDivElement>(null),
+    [ends, setEnds] = useState<number | null>(null);
+  useOnLayout([move === null, s.open], () => {
+    const side = move === null ? null : document.querySelector('.home .line-if')?.getBoundingClientRect(),
+      box = line.current?.getBoundingClientRect();
+    if (!side || !box) return setEnds(null);
+    const past = side.left - GAP - (box.left + box.width / 2);
+    setEnds(past + Math.min(760, innerWidth * 0.44) / 2 >= LEAST ? past : null);
+  });
   const shut = (): void => {
     cmd.c.type('');
     cmd.c.close();
@@ -756,7 +770,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
           }}
         />
       ) : null}
-      <div className={`palette${s.open ? ' open' : ''}`}>
+      <div className={`palette${s.open ? ' open' : ''}`} ref={line}>
         <Pane as="div" className="say" r={8} edge={15}>
           <label>
             <Sign of="find" />
@@ -792,9 +806,9 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
         </Pane>
         {s.open ? (
           <div
-            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}`}
+            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
             ref={lens.ref}
-            style={lens.style}
+            style={ends === null ? lens.style : { ...lens.style, right: `max(0px, calc(50% - ${ends}px))` }}
           >
             {lens.filter}
             {answer ? (

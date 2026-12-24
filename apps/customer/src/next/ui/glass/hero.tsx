@@ -344,7 +344,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
               {note}
             </span>
           ) : null}
-          <span className="line-word" style={{ left: x0 }}>
+          <span className="line-word line-if" style={{ left: x0 }}>
             If every price moves
           </span>
           <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
