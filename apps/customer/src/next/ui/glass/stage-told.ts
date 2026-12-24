@@ -323,7 +323,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     !/\b(money|cash|dollars?|usdc?|balance|worth|total|everything|account|portfolio|coins?|assets?|own|have)\b/.test(t) ||
     !(
       asks ||
-      /^(what('?s| is) )?(whats )?(my|the|account) (\w+ )?(balance|total|money|cash|portfolio|account|net worth|worth)$|^(my )?(balance|portfolio|net worth|total|account|money)$/.test(
+      /^(what('?s| is) )?(whats )?(my|the|account) (\w+ )?(balance|total|money|cash|portfolio|net worth|worth)$|^(my )?(balance|portfolio|net worth|total|money)$/.test(
         t,
       )
     ) ||

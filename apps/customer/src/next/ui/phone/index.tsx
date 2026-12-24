@@ -27,6 +27,7 @@ import './phone.css';
 // Under a name of its own: one file for the Mac and the phone would be loaded before the styles of both, and their resets would take every button away.
 import './press.css';
 import './feel.css';
+import './narrow.css';
 
 let ids = 1;
 const FORM = new Set<Any['k']>([
