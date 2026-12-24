@@ -1,0 +1,23 @@
+{"at":"2026-12-24T03:13:45.246Z","a":["api","repos/INTAFACED/intafaced/issues/16771","--jq","{title,state,labels:[.labels[].name],assignees:[.assignees[].login],body}"]}
+{"at":"2026-12-24T03:13:45.275Z","a":["api","repos/INTAFACED/intafaced/issues/16771/comments","--jq",".[]|{user:.user.login,created_at,body}"]}
+{"at":"2026-12-24T03:13:48.496Z","a":["api","repos/INTAFACED/intafaced/issues/16771"]}
+{"at":"2026-12-24T03:13:48.531Z","a":["api","repos/INTAFACED/intafaced/branches/main","--jq",".commit.sha"]}
+{"at":"2026-12-24T03:13:48.615Z","a":["api","repos/INTAFACED/intafaced/pulls?state=all&head=INTAFACED:fix/16771","--jq",".[]|{number,state,title}"]}
+{"at":"2026-12-24T03:13:48.643Z","a":["api","repos/INTAFACED/intafaced/git/matching-refs/heads/fix/16771","--jq",".[].ref"]}
+{"at":"2026-12-24T03:14:01.792Z","a":["api","repos/INTAFACED/intafaced/git/matching-refs/heads/fix/16771","--jq",".[]|[.ref,.object.sha]"]}
+{"at":"2026-12-24T03:14:01.820Z","a":["api","repos/INTAFACED/intafaced/branches/fix%2F16771","--jq",".name"]}
+{"at":"2026-12-24T03:14:13.691Z","a":["api","repos/INTAFACED/intafaced","--jq","{permissions,full_name,default_branch}"]}
+{"at":"2026-12-24T03:15:31.666Z","a":["api","-X","GET","search/issues","-f","q=repo:INTAFACED/intafaced 16763","--jq",".items[]|[.number,.state,.title]|@tsv"]}
+{"at":"2026-12-24T03:15:31.698Z","a":["api","repos/INTAFACED/intafaced/issues/16763","--jq",".body"]}
+{"at":"2026-12-24T03:15:38.904Z","a":["api","repos/INTAFACED/intafaced/pulls/16770","--jq",".body"]}
+{"at":"2026-12-24T03:15:39.888Z","a":["api","repos/INTAFACED/intafaced/pulls/16770/files","--jq",".[].filename"]}
+{"at":"2026-12-24T03:27:03.962Z","a":["api","repos/INTAFACED/intafaced/git/matching-refs/heads/fix/16771","--jq",".[]|[.ref,.object.sha]"]}
+{"at":"2026-12-24T03:27:03.996Z","a":["api","repos/INTAFACED/intafaced/contents/.github/pull_request_template.md","-H","Accept: application/vnd.github.raw"]}
+{"at":"2026-12-24T03:27:04.031Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T03:27:17.271Z","a":["api","-X","POST","repos/INTAFACED/intafaced/pulls","-f","title=fix(trade): an order Hyperliquid ended says the reason the venue names (#16771)","-f","head=fix/16771","-f","base=main","-F","draft=false","-F","body=@/tmp/claude-0/-home-user-intafaced/7a34b933-c94d-5fc1-8e21-d380467d99f9/scratchpad/body.md"]}
+{"at":"2026-12-24T03:27:37.997Z","a":["api","-X","PATCH","repos/INTAFACED/intafaced/pulls/99999","-F","body=@/tmp/claude-0/-home-user-intafaced/7a34b933-c94d-5fc1-8e21-d380467d99f9/scratchpad/body.md"]}
+{"at":"2026-12-24T03:27:38.022Z","a":["api","-X","POST","repos/INTAFACED/intafaced/issues/99999/labels","-f","labels[]=design"]}
+{"at":"2026-12-24T03:27:38.048Z","a":["api","-X","PUT","repos/INTAFACED/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T03:27:38.075Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&head=INTAFACED:fix/16771","--jq","length"]}
+{"at":"2026-12-24T03:27:38.100Z","a":["api","repos/INTAFACED/intafaced/git/matching-refs/heads/fix/16771","--jq","length"]}
+{"at":"2026-12-24T03:27:38.128Z","a":["api","repos/INTAFACED/intafaced/issues/16771","--jq","[.state,.updated_at]|@tsv"]}
