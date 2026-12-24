@@ -140,7 +140,7 @@ function Details({ sealed }: { sealed: Reviewed }) {
           {v.noLiquidationAfter ? 'None at size' : price(v.liquidation.after)}
         </Pair>
       )}
-      <Pair name="Margin used">
+      <Pair name="Set aside">
         {cash(v.before.marginUsed)} → {cash(v.after.marginUsed)}
       </Pair>
       <Pair name="Equity">

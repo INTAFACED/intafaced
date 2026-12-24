@@ -35,7 +35,7 @@ const facts = (x: number, over: object = {}, free = '1000') =>
     leverage: { symbol: 'X-PERP', leverageBps: x * 10_000, marginMode: 'cross' },
     positions: [],
     orders: [],
-    summary: { equity: free, free, usedMargin: '0', crossAvailable: known(free) },
+    summary: { asset: 'USDC', equity: free, free, usedMargin: '0', crossAvailable: known(free) },
     soFar: null,
     feeAllowed: true,
     stopsAllowed: true,
@@ -133,23 +133,29 @@ it.each([
   [
     { side: 'long', kind: 'market' },
     { size: '4.97', value: '497.2485', fee: '0.274853425', feeParts: { venue: '0.224880075', platform: '0.04997335' } },
-    { margin: '166.577833333333333335', free: '833.147313241666666665', equity: '999.725146575' },
+    '166.577833333333333335',
+    // 497 / 3 at the mark; 5.5 in 10,000 of 497.2485, and the 0.2485 it pays above the mark
+    { marginUsed: '165.666666666666666667', free: '833.811346658333333333', equity: '999.478013325' },
   ],
   // 500.55 / 99.95 = 5.008; 5 at 99.95, and 5.5 in 10,000 of 5 at 99.46
   [
     { side: 'short', kind: 'market' },
     { size: '5', value: '499.75', fee: '0.273515', feeParts: { venue: '0.223785', platform: '0.04973' } },
-    { margin: '165.76666666666666667', free: '833.95981833333333333', equity: '999.726485' },
+    '165.76666666666666667',
+    // 500 / 3 at the mark; 5.5 in 10,000 of 499.75, and the 0.25 it gets less than the mark
+    { marginUsed: '166.666666666666666667', free: '832.808470833333333333', equity: '999.4751375' },
   ],
   // 500.55 / 99.37 = 5.037; it rests, so 2.5 in 10,000
   [
     { side: 'long', kind: 'limit', price: '99.37' },
     { size: '5.03', value: '499.8311', fee: '0.124957775', feeParts: { venue: '0.074974665', platform: '0.04998311' } },
-    { margin: '166.610366666666666671', free: '833.264675558333333329', equity: '999.875042225' },
+    '166.610366666666666671',
+    // it pays nothing until it fills
+    { marginUsed: '166.610366666666666671', free: '833.389633333333333329', equity: '1000' },
   ],
-] as const)('works out the size, value, fee and total of 500.55 USDC to the last digit (%#)', (over, figures, { margin, free, equity }) => {
+] as const)('works out the size, value, fee and total of 500.55 USDC to the last digit (%#)', (over, figures, margin, after) => {
   const { order, preview } = judgeOpen(open('long', '1', { ...over, size: { in: 'quote', amount: '500.55' } }), facts(3));
   expect(order?.size).toBe(figures.size);
-  // The margin is a third, rounded up; what is free after it is 1,000 less that and the fee.
-  expect(preview).toMatchObject({ ...figures, margin, after: { free, equity, marginUsed: margin } });
+  // The margin is a third, rounded up. It is asked for at the worst price, and set aside as the exchange counts it.
+  expect(preview).toMatchObject({ ...figures, margin, after });
 });
