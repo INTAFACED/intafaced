@@ -79,9 +79,9 @@ export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
     open.push({ words: 'Add a second passkey', why: 'If you lose the only one, you are locked out for a while.', order: 'add passkey' });
   if (f.factors.authenticator.on && f.factors.recoveryCodesLeft < 3)
     open.push({
-      words: 'Set up your authenticator again',
+      words: 'Make new recovery codes',
       why: `Only ${f.factors.recoveryCodesLeft} of your recovery codes are left.`,
-      order: 'replace authenticator',
+      order: 'new recovery codes',
     });
   return {
     ways,
