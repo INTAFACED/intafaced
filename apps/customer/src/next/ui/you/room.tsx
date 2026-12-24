@@ -12,7 +12,7 @@ import { Stage, type RoomProps } from '../glass/stage.tsx';
 import { Mark } from './bits.tsx';
 import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
-import { In, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
 import { titleOfAct } from './words.ts';
 import './you.css';
 
@@ -72,7 +72,13 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
               </button>
               <h2>{titleOfAct(act)}</h2>
               <Guard>
-                {act.do === 'way' ? <Way id={act.id ?? ''} go={go} back={shut} /> : <AccountForm act={act} back={shut} go={go} />}
+                {act.do === 'way' ? (
+                  <Way id={act.id ?? ''} go={go} back={shut} />
+                ) : act.do === 'keys' ? (
+                  <Keys go={go} />
+                ) : (
+                  <AccountForm act={act} back={shut} go={go} />
+                )}
               </Guard>
             </div>
           ) : (

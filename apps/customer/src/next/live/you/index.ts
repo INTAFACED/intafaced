@@ -3,7 +3,7 @@ import type { Known, Live } from '../../plug';
 import type { PersonHere } from '../../plug/person';
 import type { ApiClient } from '../../../shared/api';
 import { all, derive, has, live, map, type Answer, type Get, type Store } from '../store';
-import { devices, happened, hiddenMail, reach, security, standing } from './facts';
+import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
 import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
 
@@ -67,15 +67,15 @@ export function createPerson(deps: { api: () => ApiClient; userId: Store<string 
         list: keys.map((one) => ({
           id: one.id,
           name: one.name,
-          for: 'program' as const,
+          for: one.kind === 'agent' ? ('agent' as const) : ('program' as const),
           starts: one.prefix,
-          allows: one.scopes,
-          addresses: [],
-          signs: true,
+          allows: allowed(one.scopes),
+          addresses: one.ipAllowlist,
+          signs: one.requireSignature,
           made: Date.parse(one.createdAt),
           ends: one.expiresAt ? Date.parse(one.expiresAt) : null,
           used: one.lastUsedAt ? Date.parse(one.lastUsedAt) : null,
-          over: one.revoked ? { at: 0, words: 'Ended' } : null,
+          over: endedAt(one, Date.now()),
         })),
         most: cap.limit,
         permissions: [],

@@ -28,7 +28,7 @@ export interface Secret {
 
 /** A way to prove that it's really you. One of those offered is enough. */
 export type Proof =
-  'passkey' | 'authenticator' | 'recovery code' | 'password' | 'mailed code' | 'texted code' | 'wallet' | 'new authenticator';
+  'passkey' | 'authenticator' | 'recovery code' | 'password' | 'mailed code' | 'texted code' | 'wallet' | 'new authenticator' | 'new password';
 
 /** "First show that it's you." It belongs to one order, and changes nothing until it is answered. */
 export interface Ask {
@@ -45,7 +45,7 @@ export interface Ask {
   readonly setup?: Secret;
   /** A second proof that belongs to the same press: the code of the authenticator that is being replaced. */
   readonly also?: 'authenticator' | 'recovery code';
-  /** Why it is asked once more: the code after it didn't fit, and that used the first proof up. Say it with the ask. */
+  /** Why it is asked once more: the code after it didn't fit, and that used the first proof up; or the new password wasn't good enough. Say it with the ask. */
   readonly because?: string;
   /** Practice only: what to type here. The live engine never fills it. */
   readonly tip?: string;

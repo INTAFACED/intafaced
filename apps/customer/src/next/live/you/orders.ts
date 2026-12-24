@@ -32,7 +32,7 @@ import {
 } from '@intafaced/contracts/identity-trusted-devices-procedures';
 import { IDENTITY_WEBAUTHN_REMOVE } from '@intafaced/contracts/identity-webauthn-procedures';
 import { totpReplacedSchema } from '@intafaced/contracts/identity-account-room';
-import { revokeDeveloperKey } from '../../../features/account/developer-keys-api';
+import { readDeveloperKeys, revokeDeveloperKey } from '../../../features/account/developer-keys-api';
 import { secondStepStepUp } from '../../../features/account/passkey-names';
 import {
   approveStepUp,
@@ -49,9 +49,9 @@ import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
-import { hiddenMail, secondStep, type Facts } from './facts';
+import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
 import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrProof } from './lock';
-import { approval, badCode, done, failed, notYet, refused, secret, UNANSWERED } from './parts';
+import { approval, badCode, done, failed, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
@@ -68,6 +68,8 @@ interface Open {
 const ASK_MS = 5 * 60_000;
 /** The service took the proof, and the code or the time after it didn't fit. */
 const SPENT: ReadonlySet<string> = new Set(['auth.mfa_invalid', 'identity.step_up_used', 'identity.step_up_expired']);
+/** The service knows the person, and refuses the password they chose. */
+const NOT_GOOD: ReadonlySet<string> = new Set(['auth.password_policy', 'auth.password_breached', 'auth.password_unchanged']);
 /** Whoever acts for a person gets no more than these; the others are absent, and nothing offers them. */
 const CAN: ReadonlySet<PersonOrder['do']> = new Set<PersonOrder['do']>([
   'change handle',
@@ -463,24 +465,32 @@ export function createOrders({
       };
       const no = await send();
       if (no) return no;
-      const asked = asks(
-        'Take a new password',
-        ['mailed code'],
-        async (proof) => {
-          const answer = await api().call(
-            IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
-            { email, code: (proof.code ?? '').trim(), newPassword: next },
-            { keepSessionFor: ['auth.reset_proof_invalid'] },
+      const words = 'Take a new password';
+      const renew = async (code: string, newPassword: string): Promise<Answer> => {
+        const answer = await api().call(
+          IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
+          { email, code, newPassword },
+          { keepSessionFor: ['auth.reset_proof_invalid'] },
+        );
+        again('freeze', 'broken', 'sessions');
+        // The code fits and still counts, only the password isn't good enough: then another one is all that is asked for.
+        if (!answer.ok && NOT_GOOD.has(answer.code ?? ''))
+          return asks(
+            words,
+            ['new password'],
+            async ({ code: other = '' }) => {
+              const wrong = passwordIssue(other, other);
+              return wrong ? refused('password', PASSWORD[wrong], { field: 'code' }) : renew(code, other);
+            },
+            { because: wordsOf(answer) },
           );
-          again('freeze', 'broken', 'sessions');
-          return told(
-            answer,
-            'Your new password works. Every device was signed out, this one too. Sign in with it, then open your account again.',
-            'code',
-          );
-        },
-        { sentTo: hiddenMail(email) },
-      );
+        return told(
+          answer,
+          'Your new password works. Every device was signed out, this one too. Sign in with it, then open your account again.',
+          'code',
+        );
+      };
+      const asked = asks(words, ['mailed code'], (proof) => renew((proof.code ?? '').trim(), next), { sentTo: hiddenMail(email) });
       if (asked.result === 'asks') open.get(asked.ask.id)!.send = send;
       return asked;
     },
@@ -592,11 +602,19 @@ export function createOrders({
       return told(answer, 'That key no longer works.');
     },
     'end all keys': async () => {
-      const mine = (now('keys')?.keys ?? []).filter((one) => !one.revoked),
-        answers = await Promise.all(mine.map((one) => revokeDeveloperKey(api(), one.id, '')));
+      // Asked now and not taken from what the page has: a list nobody has read yet would count as "there are none".
+      const list = () => readDeveloperKeys(api(), new AbortController().signal);
+      const was = await list();
+      if (!was.ok) return refused('unread', 'Your keys can’t be read right now, so none of them was ended. Try again in a minute.');
+      const mine = was.data.keys.filter((one) => !one.revoked);
+      await Promise.all(mine.map((one) => revokeDeveloperKey(api(), one.id, '')));
       again('keys', 'broken');
-      const bad = answers.filter((one) => !one.ok).length;
-      return bad ? refused('some_left', `${bad} of ${mine.length} couldn’t be ended. Try those again.`) : done('No key works any more.');
+      // Whether none works any more, only the service can say: an answer can get lost, and the list holds no more than the newest 200.
+      const is = await list();
+      if (!is.ok) return UNANSWERED;
+      const { live } = is.data.cap;
+      if (live) return refused('some_left', `${live === 1 ? 'One key still works' : `${live} keys still work`}. Try again.`);
+      return done(mine.length ? 'No key works any more.' : 'There was no key that works.');
     },
   };
 
@@ -642,6 +660,17 @@ export function createOrders({
         case 'change password':
           takes.push('Your other devices are signed out.');
           break;
+        case 'end key': {
+          const key = now('keys')?.keys.find((one) => one.id === order.id);
+          if (key) takes.push(`“${key.name}”, which starts with ${key.prefix}, stops working at once. It can’t be turned on again.`);
+          break;
+        }
+        case 'end all keys': {
+          const work = now('keys')?.keys.filter((one) => !endedAt(one, Date.now()));
+          if (work && !work.length) no = 'No program has a key that works.';
+          else if (work) takes.push(`${work.map((one) => `“${one.name}”`).join(', ')}: every one of them stops working at once.`);
+          break;
+        }
         case 'unfreeze':
           if (standing()?.is !== 'frozen') no = 'Your account isn’t frozen.';
           else if (!factors().length) no = 'Opening it needs a passkey or an authenticator, and your account has none. Support can help.';

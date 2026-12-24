@@ -31,10 +31,13 @@ export function AccountForm({ act: asked, phone, back, go }: FormProps): JSX.Ele
     safe = useKnown(p?.security),
     devices = useKnown(p?.devices),
     me = useKnown(p?.me),
-    why = useWhy('Your account', p?.security);
+    keys = useKnown(act.do === 'end key' || act.do === 'end all keys' ? p?.keys : undefined),
+    why = useWhy('Your account', p?.security, ...(act.do === 'end key' || act.do === 'end all keys' ? [p?.keys] : []));
   // What the form is about stays, also when the list it came from changes under it.
   const deed = useRef<Deed | null>(null),
-    ready = !!p && (!!safe || !!deedOf(act, null, null, null)?.always);
+    // An end of keys names them first, so it waits until they are read.
+    named = !p?.keys || !!keys || (act.do !== 'end key' && act.do !== 'end all keys'),
+    ready = !!p && named && (!!safe || !!deedOf(act, null, null, null)?.always);
   if (ready && !deed.current) deed.current = deedOf(act, safe, devices, me?.handle ?? null);
   if (!p || !ready) return <p className="y-say">{why ?? 'This can’t be done here.'}</p>;
   if (!deed.current) return <p className="y-say">This can’t be done here.</p>;
@@ -275,6 +278,7 @@ const WITH: Readonly<Record<Proof, string>> = {
   'recovery code': 'a recovery code',
   password: 'my password',
   'new authenticator': 'the new authenticator',
+  'new password': 'another password',
   'mailed code': 'a code by mail',
   'texted code': 'a code by text',
   wallet: 'my wallet',
@@ -282,6 +286,7 @@ const WITH: Readonly<Record<Proof, string>> = {
 const FIELD: Partial<Record<Proof, Field>> = {
   'mailed code': { id: 'proof', label: 'The code from the mail' },
   password: { id: 'proof', label: 'Your password', kind: 'password now' },
+  'new password': { id: 'proof', label: 'Another new one', kind: 'password new', hint: '12 letters or more' },
   'recovery code': { id: 'proof', label: 'One of your recovery codes' },
 };
 function Prove({

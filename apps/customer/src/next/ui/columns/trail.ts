@@ -13,7 +13,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
-  do: PersonOrder['do'] | 'way' | 'news';
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys';
   id?: string;
 }
 export type Page =
@@ -146,6 +146,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   password: { do: 'change password' },
   passkey: { do: 'add passkey' },
   authenticator: { do: 'add authenticator' },
+  keys: { do: 'keys' },
 };
 export function pageAt(at: Visit | undefined): Page | null {
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };

@@ -73,8 +73,13 @@ describe('how safe an account is', () => {
     // the service's own switch counts for nothing without a passkey behind it
     expect(open(facts(0, true))).toEqual(['mail', 'password']);
     expect(security(facts(0, true)).asksForPasskey).toBe(false);
-    // and a frozen account lets nobody trade or change a lock, not even from its own unlocked device
-    expect(reach(facts(), true).flatMap(({ gets }) => gets)).toEqual(['see', 'see', 'see']);
+    // A freeze ends every trade and keeps the unlocked device from changing a lock. A new password still goes over the mail: that is the owner's way back.
+    const frozen = reach(facts(), true);
+    expect(frozen.flatMap(({ gets }) => gets)).not.toContain('trade');
+    expect(frozen.find(({ of }) => of === 'device')).toMatchObject({ gets: ['see'], stops: 'The freeze' });
+    expect(frozen.find(({ of }) => of === 'mail')).toMatchObject({ gets: ['see', 'change sign-in'], stops: null });
+    // with a second step the mail opens nothing, frozen or not
+    expect(reach(facts(1, true), true).find(({ of }) => of === 'mail')).toMatchObject({ gets: [], stops: 'Your passkey' });
   });
 
   // Catches: the whole mail address on a screen that somebody shares or films.
@@ -172,6 +177,44 @@ describe('a change to the account', () => {
     expect(sent.at(-1)!.input).toEqual({ email: 'somebody@example.com', code: '123456', newPassword: 'a long new password' });
     over(asked(await run({ do: 'renew password', next: 'a long new password' })));
     expect(mails()).toHaveLength(3);
+  });
+
+  // Catches: a password the service refuses, with no way left but to ask for another mail: the code still counts, so only the password is asked for.
+  it('asks for another password when the first one isn’t good enough, and keeps the code', async () => {
+    const answers: unknown[] = [
+      { ok: true, data: {} },
+      { ok: false, reason: 'error', code: 'auth.password_unchanged', message: 'auth.password_unchanged' },
+    ];
+    const { sent, do: run, prove } = orders(facts(0, false, true), () => answers.shift() ?? { ok: true, data: {} });
+    const first = asked(await run({ do: 'renew password', next: 'the one I have already' }));
+    const other = asked(await prove(first, { with: 'mailed code', code: '123456' }));
+    expect(other).toMatchObject({ good: ['new password'], because: 'That is the password you have already.' });
+    expect(await prove(other, { with: 'new password', code: 'short' })).toMatchObject({ result: 'refused', code: 'next.password' });
+    expect(await prove(other, { with: 'new password', code: 'another long password' })).toMatchObject({ result: 'done' });
+    expect(sent.map(({ path }) => path)).toEqual(['auth.requestPasswordReset', 'auth.completePasswordReset', 'auth.completePasswordReset']);
+    expect(sent.at(-1)!.input).toEqual({ email: 'somebody@example.com', code: '123456', newPassword: 'another long password' });
+  });
+
+  // Catches: "No key works any more" told to somebody whose thief still holds one: nobody had read the list, one wasn't ended, or its answer got lost.
+  it('says that no key works only when the service says so', async () => {
+    const key = (id: string, revoked = false) => ({ id, name: id, prefix: 'ik', revoked, revokedAt: null, expiresAt: null });
+    const service = (stubborn: string[] = [], silent = false) => {
+      const keys = [key('one'), key('two'), key('old', true)];
+      return (path: string, input: unknown) => {
+        if (silent) return { ok: false, reason: 'unreachable', message: '' };
+        if (path === 'developerKeys.list')
+          return { ok: true, data: { keys: structuredClone(keys), cap: { limit: 5, live: keys.filter((one) => !one.revoked).length } } };
+        const mine = keys.find((one) => one.id === (input as { keyId: string }).keyId)!;
+        if (stubborn.includes(mine.id)) return { ok: false, reason: 'error', code: 'x', message: 'x' };
+        mine.revoked = true;
+        return { ok: true, data: {} };
+      };
+    };
+    const all = orders({}, service());
+    expect(await all.do({ do: 'end all keys' })).toEqual({ result: 'done', words: 'No key works any more.' });
+    expect(all.sent.filter(({ path }) => path === 'developerKeys.revoke').map(({ input }) => input['keyId'])).toEqual(['one', 'two']);
+    expect(await orders({}, service(['two'])).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.some_left' });
+    expect(await orders({}, service([], true)).do({ do: 'end all keys' })).toMatchObject({ result: 'refused', code: 'next.unread' });
   });
 
   // Catches: a proof that lies open on a screen for an hour and still freezes or opens something.

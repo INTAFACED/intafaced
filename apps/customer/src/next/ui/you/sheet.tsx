@@ -6,7 +6,7 @@ import { useOpens } from '../phone/opens.ts';
 import { Press } from './bits.tsx';
 import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
-import { In, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
 import { titleOfAct } from './words.ts';
 import './you.css';
 
@@ -27,6 +27,8 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
           <News open={(page) => open(page, at)} />
         ) : act.do === 'way' ? (
           <Way id={act.id ?? ''} go={on} back={back} />
+        ) : act.do === 'keys' ? (
+          <Keys go={go} />
         ) : (
           <AccountForm act={act} phone back={back} go={on} />
         )}

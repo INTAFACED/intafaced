@@ -29,7 +29,7 @@ export interface Sheet {
 }
 /** Pages that need the whole height. The others come up only as high as they need, so that everything on them is near the thumb and what they are about stays in sight. */
 const TALL = new Set(['coin', 'markets', 'activity', 'worth', 'place', 'next', 'away', 'month', 'trades', 'money', 'order']);
-const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' : TALL.has(p.k));
+const tall = (p: Any): boolean => (p.k === 'account' ? !p.act || p.act.do === 'news' || p.act.do === 'keys' : TALL.has(p.k));
 
 /** Somebody asked for less movement. */
 const quiet = matchMedia('(prefers-reduced-motion: reduce)');

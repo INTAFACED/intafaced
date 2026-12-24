@@ -74,6 +74,7 @@ const PROOFS: Readonly<Record<Proof, string>> = {
   wallet: 'your wallet',
   authenticator: 'your authenticator',
   'new authenticator': 'the new authenticator',
+  'new password': 'another new password',
   'recovery code': 'your recovery codes',
   password: 'your password',
   'mailed code': 'the mail',
@@ -81,7 +82,7 @@ const PROOFS: Readonly<Record<Proof, string>> = {
 };
 /** Never a password: that is typed in its room. */
 function prove(s: Seen, a: Proving): Do {
-  const good = a.good.filter((g) => g !== 'password' && g !== 'new authenticator'),
+  const good = a.good.filter((g) => g !== 'password' && g !== 'new password' && g !== 'new authenticator'),
     how = good.find((g) => g !== 'passkey' && g !== 'wallet') ?? good[0],
     p = s.plug.person!;
   if (!how) return sure('This needs your password', a.words, room(s, 'account', 'security'), 'Go to security');

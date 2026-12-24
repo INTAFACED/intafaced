@@ -29,7 +29,7 @@ export const stepOf = ({ what }: Todo, s: Security | null): Act =>
     : what === 'second step'
       ? { do: secondWay(s) }
       : what === 'keys'
-        ? { do: 'end all keys' }
+        ? { do: 'keys' }
         : { do: 'looked over', id: what };
 export const nameOf = (t: Todo, s: Security | null): string =>
   t.what !== 'second step'
@@ -185,10 +185,11 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         lead: 'After so long without a touch, a device has to sign in again.',
       });
     case 'sign out':
-      return one('Sign out here', 'Sign out', () => ({ do: 'sign out' }), { leaves: 'home' });
+      return one('Sign out here', 'Sign out', () => ({ do: 'sign out' }), { leaves: 'home', always: true });
     case 'sign out the others':
       return one('Sign out everywhere else', 'Sign them out', () => ({ do: 'sign out the others' }), {
         lead: 'Only this device stays in. Each of the others has to sign in again.',
+        always: true,
         next: { words: 'Take a new password too', to: { do: 'change password' } },
       });
     case 'sign out device':
@@ -243,7 +244,10 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         fields: [{ id: 'handle', label: 'Others see', first: handle ?? '' }],
       });
     case 'end key':
-      return one('End this key', 'Hold to end it', () => ({ do: 'end key', id }), { grave: true });
+      return one('End this key', 'Hold to end it', () => ({ do: 'end key', id }), {
+        grave: true,
+        next: { words: 'Look at the others', to: { do: 'keys' } },
+      });
     case 'end all keys':
       return one('End every key', 'Hold to end them all', () => ({ do: 'end all keys' }), { grave: true });
     default:
@@ -255,5 +259,6 @@ export function titleOfAct(act: Act | undefined): string {
   if (!act) return 'Your account';
   if (act.do === 'news') return 'What happened';
   if (act.do === 'way') return 'How you get in';
+  if (act.do === 'keys') return 'Programs with a key';
   return deedOf(act, null, null, null)?.title ?? 'Your account';
 }

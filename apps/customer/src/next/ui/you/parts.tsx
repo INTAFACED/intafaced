@@ -1,6 +1,6 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
 import { useState, type JSX, type ReactNode } from 'react';
-import type { Device, Gain, Reach, WayIn } from '../../plug/person.ts';
+import type { Device, Gain, Key, Reach, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { useNow } from '../../base/use-live.ts';
 import { day, useKnown, usePlug, when } from '../columns/kit.tsx';
@@ -172,7 +172,8 @@ export function Row({
 }
 export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
-    s = useKnown(p?.security);
+    s = useKnown(p?.security),
+    programs = useKeys();
   if (!s) return <Why what="How you get in" of={[p?.security]} />;
   const has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
     keys = has('passkey'),
@@ -227,6 +228,14 @@ export function Ways({ go }: { go: Go }): JSX.Element {
           press={() => go({ do: 'ask for my passkey' })}
         />
       ) : null}
+      {p?.keys ? (
+        <Row
+          face="key"
+          name="Programs with a key"
+          end={programs.list ? programs.list.length || 'none' : '…'}
+          press={() => go({ do: 'keys' })}
+        />
+      ) : null}
       <Row
         face="clock"
         name="Signed out by itself"
@@ -278,6 +287,43 @@ export function Way({ id, go, back }: { id: string; go: Go; back(): void }): JSX
       <Press quiet press={() => go({ do: 'remove way in', id })}>
         Take it away
       </Press>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- who may act for them
+
+const useKeys = (): { list: readonly Key[] | null } => {
+  const k = useKnown(usePlug().person?.keys);
+  return { list: k ? k.list.filter((x) => !x.over) : null };
+};
+/** Every program with a key that works: what it may do, when it was here last, and the end of it. */
+export function Keys({ go }: { go: Go }): JSX.Element {
+  const p = usePlug().person,
+    { list } = useKeys(),
+    now = useNow(30_000);
+  if (!list) return <Why what="Your keys" of={[p?.keys]} />;
+  if (!list.length) return <p className="y-say">None. Nobody can act for you with a key.</p>;
+  return (
+    <div className="y-form">
+      <p className="y-lead">A key lets a program in without you. It can’t withdraw. End each one you don’t know.</p>
+      <div className="y-rows">
+        {list.map((k) => (
+          <Row
+            key={k.id}
+            face="key"
+            name={k.name}
+            more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}`}
+            end="End it"
+            press={() => go({ do: 'end key', id: k.id })}
+          />
+        ))}
+      </div>
+      {list.length > 1 ? (
+        <Press quiet press={() => go({ do: 'end all keys' })}>
+          End all of them
+        </Press>
+      ) : null}
     </div>
   );
 }
@@ -448,10 +494,19 @@ export function Log({ most = 40 }: { most?: number }): JSX.Element {
 // ---------------------------------------------------------------- how others see them, and how the app looks to them
 
 export function You({ go }: { go: Go }): JSX.Element {
+  const [, tune] = useTuner(false),
+    look = useLook();
+  return (
+    <div className="y-rows">
+      <Name go={go} />
+      <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => tune(true)} />
+      <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
+    </div>
+  );
+}
+function Name({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     me = useKnown(p?.me),
-    [, tune] = useTuner(false),
-    look = useLook(),
     [said, say] = useState<{ find?: string; id?: string }>({});
   if (!me) return <Why what="Your name" of={[p?.me]} />;
   const find = (): void => {
@@ -462,7 +517,7 @@ export function You({ go }: { go: Go }): JSX.Element {
       .then((a) => say((was) => ({ ...was, find: a.result === 'done' || !('words' in a) ? '' : a.words })));
   };
   return (
-    <div className="y-rows">
+    <>
       <Row face="person" name={me.handle} more="the name others see" end="Change" press={() => go({ do: 'change handle' })} />
       <Row
         face="find"
@@ -471,7 +526,6 @@ export function You({ go }: { go: Go }): JSX.Element {
         end={<Switch on={me.findable} />}
         press={find}
       />
-      <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => tune(true)} />
       <Row
         face="copy"
         name="Your account number"
@@ -484,7 +538,6 @@ export function You({ go }: { go: Go }): JSX.Element {
           )
         }
       />
-      <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
-    </div>
+    </>
   );
 }
