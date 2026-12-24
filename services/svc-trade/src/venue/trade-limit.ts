@@ -172,7 +172,7 @@ export class VenueTradeLimits {
     const active = rec?.active ?? null;
     let counted: TradeLimitView['counted'] = null;
     if (active && rec?.countsFrom) {
-      const markets = new Map((await venue.markets(account)).value.map((m) => [m.symbol, m.kind]));
+      const markets = new Map((await venue.markets(null)).value.map((m) => [m.symbol, m.kind]));
       const kindOf: Kind = async (s) => (markets.get(s) === 'spot' ? 'spot' : 'perpetual');
       try {
         counted = await countOpening(

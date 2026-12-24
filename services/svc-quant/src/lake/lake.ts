@@ -1,4 +1,5 @@
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
+import type { Queryable } from '@intafaced/db';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -64,6 +65,9 @@ type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ status:
 
 const TRADES_PER_PASS = 500;
 const BOOK_DEPTH = 10;
+const PURGE_EVERY_MS = 60_000;
+const CHANGE_CACHE_MS = 10_000;
+const lastPurgeByStore = new WeakMap<LakeStore, number>();
 
 export async function capturePass(input: {
   readonly tradeUrl: string;
@@ -153,9 +157,16 @@ export async function capturePass(input: {
       hole('fill', `the trades read failed: ${(err as Error).message}`);
     }
   }
-  await input.store.write(rows, passes);
+  if (rows.length > 0 || passes.length > 0) {
+    await input.store.write(rows, passes);
+  }
   if (input.settings.retentionDays !== null) {
-    await input.store.purge(new Date(input.now() - input.settings.retentionDays * 86_400_000).toISOString());
+    const nowMs = input.now();
+    const lastPurge = lastPurgeByStore.get(input.store);
+    if (lastPurge === undefined || nowMs < lastPurge || nowMs - lastPurge >= PURGE_EVERY_MS) {
+      lastPurgeByStore.set(input.store, nowMs);
+      await input.store.purge(new Date(nowMs - input.settings.retentionDays * 86_400_000).toISOString());
+    }
   }
   return { rows: rows.length, holes };
 }
@@ -244,19 +255,57 @@ export function createMemoryLakeStore(): LakeStore {
 const iso = (v: Date | string) => (v instanceof Date ? v : new Date(v)).toISOString();
 
 export function createPostgresLakeStore(sql: Sql): LakeStore {
+  const lastFillCache = new Map<string, number | null>();
+  const latestChangeCache = new Map<string, { at: number; rows: readonly CaptureChange[] }>();
+
+  const insertRows = async (q: Queryable, rows: readonly LakeRow[]) => {
+    await q`
+      INSERT INTO quant.lake_rows (source_key, kind, symbol, observed_at, payload)
+      SELECT r.source_key, r.kind, r.symbol, r.observed_at, r.payload
+        FROM unnest(
+          ${q.array(rows.map((r) => r.sourceKey))}::text[],
+          ${q.array(rows.map((r) => r.kind))}::text[],
+          ${q.array(rows.map((r) => r.symbol))}::text[],
+          ${q.array(rows.map((r) => r.observedAt))}::timestamptz[],
+          ${q.array(rows.map((r) => JSON.stringify(r.payload)))}::jsonb[]
+        ) AS r(source_key, kind, symbol, observed_at, payload)
+      ON CONFLICT (source_key) DO NOTHING`;
+  };
+
+  const insertPasses = async (q: Queryable, passes: readonly LakePass[]) => {
+    await q`
+      INSERT INTO quant.lake_passes (symbol, kind, at, ok, reason)
+      SELECT p.symbol, p.kind, p.at, p.ok, NULLIF(p.reason, '')
+        FROM unnest(
+          ${q.array(passes.map((p) => p.symbol))}::text[],
+          ${q.array(passes.map((p) => p.kind))}::text[],
+          ${q.array(passes.map((p) => p.at))}::timestamptz[],
+          ${q.array(passes.map((p) => p.ok))}::boolean[],
+          ${q.array(passes.map((p) => p.reason ?? ''))}::text[]
+        ) AS p(symbol, kind, at, ok, reason)
+      ON CONFLICT DO NOTHING`;
+  };
+
   return {
     async write(rows, passes) {
-      await sql.begin(async (tx) => {
-        for (const r of rows) {
-          await tx`INSERT INTO quant.lake_rows (source_key, kind, symbol, observed_at, payload)
-            VALUES (${r.sourceKey}, ${r.kind}, ${r.symbol}, ${r.observedAt}, ${tx.json(r.payload as never)})
-            ON CONFLICT (source_key) DO NOTHING`;
-        }
-        for (const p of passes) {
-          await tx`INSERT INTO quant.lake_passes (symbol, kind, at, ok, reason) VALUES (${p.symbol}, ${p.kind}, ${p.at}, ${p.ok}, ${p.reason})
-            ON CONFLICT DO NOTHING`;
-        }
-      });
+      if (rows.length === 0 && passes.length === 0) return;
+      if (rows.length > 0 && passes.length > 0) {
+        await sql.begin(async (tx) => {
+          await insertRows(tx, rows);
+          await insertPasses(tx, passes);
+        });
+      } else if (rows.length > 0) {
+        await insertRows(sql, rows);
+      } else {
+        await insertPasses(sql, passes);
+      }
+      for (const r of rows) {
+        if (r.kind !== 'fill') continue;
+        const ms = Date.parse(r.observedAt);
+        if (!Number.isFinite(ms)) continue;
+        const prev = lastFillCache.get(r.symbol);
+        if (prev === undefined || prev === null || ms > prev) lastFillCache.set(r.symbol, ms);
+      }
     },
     async passes(symbol, kind, sinceIso) {
       const rows = await sql<{ at: Date; ok: boolean; reason: string | null }[]>`
@@ -276,19 +325,25 @@ export function createPostgresLakeStore(sql: Sql): LakeStore {
       return rows.map((r) => ({ sourceKey: r.source_key, kind, symbol, observedAt: iso(r.observed_at), payload: r.payload }));
     },
     async lastFillMs(symbol) {
+      if (lastFillCache.has(symbol)) return lastFillCache.get(symbol) ?? null;
       const [row] = await sql<{ last: Date | null }[]>`
         SELECT max(observed_at) AS last FROM quant.lake_rows WHERE symbol = ${symbol} AND kind = 'fill'`;
-      return row?.last ? new Date(row.last).getTime() : null;
+      const ms = row?.last ? new Date(row.last).getTime() : null;
+      lastFillCache.set(symbol, ms);
+      return ms;
     },
     async purge(cutoffIso) {
       await sql`DELETE FROM quant.lake_rows WHERE observed_at < ${cutoffIso}`;
       await sql`DELETE FROM quant.lake_passes WHERE at < ${cutoffIso}`;
+      lastFillCache.clear();
     },
     async change(input) {
+      latestChangeCache.delete(input.symbol);
       const [row] = await sql<{ id: string; at: Date }[]>`
         INSERT INTO quant.lake_capture_changes (id, symbol, capturing, reason, actor, write_key, at)
         VALUES (${randomUUID()}, ${input.symbol}, ${input.capturing}, ${input.reason}, ${input.actor}, ${input.key}, ${input.at})
         ON CONFLICT (write_key) DO NOTHING RETURNING id, at`;
+      latestChangeCache.delete(input.symbol);
       if (row) return { ...input, id: row.id, at: iso(row.at) };
       const [kept] = await sql<
         { id: string; symbol: string; capturing: boolean; reason: string; actor: string; write_key: string; at: Date }[]
@@ -305,11 +360,15 @@ export function createPostgresLakeStore(sql: Sql): LakeStore {
       };
     },
     async changes(symbol, limit) {
+      if (limit === 1) {
+        const cached = latestChangeCache.get(symbol);
+        if (cached && Date.now() - cached.at < CHANGE_CACHE_MS) return cached.rows;
+      }
       const rows = await sql<
         { id: string; symbol: string; capturing: boolean; reason: string; actor: string; write_key: string; at: Date }[]
       >`
         SELECT * FROM quant.lake_capture_changes WHERE symbol = ${symbol} ORDER BY at DESC LIMIT ${limit}`;
-      return rows.map((r) => ({
+      const mapped = rows.map((r) => ({
         id: r.id,
         symbol: r.symbol,
         capturing: r.capturing,
@@ -318,6 +377,8 @@ export function createPostgresLakeStore(sql: Sql): LakeStore {
         key: r.write_key,
         at: iso(r.at),
       }));
+      if (limit === 1) latestChangeCache.set(symbol, { at: Date.now(), rows: mapped });
+      return mapped;
     },
   };
 }

@@ -499,8 +499,8 @@ export class OwnAgentTrading {
     return live;
   }
 
-  private async market(venue: UserVenue, sub: UserVenueAccount, base: string, asset: string): Promise<UserVenueMarket> {
-    const m = (await venue.markets(sub)).value.find((x) => x.kind === 'spot' && x.baseAsset === base && x.quoteAsset === asset);
+  private async market(venue: UserVenue, _sub: UserVenueAccount, base: string, asset: string): Promise<UserVenueMarket> {
+    const m = (await venue.markets(null)).value.find((x) => x.kind === 'spot' && x.baseAsset === base && x.quoteAsset === asset);
     if (!m) fail('agents.order_market_unknown', `${venue.venue.displayName} lists no ${base}-${asset} spot market`, 422);
     return m;
   }
@@ -657,7 +657,7 @@ export class OwnAgentTrading {
   private async refreshMarks(a: AllowanceRecord, venue: UserVenue, base: string, symbol: string): Promise<void> {
     const marks = this.marks.get(a.agentAddress)!;
     const sub = this.sub(a);
-    const [markets, balances] = await Promise.all([venue.markets(sub), venue.balances(sub)]);
+    const [markets, balances] = await Promise.all([venue.markets(null), venue.balances(sub)]);
     const mid = async (s: string) => {
       const book = (await venue.book(s, 1)).value;
       const bid = book.bids[0]?.price;

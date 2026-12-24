@@ -144,7 +144,7 @@ export class VenueRiskAlerts {
     const account = await this.deps.door.account(owner);
     const venue = await this.deps.door.venue();
     if (symbol === null) return { account, venue, asset: null };
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol);
     if (!market || market.kind !== 'perpetual') {
       throw new RiskAlertError(`${symbol} is not a perpetual on ${venue.venue.displayName}`, 'trade.risk_alerts_request_invalid', 'Market');
     }
@@ -227,7 +227,7 @@ export class VenueRiskAlerts {
     const account: UserVenueAccount = { venueId: s.venueId, owner: s.owner, subAccount: null };
     const position = (await venue.positions(account)).value.find((p) => isOpenIsolated(p, s.symbol));
     if (!position) return 0;
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === s.symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === s.symbol);
     const asset = market?.marginAccount?.known ? market.marginAccount.value.collateralAsset : (market?.quoteAsset ?? '');
     const f = figuresOf(position);
     const at = this.deps.now();

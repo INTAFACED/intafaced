@@ -129,29 +129,44 @@ interface ScalarRow {
   created_at: Date;
 }
 
+const CHART_SCALARS_CACHE_MS = 15_000;
+const chartScalarsCache = new WeakMap<Queryable, { readonly view: ChartScalarsView; readonly expiresAt: number }>();
+
+export function invalidateChartScalarsCache(sql: Queryable): void {
+  chartScalarsCache.delete(sql);
+}
+
 export async function readChartScalars(sql: Queryable): Promise<ChartScalarsView> {
+  const cacheable = 'begin' in sql && typeof sql.begin === 'function';
+  if (cacheable) {
+    const hit = chartScalarsCache.get(sql);
+    if (hit && Date.now() < hit.expiresAt) return hit.view;
+  }
   const [row] = await sql<ScalarRow[]>`
     SELECT version::text AS version, compare_cap, chart_count_limit, drawing_cap, brush_point_cap,
            delayed_boundary_seconds, stale_age_seconds, render_budget_ms, order_protection_bps, queue_fill_window_seconds, operator_id, reason, created_at
       FROM trade.chart_owner_values ORDER BY chart_owner_values.version DESC LIMIT 1`;
-  if (!row) return { version: null, values: EMPTY_VALUES, operatorId: null, reason: null, updatedAt: null };
-  return {
-    version: row.version,
-    values: {
-      compareCap: row.compare_cap,
-      chartCountLimit: row.chart_count_limit,
-      drawingCap: row.drawing_cap,
-      brushPointCap: row.brush_point_cap,
-      delayedBoundarySeconds: row.delayed_boundary_seconds,
-      staleAgeSeconds: row.stale_age_seconds,
-      renderBudgetMs: row.render_budget_ms,
-      orderProtectionBps: row.order_protection_bps,
-      queueFillWindowSeconds: row.queue_fill_window_seconds,
-    },
-    operatorId: row.operator_id,
-    reason: row.reason,
-    updatedAt: row.created_at.toISOString(),
-  };
+  const view: ChartScalarsView = !row
+    ? { version: null, values: EMPTY_VALUES, operatorId: null, reason: null, updatedAt: null }
+    : {
+        version: row.version,
+        values: {
+          compareCap: row.compare_cap,
+          chartCountLimit: row.chart_count_limit,
+          drawingCap: row.drawing_cap,
+          brushPointCap: row.brush_point_cap,
+          delayedBoundarySeconds: row.delayed_boundary_seconds,
+          staleAgeSeconds: row.stale_age_seconds,
+          renderBudgetMs: row.render_budget_ms,
+          orderProtectionBps: row.order_protection_bps,
+          queueFillWindowSeconds: row.queue_fill_window_seconds,
+        },
+        operatorId: row.operator_id,
+        reason: row.reason,
+        updatedAt: row.created_at.toISOString(),
+      };
+  if (cacheable) chartScalarsCache.set(sql, { view, expiresAt: Date.now() + CHART_SCALARS_CACHE_MS });
+  return view;
 }
 
 async function readChartDataClass(sql: Sql, symbol: string): Promise<{ version: string; dataClass: ChartDataClass | null } | null> {
@@ -326,6 +341,7 @@ export class ChartOwnerValuesAdmin {
         const written = await viewFor(tx, true);
         await storeRequest(tx, clientRequestId, 'chart_owner_value_set', fingerprint, written);
       });
+      invalidateChartScalarsCache(sql);
     } catch (error) {
       if (isUniqueViolation(error)) {
         const replay = await loadRequest(sql, clientRequestId, 'chart_owner_value_set', fingerprint);
