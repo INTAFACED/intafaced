@@ -1,4 +1,3 @@
-import { supportSurveyCapEnv } from './survey-cap-env.js';
 import { z } from 'zod';
 import { edgeEnvSchema, internalServiceEnvSchema, loadEnv, s2sEnvSchema, serviceEnvSchema } from '@intafaced/config';
 import { supportCustomerSeesEnv } from './customer-sees-env.js';
@@ -12,7 +11,6 @@ const schema = serviceEnvSchema
       HTTP_PORT: z.coerce.number().int().positive().default(4017),
       IDENTITY_URL: z.string().url().default('http://localhost:4002'),
       TRADE_URL: z.string().url().optional(),
-      BANK_URL: z.string().url().optional(),
       SUPPORT_ALL_GROUPS_ROLES: z
         .string()
         .optional()
@@ -29,17 +27,12 @@ const schema = serviceEnvSchema
       SUPPORT_MALWARE_SCANNER: z.string().optional(),
       SUPPORT_LOCAL_TEST_SCAN_DELAY_MS: z.string().optional(),
       SUPPORT_LOCAL_TEST_ATTACHMENT_LIMITS: z.string().optional(),
-      SUPPORT_SURVEY_CAP: supportSurveyCapEnv,
       /** How many requests one bulk change may hold. Blank is an owner value left unset: a bulk change refuses support.bulk_cap_unset and the desk says so. Never defaulted. */
       SUPPORT_BULK_CAP: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
       /** How many comments a requester may add to one request (SP-api-01). Blank is an owner value left unset: a requester's comment refuses support.comment_cap_unset. Operators are not capped. Never defaulted. */
       SUPPORT_COMMENT_CAP: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
       /** How many check attempts one request may take at the balance disclosure gate (RC-support-public-01). Blank is an owner value left unset: every check refuses support.verification_attempts_unset. Never defaulted. */
       SUPPORT_VERIFICATION_ATTEMPTS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
-      SUPPORT_COMPLAINT_RESPONSE_DAYS: z.preprocess(
-        (v) => (v === '' ? undefined : v),
-        z.coerce.number().int().positive().max(366).optional(),
-      ),
       /** How many personal views one person may save, and how many shared views the desk may keep.
        * NO DEFAULT support.view_cap_unset */
       SUPPORT_VIEW_PERSONAL_CAP: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(0).optional()),
@@ -56,13 +49,7 @@ const schema = serviceEnvSchema
        * NO DEFAULT support.feedback_rate_limit_unset */
       SUPPORT_FEEDBACK_RATE_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
       SUPPORT_FEEDBACK_RATE_WINDOW_SECONDS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
-      /** Switches the help answer panel on. The value is never returned or sent on.
-       * NO DEFAULT support.assistant_model_unset */
-      SUPPORT_ASSISTANT_MODEL: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
       SUPPORT_SEARCH_QUERY_MAX: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
-      /** How many segments one help article may be restricted to (SP-help-centre-02). Blank is an owner value left unset:
-       * NO DEFAULT support.kb_segment_cap_unset */
-      SUPPORT_KB_SEGMENT_CAP: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
       /** The guest path (SP-tickets-01). The link lifetime, the per-address rate and its window, how long a guest's address is kept, and the key (32 bytes as hex) that seals it. Each blank refuses every guest request by name (support.guest_link_ttl_unset, support.guest_rate_limit_unset, support.guest_retention_unset, support.guest_address_key_unset). Never defaulted. */
       SUPPORT_GUEST_LINK_TTL_MINUTES: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
       SUPPORT_GUEST_RATE_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
@@ -81,23 +68,6 @@ const schema = serviceEnvSchema
       SUPPORT_OFFICIAL_CHANNELS: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(2).optional()),
       SUPPORT_MULE_POLICY: z.preprocess((v) => (v === '' ? undefined : v), z.string().trim().min(1).optional()),
       STAFF_HEARTBEAT_WINDOW_SECONDS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
-      /** Live chat (SP-chat-01). The customer messages one chat may send per window and the window, and how long a signed identity claim for an embedding page works. Each blank refuses by name (support.chat_rate_limit_unset, support.chat_identity_ttl_unset). Never defaulted. */
-      SUPPORT_CHAT_RATE_LIMIT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
-      SUPPORT_CHAT_RATE_WINDOW_SECONDS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
-      SUPPORT_CHAT_IDENTITY_TTL_SECONDS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
-      SUPPORT_CHAT_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['identity']).optional()),
-      SUPPORT_CHAT_PRECHAT_FIELDS: z
-        .string()
-        .optional()
-        .transform((v) => [
-          ...new Set(
-            (v ?? '')
-              .split(',')
-              .map((f) => f.trim())
-              .filter(Boolean),
-          ),
-        ])
-        .pipe(z.array(z.enum(['name', 'email']))),
       SUPPORT_ROUTING_SWEEP_SECONDS: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().positive().optional()),
     }),
   );

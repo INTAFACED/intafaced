@@ -78,7 +78,6 @@ const schema = serviceEnvSchema
       /** Signs the confirm, manage and unsubscribe links in status mail. Unset: subscribing refuses with status.challenge_unset. */
       NOTIFY_STATUS_LINK_SECRET: blankAsAbsent(z.string().min(32).optional()),
       NOTIFY_PUBLIC_ORIGIN: blankAsAbsent(z.string().url().optional()),
-      NOTIFY_SECURITY_PAGE_ON: bool(false),
 
       TRADE_URL: blankAsAbsent(z.string().url().optional()),
 

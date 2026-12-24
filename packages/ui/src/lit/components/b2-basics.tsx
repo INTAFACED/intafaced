@@ -619,7 +619,11 @@ export function Sheet({
     if (!d) return;
     if (open && !d.open) {
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      // A mark beside the title only explains: the keyboard starts at the first thing to do.
+      const head = d.querySelector<HTMLElement>('.lt-sheet-title');
+      if (head) head.inert = true;
       d.showModal?.();
+      if (head) head.inert = false;
       d.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     }
     if (!open && d.open) {

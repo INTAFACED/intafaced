@@ -1,25 +1,12 @@
-import type { Queryable } from '@intafaced/db';
 import { keyRateLimitSchema, type KeyRateLimit } from '@intafaced/contracts/api-rate-limits';
 import { z } from 'zod';
-import { publicProcedure, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
-import type { Sql } from 'postgres';
-import { ApiKeyProductError, normalizeProduct } from './auth/api-key-product.js';
-import { AuthError, assertDelegateCannotGrant } from './auth/auth-service.js';
-import {
-  narrowOrGuardedAllowlistChange,
-  optionalFactorProof,
-  guardedApiKeyAction,
-  type ApiKeyFactorGate,
-} from './auth/api-key-fresh-factor.js';
-import { bindApiKeyProductScope, requestProductAls } from './auth/auth-service-product.js';
+import { publicProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
+import { AuthError } from './auth/auth-service.js';
+import { requestProductAls } from './auth/auth-service-product.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
-import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
-import { mintApiKeyWithProductScope } from './auth/mint-api-key-product.js';
-import { unbindApiKeyProductScope } from './auth/unbind-api-key-product.js';
-import type { ApiKeyMinter } from './auth/mint-api-key-ip.js';
 import { userCopy } from './user-copy.js';
 
-type ProductExchanger = ApiKeyMinter & {
+type ProductExchanger = {
   exchangeApiKey(
     key: string,
     requestOrigin?: string | null,
@@ -40,12 +27,6 @@ type ProductExchanger = ApiKeyMinter & {
 
 function toProductTrpc(err: unknown): never {
   if (err instanceof TRPCError) throw err;
-  if (err instanceof ApiKeyProductError) {
-    if (err.code === 'auth.not_found') {
-      throw new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
-    }
-    throw new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-  }
   if (err instanceof AuthError) {
     const message = userCopy(err.code);
     if (
@@ -76,38 +57,12 @@ function toProductTrpc(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-async function currentList(sql: Queryable, userId: string, keyId: string): Promise<string[]> {
-  const rows = await sql<Array<{ product_scopes: string[] | null }>>`
-    SELECT product_scopes FROM api_keys WHERE id = ${keyId} AND user_id = ${userId} AND revoked = false FOR UPDATE
-  `;
-  return rows[0]?.product_scopes ?? [];
-}
-
-const inlineSchema1 = z.object({ keyId: z.string().guid(), products: z.array(z.string()), factorProof: optionalFactorProof });
-const inlineSchema2 = z.object({ id: z.string().guid(), productScopes: z.array(z.string()) });
-const inlineSchema3 = z.object({ keyId: z.string().guid(), product: z.string(), factorProof: optionalFactorProof });
-const inlineSchema4 = z.object({ id: z.string().guid(), productScopes: z.array(z.string()) });
-const inlineSchema5 = z.object({
-  name: z.string().min(1).max(64),
-  scopes: z.array(z.string()).min(1),
-  products: z.array(z.string()),
-  factorProof: optionalFactorProof,
-  domainWhitelist: z.array(z.string()).optional(),
-  mode: z.enum(['live', 'sandbox']).optional(),
-});
-const inlineSchema6 = z.object({
-  id: z.string(),
-  key: z.string(),
-  prefix: z.string(),
-  mode: z.enum(['live', 'sandbox']),
-  productScopes: z.array(z.string()),
-});
-const inlineSchema7 = z.object({
+const inlineSchema1 = z.object({
   key: z.string().min(8).max(200),
   product: z.string().min(1).max(64),
   request: requestSignWireSchema.optional(),
 });
-const inlineSchema8 = z.object({
+const inlineSchema2 = z.object({
   accessToken: z.string(),
   expiresAt: z.string(),
   userId: z.string().guid(),
@@ -122,82 +77,17 @@ const inlineSchema8 = z.object({
   apiVersionDefault: z.string().nullable().optional(),
 });
 
-export function createApiKeyProductRouter(sql: Sql, minter: ProductExchanger, gate: ApiKeyFactorGate) {
+export function createApiKeyProductRouter(exchanger: ProductExchanger) {
   return router({
-    bindApiKeyProductScope: scopedProcedure('identity:write')
+    exchangeApiKeyForProduct: publicProcedure
       .input(inlineSchema1)
       .output(inlineSchema2)
-      .mutation(async ({ ctx, input }) => {
-        try {
-          assertDelegateCannotGrant(ctx.principal.kid);
-          const next = input.products.map((p) => normalizeProduct(p) ?? p);
-          return await narrowOrGuardedAllowlistChange({
-            sql,
-            gate,
-            caller: ctx.principal,
-            proof: input.factorProof,
-            action: { action: 'product_scope_widen', keyId: input.keyId },
-            readLocked: (tx) => currentList(tx, ctx.principal.userId, input.keyId),
-            nextFrom: (current) => next,
-            write: (tx) => bindApiKeyProductScope(tx, ctx.principal.userId, input.keyId, input.products, ctx.principal.scopes),
-          });
-        } catch (err) {
-          toProductTrpc(err);
-        }
-      }),
-    unbindApiKeyProductScope: scopedProcedure('identity:write')
-      .input(inlineSchema3)
-      .output(inlineSchema4)
-      .mutation(async ({ ctx, input }) => {
-        try {
-          assertDelegateCannotGrant(ctx.principal.kid);
-          const product = normalizeProduct(input.product);
-          return await narrowOrGuardedAllowlistChange({
-            sql,
-            gate,
-            caller: ctx.principal,
-            proof: input.factorProof,
-            action: { action: 'product_scope_widen', keyId: input.keyId },
-            readLocked: (tx) => currentList(tx, ctx.principal.userId, input.keyId),
-            nextFrom: (current) => current.filter((entry) => normalizeProduct(entry) !== product),
-            write: (tx) => unbindApiKeyProductScope(tx, ctx.principal.userId, input.keyId, input.product),
-          });
-        } catch (err) {
-          toProductTrpc(err);
-        }
-      }),
-    mintApiKeyWithProductScope: scopedProcedure('identity:write')
-      .input(inlineSchema5)
-      .output(inlineSchema6)
-      .mutation(async ({ ctx, input }) => {
-        try {
-          assertDelegateCannotGrant(ctx.principal.kid);
-          assertNotOrderKeyOnLegacyDoor(input.scopes);
-          return await guardedApiKeyAction(gate, ctx.principal, input.factorProof, { action: 'create', scopes: input.scopes }, (scope) =>
-            mintApiKeyWithProductScope(scope, scope.tx, {
-              userId: ctx.principal.userId,
-              name: input.name,
-              scopes: input.scopes,
-              grantorScopes: ctx.principal.scopes,
-              grantorKid: ctx.principal.kid,
-              products: input.products,
-              domainWhitelist: input.domainWhitelist,
-              mode: input.mode,
-            }),
-          );
-        } catch (err) {
-          toProductTrpc(err);
-        }
-      }),
-    exchangeApiKeyForProduct: publicProcedure
-      .input(inlineSchema7)
-      .output(inlineSchema8)
       .mutation(async ({ input, ctx }) => {
         try {
           assertEdgeSignedRequest(ctx.service, input.request);
           const clientOrigin = (ctx as { clientOrigin?: string }).clientOrigin;
           const result = await requestProductAls.run(input.product, () =>
-            requestSignAls.run(input.request, () => minter.exchangeApiKey(input.key, clientOrigin)),
+            requestSignAls.run(input.request, () => exchanger.exchangeApiKey(input.key, clientOrigin)),
           );
           return {
             accessToken: result.accessToken,

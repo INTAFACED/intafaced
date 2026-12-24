@@ -10,7 +10,8 @@ import { NotificationDispatcher } from '../dispatch.js';
 import { createNotifyRouter } from '../router.js';
 import { MemoryNotifyStore } from '../store.js';
 import { MemoryMuteStore } from './mute.js';
-import { AccountPrefs, MemoryCommandLog, MemoryDigestPrefStore, MemoryHoldStore, MemoryTopicPrefStore } from './account.js';
+import { MemoryCommandLog } from './account.js';
+import { CategoryPrefs, type CategoryPrefStore, type StoredChannel, type SwitchableCategory } from './categories.js';
 import { planOutOfApp } from './gate.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -71,39 +72,44 @@ function registry(email: SpyChannel): ChannelRegistry {
   ]);
 }
 
-function harness(startIso: string, email: SpyChannel = new SpyChannel('email')) {
-  let now = new Date(startIso);
-  const spy = email;
+class CategoryRows implements CategoryPrefStore {
+  private readonly rows = new Map<string, { category: SwitchableCategory; channel: StoredChannel; enabled: boolean }>();
+  async get(userId: string, category: SwitchableCategory, channel: StoredChannel) {
+    return this.rows.get(`${userId}:${category}:${channel}`)?.enabled !== false;
+  }
+  async list(userId: string) {
+    return [...this.rows].filter(([key]) => key.startsWith(`${userId}:`)).map(([, row]) => row);
+  }
+  async set(userId: string, category: SwitchableCategory, channel: StoredChannel, enabled: boolean) {
+    const changed = (await this.get(userId, category, channel)) !== enabled;
+    this.rows.set(`${userId}:${category}:${channel}`, { category, channel, enabled });
+    return { changed };
+  }
+}
+
+function harness() {
+  const spy = new SpyChannel('email');
   const channels = registry(spy);
   const store = new MemoryNotifyStore();
   const targets = new MemoryTargetStore();
   const deliveries = new MemoryDeliveryStore();
-  const holds = new MemoryHoldStore();
-  const account = new AccountPrefs(new MemoryTopicPrefStore(), new MemoryDigestPrefStore(), new MemoryCommandLog(), () =>
-    channels.status(),
-  );
+  const categories = new CategoryPrefs(new CategoryRows(), new MemoryCommandLog(), () => channels.status());
   const dispatcher = new NotificationDispatcher(channels, targets, deliveries, {
     maxAttempts: 3,
     outOfAppEnabled: true,
     mutePrefsOf: (userId) => new MemoryMuteStore().get(userId),
-    planOutOfApp: planOutOfApp({ account, holds, now: () => now }),
-    loadNotification: (userId, notificationId) => store.findById(userId, notificationId),
+    planOutOfApp: planOutOfApp(categories),
   });
   const notify = new NotifyService(
     store,
     { fanoutEnabled: true, verifyTtlMinutes: 15, verifyCodePepper: 'notify-prefs-pepper' },
-    { targets, deliveries, channels, dispatcher, account, holds },
+    { targets, deliveries, channels, dispatcher, categories },
   );
   const router = createNotifyRouter(notify);
   return {
     notify,
     spy,
-    holds,
-    dispatcher,
     targets,
-    setNow(iso: string) {
-      now = new Date(iso);
-    },
     caller: router.createCaller(signed(USER)),
     other: router.createCaller(signed(OTHER)),
   };
@@ -121,42 +127,37 @@ async function confirmEmail(h: ReturnType<typeof harness>) {
   await h.targets.markVerified(USER, 'email', 'ab'.repeat(32), new Date('2026-01-01T00:00:00.000Z'));
 }
 
-describe('topic choices', () => {
+describe('category choices', () => {
   it('mutes a normal notice on that channel, still delivers a critical one, and hides another account', async () => {
-    const h = harness('2026-04-01T12:00:00.000Z');
+    const h = harness();
     await confirmEmail(h);
 
-    const before = await h.caller.notify.topicPrefs();
+    const cell = (rows: readonly { category: string; channel: string }[], channel: string) =>
+      rows.find((row) => row.category === 'orders' && row.channel === channel);
+    const before = await h.caller.notify.categoryPrefs();
     expect(before).toHaveLength(24);
-    const tradeEmail = before.find((row) => row.topic === 'trade' && row.channel === 'email');
-    expect(tradeEmail).toEqual({ topic: 'trade', channel: 'email', enabled: true, configured: true });
-    expect(before.find((row) => row.topic === 'trade' && row.channel === 'push')).toMatchObject({ enabled: true, configured: false });
-    expect(before.find((row) => row.topic === 'trade' && row.channel === 'inapp')).toEqual({
-      topic: 'trade',
-      channel: 'inapp',
-      enabled: true,
-      configured: true,
-    });
+    expect(cell(before, 'email')).toMatchObject({ enabled: true, configured: true });
+    expect(cell(before, 'push')).toMatchObject({ enabled: true, configured: false });
+    expect(cell(before, 'in_app')).toMatchObject({ enabled: true, configured: true });
 
-    const muted = await h.caller.notify.setTopicPref({
-      topic: 'trade',
+    const muted = await h.caller.notify.setCategoryPref({
+      category: 'orders',
       channel: 'email',
       enabled: false,
-      clientRequestId: 'topic-mute-1',
+      clientRequestId: 'category-mute-1',
     });
-    expect(muted.find((row) => row.topic === 'trade' && row.channel === 'email')?.enabled).toBe(false);
+    expect(cell(muted.rows, 'email')).toMatchObject({ enabled: false });
 
-    const replay = await h.caller.notify.setTopicPref({
-      topic: 'trade',
+    const replay = await h.caller.notify.setCategoryPref({
+      category: 'orders',
       channel: 'email',
       enabled: true,
-      clientRequestId: 'topic-mute-1',
+      clientRequestId: 'category-mute-1',
     });
-    expect(replay.find((row) => row.topic === 'trade' && row.channel === 'email')?.enabled).toBe(false);
-    expect(await h.caller.notify.topicPrefs()).toEqual(replay);
+    expect(cell(replay.rows, 'email')).toMatchObject({ enabled: false });
+    expect(await h.caller.notify.categoryPrefs()).toEqual(replay.rows);
 
-    const other = await h.other.notify.topicPrefs();
-    expect(other.find((row) => row.topic === 'trade' && row.channel === 'email')?.enabled).toBe(true);
+    expect(cell(await h.other.notify.categoryPrefs(), 'email')).toMatchObject({ enabled: true });
 
     const normal = await h.notify.create({
       userId: USER,
@@ -165,7 +166,7 @@ describe('topic choices', () => {
       bodyKey: 'notify.trade.fill.body',
       severity: 'info',
       sourceSubject: 'intafaced.trade.fill.settled',
-      sourceIdempotencyKey: 'fill-topic-mute',
+      sourceIdempotencyKey: 'fill-category-mute',
     });
     expect(normal.dispatch?.outcomes.find((row) => row.channel === 'email')).toMatchObject({
       status: 'refused',
@@ -180,7 +181,7 @@ describe('topic choices', () => {
       bodyKey: 'notify.trade.position.liquidated.body',
       severity: 'critical',
       sourceSubject: 'intafaced.trade.position.liquidated',
-      sourceIdempotencyKey: 'liq-topic-critical',
+      sourceIdempotencyKey: 'liq-category-critical',
     });
     expect(critical.dispatch?.outcomes.find((row) => row.channel === 'email')).toMatchObject({ status: 'accepted' });
     expect(h.spy.sent).toHaveLength(1);

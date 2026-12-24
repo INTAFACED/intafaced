@@ -64,6 +64,8 @@ export interface Away {
   moved: readonly { asset: Asset; from: Dec; change: Dec }[];
   /** What they were told in the meantime, newest first. */
   told: readonly Message[];
+  /** It couldn't be read; the field then holds no answer. */
+  unread?: readonly 'told'[];
 }
 
 // ---------------------------------------------------------------- the whole market at once
@@ -112,7 +114,7 @@ export interface Facts {
   against: readonly { asset: Asset; like: Dec }[];
 }
 /** What one asset did for this person, in dollars: the trades that are over, fees and funding inside, and the ones that are open. */
-export interface Did { total: Dec; closed: Dec; open: Dec; funding: Dec; trades: number; won: number; best: Dec | null; worst: Dec | null }
+export interface Did { total: Dec; closed: Dec; open: Dec; funding: Dec; trades: number; won: number; best: Dec | null; worst: Dec | null; /** It couldn't be read; the field then holds no answer. */ unread?: readonly 'funding'[] }
 
 // ---------------------------------------------------------------- lists
 

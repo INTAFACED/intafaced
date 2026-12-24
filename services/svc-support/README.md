@@ -8,7 +8,7 @@ Support desk for `ops.support`: refunds are requests only, no ledger posts or ba
 - Every state change writes its `support.ticket_events` row in the same transaction; claims lock the ticket row first.
 - No SLA: `timingKind: score_not_promise`, `sla: false`; describing support timing to a user needs the owner's decision. No `amount` field anywhere; escalation citations are `{kind, ref, sha256 digest}`.
 - Desk configuration needs a staff lead plus a second-person identity approval until `support:admin` exists.
-- Owner values, blank and never defaulted: `STAFF_HEARTBEAT_WINDOW_SECONDS`, `SUPPORT_ALL_GROUPS_ROLES`, `SUPPORT_BULK_CAP`, `SUPPORT_CHAT_RATE_LIMIT`/`_WINDOW_SECONDS`, `SUPPORT_KB_SEGMENT_CAP`, `SUPPORT_VERIFICATION_ATTEMPTS`, attachment limits, contact channels, macro shortcode minimum.
+- Owner values, blank and never defaulted: `STAFF_HEARTBEAT_WINDOW_SECONDS`, `SUPPORT_ALL_GROUPS_ROLES`, `SUPPORT_BULK_CAP`, `SUPPORT_VERIFICATION_ATTEMPTS`, attachment limits, contact channels, macro shortcode minimum.
 - An open founder console sends `staffHeartbeat` three times per `STAFF_HEARTBEAT_WINDOW_SECONDS`, and at least once a minute. A browser may run a hidden tab's timers only once a minute, so a window under three minutes can show a working person offline.
 - Attachments refuse `support.attachment_store` in production; `local-test-*` adapters boot only when `APP_ENV` is exactly `dev` or `test`.
 - Balance disclosure (RC-support-public-01, J-support-public-20 #2): refusal is `support.verification_checks_required` (journey test on main wins over the spec's name); no owner door exists, so checks refuse `support.disclosure_unwired`; add none. Only a sha256 digest is stored.

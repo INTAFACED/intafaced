@@ -52,7 +52,6 @@ async function desk(verdict: ScanVerdict | 'throw' = 'clean', maxCount = 5) {
     undefined,
     { store: files, scanner, maxBytes: null, allowedTypes: null, maxCount: null },
     staff,
-    undefined,
     null,
     undefined,
     undefined,

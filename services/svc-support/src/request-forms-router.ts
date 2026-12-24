@@ -8,7 +8,6 @@ import {
   supportFieldSchema,
   supportFormDefineInputSchema,
   supportFormSchema,
-  supportRequestFormsSchema,
   supportTicketFieldValuesSchema,
 } from '@intafaced/contracts/support-forms';
 import {
@@ -33,13 +32,6 @@ export function requestFormProcedures(
 ) {
   return {
     requestForms: mountRecord(SUPPORT_REQUEST_FORMS, () => forms.catalogue(), supportRefusal),
-
-    requestFormsAll: scopedProcedure('support:ops')
-      .output(supportRequestFormsSchema)
-      .query(({ ctx }) => {
-        requireSupportOps(ctx.principal!);
-        return forms.all();
-      }),
 
     defineRequestField: scopedProcedure('support:ops')
       .input(supportFieldDefineInputSchema)

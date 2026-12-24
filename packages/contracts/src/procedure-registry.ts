@@ -86,7 +86,6 @@ import * as m_identity_api_version_procedures from './identity-api-version-proce
 import * as m_identity_approval_policy_procedures from './identity-approval-policy-procedures.js';
 import * as m_identity_auth_keys_procedures from './identity-auth-keys-procedures.js';
 import * as m_identity_auth_procedures from './identity-auth-procedures.js';
-import * as m_identity_bind_api_key_ip_allowlist_procedures from './identity-bind-api-key-ip-allowlist-procedures.js';
 import * as m_identity_compliance_procedures from './identity-compliance-procedures.js';
 import * as m_identity_developer_keys_procedures from './identity-developer-keys-procedures.js';
 import * as m_identity_developer_keys_records from './identity-developer-keys-records.js';
@@ -120,13 +119,11 @@ import * as m_identity_revoke_all_api_keys_procedures from './identity-revoke-al
 import * as m_identity_revoke_other_sessions_procedures from './identity-revoke-other-sessions-procedures.js';
 import * as m_identity_revoke_session_family_procedures from './identity-revoke-session-family-procedures.js';
 import * as m_identity_revoke_session_procedures from './identity-revoke-session-procedures.js';
-import * as m_identity_rotate_signing_secret_procedures from './identity-rotate-signing-secret-procedures.js';
 import * as m_identity_security_lock_procedures from './identity-security-lock-procedures.js';
 import * as m_identity_security_log_procedures from './identity-security-log-procedures.js';
 import * as m_identity_self_freeze_manage_procedures from './identity-self-freeze-manage-procedures.js';
 import * as m_identity_server_time_procedures from './identity-server-time-procedures.js';
 import * as m_identity_session_settings_procedures from './identity-session-settings-procedures.js';
-import * as m_identity_set_api_key_request_signing_procedures from './identity-set-api-key-request-signing-procedures.js';
 import * as m_identity_set_idle_signout_procedures from './identity-set-idle-signout-procedures.js';
 import * as m_identity_set_passkey_purposes_procedures from './identity-set-passkey-purposes-procedures.js';
 import * as m_identity_set_passkey_second_step_procedures from './identity-set-passkey-second-step-procedures.js';
@@ -141,7 +138,6 @@ import * as m_identity_totp_manage_procedures from './identity-totp-manage-proce
 import * as m_identity_totp_procedures from './identity-totp-procedures.js';
 import * as m_identity_trading_restriction_procedures from './identity-trading-restriction-procedures.js';
 import * as m_identity_trusted_devices_procedures from './identity-trusted-devices-procedures.js';
-import * as m_identity_unbind_api_key_ip_allowlist_procedures from './identity-unbind-api-key-ip-allowlist-procedures.js';
 import * as m_identity_unlink_signin_method_procedures from './identity-unlink-signin-method-procedures.js';
 import * as m_identity_waitlist_procedures from './identity-waitlist-procedures.js';
 import * as m_identity_wallet_link_challenge_procedures from './identity-wallet-link-challenge-procedures.js';
@@ -153,7 +149,6 @@ import * as m_notify_nav_metrics_procedures from './notify-nav-metrics-procedure
 import * as m_notify_notify_procedures from './notify-notify-procedures.js';
 import * as m_notify_procedures from './notify-procedures.js';
 import * as m_notify_reconciliation_alert_feed_procedures from './notify-reconciliation-alert-feed-procedures.js';
-import * as m_notify_security_page_procedures from './notify-security-page-procedures.js';
 import * as m_notify_status_page_procedures from './notify-status-page-procedures.js';
 import * as m_notify_telegram_procedures from './notify-telegram-procedures.js';
 import * as m_ops_alerts_procedures from './ops-alerts-procedures.js';
@@ -196,13 +191,6 @@ import * as m_quant_team_procedures from './quant-team-procedures.js';
 import * as m_quant_template_procedures from './quant-template-procedures.js';
 import * as m_quant_tier_procedures from './quant-tier-procedures.js';
 import * as m_support_account_freeze from './support-account-freeze.js';
-import * as m_support_awaiting_mine_procedures from './support-awaiting-mine-procedures.js';
-import * as m_support_chat_availability_procedures from './support-chat-availability-procedures.js';
-import * as m_support_chat_close_procedures from './support-chat-close-procedures.js';
-import * as m_support_chat_continue_by_email_procedures from './support-chat-continue-by-email-procedures.js';
-import * as m_support_chat_open_procedures from './support-chat-open-procedures.js';
-import * as m_support_chat_poll_procedures from './support-chat-poll-procedures.js';
-import * as m_support_chat_send_procedures from './support-chat-send-procedures.js';
 import * as m_support_customer_procedures from './support-customer-procedures.js';
 import * as m_support_desk_procedures from './support-desk-procedures.js';
 import * as m_support_desk_settings_procedures from './support-desk-settings-procedures.js';
@@ -216,7 +204,6 @@ import * as m_support_list_queue_procedures from './support-list-queue-procedure
 import * as m_support_official_channels_procedures from './support-official-channels-procedures.js';
 import * as m_support_read_grants from './support-read-grants.js';
 import * as m_support_safety_procedures from './support-safety-procedures.js';
-import * as m_support_ticket_charts_lookup_procedures from './support-ticket-charts-lookup-procedures.js';
 import * as m_support_views_list_procedures from './support-views-list-procedures.js';
 import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
@@ -839,7 +826,6 @@ const part_identity_api_key_ops_procedures: readonly ProcedureRecord[] = [m_iden
 
 const part_identity_api_keys_procedures: readonly ProcedureRecord[] = [
   m_identity_api_keys_procedures.IDENTITY_API_KEYS_REVOKE,
-  m_identity_api_keys_procedures.IDENTITY_API_KEYS_CREATE,
   m_identity_api_keys_procedures.IDENTITY_API_KEYS_LIST,
 ];
 
@@ -907,10 +893,6 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   m_identity_auth_procedures.IDENTITY_AUTH_STEP_UP,
   m_identity_auth_procedures.IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   m_identity_auth_procedures.IDENTITY_AUTH_STEP_UP_PAY,
-];
-
-const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [
-  m_identity_bind_api_key_ip_allowlist_procedures.IDENTITY_BIND_API_KEY_IP_ALLOWLIST,
 ];
 
 const part_identity_compliance_procedures: readonly ProcedureRecord[] = [
@@ -1113,10 +1095,6 @@ const part_identity_revoke_session_family_procedures: readonly ProcedureRecord[]
 
 const part_identity_revoke_session_procedures: readonly ProcedureRecord[] = [m_identity_revoke_session_procedures.IDENTITY_REVOKE_SESSION];
 
-const part_identity_rotate_signing_secret_procedures: readonly ProcedureRecord[] = [
-  m_identity_rotate_signing_secret_procedures.IDENTITY_ROTATE_SIGNING_SECRET,
-];
-
 const part_identity_security_lock_procedures: readonly ProcedureRecord[] = [
   m_identity_security_lock_procedures.IDENTITY_SECURITY_LOCK_READ,
   m_identity_security_lock_procedures.IDENTITY_SECURITY_LOCK_SET,
@@ -1135,10 +1113,6 @@ const part_identity_server_time_procedures: readonly ProcedureRecord[] = [m_iden
 
 const part_identity_session_settings_procedures: readonly ProcedureRecord[] = [
   m_identity_session_settings_procedures.IDENTITY_SESSION_SETTINGS,
-];
-
-const part_identity_set_api_key_request_signing_procedures: readonly ProcedureRecord[] = [
-  m_identity_set_api_key_request_signing_procedures.IDENTITY_SET_API_KEY_REQUEST_SIGNING,
 ];
 
 const part_identity_set_idle_signout_procedures: readonly ProcedureRecord[] = [
@@ -1214,10 +1188,6 @@ const part_identity_trusted_devices_procedures: readonly ProcedureRecord[] = [
   m_identity_trusted_devices_procedures.IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN,
 ];
 
-const part_identity_unbind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [
-  m_identity_unbind_api_key_ip_allowlist_procedures.IDENTITY_UNBIND_API_KEY_IP_ALLOWLIST,
-];
-
 const part_identity_unlink_signin_method_procedures: readonly ProcedureRecord[] = [
   m_identity_unlink_signin_method_procedures.IDENTITY_UNLINK_SIGNIN_METHOD,
 ];
@@ -1284,7 +1254,6 @@ const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_NOTICES,
   m_notify_notify_procedures.NOTIFY_MUTE_PREFS,
   m_notify_notify_procedures.NOTIFY_SET_MUTE,
-  m_notify_notify_procedures.NOTIFY_FUNDING_NOTICES,
   m_notify_notify_procedures.NOTIFY_NOTICE,
   m_notify_notify_procedures.NOTIFY_NOTICE_STATUS,
   m_notify_notify_procedures.NOTIFY_ALERTS,
@@ -1292,7 +1261,6 @@ const part_notify_notify_procedures: readonly ProcedureRecord[] = [
   m_notify_notify_procedures.NOTIFY_CREATE_WAIT,
   m_notify_notify_procedures.NOTIFY_ANSWER_WAIT,
   m_notify_notify_procedures.NOTIFY_CANCEL_ALERT,
-  m_notify_notify_procedures.NOTIFY_EVALUATE_ALERT,
   m_notify_notify_procedures.NOTIFY_CATEGORY_PREFS,
   m_notify_notify_procedures.NOTIFY_SET_CATEGORY_PREF,
   m_notify_notify_procedures.NOTIFY_UPDATE_ALERT,
@@ -1326,11 +1294,6 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
 
 const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord[] = [
   m_notify_reconciliation_alert_feed_procedures.NOTIFY_RECONCILIATION_ALERT_FEED_LIST,
-];
-
-const part_notify_security_page_procedures: readonly ProcedureRecord[] = [
-  m_notify_security_page_procedures.NOTIFY_SECURITY_PAGE_READ,
-  m_notify_security_page_procedures.NOTIFY_SECURITY_PAGE_RECORD,
 ];
 
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
@@ -1767,24 +1730,6 @@ const part_support_account_freeze: readonly ProcedureRecord[] = [
   m_support_account_freeze.SUPPORT_ACCOUNT_FREEZE_RECORDS,
 ];
 
-const part_support_awaiting_mine_procedures: readonly ProcedureRecord[] = [m_support_awaiting_mine_procedures.SUPPORT_AWAITING_MINE];
-
-const part_support_chat_availability_procedures: readonly ProcedureRecord[] = [
-  m_support_chat_availability_procedures.SUPPORT_CHAT_AVAILABILITY,
-];
-
-const part_support_chat_close_procedures: readonly ProcedureRecord[] = [m_support_chat_close_procedures.SUPPORT_CHAT_CLOSE];
-
-const part_support_chat_continue_by_email_procedures: readonly ProcedureRecord[] = [
-  m_support_chat_continue_by_email_procedures.SUPPORT_CHAT_CONTINUE_BY_EMAIL,
-];
-
-const part_support_chat_open_procedures: readonly ProcedureRecord[] = [m_support_chat_open_procedures.SUPPORT_CHAT_OPEN];
-
-const part_support_chat_poll_procedures: readonly ProcedureRecord[] = [m_support_chat_poll_procedures.SUPPORT_CHAT_POLL];
-
-const part_support_chat_send_procedures: readonly ProcedureRecord[] = [m_support_chat_send_procedures.SUPPORT_CHAT_SEND];
-
 const part_support_customer_procedures: readonly ProcedureRecord[] = [
   m_support_customer_procedures.SUPPORT_CATEGORIES,
   m_support_customer_procedures.SUPPORT_CREATE,
@@ -1921,17 +1866,7 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   m_support_read_grants.SUPPORT_LINKED_RECORDS_READ,
 ];
 
-const part_support_safety_procedures: readonly ProcedureRecord[] = [
-  m_support_safety_procedures.SUPPORT_SAFETY_MINE,
-  m_support_safety_procedures.SUPPORT_SAFETY_MULE_POLICY,
-  m_support_safety_procedures.SUPPORT_SAFETY_COMPLAIN,
-  m_support_safety_procedures.SUPPORT_SAFETY_REPORT_BEREAVEMENT,
-  m_support_safety_procedures.SUPPORT_SAFETY_REPORT_SCAM,
-];
-
-const part_support_ticket_charts_lookup_procedures: readonly ProcedureRecord[] = [
-  m_support_ticket_charts_lookup_procedures.SUPPORT_TICKET_CHARTS_LOOKUP,
-];
+const part_support_safety_procedures: readonly ProcedureRecord[] = [m_support_safety_procedures.SUPPORT_SAFETY_MULE_POLICY];
 
 const part_support_views_list_procedures: readonly ProcedureRecord[] = [m_support_views_list_procedures.SUPPORT_VIEWS_LIST];
 
@@ -2241,7 +2176,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_approval_policy_procedures,
   ...part_identity_auth_keys_procedures,
   ...part_identity_auth_procedures,
-  ...part_identity_bind_api_key_ip_allowlist_procedures,
   ...part_identity_compliance_procedures,
   ...part_identity_developer_keys_procedures,
   ...part_identity_developer_keys_records,
@@ -2275,13 +2209,11 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_revoke_other_sessions_procedures,
   ...part_identity_revoke_session_family_procedures,
   ...part_identity_revoke_session_procedures,
-  ...part_identity_rotate_signing_secret_procedures,
   ...part_identity_security_lock_procedures,
   ...part_identity_security_log_procedures,
   ...part_identity_self_freeze_manage_procedures,
   ...part_identity_server_time_procedures,
   ...part_identity_session_settings_procedures,
-  ...part_identity_set_api_key_request_signing_procedures,
   ...part_identity_set_idle_signout_procedures,
   ...part_identity_set_passkey_purposes_procedures,
   ...part_identity_set_passkey_second_step_procedures,
@@ -2296,7 +2228,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_totp_procedures,
   ...part_identity_trading_restriction_procedures,
   ...part_identity_trusted_devices_procedures,
-  ...part_identity_unbind_api_key_ip_allowlist_procedures,
   ...part_identity_unlink_signin_method_procedures,
   ...part_identity_waitlist_procedures,
   ...part_identity_wallet_link_challenge_procedures,
@@ -2308,7 +2239,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
-  ...part_notify_security_page_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alerts_procedures,
@@ -2351,13 +2281,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_quant_template_procedures,
   ...part_quant_tier_procedures,
   ...part_support_account_freeze,
-  ...part_support_awaiting_mine_procedures,
-  ...part_support_chat_availability_procedures,
-  ...part_support_chat_close_procedures,
-  ...part_support_chat_continue_by_email_procedures,
-  ...part_support_chat_open_procedures,
-  ...part_support_chat_poll_procedures,
-  ...part_support_chat_send_procedures,
   ...part_support_customer_procedures,
   ...part_support_desk_procedures,
   ...part_support_desk_settings_procedures,
@@ -2371,7 +2294,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_official_channels_procedures,
   ...part_support_read_grants,
   ...part_support_safety_procedures,
-  ...part_support_ticket_charts_lookup_procedures,
   ...part_support_views_list_procedures,
   ...part_support_views_save_procedures,
   ...part_tax_procedures,

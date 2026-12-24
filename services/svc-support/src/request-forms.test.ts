@@ -9,7 +9,7 @@ import { SupportService } from './support-service.js';
 import { MemoryLifecycleBook } from './ticket-lifecycle.js';
 import { TEST_COMMENT_CAP } from './comment-cap.fixture.js';
 import { MemoryFormsStore, RequestForms } from './request-forms.js';
-import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
+import { founderApproves, withApprovalIds } from './settings-approval.fixture.js';
 
 const authConfig = {
   secret: 'a-support-request-forms-test-secret-long-enough-x',
@@ -35,7 +35,6 @@ function desk(caps: { forms: number | null; fields: number | null } = { forms: 5
     undefined,
     undefined,
     new MemoryStaffBook(),
-    undefined,
     null,
     undefined,
     new MemoryGroupBook(),
@@ -48,18 +47,7 @@ function desk(caps: { forms: number | null; fields: number | null } = { forms: 5
     undefined,
     TEST_COMMENT_CAP,
   );
-  const router = createSupportRouter(
-    support,
-    undefined,
-    support,
-    undefined,
-    undefined,
-    undefined,
-    founderApproves(),
-    undefined,
-    undefined,
-    forms,
-  );
+  const router = createSupportRouter(support, undefined, support, undefined, undefined, founderApproves(), undefined, undefined, forms);
   const as = async (userId: string, scopes = ['support:read', 'support:write']) =>
     withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const ticket = (userId = CUSTOMER, clientRequestId?: string) =>
