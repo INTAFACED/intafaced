@@ -36,7 +36,7 @@ import { Did, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
 import { Lens } from './parts.tsx';
-import { notYet, useMadeToday } from './reach.ts';
+import { notYet, useMadeInADay } from './reach.ts';
 import { SmallOf } from './small.tsx';
 import { told, useSince } from './since.ts';
 import { gainOf, useGo } from './stage-own.tsx';
@@ -269,7 +269,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     ways = useKnown(plug.money?.ways) ?? [],
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
-    today = useMadeToday(trades ? 'place' : null),
+    today = useMadeInADay(trades ? 'place' : null),
     mine = (useKnown(plug.holdings) ?? [])
       .filter((h) => h.where === where && !h.onItsWay)
       .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)),
@@ -296,7 +296,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         <span>
           {today ? (
             <>
-              <b className={tone(today)}>{cash(today, true)}</b> today,{' '}
+              <b className={tone(today)}>{cash(today, true)}</b> in 24h,{' '}
             </>
           ) : null}
           <b>{cash(p.mayLeave).replace(/\.\d+$/, '')}</b> can leave now
@@ -322,7 +322,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           ))}
         </Group>
       ))}
-      <Group name="What lies here" more={coins ? 'today' : ''}>
+      <Group name="What lies here" more={coins ? '24h' : ''}>
         {mine.map((h) => {
           const usd = h.asset === 'USDC';
           return (

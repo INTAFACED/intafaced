@@ -190,7 +190,7 @@ function Has({ a }: { a: Asset }): JSX.Element {
         <span>
           {made ? <b className={tone(made)}>{cash(made, true)}</b> : null}
           {share ? <b className={tone(share, 4)}>{pct(share)}</b> : null}
-          {made ? <>{bought(mine) ? 'since you bought' : 'today'}</> : null}
+          {made ? <>{bought(mine) ? 'since you bought' : 'in 24h'}</> : null}
         </span>
       </div>
       <div className="has-where">
@@ -388,7 +388,7 @@ export const Usual = memo(function Usual({ a }: { a: Asset }): JSX.Element | nul
   return (
     <Group
       name="How it moves"
-      more={times ? (times >= 1.5 ? `today ${times.toFixed(1)} times a usual day` : 'today like any day') : ''}
+      more={times ? (times >= 1.5 ? `the last 24h: ${times.toFixed(1)} times a usual day` : 'the last 24h like any day') : ''}
       className="usual"
     >
       {facts.usual.map((u) => {

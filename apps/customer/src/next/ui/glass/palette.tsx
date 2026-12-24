@@ -958,7 +958,7 @@ function CoinLook({
         <Price live id={market} />
       </strong>
       <p>
-        <Moved live id={market} /> today
+        <Moved live id={market} /> in 24h
       </p>
       <SmallOf id={a.main} path={path} kind="tile" />
       <dl>

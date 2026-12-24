@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from '
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Line } from '../../plug/money.ts';
-import { Face, Sign, cash, hour, many, plain, tone, useKnown, usePlug, useRest, when } from '../columns/kit.tsx';
+import { Face, Sign, cash, hour, inCoin, many, plain, tone, useKnown, usePlug, useRest, when } from '../columns/kit.tsx';
 import { Why, summed } from '../columns/state.tsx';
 import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
 import { baseOf } from '../columns/trail.ts';
@@ -307,8 +307,9 @@ function OneRow({
       if (ends) light(null);
     },
     sum: Dec | null = l ? madeBy(l, trade, part) : summed(r.all!);
-  const figure = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l && l.what === 'transfer' ? cash(sum) : cash(sum, true),
-    colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(sum);
+  const dollars = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l && l.what === 'transfer' ? cash(sum) : cash(sum, true),
+    figure = (l ? inCoin(l) : null) ?? dollars,
+    colour = c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(l?.coin ?? sum);
   return (
     <div className={`a-line${on ? ' open' : ''}${l?.state === 'failed' ? ' failed' : ''}`} data-open={on || undefined}>
       <button

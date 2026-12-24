@@ -7,7 +7,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { SaleAsk } from '../../plug/money.ts';
-import { COIN_NOW, buysWith, coinWaits, sells } from '../columns/can.ts';
+import { buysWith, sells } from '../columns/can.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -37,7 +37,7 @@ import { baseOf, known } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
-import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, useBack, useTyped } from './stage-parts.tsx';
+import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, onItsWay, useBack, useTyped } from './stage-parts.tsx';
 import { Ends, Review, ReviewSale } from './stage-sure.tsx';
 import { useKept, useOn } from '../columns/kept.ts';
 import { Why } from '../columns/state.tsx';
@@ -474,7 +474,17 @@ export function TradeForm({
 
 // ---------------------------------------------------------------- buying and selling a coin
 /** A coin that lies in the wallet is sold there. Only one that was bought in trading is sold in trading. */
-export function SwapForm({ id, way: first, amount }: { id: string; way: 'buy' | 'sell'; amount?: string }): JSX.Element {
+export function SwapForm({
+  id,
+  way: first,
+  amount,
+  at,
+}: {
+  id: string;
+  way: 'buy' | 'sell';
+  amount?: string;
+  /** The price it waits for, when a sentence said one. */ at?: Dec;
+}): JSX.Element {
   const plug = usePlug(),
     a = useAsset(id),
     sym = a?.symbol,
@@ -483,7 +493,8 @@ export function SwapForm({ id, way: first, amount }: { id: string; way: 'buy' | 
     here = mine.some((h) => h.where === 'trading'),
     could = !!a && sells(plug, a, mine),
     [way, turn] = useState(first),
-    [from, take] = useState<'wallet' | 'trading'>('wallet'),
+    // What lies in the wallet goes at the price of now. Only what lies in trading can wait for one.
+    [from, take] = useState<'wallet' | 'trading'>(at && here ? 'trading' : 'wallet'),
     was = useRef(wallet);
   if (wallet) was.current = true;
   const [asked, ask, back] = useAsk<Draft | SaleAsk>(),
@@ -531,7 +542,7 @@ export function SwapForm({ id, way: first, amount }: { id: string; way: 'buy' | 
       {sale ? (
         <Sell key="wallet" id={id} ask={ask} {...typed} />
       ) : (
-        <Exchange key={way} id={id} way={way} ask={ask} still={!!asked} {...typed} />
+        <Exchange key={way} id={id} way={way} ask={ask} still={!!asked} {...typed} {...(first === way && at ? { at } : {})} />
       )}
     </Form>
   );
@@ -540,12 +551,14 @@ function Exchange({
   id,
   way,
   amount,
+  at: first,
   ask: review,
   still,
 }: {
   id: string;
   way: 'buy' | 'sell';
   amount?: string;
+  at?: Dec;
   ask(d: Draft): void;
   still: boolean;
 }): JSX.Element {
@@ -559,10 +572,11 @@ function Exchange({
   useLive(a?.own ? plug.book(a.own) : NO_BOOK);
   const [text, set] = useState(amount ?? ''),
     [coins, count] = useState(way === 'sell'),
-    [at, wait] = useState(''),
-    [kind, turn] = useState<When>('now'),
+    [at, wait] = useState(first ?? ''),
+    [kind, turn] = useState<When>(first ? 'at' : 'now'),
     buys = way === 'buy',
-    waits = coinWaits(plug);
+    // At a price of its own nothing is about: that is what goes through, or nothing does.
+    about = kind === 'at' ? '' : 'about ';
   // "0.01 btc" and "$500" say themselves what they count.
   const said = amountSaid(text, a?.symbol),
     word = said.in,
@@ -594,13 +608,12 @@ function Exchange({
   };
   useShown({
     market: a?.own ?? undefined,
-    press:
-      still || !waits
-        ? undefined
-        : (p) => {
-            turn('at');
-            wait(stepped(p));
-          },
+    press: still
+      ? undefined
+      : (p) => {
+          turn('at');
+          wait(stepped(p));
+        },
     lines: [
       ...others(all),
       ...(kind === 'at' && good(at)
@@ -644,7 +657,7 @@ function Exchange({
             <span>
               {other ? (
                 <>
-                  {gives ? 'You get about ' : buys ? 'You pay about ' : 'You sell about '}
+                  {`${gives ? 'You get' : buys ? 'You pay' : 'You sell'} ${about}`}
                   <b>{sum(other)}</b>
                 </>
               ) : (
@@ -694,28 +707,21 @@ function Exchange({
           }}
         />
       )}
-      {waits ? (
-        <div className="f-when">
-          <Lens<When> label="When" of={WHEN} on={kind} set={start} />
-          {kind === 'at' ? (
-            <Small
-              label={buys ? 'At or below' : 'At or above'}
-              dollars
-              value={at}
-              set={wait}
-              go={go}
-              placeholder={m ? priced(m, quote?.mark) : ''}
-            />
-          ) : (
-            <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
-          )}
-        </div>
-      ) : (
-        <Say>
-          {quote ? `${priced(m, quote.mark)} for one now. ` : ''}
-          {COIN_NOW}
-        </Say>
-      )}
+      <div className="f-when">
+        <Lens<When> label="When" of={WHEN} on={kind} set={start} />
+        {kind === 'at' ? (
+          <Small
+            label={buys ? 'At or below' : 'At or above'}
+            dollars
+            value={at}
+            set={wait}
+            go={go}
+            placeholder={m ? priced(m, quote?.mark) : ''}
+          />
+        ) : (
+          <small>{quote ? `${priced(m, quote.mark)} for one, or press on the chart` : ''}</small>
+        )}
+      </div>
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}
       <Press press={go} off={!ready} step={stepOf(trouble)}>
         {n ? 'Review' : 'Type how much'}
@@ -1173,7 +1179,10 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
 // ---------------------------------------------------------------- one order that waits
 export function OrderForm({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
-    o = (useKnown(plug.orders) ?? []).find((x) => x.id === id),
+    there = (useKnown(plug.orders) ?? []).find((x) => x.id === id),
+    last = useRef(there),
+    // A change takes the old order away before the new one stands: until its answer is here, the review stays where it is.
+    o = there ?? (onItsWay() ? last.current : undefined),
     m = useMarket(o?.market),
     asset = useKnown(plug.daily?.asset(o?.market ?? '')),
     all = useMarks(asset),
@@ -1181,6 +1190,7 @@ export function OrderForm({ id }: { id: string }): JSX.Element {
     [text, set] = useState<string | null>(null),
     [asked, ask, back] = useAsk<Draft>(),
     b = o ? baseOf(plug, o.market) : '';
+  if (there) last.current = there;
   const at = o?.price ?? o?.trigger ?? '',
     value = text ?? at,
     price = good(value),

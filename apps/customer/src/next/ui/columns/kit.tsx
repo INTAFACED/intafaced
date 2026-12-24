@@ -116,6 +116,9 @@ export function many(of: Dec, most = 6): string {
   const cut = round(a, Math.min(18, keep), 'floor').split('.');
   return `${cut[0]!.replace('-', '−').replace(/\B(?=(\d{3})+$)/g, ',')}${cut[1] ? `.${cut[1]}` : ''}`;
 }
+/** "+0.05 ETH": what moved where that was a coin and no dollars. Null: the line is about dollars. */
+export const inCoin = ({ coin, asset }: { coin?: Dec | undefined; asset: string }): string | null =>
+  coin ? `${coin.startsWith('-') ? '' : '+'}${many(coin, 5)} ${asset}` : null;
 export const pct = (of: Dec | null | undefined, places = 2, plus = true): string => {
   const a = seen(of);
   return a === null ? '–' : f.percent(a, { places, plus });

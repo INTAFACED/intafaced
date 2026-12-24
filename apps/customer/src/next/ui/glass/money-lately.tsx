@@ -3,7 +3,7 @@ import { add, isZero, mul } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Line, Statement, Year } from '../../plug/money.ts';
-import { Face, Sign, cash, day, hour, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
+import { Face, Sign, cash, day, hour, inCoin, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
 import { numberWords } from '../columns/locale.ts';
 import { Why } from '../columns/state.tsx';
 import { secs } from './money-form.tsx';
@@ -88,7 +88,7 @@ export function Lately(): JSX.Element {
                 )}
               </span>
               <span className={`n ${l.what === 'deposit' && l.state === 'done' ? 'up' : ''}`}>
-                {c?.usd ? cash(c.usd) : l.amount ? cash(l.amount, l.what !== 'transfer') : ''}
+                {c?.usd ? cash(c.usd) : (inCoin(l) ?? (l.amount ? cash(l.amount, l.what !== 'transfer') : ''))}
               </span>
               <span className="n far">{when(l.at) === hour(l.at) ? hour(l.at) : day(l.at)}</span>
             </button>

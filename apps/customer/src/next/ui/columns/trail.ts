@@ -26,7 +26,7 @@ export type Page =
   | { k: 'order'; id: string }
   | { k: 'move'; id: string }
   | { k: 'line'; id: string }
-  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string }
+  | { k: 'swap'; id: string; way: 'buy' | 'sell'; amount?: string; /** The price it waits for. */ at?: Dec }
   | {
       k: 'trade';
       id: string;
@@ -227,20 +227,23 @@ export function repairs(plug: Plug): Need[] {
   }
   const money = (known(plug.money?.moves.read()) ?? [])
     .filter((m) => m.needs && !m.endedAt)
-    .map((m): Need => ({
-      id: `need:${m.id}`,
-      market: null,
-      cost: null,
-      page: { k: 'move', id: m.id },
-      words:
-        m.needs!.what === 'code'
-          ? `$${bare(m.amount)} waits for your code`
-          : m.needs!.what === 'signature'
-            ? `$${bare(m.amount)} waits for your signature`
-            : // why it waits is a long sentence, and the page behind it says it whole
-              `$${bare(m.amount)} waits for you`,
-      act: waitsFor(plug, m.id),
-    }));
+    .map((m): Need => {
+      const sum = m.asset === 'USDC' ? `$${bare(m.amount)}` : `${bare(m.amount)} ${m.asset}`;
+      return {
+        id: `need:${m.id}`,
+        market: null,
+        cost: null,
+        page: { k: 'move', id: m.id },
+        words:
+          m.needs!.what === 'code'
+            ? `${sum} waits for your code`
+            : m.needs!.what === 'signature'
+              ? `${sum} waits for your signature`
+              : // why it waits is a long sentence, and the page behind it says it whole
+                `${sum} waits for you`,
+        act: waitsFor(plug, m.id),
+      };
+    });
   // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
   return [...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];
 }

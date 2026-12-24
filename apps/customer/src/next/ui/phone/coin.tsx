@@ -120,7 +120,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     ['Month', pct(row?.month, 1), tone(row?.month, 3)],
     ['3 months', pct(row?.quarter, 1), tone(row?.quarter, 3)],
     ['Usual day', row?.usual ? `±${pct(row.usual, 1, false)}` : '–', ''],
-    ['Today', row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
+    ['Last 24h', row?.times ? `${Number(row.times).toFixed(1)}× usual` : '–', ''],
     ['Traded', row?.volume ? `$${short(row.volume)}` : '–', ''],
     ['From its top', row?.top ? pct(row.top.below, 0) : '–', ''],
     ['Long $1,000', row?.carry ? `${cash(neg(row.carry), true)} a day` : '–', row?.carry ? tone(neg(row.carry)) : ''],
@@ -143,7 +143,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           <strong>{day.is === 'unknown' ? 'No price right now' : <RollPrice id={a.main} />}</strong>
           {known(day) ? (
             <small>
-              <Moved live id={a.main} /> today
+              <Moved live id={a.main} /> in 24h
             </small>
           ) : null}
           <span>

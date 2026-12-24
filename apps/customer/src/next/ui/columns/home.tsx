@@ -325,7 +325,7 @@ export function Home(): JSX.Element {
           name={<Word now="You have" then="You had" would="You would have" />}
           a="amount"
           b={<Word now="worth" then="worth then" would="would be" />}
-          c={<Word now="today" then="since" would="move" />}
+          c={<Word now="24h" then="since" would="move" />}
         />
         {holdings === null ? <Row id="wait" name="Reading…" /> : null}
         {coins.map((h) => (
@@ -344,7 +344,7 @@ export function Home(): JSX.Element {
         ) : null}
         {follow.length ? (
           <>
-            <Part name="You follow" b="price" c="today" />
+            <Part name="You follow" b="price" c="24h" />
             {follow.map(([id, m]) => (
               <Row
                 key={id}
@@ -360,7 +360,7 @@ export function Home(): JSX.Element {
         ) : null}
         {start.length ? (
           <>
-            <Part name="Buy your first coin" b="price" c="today" />
+            <Part name="Buy your first coin" b="price" c="24h" />
             {start.map((a) => (
               <Row
                 key={a.id}
@@ -376,7 +376,7 @@ export function Home(): JSX.Element {
         ) : null}
         {other.length ? (
           <>
-            <Part name="Or trade a share, an index or gold" b="price" c="today" />
+            <Part name="Or trade a share, an index or gold" b="price" c="24h" />
             {other.map((a) => (
               <Row
                 key={a.id}
@@ -445,7 +445,7 @@ const Total = memo(function Total(): JSX.Element {
         did ? (
           <>
             <span className={tone(did)}>{cash(did, true)}</span>
-            {share ? <span className={tone(did)}> {pct(share)}</span> : null} today
+            {share ? <span className={tone(did)}> {pct(share)}</span> : null} in 24h
           </>
         ) : (
           ''
@@ -788,8 +788,20 @@ export function swapped(
   return (x.amount ? x.amount.startsWith('-') : x.words.endsWith(' bought')) ? `${usd} → ${coin}` : `${coin} → ${usd}`;
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
-export function Made({ what, words, amount }: { what: string; words: string; amount: Dec | null }): JSX.Element {
-  return amount ? (
+export function Made({
+  what,
+  words,
+  amount,
+  coin,
+}: {
+  what: string;
+  words: string;
+  amount: Dec | null;
+  /** `inCoin`: what moved, where it was no dollars. */ coin?: string | null;
+}): JSX.Element {
+  return coin ? (
+    <span className="old">{coin}</span>
+  ) : amount ? (
     <span className={what === 'transfer' || /opened|increased|bought|sold/.test(words) ? 'old' : tone(amount)}>
       {cash(amount, what !== 'transfer')}
     </span>

@@ -11,7 +11,7 @@ import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePl
 import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
-import { GOING, guarded, leaving, useCuts, type Going } from '../columns/sure.tsx';
+import { GOING, arrives, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
@@ -181,10 +181,11 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
         <div className="facts">
           {v.size && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Size', `${many(v.size, 8)} ${b}`) : null}
           {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? fact('Worth', buys ? costs(v.value) : cash(v.value)) : null}
-          {v.price && draft.do !== 'protect' ? fact('Price you get', priced(m, v.price)) : null}
+          {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? fact(priceIs(draft, v), priced(m, v.price)) : null}
           {v.worst && draft.do !== 'protect' ? fact('Never worse than', priced(m, v.worst)) : null}
           {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}
           {v.fee ? fact('Fee', costs(v.fee)) : null}
+          {v.arrives ? fact('You get', arrives(v.arrives)) : null}
           {v.exits?.stop
             ? fact(`Stop at ${priced(m, v.exits.stop)}`, <span className={tone(atStop(v))}>{makes(atStop(v))}</span>)
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'

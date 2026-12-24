@@ -28,7 +28,7 @@ import {
   usePlug,
   useStep,
 } from './kit.tsx';
-import { costs, makes } from './cents.ts';
+import { costs, gets, makes } from './cents.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
@@ -50,6 +50,12 @@ export function useCuts(draft: Draft, v: Preview | undefined): string | null {
   }
   return was.current || null;
 }
+/** An order that waits goes through at its own price or a better one. One that goes now has the price the book gives it. */
+export const priceIs = (d: Draft, v: Preview): string =>
+  'kind' in d && d.kind === 'limit' && v.worst === null ? 'At this price or better' : 'Price you get';
+/** What reaches him once all of a coin's order has gone through, every fee taken off. */
+export const arrives = (x: NonNullable<Preview['arrives']>): string =>
+  x.asset === 'USDC' ? gets(x.amount) : `${many(x.amount, 8)} ${x.asset}`;
 /** Asks for the review, and asks again when its time is over, as long as nothing was sent. */
 export function useReview<D, R extends { until: number; id: string }>(
   draft: D,
@@ -209,7 +215,9 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ) : null}
             {v.value && draft.do !== 'protect' && draft.do !== 'cancel' ? <Fact name="Worth">{cash(v.value)}</Fact> : null}
-            {v.price && draft.do !== 'protect' ? <Fact name="Price you get">{priced(m, v.price)}</Fact> : null}
+            {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
+              <Fact name={priceIs(draft, v)}>{priced(m, v.price)}</Fact>
+            ) : null}
             {v.worst && draft.do !== 'protect' ? <Fact name="Never worse than">{priced(m, v.worst)}</Fact> : null}
             {v.earns ? (
               <Fact name="It brings">
@@ -217,6 +225,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ) : null}
             {v.fee ? <Fact name="Fee">{costs(v.fee)}</Fact> : null}
+            {v.arrives ? <Fact name="You get">{arrives(v.arrives)}</Fact> : null}
             {v.exits?.stop ? (
               <Fact name={`Stop at ${priced(m, v.exits.stop)}`}>
                 <span className={tone(atStop(v))}>{makes(atStop(v))}</span>

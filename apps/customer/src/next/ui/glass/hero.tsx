@@ -107,7 +107,7 @@ function Total({ span }: { span: Span }): JSX.Element {
     </div>
   );
 }
-/** Today always stands beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
+/** The last 24 hours always stand beside the sum. What the line shows comes after it. Where prices of that time are missing it says so: a figure without them would be a guess. */
 function Gain({ span }: { span: Span }): JSX.Element {
   const { did, share, word, why } = useGain(span);
   return did ? (
@@ -117,7 +117,7 @@ function Gain({ span }: { span: Span }): JSX.Element {
       <span>{word}</span>
     </>
   ) : why ? (
-    <span>{notYet(why, word === 'since you began' ? 'What it made' : `${word[0]!.toUpperCase()}${word.slice(1)}`)}</span>
+    <span>{notYet(why, `What it made ${word}`)}</span>
   ) : (
     <> </>
   );

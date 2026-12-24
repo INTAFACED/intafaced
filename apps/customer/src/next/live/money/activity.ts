@@ -53,16 +53,18 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
     const apart = parts ? parts.apart : ZERO;
     const [closed, paid, cost] = parts ? [parts.trading, parts.funding, parts.fees] : [ZERO, ZERO, ZERO];
     const trade = isTrade(one) ? tradeAt(one) : undefined;
+    const coin = GROUP[one.kind] === 'money' && !isDollar(one.asset) ? one.amount : null;
     return {
       id: one.id,
       at: one.at,
       what: one.what,
       words: one.words,
       market: one.market,
-      amount: one.amount,
+      amount: coin === null ? one.amount : null,
       state: one.state,
       more: one.more,
       asset: one.asset,
+      ...(coin === null ? {} : { coin }),
       effect: parts ? str(sumOf([put, apart, closed, paid, cost])) : null,
       fee: parts ? str(-cost) : null,
       where: one.where,
@@ -149,7 +151,7 @@ export function understood(typed: string, now: Time): Asked {
 const ONE = dec('1')!;
 /** "250" finds 250, 250.37 and −250: what stands before the point, or all of it when somebody types the cents. */
 function fits(row: Row, { way, than, cents }: Asked['amounts'][number]): boolean {
-  return [row.amount, row.effect].some((value) => {
+  return [row.amount, row.coin, row.effect].some((value) => {
     const signed = dec(value);
     if (signed === null) return false;
     const size = signed < ZERO ? -signed : signed;
@@ -375,7 +377,7 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
       one.more,
       one.market,
       one.asset,
-      one.amount,
+      one.coin ?? one.amount,
       one.fee ?? 'not known',
       one.effect ?? 'not known',
       one.state,

@@ -30,6 +30,7 @@ import {
   everyTrade,
   good,
   hour,
+  inCoin,
   long,
   many,
   pct,
@@ -88,7 +89,11 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
         face={<Sign of={buy ? 'in' : 'chart'} />}
         name={buy ? 'Buy a coin' : 'Markets'}
         sub={
-          buy ? 'Pick one, then say how much' : moved ? `Today ${moved.rose} rose and ${moved.fell} fell` : `${all.length} to choose from`
+          buy
+            ? 'Pick one, then say how much'
+            : moved
+              ? `${moved.rose} rose and ${moved.fell} fell in 24 hours`
+              : `${all.length} to choose from`
         }
         figure={buy ? '' : moved?.traded ? `$${short(moved.traded)}` : ''}
         more={buy ? '' : 'traded in a day'}
@@ -96,8 +101,8 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
       <Tabs<Sort>
         of={[
           ['busy', buy ? 'Largest' : 'Most traded'],
-          ['up', 'Up today'],
-          ['down', 'Down today'],
+          ['up', 'Up in 24h'],
+          ['down', 'Down in 24h'],
           ['yours', 'Your list'],
         ]}
         on={sort}
@@ -120,7 +125,7 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
         <span className="name">Name</span>
         <span className="n s">day</span>
         <span className="n b">price</span>
-        <span className="n c">today</span>
+        <span className="n c">24h</span>
         {wide ? (
           <>
             <span className="n c">week</span>
@@ -138,9 +143,9 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
         {all.length && !shown.length ? (
           <p className="empty">
             {sort === 'down'
-              ? 'None of these fell today.'
+              ? 'None of these fell in 24 hours.'
               : sort === 'up'
-                ? 'None of these rose today.'
+                ? 'None of these rose in 24 hours.'
                 : sort === 'yours'
                   ? 'Your list is empty.'
                   : buy
@@ -272,7 +277,7 @@ export function Activity(): JSX.Element {
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
                 name={x ?? plain(brief(l.words))}
-                b={x ? '' : <Made what={l.what} words={l.words} amount={l.amount} />}
+                b={x ? '' : <Made what={l.what} words={l.words} amount={l.amount} coin={inCoin(l)} />}
                 c={<span className="old">{hour(l.at)}</span>}
               />
             </div>
@@ -512,7 +517,7 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         figure={<Price live id={o.market} />}
         more={
           <>
-            <Moved live id={o.market} /> today
+            <Moved live id={o.market} /> in 24h
           </>
         }
       />

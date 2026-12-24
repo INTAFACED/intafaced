@@ -1,5 +1,6 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { toPixel } from '../../base/dec.ts';
+import { ifMoved } from '../../base/if-moved.ts';
 import type { Asset, Board, Figures } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Holding, Market, MarketId, Order, Plug, Position, Quote, Trade, WhatIf } from '../../plug.ts';
@@ -94,7 +95,7 @@ const OWN: Record<Kind, readonly string[]> = {
   coin: ['Amount', 'Worth', 'Price', '24 h', '24 h, $', 'Of everything', 'Order'],
   dollars: ['', 'Worth', '', '', '', 'Can leave now', ''],
   done: ['Size', 'Worth', 'Got in at', 'Got out at', 'After', 'Made', 'Closed by'],
-  watch: ['Traded, 24 h', 'Usual day', 'Price', '24 h', 'Week', 'Month', 'Today'],
+  watch: ['Traded, 24 h', 'Usual day', 'Price', '24 h', 'Week', 'Month', '× usual'],
 };
 const PLACE: Record<string, string> = { wallet: 'Your wallet', trading: 'Trading account', spending: 'Spending' };
 
@@ -192,7 +193,7 @@ export function partsOf(plug: Plug, room: Room, found: readonly Asset[] | null, 
     parts.push({
       id: 'watch',
       kind: 'watch',
-      name: !rest.length ? 'You watch' : listed.length ? 'You watch, and most traded' : 'Most traded today',
+      name: !rest.length ? 'You watch' : listed.length ? 'You watch, and most traded' : 'Most traded',
       heads: OWN.watch,
       rows,
     });
@@ -251,11 +252,7 @@ export interface If {
   ends: WhatIf['positions'];
 }
 export function ifAll(plug: Plug, n: Now, move: number): If {
-  const prices: Record<MarketId, string> = {};
-  for (const [id, p] of n.positions) prices[id] = String(toPixel(p.mark) * (1 + move));
-  const w = n.positions.size ? plug.whatIf(prices) : null;
-  const trades = Number(w?.change ?? 0);
-  let change = trades;
-  for (const h of n.holdings.values()) if (h.asset !== 'USDC') change += Number(h.value ?? 0) * move;
-  return { move, change, trades, ends: w?.positions ?? [] };
+  const x = ifMoved(plug.whatIf, [...n.positions.values()], [...n.holdings.values()], move.toFixed(12));
+  const trades = toPixel(x.trades ?? '0');
+  return { move, change: trades + toPixel(x.coins), trades, ends: x.ends };
 }

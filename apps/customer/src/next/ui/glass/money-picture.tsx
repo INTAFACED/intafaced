@@ -34,7 +34,7 @@ import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
-import { useMadeToday } from './reach.ts';
+import { useMadeInADay } from './reach.ts';
 import { Small } from './small.tsx';
 
 type Pour = (from: Where, to: Where, text: string) => void;
@@ -299,7 +299,7 @@ const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    today = useMadeToday('place'),
+    today = useMadeInADay('place'),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
@@ -317,7 +317,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
           {p ? `Kept by ${p.keptBy}` : null}
           {p && today && Number(today) ? (
             <>
-              , <i className={tone(today)}>{cash(today, true)}</i> today
+              , <i className={tone(today)}>{cash(today, true)}</i> in 24h
             </>
           ) : null}
         </>

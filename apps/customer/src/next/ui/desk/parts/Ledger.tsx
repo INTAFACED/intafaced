@@ -7,7 +7,7 @@ import type { Position, Order } from '../../../plug';
 import { KeepContext, SizeCell, useKeep } from './Keep';
 import { SavedHours } from './Snapshot';
 import { FirstSteps } from '../FirstTrade';
-import { asRead, coverage, urgency, useNearLiquidation } from '../protection';
+import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protection';
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
@@ -405,7 +405,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                           stopKeys={stopKeys}
                           key={r.market}
                           coming={onItsWay(os, r.market)}
-                          row={visible.is === 'known' || quiet ? r : { ...r, guardsRead: 'old' }}
+                          row={visible.is === 'known' || quiet ? r : aged(r)}
                           old={visible.is === 'old' && !quiet}
                         />
                       ))}

@@ -41,7 +41,7 @@ export function Trades(): JSX.Element {
   const list = useKept([all], () => [...all].sort((a, b) => Number(b.value) - Number(a.value)));
   const lines = (
     <div className="quiet">
-      <Part name="Open trades" a="today" b="so far" c="on margin" />
+      <Part name="Open trades" a="24h" b="so far" c="on margin" />
       {list.map((p) => {
         const b = baseOf(plug, p.market),
           path = paths?.[idOf(plug, p.market)];

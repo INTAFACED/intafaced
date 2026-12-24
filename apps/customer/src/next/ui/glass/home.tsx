@@ -679,9 +679,12 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
   // a board without a single move is one whose prices haven't come, not a quiet day
   const moves = assets?.some((a) => board?.rows[a.id]?.day) === true;
   return (
-    <Pane className="movers" label={busy ? 'Traded most today' : 'Moving most today'}>
-      <Title press={() => open('', { k: 'markets' })} more={<span className="dim">{busy ? 'in 24 hours' : 'against a usual day'}</span>}>
-        {busy ? 'Traded most today' : 'Moving most today'}
+    <Pane className="movers" label={busy ? 'Traded most' : 'Moving most'}>
+      <Title
+        press={() => open('', { k: 'markets' })}
+        more={<span className="dim">{busy ? 'in 24 hours' : '24 hours against a usual day'}</span>}
+      >
+        {busy ? 'Traded most' : 'Moving most'}
       </Title>
       <div className="list" ref={box}>
         {list.slice(0, Math.max(3, Math.floor(h / 30))).map((a) => (
@@ -705,7 +708,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
           <Why
             what="What moved"
             of={[plug.daily?.assets, plug.daily?.board]}
-            none={moves ? 'Nothing moved much today.' : 'Today’s moves aren’t known yet.'}
+            none={moves ? 'Nothing moved much in 24 hours.' : 'The moves of the last 24 hours aren’t known yet.'}
           />
         )}
       </div>

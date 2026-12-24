@@ -344,7 +344,7 @@ export function PhoneHome(): JSX.Element {
       {holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
       {start.length ? (
         <Pane className="first" label="Buy your first coin">
-          <Title more={<span className="dim">today</span>}>Buy your first coin</Title>
+          <Title more={<span className="dim">24h</span>}>Buy your first coin</Title>
           {start.map((a) => (
             <First key={a.id} id={a.id} name={a.name ?? a.symbol} symbol={a.symbol} main={a.main} />
           ))}

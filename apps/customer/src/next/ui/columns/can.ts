@@ -12,9 +12,6 @@ import { known } from './trail.ts';
 const plays = (plug: Plug): boolean => !!plug.money?.pretend;
 export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.read()) ?? [];
 
-/** An order for a coin that waits for its price. */
-export const coinWaits = plays;
-export const COIN_NOW = 'A coin is bought and sold at the price of now. An order for one can’t wait for a price here yet.';
 /** Names that stand for an address. */
 export const looksUpNames = plays;
 export const PASTE = 'A name can’t be looked up here. Paste the address, it begins with 0x.';
@@ -40,7 +37,8 @@ export const sendable = (plug: Plug): readonly string[] =>
 export function staysHome(plug: Plug): string | null {
   const go = sendable(plug),
     stay = (known(plug.holdings.read()) ?? []).filter(
-      (h) => h.where === 'wallet' && h.asset !== 'USDC' && !go.includes(h.asset) && cmp(h.amount, '0') > 0,
+      // another coin with a dollar's name has a sentence of its own, where dollars are sent
+      (h) => h.where === 'wallet' && !['USDC', 'Other USDC'].includes(h.asset) && !go.includes(h.asset) && cmp(h.amount, '0') > 0,
     );
   return go.length && stay.length
     ? `Only ${go.map((x) => (x === 'USDC' ? 'dollars' : x)).join(' and ')} can be sent from here yet. ${stay.length > 3 ? 'Your other coins stay' : `${stay.map((h) => h.name ?? h.asset).join(' and ')} ${stay.length > 1 ? 'stay' : 'stays'}`} in your wallet.`
