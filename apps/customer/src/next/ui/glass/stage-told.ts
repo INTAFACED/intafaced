@@ -4,6 +4,7 @@
  */
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
+import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -851,7 +852,7 @@ function person(plug: Plug, t: string): Asked | null {
   if (/^who\b.*\b(send|sent|pay|paid)\b/.test(t)) {
     const no = notRead('people', plug.money?.people);
     if (no) return no;
-    const all = [...(known(plug.money?.people.read()) ?? [])].sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
+    const all = (known(plug.money?.people.read()) ?? []).filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
     return say(
       all.length ? `You sent money to ${all.length === 1 ? 'one person' : `${all.length} people`}` : 'You sent money to nobody yet',
       all
@@ -866,15 +867,14 @@ function person(plug: Plug, t: string): Asked | null {
     );
   }
   if (!/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
-  const p = (known(plug.money?.people.read()) ?? []).find(
-    (x) => x.name && new RegExp(`\\b${x.name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '')}\\b`, 'u').test(t),
-  );
+  const meant = whoIn(known(plug.money?.people.read()) ?? [], t),
+    p = meant.length === 1 ? meant[0] : undefined;
   if (!p?.name) return null;
   const sent = (known(plug.money?.moves.read()) ?? []).filter(
     (m) => m.to.where === 'somebody' && m.to.address === p.address && m.state !== 'stopped' && m.state !== 'came back',
   );
   return say(
-    `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}`,
+    p.times ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}` : `You sent ${p.name} nothing yet`,
     [
       ...sent.slice(0, 4).map((m) => says(day(m.startedAt), m.asset === 'USDC' ? usd(m.amount, false) : `${many(m.amount)} ${m.asset}`)),
       ...(!sent.length && p.lastSent ? [says('Last on', day(p.lastSent))] : []),

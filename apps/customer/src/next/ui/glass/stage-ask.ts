@@ -4,7 +4,7 @@
  */
 import { numberWords } from '../columns/locale.ts';
 import { cmp, toPixel } from '../../base/dec.ts';
-import { NEAR, fits, plain as bare, typedOf } from '../../base/command/match.ts';
+import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import type { Market, Plug, Position } from '../../plug.ts';
@@ -527,9 +527,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         ),
       ];
     case 'send': {
-      const who = (known(plug.money?.people.read()) ?? []).find(
-          (p) => p.name && new RegExp(`\\b${p.name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '')}\\b`, 'u').test(rest),
-        ),
+      const meant = whoIn(known(plug.money?.people.read()) ?? [], /\bto\s+(.+)$/.exec(rest)?.[1] ?? rest),
+        who = meant.length === 1 ? meant[0] : undefined,
         asset = a && Number(has(a)) && mayGo.includes(a.symbol) ? a.symbol : undefined,
         stays = a && !asset && Number(has(a)) ? staysHome(plug) : null,
         amount = goes(asset);
@@ -549,7 +548,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               deed,
               null,
               `Send ${asset ?? 'money'} to somebody`,
-              /\bto [a-z]/.test(rest) ? 'I don’t know that name yet. Choose who, or type the address.' : 'Choose who, then say how much.',
+              meant.length > 1
+                ? `${meant.length} people are called that. Choose who.`
+                : /\bto [a-z]/.test(rest)
+                  ? 'I don’t know that name yet. Choose who, or type the address.'
+                  : 'Choose who, then say how much.',
               { k: 'people', ...(asset ? { asset } : {}) },
               'Choose who',
               'person',

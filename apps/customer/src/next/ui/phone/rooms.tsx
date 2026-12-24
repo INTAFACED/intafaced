@@ -550,7 +550,7 @@ export function MoneyRoom(): JSX.Element {
         <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
           {people.slice(0, 4).map((p) => (
             <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
-              <i>{(p.name ?? '0x').slice(0, p.name ? 1 : 2).toUpperCase()}</i>
+              {p.name ? <i>{[...p.name][0]!.toUpperCase()}</i> : <Sign of="person" />}
               <b>{p.name ?? `${p.address.slice(0, 6)}…`}</b>
               <small>{p.lastSent ? when(p.lastSent) : ''}</small>
             </button>

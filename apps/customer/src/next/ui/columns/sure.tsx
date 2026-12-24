@@ -32,6 +32,7 @@ import { costs, makes } from './cents.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
+import { personAt } from './called.tsx';
 import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
@@ -470,7 +471,7 @@ export function SureMoney({ draft }: { draft: MoneyDraft }): JSX.Element {
     must = useMust(draft, r),
     asked = !!must.asks,
     ready = awake && must.all;
-  const who = draft.do === 'send' ? known(money.people.read())?.find((x) => x.address === draft.to) : null,
+  const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'
         ? `Send to ${who?.name ?? 'this address'}`
