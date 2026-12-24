@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { Trade } from '../../plug.ts';
 import { ColIs, Face, Moved, Price, Sign, day, useKnown, useOpen, usePlug, type Col } from '../columns/kit.tsx';
+import { Why } from '../columns/state.tsx';
 import type { Page } from '../columns/trail.ts';
 import { Extremes, Lead, Sources } from './activity-best.tsx';
 import { Days, type Shown } from './activity-days.tsx';
@@ -97,6 +98,7 @@ export function ActivityRoom({ trail, back, shut }: RoomProps): JSX.Element {
           <Lead sums={sums} days={shown} trades={s.trades} name={name} />
           <Days
             s={s}
+            why={days ? null : <Why what="Your days" of={[plug.money?.days?.('ALL')]} />}
             turn={
               s.more || page ? (
                 <span className="a-turn">

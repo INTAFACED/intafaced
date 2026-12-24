@@ -175,6 +175,7 @@ export function Months(): JSX.Element {
               </i>
               <span className="n">{cash(s.end)}</span>
             </div>
+            {s.note ? <p className="words">{s.note}</p> : null}
           </>
         ) : (
           <Why what="Your months" of={[plug.money?.statements]} none="Your first month begins when money comes in." />
@@ -236,6 +237,8 @@ export function Costs(): JSX.Element {
     ways = useKnown(plug.money?.ways) ?? [],
     [box, { h }] = useSize<HTMLDivElement>(),
     moving = h > 470 ? ways.filter((x) => x.asset === 'USDC' && x.to !== x.from) : [],
+    /** Two ways between the same places: then the network tells them apart. */ twice = (x: (typeof moving)[number]): boolean =>
+      moving.some((y) => y !== x && y.from === x.from && y.to === x.to),
     rate = (x: { exchange: Dec; ours: Dec }): string => pct(add(x.exchange, x.ours), 3, false);
   return (
     <Pane className="costs" label="What trading costs you">
@@ -287,6 +290,7 @@ export function Costs(): JSX.Element {
               <div key={x.id} className="co-line">
                 <span className="name">
                   {END[x.from]} to {END[x.to]!.toLowerCase()}
+                  {twice(x) && x.network ? <small>on {x.network}</small> : null}
                 </span>
                 <span className="n">{x.fee === null ? 'not known' : !isZero(x.fee) ? cash(x.fee) : 'free'}</span>
                 <span className="n">{x.takes === null ? '–' : secs(x.takes)}</span>

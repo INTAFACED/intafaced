@@ -173,7 +173,7 @@ function Total(): JSX.Element {
     a = useKnown(plug.account),
     may = useKnown(plug.money?.mayLeave),
     gaps = useKnown(plug.money?.gaps) ?? [],
-    why = useWhy('Your account', plug.account),
+    why = useWhy('Your account', plug.account, plug.holdings),
     gap = useGap(plug.account),
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (

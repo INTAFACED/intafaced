@@ -51,17 +51,29 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
 function Total({ span }: { span: Span }): JSX.Element {
   const plug = usePlug(),
     k = usePart(plug.account, all),
-    has = 'value' in k ? k.value : null,
+    whole_ = known(usePart(plug.account, (a) => a.everything !== undefined)),
+    /** Trading is read first. One place's money never stands here as the sum of all while the others are still being read. */
+    part = usePart(plug.holdings, () => true).is === 'loading' && whole_ === false,
+    has = 'value' in k && !part ? k.value : null,
     at = useHead(),
     then = useWould((t) => t.total),
-    why = useWhy('Your account', plug.account),
+    why = useWhy('Your account', plug.account, plug.holdings),
     out = useLeftOut(),
     gap = useGap(plug.account),
-    whole_ = known(usePart(plug.account, (a) => a.everything !== undefined)),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
   return (
     <div className="hero-sum">
-      <h2>{then ? 'You would have' : at ? at.word : out ? SOME : whole_ === false ? 'In your trading account' : 'Everything you have'}</h2>
+      <h2>
+        {then
+          ? 'You would have'
+          : at
+            ? at.word
+            : out
+              ? SOME
+              : whole_ === false && !part
+                ? 'In your trading account'
+                : 'Everything you have'}
+      </h2>
       <strong>
         {at && !then ? (
           at.figure
@@ -115,6 +127,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     [box, { w, h }] = useSize<HTMLDivElement>(),
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
+    note = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
     news = usePart(worth, (p) => `${p.length}|${p[0]?.t}|${p.at(-2)?.t}|${p.at(-2)?.v}`),
     points = useKept([worth, 'value' in news && news.value], () => known(worth.read())),
     [hot, setHot] = useState(false);
@@ -316,6 +329,11 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       ) : null}
       {w && total !== null ? (
         <>
+          {note && past.length > 1 ? (
+            <span className="line-word" style={{ left: gut, maxWidth: then - gut - 20 }}>
+              {note}
+            </span>
+          ) : null}
           <span className="line-word" style={{ left: x0 }}>
             If every price moves
           </span>

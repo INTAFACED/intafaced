@@ -468,7 +468,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             more={
               <>
                 {p ? `Kept by ${p.keptBy}` : null}
-                {account?.today && Number(account.today.change) ? (
+                {p && account?.today && Number(account.today.change) ? (
                   <>
                     , <i className={tone(account.today.change)}>{cash(account.today.change, true)}</i> today
                   </>

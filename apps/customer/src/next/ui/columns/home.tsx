@@ -65,6 +65,7 @@ export interface Soon {
   page: Page;
   at?: Dec;
   until?: number;
+  /** It should have been there by now. */ late?: true;
   brings: Dec | null;
 }
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
@@ -84,7 +85,7 @@ export function soon(plug: Plug): Soon[] {
         face: <Sign of="in" />,
         name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Money arrives' : 'Money lands',
         page: { k: 'move', id: m.id },
-        ...(m.expected ? { until: m.expected } : {}),
+        ...(m.late ? { late: true as const } : m.expected ? { until: m.expected } : {}),
         brings: m.to.where === 'somebody' ? null : m.arrives,
       });
   const paid = positions.filter((p) => p.carry);
@@ -158,7 +159,7 @@ export function SoonRow({ x }: { x: Soon }): JSX.Element {
       name={x.name}
       {...(x.at && x.market ? { a: <Money market={x.market} at={x.at} /> } : {})}
       b={x.brings ? <span className={tone(x.brings)}>{cash(x.brings, true)}</span> : ''}
-      c={x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
+      c={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
     />
   );
 }

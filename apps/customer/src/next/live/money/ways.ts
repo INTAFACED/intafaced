@@ -1,6 +1,6 @@
 /** The ways money can go now, with what each really costs and how long it takes. A way today's services can't take isn't here. */
 import { withdrawWays, type WithdrawWay } from '../../../features/money/move/move-flow';
-import type { VenueDepositRoute, VenueWithdrawalTerms } from '../../../features/protocol/plain';
+import { depositCoin, type VenueDepositRoute, type VenueWithdrawalTerms } from '../../../features/protocol/plain';
 import { add, dec, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Way, Where } from '../../plug/money';
@@ -38,16 +38,17 @@ export function waysOf(all: WaysIn): Way[] {
   const out: Way[] = [];
   const { route, networks, dollar } = all;
   const door = has(route) ? route.value : null;
+  // the exchange names the balance it credits (`USDC-PERP`); what a person sends is the coin
+  const coin = door ? depositCoin(door) : dollar;
 
   // ---- from outside
   const home = networks.find((one) => one.chainId === door?.chainId) ?? networks[0];
   if (home) {
-    const asset = door?.asset ?? dollar;
     out.push({
       id: 'in',
       from: 'outside',
       to: 'wallet',
-      asset,
+      asset: coin,
       most: null,
       least: null,
       fee: '0',
@@ -67,7 +68,7 @@ export function waysOf(all: WaysIn): Way[] {
       id: 'in-trading',
       from: 'outside',
       to: 'trading',
-      asset: door.asset,
+      asset: coin,
       most: null,
       least: door.minimum ?? null,
       fee: '0',
@@ -92,12 +93,12 @@ export function waysOf(all: WaysIn): Way[] {
         : null;
     const feeWords = gas === null ? 'The network takes a fee' : `The network’s fee is paid in ${gas}`;
     if (door && door.chainId === net.chainId && door.credits !== 'account') {
-      const most = sumOf(coins.filter((one) => one.asset === door.asset).map((one) => of(one.amount)));
+      const most = sumOf(coins.filter((one) => one.asset === coin).map((one) => of(one.amount)));
       out.push({
-        id: `wallet-trading-${door.asset}`,
+        id: `wallet-trading-${coin}`,
         from: 'wallet',
         to: 'trading',
-        asset: door.asset,
+        asset: coin,
         most: str(most),
         least: door.minimum ?? null,
         fee: '0',
@@ -105,7 +106,7 @@ export function waysOf(all: WaysIn): Way[] {
         takes: door.arrivalSeconds ?? null,
         needs: ['signature'],
         legs: 1,
-        off: off(short('wallet', door.asset, most, dec(door.minimum)) ?? dry),
+        off: off(short('wallet', coin, most, dec(door.minimum)) ?? dry),
         network: net.name,
         dangers: dangersOf(door),
       });
@@ -218,7 +219,7 @@ function costOf({ fees }: WithdrawWay): Scaled | null {
 }
 function dangersOf(door: VenueDepositRoute): string[] {
   return [
-    ...(door.minimum ? [`Less than ${door.minimum} ${door.asset} is never credited and doesn’t come back.`] : []),
+    ...(door.minimum ? [`Less than ${door.minimum} ${depositCoin(door)} is never credited and doesn’t come back.`] : []),
     ...(door.warning ? [door.warning] : []),
   ];
 }
