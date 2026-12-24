@@ -461,12 +461,18 @@ jobs:
           files=$(jq -r --argjson n "$SHARD" '.[$n - 1]' <<<"$SHARDS")
           stack=$(bash tooling/ci/journey-shard.sh stack "$files")
           echo "stack $stack"
+          if [[ " $files " == *" next-phone-venue.pw.mjs "* ]]; then echo "phone=true" >> "$GITHUB_OUTPUT"; fi
           { echo "stack=$stack"; echo "console=real-app-journeys-console-$GITHUB_RUN_ID"; } >> "$GITHUB_OUTPUT"
           echo "LOCAL_STACK_TEST_MARKETS=off" >> "$GITHUB_ENV"
 
       - name: Install the browser
         timeout-minutes: 15
         uses: ./.github/actions/browser
+
+      - name: Install WebKit for the phone walk
+        if: steps.shard.outputs.phone == 'true'
+        timeout-minutes: 8
+        run: node_modules/.bin/playwright install --with-deps webkit
 
       - name: Download the run's build
         id: build-download

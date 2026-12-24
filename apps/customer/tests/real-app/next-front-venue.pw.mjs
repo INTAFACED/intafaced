@@ -1,13 +1,10 @@
 // World: book, restart
-import { randomBytes } from 'node:crypto';
-import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { signIn, signUp } from './desk.mjs';
-import { api, fromUnits, journeyState, restartService, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
+import { signIn } from './desk.mjs';
+import { fromUnits, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
 import { afterClosing } from './next-balances.mjs';
-import { testWalletKey } from './test-wallet.mjs';
-import { sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
-import { signedOnVenue, venueNow } from './venue-door.mjs';
+import { sameDecimal, venueRecord } from './venue.mjs';
+import { FRONT, START, nextVenue, wallet } from './next-venue.mjs';
 import {
   accountShown,
   anotherPrice,
@@ -37,48 +34,7 @@ import {
 // The TEST exchange takes orders the way Hyperliquid does: a trading session's key signs them, an order and its stop leave in one
 // signed action, and a stop looks at the mark price. Every walk has a wallet of its own, so each stands alone and can be run
 // again. Every figure is TEST.
-const AS_HYPERLIQUID = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
-const START = '1000';
-const run = journeyState(`next-front-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-const FRONT = 'LOCAL_STACK_NEXT_FRONT';
-
-test.describe.configure({ mode: 'default' });
-venueForThisFile(test);
-/** TEST setup: two people, and only the first one's account is on the server's list for the new front. */
-test.beforeAll(async ({ browser }) => {
-  test.setTimeout(300_000);
-  if (!(process.env.JOURNEY_RUN_ID && run.read().listed)) {
-    const page = await browser.newPage();
-    try {
-      const listed = await signUp(page, 'nextyes', { landing: '/verification' });
-      await signOutBrowser(page.context());
-      const other = await signUp(page, 'nextno', { landing: '/verification' });
-      run.reset({ listed: { ...listed, userId: (await api(listed)).userId }, other });
-    } finally {
-      await page.close();
-    }
-  }
-  expect((await testVenue('/test/switches', AS_HYPERLIQUID)).body).toMatchObject(AS_HYPERLIQUID);
-  for (const symbol of ['BTC-PERP', 'ETH-PERP'])
-    expect((await testVenue('/test/market-triggers', { symbol, sources: ['mark'] })).status).toBe(200);
-  await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
-  restartWithSetting('identity', FRONT, run.read().listed.userId);
-});
-test.afterAll(async () => {
-  test.setTimeout(120_000);
-  restartWithSetting('identity', FRONT, null);
-});
-
-/** TEST setup: a new wallet with TEST money at the exchange, and the leverage that exchange wants set before an order. */
-async function wallet(market) {
-  const privateKey = testWalletKey();
-  const key = privateKeyToAccount(privateKey);
-  const owner = key.address.toLowerCase();
-  const venue = await venueNow();
-  expect(await testDeposit(owner, 'USDC', START, `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
-  await signedOnVenue(venue, key, { kind: 'update_leverage', symbol: market, leverageBps: 50_000, marginMode: 'isolated' });
-  return { privateKey, owner };
-}
+const run = nextVenue('front');
 
 // ── the exchange's own record, which every figure on the page is held against ──
 
