@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { accountStanding } from '../../../shared/account-stands';
 import type { OrderIntent, VenueIntent } from '../venue-api';
 
 /** Every front of the app that sends orders. They share one memory, so an order sent in one is known in the other. */
@@ -35,6 +36,8 @@ const heldSchema = z.object({
   gone: z.boolean().optional(),
   /** What was still to be sent after it, each as the sentence that says it wasn't. Absent: nobody wrote down whether there was anything. */
   after: z.array(z.string()).optional(),
+  /** The account it was sent from, where another one can come to stand behind the same address. Absent: the exchange said no such thing. */
+  account: z.string().optional(),
 });
 export type Held = z.infer<typeof heldSchema>;
 /** What became of something that had no answer, and which fronts have said so. */
@@ -49,6 +52,7 @@ const toldSchema = z.object({
   /** An order itself arrived, and nothing that was asked for with it is left unsent or left over. Absent: that isn't known. */
   whole: z.boolean().optional(),
   said: z.array(z.string()),
+  account: z.string().optional(),
 });
 export type Told = z.infer<typeof toldSchema>;
 
@@ -77,33 +81,57 @@ export function holdBook(owner: string, box: Box = localStorage) {
   const heldKey = `if.venue.unanswered.${who}.`;
   const toldKey = `if.venue.settled.${who}`;
   const turnKey = (market: string) => `if.venue.turn.${who}.${market}`;
-  const list = (): Held[] => {
-    const all: Held[] = [];
+  /**
+   * Whether something is about the account that stands behind this address now. A copy that took its place never sent it: there it is neither told, nor
+   * in the way, nor asked about, because that one's exchange would say that it never came. When its own account is back, so is this. Null: nobody
+   * knows yet which one stands there.
+   */
+  const isHere = ({ account }: { readonly account?: string }): boolean | null => {
+    const stands = accountStanding(owner);
+    return account === undefined || (stands === null ? null : stands === account);
+  };
+  const all = (): Held[] => {
+    const every: Held[] = [];
     for (let i = 0; i < box.length; i += 1) {
       const name = box.key(i);
       const kept = name?.startsWith(heldKey) ? box.getItem(name) : null;
       if (kept === null) continue;
       const held = parsed(kept, heldSchema);
       if (!held) throw new HoldsUnread('an unanswered order cannot be read');
-      all.push(held);
+      every.push(held);
     }
-    return all.sort((a, b) => a.since - b.since);
+    return every.sort((a, b) => a.since - b.since);
   };
-  const told = (): Told[] => parsed(box.getItem(toldKey) ?? '[]', z.array(toldSchema)) ?? [];
+  /** The account that something was first written down for. One that stands nowhere yet is of the account of now. */
+  const accountOf = ({ review, account }: Pick<Held, 'review' | 'account'>): string | undefined => {
+    const was = parsed(box.getItem(`${heldKey}${review}`) ?? 'null', heldSchema);
+    return account ?? (was ? was.account : accountStanding(owner)) ?? undefined;
+  };
+  const list = () => all().filter((one) => isHere(one) !== false);
+  const ended = (): Told[] => parsed(box.getItem(toldKey) ?? '[]', z.array(toldSchema)) ?? [];
+  /** One without an account is from before it was noted. Where the exchange names one now, nobody can say whose it was, so it isn't told on either. */
+  const told = () => ended().filter((one) => isHere(one) === true && (one.account !== undefined || accountStanding(owner) === null));
   const tell = (next: Told[]) => box.setItem(toldKey, JSON.stringify(next.slice(0, 20)));
   const drop = (review: string) => box.removeItem(`${heldKey}${review}`);
   return {
     /** Whether a change in the browser's storage is one of this list. */
     keeps: (name: string | null): boolean => name === null || name === toldKey || name.startsWith(heldKey),
+    /** What may be out for the account behind this address. While nobody knows which one stands there, all of it: it holds a market back rather than not. */
     list,
+    isHere,
+    /** Whether something under this name was ever kept, for whichever account. */
+    knows: (key: string): boolean =>
+      ended().some((one) => one.review === key) || all().some((one) => one.review === key || one.sent.some((proof) => proof.key === key)),
     of: (market: string): Held | null => list().find((one) => one.market === market) ?? null,
-    put: (held: Held) => box.setItem(`${heldKey}${held.review}`, JSON.stringify(held)),
+    /** It stays with the account it was first written down for, also when its answer is lost after another one came to stand there. */
+    put: (held: Held) => box.setItem(`${heldKey}${held.review}`, JSON.stringify({ ...held, account: accountOf(held) })),
     drop,
     /** The desk's own venue was asked at `at` and showed positions in these markets only. It says nothing about a close at another one. */
     onlyOpenIn: (markets: ReadonlySet<string>, at: number) => {
       for (const held of list()) {
         const elsewhere = held.sent.some((proof) => proof.by === 'order' && proof.venue !== undefined);
-        if (held.does !== 'close' || held.gone || elsewhere || held.since >= at || markets.has(held.market)) continue;
+        if (isHere(held) !== true || held.does !== 'close' || held.gone || elsewhere || held.since >= at || markets.has(held.market))
+          continue;
         box.setItem(`${heldKey}${held.review}`, JSON.stringify({ ...held, gone: true }));
       }
     },
@@ -112,19 +140,21 @@ export function holdBook(owner: string, box: Box = localStorage) {
      * What became of it is kept before the hold goes, so that a reload in between can't lose the answer. `by`: the front that
      * says it at this moment; null when nobody asked, and then every front still says it once.
      */
-    settle: (
-      { review, market, does, since }: Held,
-      by: Front | null,
-      { reached, words, whole }: Pick<Told, 'reached' | 'words' | 'whole'>,
-    ) => {
-      tell([{ review, market, does, since, at: Date.now(), words, reached, ...(whole ? { whole } : {}), said: by ? [by] : [] }, ...told()]);
+    settle: (held: Held, by: Front | null, { reached, words, whole }: Pick<Told, 'reached' | 'words' | 'whole'>) => {
+      const { review, market, does, since } = held;
+      const said = by ? [by] : [];
+      tell([
+        { review, market, does, since, at: Date.now(), words, reached, ...(whole ? { whole } : {}), said, account: accountOf(held) },
+        ...ended(),
+      ]);
       drop(review);
     },
     /** A lost order that did arrive, and that this front hasn't said yet. Asking for it is saying it. */
     unsaid: (front: Front, { market, does, review }: Pick<Held, 'market' | 'does' | 'review'>): Told | null => {
-      const all = told();
-      const one = all.find(
+      const every = ended();
+      const one = every.find(
         (t) =>
+          isHere(t) === true &&
           t.reached &&
           t.market === market &&
           t.does === does &&
@@ -132,7 +162,7 @@ export function holdBook(owner: string, box: Box = localStorage) {
           !t.said.includes(front) &&
           Date.now() - t.at < SAID_FOR_MS,
       );
-      if (one) tell(all.map((t) => (t === one ? { ...t, said: [...t.said, front] } : t)));
+      if (one) tell(every.map((t) => (t === one ? { ...t, said: [...t.said, front] } : t)));
       return one ?? null;
     },
     /** Counts what was sent in a market. A review made before the count moved is out of date in every tab. */

@@ -93,19 +93,24 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
   const key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    return askReview(() => plug.review(draft), 60, {
-      got(x) {
-        refuse(null);
-        asks(undefined);
-        set(x);
+    return askReview(
+      () => plug.review(draft),
+      60,
+      {
+        got(x) {
+          refuse(null);
+          asks(undefined);
+          set(x);
+        },
+        not(words, next) {
+          refuse(words);
+          asks(next);
+          set(null);
+        },
+        again: () => again((n) => n + 1),
       },
-      not(words, next) {
-        refuse(words);
-        asks(next);
-        set(null);
-      },
-      again: () => again((n) => n + 1),
-    });
+      r?.until,
+    );
   });
   // A review can't be confirmed in its first moment, and is read again when its time is over.
   useEffect(() => {
@@ -328,17 +333,22 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    return askReview(() => money.review(draft), 60, {
-      got(x) {
-        refuse(null);
-        set(x);
+    return askReview(
+      () => money.review(draft),
+      60,
+      {
+        got(x) {
+          refuse(null);
+          set(x);
+        },
+        not(words) {
+          refuse(words);
+          set(null);
+        },
+        again: () => again((n) => n + 1),
       },
-      not(words) {
-        refuse(words);
-        set(null);
-      },
-      again: () => again((n) => n + 1),
-    });
+      r?.until,
+    );
   });
   useEffect(() => {
     wake(false);
@@ -518,17 +528,22 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
     key = JSON.stringify(ask);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    return askReview(() => sale.review(ask), 60, {
-      got(x) {
-        refuse(null);
-        set(x);
+    return askReview(
+      () => sale.review(ask),
+      60,
+      {
+        got(x) {
+          refuse(null);
+          set(x);
+        },
+        not(words) {
+          refuse(words);
+          set(null);
+        },
+        again: () => again((n) => n + 1),
       },
-      not(words) {
-        refuse(words);
-        set(null);
-      },
-      again: () => again((n) => n + 1),
-    });
+      r?.until,
+    );
   });
   useEffect(() => {
     wake(false);

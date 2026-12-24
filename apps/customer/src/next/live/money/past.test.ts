@@ -120,6 +120,24 @@ describe('what changed everything a person has', () => {
     // another network that can't be read changes nothing here
     expect(readable({ moved: all, dark: JSON.stringify([['Base', null]]) }).every((one, i) => one === all[i])).toBe(true);
   });
+
+  // Catches: "It began with −$99": a withdrawal to a wallet that can't be read, counted as money that lies there.
+  it('counts nothing for what arrived where nobody can look', () => {
+    const own = { ...month.left[0]!, status: 'done' as const };
+    const wallet = (list: Parameters<typeof movedOf>[0]['passed'], dark: [string, string[] | null][]) =>
+      readable({ moved: movedOf({ ...none, left: [own], passed: list }), dark: JSON.stringify(dark) })
+        .flatMap((one) => one.legs)
+        .filter((leg) => leg.where === 'wallet')
+        .map((leg) => leg.amount);
+    expect(wallet([], [['Arbitrum', null]])).toEqual([]);
+    expect(wallet([], [['Arbitrum', ['USDC']]])).toEqual([]);
+    // it is counted where it was seen, and where everything can be read
+    const came = passed('in', 'USDC', '99', 5, hash('f'));
+    expect(wallet([came], [['Base', null]])).toEqual([d('99')]);
+    expect(wallet([], [['Base', ['ETH']]])).toEqual([d('99')]);
+    expect(wallet([], [])).toEqual([d('99')]);
+  });
+
   it('goes back only as far as every part is known', () => {
     const { moments } = past({ price: (asset, at) => (at >= ago(3.5) ? price(asset, at) : null) });
     expect(moments[0]!.t).toBe(ago(3));

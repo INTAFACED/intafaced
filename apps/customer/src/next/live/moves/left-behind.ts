@@ -8,6 +8,7 @@ const keptSchema = z.object({
   actionKey: z.string(),
   venueClientOrderId: z.string(),
   sent: z.object({ at: z.string(), from: z.string(), to: z.string() }).optional(),
+  account: z.string().optional(),
 });
 const KEY = 'venue-convert-unconfirmed:';
 
@@ -21,18 +22,13 @@ export function leftBehind(owner: string, book: HoldBook, { pairs, venueId }: Co
     if (!name || name.toLowerCase() !== `${KEY}${owner.toLowerCase()}`) continue;
     const kept: unknown = JSON.parse(box.getItem(name) ?? 'null');
     if (kept === null) continue;
-    const { actionKey, sent } = keptSchema.parse(kept);
-    if (
-      [...book.list(), ...book.told()].some(
-        (one) => one.review === actionKey || ('sent' in one && one.sent.some((proof) => proof.key === actionKey)),
-      )
-    )
-      continue;
+    const { actionKey, sent, account } = keptSchema.parse(kept);
+    if (book.knows(actionKey)) continue;
     const pair = pairs.find(({ base, quote }) => (base === sent?.to && quote === sent.from) || (base === sent?.from && quote === sent.to));
     // Without its market nobody can say which coin it was: then it stands in the way of each of them.
     if (!pair) throw new Error('an unanswered purchase cannot be placed');
     const since = Date.parse(sent!.at) || Date.now();
     const proof = { by: 'order' as const, id: venueClientOrderId(venueId, actionKey), key: actionKey };
-    book.put({ review: actionKey, market: pair.symbol, does: 'open', since, words: '', sent: [proof], asked: [], lost: true });
+    book.put({ review: actionKey, market: pair.symbol, does: 'open', since, words: '', sent: [proof], asked: [], lost: true, account });
   }
 }

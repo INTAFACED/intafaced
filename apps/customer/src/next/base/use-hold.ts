@@ -39,6 +39,19 @@ export function renew(until: number, again: () => void, holding: () => boolean =
   timer = setTimeout(look, Math.max(1000, until - Date.now() - EARLY));
   return () => clearTimeout(timer);
 }
+/**
+ * The other half of that: the question for the new review can have left just before the hand came down. Its answer then waits until the hand has gone, as long
+ * as the review that is held is still good. Put in its place at once, it ended the hold and nothing went out. Gives back what stops it.
+ */
+export function unheld(then: () => void, until: number, holding: () => boolean = () => holds > 0): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const look = (): void => {
+    if (holding() && Date.now() < until - LAST) timer = setTimeout(look, 50);
+    else then();
+  };
+  look();
+  return () => clearTimeout(timer);
+}
 export interface Holding {
   held: boolean;
   on: {

@@ -33,7 +33,7 @@ export interface Became {
   /** The coins they own, the largest first, where nobody can tell what each did. */
   unread: readonly { asset: string; name: string }[];
   coins: Dec;
-  /** Trades and what they cost, fees and funding: all that isn't a coin. */
+  /** Trades with their funding and fees, and what moving money cost: all that isn’t a coin. */
   trades: Dec;
   /** Money that came in or went out since then. It is no gain and no loss. */
   put: Dec;
