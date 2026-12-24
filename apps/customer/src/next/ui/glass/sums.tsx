@@ -2,7 +2,7 @@
 import { numberWords } from '../columns/locale.ts';
 import type { JSX, ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
-import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
+import { stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -34,7 +34,7 @@ export const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefin
   <>{of === null && bare ? `${cash(bare, true)} before fees` : cash(of, true)}</>
 );
 /** A market order is reckoned from the worst price it takes, also while its fee isn't known. */
-export const atMost = (v: Preview): boolean => atStopNear(v) !== null || Boolean(v.worst && v.bare?.stop);
+export const atMost = (v: Preview): boolean => stopOf(v).near !== null || Boolean(v.worst && v.bare?.stop);
 /** The same as one row of figures, for the strip. */
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
@@ -45,7 +45,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
     b = market ? baseOf(plug, market) : '',
-    what = draft.do;
+    what = draft.do,
+    stop = stopOf(v),
+    target = targetOf(v);
   return (
     <>
       {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
@@ -64,19 +66,24 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {cash(v.earns.amount, true)}
           </Pair>
         ) : null}
-        {v.exits?.stop ? (
-          <Pair name={`Stop ${priced(m, v.exits.stop)}${atMost(v) ? ', at most' : ''}`} t={tone(atStop(v) ?? v.bare?.stop)}>
-            <Makes of={atStop(v)} bare={v.bare?.stop} />
+        {stop.at ? (
+          <Pair name={`Stop ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
+            <Makes of={stop.most} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {atStopNear(v) ? (
-          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
-            {cash(atStopNear(v), true)}
+        {stop.near ? (
+          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(stop.near)}>
+            {cash(stop.near, true)}
           </Pair>
         ) : null}
-        {v.exits?.target ? (
-          <Pair name={`Target ${priced(m, v.exits.target)}`} t={tone(atTarget(v) ?? v.bare?.target)}>
-            <Makes of={atTarget(v)} bare={v.bare?.target} />
+        {stop.whole ? (
+          <Pair name="Whole trade, stopped" t={tone(stop.whole)}>
+            {cash(stop.whole, true)}
+          </Pair>
+        ) : null}
+        {target.at && (target.makes !== null || !stop.whole) ? (
+          <Pair name={`Target ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
