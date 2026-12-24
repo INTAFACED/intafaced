@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
-import type { Account, Exit, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Change, Exit, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -150,4 +150,32 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   const two = plug(trade('BTC-PERP', 'long', null), trade('other:BTC-PERP', 'short', null));
   expect(title(two, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you make $0.00');
   expect(asked(two, risk, false)?.lines.map((l) => l.text)).toEqual(['up to $50,000.00', 'no limit']);
+});
+
+// Catches: "You are up $0.00" and "The same for everybody" under a person's own sum, and "I don't understand that yet" where the reason was known.
+it('says that nothing changed, what was paid, or why nobody can say it', () => {
+  const none = { from: '100', to: '100', deposits: '0', withdrawals: '0', trading: '0', coins: '0', funding: '0', fees: '0' };
+  const plug = (change: ReturnType<Plug['change']>): Plug => ({
+    ...plugWith('5000', {}),
+    holdings: live([]),
+    change: () => change,
+    rest: partial<NonNullable<Plug['rest']>>({ told: () => null }),
+  });
+  const quiet = plug(live(partial<Change>(none)));
+  expect(asked(quiet, 'why am i down today', false)).toMatchObject({
+    title: 'You made and lost nothing in 24 hours',
+    foot: 'From your own account, as it is now.',
+  });
+  expect(title(quiet, 'how much did i pay in fees')).toBe('You paid no fees in 30 days');
+  expect(title(plug(live(partial<Change>({ ...none, fees: '-12.5' }))), 'what did i pay in fees this week')).toBe(
+    'You paid $12.50 in fees in 7 days',
+  );
+
+  const why = 'Your trades at the exchange couldn’t be read.';
+  const dark = plug({ read: () => ({ is: 'unknown', why }), watch: () => () => undefined });
+  for (const [line, span] of [
+    ['why am i down today', 'in 24 hours'],
+    ['how much did i pay in fees', 'in 30 days'],
+  ] as const)
+    expect(asked(dark, line, false)).toMatchObject({ title: `What changed ${span} isn’t known`, topic: { text: [why] } });
 });

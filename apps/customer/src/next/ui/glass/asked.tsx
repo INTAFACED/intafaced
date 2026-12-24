@@ -58,21 +58,62 @@ function whatIs(plug: Plug, t: string): Asked | null {
 }
 const bare = (x: string): string => x.toLowerCase().replace(/[^\p{L}\p{N}&]+/gu, '');
 const NOTHING = { topic: null, about: { kind: 'something else', id: null } } as const;
+const OWN = 'From your own account, as it is now.';
+const SPANS = { '1D': 'in 24 hours', '1W': 'in 7 days', '1M': 'in 30 days' } as const;
+const spanIn = (t: string): keyof typeof SPANS => (/\bmonth\b/i.test(t) ? '1M' : /\bweek\b/i.test(t) ? '1W' : '1D');
+/** A time that only the engine can place, or a trade: it is asked about those. */
+const LATER =
+  /\b(trad\w+|funding|stops?|liquidat\w+|yesterday|last|ever|total|overall|all[- ]time|since|\d|(sun|mon|tues|wednes|thurs|fri|satur)day|weekend|ago|between|quarter|year|january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
+/** What changed can't be said, and why. */
+function unsaid(plug: Plug, span: keyof typeof SPANS): Asked {
+  const now = plug.change(span, 'everything').read(),
+    title = now.is === 'loading' ? 'Reading your account…' : `What changed ${SPANS[span]} isn’t known`,
+    text = now.is === 'unknown' ? [now.why] : [];
+  return {
+    ...NOTHING,
+    title,
+    lines: [],
+    go: null,
+    page: ['Open what you own', { k: 'worth' }],
+    topic: { id: 'said', title, text, go: null },
+    foot: OWN,
+  };
+}
+/** "How much did I pay in fees": what everything cost, where the engine has no trade of theirs to add up. */
+function paidFees(plug: Plug, t: string): Asked | null {
+  if (!/\b(fees?|commissions?)\b/i.test(t) || !/\b(did|have|paid|spent)\b/i.test(t) || LATER.test(t) || namedIn(plug, t).length)
+    return null;
+  const span = /\b(today|24 hours)\b/i.test(t) || /\bweek\b/i.test(t) ? spanIn(t) : '1M',
+    now = known(plug.change(span, 'everything').read());
+  if (!now) return unsaid(plug, span);
+  const fees = toPixel(now.fees);
+  return {
+    ...NOTHING,
+    title: !fees
+      ? `You paid no fees ${SPANS[span]}`
+      : Math.abs(fees) < 0.005
+        ? `You paid less than a cent in fees ${SPANS[span]}`
+        : `You ${fees > 0 ? 'got back' : 'paid'} ${cash(now.fees.replace(/^-/, ''))} in fees ${SPANS[span]}`,
+    lines: [],
+    go: null,
+    page: ['Open Activity', { k: 'activity' }],
+    foot: OWN,
+  };
+}
 /** "Why am I down today": everything they have, coins first, by the same sum that Home shows. A word about trades or fees asks the engine instead. */
 function whyMoved(plug: Plug, t: string): Asked | null {
   if (
     !/^(why|how come|what happened)\b.*\b(i|my|me)\b.*\b(up|down|los(e|t|ing)|loss|red|green|gain\w*|made|making|less|more|drop\w*|fall\w*|fell|rose|rising|money|account|total|balance)\b|^how (am i doing|much (\w+ )?(did|have) i (make|made|lose|lost|gain\w*))\b|^(what['’]?s? (is )?)?(my )?(pnl|p&l|profits?|results?) (today|this (week|month))$|^am i (up|down|winning|losing|making|in (profit|the (red|green)))\b/i.test(
       t,
     ) ||
-    /\b(trad\w+|fees?|funding|stops?|liquidat\w+|yesterday|last|ever|total|overall|all[- ]time|since|\d|(sun|mon|tues|wednes|thurs|fri|satur)day|weekend|ago|between|quarter|year|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(
-      t,
-    ) ||
+    /\bfees?\b/i.test(t) ||
+    LATER.test(t) ||
     namedIn(plug, t).length
   )
     return null;
-  const span = /\bmonth\b/i.test(t) ? '1M' : /\bweek\b/i.test(t) ? '1W' : '1D',
+  const span = spanIn(t),
     b = became(plug, span, null);
-  if (!b) return null;
+  if (!b) return unsaid(plug, span);
   const own = new Set((known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)).map((h) => h.asset)).size,
     x = told(b, 4, own),
     way = b.made < 0 ? 'down' : 'up',
@@ -80,8 +121,12 @@ function whyMoved(plug: Plug, t: string): Asked | null {
     line = (words: string, v: number) => ({ words, text: cash(d(v), true), good: v >= 0 });
   return {
     ...NOTHING,
-    title: `You are ${way} ${cash(d(Math.abs(b.made)))} ${span === '1D' ? 'in 24 hours' : span === '1W' ? 'in 7 days' : 'in 30 days'}`,
+    title:
+      Math.abs(b.made) < 0.005
+        ? `You made and lost ${b.made ? 'less than a cent' : 'nothing'} ${SPANS[span]}`
+        : `You are ${way} ${cash(d(Math.abs(b.made)))} ${SPANS[span]}`,
     go: null,
+    foot: OWN,
     page: ['Open what you own', { k: 'worth' }],
     lines: [
       ...x.each.map((c) => line(c.name, c.made)),
@@ -181,7 +226,7 @@ export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
       (x.lines.length || x.days?.length || x.title.startsWith('No ')) &&
       x.title !== 'I can’t answer that yet' &&
       (!about || JSON.stringify([x.title, x.lines]).includes(about.symbol));
-  return says ? { ...x, foot: 'From your own account, as it is now.' } : /\s/.test(t) ? notKnown(plug, t) : null;
+  return says ? { ...x, foot: OWN } : ((own ? paidFees(plug, t) : null) ?? (/\s/.test(t) ? notKnown(plug, t) : null));
 }
 /** A line of the finder that would ask one more thing in a window of its own. There is no such window here, so it isn't offered. */
 export const endsHere = (r: Row): boolean => (r.do ?? r.acts?.[0]?.do)?.to === 'ask' || r.id === 'topic:person';
@@ -303,10 +348,4 @@ export function ToldSum({ x }: { x: Asked }): JSX.Element {
 export const titleOf = (x: Told): string => easy(x.title);
 export const footOf = (x: Asked): string =>
   x.foot ??
-  (x.common
-    ? 'Of everything that trades enough here.'
-    : x.lines.length || x.days?.length
-      ? 'From your own account, as it is now.'
-      : x.coin
-        ? ''
-        : 'The same for everybody.');
+  (x.common ? 'Of everything that trades enough here.' : x.lines.length || x.days?.length ? OWN : x.coin ? '' : 'The same for everybody.');
