@@ -1,0 +1,70 @@
+diff --git a/apps/customer/src/next/live/store.test.ts b/apps/customer/src/next/live/store.test.ts
+new file mode 100644
+index 0000000..8cbe886
+--- /dev/null
++++ b/apps/customer/src/next/live/store.test.ts
+@@ -0,0 +1,29 @@
++import { expect, it } from 'vitest';
++import { cell } from './cell';
++import { derive, type Store } from './store';
++
++const value = <T>(one: ReturnType<typeof cell<T>>): Store<T> => ({
++  read: () => (one.read() as { value: T }).value,
++  watch: one.watch,
++});
++
++// Catches: a closed position that stays on the page, because another figure read the list first (#17114); types can't see who is told.
++it('tells its watchers what changed, also when something else read it first', () => {
++  const held = cell<string[]>({ is: 'known', value: ['ETH-PERP'], at: 1 });
++  const account = value(held);
++  const positions = derive((get) => get(account));
++  // Another part hears of each change before the list does, and reads the list.
++  held.watch(() => void positions.read());
++  let shown = positions.read();
++  let told = 0;
++  const stop = positions.watch(() => {
++    told += 1;
++    shown = positions.read();
++  });
++
++  held.set({ is: 'known', value: [], at: 2 });
++  expect([shown, told]).toEqual([[], 1]);
++  held.set({ is: 'known', value: ['SOL-PERP'], at: 3 });
++  expect([shown, told]).toEqual([['SOL-PERP'], 2]);
++  stop();
++});
+diff --git a/apps/customer/src/next/live/store.ts b/apps/customer/src/next/live/store.ts
+index 5215081..28946be 100644
+--- a/apps/customer/src/next/live/store.ts
++++ b/apps/customer/src/next/live/store.ts
+@@ -15,6 +15,8 @@ export type Get = <U>(one: Store<U>) => U;
+  */
+ export function derive<T>(work: (get: Get) => T): Store<T> {
+   let made: { value: T; from: Map<Store<unknown>, unknown> } | null = null;
++  /** What the watchers were told last. Somebody else may read a newer value first, and that tells them nothing. */
++  let told: T | undefined;
+   const watchers = new Set<() => void>();
+   const links = new Map<Store<unknown>, () => void>();
+ 
+@@ -39,8 +41,10 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       }
+   };
+   const changed = () => {
+-    const before = made?.value;
+-    if (watchers.size === 0 || read() === before) return;
++    if (watchers.size === 0) return;
++    const now = read();
++    if (now === told) return;
++    told = now;
+     for (const watcher of watchers) watcher();
+   };
+ 
+@@ -50,7 +54,7 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
+       const own = () => onChange();
+       watchers.add(own);
+       if (watchers.size === 1) {
+-        read();
++        told = read();
+         if (made) link(made.from);
+       }
+       return () => {
