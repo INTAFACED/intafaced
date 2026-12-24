@@ -133,6 +133,10 @@ jobs:
           node tooling/scripts/local-test-stack.mjs start --no-admin
           bash tooling/ci/journey-shard.sh markets
           mkdir -p ruler-out
+          export RULER_ORIGIN=$(node tooling/ruler/h2.mjs --where)
+          echo "RULER_ORIGIN=$RULER_ORIGIN" >> "$GITHUB_ENV"
+          nohup node tooling/ruler/h2.mjs > "$LOCAL_STACK_STATE/logs/ruler-h2.log" 2>&1 &
+          sleep 2
           node tooling/ruler/full-account.mjs setup || { cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/ 2>/dev/null; exit 1; }
           cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/
       - name: Measure
@@ -166,6 +170,9 @@ jobs:
               node tooling/ruler/full-account.mjs profile $screen --out "ruler-out/profiles/$(basename "$front")" > /dev/null
             done
           done
+          # every press, of the last version alone
+          node tooling/ruler/full-account.mjs press --only home/mac,desk/mac,money/mac,coin/mac,home/phone,desk/phone --most 10 \
+            --profiles "ruler-out/presses" --out ruler-out/presses.json > ruler-out/presses.txt
       - name: A name for what it made
         id: out
         if: always()
@@ -262,6 +269,10 @@ jobs:
           node tooling/scripts/local-test-stack.mjs start --no-admin
           bash tooling/ci/journey-shard.sh markets
           mkdir -p ruler-out
+          export RULER_ORIGIN=$(node tooling/ruler/h2.mjs --where)
+          echo "RULER_ORIGIN=$RULER_ORIGIN" >> "$GITHUB_ENV"
+          nohup node tooling/ruler/h2.mjs > "$LOCAL_STACK_STATE/logs/ruler-h2.log" 2>&1 &
+          sleep 2
           node tooling/ruler/full-account.mjs setup || { cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/ 2>/dev/null; exit 1; }
       - name: Measure
         env:

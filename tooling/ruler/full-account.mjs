@@ -19,7 +19,8 @@ const REPO = path.resolve(HERE, '..', '..');
 const STATE = localStackState();
 const KEPT = path.join(STATE, 'ruler.json');
 const PROFILE = path.join(STATE, 'ruler-browser');
-const ORIGIN = stackUrl('customer');
+/** `RULER_ORIGIN`: the same page through `h2.mjs`, as the beta gives it. */
+const ORIGIN = process.env.RULER_ORIGIN || stackUrl('customer');
 const REAL_APP = path.join(REPO, 'apps/customer/tests/real-app');
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const [command, ...rest] = process.argv.slice(2);
@@ -98,6 +99,7 @@ async function open({ wallet }) {
     headless: true,
     viewport: null,
     baseURL: ORIGIN,
+    ignoreHTTPSErrors: true,
     args: ['--disable-best-effort-tasks', '--window-size=1710,1067'],
   });
   const page = context.pages()[0] ?? (await context.newPage());
@@ -400,11 +402,12 @@ async function measure() {
     };
     // ---- when the last figure stands
     const stands = [],
-      far = [];
+      far = [],
+      cold = [];
     await page.evaluate(() => sessionStorage.setItem('ruler-time', '1'));
-    for (let i = 0; i < times * 2; i += 1) {
-      // every second opening is as far from the services as somebody who uses the beta
-      const away = i % 2 === 1;
+    for (let i = 0; i < times * 3; i += 1) {
+      // two of three openings are as far from the services as somebody who uses the beta, and one of those finds a new version there
+      const [away, fresh] = [i % 3 > 0, i % 3 === 2];
       await cdp.send('Network.emulateNetworkConditions', {
         offline: false,
         latency: away ? FAR_MS : 0,
@@ -412,18 +415,19 @@ async function measure() {
         uploadThroughput: -1,
       });
       await page.goto('about:blank');
+      if (fresh) await cdp.send('Network.clearBrowserCache');
       await wait(400);
       await page.goto(SCREENS[screen], { waitUntil: 'commit' });
       await wait(openS * 1000);
       const frames = await page.evaluate(() => (clearInterval(window.__ruler.timer), window.__ruler.frames));
-      (away ? far : stands).push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy, f.waits.slice(0, 4).join(' | ')]), waterfall: net.waterfall() }); // prettier-ignore
+      (fresh ? cold : away ? far : stands).push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy, f.waits.slice(0, 4).join(' | ')]), waterfall: net.waterfall() }); // prettier-ignore
     }
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await page.evaluate(() => sessionStorage.removeItem('ruler-time'));
-    all[what] = { opened, atRest, stands, far };
+    all[what] = { opened, atRest, stands, far, cold };
     if (given('pictures', null)) await page.screenshot({ path: path.join(given('pictures'), `${screen}-${device}.png`) });
     const said = (all) => all.map((x) => `${x.first}→${x.at}${x.done ? '' : '+'}`).join(' ');
-    const s = `${said(stands)} far ${said(far)}`;
+    const s = `${said(stands)} far ${said(far)} cold ${said(cold)}`;
     console.log(`${what.padEnd(15)} opens ${opened.task.toFixed(2)} s cpu, ${opened.longTasks.n} long (${opened.longTasks.longest}), ${opened.api} calls, ${opened.kb} kB, ${opened.commits} commits | stands ms ${s} | rest ${atRest.core}% (js ${atRest.script} style ${atRest.style} layout ${atRest.layout}) renderer ${atRest.browser.renderer ?? 0}% gpu ${atRest.browser['gpu-process'] ?? 0}%, ${atRest.commits} commits/s, ${atRest.api} calls, ${atRest.frames} frames ${atRest.frameKb} kB`); // prettier-ignore
   }
   const out = {
@@ -472,6 +476,13 @@ async function press() {
     { page, cdp, context } = one;
   await page.addInitScript({ path: path.join(HERE, 'page.js') });
   const most = Number(given('most', '12'));
+  // with a folder, every press leaves a profile of the page's own functions
+  const folder = given('profiles', null);
+  if (folder) {
+    fs.mkdirSync(folder, { recursive: true });
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+  }
   const all = {};
   for (const what of given('only').split(',')) {
     const [screen, device] = what.split('/');
@@ -485,11 +496,24 @@ async function press() {
     await fresh();
     const kinds = await kindsOf(page),
       rows = [];
+    const tap = async (x, y) => {
+      if (!DEVICES[device].mobile) return page.mouse.click(x, y);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      await wait(40);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
     let clean = true;
     const time = async (name, act) => {
+      if (folder) await cdp.send('Profiler.start');
       const t0 = await page.evaluate(() => ((window.__ruler.events = []), performance.now()));
       await act();
-      await wait(1_300);
+      await wait(folder ? 600 : 1_300);
+      if (folder) {
+        const { profile: got } = await cdp.send('Profiler.stop');
+        const file = `${screen}-${device}-${String(rows.length).padStart(2, '0')}-${name.replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 40)}`;
+        fs.writeFileSync(path.join(folder, `${file}.cpuprofile`), JSON.stringify(got));
+        await wait(700);
+      }
       const got = await page.evaluate((from) => ({ events: window.__ruler.events, long: window.__ruler.long.filter(([at]) => at >= from), frames: window.__ruler.frames.filter((f) => f.t >= from) }), t0); // prettier-ignore
       const slow = got.events.sort((a, b) => b.ms - a.ms)[0];
       const waits = got.frames.filter((f) => f.waits.length + f.busy > 0).at(-1);
@@ -506,12 +530,9 @@ async function press() {
     };
     for (const { kind, words, x, y } of kinds.slice(0, most)) {
       if (!clean) await fresh();
-      await time(`${words || '(no name)'} · ${kind}`, async () => {
-        if (!DEVICES[device].mobile) return page.mouse.click(x, y);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-        await wait(40);
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      }).catch((e) => rows.push({ name: words, error: String(e).slice(0, 120) }));
+      await time(`${words || '(no name)'} · ${kind}`, () => tap(x, y)).catch((e) =>
+        rows.push({ name: words, error: String(e).slice(0, 120) }),
+      );
       clean = false;
     }
     if (!DEVICES[device].mobile) {
@@ -520,7 +541,28 @@ async function press() {
       for (const key of 'eth long')
         await time(`⌘K, then ${key === ' ' ? 'space' : key}`, () => page.keyboard.press(key === ' ' ? 'Space' : key));
     }
-    all[what] = { rows, kinds };
+    // The same press on a page that does nothing: what the test browser itself takes.
+    await page.goto('about:blank');
+    await page.setContent(
+      '<meta name="viewport" content="width=device-width, initial-scale=1"><button style="position:absolute;inset:0;touch-action:manipulation">x</button>',
+    );
+    await page.evaluate(() => {
+      window.own = [];
+      document.querySelector('button').onclick = (e) => (e.target.textContent = String(Math.random()));
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) if (e.interactionId) window.own.push({ ms: Math.round(e.duration), waited: Math.round(e.processingStart - e.startTime) }); // prettier-ignore
+      }).observe({ type: 'event', durationThreshold: 16 });
+    });
+    const empty = [];
+    for (let i = 0; i < 9; i++) {
+      await page.evaluate(() => (window.own = []));
+      await tap(200, 200);
+      await wait(500);
+      const slow = (await page.evaluate(() => window.own)).sort((a, b) => b.ms - a.ms)[0];
+      empty.push(slow ?? { ms: 0, waited: 0 });
+    }
+    all[what] = { rows, kinds, empty };
+    console.log(`${what} EMPTY PAGE ${empty.map((e) => `${e.ms}/${e.waited}`).join(' ')}`);
     for (const r of rows) console.log(`${what} ${String(r.ms).padStart(5)} ms (work ${r.work}, waited ${r.waited}), stands ${r.stands} ${r.waits?.join(' | ') ?? r.error}  ${r.name}`); // prettier-ignore
   }
   if (given('out', null)) fs.writeFileSync(given('out'), JSON.stringify(all, null, 1));
