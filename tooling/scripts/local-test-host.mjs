@@ -29,6 +29,8 @@ import { registerHooks } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import util from 'node:util';
+import v8 from 'node:v8';
+import vm from 'node:vm';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readKernelStart } from './local-test-state.mjs';
 
@@ -394,6 +396,27 @@ function runHost(stateDir) {
   let otelOwner = null;
   let shuttingDown = false;
   let helperModulesPromise = null;
+  let runGc = null;
+  try {
+    v8.setFlagsFromString('--expose_gc');
+    v8.setFlagsFromString('--optimize_for_size');
+    const fn = vm.runInNewContext('typeof gc === "function" ? gc : null');
+    if (typeof fn === 'function') runGc = fn;
+  } catch {}
+  let idleGcTimer = null;
+  const scheduleIdleGc = () => {
+    if (!runGc || shuttingDown) return;
+    if (idleGcTimer) realClearTimeout(idleGcTimer);
+    idleGcTimer = realSetTimeout(() => {
+      idleGcTimer = null;
+      if (shuttingDown) return;
+      try {
+        runGc();
+        runGc();
+      } catch {}
+    }, 3_000);
+    idleGcTimer.unref?.();
+  };
 
   const loadHelperModules = () => {
     helperModulesPromise ??= Promise.all([
@@ -401,7 +424,8 @@ function runHost(stateDir) {
       import('./local-test-rail-statements.mjs'),
       import('./local-test-wallet-provider.mjs'),
       import('./local-test-venue.mjs'),
-    ]).then(([stack, rail, wallet, venue]) => ({ stack, rail, wallet, venue }));
+      import('./local-test-chain.mjs'),
+    ]).then(([stack, rail, wallet, venue, chain]) => ({ stack, rail, wallet, venue, chain }));
     return helperModulesPromise;
   };
 
@@ -454,6 +478,7 @@ function runHost(stateDir) {
       ctx.logSink.close();
       if (otelOwner === name) otelOwner = null;
     }
+    scheduleIdleGc();
     return 'stopped';
   }
 
@@ -494,7 +519,7 @@ function runHost(stateDir) {
         const url = `${pathToFileURL(entry).href}?svc=${encodeURIComponent(name)}&gen=${gen}`;
         await svcAls.run(ctx, () => import(url));
       } else if (kind === 'helper') {
-        const { stack, rail, wallet, venue } = await loadHelperModules();
+        const { stack, rail, wallet, venue, chain } = await loadHelperModules();
         await svcAls.run(ctx, async () => {
           if (name === 'customer' || name === 'invitation' || name === 'apex') {
             const server = stack.serveCustomer(helperArgs.port, stack.SITES[name]);
@@ -511,6 +536,9 @@ function runHost(stateDir) {
               if (typeof started.close === 'function') await started.close();
               else if (started.server) await closeServer(started.server);
             };
+          } else if (name === 'chain') {
+            const started = await chain.serveChain(env);
+            ctx.customClose = () => started.close();
           } else {
             throw new Error(`unknown helper unit: ${name}`);
           }
@@ -519,6 +547,7 @@ function runHost(stateDir) {
         throw new Error(`unknown unit kind: ${kind}`);
       }
       if (ctx.exited) throw new Error(`${name} exited during startup`);
+      scheduleIdleGc();
       return {
         ok: true,
         pid: process.pid,
@@ -577,6 +606,7 @@ function runHost(stateDir) {
           kernelStart: hostKernelStart,
           units: [...units.keys()],
           bootUrlValues,
+          memory: process.memoryUsage(),
         });
       }
       if (req.method === 'POST' && url.pathname === '/start') {

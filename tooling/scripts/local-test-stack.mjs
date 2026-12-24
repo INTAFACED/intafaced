@@ -69,7 +69,19 @@ import {
   signingSecurityHeaders,
 } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
-import { anvilBin, chainRecordPath, chainStatus, CHAIN_PORTS, GATE_URL, runSeedScript, TEST_CHAIN_ID } from './local-test-chain.mjs';
+import {
+  anvilBin,
+  chainRecordPath,
+  chainStatus,
+  CHAIN_PORTS,
+  GATE_URL,
+  NAVIGATOR_SIGNER_URL,
+  PQ_RELAY_URL,
+  runSeedScript,
+  SECOND_CHAIN_ID,
+  SECOND_GATE_URL,
+  TEST_CHAIN_ID,
+} from './local-test-chain.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -563,6 +575,20 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   if (on('apex')) units.push({ name: 'apex', env: baseEnv() });
   if (on('rail-statements')) units.push({ name: 'rail-statements', env: baseEnv() });
   if (on('test-wallet-provider')) units.push({ name: 'test-wallet-provider', env: testWalletProviderEnv() });
+  if (on('protocol')) {
+    units.push({
+      name: 'chain',
+      env: {
+        ...baseEnv(),
+        GATE_URL,
+        SECOND_GATE_URL,
+        NAVIGATOR_SIGNER_URL,
+        PQ_RELAY_URL,
+        ANVIL_URL: `http://${HOST}:${CHAIN_PORTS.anvil}`,
+        INDEXER_SEARCH_NETWORKS: JSON.stringify([{ chainId: SECOND_CHAIN_ID, rpcUrl: SECOND_GATE_URL }]),
+      },
+    });
+  }
   if (userVenueOn()) {
     units.push({ name: 'test-venue', env: testVenuePart('test-venue').env });
     if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) {
@@ -635,7 +661,13 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     }
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
     const planned = collectPlannedHostUnits(sec, requiredUnit);
-    const spawnEnv = encodeHostSpawnEnv(baseEnv(), planned);
+    const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 320);
+    const v8Flags = `--max-semi-space-size=4${Number.isFinite(maxOldMb) && maxOldMb >= 128 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
+    const hostBase = {
+      ...baseEnv(),
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, v8Flags].filter(Boolean).join(' '),
+    };
+    const spawnEnv = encodeHostSpawnEnv(hostBase, planned);
     const argv = hostArgv(STATE);
     const logPath = path.join(P.logs, 'host.log');
     const fd = fs.openSync(logPath, 'a', 0o600);
@@ -1736,7 +1768,16 @@ async function startTestChain(secrets) {
     );
     return [];
   }
-  renewed = await startNewAnvil(procs, bin);
+  const chainEnv = {
+    ...baseEnv(),
+    LOCAL_STACK_ANVIL_BIN: bin,
+    ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
+  };
+  renewed = await startNewAnvil(
+    procs,
+    bin,
+    useSingleHost() ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
+  );
   await waitForChain();
   const seeded = runSeedScript(['seed', chainRecordPath(STATE)]);
   say(`  chain: ${seeded.output.split('\n').pop()}`);
@@ -1767,7 +1808,7 @@ export async function startNewAnvil(
   if (alive(procs.chain)) return false;
   for (const port of Object.values(CHAIN_PORTS)) if (await open(port)) taken(port, 'TEST chain');
   dropRecord();
-  start();
+  await start();
   return true;
 }
 
@@ -1789,7 +1830,7 @@ async function waitForChain({
       return stop(
         `the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log}); a journey may have left its gate shut (local-test-chain.mjs gate open)`,
       );
-    await pause(500);
+    await pause(50);
   }
 }
 
