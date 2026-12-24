@@ -109,44 +109,6 @@ export interface ChallengeStorePort {
   take(challenge: string, kind: ChallengeKind): Promise<ChallengeEntry | null>;
 }
 
-export class ChallengeStore implements ChallengeStorePort {
-  private readonly entries = new Map<string, ChallengeEntry>();
-
-  constructor(private readonly ttlMs: number = DEFAULT_TTL_MS) {}
-
-  async put(kind: ChallengeKind, challenge: string, userId: string | null, ttlMs: number = this.ttlMs): Promise<void> {
-    this.prune();
-    this.entries.set(challenge, {
-      challenge,
-      userId,
-      kind,
-      expiresAt: Date.now() + ttlMs,
-    });
-  }
-
-  async take(challenge: string, kind: ChallengeKind): Promise<ChallengeEntry | null> {
-    this.prune();
-    const entry = this.entries.get(challenge);
-    if (!entry) return null;
-    this.entries.delete(challenge);
-    if (entry.kind !== kind) return null;
-    if (entry.expiresAt < Date.now()) return null;
-    return entry;
-  }
-
-  get size(): number {
-    this.prune();
-    return this.entries.size;
-  }
-
-  private prune(): void {
-    const now = Date.now();
-    for (const [k, v] of this.entries) {
-      if (v.expiresAt < now) this.entries.delete(k);
-    }
-  }
-}
-
 export class SqlChallengeStore implements ChallengeStorePort {
   constructor(
     private readonly sql: Sql,
@@ -423,30 +385,6 @@ function readPasskeyKey(coseBytes: Uint8Array, legacyStoredExtensions = false): 
   });
 
   return { alg: ES256, key };
-}
-
-export function coseKeyAlgorithm(coseBytes: Uint8Array): number | null {
-  try {
-    const decoded = decodeCborItem(Buffer.from(coseBytes)).value;
-    if (!(decoded instanceof Map)) return null;
-    const alg = mapGet(decoded, 3);
-    return typeof alg === 'number' ? alg : null;
-  } catch {
-    return null;
-  }
-}
-
-export function attestedKeyAlgorithm(attestationObject: string): number | null {
-  try {
-    const attestation = decodeCbor(b64urlDecode(attestationObject));
-    if (!(attestation instanceof Map)) return null;
-    const authData = mapGet(attestation, 'authData');
-    if (!(authData instanceof Uint8Array)) return null;
-    const { publicKeyCose } = parseAuthData(Buffer.from(authData), true);
-    return publicKeyCose ? coseKeyAlgorithm(publicKeyCose) : null;
-  } catch {
-    return null;
-  }
 }
 
 export function verifyRegistrationResponse(

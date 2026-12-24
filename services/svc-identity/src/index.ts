@@ -112,8 +112,6 @@ import { createPayQrRouter } from './profile/pay-qr-router.js';
 import { PayQrService, payQrKeyFromEnv } from './profile/pay-qr.js';
 import { HandleSettingsService } from './profile/handle-settings.js';
 import { createOrgRouter } from './org-router.js';
-import { createEnrollPasskeyRouter } from './enroll-passkey-router.js';
-import { createVerifyPasskeyRouter } from './verify-passkey-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createSecurityLogRouter } from './security-log-router.js';
@@ -160,7 +158,6 @@ import { TotpLifecycle } from './auth/totp-lifecycle.js';
 import { SqlPendingTotpEnrolmentStore } from './auth/pending-totp-store.js';
 import { requireEnrolledSecondFactor } from './auth/passkey-manage.js';
 import { SecurityStepUp } from './auth/security-step-up.js';
-import { createUnenrollPasskeyRouter } from './unenroll-passkey-router.js';
 import { installDisabledMintRefuse } from './auth/disable-user.js';
 import { installPasskeyMintRefuse } from './auth/mint-api-key-passkey.js';
 import { installApiKeyAttribution } from './auth/four-eyes.js';
@@ -859,23 +856,6 @@ export const appRouter = mergeRouters(
   ),
   createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, process.env.APP_ENV))),
   createOrgRouter(sql, dmaHierarchyLaw),
-  createEnrollPasskeyRouter(
-    sql,
-    {
-      rpId: env.WEBAUTHN_RP_ID,
-      rpName: env.WEBAUTHN_RP_NAME,
-      origin: env.WEBAUTHN_ORIGIN,
-    },
-    founderPair ?? [],
-    { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT },
-    securityStepUp,
-  ),
-  createVerifyPasskeyRouter(sql, {
-    rpId: env.WEBAUTHN_RP_ID,
-    rpName: env.WEBAUTHN_RP_NAME,
-    origin: env.WEBAUTHN_ORIGIN,
-  }),
-  createUnenrollPasskeyRouter(sql, securityStepUp),
   createTotpLifecycleRouter(
     new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
     securityStepUp,

@@ -17,8 +17,6 @@ import { SecurityLock } from './security-lock.js';
 import { SecurityStepUp } from './security-step-up.js';
 import { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
-import { createEnrollPasskeyRouter } from '../enroll-passkey-router.js';
-import { createUnenrollPasskeyRouter } from '../unenroll-passkey-router.js';
 import { createStepUpRouter } from '../step-up-router.js';
 import { createSecurityLockRouter } from '../security-lock-router.js';
 import { totp } from './totp.js';
@@ -41,7 +39,6 @@ const tokenConfig = {
   refreshTtlSeconds: 2_592_000,
 };
 const webauthnConfig = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http://localhost:3000' };
-const rp = { rpId: 'localhost', rpName: 'INTAFACED', origin: webauthnConfig.origin };
 
 function softAuthenticator() {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -160,8 +157,6 @@ if (!available) {
 
   const callersFor = (c: Context) => ({
     id: createIdentityRouter(auth, rank, { webauthnEnabled: true, securityStepUp }).createCaller(c),
-    enroll: createEnrollPasskeyRouter(db.sql, rp, [], {}, securityStepUp).createCaller(c),
-    unenroll: createUnenrollPasskeyRouter(db.sql, securityStepUp).createCaller(c),
     stepUp: stepUpRouter.createCaller(c),
   });
 
@@ -213,7 +208,7 @@ if (!available) {
 
   it('refuses stolen mfa:true session without a fresh step-up on every add/remove passkey and TOTP enrol door', async () => {
     const { userId, credentialId } = await accountWithPasskey();
-    const { id, enroll, unenroll } = callersFor(await sessionCtx(userId, true));
+    const { id } = callersFor(await sessionCtx(userId, true));
 
     const webauthnOpts = await auth.startWebauthnRegistration(userId, VERIFIED_FACTOR);
     const webauthnResp = softAuthenticator().registrationResponse(webauthnOpts.challenge);
@@ -221,10 +216,7 @@ if (!available) {
 
     await expect(id.webauthn.registerOptions()).rejects.toMatchObject(precondition('identity.step_up_required'));
     await expect(id.webauthn.registerVerify(webauthnResp)).rejects.toMatchObject(precondition('identity.step_up_required'));
-    await expect(enroll.beginEnrollPasskey()).rejects.toMatchObject(precondition('identity.step_up_required'));
-    await expect(enroll.enrollPasskey(webauthnResp)).rejects.toMatchObject(precondition('identity.step_up_required'));
     await expect(id.webauthn.remove({ credentialId })).rejects.toMatchObject(precondition('identity.step_up_required'));
-    await expect(unenroll.unenrollPasskey({ credentialId })).rejects.toMatchObject(precondition('identity.step_up_required'));
     await expect(id.totp.enrol()).rejects.toMatchObject(precondition('identity.step_up_required'));
     await expect(id.totp.confirm({ secret: totpStarted.secret, code: totp(totpStarted.secret) })).rejects.toMatchObject(
       precondition('identity.step_up_required'),
@@ -236,7 +228,7 @@ if (!available) {
   it('refuses wrong-scope and wrong-target step-ups without modifying factors', async () => {
     const { userId, credentialId, key } = await accountWithPasskey();
     const c = await sessionCtx(userId, true);
-    const { id, unenroll } = callersFor(c);
+    const { id } = callersFor(c);
 
     const reqId = randomUUID();
     const addApproval = await mintWithPasskey(c, key, 'identity.step_up.passkey_add', 'account.passkey.add', reqId, {
@@ -264,9 +256,6 @@ if (!available) {
     await expect(id.webauthn.remove({ credentialId, clientRequestId: rmReq, stepUpApprovalId: wrongCredApproval })).rejects.toMatchObject(
       precondition('identity.step_up_target'),
     );
-    await expect(
-      unenroll.unenrollPasskey({ credentialId, clientRequestId: rmReq, stepUpApprovalId: wrongCredApproval }),
-    ).rejects.toMatchObject(precondition('identity.step_up_target'));
 
     expect(await stateOf(userId)).toEqual({ totp: false, credIds: [credentialId] });
   });
@@ -313,7 +302,7 @@ if (!available) {
   it('refuses every add/remove passkey and TOTP enrol door with identity.security_locked while a security lock holds, even with valid step-ups', async () => {
     const { userId, credentialId, key } = await accountWithPasskey();
     const c = await sessionCtx(userId, true);
-    const { id, enroll, unenroll } = callersFor(c);
+    const { id } = callersFor(c);
 
     const addReq = randomUUID();
     const addApproval = await mintWithPasskey(c, key, 'identity.step_up.passkey_add', 'account.passkey.add', addReq, {
@@ -342,16 +331,7 @@ if (!available) {
     await expect(
       id.webauthn.registerVerify({ ...webauthnResp, label: '', clientRequestId: addReq, stepUpApprovalId: addApproval }),
     ).rejects.toMatchObject(precondition('identity.security_locked'));
-    await expect(enroll.beginEnrollPasskey({ label: '', clientRequestId: addReq, stepUpApprovalId: addApproval })).rejects.toMatchObject(
-      precondition('identity.security_locked'),
-    );
-    await expect(
-      enroll.enrollPasskey({ ...webauthnResp, label: '', clientRequestId: addReq, stepUpApprovalId: addApproval }),
-    ).rejects.toMatchObject(precondition('identity.security_locked'));
     await expect(id.webauthn.remove({ credentialId, clientRequestId: rmReq, stepUpApprovalId: rmApproval })).rejects.toMatchObject(
-      precondition('identity.security_locked'),
-    );
-    await expect(unenroll.unenrollPasskey({ credentialId, clientRequestId: rmReq, stepUpApprovalId: rmApproval })).rejects.toMatchObject(
       precondition('identity.security_locked'),
     );
     await expect(id.totp.enrol({ clientRequestId: totpReq, stepUpApprovalId: totpApproval })).rejects.toMatchObject(
@@ -372,17 +352,13 @@ if (!available) {
   // Catches: a new add-factor door that checks only the security lock, letting a factorless self-frozen session enrol a factor and lift its own freeze; the freeze lives in its own table, so no type or other test ties it to these doors.
   it('refuses adding a passkey or authenticator app on a self-frozen account, even one begun before the freeze (#15476)', async () => {
     const { userId } = await register();
-    const { id, enroll } = callersFor(await sessionCtx(userId, false));
-    const key = softAuthenticator();
-    const begun = await enroll.beginEnrollPasskey();
+    const { id } = callersFor(await sessionCtx(userId, false));
     const webauthnOpts = await auth.startWebauthnRegistration(userId, FIRST_FACTOR);
     const totpStarted = await id.totp.enrol();
 
     await db.sql`INSERT INTO account_self_freezes (user_id, reason) VALUES (${userId}, 'compromise')`;
     const frozenSelf = { code: 'FORBIDDEN', cause: { code: 'identity.account_frozen_self' } };
 
-    await expect(enroll.beginEnrollPasskey()).rejects.toMatchObject(frozenSelf);
-    await expect(enroll.enrollPasskey(key.registrationResponse(begun.challenge))).rejects.toMatchObject(frozenSelf);
     await expect(id.webauthn.registerOptions()).rejects.toMatchObject(frozenSelf);
     await expect(id.webauthn.registerVerify(softAuthenticator().registrationResponse(webauthnOpts.challenge))).rejects.toMatchObject(
       frozenSelf,
@@ -402,8 +378,8 @@ if (!available) {
     const b = await register();
     const bCallers = callersFor(await sessionCtx(b.userId, false));
     const key = softAuthenticator();
-    const opts = await bCallers.enroll.beginEnrollPasskey();
-    await expect(bCallers.enroll.enrollPasskey(key.registrationResponse(opts.challenge))).resolves.toEqual({
+    const opts = await bCallers.id.webauthn.registerOptions();
+    await expect(bCallers.id.webauthn.registerVerify(key.registrationResponse(opts.challenge))).resolves.toEqual({
       credentialId: key.credentialId,
     });
     expect(await stateOf(b.userId)).toEqual({ totp: false, credIds: [key.credentialId] });
@@ -413,7 +389,6 @@ if (!available) {
     const lCallers = callersFor(await sessionCtx(locked.userId, false));
     await expect(lCallers.id.totp.enrol()).rejects.toMatchObject(precondition('identity.security_locked'));
     await expect(lCallers.id.webauthn.registerOptions()).rejects.toMatchObject(precondition('identity.security_locked'));
-    await expect(lCallers.enroll.beginEnrollPasskey()).rejects.toMatchObject(precondition('identity.security_locked'));
     expect(await stateOf(locked.userId)).toEqual({ totp: false, credIds: [] });
   });
 }
