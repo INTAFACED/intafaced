@@ -66,9 +66,11 @@
  * cookie the front serves exactly what it did before, and the cookie never reaches the stack.
  *
  * A change before it is merged (beta-try.mjs; project-state decision PR #5549): whoever opens `/?try=<name>` gets that build of the screens on this same
- * address, so with their own sign-in and the beta's services, until they press "Back to the beta" or its two days are over.
- * It lives in their own cookie (TRY_COOKIE), so nobody else meets it. Its files go out under the headers the beta gives its
- * own, which keep the page from any real exchange, and what fails in it is never logged as a fault of the beta.
+ * address, so with their own sign-in and the beta's services, for two days. Nothing on the screen says so: the name stays in the page's address, and
+ * on <html data-try>. The address alone decides, so the beta's own address always opens the beta, also beside or after a preview. The cookie
+ * (TRY_COOKIE) only opens the preview's files, and speaks for a browser that doesn't say where a page was opened from, as our testers' own.
+ * Its files go out under the headers the beta gives its own, which keep the page from any real exchange, and what fails in it is never logged as
+ * a fault of the beta.
  * A preview of the new screens opens them for whoever has its link and is signed in (project-state decision PR #5554): what the
  * server's answer to a sign-in says about the front is told here as the preview needs it. The list on the server stays as it is.
  *
@@ -718,7 +720,7 @@ if(document.body)start();else addEventListener('DOMContentLoaded',start);
 }
 
 const TRY_COOKIE = 'intafaced_try';
-const TRY_FRONT_PATH = '/__beta/try-front.js';
+const TRY_SCRIPT_PATH = '/__beta/try.js';
 export const TRY_DAYS = 2;
 const TRY_FILE = /^(?:\/[\w-][\w.-]*)+\.(\w+)$/;
 const TRY_TYPES = {
@@ -734,8 +736,8 @@ const TRY_TYPES = {
   webp: 'image/webp',
   woff2: 'font/woff2',
 };
-const TRY_ENDED = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Preview ended</title>
-<body style="font:18px/1.5 system-ui;padding:2rem"><h1>This preview has ended</h1><p><a href="/?try=off">Open the beta</a></p></body></html>`;
+const TRY_ENDED = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>INTAFACED</title>
+<body style="font:18px/1.5 system-ui;padding:2rem"><h1>This link is no longer open</h1><p><a href="/?try=off">Open INTAFACED</a></p></body></html>`;
 
 /** The preview of this name in the beta's folder, or null when there is none or its days are over. */
 export function readTry(dir, name) {
@@ -752,13 +754,19 @@ export function readTry(dir, name) {
 const showsNext = (front) => front === 'next' || front === 'everyone';
 
 /**
- * The page's memory of which front to ask for (FRONT_MEMORY in apps/customer/src/app/front.ts), set before its first script reads
- * it. Once for each time the link is opened: a visitor gets a no from the server and signs in on today's screens, and a page that
- * asked again each time would load for ever. `everyone` shows what the beta's own setting of that name would: the new screens also
- * before signing in.
+ * Runs before the page's first script. It keeps the preview's name in every address the app writes or opens, so a reload or a new tab stays in it.
+ * Then the page's memory of which front to ask for (FRONT_MEMORY in apps/customer/src/app/front.ts), once in each tab: a visitor gets a no from the
+ * server and signs in on today's screens, and a page that asked again each time would load for ever. `everyone` shows what the beta's own setting of
+ * that name would: the new screens also before signing in.
  */
-const tryFrontScript = ({ front, opened }) =>
-  `try{var k='intafaced.try.v1',v=${JSON.stringify(opened)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${showsNext(front) ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`;
+const tryScript = ({ name, at, front }) =>
+  `(()=>{const named=(to)=>{try{const u=new URL(to,location.href);if(u.origin===location.origin&&!u.searchParams.has('try'))u.search+=(u.search?'&':'?')+'try=${name}';return u.href}catch{return to}};` +
+  `for(const k of ['pushState','replaceState']){const was=history[k];history[k]=function(state,title,to){return was.call(this,state,title,named(to??location.href))}}` +
+  `const open=window.open;window.open=function(to,...rest){return open.call(this,to?named(to):to,...rest)};` +
+  `history.replaceState(history.state,'')})();` +
+  (front
+    ? `try{var k='intafaced.try.v1',v=${JSON.stringify(`${name} ${at}`)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${showsNext(front) ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`
+    : '');
 
 /** The server's answer to a sign-in, or about a visitor, with the front this preview shows. Every other answer passes as it came. */
 const VISITOR_FRONT_CALL = 'auth.visitorFront';
@@ -778,19 +786,28 @@ function tellFront(text, front, call) {
   }
 }
 
-function tryOf(dir, headers) {
-  const [, name, opened] = /(?:^|;\s*)intafaced_try=([^;.]+)(?:\.(\w+))?/.exec(String(headers.cookie ?? '')) ?? [];
-  const found = readTry(dir, name);
-  return found && { ...found, opened: opened ?? '' };
+const nameIn = (address) => {
+  try {
+    return new URL(address).searchParams.get('try');
+  } catch {
+    return null;
+  }
+};
+/** Which preview a request belongs to: the one its page has in its address. `files`: the one whose files this browser may have. */
+function triesOf(dir, headers, wanted) {
+  const [, kept] = /(?:^|;\s*)intafaced_try=([^;.]+)/.exec(String(headers.cookie ?? '')) ?? [];
+  const files = readTry(dir, kept);
+  const from = String(headers.referer ?? '').startsWith(`${PUBLIC_ORIGIN}/`) ? nameIn(headers.referer) : null;
+  const says = headers['sec-fetch-site'] !== undefined && headers['sec-fetch-dest'] !== 'report';
+  return { files, tried: wanted || from ? readTry(dir, wanted || from) : says ? null : files };
 }
 
-/** A narrow tab on the left edge, inside the margin every screen keeps there (the new desk keeps 15 px): along the bottom it covered the phone's own bar. */
-function tryPage({ name, site, front }) {
-  const cut = 'overflow:hidden;text-overflow:ellipsis';
-  const strip = `<a id="beta-try" href="?try=off" target="_self" style="position:fixed;left:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;display:flex;gap:.5rem;max-height:70vh;box-sizing:border-box;padding:.5rem 0;z-index:2147483647;border-radius:0 6px 6px 0;background:#ffd23f;color:#111;font:700 11px/15px system-ui,sans-serif;text-decoration:none;white-space:nowrap"><span>Preview</span><span style="font-weight:400;${cut}">${name.replace(/-[0-9a-f]{8}$/, '')}</span><span style="text-decoration:underline">Back to the beta</span></a>`;
+function tryPage({ name, site }) {
   try {
-    const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<body[^>]*>/i, (body) => body + strip);
-    return front ? html.replace(/<head[^>]*>/i, (head) => `${head}<script src="${TRY_FRONT_PATH}"></script>`) : html;
+    return fs
+      .readFileSync(path.join(site, 'index.html'), 'utf8')
+      .replace(/<html/i, (html) => `${html} data-try="${name}"`)
+      .replace(/<head[^>]*>/i, (head) => `${head}<script src="${TRY_SCRIPT_PATH}?try=${name}"></script>`);
   } catch {
     return null;
   }
@@ -1006,20 +1023,23 @@ export function frontApp({
     const who = viewerFromAccess(req.headers);
     const asked = wantsPage(req) ? new URL(req.url, PUBLIC_ORIGIN) : null;
     const wanted = asked?.searchParams.get('try');
-    if (wanted) {
-      const found = readTry(dir, wanted);
-      if (!found && wanted !== 'off') return send(res, 404, 'text/html; charset=utf-8', TRY_ENDED);
+    const tryCookie = (name) => `${TRY_COOKIE}=${name}; Path=/; Max-Age=${name ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
+    if (wanted === 'off') {
       asked.searchParams.delete('try');
-      const cookie = `${TRY_COOKIE}=${found ? `${wanted}.${Date.now().toString(36)}` : ''}; Path=/; Max-Age=${found ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
-      return send(res, 302, 'text/plain; charset=utf-8', '', { location: asked.pathname + asked.search, 'set-cookie': cookie });
+      return send(res, 302, 'text/plain; charset=utf-8', '', { location: asked.pathname + asked.search, 'set-cookie': tryCookie('') });
     }
-    const tried = tryOf(dir, req.headers);
+    const { tried, files } = triesOf(dir, req.headers, wanted);
+    if (wanted && !tried) return send(res, 404, 'text/html; charset=utf-8', TRY_ENDED);
+    if (asked && tried && tried.name !== files?.name) res.setHeader('set-cookie', tryCookie(tried.name));
     if (tried && req.method === 'POST' && [BEACON_PATH, '/__csp-report'].includes(pathname)) {
       req.resume();
       res.writeHead(204, { 'cache-control': 'no-store' });
       return res.end();
     }
-    if (tried?.front && pathname === TRY_FRONT_PATH) return send(res, 200, TRY_TYPES.js, tryFrontScript(tried));
+    if (pathname === TRY_SCRIPT_PATH) {
+      const of = readTry(dir, new URL(req.url, PUBLIC_ORIGIN).searchParams.get('try'));
+      return of ? send(res, 200, TRY_TYPES.js, tryScript(of)) : refuse(res, 404, 'no such build');
+    }
     if (pathname === TOUR_ON_PATH || pathname === TOUR_OFF_PATH) {
       req.resume();
       const on = pathname === TOUR_ON_PATH;
@@ -1140,7 +1160,9 @@ export function frontApp({
     const read = status();
     const hold = holdOf(read);
     if (page && hold) return sendHold(req, res, hold, read);
-    const own = tried && ['GET', 'HEAD'].includes(req.method) ? tryFile(tried, pathname) : null;
+    // A script asks for the next one in its own name, not in its page's. What it is named after is its content, so it can't be the wrong one.
+    const of = tried ?? (pathname.startsWith('/assets/') ? files : null);
+    const own = of && ['GET', 'HEAD'].includes(req.method) ? tryFile(of, pathname) : null;
     if (own) return sendTryFile(req, res, own, upstream);
     const calls = addressCallsOf(req.method, req.url);
     const viewer = calls.length > 0 ? who : null;
