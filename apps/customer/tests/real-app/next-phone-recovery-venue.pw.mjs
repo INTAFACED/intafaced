@@ -182,7 +182,12 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
     const close = button(page, 'Close this page');
     for (let i = 0; i < 4 && (await close.count()); i++) {
       const before = await close.count();
-      await close.last().tap();
+      // One close can also dismiss its parent. An outgoing sheet may leave while the tap waits for it to settle.
+      try {
+        await close.last().tap({ timeout: 5000 });
+      } catch (error) {
+        if (error.name !== 'TimeoutError' || (await close.count()) >= before) throw error;
+      }
       await expect.poll(() => close.count(), wait).toBeLessThan(before);
     }
     await expect(close).toHaveCount(0);
