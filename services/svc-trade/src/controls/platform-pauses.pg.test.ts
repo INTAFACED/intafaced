@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
-import { ALICE, MARKET_ID, openTradeDatabase, truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
+import { MARKET_ID, openTradeDatabase, truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
 import { principalFor } from '../spot/testing.js';
-import { PlatformPauseDesk, mirrorPausedReason, newBotPausedReason, type PauseOp, type PauseScopeInput } from './platform-pauses.js';
+import { PlatformPauseDesk, newBotPausedReason, type PauseOp, type PauseScopeInput } from './platform-pauses.js';
 
 const FOUNDER_A = '33333333-3333-4333-8333-333333333333';
 const FOUNDER_B = '44444444-4444-4444-8444-444444444444';
@@ -36,7 +36,6 @@ function harness(now = () => new Date('2026-12-22T12:00:00.000Z')) {
     sql: sql(),
     approvals,
     now,
-    leaderUserIdByRef: async (ref) => (ref === 'ldr_test' ? ALICE : null),
     marketIdBySymbol: async (symbol) => (symbol === 'BTC/USDT' ? MARKET_ID : null),
   });
   async function ask(op: PauseOp, scope: PauseScopeInput, approverId = FOUNDER_B, requesterId = FOUNDER_A) {
@@ -62,12 +61,11 @@ function harness(now = () => new Date('2026-12-22T12:00:00.000Z')) {
 
 const audits = async () => (await sql()<Array<{ kind: string }>>`SELECT kind FROM trade.operator_audit ORDER BY kind`).map((r) => r.kind);
 
-describe('the platform pause of copying and bots takes two founders', () => {
-  // Catches: a dropped second-founder check, or a pause that is stored but stops nothing; copy-answer-order.test.ts only reads the public list.
+describe('the platform pause of bots takes two founders', () => {
+  // Catches: a dropped second-founder check, or a pause that is stored but stops nothing.
   it('refuses the founder who asked, then stops exactly the scopes a second founder confirms', async () => {
     const { desk, ask, confirm } = harness();
     const scopes: PauseScopeInput[] = [
-      { kind: 'lead', value: 'ldr_test' },
       { kind: 'bot_type', value: 'grid' },
       { kind: 'symbol', value: 'BTC/USDT' },
     ];
@@ -75,16 +73,13 @@ describe('the platform pause of copying and bots takes two founders', () => {
     for (const scope of scopes) requestIds.push(await ask('pause', scope));
     for (const id of requestIds) await expect(confirm(FOUNDER_A, id)).rejects.toMatchObject({ code: 'approval_mismatch' });
     const none = await desk.snapshot();
-    expect([mirrorPausedReason(none, ALICE, MARKET_ID), newBotPausedReason(none, 'grid', 'BTC/USDT', MARKET_ID)]).toEqual([null, null]);
+    expect(newBotPausedReason(none, 'grid', 'BTC/USDT', MARKET_ID)).toBeNull();
 
     for (const id of requestIds) expect(await confirm(FOUNDER_B, id)).toMatchObject({ status: 'applied', confirmedBy: FOUNDER_B });
     for (const id of requestIds) await confirm(FOUNDER_B, id);
-    expect(await audits()).toEqual(['copy_bots.pause', 'copy_bots.pause', 'copy_bots.pause']);
+    expect(await audits()).toEqual(['copy_bots.pause', 'copy_bots.pause']);
 
     const on = await desk.snapshot();
-    expect(mirrorPausedReason(on, ALICE, 'another-market', 'ETH/USDT')).toContain('Copying this lead is paused');
-    expect(mirrorPausedReason(on, 'another-lead', MARKET_ID)).toContain('Copying on BTC/USDT is paused');
-    expect(mirrorPausedReason(on, 'another-lead', 'another-market', 'ETH/USDT')).toBeNull();
     expect(newBotPausedReason(on, 'grid', 'ETH/USDT')).toContain('New grid bots are paused');
     expect(newBotPausedReason(on, 'twap', 'BTC/USDT')).toContain('Bots on BTC/USDT are paused');
     expect(newBotPausedReason(on, 'twap', 'ETH/USDT')).toBeNull();

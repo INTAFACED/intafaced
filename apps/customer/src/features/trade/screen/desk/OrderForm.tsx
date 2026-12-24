@@ -1,4 +1,4 @@
-import { memo, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMounted, useTimeout } from '../../../../shared/outside';
 import { useBackoffPoll } from '../../../../shared/backoff-poll';
 import { useResource } from '../../../../shared/resource';
@@ -10,12 +10,12 @@ import { TradingHoldReason } from '../../../account';
 import { usePreferences } from '../../../../shared/preferences';
 import { fitsPlaces } from '../../../account';
 import { draftSchema, isStopType, type Draft, type Preview, type TradeApi } from '../../trade-api';
-import { useLeadMode } from '../../lead-mode';
+import { useTradeRegion } from '../../trade-region';
 import type { BookPick } from './OrderBook';
 import { deskCopy } from './copy';
 import { useDeskApi, useFeeToken, useMyFees, useOpenOrders, useRefreshPrivate } from './data';
 import { feeTokenChoice, type FeeTokenChoice } from './fee-token';
-import { Amount, Bone, Button, Checkbox, DateInput, StateBlock } from '@intafaced/ui/lit';
+import { Amount, Bone, Button, DateInput, StateBlock } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { fmtAmount, fmtPct, fmtPrice, refusalCopy, type Loadable } from './deps';
 import { SPOT_TICKET_ORDER_TYPES } from '@intafaced/contracts/spot-order-types';
@@ -165,23 +165,7 @@ interface SideProps {
   tif: Tif;
   expireAt: string | null;
   tag: string | null;
-  lead: boolean | undefined;
   onPlaced: () => void;
-}
-
-function LeadSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  const { t } = deskCopy.useCopy();
-  const noteId = useId();
-  return (
-    <div className="lt-field">
-      <Checkbox role="switch" checked={on} aria-describedby={noteId} onCheckedChange={onChange}>
-        <span className="lt-label">{t('Lead trade')}</span>
-      </Checkbox>
-      <span id={noteId} className="lt-note">
-        {on ? t('Lead trade on') : t('Lead trade off')}
-      </span>
-    </div>
-  );
 }
 
 function SideForm({
@@ -200,7 +184,6 @@ function SideForm({
   tif,
   expireAt,
   tag,
-  lead,
   onPlaced,
 }: SideProps) {
   const { t } = deskCopy.useCopy();
@@ -334,7 +317,7 @@ function SideForm({
 
   const draft: Draft | null = useMemo(() => {
     if (!tradable || !checked.ok || (tif === 'GTD' && expireAt === null)) return null;
-    return draftOf({ market, side, type, tif, expireAt, checked, clientOrderId: 'desk-preview', lead });
+    return draftOf({ market, side, type, tif, expireAt, checked, clientOrderId: 'desk-preview' });
   }, [
     tradable,
     checked.ok,
@@ -471,7 +454,6 @@ function SideForm({
       feeCurrency,
       checked,
       clientOrderId: '',
-      lead,
     });
     const fresh = { ...body, clientOrderId: reviewIdFor(userId ?? '', body) };
     const parsed = draftSchema.safeParse(fresh);
@@ -1316,10 +1298,8 @@ export const OrderPanel = memo(function OrderPanel({
   const [expiry, setExpiry] = useState('');
   const [tagText, setTagText] = useState('');
   const tag = tagText.trim() === '' ? null : tagText.trim();
-  const leadMode = useLeadMode();
-  const [leadOn, setLeadOn] = useState(() => new URLSearchParams(window.location.search).get('lead') === '1');
-  const lead = leadMode.isLead ? leadOn : undefined;
-  const refused = refusedTypes(market, { lead, regionBlocked: leadMode.regionBlocked }, Date.now());
+  const region = useTradeRegion();
+  const refused = refusedTypes(market, { regionBlocked: region.blocked }, Date.now());
   const selectableTypes = SPOT_TICKET_ORDER_TYPES.filter((kind) => !refused.has(kind));
   const flattening = suggestion?.flatten === true && pickedType === 'market';
   const type: OrderType = refused.has(pickedType) && !flattening ? 'limit' : pickedType;
@@ -1346,7 +1326,7 @@ export const OrderPanel = memo(function OrderPanel({
   const free = (asset: string): string | null => (balances.status === 'ready' ? (balances.data[asset]?.free ?? '0') : null);
 
   const pendingValue: Pending | null = pending.state === 'pending' ? pending.value : null;
-  const blocked = pending.state !== 'none' || leadMode.regionBlocked;
+  const blocked = pending.state !== 'none' || region.blocked;
 
   async function check() {
     if (!pendingValue || pendingValue.kind !== 'place' || !userId || checkingRef.current || isInFlight(pendingValue.id)) return;
@@ -1429,7 +1409,6 @@ export const OrderPanel = memo(function OrderPanel({
     tif,
     expireAt,
     tag,
-    lead,
   } as const;
   return (
     <div data-testid="dk-order" className="lt-panel">
@@ -1450,7 +1429,7 @@ export const OrderPanel = memo(function OrderPanel({
             }}
           />
         ) : null}
-        <MoreOrderTypes refused={refused} regionReason={leadMode.regionReason} />
+        <MoreOrderTypes refused={refused} regionReason={region.reason} />
         {market.open ? <TifSelect type={type} tif={tif} onTif={setTif} /> : null}
         {market.open && tif === 'GTD' ? (
           <label className="lt-field">
@@ -1475,7 +1454,6 @@ export const OrderPanel = memo(function OrderPanel({
         <div className="lt-row">
           <SelfTradeSelect />
           <TagField value={tagText} onChange={setTagText} />
-          {leadMode.isLead ? <LeadSwitch on={leadOn} onChange={setLeadOn} /> : null}
         </div>
       ) : null}
       <TicketRules market={market} />

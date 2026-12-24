@@ -85,12 +85,20 @@ function LinkWindow({ r, url, warn, none }: { r: Position; url: string | null; w
 }
 function OwnLink({ r, rec }: { r: Position; rec: SharedRecord }) {
   const { market, side, openedAt } = r,
+    play = usePlug().mode === 'practice',
     link = useFeed(useMemo(() => rec.link({ market, side, openedAt: openedAt ?? null, closedAt: null }), [rec, market, side, openedAt]));
   return (
     <LinkWindow
       r={r}
       url={val(link) ?? null}
-      warn={<p className="warn">Anyone with this link can look up your whole public account.</p>}
+      warn={
+        // A play-money account isn't public: its link holds a code of our server's, which shows this trade and no other.
+        play ? (
+          <small>Anyone with this link sees this one trade and nothing else of your account.</small>
+        ) : (
+          <p className="warn">Anyone with this link can look up your whole public account.</p>
+        )
+      }
       none={
         link.is === 'loading'
           ? 'Reading your trade from the exchange’s record…'

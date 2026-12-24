@@ -513,6 +513,54 @@ describe('closing a part', () => {
   });
 });
 
+// Catches: a review that promises an order which our own service then turns down.
+describe('a limit for all of a position whose stop and target both rest', () => {
+  const all = (over: object = {}): Draft => ({ do: 'close', market: BTC, share: '1', kind: 'limit', price: '51000', ...over }) as Draft;
+  const guarded = async (side: 'long' | 'short', stop: string, target: string) => {
+    const x = exchange();
+    const tab = x.tab();
+    await press(tab, open(BTC, side, '0.4', stop, { target }));
+    return { x, tab };
+  };
+
+  it.each([
+    ['long', '48000', '53000', '51000', '49500'],
+    ['short', '52000', '47000', '49000', '50500'],
+  ] as const)('is refused in the review of a %s, with a way on', async (side, stop, target, waits, atOnce) => {
+    const { x, tab } = await guarded(side, stop, target);
+    const sent = x.state.submits;
+    const said = "Your stop and your target each close all of your BTC already, so a limit for all of it can't go next to them.";
+    expect(await refusedIn(tab, all({ price: waits }))).toEqual({
+      refused: 'next.whole_close_taken',
+      words: `${said} Move the target instead, or close a part.`,
+    });
+    expect((await refusedIn(tab, all({ price: atOnce }))).words).toBe(`${said} Close at the market instead, or close a part.`);
+    expect(x.state.submits).toBe(sent);
+    // Both ways on are open.
+    expect(await press(tab, all({ price: waits, share: '0.5' }))).toMatchObject({ result: 'accepted' });
+    expect(await press(tab, { do: 'protect', market: BTC, stop: 'keep', target: waits })).toMatchObject({ result: 'accepted' });
+  });
+
+  it('goes with only one of them, and then can’t be changed once both rest', async () => {
+    const { x, tab } = await guarded('long', '48000', 'none');
+    expect(await press(tab, all())).toMatchObject({ result: 'accepted' });
+    expect(await press(tab, { do: 'protect', market: BTC, stop: 'keep', target: '53000' })).toMatchObject({ result: 'accepted' });
+    const orderId = x.resting(BTC).find((o) => !o.trigger)!.venueClientOrderId!;
+    expect((await refusedIn(tab, { do: 'change order', orderId, price: '51500' } as Draft)).refused).toBe('next.whole_close_taken');
+    expect(x.resting(BTC)).toHaveLength(3);
+  });
+
+  it('is turned down before sending when the target came after the review', async () => {
+    const { x, tab } = await guarded('long', '48000', 'none');
+    const made = await reviewed(tab, all());
+    const trigger = { price: '53000', source: 'mark', role: 'take_profit' } as const;
+    x.place({ symbol: BTC, side: 'sell', type: 'market', timeInForce: 'IOC', amount: '0.4', price: '50000', reduceOnly: true, trigger });
+    const sent = x.state.submits;
+    expect(await running(tab.send(made))).toMatchObject({ result: 'refused', code: 'next.whole_close_taken' });
+    expect(x.state.submits).toBe(sent);
+  });
+});
+
 describe('a second review of the same draft', () => {
   const half: Draft = { do: 'close', market: BTC, share: '0.5', kind: 'market' };
   const long = async (stop = '45000') => {

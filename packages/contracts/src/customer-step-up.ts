@@ -147,16 +147,6 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     fixed: {},
   },
   {
-    scope: 'trade.step_up.copy.flatten',
-    purpose: 'copy.flatten',
-    clientFields: ['followId', 'requestId'],
-    targetField: 'followId',
-    targetRequired: true,
-    emptyOk: [],
-    decimalFields: [],
-    fixed: {},
-  },
-  {
     scope: 'trade.step_up.venue.withdraw',
     purpose: 'venue.withdraw',
     clientFields: ['withdrawalKey', 'owner', 'subAccount', 'asset', 'amount', 'destination'],

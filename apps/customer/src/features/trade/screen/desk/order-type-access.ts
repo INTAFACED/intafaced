@@ -3,18 +3,13 @@ import type { DeskMarket } from './market';
 import type { OrderType } from './order-math';
 
 export type TypeReasonKey =
-  | 'Type reason region'
-  | 'Type reason opening window'
-  | 'Type reason zone'
-  | 'Type reason limit only'
-  | 'Type reason lead'
-  | 'Type reason trailing stop';
+  'Type reason region' | 'Type reason opening window' | 'Type reason zone' | 'Type reason limit only' | 'Type reason trailing stop';
 
 const LIMIT_ONLY_TYPES: readonly OrderType[] = ['market', 'stop_limit', 'stop_market'];
 
 export function refusedTypes(
   market: Pick<DeskMarket, 'state' | 'openingWindowEndsAt' | 'zone'>,
-  account: { readonly lead: boolean | undefined; readonly regionBlocked?: boolean },
+  account: { readonly regionBlocked?: boolean },
   now: number,
 ): ReadonlyMap<OrderType, TypeReasonKey> {
   const refused = new Map<OrderType, TypeReasonKey>();
@@ -28,6 +23,5 @@ export function refusedTypes(
   if (market.openingWindowEndsAt != null && now < market.openingWindowEndsAt) refuse(LIMIT_ONLY_TYPES, 'Type reason opening window');
   if (market.zone === 'higher_risk') refuse(LIMIT_ONLY_TYPES, 'Type reason zone');
   if (market.state === 'LIMIT_ONLY') refuse(['market'], 'Type reason limit only');
-  if (account.lead === true) refuse(['market', 'stop_market'], 'Type reason lead');
   return refused;
 }

@@ -102,15 +102,12 @@ export function revokeOrgKey(api: ApiClient, orgId: string, keyId: string, reaso
   return api.call(IDENTITY_DEVELOPER_KEYS_REVOKE, { keyId, orgId, ...(trimmed ? { reason: trimmed } : {}) });
 }
 
-export type Preset = 'read' | 'trade' | 'lead' | 'copy' | 'custom';
+export type Preset = 'read' | 'trade' | 'custom';
 
 export function presetScopes(preset: Exclude<Preset, 'custom'>, offered: readonly ApiKeyScopeEntry[]): string[] {
   const allowed = offered.filter((entry) => entry.onKey);
   if (preset === 'read') return allowed.filter((entry) => entry.access === 'read').map((entry) => entry.scope);
-  const extra = preset === 'lead' ? 'copy:lead' : preset === 'copy' ? 'copy:follow' : null;
-  return allowed
-    .filter((entry) => entry.scope === 'trade:read' || entry.scope === 'trade:write' || entry.scope === extra)
-    .map((entry) => entry.scope);
+  return allowed.filter((entry) => entry.scope === 'trade:read' || entry.scope === 'trade:write').map((entry) => entry.scope);
 }
 
 export const ipLines = (text: string): string[] =>
@@ -233,7 +230,6 @@ const REFUSALS = new Set<string>([
   'identity.key_cap_unset',
   'identity.key_signing_unset',
   'identity.key_lead_not_approved',
-  'identity.key_lead_check_unavailable',
   'identity.key_cap_reached',
   'identity.key_request_conflict',
   'identity.key_account_required',

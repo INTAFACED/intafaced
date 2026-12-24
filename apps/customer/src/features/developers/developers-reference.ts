@@ -5,7 +5,7 @@ export const PRODUCTS: readonly Product[] = ['general', 'spot', 'derivatives', '
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 export type MethodScope = 'trade:read' | 'trade:write';
-export type Scope = MethodScope | 'admin:read' | 'copy:lead';
+export type Scope = MethodScope | 'admin:read';
 export type Access = 'public' | 'private' | 'internal';
 
 export type SignedOut = { status: 401; field: 'intafacedCode' | 'error' | 'code'; code: string };
@@ -1630,14 +1630,6 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Approve a rotation request. A key never approves its own: refused identity.rotation_self_approval',
   },
   {
-    name: 'fetchCopyExport',
-    method: 'GET',
-    path: '/api/v1/copy/export',
-    product: 'accounts',
-
-    summary: 'This account’s copy-trading history as a CSV file',
-  },
-  {
     name: 'fetchRecurringBuys',
     method: 'GET',
     path: '/api/v1/recurring',
@@ -1841,7 +1833,7 @@ const neverOnAKey = (route: RestRoute) => scopesOf(route).some((scope) => (NEVER
 export const routeLine = (route: Pick<RestRoute, 'method' | 'path'>) => `${route.method} ${route.path}`;
 
 export function permissionTable(): { scope: Scope; routes: RestRoute[] }[] {
-  return (['trade:read', 'trade:write', 'copy:lead'] as const).map((scope) => ({
+  return (['trade:read', 'trade:write'] as const).map((scope) => ({
     scope,
     routes: REST_REFERENCE.filter((route) => !neverOnAKey(route) && scopesOf(route).includes(scope)),
   }));

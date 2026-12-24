@@ -298,12 +298,12 @@ fn agents(k: &Kit, body: &Json) -> (u16, Json) {
 
 const TRADE_USER: &str = "11111111-1111-4111-8111-111111111111";
 
-fn trade_door() -> Option<(TestDb, Kit)> {
+fn share_door() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
         &db,
         &Setup {
-            mode: Some(Mode::Keypair),
+            mode: Some(Mode::Dual),
             services: &["svc-trade", "svc-agents"],
         },
     );
@@ -343,9 +343,10 @@ fn owe_share(fill: &str, fee: &str, bps: Option<f64>, amount: &str) -> Json {
     )
 }
 
+/// No service may post the two fee-share recipes, so they are booked with the shared secret, which names no service.
 #[test]
-fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_its_own_codes() {
-    let Some((_db, k)) = trade_door() else {
+fn a_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_its_own_codes() {
+    let Some((_db, k)) = share_door() else {
         return;
     };
     let house = usdt("house", "fees:builder", "");
@@ -385,7 +386,7 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         )
     };
     let fund_key = "fee-share:budget-fund:test-venue-sim:claim-1";
-    let (status, body) = trade(&k, &fund("10.250000000000000001"));
+    let (status, body) = pay(&k, &fund("10.250000000000000001"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (400, Some("ledger.fee_share_over_claim")),
@@ -393,8 +394,8 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         body.compact()
     );
     assert_eq!(k.rows(fund_key), 0);
-    let first = booked(trade(&k, &fund("2.05")));
-    let again = booked(trade(&k, &fund("2.05")));
+    let first = booked(pay(&k, &fund("2.05")));
+    let again = booked(pay(&k, &fund("2.05")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
     assert_eq!(k.rows(fund_key), 1);
     assert_eq!(
@@ -404,14 +405,14 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
     let owe_key = format!(
         "fee-share:builder-fee:test-venue-sim:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9001:lead-trader:{TRADE_USER}"
     );
-    let (status, body) = trade(&k, &owe_share("9001", "10.25", None, "2.05"));
+    let (status, body) = pay(&k, &owe_share("9001", "10.25", None, "2.05"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (400, Some("ledger.fee_share_rate_unset")),
         "{}",
         body.compact()
     );
-    let (status, body) = trade(
+    let (status, body) = pay(
         &k,
         &owe_share("9001", "10.25", Some(2000.0), "2.050000000000000001"),
     );
@@ -422,15 +423,15 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         body.compact()
     );
     assert_eq!(k.rows(&owe_key), 0);
-    let first = booked(trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
-    let again = booked(trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
+    let first = booked(pay(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
+    let again = booked(pay(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
     assert_eq!(s(&first, "txId"), s(&again, "txId"));
     assert_eq!(k.rows(&owe_key), 1);
     assert_eq!(
         (k.bal(&budget), k.bal(&owed)),
         ("0".to_owned(), "2.05".to_owned())
     );
-    let (status, body) = trade(&k, &owe_share("9002", "10.25", Some(2000.0), "1"));
+    let (status, body) = pay(&k, &owe_share("9002", "10.25", Some(2000.0), "1"));
     assert_eq!(
         (status, code(&body).as_deref()),
         (400, Some(INSUFFICIENT_FUNDS)),
@@ -443,13 +444,19 @@ fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_it
         )),
         0
     );
-    let (status, body) = agents(&k, &fund("2.05"));
-    assert_eq!(
-        (status, code(&body).as_deref()),
-        (403, Some(CALLER_FORBIDDEN)),
-        "{}",
-        body.compact()
-    );
+    for refused in [
+        agents(&k, &fund("2.05")),
+        trade(&k, &fund("2.05")),
+        trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")),
+    ] {
+        let (status, body) = refused;
+        assert_eq!(
+            (status, code(&body).as_deref()),
+            (403, Some(CALLER_FORBIDDEN)),
+            "{}",
+            body.compact()
+        );
+    }
 }
 
 /// No service may post most payment recipes, so these tests book them with the shared secret, which names no service.

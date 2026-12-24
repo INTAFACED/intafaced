@@ -103,13 +103,16 @@ export function createAccess(person: Person, wallet: Wallet) {
   /** What this wallet has allowed, as it was answered last. Null: nobody could say yet. */
   let of: { who: string; has: Record<Allow, boolean | null>; at: Record<Allow, number> } | null = null;
   const asks: Record<Allow, number> = { trading: 0, fee: 0, stops: 0 };
+  /** The last question whose answer counts: whatever was asked up to it, and answers later, is out of date. */
+  const settled: Record<Allow, number> = { trading: 0, fee: 0, stops: 0 };
 
-  /** Null when it isn't answered: that takes nothing back. */
-  async function allowed(what: Allow, on: VenueUp, userId: string, mine: string): Promise<boolean | null> {
+  /** Null when it isn't answered, or answered `late`: that takes nothing back. */
+  async function allowed(what: Allow, on: VenueUp, userId: string, mine: string, late: () => boolean): Promise<boolean | null> {
     const venue = venueApi(person.api());
     if (what === 'trading') {
       if (!byKey()) return true;
       const answer = await createTradingSessionApi(person.api()).session(mine);
+      if (late()) return null;
       if (!answer.ok) return current ? session().live !== null : null;
       current = answer.data.current;
       held ??= heldKey(userId);
@@ -125,11 +128,13 @@ export function createAccess(person: Person, wallet: Wallet) {
     return answer.ok ? answer.data.approved : null;
   }
   const whose = (userId: string, mine: string) => `${userId} ${mine}`;
-  async function learn(what: Allow, on: VenueUp, userId: string, mine: string): Promise<boolean | null> {
+  /** `given`: the wallet just gave this permission, so a yes also counts over every question that is still open. */
+  async function learn(what: Allow, on: VenueUp, userId: string, mine: string, given = false): Promise<boolean | null> {
     const turn = (asks[what] += 1);
-    const yes = await allowed(what, on, userId, mine);
-    // A question that was asked before a permission was given doesn't know about it.
-    if (asks[what] === turn && of?.who === whose(userId, mine) && yes !== null) {
+    const late = () => turn <= settled[what];
+    const yes = await allowed(what, on, userId, mine, late);
+    if (!late() && of?.who === whose(userId, mine) && yes !== null) {
+      settled[what] = given && yes ? asks[what] : turn;
       of.has[what] = yes;
       of.at[what] = Date.now();
     }
@@ -231,7 +236,7 @@ export function createAccess(person: Person, wallet: Wallet) {
       // step that looked open again too soon would ask the wallet a second time.
       for (let tries = 0; tries < 20; tries += 1) {
         if (tries > 0) await new Promise((go) => setTimeout(go, 700));
-        if (!done || (await learn(what, on, userId, mine))) break;
+        if (!done || (await learn(what, on, userId, mine, true))) break;
       }
       tell(userId, mine);
     }

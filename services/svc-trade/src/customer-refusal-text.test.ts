@@ -3,7 +3,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CCXT_CAPABILITY_MATRIX, CCXT_REFUSE_ARMS } from './ccxt-capability-matrix.js';
-import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL } from './copy/errors.js';
 import { logRefusalSpec, REFUSAL_SPEC_NOTES, resetRefusalSpecLogForTests } from './refusal-spec-log.js';
 import { FEE_SCHEDULE_RESIDUAL } from './spot/fee-schedule.js';
 import { describeOptionsPolicy, OPTIONS_SETTLEMENT_RESIDUAL } from './spot/options-policy.js';
@@ -39,18 +38,7 @@ function walkStrings(value: unknown, out: string[]): void {
 
 function customerTexts(): string[] {
   const out: string[] = [];
-  walkStrings(
-    [
-      COPY_FEE_SHARE_RESIDUAL,
-      COPY_JURISDICTION_RESIDUAL,
-      FEE_SCHEDULE_RESIDUAL,
-      OPTIONS_SETTLEMENT_RESIDUAL,
-      describeOptionsPolicy(),
-      CCXT_REFUSE_ARMS,
-      CCXT_CAPABILITY_MATRIX,
-    ],
-    out,
-  );
+  walkStrings([FEE_SCHEDULE_RESIDUAL, OPTIONS_SETTLEMENT_RESIDUAL, describeOptionsPolicy(), CCXT_REFUSE_ARMS, CCXT_CAPABILITY_MATRIX], out);
   return out;
 }
 
@@ -67,7 +55,7 @@ describe('customer refusal text', () => {
 
   it('desk and refusal sentences name the blocker in plain English', () => {
     const texts = customerTexts();
-    expect(texts).toContain('Copy trading is not available yet: the leader fee share is not set.');
+    expect(texts).toContain('Trading fees are not available yet: the maker and taker schedule is not set.');
     const leaks = texts.filter((text) => FORBIDDEN.test(text));
     expect(leaks).toEqual([]);
   });
@@ -81,15 +69,15 @@ describe('customer refusal text', () => {
       return true;
     }) as typeof process.stderr.write;
     try {
-      logRefusalSpec('trade.copy_fee_share_blank');
-      logRefusalSpec('trade.copy_fee_share_blank');
+      logRefusalSpec('trade.fee_schedule_blank');
+      logRefusalSpec('trade.fee_schedule_blank');
     } finally {
       process.stderr.write = write;
     }
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain(REFUSAL_SPEC_NOTES['trade.copy_fee_share_blank']);
-    expect(lines[0]).toContain('trade.copy_fee_share_blank');
-    expect(COPY_FEE_SHARE_RESIDUAL).not.toContain('D26-P0-02');
-    expect(COPY_FEE_SHARE_RESIDUAL).not.toContain('§');
+    expect(lines[0]).toContain(REFUSAL_SPEC_NOTES['trade.fee_schedule_blank']);
+    expect(lines[0]).toContain('trade.fee_schedule_blank');
+    expect(FEE_SCHEDULE_RESIDUAL).not.toContain('PTX-M21');
+    expect(FEE_SCHEDULE_RESIDUAL).not.toContain('§');
   });
 });

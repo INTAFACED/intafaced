@@ -24,7 +24,6 @@ export const draftSchema = z
       .object({ kind: z.enum(['oco', 'bracket']), takeProfit: positive, stopLoss: positive, stopLossLimit: positive.optional() })
       .optional(),
     close: positive.optional(),
-    lead: z.boolean().optional(),
   })
   .superRefine((draft, ctx) => {
     if (draft.exit) {
@@ -80,8 +79,8 @@ export type Draft = z.infer<typeof draftSchema>;
 
 export function previewBody(
   draft: Draft,
-): Omit<Draft, 'exit' | 'stpMode' | 'tag' | 'close' | 'feeCurrency' | 'lead'> & { exit?: Record<string, string> } {
-  const { exit, stpMode: _stpMode, tag: _tag, close: _close, feeCurrency: _feeCurrency, lead: _lead, ...order } = draft;
+): Omit<Draft, 'exit' | 'stpMode' | 'tag' | 'close' | 'feeCurrency'> & { exit?: Record<string, string> } {
+  const { exit, stpMode: _stpMode, tag: _tag, close: _close, feeCurrency: _feeCurrency, ...order } = draft;
   if (!exit) return order;
   const { kind, takeProfit, stopLoss, stopLossLimit } = exit;
   return {

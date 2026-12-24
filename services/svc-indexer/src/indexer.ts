@@ -107,11 +107,15 @@ export interface SyncFailure {
   readonly at: Date;
 }
 
+const PRUNE_EVERY_BLOCKS = 30;
+const VERIFIED_PASS = { verified: true } as const;
+
 export class Indexer {
   #timer: NodeJS.Timeout | null = null;
   #running = false;
   #halted: HaltState | null = null;
   #lastError: SyncFailure | null = null;
+  #lastPrunedHorizon: number | null = null;
 
   constructor(private readonly deps: IndexerDeps) {}
 
@@ -151,28 +155,31 @@ export class Indexer {
 
     const { source, store, batchSize = 200, startHeight = 0 } = this.deps;
 
+    let head = await store.head();
+    if (head && head.height === chainHead.height && head.hash === chainHead.hash) {
+      return { blocksApplied: 0, blocksOrphaned: 0, reorgs: 0, head, caughtUp: true, idle: null };
+    }
+
     let blocksApplied = 0;
+    let eventsApplied = 0;
     let blocksOrphaned = 0;
     let reorgs = 0;
     let caughtUp = false;
 
     for (let step = 0; step < batchSize; step++) {
       if (!this.deps.ingestEnabled()) {
-        const h = await store.head();
         return {
           blocksApplied,
           blocksOrphaned,
           reorgs,
-          head: h,
+          head: await store.head(),
           caughtUp,
           idle: 'disabled',
         };
       }
 
-      const head = await store.head();
-
       if (!head) {
-        const first = await source.blockAt(startHeight);
+        const first = await source.blockAt(startHeight, VERIFIED_PASS);
         if (!first) {
           if (chainHead.height < startHeight) {
             throw new StartHeightAboveTipError(startHeight, chainHead.height);
@@ -181,27 +188,94 @@ export class Indexer {
         }
         await store.applyBlock(first);
         blocksApplied++;
+        eventsApplied += first.events.length;
+        head = {
+          chainId: first.chainId,
+          height: first.height,
+          hash: first.hash,
+          parentHash: first.parentHash,
+          blockTime: new Date(first.timestamp * 1000),
+          status: 'canonical',
+          eventCount: first.events.length,
+        };
+        if (first.height === chainHead.height && first.hash === chainHead.hash) {
+          caughtUp = true;
+          break;
+        }
         continue;
       }
 
-      const atOurHead = await source.blockAt(head.height);
-      if (!atOurHead) {
-        const tip = await source.head();
-        if (tip && tip.height < head.height) {
+      if (head.height >= chainHead.height) {
+        const atOurHead = await source.blockAt(head.height, VERIFIED_PASS);
+        if (!atOurHead) {
+          const tip = await source.head();
+          if (tip && tip.height < head.height) {
+            blocksOrphaned += await this.#repair(head);
+            reorgs++;
+            head = await store.head();
+            continue;
+          }
+          throw new MissingBlockError(head.height, tip?.height ?? head.height);
+        }
+        if (atOurHead.hash !== head.hash) {
           blocksOrphaned += await this.#repair(head);
           reorgs++;
+          head = await store.head();
           continue;
         }
-        throw new MissingBlockError(head.height, tip?.height ?? head.height);
-      }
-      if (atOurHead.hash !== head.hash) {
-        blocksOrphaned += await this.#repair(head);
-        reorgs++;
+        const next = await source.blockAt(head.height + 1, VERIFIED_PASS);
+        if (!next) {
+          const tip = await source.head();
+          if (tip && tip.height > head.height) {
+            throw new MissingBlockError(head.height + 1, tip.height);
+          }
+          caughtUp = true;
+          break;
+        }
+        if (next.parentHash !== head.hash) {
+          const orphaned = await this.#repair(head);
+          blocksOrphaned += orphaned;
+          reorgs++;
+          if (orphaned === 0) {
+            throw new ParentUnlinkError(head.height, head.hash, next.height, next.parentHash);
+          }
+          head = await store.head();
+          continue;
+        }
+        await store.applyBlock(next);
+        blocksApplied++;
+        eventsApplied += next.events.length;
+        head = {
+          chainId: next.chainId,
+          height: next.height,
+          hash: next.hash,
+          parentHash: next.parentHash,
+          blockTime: new Date(next.timestamp * 1000),
+          status: 'canonical',
+          eventCount: next.events.length,
+        };
         continue;
       }
 
-      const next = await source.blockAt(head.height + 1);
+      const next = await source.blockAt(head.height + 1, VERIFIED_PASS);
       if (!next) {
+        const atOurHead = await source.blockAt(head.height, VERIFIED_PASS);
+        if (!atOurHead) {
+          const tip = await source.head();
+          if (tip && tip.height < head.height) {
+            blocksOrphaned += await this.#repair(head);
+            reorgs++;
+            head = await store.head();
+            continue;
+          }
+          throw new MissingBlockError(head.height, tip?.height ?? head.height);
+        }
+        if (atOurHead.hash !== head.hash) {
+          blocksOrphaned += await this.#repair(head);
+          reorgs++;
+          head = await store.head();
+          continue;
+        }
         const tip = await source.head();
         if (tip && tip.height > head.height) {
           throw new MissingBlockError(head.height + 1, tip.height);
@@ -217,18 +291,38 @@ export class Indexer {
         if (orphaned === 0) {
           throw new ParentUnlinkError(head.height, head.hash, next.height, next.parentHash);
         }
+        head = await store.head();
         continue;
       }
 
       await store.applyBlock(next);
       blocksApplied++;
+      eventsApplied += next.events.length;
+      head = {
+        chainId: next.chainId,
+        height: next.height,
+        hash: next.hash,
+        parentHash: next.parentHash,
+        blockTime: new Date(next.timestamp * 1000),
+        status: 'canonical',
+        eventCount: next.events.length,
+      };
+      if (next.height === chainHead.height && next.hash === chainHead.hash) {
+        caughtUp = true;
+        break;
+      }
     }
 
-    const head = await store.head();
+    if (reorgs > 0) this.#lastPrunedHorizon = null;
 
     if (head && blocksApplied > 0) {
       const horizon = finalizedHeightOf(head, this.deps.finalityDepth) ?? 0;
-      if (horizon > 0) await store.prune(horizon);
+      const shouldPrune =
+        horizon > 0 && (eventsApplied > 0 || this.#lastPrunedHorizon === null || horizon - this.#lastPrunedHorizon >= PRUNE_EVERY_BLOCKS);
+      if (shouldPrune) {
+        await store.prune(horizon);
+        this.#lastPrunedHorizon = horizon;
+      }
     }
 
     return { blocksApplied, blocksOrphaned, reorgs, head, caughtUp, idle: null };
@@ -245,7 +339,7 @@ export class Indexer {
     const floor = Math.max(earliest, fromHeight - this.deps.finalityDepth);
 
     for (let height = fromHeight; height >= floor; height--) {
-      const [stored, onChain] = await Promise.all([this.deps.store.blockAt(height), this.deps.source.blockAt(height)]);
+      const [stored, onChain] = await Promise.all([this.deps.store.blockAt(height), this.deps.source.blockAt(height, VERIFIED_PASS)]);
       if (stored && onChain && stored.hash === onChain.hash) return height;
     }
 

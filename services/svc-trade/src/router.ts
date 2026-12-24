@@ -49,7 +49,6 @@ import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { venueReviewRouter, type VenueDoors } from './venue/venue-review-router.js';
 import { ownBookDoors } from './own-book-doors.js';
 import { tradeRefusal } from './record-refusal.js';
-import { COPY_MY_COPY_FEES } from '@intafaced/contracts/trade-copy-procedures';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import { JurisdictionError, mergeRouters, router, publicProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
@@ -63,22 +62,14 @@ import {
   OrderHistoryLimitUnsetError,
   type TradeService,
 } from './spot/trade-service.js';
-import { presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
-import { COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
-import type { LeadDesk } from './copy/lead-applications.js';
 import './desk/answers.js';
 import { signalsRouter } from './signals/router.js';
 import type { SignalDesk } from './signals/signal-desk.js';
-import type { PlatformPauseDesk } from './copy/platform-pauses.js';
+import type { PlatformPauseDesk } from './controls/platform-pauses.js';
 import { TradeOpsError } from './admin/common.js';
-import { logRefusalSpec } from './refusal-spec-log.js';
-import { ListMyFollowsLimitUnsetError, publishedListMyFollowsLimit, type CopyService } from './copy/copy-service.js';
-import { publishedCopyPageLimit, refuseLeaderDirectoryRanking } from './copy/leader-listing.js';
 import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
 import { deskTrpcError } from './desk/errors.js';
-import { copyCloseTrpcError } from './copy/copy-close-errors.js';
-import { VenueCopyRefusal } from './copy/venue-copy.js';
 import { optionsDeskProcedures } from './desk/procedures.js';
 import { tradingControlsRouter } from './controls/router.js';
 import { TradingControlError, type TradingControls } from './controls/trading-controls.js';
@@ -86,92 +77,8 @@ import { tradeOpsAdminRouter } from './admin/router.js';
 import { ownVenueActivityRouter, type OwnVenueActivityDeps } from './venue/own-activity-router.js';
 import type { TradeOpsAdmin } from './admin/service.js';
 import { decimal } from '@intafaced/contracts/trade-call-schemas';
-import {
-  TRADE_COPY_MY_LEAD_APPLICATION,
-  TRADE_COPY_LEAD_ELIGIBILITY,
-  TRADE_COPY_APPLY_TO_LEAD,
-  TRADE_COPY_MY_LEAD,
-  TRADE_COPY_FOLLOW,
-  TRADE_COPY_CHECK_VENUE_FOLLOW,
-  TRADE_COPY_AMEND_FOLLOW,
-  TRADE_COPY_GRANT_SESSION_KEY,
-  TRADE_COPY_KILL_SESSION_KEY,
-  TRADE_COPY_CLOSE_COPIED_POSITION,
-  TRADE_COPY_SKIP_LOG,
-  TRADE_COPY_PLATFORM_PAUSES,
-  TRADE_COPY_DESK_STATUS,
-  TRADE_COPY_LIST_MY_FOLLOWS,
-  TRADE_COPY_PAUSE,
-  TRADE_COPY_STOP,
-  TRADE_COPY_DETACH,
-  TRADE_COPY_RESUME,
-  TRADE_COPY_LIST_LEADERS,
-  TRADE_COPY_FOLLOW_POSITIONS,
-  TRADE_COPY_COPIED_POSITIONS,
-  TRADE_COPY_FLATTEN,
-} from '@intafaced/contracts/trade-copy-records';
 import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
-
-const copySignedDecimal = z.string().regex(/^-?\d+(\.\d{1,18})?$/, 'amounts are signed decimal strings with at most 18 decimal places');
-
-const copyResultAssetOutput = z
-  .object({
-    quoteAsset: z.string(),
-    tradingFee: copySignedDecimal.nullable(),
-    tradingFeeReason: z.string().nullable(),
-    leaderShare: copySignedDecimal.nullable(),
-    leaderShareReason: z.string().nullable(),
-    leaderShareSkippedReasons: z.array(z.string()),
-    mirroredOrders: z.number().int(),
-    fills: z.number().int(),
-    realisedPnl: copySignedDecimal.nullable(),
-    realisedPnlReason: z.string().nullable(),
-    unrealisedPnl: copySignedDecimal.nullable(),
-    unrealisedPnlReason: z.string().nullable(),
-  })
-  .strict();
-
-const copyResultOutput = z
-  .object({
-    followId: z.string(),
-    mirroredOrders: z.number().int(),
-    fills: z.number().int(),
-    rejects: z.number().int(),
-    tradingFee: copySignedDecimal.nullable(),
-    tradingFeeReason: z.string().nullable(),
-    leaderShare: copySignedDecimal.nullable(),
-    leaderShareReason: z.string().nullable(),
-    realisedPnl: copySignedDecimal.nullable(),
-    realisedPnlReason: z.string().nullable(),
-    unrealisedPnl: copySignedDecimal.nullable(),
-    unrealisedPnlReason: z.string().nullable(),
-    assets: z.array(copyResultAssetOutput),
-  })
-  .strict();
-
-const copyTrailRowOutput = z
-  .object({
-    eventId: z.string(),
-    followId: z.string(),
-    leaderFillId: z.string(),
-    kind: z.string(),
-    followerOrderId: z.string().nullable(),
-    followerFillId: z.string().nullable(),
-    quantity: copySignedDecimal.nullable(),
-    price: copySignedDecimal.nullable(),
-    basisPoints: z.string().nullable(),
-    code: z.string().nullable(),
-    occurredAt: z.string(),
-  })
-  .strict();
-
-const copyTrailOutput = z
-  .object({
-    rows: z.array(copyTrailRowOutput),
-    nextCursor: z.string().nullable(),
-  })
-  .strict();
 
 const marketOutput = z.object({
   id: z.string().guid(),
@@ -226,11 +133,6 @@ function presentMarket(market: Market) {
 function toTrpcError(err: unknown): TRPCError {
   const desk = deskTrpcError(err);
   if (desk) return desk;
-  const copyClose = copyCloseTrpcError(err);
-  if (copyClose) return copyClose;
-  if (err instanceof VenueCopyRefusal) {
-    return new TRPCError({ code: err.unavailable ? 'SERVICE_UNAVAILABLE' : 'BAD_REQUEST', message: err.message, cause: err });
-  }
   if (err instanceof StepUpCheckError) {
     const code = err.code === 'identity.step_up_required' ? 'FORBIDDEN' : 'SERVICE_UNAVAILABLE';
     return new TRPCError({ code, message: err.message, cause: err });
@@ -249,55 +151,9 @@ function toTrpcError(err: unknown): TRPCError {
     err instanceof FillsMineLimitUnsetError ||
     err instanceof OrderHistoryLimitUnsetError ||
     err instanceof OpenOrdersLimitUnsetError ||
-    err instanceof MarketsLimitUnsetError ||
-    err instanceof ListMyFollowsLimitUnsetError
+    err instanceof MarketsLimitUnsetError
   ) {
     return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
-  }
-
-  if (err instanceof CopyError) {
-    switch (err.code) {
-      case 'trade.copy_not_following':
-      case 'trade.copy_leader_not_found':
-        return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
-      case 'trade.copy_jurisdiction_blocked':
-      case 'trade.copy_self_follow':
-      case 'trade.copy_fee_share_killed':
-      case 'trade.copy_pnl_fee_forbidden':
-      case 'trade.copy_ranking_forbidden':
-      case 'trade.copy_leader_resume_forbidden':
-      case 'trade.tier_insufficient':
-      case 'trade.copy_subaccount_refused':
-        return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
-      case 'trade.copy_fee_share_blank':
-      case 'trade.copy_jurisdiction_blank':
-      case 'trade.copy_law_blank':
-      case 'trade.copy_settle_refused':
-      case 'trade.copy_settlement_window_required':
-      case 'trade.copy_leader_fill_not_found':
-      case 'trade.copy_auto_mirror_place_socket':
-      case 'trade.copy_place_disabled':
-      case 'trade.copy_unavailable':
-      case 'trade.copy_session_key_missing':
-      case 'trade.copy_session_key_revoked':
-      case 'trade.copy_paused':
-      case 'trade.copy_stopped':
-      case 'trade.copy_detached':
-      case 'trade.copy_flatten_refused':
-      case 'trade.copy_flatten_drift':
-      case 'trade.copy_flatten_unavailable':
-      case 'trade.copy_flatten_partial':
-      case 'trade.copy_leader_suspended':
-      case 'trade.copy_leader_delisted':
-      case 'trade.copy_leader_capacity_full':
-      case 'trade.copy_tier_unset':
-      case 'trade.copy_reserve_exceeds_balance':
-        return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
-      case 'trade.copy_paper_live_forbidden':
-        return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
-      default:
-        return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-    }
   }
 
   if (err instanceof TradeError) {
@@ -352,14 +208,6 @@ function toTrpcError(err: unknown): TRPCError {
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Request failed', cause: err });
 }
 
-async function guard<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    throw toTrpcError(err);
-  }
-}
-
 export interface DeskFacts {
   readonly coins: CoinFactsReader;
   readonly headlines: HeadlinesReader;
@@ -367,91 +215,16 @@ export interface DeskFacts {
   readonly dayLines: DayLinesReader;
 }
 
-const inlineSchema1 = z.object({ kind: z.enum(['lead', 'bot_type', 'symbol']), value: z.string().trim().min(1).max(80) }).strict();
+const inlineSchema1 = z.object({ kind: z.enum(['bot_type', 'symbol']), value: z.string().trim().min(1).max(80) }).strict();
 const inlineSchema2 = z.object({ ok: z.boolean(), service: z.literal('svc-trade') });
 const inlineSchema3 = z.object({ limit: z.number().int().min(1).max(500) });
 const inlineSchema4 = z.array(marketOutput);
-const inlineSchema27 = z.object({ followId: z.string().min(1).max(64) });
-const inlineSchema28 = z.object({ followId: z.string().min(1).max(64) });
 const inlineSchema30 = z.object({ requestId: z.string().uuid() }).strict();
 const inlineSchema31 = z.object({ requestId: z.string().uuid(), operationId: z.string().trim().min(1).max(128) }).strict();
-const inlineSchema32 = z
-  .object({ minTrackRecordDays: z.number().int().min(0).max(3650), clientRequestId: z.string().trim().min(1).max(128) })
-  .strict();
-const inlineSchema33 = z.object({ applicationId: z.string().uuid(), approvalId: z.string().trim().min(1).max(128) }).strict();
-const inlineSchema34 = z
-  .object({
-    applicationId: z.string().uuid(),
-    approvalId: z.string().trim().min(1).max(128),
-    operationId: z.string().trim().min(1).max(128),
-  })
-  .strict();
-const inlineSchema35 = z.object({ applicationId: z.string().uuid(), reason: z.string().min(3).max(500) }).strict();
-const inlineSchema36 = z.object({ window: z.string().max(16).nullable() }).strict();
-const inlineSchema37 = z.object({ followId: z.string().min(1).max(64) }).strict();
-const inlineSchema38 = z.object({
-  clientRequestId: z.string().min(1).max(200),
-  leaderUserId: z.string().min(1).max(120),
-  displayName: z.string().min(1).max(200),
-  marketMode: z.enum(['spot', 'futures', 'bot', 'signal']).optional(),
-  recordKind: z.enum(['verified_live', 'paper', 'backtest', 'imported', 'self_reported']),
-  state: z.enum(['unlisted', 'listed', 'suspended', 'delisted']).optional(),
-  tenureStart: z.string().max(40).nullable().optional(),
-  assets: z.array(z.string().min(1).max(32)).max(64).optional(),
-  capacity: z.number().int().nonnegative().nullable().optional(),
-  strategyVersion: z.string().max(120).nullable().optional(),
-  publishedReturn: z.string().max(80).nullable().optional(),
-  maximumDrawdown: z.string().max(80).nullable().optional(),
-  windowStart: z.string().max(40).nullable().optional(),
-  windowEnd: z.string().max(40).nullable().optional(),
-  netOfCosts: z.boolean().nullable().optional(),
-  evidenceRef: z.string().max(500).nullable().optional(),
-});
-const inlineSchema39 = z.object({
-  leaderRef: z.string().min(1).max(80),
-  state: z.enum(['listed', 'suspended', 'delisted']),
-  reason: z.string().min(1).max(500),
-  clientRequestId: z.string().min(1).max(200),
-});
-const inlineSchema40 = z.object({
-  followId: z.string().min(1).max(64),
-  fillId: z.string().min(1).max(120),
-  marketId: z.string().min(1).max(64),
-  side: z.enum(['buy', 'sell']),
-  qty: decimal,
-  notional: decimal,
-  sessionLoss: decimal.optional(),
-  leaderSettings: z
-    .object({
-      maxAllocation: decimal.optional(),
-      permittedInstruments: z.array(z.string().min(1).max(64)).max(64).optional(),
-      maxLoss: decimal.optional(),
-      maxSlippageBps: z.number().int().min(1).max(10_000).optional(),
-      maxConcurrent: z.number().int().min(1).max(2_147_483_647).optional(),
-      maxDrawdown: decimal.optional(),
-    })
-    .optional(),
-});
-const inlineSchema41 = z.object({
-  followId: z.string().min(1).max(64),
-  fillId: z.string().min(1).max(120),
-  leaderPaper: z.boolean(),
-});
-const inlineSchema43 = z.object({ followId: z.string().min(1).max(64) });
-const inlineSchema44 = z.object({
-  followId: z.string().min(1).max(64),
-  from: z.string().optional(),
-  to: z.string().optional(),
-  limit: z.number().optional(),
-  cursor: z.string().optional(),
-});
-
 export function createTradeRouter(
   trade: TradeService,
-  copy?: CopyService,
   controls?: TradingControls,
   admin?: TradeOpsAdmin,
-  leadDesk?: LeadDesk,
   platformPauses?: PlatformPauseDesk,
   builderFees?: BuilderFeeReconReader,
   venueActivity?: OwnVenueActivityDeps,
@@ -477,28 +250,9 @@ export function createTradeRouter(
   venues?: (VenueDoors & ActionDoors) | null,
   sharedTrades?: SharedTrades | null,
 ) {
-  const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
-    try {
-      if (!leadDesk) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
-      return await fn(leadDesk);
-    } catch (err) {
-      if (err instanceof CopyError && err.code.startsWith('trade.copy_lead_')) {
-        const code =
-          err.code === 'trade.copy_lead_application_not_found'
-            ? 'NOT_FOUND'
-            : err.code === 'trade.copy_lead_criteria_unset'
-              ? 'PRECONDITION_FAILED'
-              : 'BAD_REQUEST';
-        throw new TRPCError({ code, message: `${err.message} [${err.code}]`, cause: err });
-      }
-      if (err instanceof TradeOpsError)
-        throw new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [trade_ops.${err.code}]`, cause: err });
-      throw toTrpcError(err);
-    }
-  };
   const pauses = async <T>(fn: (desk: PlatformPauseDesk) => Promise<T>): Promise<T> => {
     try {
-      if (!platformPauses) throw new TradeOpsError('copy_bots_pauses_unavailable', 'The copy and bots kill switch is not available');
+      if (!platformPauses) throw new TradeOpsError('copy_bots_pauses_unavailable', 'The bots kill switch is not available');
       return await fn(platformPauses);
     } catch (err) {
       if (err instanceof TradeOpsError) {
@@ -595,234 +349,6 @@ export function createTradeRouter(
     }),
 
     copy: router({
-      deskStatus: mountRecord(
-        TRADE_COPY_DESK_STATUS,
-        () => (copy ? copy.deskStatus() : presentCustomerCopyDesk(unmountedCopyDeskFacts())),
-        tradeRefusal,
-      ),
-
-      follow: mountRecord(
-        TRADE_COPY_FOLLOW,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              logRefusalSpec('trade.copy_jurisdiction_blank');
-              throw new CopyError(COPY_JURISDICTION_RESIDUAL, 'trade.copy_jurisdiction_blank', COPY_JURISDICTION_RESIDUAL);
-            }
-            const { agentAccountId, ...rest } = input;
-            return agentAccountId
-              ? copy.startVenueFollow(ctx.principal, { ...rest, agentAccountId: agentAccountId.toLowerCase() })
-              : copy.startFollow(ctx.principal, rest);
-          }),
-        tradeRefusal,
-      ),
-
-      amendFollow: mountRecord(
-        TRADE_COPY_AMEND_FOLLOW,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Copy trading is unavailable', 'trade.copy_unavailable');
-            return copy.amendFollow(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      checkVenueFollow: mountRecord(
-        TRADE_COPY_CHECK_VENUE_FOLLOW,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              logRefusalSpec('trade.copy_jurisdiction_blank');
-              throw new CopyError(COPY_JURISDICTION_RESIDUAL, 'trade.copy_jurisdiction_blank', COPY_JURISDICTION_RESIDUAL);
-            }
-            return copy.checkVenueFollow(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      unfollow: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema27)
-        .mutation(({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.unfollow(ctx.principal, input);
-          }),
-        ),
-
-      killFeeShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema28)
-        .mutation(({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.killFeeShare(ctx.principal, input);
-          }),
-        ),
-
-      grantSessionKey: mountRecord(
-        TRADE_COPY_GRANT_SESSION_KEY,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.grantSessionKey(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      killSessionKey: mountRecord(
-        TRADE_COPY_KILL_SESSION_KEY,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.killSessionKey(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      pause: mountRecord(
-        TRADE_COPY_PAUSE,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.pause(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      stop: mountRecord(
-        TRADE_COPY_STOP,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.stop(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      detach: mountRecord(
-        TRADE_COPY_DETACH,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.detach(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      flatten: mountRecord(
-        TRADE_COPY_FLATTEN,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.flatten(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      resume: mountRecord(
-        TRADE_COPY_RESUME,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.resume(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      listLeaders: mountRecord(
-        TRADE_COPY_LIST_LEADERS,
-        ({ ctx, input }) =>
-          guard(async () => {
-            const query = input ?? {};
-            refuseLeaderDirectoryRanking(query);
-            publishedCopyPageLimit(query.limit, 'trade.copy_leaders_limit_unset', 'listLeaders');
-            if (!copy) return { leaders: [], nextCursor: null };
-            return copy.listLeaders(ctx.principal, query);
-          }),
-        tradeRefusal,
-      ),
-
-      followPositions: mountRecord(
-        TRADE_COPY_FOLLOW_POSITIONS,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
-            return copy.followPositions(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      copiedPositions: mountRecord(
-        TRADE_COPY_COPIED_POSITIONS,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
-            return copy.copiedPositions(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      myCopyFees: mountRecord(
-        COPY_MY_COPY_FEES,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
-            return copy.myCopyFees(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      closeCopiedPosition: mountRecord(
-        TRADE_COPY_CLOSE_COPIED_POSITION,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
-            return copy.closePosition(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      skipLog: mountRecord(
-        TRADE_COPY_SKIP_LOG,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('Follow not found', 'trade.copy_not_following');
-            return copy.skipLog(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-
-      applyToLead: mountRecord(
-        TRADE_COPY_APPLY_TO_LEAD,
-        ({ ctx, input }) => lead((desk) => desk.apply(ctx.principal, input)),
-        tradeRefusal,
-      ),
-
-      leadEligibility: mountRecord(TRADE_COPY_LEAD_ELIGIBILITY, ({ ctx }) => lead((desk) => desk.eligibility(ctx.principal)), tradeRefusal),
-
-      myLeadApplication: mountRecord(TRADE_COPY_MY_LEAD_APPLICATION, ({ ctx }) => lead((desk) => desk.mine(ctx.principal)), tradeRefusal),
-
-      myLead: mountRecord(TRADE_COPY_MY_LEAD, ({ ctx }) => lead((desk) => desk.myLead(ctx.principal)), tradeRefusal),
-
-      platformPauses: mountRecord(TRADE_COPY_PLATFORM_PAUSES, () => pauses((desk) => desk.publicPauses()), tradeRefusal),
-
       ops: router({
         pauses: router({
           desk: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => pauses((desk) => desk.desk(ctx.principal))),
@@ -845,130 +371,7 @@ export function createTradeRouter(
             .input(inlineSchema31)
             .mutation(({ ctx, input }) => pauses((desk) => desk.confirm(ctx.principal, input))),
         }),
-
-        leadDesk: router({
-          queue: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => lead((desk) => desk.queue(ctx.principal))),
-          leads: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => lead((desk) => desk.leads(ctx.principal))),
-          audit: scopedProcedure('admin:read', { module: 'trade' }).query(({ ctx }) => lead((desk) => desk.audit(ctx.principal))),
-          setCriteria: scopedProcedure('admin:write', { module: 'trade' })
-            .input(inlineSchema32)
-            .mutation(({ ctx, input }) => lead((desk) => desk.setCriteria(ctx.principal, input))),
-          propose: scopedProcedure('admin:write', { module: 'trade' })
-            .input(inlineSchema33)
-            .mutation(({ ctx, input }) => lead((desk) => desk.propose(ctx.principal, input))),
-          approve: scopedProcedure('admin:write', { module: 'trade' })
-            .input(inlineSchema34)
-            .mutation(({ ctx, input }) => lead((desk) => desk.approve(ctx.principal, input))),
-          reject: scopedProcedure('admin:write', { module: 'trade' })
-            .input(inlineSchema35)
-            .mutation(({ ctx, input }) => lead((desk) => desk.reject(ctx.principal, input))),
-        }),
-
-        settlements: router({
-          list: scopedProcedure('admin:read', { module: 'trade' }).query(() =>
-            guard(async () => {
-              if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
-              return copy.opsSettlements();
-            }),
-          ),
-          reconcile: scopedProcedure('admin:read', { module: 'trade' })
-            .input(inlineSchema36)
-            .query(({ input }) =>
-              guard(async () => {
-                if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
-                return copy.opsReconcileSettlements(input.window);
-              }),
-            ),
-          follow: scopedProcedure('admin:read', { module: 'trade' })
-            .input(inlineSchema37)
-            .query(({ input }) =>
-              guard(async () => {
-                if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_unavailable');
-                return copy.opsFollowAccounting(input.followId);
-              }),
-            ),
-        }),
-
-        upsertListing: scopedProcedure('admin:write', { module: 'trade' })
-          .input(inlineSchema38)
-          .mutation(({ ctx, input }) =>
-            guard(async () => {
-              if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_law_blank');
-              return copy.upsertListing(ctx.principal, input);
-            }),
-          ),
-
-        setLeaderState: scopedProcedure('admin:write', { module: 'trade' })
-          .input(inlineSchema39)
-          .mutation(({ ctx, input }) =>
-            guard(async () => {
-              if (!copy) throw new CopyError('Copy trading is not available', 'trade.copy_law_blank');
-              return copy.setLeaderState(ctx.principal, input);
-            }),
-          ),
       }),
-
-      listMyFollows: mountRecord(
-        TRADE_COPY_LIST_MY_FOLLOWS,
-        ({ ctx, input }) =>
-          guard(async () => {
-            const limit = publishedListMyFollowsLimit(input?.limit);
-            if (!copy) return [];
-            return copy.listMyFollows(ctx.principal, limit);
-          }),
-        tradeRefusal,
-      ),
-
-      closeFollowsInClosedRegions: scopedProcedure('trade:write', { module: 'trade' }).mutation(() =>
-        guard(async () => {
-          if (!copy) {
-            return { scanned: 0, closed: 0, alreadyClosed: 0, stillOpen: 0, flattenInvented: false as const };
-          }
-          return copy.closeFollowsInClosedRegions();
-        }),
-      ),
-
-      planMirror: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema40)
-        .mutation(({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('Follow not found', 'trade.copy_not_following');
-            }
-            return copy.planMirrorForFollow(ctx.principal, input);
-          }),
-        ),
-
-      placeMirror: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema41)
-        .mutation(({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) {
-              throw new CopyError('copy.placeMirror is refuse-closed until TRADE_COPY_PLACE_MIRROR is on', 'trade.copy_place_disabled');
-            }
-            return copy.placeMirrorForFollow(ctx.principal, input);
-          }),
-        ),
-
-      result: scopedProcedure('trade:read', { module: 'trade' })
-        .input(inlineSchema43)
-        .output(copyResultOutput)
-        .query(({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('copy result is not mounted', 'trade.copy_unavailable');
-            return copy.result(ctx.principal, input.followId);
-          }),
-        ),
-
-      mirrorTrail: scopedProcedure('trade:read', { module: 'trade' })
-        .input(inlineSchema44)
-        .output(copyTrailOutput)
-        .query(({ ctx, input }) =>
-          guard(async () => {
-            if (!copy) throw new CopyError('copy trail is not mounted', 'trade.copy_unavailable');
-            return copy.mirrorTrail(ctx.principal, input);
-          }),
-        ),
     }),
   });
 }

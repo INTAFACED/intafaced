@@ -32,7 +32,6 @@ import { signsByDefault } from './api-key-signs-by-default.js';
 import { DeveloperTeamError, manageRefusalOf, seatOf, type DeveloperSeat } from './developer-team.js';
 import { expireApiKey, ExpireApiKeyError } from './expire-api-key.js';
 import { MintApiKeyPasskeyError, requireVerifiedPasskey } from './mint-api-key-passkey.js';
-import type { LeadCheck } from './lead-key-check.js';
 import { keyBudgetSet, type RatePolicy } from './api-rate-limits.js';
 
 export type DeveloperKeyRefusal =
@@ -49,7 +48,6 @@ export type DeveloperKeyRefusal =
   | 'identity.key_request_conflict'
   | 'identity.key_signing_unset'
   | 'identity.key_lead_not_approved'
-  | 'identity.key_lead_check_unavailable'
   | 'identity.key_not_found'
   | 'identity.key_not_live'
   | 'identity.key_revoke_reason_invalid'
@@ -243,7 +241,6 @@ export type DeveloperKeysDeps = {
   idleExpirySeconds?: number | null;
   portfolioKeyCap?: number | null;
   developerRoles?: readonly DeveloperRole[] | null;
-  leadCheck?: LeadCheck;
   rotateOverlapMaxSeconds?: number | null;
   now?: () => Date;
 };
@@ -321,15 +318,6 @@ export async function assertUnderCap(deps: DeveloperKeysDeps, userId: string, sq
   if (refusal !== null) throw new DeveloperKeyError(API_KEY_CAP_WORDS[refusal], refusal);
 }
 
-async function assertApprovedLead(deps: DeveloperKeysDeps, userId: string): Promise<void> {
-  const answer = deps.leadCheck ? await deps.leadCheck(userId) : 'unavailable';
-  if (answer === 'lead') return;
-  if (answer === 'not_lead') {
-    throw new DeveloperKeyError('A lead trading key is only for an approved lead', 'identity.key_lead_not_approved');
-  }
-  throw new DeveloperKeyError('Whether this account is an approved lead could not be checked', 'identity.key_lead_check_unavailable');
-}
-
 export async function createDeveloperKey(
   deps: DeveloperKeysDeps,
   caller: Caller,
@@ -349,7 +337,9 @@ export async function createDeveloperKey(
     if (twin) return twin;
     throw err;
   }
-  if (checked.scopes.includes('copy:lead')) await assertApprovedLead(deps, caller.userId);
+  if (checked.scopes.includes('copy:lead')) {
+    throw new DeveloperKeyError('A lead trading key is only for an approved lead', 'identity.key_lead_not_approved');
+  }
   const signs = signsByDefault(checked.scopes);
   if (signs && (!deps.signingEncKey || deps.signingWindowSeconds == null)) {
     throw new DeveloperKeyError('Keys that place orders sign every request, and signing is not set up', 'identity.key_signing_unset');
