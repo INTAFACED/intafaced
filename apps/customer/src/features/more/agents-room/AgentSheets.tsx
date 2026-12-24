@@ -233,6 +233,7 @@ type WhenItOpensProps = { terms: AgentTerms; onShort: (short: boolean) => void; 
 function WhenItOpens(props: WhenItOpensProps) {
   const asks = Boolean(props.terms.subAccountVolume);
   const mode = useVenueMode(!asks);
+  if (props.terms.onlyOwnAccount) return <VenueRule {...props} />;
   if (!asks) return props.children;
   if (mode.mode === 'checking') return <Skel rows={1} label={uiCopy.t('loading')} />;
   if (mode.mode === 'off') return <VenueRule {...props} />;
@@ -246,7 +247,7 @@ function WhenItOpens(props: WhenItOpensProps) {
 function VenueRule({ terms, onShort, children }: WhenItOpensProps) {
   const rule = useOpeningRule(terms);
   const connect = agentConnectCopy.useCopy();
-  useWhenSet(rule.state === 'short', onShort);
+  useWhenSet(rule.state === 'short' || rule.state === 'never', onShort);
   if (rule.state === 'opens') return children;
   return (
     <>
