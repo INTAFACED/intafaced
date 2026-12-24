@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
 import { afterAll, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { APPROVAL_POLICY_SET_ACTION_TYPE, approvalPolicySetPayloadFields } from '@intafaced/contracts/action-approval-policy';
@@ -19,7 +20,12 @@ const migrations = readdirSync(drizzle)
   .sort()
   .map((file) => readFileSync(join(drizzle, file), 'utf8'));
 const db: TestDatabase = await createTestDatabase({ service: 'identity', migrations });
-afterAll(() => db.drop());
+// One connection only: an invite or a policy change that waits for a second one while it holds the first never answers (#17329).
+const one = postgres(db.url, { max: 1, connection: { search_path: 'identity,public' }, onnotice: () => undefined });
+afterAll(async () => {
+  await one.end({ timeout: 0 });
+  await db.drop();
+});
 
 const person = async (): Promise<string> => {
   const id = randomUUID();
@@ -32,9 +38,9 @@ const person = async (): Promise<string> => {
 // Catches: one founder changing alone who has to approve a staff invite, or inviting staff alone, or an invite link that opens twice. A staff account opens the staff tool, and only a browser walk went through these.
 it('a staff account needs a policy set by two founders, an invite approved by the second one, and a link that works once', async () => {
   const [first, second] = [await person(), await person()];
-  const rows = new ConsolePolicyRows(db.sql, () => undefined);
+  const rows = new ConsolePolicyRows(one, () => undefined);
   await rows.refresh();
-  const approvals = new ActionApprovalService(new SqlActionApprovalStore(db.sql), {
+  const approvals = new ActionApprovalService(new SqlActionApprovalStore(one), {
     ttlSeconds: 600,
     founders: { isFounder: async (userId) => userId === first || userId === second },
     policies: rows.source,
@@ -58,7 +64,7 @@ it('a staff account needs a policy set by two founders, an invite approved by th
   const mails: string[] = [];
   let now = new Date();
   const staff = new StaffDirectory({
-    sql: db.sql,
+    sql: one,
     approvals,
     mail: { send: async (message) => void mails.push(message.code) },
     inviteTtlSeconds: 3600,

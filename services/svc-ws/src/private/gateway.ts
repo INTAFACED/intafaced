@@ -625,8 +625,10 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
             expiryTimers.delete(expiryTimer);
             detach();
             lease.dispose();
+            syncHeartbeat();
           });
 
+          syncHeartbeat();
           lease.start(() => {
             if (Date.now() >= seat.expiresAtMs) {
               closeExpired(ws);
@@ -657,7 +659,12 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
 
   server.on('upgrade', onUpgrade);
 
-  const heartbeat = setInterval(() => {
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  const runHeartbeat = () => {
+    if (wss.clients.size === 0) {
+      syncHeartbeat();
+      return;
+    }
     hub.sweepLag();
     positions?.heartbeat(new Date(now()).toISOString());
     for (const ws of wss.clients) {
@@ -728,8 +735,17 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
         ws.terminate();
       }
     }
-  }, heartbeatMs);
-  heartbeat.unref?.();
+  };
+  const syncHeartbeat = () => {
+    if (!draining && wss.clients.size > 0) {
+      if (heartbeat) return;
+      heartbeat = setInterval(runHeartbeat, heartbeatMs);
+      heartbeat.unref?.();
+    } else if (heartbeat) {
+      clearInterval(heartbeat);
+      heartbeat = null;
+    }
+  };
 
   return {
     get connections() {
@@ -737,7 +753,7 @@ export function createPrivateWebSocketGateway(options: PrivateWebSocketGatewayOp
     },
     async close(reason: string) {
       draining = true;
-      clearInterval(heartbeat);
+      syncHeartbeat();
       for (const timer of expiryTimers) clearTimeout(timer);
       expiryTimers.clear();
       server.off('upgrade', onUpgrade);

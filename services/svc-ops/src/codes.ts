@@ -72,7 +72,6 @@ export const OPS_RESTORE_HALT_UNREADABLE = 'ops.restore_halt_unreadable' as cons
 export const OPS_RESTORE_RUN_NOT_FOUND = 'ops.restore_run_not_found' as const;
 export const OPS_ALERT_STORAGE_UNCONFIGURED = 'ops.alert_storage_unconfigured' as const;
 export const OPS_ALERT_ACTOR_UNSET = 'ops.alert_actor_unset' as const;
-export const OPS_PROTOCOL_LISTING_STORAGE_UNCONFIGURED = 'ops.protocol_listing_storage_unconfigured' as const;
 export const OPS_IDEMPOTENCY_KEY_INVALID = 'ops.idempotency_key_invalid' as const;
 export const OPS_IDEMPOTENCY_CONFLICT = 'ops.idempotency_conflict' as const;
 export const OPS_APPROVAL_UNWIRED = 'action_approval.identity_unwired' as const;

@@ -1,0 +1,339 @@
+/** The month as a calendar of glass. The tint of a day is what it made; the blocks in it are its trades, each as large as what it brought: up is won, down is lost. */
+import { dateWords } from '../columns/locale.ts';
+import { memo, useMemo, type CSSProperties, type JSX } from 'react';
+import { round } from '../../base/dec.ts';
+import type { Dec, Trade } from '../../plug.ts';
+import type { Day } from '../../plug/money.ts';
+import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
+import { baseOf, coinOf } from '../columns/trail.ts';
+import { ENDED, daySpan, keyDay, longDay, plusDays, useRoom } from './activity-look.ts';
+import { Pane } from './pool.tsx';
+import { useKept } from '../columns/kept.ts';
+
+type Tint = readonly [number, number, number, number];
+const tints = new Map<string, Tint>(),
+  NONE: Tint = [0, 0, 0, 0];
+/** The same strength gives the same tint, so that the glass isn't laid anew at every price. */
+function tintOf(v: number, most: number): Tint {
+  if (!v || !most) return NONE;
+  const s = Math.round(Math.sqrt(Math.min(1, Math.abs(v) / most)) * 12),
+    k = `${v > 0}${s}`;
+  let t = tints.get(k);
+  if (!t) {
+    t = v > 0 ? [0.1, 0.56, 0.38, 0.015 + s * 0.0165] : [0.66, 0.16, 0.32, 0.02 + s * 0.0165];
+    tints.set(k, t);
+  }
+  return t;
+}
+/** An area for an amount: the widths and heights of all blocks are on one scale. */
+const block = (v: number, k: number): { width: number; height: number } => {
+  const a = Math.sqrt(Math.abs(v) * k);
+  return { width: Math.max(3, a * 0.8), height: Math.max(2, a * 1.25) };
+};
+export const said = (t: Trade, base: string): string => `${base} ${t.side} ${cash(t.result, true)}, ${ENDED[t.ended]}`;
+
+const Blocks = memo(function Blocks({
+  of,
+  k,
+  lit,
+  base,
+}: {
+  of: readonly Trade[];
+  k: number;
+  lit: ReadonlySet<string> | null;
+  base(m: string): string;
+}): JSX.Element {
+  return (
+    <span className={`a-blocks${lit ? ' lit' : ''}`}>
+      {of.map((t) => {
+        const v = Number(t.result),
+          s = block(v, k);
+        return (
+          <i
+            key={t.id}
+            className={`${v >= 0 ? 'up' : 'down'}${lit?.has(t.id) ? ' on' : ''}`}
+            title={said(t, base(t.market))}
+            style={{ width: s.width }}
+          >
+            <b style={{ height: s.height }} />
+          </i>
+        );
+      })}
+    </span>
+  );
+});
+
+/** A wide day is a clock from midnight to midnight: every trade stands at the hour it ended, with the coin it was. */
+const Hours = memo(function Hours({
+  of,
+  k,
+  lit,
+  base,
+  at,
+  w,
+}: {
+  of: readonly Trade[];
+  k: number;
+  lit: ReadonlySet<string> | null;
+  base(m: string): string;
+  at: number;
+  w: number;
+}): JSX.Element {
+  const set = [...of]
+    .sort((a, b) => a.closedAt - b.closedAt)
+    .map((t) => {
+      const s = block(Number(t.result), k),
+        room = Math.max(s.width, 17);
+      return { t, s, room, x: ((t.closedAt - at) / 864e5) * w - room / 2 };
+    });
+  let edge = 0;
+  for (const p of set) {
+    p.x = Math.max(edge, p.x);
+    edge = p.x + p.room + 5;
+  }
+  edge = w;
+  for (const p of [...set].reverse()) {
+    p.x = Math.max(0, Math.min(p.x, edge - p.room));
+    edge = p.x - 5;
+  }
+  return (
+    <span className={`a-blocks hours${lit ? ' lit' : ''}`}>
+      {[6, 12, 18].map((h) => (
+        <u key={h} style={{ left: `${(h / 24) * 100}%` }}>
+          <small>{h}:00</small>
+        </u>
+      ))}
+      {set.map(({ t, s, room, x }) => {
+        const v = Number(t.result);
+        return (
+          <i
+            key={t.id}
+            className={`${v >= 0 ? 'up' : 'down'}${lit?.has(t.id) ? ' on' : ''}`}
+            title={said(t, base(t.market))}
+            style={{ left: x, width: room }}
+          >
+            <b style={{ height: s.height, left: (room - s.width) / 2, right: (room - s.width) / 2 }} />
+            <Face of={base(t.market)} share={t.market.includes(':')} />
+          </i>
+        );
+      })}
+    </span>
+  );
+});
+
+export interface Shown {
+  from: number;
+  rows: number;
+  days: ReadonlyMap<string, Day>;
+  trades: ReadonlyMap<string, readonly Trade[]>;
+  weeks: ReadonlyMap<string, Day>;
+  /** Nothing was traded yet: the weeks run on into the days to come. */ ahead: boolean;
+}
+export function Days({
+  s,
+  turn,
+}: {
+  s: Shown;
+  /** To earlier and later weeks, when there are any. */ turn: JSX.Element | null;
+}): JSX.Element {
+  const plug = usePlug(),
+    { look, put, lit } = useRoom(),
+    [box, { w, h }] = useSize<HTMLDivElement>(),
+    today = keyDay(Date.now()),
+    base = useMemo(
+      () =>
+        (m: string): string =>
+          baseOf(plug, m),
+      [plug],
+    );
+  const all = [...s.days.values()],
+    tall = (h - 7 * (s.rows - 1)) / s.rows,
+    wide = (w - 7 * 7) / 7.86,
+    /** A tall day has room to say in words how many it won. */ counts = tall > 150,
+    most = Math.max(1, ...all.map((d) => Math.abs(Number(d.booked)))),
+    vs = [...s.trades.values()].flat().map((t) => Number(t.result)),
+    won = Math.sqrt(Math.max(1, ...vs)),
+    lost = Math.sqrt(Math.max(1, ...vs.map((v) => -v)));
+  const room = Math.max(12, tall - (counts ? 66 : 42)),
+    k = Math.min(room / 1.25 / (won + lost), (wide * 0.22) / Math.max(won, lost)) ** 2,
+    zero = `${((won / (won + lost)) * 100).toFixed(1)}%`,
+    cents = wide > 118;
+  const fig = (v: Dec): string => (cents ? cash(v, true) : cash(round(v, 0, 'half-up'), true).split('.')[0]!);
+  const cells: JSX.Element[] = [];
+  for (let r = 0; r < s.rows; r++) {
+    const mon = plusDays(s.from, r * 7),
+      week = s.weeks.get(keyDay(mon));
+    let ahead = 0;
+    for (let c = 0; c < 7; c++) {
+      const at = plusDays(mon, c),
+        key = keyDay(at),
+        d = s.days.get(key),
+        date = new Date(at).getDate(),
+        month = date === 1 || (!r && !c) ? ` ${dateWords(at, { month: 'short' })}` : '',
+        late = { animationDelay: `${0.05 + (r * 7 + c) * 0.011}s` };
+      if (at > Date.now()) {
+        if (s.ahead) {
+          cells.push(
+            <div key={key} className="a-well">
+              {date}
+              {month}
+            </div>,
+          );
+          continue;
+        }
+        ahead = 7 - c;
+        break;
+      }
+      if (!d) {
+        cells.push(
+          <div key={key} className="a-well">
+            {date}
+            {month}
+          </div>,
+        );
+        continue;
+      }
+      const on = look.span?.from === at && look.span.to === plusDays(at, 1),
+        v = Number(d.booked);
+      cells.push(
+        <Pane
+          key={key}
+          as="div"
+          r={8}
+          edge={12}
+          lift={9}
+          dark={v < 0 ? 0.6 : 0.34}
+          tint={tintOf(v, most)}
+          className={`a-day${key === today ? ' today' : ''}${on ? ' on' : ''}`}
+          style={late}
+        >
+          <button
+            type="button"
+            data-day={at}
+            aria-pressed={on}
+            aria-label={`${longDay(at)}, ${cash(d.booked, true)}, ${d.won} won, ${d.lost} lost`}
+            onClick={() => put(on ? { span: null, open: null } : { span: daySpan(at), open: null })}
+          >
+            <span className="a-date">{key === today ? 'Today' : `${date}${month}`}</span>
+            <span className={`a-fig ${tone(d.booked)}`}>{v ? fig(d.booked) : '–'}</span>
+            {wide > 330 && counts ? (
+              <Hours of={s.trades.get(key) ?? []} k={k} lit={lit?.ids ?? null} base={base} at={at} w={wide - 24} />
+            ) : (
+              <Blocks of={s.trades.get(key) ?? []} k={k} lit={lit?.ids ?? null} base={base} />
+            )}
+            {counts && d.won + d.lost ? (
+              <span className="a-won">
+                {d.won} of {d.won + d.lost} won
+              </span>
+            ) : null}
+          </button>
+        </Pane>,
+      );
+    }
+    if (ahead) cells.push(<Ahead key={`a${mon}`} days={ahead} k={k} wide={wide} />);
+    const to = plusDays(mon, 7),
+      on = look.span?.from === mon && look.span.to === to;
+    cells.push(
+      <button
+        key={`w${mon}`}
+        type="button"
+        className={`a-week${on ? ' on' : ''}`}
+        disabled={!week}
+        aria-pressed={on}
+        onClick={() =>
+          put(
+            on
+              ? { span: null, open: null }
+              : { span: { from: mon, to, name: `The week from ${dateWords(mon, { day: 'numeric', month: 'long' })}` }, open: null },
+          )
+        }
+      >
+        {week ? (
+          <>
+            <strong className={tone(week.booked)}>{fig(week.booked)}</strong>
+            <small>{week.won + week.lost ? `${week.won} of ${week.won + week.lost} won` : 'no trade ended'}</small>
+          </>
+        ) : (
+          <small>–</small>
+        )}
+      </button>,
+    );
+  }
+  return (
+    <section className="a-cal" aria-label="Day by day">
+      <div className="a-names">
+        {['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((d) => (
+          <span key={d}>{d}</span>
+        ))}
+        <span>{turn ?? 'The week'}</span>
+      </div>
+      <div
+        className="a-days"
+        ref={box}
+        style={{ gridTemplateRows: `repeat(${s.rows},minmax(0,1fr))`, '--zero': zero } as CSSProperties}
+        onKeyDown={(e) => {
+          const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key],
+            at = Number((e.target as HTMLElement).dataset['day']);
+          if (!n || !at) return;
+          const to = e.currentTarget.querySelector<HTMLElement>(`[data-day="${plusDays(at, n)}"]`);
+          if (to) {
+            e.preventDefault();
+            e.stopPropagation();
+            to.focus();
+          }
+        }}
+      >
+        {cells}
+      </div>
+    </section>
+  );
+}
+/** The days that haven't come hold what isn't counted yet: the trades that are still open, on the same scale. */
+function Ahead({ days, k, wide }: { days: number; k: number; wide: number }): JSX.Element {
+  const plug = usePlug(),
+    open = useOpen(),
+    all = useKnown(plug.positions) ?? [],
+    sum = useKnown(plug.account)?.openProfit,
+    room = days * (wide + 7) - 24,
+    fits = Math.floor(room / 64),
+    list = useKept([all], () => [...all].sort((a, b) => Number(b.profit) - Number(a.profit)));
+  if (!list.length || days < 2) return <div className="a-well" style={{ gridColumn: `span ${days}` }} />;
+  return (
+    <Pane
+      as="div"
+      r={8}
+      edge={12}
+      lift={9}
+      className="a-ahead"
+      style={{ gridColumn: `span ${days}`, animationDelay: '.46s' }}
+      label="Still open"
+    >
+      <header>
+        <span>{days > 2 ? 'Still open, counts on the day it ends' : 'Still open'}</span>
+        <span className={`a-fig ${tone(sum)}`}>{cash(sum, true)}</span>
+      </header>
+      <div>
+        {list.slice(0, fits).map((p) => {
+          const v = Number(p.profit),
+            s = block(v, k);
+          return (
+            <button
+              key={p.market}
+              type="button"
+              title={`${baseOf(plug, p.market)} ${p.side}, ${cash(p.profit, true)} so far`}
+              onClick={() => open('', coinOf(plug, p.market))}
+            >
+              <i className={v >= 0 ? 'up' : 'down'}>
+                <b style={{ width: s.width, height: s.height }} />
+              </i>
+              <span>
+                <Face of={baseOf(plug, p.market)} share={p.market.includes(':')} />
+                <small className={tone(p.profit)}>{cash(round(p.profit, 0, 'half-up'), true).split('.')[0]}</small>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Pane>
+  );
+}

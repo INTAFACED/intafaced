@@ -38,7 +38,6 @@ import { fetchPayStepUpGrant } from './auth/pay-step-up-grant.js';
 import { registerApiKeyOwnershipRoute } from './auth/api-key-ownership-route.js';
 import { registerServiceMailRoute } from './auth/service-mail.js';
 import { registerRotationRequestRoutes } from './auth/key-rotation-requests.js';
-import { registerWalletSignatureVerifyRoute, signingAccount, verifyWalletSignature } from './auth/wallet-signature-verify.js';
 import { linkedWallets, registerLinkedWalletsRoute } from './auth/linked-wallets.js';
 import { deskLayoutsFor, registerSupportDeskLayoutsRoute } from './preferences/desk-layouts-support-read.js';
 import { readAgentKey, readAgentKeyCalls, registerAgentKeyCallsRoute, registerAgentKeyReadRoute } from './auth/agent-key-read.js';
@@ -229,7 +228,13 @@ const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
-  connection: { search_path: 'identity,public', application_name: env.SERVICE_NAME },
+  // The limits createDb gives the other services: a statement or a transaction that waits for ever gives its connection back.
+  connection: {
+    search_path: 'identity,public',
+    application_name: env.SERVICE_NAME,
+    statement_timeout: 15_000,
+    idle_in_transaction_session_timeout: 60_000,
+  },
   onnotice: () => undefined,
 });
 
@@ -1073,13 +1078,6 @@ registerRotationRequestRoutes(app, {
 
 registerServiceMailRoute(app, {
   queue: (input) => auth.queueServiceMail(input),
-  internalSecret: env.INTERNAL_SERVICE_SECRET,
-  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
-  s2s: doorS2s,
-});
-
-registerWalletSignatureVerifyRoute(app, {
-  verify: (input) => verifyWalletSignature((userId) => signingAccount(sql, userId), input),
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
   s2s: doorS2s,

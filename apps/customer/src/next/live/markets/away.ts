@@ -2,10 +2,11 @@
 import { compare, dec, ratio, roundScaled, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, Known, Live, MarketId, Quote, Time } from '../../plug';
 import type { Alert, Alerts, Asset, Away, Message } from '../../plug/markets';
-import { cell } from '../cell';
+import type { Cell } from '../cell';
 import { asKnown } from '../market';
 import { shown } from '../orders/words';
 import { all, has, live, type Store } from '../store';
+import { newVisit, type Seen, type Visit } from './visit';
 
 const MINUTE = 60_000;
 /** Shorter than this nobody was away. */
@@ -14,10 +15,6 @@ const LOOK_MS = 20_000;
 /** Prices older than this aren't what they saw. */
 const FRESH = 2 * MINUTE;
 
-interface Seen {
-  at: Time;
-  prices: Record<MarketId, Dec>;
-}
 export interface AwayReads {
   userId: Store<string | null>;
   assets: Store<Known<readonly Asset[]>>;
@@ -27,6 +24,8 @@ export interface AwayReads {
   theirs(): readonly string[];
   now(): Time;
   page: { hidden(): boolean; watch(onChange: () => void): () => void };
+  /** Whose, and what they saw before they left. It stands until they leave again. */
+  before?: Cell<Visit>;
   /** This browser's own shelf, which all its pages share. */
   shelf: Pick<Storage, 'getItem' | 'setItem'>;
 }
@@ -62,8 +61,7 @@ const rangSince = (alert: Alert, since: Time, asset: Asset | undefined): Message
 const apart = (x: Scaled): Scaled => (x < ZERO ? -x : x);
 
 export function createAway(reads: AwayReads): { away: Live<Away | null>; start(): () => void } {
-  /** Whose, and what they saw before they left. It stands until they leave again. */
-  const before = cell<{ user: string | null; seen: Seen } | null>({ is: 'known', value: null, at: 0 });
+  const before = reads.before ?? newVisit();
   let looked: { user: string | null; at: Time } | null = null;
 
   function look() {

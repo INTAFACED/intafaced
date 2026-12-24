@@ -25,6 +25,8 @@ const RETRY_MS = 30_000;
 const FRESH_FOR_MS = 30 * 60_000;
 /** A line older than this is no longer the last day, so nothing is shown until it is read again. */
 const SHOWN_FOR_MS = 2 * HOUR_MS;
+/** Who asks for half hours leaves the time since the last read open. So a line stays, also when a busy exchange lets us read each market only seldom. */
+const HALVES_SHOWN_FOR_MS = 12 * HOUR_MS;
 /** A market that didn't trade in the last hour before a close is worth what it last traded at, at most this many hours earlier. */
 const QUIET_BEFORE_CLOSE_HOURS = 24;
 /** After a close every stock is read again within minutes. Until its turn, its change still counts from the close before, and says so. */
@@ -203,7 +205,7 @@ export class VenueDayLines implements DayLinesReader {
 
   async answer(every: DayLineStep = '1h'): Promise<DayLines> {
     const listed = new Set((this.listed ?? (await this.list())).symbols);
-    const oldest = this.deps.now().getTime() - SHOWN_FOR_MS;
+    const oldest = this.deps.now().getTime() - (every === '1h' ? SHOWN_FOR_MS : HALVES_SHOWN_FOR_MS);
     const lines: Record<string, DayLine> = {};
     for (const [symbol, kept] of this.lines) {
       if (!listed.has(symbol) || Date.parse(kept.readAt) < oldest) continue;

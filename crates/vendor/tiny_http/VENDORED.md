@@ -1,6 +1,6 @@
 # tiny_http 0.12.0, vendored with two fixes
 
-The HTTP server under every Rust service (svc-agents, svc-bank, svc-dex, svc-ledger, svc-tax; each names this copy by path) (`crates/service-kit/src/server.rs`). 0.12.0 is the latest
+The HTTP server under every Rust service (svc-agents, svc-bank, svc-ledger, svc-tax; each names this copy by path) (`crates/service-kit/src/server.rs`). 0.12.0 is the latest
 release (2022). Licence: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`).
 
 - **Source:** the crates.io package `tiny_http-0.12.0.crate`, sha256

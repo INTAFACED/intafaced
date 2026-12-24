@@ -104,9 +104,9 @@ export class VenueDailyLossLimits {
     this.days = deps.days ?? new DayCounter();
   }
 
-  private async assetOf(venue: UserVenue, account: UserVenueAccount): Promise<string> {
+  private async assetOf(venue: UserVenue): Promise<string> {
     const assets = new Set(
-      (await venue.markets(account)).value
+      (await venue.markets(null)).value
         .filter((m) => m.kind === 'perpetual')
         .map((m) => (m.marginAccount?.known ? m.marginAccount.value.collateralAsset : m.quoteAsset)),
     );
@@ -146,7 +146,7 @@ export class VenueDailyLossLimits {
         pending: null,
         today: null,
       };
-    const asset = rec?.asset ?? (await this.assetOf(venue, account));
+    const asset = rec?.asset ?? (await this.assetOf(venue));
     return this.view({ userId: principal.userId, venue, account, asset, rec: rec ? inForce(rec, this.deps.now()) : null });
   }
 
@@ -163,7 +163,7 @@ export class VenueDailyLossLimits {
     const { account, venue } = await this.read(owner);
     const key = { userId: principal.userId, venueId: venue.venue.id, owner: account.owner };
     const had = await this.deps.store.get(key);
-    const asset = had?.asset ?? (await this.assetOf(venue, account));
+    const asset = had?.asset ?? (await this.assetOf(venue));
     const now = this.deps.now();
     const saved = await this.deps.store.update(key, (current) =>
       changed(current ?? { ...key, asset, active: null, pending: null, createdAt: now, updatedAt: now }, to, now),

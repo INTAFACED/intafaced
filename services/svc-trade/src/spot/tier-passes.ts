@@ -62,7 +62,11 @@ export interface GrantedTierPass {
   readonly replaced: TierPassRow | null;
 }
 
+const EMPTY_TIER_PASS_CACHE_MS = 30_000;
+const tierPassIdleState = new WeakMap<Sql, { emptyUntil: number; atMs: number; hasGranted: boolean }>();
+
 export async function grantTierPass(sql: Sql, input: GrantTierPass): Promise<GrantedTierPass> {
+  tierPassIdleState.set(sql, { emptyUntil: 0, atMs: 0, hasGranted: true });
   const key = tierPassKey(input.campaignId, input.userId);
   const at = input.at.toISOString();
   const ends = new Date(input.at.getTime() + input.seconds * 1000).toISOString();
@@ -85,11 +89,20 @@ export async function grantTierPass(sql: Sql, input: GrantTierPass): Promise<Gra
 }
 
 export async function endExpiredPasses(sql: Sql, at: Date, userId?: string): Promise<TierPassRow[]> {
+  const state = tierPassIdleState.get(sql);
+  const nowWall = Date.now();
+  const atMs = at.getTime();
+  if (!userId && state && !state.hasGranted && nowWall < state.emptyUntil && Math.abs(atMs - state.atMs) < EMPTY_TIER_PASS_CACHE_MS) {
+    return [];
+  }
   const rows = await sql<DbRow[]>`
     UPDATE trade.tier_passes
        SET ended_at = ends_at, end_reason = 'expired'
      WHERE ended_at IS NULL AND ends_at <= ${at.toISOString()} ${userId ? sql`AND user_id = ${userId}` : sql``}
     RETURNING ${sql.unsafe(COLUMNS)}`;
+  if (!userId && rows.length === 0 && !state?.hasGranted) {
+    tierPassIdleState.set(sql, { emptyUntil: nowWall + EMPTY_TIER_PASS_CACHE_MS, atMs, hasGranted: false });
+  }
   return rows.map(present);
 }
 

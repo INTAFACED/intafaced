@@ -112,10 +112,16 @@ const EntryExitRow = z
   }));
 const Rows = EntryExitRow.array();
 
+const EMPTY_CACHE_MS = 10_000;
+
 export class SqlEntryExitStore implements EntryExitStore {
+  private waitingEmptyUntil = 0;
+  private untoldEmptyUntil = 0;
+
   constructor(private readonly sql: Sql) {}
 
   async createOnce(e: EntryExit) {
+    this.waitingEmptyUntil = 0;
     await this.sql`
       INSERT INTO trade.user_venue_entry_exits
         (id, user_id, venue_id, owner, client_key, entry_key, symbol, kind, side, trigger_price, trigger_source, region,
@@ -123,6 +129,7 @@ export class SqlEntryExitStore implements EntryExitStore {
       VALUES (${e.id}, ${e.userId}, ${e.venueId}, ${e.owner}, ${e.clientKey}, ${e.entryKey}, ${e.symbol}, ${e.kind}, ${e.side},
         ${formatAmount(e.triggerPrice)}, ${e.triggerSource}, ${e.region}, ${e.status}, ${e.createdAt}, ${e.createdAt})
       ON CONFLICT (user_id, client_key) DO NOTHING`;
+    this.waitingEmptyUntil = 0;
     const [stored] = Rows.parse(
       await this.sql`SELECT * FROM trade.user_venue_entry_exits WHERE user_id = ${e.userId} AND client_key = ${e.clientKey}`,
     );
@@ -130,7 +137,10 @@ export class SqlEntryExitStore implements EntryExitStore {
   }
 
   async waiting() {
-    return Rows.parse(await this.sql`SELECT * FROM trade.user_venue_entry_exits WHERE status = 'waiting' ORDER BY created_at, id`);
+    if (Date.now() < this.waitingEmptyUntil) return [];
+    const rows = Rows.parse(await this.sql`SELECT * FROM trade.user_venue_entry_exits WHERE status = 'waiting' ORDER BY created_at, id`);
+    if (rows.length === 0) this.waitingEmptyUntil = Date.now() + EMPTY_CACHE_MS;
+    return rows;
   }
 
   async listForOwner(scope: { userId: string; venueId: string; owner: string }, failedSince: Date) {
@@ -150,6 +160,7 @@ export class SqlEntryExitStore implements EntryExitStore {
   }
 
   async end(id: string, at: Date, { status, failure }: EntryExitEnd) {
+    if (status === 'failed') this.untoldEmptyUntil = 0;
     await this.sql`
       UPDATE trade.user_venue_entry_exits
       SET status = ${status}, failure = ${failure ?? null}, updated_at = ${at},
@@ -158,10 +169,13 @@ export class SqlEntryExitStore implements EntryExitStore {
   }
 
   async untoldFailures() {
-    return Rows.parse(
+    if (Date.now() < this.untoldEmptyUntil) return [];
+    const rows = Rows.parse(
       await this.sql`
         SELECT * FROM trade.user_venue_entry_exits WHERE status = 'failed' AND told_at IS NULL ORDER BY updated_at, id LIMIT 100`,
     );
+    if (rows.length === 0) this.untoldEmptyUntil = Date.now() + EMPTY_CACHE_MS;
+    return rows;
   }
 
   async markTold(id: string, at: Date) {

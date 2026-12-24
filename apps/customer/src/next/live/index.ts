@@ -336,12 +336,16 @@ const plug: Plug = {
   daily: createDaily({ userId, lists, alerts, swap: coins.swap, ...day.part }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
-  send: (reviewed) =>
-    (coins.made(reviewed) ? coins.send(reviewed) : waiting.send(reviewed)).then((answer) => {
+  send(reviewed, underway) {
+    const coin = coins.made(reviewed);
+    // A coin's own way out can't be stopped from here.
+    if (coin) underway?.left();
+    return (coin ? coins.send(reviewed) : waiting.send(reviewed, underway)).then((answer) => {
       const { draft } = reviewed;
       if (answer.result === 'accepted' && draft.do === 'open' && draft.size.in === 'risk') lastRisk.set(draft.size.amount);
       return answer;
-    }),
+    });
+  },
 };
 
 /** Opens the contract for whoever is signed in. `stop` ends everything it started. */

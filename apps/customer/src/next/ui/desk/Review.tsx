@@ -136,9 +136,12 @@ function Confirm({
   send,
   refresh,
   busy,
+  says,
   hold,
 }: {
   hold?: RowHold;
+  /** Where it is, while it is on its way. */
+  says: (now: number) => string;
   sealed: Reviewed;
   send: () => void;
   refresh: () => void;
@@ -205,7 +208,13 @@ function Confirm({
     holds.is === 'known' &&
     online &&
     remaining > 0 &&
-    sameReduction(sealed, hold.position, current ?? undefined, hold.share);
+    // As last read: a slow exchange makes it old, and the engine reads it again before anything leaves.
+    sameReduction(
+      sealed,
+      hold.position,
+      val(positions)?.find((r) => r.market === market),
+      hold.share,
+    );
   // `send` is new at every draw and must never send again by itself.
   const confirm = useEffectEvent(() => send());
   useEffect(() => {
@@ -219,14 +228,14 @@ function Confirm({
     hold.signal.addEventListener('abort', stop, { once: true });
     if (awake) {
       // Re-read at the instant of confirmation, including an update from another tab.
-      const ps = p.positions.read(),
+      const ps = val(p.positions.read()),
         hs = p.holds.read();
       hold.cancel();
       if (
         document.hidden ||
         !navigator.onLine ||
         p.mode === 'watching' ||
-        ps.is !== 'known' ||
+        !ps ||
         hs.is !== 'known' ||
         hs.value.some((h) => h.market === market)
       )
@@ -235,7 +244,7 @@ function Confirm({
         sameReduction(
           sealed,
           hold.position,
-          ps.value.find((r) => r.market === market),
+          ps.find((r) => r.market === market),
           hold.share,
         )
       )
@@ -418,14 +427,8 @@ function Confirm({
         </label>
       )}
       <div className="confirmFoot">
-        <small>
-          {busy
-            ? 'Waiting for the result…'
-            : stale
-              ? 'Waiting for fresh data'
-              : remaining
-                ? 'Valid for ' + remaining + 's'
-                : 'Review expired'}
+        <small role={busy ? 'status' : undefined}>
+          {busy ? says(now) : stale ? 'Waiting for fresh data' : remaining ? 'Valid for ' + remaining + 's' : 'Review expired'}
         </small>
         {(!remaining || stale) && !busy ? (
           <button className="primary" onClick={refresh}>
@@ -522,7 +525,8 @@ function Receipt({
   const status = pos ? coverage(pos) : null;
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
-    [stepped] = useState(() => out.result === 'refused' && !!again && !!step);
+    [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
+    late = out.result === 'refused' && !!again && LATE.has(out.code);
   if (out.result !== 'accepted')
     return (
       <div className="receipt" role="alert">
@@ -530,13 +534,13 @@ function Receipt({
         <p>
           {out.result === 'unanswered'
             ? 'Check Positions and Open orders.'
-            : stepped
+            : stepped || late
               ? 'Your order is still here.'
               : 'Check the order before trying again.'}
         </p>
-        {stepped ? (
-          <button className="primary" onClick={step ? () => void step.start() : again}>
-            {step ? step.words : 'Review again'}
+        {stepped || late ? (
+          <button className="primary" onClick={stepped && step ? () => void step.start() : again}>
+            {stepped && step ? step.words : 'Review again'}
           </button>
         ) : (
           <button className="primary" onClick={close}>
@@ -872,6 +876,36 @@ function TradeResult({ id, since }: { id: string; since: number }) {
   const trade = val(trades)?.find((r) => r.market === id && r.closedAt >= since);
   return trade ? <TradeReceipt trade={trade} /> : null;
 }
+/** Its review was over before anything left. The same order can be reviewed again. */
+const LATE: ReadonlySet<string> = new Set(['next.too_slow', 'next.review_old']);
+/** Slower than this, and the desk says so. */
+const SLOW = 3000;
+/** Until there is a review to see. */
+function Checking({ hold }: { hold?: RowHold | undefined }) {
+  const online = useOnline(),
+    [since] = useState(Date.now),
+    slow = useNow(500) - since > SLOW,
+    [holding, set] = useState(!!hold && !hold.signal.aborted);
+  useEffect(() => {
+    if (!hold) return;
+    const letGo = () => set(false);
+    hold.signal.addEventListener('abort', letGo);
+    return () => hold.signal.removeEventListener('abort', letGo);
+  }, [hold]);
+  return (
+    <div className="pending" style={{ textAlign: 'center' }} data-start tabIndex={-1} role="status">
+      {!online
+        ? 'Offline. Looking for a connection…'
+        : holding
+          ? slow
+            ? 'The exchange is slow. Keep holding and it closes, or let go to see the review first.'
+            : 'Checking the order… Keep holding.'
+          : slow
+            ? 'The exchange is slow. Still checking the order…'
+            : 'Checking the order…'}
+    </div>
+  );
+}
 export function Review({
   draft,
   close,
@@ -885,13 +919,16 @@ export function Review({
 }) {
   const [options] = useTicketOptions();
   const p = usePlug(),
+    { tell } = useShell(),
     lock = useRef(false),
+    quit = useRef<AbortController>(null),
     sentAt = useRef(0);
+  const [left, leaves] = useState(false),
+    [asked, ask] = useState(false);
   const [sealed, setSealed] = useState<Reviewed | Refused | null>(null),
     [busy, setBusy] = useState(false),
     [out, result] = useState<Outcome | null>(null);
-  const [revision, revise] = useState(0),
-    online = useOnline();
+  const [revision, revise] = useState(0);
   useEffect(() => {
     // A room that comes back runs this again. What went out isn't asked about twice: its receipt stands as it was.
     if (lock.current) return;
@@ -937,8 +974,16 @@ export function Review({
     lock.current = true;
     sentAt.current = Date.now();
     setBusy(true);
+    leaves(false);
+    ask(false);
+    quit.current = new AbortController();
     try {
-      const answer = await p.send(sealed);
+      const answer = await p.send(sealed, { stop: quit.current.signal, left: () => leaves(true) });
+      if (answer.result === 'refused' && answer.code === 'next.stopped') {
+        close();
+        tell(answer.words, true);
+        return;
+      }
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
       if (answer.result === 'accepted') accepted(sealed.draft);
@@ -947,6 +992,19 @@ export function Review({
     } finally {
       setBusy(false);
     }
+  }
+  // Escape while it is on its way. Whether it could still be stopped only the engine knows: its answer says so.
+  function stop() {
+    ask(true);
+    quit.current?.abort();
+  }
+  function says(now: number) {
+    const s = Math.floor((now - sentAt.current) / 1000),
+      after = s * 1000 >= SLOW ? ' · ' + s + 's' : '';
+    if (left)
+      return (asked ? 'Already on its way, so it can’t be stopped. The answer comes here' : 'Sent. Waiting for the exchange') + after;
+    if (asked) return 'Stopping…';
+    return (after ? 'The exchange is slow. Nothing is sent yet, Esc stops it' : 'Checking with the exchange…') + after;
   }
   // No answer isn't the end: the market is held until the exchange knows. Then the same order is asked for once more, which never sends
   // it twice, and this window turns into its receipt.
@@ -990,16 +1048,16 @@ export function Review({
       ? out.result === 'accepted'
         ? 'Receipt'
         : out.result === 'refused'
-          ? 'Declined'
+          ? LATE.has(out.code)
+            ? 'Not sent'
+            : 'Declined'
           : 'Unconfirmed'
       : 'Review · ' + headline(sealed && !('refused' in sealed) ? sealed.draft : draft);
   return (
-    <Window title={title} kind="review" busy={busy} close={close}>
+    <Window title={title} kind="review" busy={busy} stop={stop} close={close}>
       <small>{p.mode === 'practice' ? 'Practice · Play money' : p.mode === 'watching' ? 'View only' : 'Practice network'}</small>
       {!sealed ? (
-        <div className="pending" data-start tabIndex={-1}>
-          {online ? 'Checking the order…' : 'Offline. Looking for a connection…'}
-        </div>
+        <Checking hold={revision === 0 ? hold : undefined} />
       ) : 'refused' in sealed ? (
         <>
           <p className="statement" role="alert">
@@ -1014,7 +1072,15 @@ export function Review({
       ) : out ? (
         <Receipt since={sentAt.current} out={out} sealed={sealed} close={close} again={again} />
       ) : (
-        <Confirm hold={revision === 0 ? hold : undefined} key={sealed.id} sealed={sealed} send={send} refresh={refresh} busy={busy} />
+        <Confirm
+          hold={revision === 0 ? hold : undefined}
+          key={sealed.id}
+          sealed={sealed}
+          send={send}
+          refresh={refresh}
+          busy={busy}
+          says={says}
+        />
       )}
     </Window>
   );

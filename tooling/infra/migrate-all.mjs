@@ -3,7 +3,6 @@ import { spawnSync } from 'node:child_process';
 
 const SERVICES = [
   ['svc-identity', 'identity'],
-  ['svc-token', 'token'],
   ['svc-trade', 'trade'],
   ['svc-pay', 'pay'],
   ['svc-p2p', 'p2p'],

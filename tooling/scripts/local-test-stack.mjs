@@ -11,7 +11,7 @@
  * What it starts, all bound to 127.0.0.1, state in ~/.intafaced/local-test-stack/:
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-trade · svc-pay · svc-bank · the services behind the Customer's
- *   More door, Notifications and P2P (svc-token, -p2p, -support,
+ *   More door, Notifications and P2P (svc-p2p, -support,
  *   -notify, -agents, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
@@ -69,7 +69,19 @@ import {
   signingSecurityHeaders,
 } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
-import { anvilBin, chainRecordPath, chainStatus, CHAIN_PORTS, GATE_URL, runSeedScript, TEST_CHAIN_ID } from './local-test-chain.mjs';
+import {
+  anvilBin,
+  chainRecordPath,
+  chainStatus,
+  CHAIN_PORTS,
+  GATE_URL,
+  NAVIGATOR_SIGNER_URL,
+  PQ_RELAY_URL,
+  runSeedScript,
+  SECOND_CHAIN_ID,
+  SECOND_GATE_URL,
+  TEST_CHAIN_ID,
+} from './local-test-chain.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -131,9 +143,7 @@ import quant from './local-stack-services/quant.mjs';
 import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
 import campaigns from './local-stack-services/campaigns.mjs';
-import dex from './local-stack-services/dex.mjs';
 import ws from './local-stack-services/ws.mjs';
-import token from './local-stack-services/token.mjs';
 import trade from './local-stack-services/trade.mjs';
 import { testMoneyLimits } from './test-money-limits.mjs';
 import {
@@ -224,7 +234,6 @@ const SCHEMAS = [
   'trade',
   'pay',
   'bank',
-  'token',
   'agents',
   'p2p',
   'notify',
@@ -410,7 +419,6 @@ export const S2S_SERVICES = [
   'svc-quant',
   'svc-support',
   'svc-tax',
-  'svc-token',
   'svc-trade',
   'svc-ws',
 ];
@@ -552,9 +560,8 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   const units = [];
   const on = (name) => !profileOff(name);
   if (secrets) {
-    const chain = testChain();
     for (const def of serviceDefs(secrets)) {
-      if (def.rust || !on(def.name) || absentWhy(def.name, chain)) continue;
+      if (def.rust || !on(def.name)) continue;
       units.push({ name: def.name, env: def.env() });
     }
   }
@@ -563,6 +570,20 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   if (on('apex')) units.push({ name: 'apex', env: baseEnv() });
   if (on('rail-statements')) units.push({ name: 'rail-statements', env: baseEnv() });
   if (on('test-wallet-provider')) units.push({ name: 'test-wallet-provider', env: testWalletProviderEnv() });
+  if (on('protocol')) {
+    units.push({
+      name: 'chain',
+      env: {
+        ...baseEnv(),
+        GATE_URL,
+        SECOND_GATE_URL,
+        NAVIGATOR_SIGNER_URL,
+        PQ_RELAY_URL,
+        ANVIL_URL: `http://${HOST}:${CHAIN_PORTS.anvil}`,
+        INDEXER_SEARCH_NETWORKS: JSON.stringify([{ chainId: SECOND_CHAIN_ID, rpcUrl: SECOND_GATE_URL }]),
+      },
+    });
+  }
   if (userVenueOn()) {
     units.push({ name: 'test-venue', env: testVenuePart('test-venue').env });
     if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) {
@@ -658,7 +679,13 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     }
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
     const planned = collectPlannedHostUnits(sec, requiredUnit);
-    const spawnEnv = encodeHostSpawnEnv(baseEnv(), planned);
+    const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
+    const v8Flags = `--max-semi-space-size=4${Number.isFinite(maxOldMb) && maxOldMb >= 256 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
+    const hostBase = {
+      ...baseEnv(),
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, v8Flags].filter(Boolean).join(' '),
+    };
+    const spawnEnv = encodeHostSpawnEnv(hostBase, planned);
     const argv = hostArgv(STATE);
     const logPath = path.join(P.logs, 'host.log');
     const fd = fs.openSync(logPath, 'a', 0o600);
@@ -684,7 +711,14 @@ async function ensureHost(requiredUnit = null, secrets = null) {
 
 async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
   const host = await ensureHost({ name, env }, secrets);
-  const res = await hostRequest(hostSocketPath(STATE), 'POST', '/start', { name, kind, entry, env, helperArgs }, 90_000);
+  let res;
+  try {
+    res = await hostRequest(hostSocketPath(STATE), 'POST', '/start', { name, kind, entry, env, helperArgs }, 90_000);
+  } catch (err) {
+    fail(
+      `${name} failed to reach host (${err instanceof Error ? err.message : String(err)}). Host log ${path.join(P.logs, 'host.log')}:\n${logTail('host')}`,
+    );
+  }
   if (res.status !== 200 || !res.body?.ok) {
     fail(
       `${name} failed to start in host: ${res.body?.error ?? `status ${res.status}`}. Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`,
@@ -923,7 +957,6 @@ const BACKEND_PKGS = [
   'svc-identity',
   'svc-trade',
   'svc-pay',
-  'svc-token',
   'svc-p2p',
   'svc-notify',
   'svc-support',
@@ -1535,7 +1568,6 @@ const EDGE_UPSTREAMS = {
   BANK_URL: 'bank',
   PAY_URL: 'pay',
   LEDGER_URL: 'ledger',
-  TOKEN_URL: 'token',
   AGENTS_URL: 'agents',
   P2P_URL: 'p2p',
   NOTIFY_URL: 'notify',
@@ -1545,7 +1577,6 @@ const EDGE_UPSTREAMS = {
   OPS_URL: 'ops',
   PROTOCOL_URL: 'protocol',
   INDEXER_URL: 'indexer',
-  DEX_URL: 'dex',
   CAMPAIGNS_URL: 'campaigns',
 };
 
@@ -1555,7 +1586,6 @@ const SERVICES = [
   trade,
   pay,
   bank,
-  token,
   p2p,
   support,
   ops,
@@ -1565,7 +1595,6 @@ const SERVICES = [
   tax,
   protocol,
   indexer,
-  dex,
   campaigns,
   ws,
   edge,
@@ -1759,7 +1788,16 @@ async function startTestChain(secrets) {
     );
     return [];
   }
-  renewed = await startNewAnvil(procs, bin);
+  const chainEnv = {
+    ...baseEnv(),
+    LOCAL_STACK_ANVIL_BIN: bin,
+    ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
+  };
+  renewed = await startNewAnvil(
+    procs,
+    bin,
+    useSingleHost() ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
+  );
   await waitForChain();
   const seeded = runSeedScript(['seed', chainRecordPath(STATE)]);
   say(`  chain: ${seeded.output.split('\n').pop()}`);
@@ -1790,7 +1828,7 @@ export async function startNewAnvil(
   if (alive(procs.chain)) return false;
   for (const port of Object.values(CHAIN_PORTS)) if (await open(port)) taken(port, 'TEST chain');
   dropRecord();
-  start();
+  await start();
   return true;
 }
 
@@ -1812,7 +1850,7 @@ async function waitForChain({
       return stop(
         `the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log}); a journey may have left its gate shut (local-test-chain.mjs gate open)`,
       );
-    await pause(500);
+    await pause(50);
   }
 }
 

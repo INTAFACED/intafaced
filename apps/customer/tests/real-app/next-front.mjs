@@ -21,22 +21,29 @@ export const expectFront = (page, front) =>
     .toBe(front);
 
 const windowOf = (page) => page.getByRole('dialog');
-/** The card of the trading account: whose it is, and the way out. */
+/** The person's own name at the top of Home: whose it is, and behind it the way out. */
+const nameAbove = (page) => page.locator('.me > button');
+/** The desk says whose it is in the card of the trading account. */
 async function accountCard(page) {
   await page.getByRole('button', { name: 'Trading account', exact: true }).click({ timeout: 30_000 });
   const card = page.getByRole('dialog', { name: 'Trading account', exact: true });
   await expect(card).toBeVisible();
   return card;
 }
-/** Signs out where the new front offers it. */
-export const signOutThere = async (page) => (await accountCard(page)).getByRole('button', { name: 'Sign out', exact: true }).click();
-/** Presses what the new front offers a visitor for signing in. */
-export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 export async function expectSignedIn(page, { handle }) {
+  if (!new URL(page.url()).pathname.startsWith('/trade/'))
+    return expect(nameAbove(page), 'Home says whose it is').toHaveText(handle, { timeout: 30_000 });
   await expect(await accountCard(page)).toContainText(handle, { timeout: 20_000 });
   await page.keyboard.press('Escape');
   await expect(windowOf(page)).toHaveCount(0);
 }
+/** Signs out where Home offers it. */
+export async function signOutThere(page) {
+  await nameAbove(page).click({ timeout: 30_000 });
+  await page.locator('.me').getByRole('button', { name: 'Sign out', exact: true }).click();
+}
+/** Presses what the new front offers a visitor for signing in. */
+export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 
 /** Room for a whole step: it opens the desk, looks at the money and comes back. The heaviest one spent 7,900 of the TEST venue's 20,000. */
 const STEP_WEIGHT = 10_000;

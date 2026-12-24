@@ -101,7 +101,7 @@ describe('founder desk scopes', () => {
       'pay:read',
       'pay:payout',
       'admin:reed',
-      'token:read',
+      'tax:read',
       'admin:read,',
     ]) {
       expect(() => parseFounderSessionScopes(raw), raw).toThrow(FounderScopeInvalidError);

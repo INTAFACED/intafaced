@@ -1,0 +1,345 @@
+/** What the shown weeks made: the one figure with its way there, what it came from, and the best and the worst of it. */
+import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
+import type { Dec, Trade } from '../../plug.ts';
+import type { Day, Sums } from '../../plug/money.ts';
+import { Face, Sign, cash, day, tone, usePlug, useSize } from '../columns/kit.tsx';
+import { Why, useGap } from '../columns/state.tsx';
+import { baseOf } from '../columns/trail.ts';
+import { ENDED, daySpan, keyDay, longDay, together, useRoom } from './activity-look.ts';
+import { Lens, Title } from './parts.tsx';
+import { Pane } from './pool.tsx';
+
+/** The sum on its way through the days. The line runs level where nothing was booked, and the hand reads it day by day. */
+function Course({ days, trades }: { days: readonly Day[]; trades: ReadonlyMap<string, readonly Trade[]> }): JSX.Element {
+  const { look, put, light } = useRoom(),
+    [box, { w, h }] = useSize<HTMLDivElement>(),
+    [at, stand] = useState<number | null>(null),
+    start = days[0] ? Number(days[0].soFar) - Number(days[0].booked) : 0,
+    vs = [0, ...days.map((d) => Number(d.soFar) - start)];
+  const lo = Math.min(...vs),
+    hi = Math.max(...vs),
+    X = (i: number): number => 3 + (i / Math.max(1, vs.length - 1)) * (w - 6),
+    Y = (v: number): number => 8 + (1 - (v - lo) / (hi - lo || 1)) * (h - 16),
+    zero = Math.max(0, Y(0));
+  const d = vs.map((v, i) => (i ? `H${X(i).toFixed(1)}V${Y(v).toFixed(1)}` : `M${X(0)} ${Y(v).toFixed(1)}`)).join(''),
+    picked = days.findIndex((x) => x.at === look.span?.from && look.span.to - look.span.from < 100_000_000),
+    i = at ?? (picked >= 0 ? picked : null),
+    on = i === null ? null : days[i]!;
+  const find = (e: { clientX: number; currentTarget: Element }): number =>
+    Math.max(
+      0,
+      Math.min(
+        days.length - 1,
+        Math.ceil(((e.clientX - e.currentTarget.getBoundingClientRect().left - 3) / (w - 6)) * (vs.length - 1)) - 1,
+      ),
+    );
+  // The name of the day goes to the corner beside its mark where the line leaves it room.
+  const tip = (): CSSProperties => {
+    const x = X(i! + 1),
+      wide = 190;
+    let best: CSSProperties = {},
+      least = Infinity;
+    for (const right of x > w * 0.5 ? [false, true] : [true, false])
+      for (const top of [true, false]) {
+        const a = right ? x + 10 : x - 10 - wide,
+          z = a + wide;
+        if (a < 0 || z > w) continue;
+        const ys = vs.filter((_, n) => X(n + 1) > a - 4 && X(n) < z + 4).map(Y),
+          hits = ys.filter((y) => (top ? y < 20 : y > h - 18)).length;
+        if (hits < least) {
+          least = hits;
+          best = { ...(right ? { left: x + 10 } : { right: w - x + 10 }), ...(top ? { top: -2 } : { bottom: -2 }) };
+        }
+      }
+    return best;
+  };
+  return (
+    <div
+      className="a-course"
+      ref={box}
+      onPointerMove={(e) => {
+        const n = find(e);
+        if (n !== at) {
+          stand(n);
+          light({ key: 'day', ids: new Set((trades.get(keyDay(days[n]!.at)) ?? []).map((t) => t.id)) });
+        }
+      }}
+      onPointerLeave={() => {
+        stand(null);
+        light(null);
+      }}
+      onClick={(e) => put({ span: daySpan(days[find(e)]!.at), open: null })}
+    >
+      {w && days.length ? (
+        <>
+          <svg width={w} height={h} aria-hidden>
+            <defs>
+              <clipPath id="a-over">
+                <rect width={w} height={zero} />
+              </clipPath>
+              <clipPath id="a-under">
+                <rect y={zero} width={w} height={h} />
+              </clipPath>
+            </defs>
+            <path className="z" d={`M0 ${zero}H${w}`} />
+            {(['over', 'under'] as const).map((k) => (
+              <g key={k} clipPath={`url(#a-${k})`} className={k === 'over' ? 'up' : 'down'}>
+                <path className="f" d={`${d}V${zero}H${X(0)}Z`} />
+              </g>
+            ))}
+            <path className="l" d={d} />
+            {on ? (
+              <>
+                <path className="z at" d={`M${X(i! + 1)} 0V${h}`} />
+                <circle cx={X(i! + 1)} cy={Y(vs[i! + 1]!)} r="3.5" />
+              </>
+            ) : null}
+          </svg>
+          {on ? (
+            <span className="a-tip" style={tip()}>
+              {longDay(on.at)}
+              <b className={tone(on.booked)}>{cash(on.booked, true)}</b>
+            </span>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+export function Lead({
+  sums,
+  days,
+  trades,
+  name,
+}: {
+  sums: Sums | null;
+  days: readonly Day[];
+  trades: ReadonlyMap<string, readonly Trade[]>;
+  name: string;
+}): JSX.Element {
+  const gap = useGap(usePlug().trades),
+    won = days.reduce((n, d) => n + d.won, 0),
+    lost = days.reduce((n, d) => n + d.lost, 0),
+    [whole, cents] = (sums ? cash(sums.earned, true) : gap).split('.');
+  const fact = (n: string, v: ReactNode, more?: ReactNode): JSX.Element => (
+    <div>
+      <span>{n}</span>
+      <b>{v}</b>
+      {more}
+    </div>
+  );
+  return (
+    <Pane className="a-lead" label="What trading made">
+      <div className="a-made">
+        <h2>{name}</h2>
+        <strong className={tone(sums?.earned)}>
+          {whole}
+          {cents ? <i>.{cents}</i> : null}
+        </strong>
+      </div>
+      <Course days={days} trades={trades} />
+      <div className="a-facts">
+        {fact('Trades that ended', <span className={tone(sums?.closed)}>{cash(sums?.closed, true)}</span>)}
+        {fact('Funding', <span className={tone(sums?.funding)}>{cash(sums?.funding, true)}</span>)}
+        {fact('Fees', <span className={tone(sums?.fees)}>{cash(sums?.fees, true)}</span>)}
+        {fact(
+          'Won',
+          won + lost ? `${won} of ${won + lost}` : '–',
+          won + lost ? (
+            <i className="a-split">
+              <i style={{ width: `${(won / (won + lost)) * 100}%` }} />
+            </i>
+          ) : undefined,
+        )}
+      </div>
+    </Pane>
+  );
+}
+
+type By = 'coin' | 'end' | 'side';
+interface Group {
+  key: string;
+  name: string;
+  face: ReactNode;
+  all: readonly Trade[];
+  sum: Dec;
+}
+export function Sources({ trades }: { trades: readonly Trade[] }): JSX.Element {
+  const plug = usePlug(),
+    { look, put, light, lit } = useRoom(),
+    [by, turn] = useState<By>('coin'),
+    [pin, hold] = useState<string | null>(null);
+  const groups = useMemo<Group[]>(() => {
+    const m = new Map<string, Trade[]>();
+    for (const t of trades) {
+      const k = by === 'coin' ? t.market : by === 'end' ? t.ended : t.side;
+      m.set(k, [...(m.get(k) ?? []), t]);
+    }
+    return [...m]
+      .map(([key, all]) => ({
+        key,
+        all,
+        sum: together(all),
+        name:
+          by === 'coin'
+            ? baseOf(plug, key)
+            : by === 'end'
+              ? { target: 'Target reached', stop: 'Stopped', 'by hand': 'Ended by hand', liquidation: 'Liquidated' }[key]!
+              : key === 'long'
+                ? 'Long'
+                : 'Short',
+        face:
+          by === 'coin' ? (
+            <Face of={baseOf(plug, key)} share={key.includes(':')} />
+          ) : (
+            <Sign
+              of={
+                by === 'end'
+                  ? { target: 'check', stop: 'shut', 'by hand': 'person', liquidation: 'warn' }[key]!
+                  : key === 'long'
+                    ? 'chart'
+                    : 'out'
+              }
+            />
+          ),
+      }))
+      .sort((a, b) => Number(b.sum) - Number(a.sum));
+  }, [trades, by, plug]);
+  const vs = groups.map((g) => Number(g.sum)),
+    lo = Math.min(0, ...vs),
+    hi = Math.max(0, ...vs),
+    X = (v: number): number => ((v - lo) / (hi - lo || 1)) * 100,
+    show = (g: Group | null): void => light(g ? { key: g.key, ids: new Set(g.all.map((t) => t.id)) } : null);
+  const press = (g: Group): void => {
+      if (by === 'coin') {
+        const on = look.market === g.key;
+        put({ market: on ? null : g.key, open: null });
+        hold(null);
+      } else {
+        const on = pin === g.key;
+        hold(on ? null : g.key);
+        show(on ? null : g);
+      }
+    },
+    back = (): void => {
+      const g = groups.find((x) => x.key === (by === 'coin' ? look.market : pin));
+      show(g ?? null);
+    };
+  return (
+    <Pane className="a-from" label="Where it came from">
+      <header className="title">
+        <h2>Made by</h2>
+        <Lens<By>
+          of={[
+            ['coin', 'Coin'],
+            ['side', 'Side'],
+            ['end', 'Ending'],
+          ]}
+          on={by}
+          set={(v) => {
+            turn(v);
+            hold(null);
+            light(null);
+          }}
+          label="Where it came from"
+        />
+      </header>
+      <div className="list" onPointerLeave={back}>
+        {groups.map((g) => {
+          const v = Number(g.sum),
+            won = g.all.filter((t) => Number(t.result) > 0).length;
+          return (
+            <button
+              key={g.key}
+              type="button"
+              className={`item a-src${lit?.key === g.key ? ' on' : ''}`}
+              aria-pressed={by === 'coin' ? look.market === g.key : pin === g.key}
+              onPointerEnter={() => show(g)}
+              onFocus={() => show(g)}
+              onBlur={back}
+              onClick={() => press(g)}
+            >
+              {g.face}
+              <span className="name">{g.name}</span>
+              <i className="a-bar">
+                <i style={{ left: `${X(0)}%` }} />
+                <b
+                  className={v >= 0 ? 'up' : 'down'}
+                  style={{ left: `${Math.min(X(0), X(v))}%`, width: `${Math.max(0.8, Math.abs(X(v) - X(0)))}%` }}
+                />
+              </i>
+              <span className="n won">
+                {won}
+                <small> of {g.all.length}</small>
+              </span>
+              <span className={`n fig ${tone(g.sum)}`}>{cash(g.sum, true)}</span>
+            </button>
+          );
+        })}
+        {groups.length ? null : <p className="words">No trade ended in these weeks.</p>}
+      </div>
+    </Pane>
+  );
+}
+export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element {
+  const plug = usePlug(),
+    [box, { h }] = useSize<HTMLDivElement>(),
+    n = Math.max(1, Math.floor(h / 30)),
+    all = useMemo(() => [...trades].sort((a, b) => Number(b.result) - Number(a.result)), [trades]),
+    won = all.filter((t) => Number(t.result) > 0).slice(0, n),
+    lost = all
+      .filter((t) => Number(t.result) < 0)
+      .reverse()
+      .slice(0, n),
+    top = Math.max(1, ...[won[0], lost[0]].map((t) => Math.abs(Number(t?.result ?? 0))));
+  return (
+    <>
+      <Pane className="a-best" label="The best trades">
+        <Title>The best</Title>
+        <div className="a-rows" ref={box}>
+          {won.map((t) => (
+            <One key={t.id} t={t} top={top} />
+          ))}
+          {won.length ? null : <Why what="Your trades" of={[plug.trades]} none="None yet." />}
+        </div>
+      </Pane>
+      <Pane className="a-worst" label="The worst trades">
+        <Title>The worst</Title>
+        <div className="a-rows">
+          {lost.map((t) => (
+            <One key={t.id} t={t} top={top} />
+          ))}
+          {lost.length ? null : <Why what="Your trades" of={[plug.trades]} none="None yet." />}
+        </div>
+      </Pane>
+    </>
+  );
+}
+/** A press shows its day in the calendar and opens it in the list. */
+function One({ t, top }: { t: Trade; top: number }): JSX.Element {
+  const plug = usePlug(),
+    { look, put, light } = useRoom(),
+    b = baseOf(plug, t.market),
+    lit = (): void => light({ key: t.id, ids: new Set([t.id]) }),
+    v = Number(t.result);
+  return (
+    <button
+      type="button"
+      className={`item a-one${look.open === t.id ? ' on' : ''}`}
+      onPointerEnter={lit}
+      onPointerLeave={() => light(null)}
+      onFocus={lit}
+      onBlur={() => light(null)}
+      onClick={() => put({ span: daySpan(t.closedAt), market: null, kind: 'all', text: '', open: t.id })}
+    >
+      <i className={`a-wash ${v > 0 ? 'up' : 'down'}`} style={{ width: `${(Math.abs(v) / top) * 100}%` }} />
+      <Face of={b} share={t.market.includes(':')} />
+      <span className="name">
+        {b} {t.side}
+        <small>{ENDED[t.ended]}</small>
+      </span>
+      <span className={`n ${tone(t.result)}`}>{cash(t.result, true)}</span>
+      <span className="n far">{day(t.closedAt)}</span>
+    </button>
+  );
+}

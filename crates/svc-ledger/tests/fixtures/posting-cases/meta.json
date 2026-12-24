@@ -1,16 +1,5 @@
 {
-  "services": [
-    "svc-agents",
-    "svc-bank",
-    "svc-campaigns",
-    "svc-identity",
-    "svc-ops",
-    "svc-p2p",
-    "svc-pay",
-    "svc-token",
-    "svc-trade",
-    "svc-unknown"
-  ],
+  "services": ["svc-agents", "svc-bank", "svc-campaigns", "svc-identity", "svc-ops", "svc-p2p", "svc-pay", "svc-trade", "svc-unknown"],
   "meta": [
     {
       "module": "ledger",

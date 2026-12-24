@@ -42,6 +42,8 @@ export interface Moved {
   /** What closing made before fees, and the funding. In dollars. */
   readonly closed: Scaled;
   readonly funding: Scaled;
+  /** A futures trade: how much was bought, below zero sold, and what that came to at its price. */
+  readonly traded?: { readonly market: MarketId; readonly size: Scaled; readonly paid: Scaled };
   /** Where a move between their own places ends. */
   readonly to: Where | null;
   /** The other end when that is somebody else, or nobody knows who: their address. */
@@ -189,6 +191,7 @@ function trades(fills: readonly VenueFill[], paid: readonly VenueFundingPayment[
         // what a coin made by its price is told by the coins, not a second time by the trade
         closed: perp ? of(one.realisedPnl) : ZERO,
         funding: ZERO,
+        ...(perp ? { traded: { market: one.symbol, size: got, paid: -gave } } : {}),
         other: null,
         to: null,
       };

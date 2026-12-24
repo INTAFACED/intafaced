@@ -924,7 +924,7 @@ export class VenueSpotConditionals {
     if (order.filled === ZERO) return ZERO;
     const venue = await this.deps.door.venue();
     const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === row.symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
     const lot = market?.lotSize ?? ZERO;
     if (row.side === 'sell') return floorTo(order.filled, lot);
     const base = market?.baseAsset ?? '';

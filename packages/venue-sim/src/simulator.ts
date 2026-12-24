@@ -576,6 +576,22 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       minLeadMs === null ? rest : { ...rest, scheduledCancel: { minLeadMs, ...(firesPerDay !== undefined ? { firesPerDay } : {}) } };
   }
 
+  private readonly scheduledCancelListeners = new Set<() => void>();
+
+  onScheduledCancel(listener: () => void): () => void {
+    this.scheduledCancelListeners.add(listener);
+    return () => {
+      this.scheduledCancelListeners.delete(listener);
+    };
+  }
+
+  hasScheduledCancels(): boolean {
+    for (const state of this.accounts.values()) {
+      if (state.scheduled.cancelsAt !== null) return true;
+    }
+    return false;
+  }
+
   runScheduledCancels(): number {
     const now = this.clock();
     let total = 0;
@@ -4133,6 +4149,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       }
       case 'schedule_cancel':
         state.scheduled = { ...state.scheduled, cancelsAt: intent.time === null ? null : new Date(intent.time) };
+        if (intent.time !== null) {
+          for (const listener of this.scheduledCancelListeners) listener();
+        }
         return accepted(null, null);
       case 'cancel_order': {
         const cloid = cloidOf(intent.clientOrderKey);

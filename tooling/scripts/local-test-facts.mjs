@@ -140,7 +140,6 @@ const BASE_PORTS = {
   trade: 14504,
   pay: 14506,
   bank: 14509,
-  token: 14503,
   agents: 14507,
   p2p: 14508,
   notify: 14510,
@@ -150,7 +149,6 @@ const BASE_PORTS = {
   ops: 14519,
   protocol: 14520,
   indexer: 14524,
-  dex: 14529,
   campaigns: 14522,
   ws: 14523,
   // LOCAL TEST statements of each rail stand-in's own records, read by svc-ledger's per-rail outside controls

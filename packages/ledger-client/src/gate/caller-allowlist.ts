@@ -29,7 +29,6 @@ export const LEDGER_POST_ALLOWLIST = {
   'svc-ops': {},
   'svc-p2p': {},
   'svc-pay': {},
-  'svc-token': {},
   'svc-trade': {
     builderFeeEarn: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-poster.ts'),
     builderFeeReceive: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-collect.ts'),

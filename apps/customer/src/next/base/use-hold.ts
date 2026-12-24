@@ -1,18 +1,27 @@
 /**
  * Press and hold until it fills, with a finger, the mouse or Enter. Letting go early sends nothing, also when the page stalls: only pictures drawn
- * while it was held count, so a page that stood still for a moment never takes a short touch for a long one.
+ * while it was held count, so a page that stood still for a moment never takes a short touch for a long one. A busy machine also tells the page late
+ * that the hand has left, up to a second late. So where the page stood still or heard late during the hold, a full button waits for the hand to leave,
+ * which says how long it truly was there, or for LATE without such news. Everywhere else it goes out the moment it is full. Sliding off it is letting
+ * go; the whole window is listened to for that, because the browser may stop sending the moves to the button. What is sent is what stood there when
+ * the press began: a review that is read again meanwhile ends the hold, and is never the one that goes out.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 export const HOLD = 650;
 /** The most one picture can count for. A stall of a second is one picture. */
 const STEP = 50;
+/** How far a hand may slip over the edge, in px, before it has left. */
+const SLIP = 14;
+/** How long a full button waits for late news of the hand, and how much the page may have lost before it does, both in ms. */
+const LATE = 1500,
+  LOST = 80;
 export interface Holding {
   held: boolean;
   on: {
     onPointerDown(e: PointerEvent): void;
-    onPointerUp(): void;
     onPointerCancel(): void;
+    onLostPointerCapture(): void;
     onBlur(): void;
     onKeyDown(e: KeyboardEvent): void;
     onKeyUp(e: KeyboardEvent): void;
@@ -20,33 +29,100 @@ export interface Holding {
 }
 export function useHold(off: boolean, go: () => void): Holding {
   const [held, hold] = useState(false),
-    frame = useRef(0),
-    run = useRef(go);
+    run = useRef(go),
+    shut = useRef(off),
+    now = useRef<{ end(): void; left(at: number): void } | null>(null);
   run.current = go;
+  shut.current = off;
   const stop = (): void => {
-      cancelAnimationFrame(frame.current);
-      hold(false);
-    },
-    start = (): void => {
-      if (off) return;
-      cancelAnimationFrame(frame.current);
-      hold(true);
-      let was = performance.now(),
-        sum = 0;
-      const tick = (): void => {
-        const now = performance.now();
-        sum += Math.min(STEP, now - was);
-        was = now;
-        if (sum < HOLD) {
-          frame.current = requestAnimationFrame(tick);
-          return;
-        }
-        hold(false);
-        run.current();
-      };
-      frame.current = requestAnimationFrame(tick);
+    const h = now.current;
+    if (!h) return;
+    now.current = null;
+    h.end();
+    hold(false);
+  };
+  /** `began`: when the hand came down, on the clock of the events. `hand`: the button and the pointer on it; Enter has none. */
+  const start = (began: number, hand?: { on: Element; id: number }): void => {
+    if (off) return;
+    stop();
+    hold(true);
+    const send = run.current,
+      first = performance.now();
+    let was = first,
+      sum = 0,
+      late = Math.max(0, was - began),
+      frame = 0,
+      wait: ReturnType<typeof setTimeout> | undefined;
+    const done = (): void => {
+      stop();
+      send();
     };
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+    const heard = (e: Event): void => {
+      late = Math.max(late, performance.now() - e.timeStamp);
+    };
+    const move = (e: globalThis.PointerEvent): void => {
+      if (e.pointerId !== hand!.id) return;
+      heard(e);
+      const b = hand!.on.getBoundingClientRect();
+      if (e.clientX < b.left - SLIP || e.clientX > b.right + SLIP || e.clientY < b.top - SLIP || e.clientY > b.bottom + SLIP) stop();
+    };
+    // It was full and the hand left while it waited: it counts when the hand truly held that long.
+    const left = (at: number): void => {
+      if (sum >= HOLD && at - began >= HOLD && !shut.current) done();
+      else stop();
+    };
+    const up = (e: globalThis.PointerEvent): void => {
+      if (e.pointerId !== hand!.id) return;
+      if (e.type === 'pointerup') left(e.timeStamp);
+      else stop();
+    };
+    const tick = (): void => {
+      if (shut.current) {
+        stop();
+        return;
+      }
+      const t = performance.now();
+      sum += Math.min(STEP, t - was);
+      was = t;
+      if (sum < HOLD) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
+      // Also when all is well it lets what already waits in line be told first.
+      wait = setTimeout(
+        () => {
+          if (shut.current) stop();
+          else done();
+        },
+        late > LOST || t - first - sum > LOST ? LATE : 0,
+      );
+    };
+    if (hand) {
+      addEventListener('pointermove', move, true);
+      addEventListener('pointerup', up, true);
+      addEventListener('pointercancel', up, true);
+    }
+    addEventListener('blur', stop);
+    now.current = {
+      left,
+      end: () => {
+        cancelAnimationFrame(frame);
+        clearTimeout(wait);
+        removeEventListener('pointermove', move, true);
+        removeEventListener('pointerup', up, true);
+        removeEventListener('pointercancel', up, true);
+        removeEventListener('blur', stop);
+      },
+    };
+    frame = requestAnimationFrame(tick);
+  };
+  useEffect(
+    () => () => {
+      now.current?.end();
+      now.current = null;
+    },
+    [],
+  );
   // A review that is read again, or refused, while it is held is no longer the one that was looked at.
   useEffect(() => {
     if (off) stop();
@@ -62,16 +138,16 @@ export function useHold(off: boolean, go: () => void): Holding {
       onPointerDown: (e) => {
         if (e.button) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        start();
+        start(e.timeStamp, { on: e.currentTarget, id: e.pointerId });
       },
-      onPointerUp: stop,
       onPointerCancel: stop,
+      onLostPointerCapture: stop,
       onBlur: stop,
       onKeyDown: (e) => {
-        if (key(e) && !e.repeat) start();
+        if (key(e) && !e.repeat) start(e.timeStamp);
       },
       onKeyUp: (e) => {
-        if (key(e)) stop();
+        if (key(e)) now.current?.left(e.timeStamp);
       },
     },
   };

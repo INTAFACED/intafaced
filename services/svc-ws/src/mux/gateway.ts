@@ -64,27 +64,56 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
   const alive = new WeakSet<WebSocket>();
   let closed = false;
 
-  const heartbeat = setInterval(() => {
-    for (const ws of wss.clients) {
-      if (!alive.has(ws)) {
-        ws.terminate();
-        continue;
-      }
-      alive.delete(ws);
-      try {
-        ws.ping();
-      } catch {
-        ws.terminate();
-      }
-    }
-  }, heartbeatMs);
-  heartbeat.unref?.();
-
   const sweepIdle = (now: number): void => {
     for (const session of [...sessions]) if (session.idleExpired(now)) session.closeIdle();
   };
-  const idleSweep = setInterval(() => sweepIdle(Date.now()), Math.max(250, Math.floor(idleMs / 4)));
-  idleSweep.unref?.();
+  const idleSweepMs = Math.max(250, Math.floor(idleMs / 4));
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+  let idleSweep: ReturnType<typeof setInterval> | null = null;
+  const syncTimers = () => {
+    if (!closed && (sessions.size > 0 || wss.clients.size > 0)) {
+      if (!heartbeat) {
+        heartbeat = setInterval(() => {
+          if (sessions.size === 0 && wss.clients.size === 0) {
+            syncTimers();
+            return;
+          }
+          for (const ws of wss.clients) {
+            if (!alive.has(ws)) {
+              ws.terminate();
+              continue;
+            }
+            alive.delete(ws);
+            try {
+              ws.ping();
+            } catch {
+              ws.terminate();
+            }
+          }
+        }, heartbeatMs);
+        heartbeat.unref?.();
+      }
+      if (!idleSweep) {
+        idleSweep = setInterval(() => {
+          if (sessions.size === 0) {
+            syncTimers();
+            return;
+          }
+          sweepIdle(Date.now());
+        }, idleSweepMs);
+        idleSweep.unref?.();
+      }
+      return;
+    }
+    if (heartbeat) {
+      clearInterval(heartbeat);
+      heartbeat = null;
+    }
+    if (idleSweep) {
+      clearInterval(idleSweep);
+      idleSweep = null;
+    }
+  };
 
   return {
     get connections() {
@@ -137,6 +166,7 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
         }
         sessions.add(session);
         alive.add(ws);
+        syncTimers();
         ws.on('pong', () => alive.add(ws));
         ws.on('message', (data, isBinary) => {
           if (isBinary) session.onBinary();
@@ -146,14 +176,14 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
         ws.on('close', () => {
           session.onClose();
           sessions.delete(session);
+          syncTimers();
         });
       });
     },
 
     async close(reason: string) {
       closed = true;
-      clearInterval(heartbeat);
-      clearInterval(idleSweep);
+      syncTimers();
       const copy = resolveWsCopy(reason);
       for (const session of [...sessions]) session.close(CLOSE_GOING_AWAY, copy);
       for (const ws of wss.clients) ws.close(CLOSE_GOING_AWAY, closeReason(copy));
