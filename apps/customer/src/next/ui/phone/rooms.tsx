@@ -722,10 +722,11 @@ export function ActivityRoom(): JSX.Element {
       </div>
       {by.map((d, i) => {
         const date = new Date(d.rows[0]!.at).toDateString(),
-          booked = what === 'all' || what === 'trades' ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
+          own = what === 'all' || what === 'trades',
+          booked = own ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
           whole = !!booked || !(cut && i === by.length - 1),
-          // The day's own figure has its funding inside, which these lines leave out: until it is read, no other one stands in its place.
-          sum = booked ?? (what === 'money' ? '0' : what === 'trades' && !days ? null : summed(daily.get(date) ?? []));
+          // The day's own figure has more inside, such as what a transfer cost: until the month is read, no other one stands in its place.
+          sum = booked ?? (what === 'money' ? '0' : own && !days ? null : summed(daily.get(date) ?? []));
         return (
           <Pane key={d.name} className="dayof" label={d.name}>
             <Title more={whole && sum && !isZero(sum) ? <span className={tone(sum)}>{cash(sum, true)}</span> : null}>{d.name}</Title>
