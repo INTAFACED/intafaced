@@ -321,10 +321,16 @@ it('says the same about an account that was only read, and nothing that isn’t 
     }).read();
     return known.is === 'known' ? known.value : null;
   };
-  expect(read({})?.first?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
+  expect(read({})?.first).toMatchObject({
+    words: 'Your BTC short has no stop. A 5% rise costs about $4,500.',
+    stands: 'Your BTC short has no stop.',
+  });
   expect(read({})?.past).toMatchObject({ state: 'unread', words: 'What was traded before comes along with the copy.' });
   const two = { trades: [short, { ...short, market: 'SOL-PERP' }] };
-  expect(read(two)?.all.map((one) => one.id)).toEqual(['no stop', 'if everything moves']);
+  expect(read(two)?.all.map((one) => [one.id, one.stands])).toEqual([
+    ['no stop', 'Your BTC short has no stop.'],
+    ['if everything moves', ''],
+  ]);
   // an order elsewhere opens a trade on the way, at a price that isn't known
   const opens = { symbol: 'ETH-PERP', side: 'buy', status: 'open', remaining: '2', reduceOnly: false, price: '2000' };
   expect(read(two, [opens])?.all.map((one) => one.id)).toEqual(['no stop']);
