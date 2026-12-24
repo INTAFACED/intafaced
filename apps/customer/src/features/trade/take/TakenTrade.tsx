@@ -268,10 +268,10 @@ function Mine({
   const plan = planOf(trade, terms, market, best, builderBps);
   const mine = account.positions.data?.value ?? null;
   const holds = (list: NonNullable<typeof mine>) => list.some((one) => one.symbol === market.symbol && dec(one.size) !== ZERO);
-  if (plan.offer?.is === 'too_late')
+  if (plan.offer?.is === 'too_late' || plan.offer?.is === 'stop_at_entry')
     return (
       <div role="status" data-testid="taken-trade-late">
-        <Said title={t('Too late')} why={t('Too late why')} />
+        <Said title={t('Too late')} why={t(plan.offer.is === 'too_late' ? 'Too late why' : 'Stop at entry why')} />
       </div>
     );
   if (plan.offer?.is === 'no_price' || best === null)

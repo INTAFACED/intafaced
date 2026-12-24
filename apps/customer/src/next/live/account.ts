@@ -39,8 +39,8 @@ const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 type Load<T> = (venue: VenueApi, owner: string, signal: AbortSignal) => Promise<ApiResult<{ value: T; asOf: string }>>;
 
 /** One read about the person's own wallet, under the key the old desk uses for it. */
-export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS): (get: Get) => Answer<T> {
-  const of = perKey((address) => read(key(address), (signal) => load(venue.read(), address, signal), everyMs));
+export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS, retryMs = everyMs): (get: Get) => Answer<T> {
+  const of = perKey((address) => read(key(address), (signal) => load(venue.read(), address, signal), everyMs, undefined, retryMs));
   return (get) => {
     const { address, unknown } = get(owner);
     if (address) return answered(get(of(address)));

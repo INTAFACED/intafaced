@@ -3,8 +3,8 @@ import { parseAmount } from '../../../shared/money';
 import type { AccountRecord, VenueFill, VenueMarket, VenueOrder, VenuePosition } from '../venue-api';
 import { sizeFromRisk } from '../screen/futures/risk-strip';
 import { pack, unpack, type Claim } from './code';
-import { offerOf, type BestRead } from './plan';
-import { claimOf, lookUp, runsOf } from './record';
+import { offerOf, termsOf, type BestRead } from './plan';
+import { claimOf, lookUp, runsOf, type SharedTrade } from './record';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const MARKET = 'ZZZ-PERP';
@@ -119,6 +119,19 @@ describe('taking it', () => {
     expect(offer('short', '110.3', null, '97.5', '97.6')).toEqual({ is: 'open', limit: '97.5' });
     expect(offer('short', '110.3', null, '97.4', '97.5')).toEqual({ is: 'too_late' });
     expect(offer('long', '101', null, '100', '100.1')).toEqual({ is: 'too_late' });
+  });
+
+  // Catches: "the price has moved too far" for a trade whose stop was moved to its entry, however little the price moved.
+  it('says that their stop stands at their entry, and offers no order without a loss to size it by', () => {
+    const theirs = (side: 'long' | 'short', stop: string) =>
+      termsOf({ side, entry: '100', stop: { price: stop }, target: null } as SharedTrade, '', market, at('100', '100.1'));
+    for (const [side, stop] of [
+      ['long', '100'],
+      ['long', '101'],
+      ['short', '99.5'],
+    ] as const)
+      expect(theirs(side, stop)).toMatchObject({ offer: { is: 'stop_at_entry' }, limit: null });
+    expect(theirs('long', '90').offer).toMatchObject({ is: 'open' });
   });
 
   // Catches: a size counted from the price on the screen, or without a fee, that loses more than the reader typed.

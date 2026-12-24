@@ -83,6 +83,11 @@ function agreed({ market, found, best, barred }: Seen, ownStop: string): { worst
   const { offer, own, limit, stop } = termsOf(theirs, ownStop, market, best);
   if (offer?.is === 'too_late')
     return no('next.shared_too_late', 'Too late: the price has moved more than a quarter of the way to their stop or their target.');
+  if (offer?.is === 'stop_at_entry')
+    return no(
+      'next.shared_stop_at_entry',
+      'Too late: their stop now stands at their entry or past it, so there’s no loss left to size yours by.',
+    );
   if (best === null || offer?.is === 'no_price') return no('next.no_price', 'The price can’t be read right now. We keep trying.');
   if (stop === '')
     return no('next.shared_needs_stop', 'They may have a stop that the exchange doesn’t show. Yours needs one here: set it.');

@@ -10,10 +10,12 @@ import * as account from '../account';
 import { answered, api, owner, read, userId, venueStatus } from '../services';
 import { all, derive, has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import { movedOf, type Arrived, type Departed, type Moved, type Passed } from './moved';
-import { mine, spending } from './reads';
+import { intoSpending, mine, spending } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
-const LONG_MS = 60_000;
+/** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
+const LONG_MS = 600_000;
+const AGAIN_MS = 15_000;
 
 /** A list the exchange doesn't keep is an empty one: nothing of that kind can have happened there. */
 const orNone = async <T>(
@@ -24,16 +26,18 @@ const orNone = async <T>(
   if (none) return { ok: true, data: { value: [], asOf: new Date().toISOString() } };
   return now.ok ? { ok: true, data: { value: [...now.data.value], asOf: now.data.asOf } } : now;
 };
-/** From the first day on. The last week of the same comes in faster by its own read, and both are joined. */
+/** From the first day on. */
 const allFills = account.own<VenueFill[]>(
   (one) => `next-fills-all:${one}`,
   (from, one, signal) => orNone(from.fills(one, BEGINNING, signal)),
   LONG_MS,
+  AGAIN_MS,
 );
 const allFunding = account.own<VenueFundingPayment[]>(
   (one) => `next-funding-all:${one}`,
   (from, one, signal) => orNone(from.fundingPayments(one, BEGINNING, signal)),
   LONG_MS,
+  AGAIN_MS,
 );
 const departed = account.own<Departed[]>(
   (one) => `next-departures:${one}`,
@@ -246,7 +250,10 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   const passed = passages(get).flatMap(
     ({ name, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`) ?? [],
   );
-  const own = spending(get) === null ? [] : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
+  const bank = spending(get) !== null;
+  // without it a payment into Spending would read as money sent to a stranger
+  const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
+  const own = !bank ? [] : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   if (waits) return LOADING;
   const traded = newest(fills ?? [], account.readFills(get), (one) => one.fillId);
   const funding = newest(paid ?? [], account.funding(get), (one) => one.paymentId);
@@ -261,6 +268,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
     passed: passed.flatMap((one) => one.rows),
     own: own ?? [],
     door: get(venueStatus).up?.deposit?.address ?? null,
+    till: into?.address ?? null,
   });
   return {
     value: { moved, fills: traded, funding, passages: passed, gaps },
