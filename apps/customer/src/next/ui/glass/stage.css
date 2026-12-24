@@ -352,10 +352,17 @@
     & > .c-desk {
       grid-row: 1/3;
     }
+    & > .face {
+      grid-column: 1;
+    }
     & .c-name,
     & .c-price {
-      grid-column: 2;
+      grid-area: 1/2;
+      min-width: 0;
       margin: 0;
+    }
+    & .c-price {
+      grid-row: 2;
     }
     & .c-name p {
       display: block;
@@ -368,6 +375,7 @@
     }
     & .lens {
       --bp: 6px;
+      grid-column: 3;
     }
     & .c-desk {
       grid-column: 4;
