@@ -13,8 +13,9 @@
  *    `services/svc-<name>/dist/*` on restart while keeping `packages/*` and
  *    `node_modules/*` shared.
  *  - Per-service `SIGTERM`/`SIGINT`/`beforeExit`, `process.exit`, timers,
- *    `net.Server` instances, and stdout/stderr logs (`STATE/logs/<name>.log`)
- *    are tracked and cleaned up independently per hosted unit.
+ *    `net.Server` instances, `fetch` connections, and stdout/stderr logs
+ *    (`STATE/logs/<name>.log`) are tracked and cleaned up independently per
+ *    hosted unit.
  *  - All hosted service environments are passed in this process's OS `environ`
  *    at spawn time (`encodeHostSpawnEnv`) so `beta-host.mjs`'s `fundsCheck`
  *    audits every address via `/proc/<pid>/environ` and `/proc/<pid>/fd`.
@@ -354,6 +355,19 @@ function runHost(stateDir) {
   globalThis.setTimeout = wrappedSetTimeout;
   globalThis.clearTimeout = wrappedClearTimeout;
 
+  // 4b. Per-service connections for `fetch`. It keeps an idle connection for the next request and closes it with a plain timer,
+  // before the other side does. Shared, a unit's stop cleared that timer (4) and left the connection to the next caller, whose
+  // request could then meet the other side's close and be lost (#17383).
+  void globalThis.Headers; // Node only makes its shared agent, whose class is used here, once a part of `fetch` is touched.
+  const FetchAgent = globalThis[Symbol.for('undici.globalDispatcher.1')].constructor;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = function hostedFetch(input, init) {
+    const store = svcAls.getStore();
+    if (!store || init?.dispatcher) return realFetch(input, init);
+    store.fetchAgent ??= new FetchAgent();
+    return realFetch(input, { ...init, dispatcher: store.fetchAgent });
+  };
+
   // 5. Track every net.Server / http.Server opened inside a hosted service.
   const openSockets = new WeakMap();
   net.Server.prototype.listen = function trackedListen(...args) {
@@ -499,6 +513,7 @@ function runHost(stateDir) {
       }
       await invokeHandlers('beforeExit');
     } finally {
+      void ctx.fetchAgent?.destroy().catch(() => {});
       for (const h of ctx.intervals) realClearInterval(h);
       ctx.intervals.clear();
       for (const h of ctx.timeouts) realClearTimeout(h);
@@ -538,6 +553,7 @@ function runHost(stateDir) {
       timeouts: new Set(),
       servers: new Set(),
       customClose: null,
+      fetchAgent: null,
       stopping: false,
       exited: false,
       exitPromise,
