@@ -82,7 +82,7 @@ describe('what can hurt', () => {
       }).find((one) => one.kind === 'stop');
     expect(whole('-120700.24')).toMatchObject({
       cost: '190209',
-      when: 'from now, if it rises 223.4% to its stop',
+      when: 'from now, if it rises 223.4%',
       words: 'NEAR 223.4% higher: ≈−$190,209, 20% of equity from now if it fills at the stop. From its entry it then lost ≈$120,701.',
     });
     expect(whole('500')?.words).toMatch(/ From its entry it then made ≈\$500\.00\.$/);

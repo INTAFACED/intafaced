@@ -3,7 +3,8 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Draft, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
+import type { Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
+import { Brings, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
@@ -314,6 +315,17 @@ test('a refusal offers the order again, and a missing step only where nothing wo
   expect(buttons()).toContain('Open your wallet');
 });
 
+// Catches: Home's "Comes next" kept the loss from an earlier price beside the words "from now".
+test('what comes next is counted again with every price', () => {
+  const sol = (ahead: string): Position => partial<Position>({ market: 'SOL-PERP', stop: partial<Exit>({ trigger: '52', ahead }) as Exit });
+  const positions = cell<readonly Position[]>([sol('-1109.95')]);
+  const x = partial<Soon>({ id: 'stop:SOL-PERP', page: { k: 'exit', id: 'SOL', market: 'SOL-PERP', what: 'stop' }, brings: '-1109.95' });
+  draw(<Brings x={x} />, { positions });
+  expect(box.textContent).toBe('−$1,109.95');
+  act(() => positions.set([sol('-1114.32')]));
+  expect(box.textContent).toBe('−$1,114.32');
+});
+
 // Catches: a tick and "Done" over a turn that only closed the long, with the reason cut off in the middle.
 test('a trade that was turned says which side is open now, or that only the first half went through', () => {
   const markets = cell([partial<Market>({ id: 'ETH-PERP', base: 'ETH', kind: 'perp', priceStep: () => '0.1' })]),
@@ -346,4 +358,11 @@ test('a trade that was turned says which side is open now, or that only the firs
   expect(box.querySelector('h2')?.textContent).toBe('ETH short is open');
   expect(box.textContent).toContain('Your long made, after fees−$0.01');
   expect(box.querySelector('.slip > .tick')).not.toBeNull();
+  // The short is open and its stop was turned down: that never reads as if there were no short.
+  const bare = { ...done, state: 'refused', words: 'The exchange turned down the stop.' };
+  show(draft, out(done, done, bare), { records: record('opened'), markets, trades });
+  expect([box.querySelector('h2')?.textContent, box.querySelector('.slip > .tick')]).toEqual(['ETH short is open', null]);
+  expect(box.textContent).toContain(bare.words);
+  show(draft, out(done, done, bare), { records: cell<readonly OrderRecord[]>([]), markets });
+  expect(box.querySelector('h2')?.textContent).toBe('Not all of it is done');
 });

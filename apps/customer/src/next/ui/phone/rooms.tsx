@@ -662,7 +662,7 @@ export function ActivityRoom(): JSX.Element {
     }
     return m;
   }, [a]);
-  const rows = useMemo(() => rowsOf(a?.lines ?? [], what === 'funding' ? 'each' : 'day'), [a, what]),
+  const rows = useMemo(() => rowsOf(a?.lines ?? [], what === 'funding' ? 'each' : 'day', a?.more), [a, what]),
     cut = rows.length > many || !!a?.more,
     by: { name: string; rows: (typeof rows)[number][] }[] = [];
   for (const r of rows.slice(0, many)) {

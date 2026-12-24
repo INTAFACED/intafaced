@@ -260,7 +260,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className="warn">none</span>
               </Fact>
             ) : null}
-            {target.at && (target.makes !== null || !stop.whole) ? (
+            {target.at ? (
               <Fact name={`Target at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
@@ -497,7 +497,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         {closes && made.amount ? <Fact name={`It made, ${countsWords(made)}`}>{figureOf(made)}</Fact> : null}
         {r?.arrives?.asset === 'USDC' ? <Fact name="You got">{figureOf(made)}</Fact> : null}
         {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Fact} /> : null}
-        {turned && clear ? (
+        {turned && (clear || became === 'open') ? (
           <Fact name={`Your ${turned.side} made, after fees`}>
             <b className={tone(turned.result)}>{cash(turned.result, true)}</b>
           </Fact>

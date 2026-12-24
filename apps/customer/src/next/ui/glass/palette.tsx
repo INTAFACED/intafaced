@@ -1131,7 +1131,7 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             {cash(stop.whole, true)}
           </Pair>
         ) : null}
-        {target.at && (target.makes !== null || !stop.whole) ? (
+        {target.at ? (
           <Pair name={`Target at ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
             <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>

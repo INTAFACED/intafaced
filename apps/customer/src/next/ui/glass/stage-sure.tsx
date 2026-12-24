@@ -135,11 +135,13 @@ export function Ends({
             : 'all of it can go'}
         </small>
       </div>
-      <div className={`end${t ? '' : ' none'}`}>
-        <span>Target</span>
-        <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
-        <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
-      </div>
+      {target.held ? null : (
+        <div className={`end${t ? '' : ' none'}`}>
+          <span>Target</span>
+          <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
+          <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
+        </div>
+      )}
       {old && (s || t) ? (
         <p>
           {v.effect === 'shrinks'
@@ -662,7 +664,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
         {/* What the engine said at the press is only true as long as the order still waits. */}
         {filled || (r?.state && r.state !== 'waits') ? null : <Say>{plain(words)}</Say>}
         {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Tell} /> : null}
-        {turned && clear ? (
+        {turned && (clear || became === 'open') ? (
           <Tell name={`Your ${turned.side} made, after fees`}>
             <span className={tone(turned.result)}>{cash(turned.result, true)}</span>
           </Tell>

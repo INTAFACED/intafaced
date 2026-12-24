@@ -88,14 +88,14 @@ export const becameWords = (became: Became | null, b: string, side: string): str
         ? `${b} ${side} is open`
         : 'Your order filled';
 /**
- * The heading after a trade was turned around, `clear` when each of its two orders went through. Both go the same way, so the exchange's record of either
- * says which side was to open. One that only closed is no short and no "Done": it says what didn't happen.
+ * The heading after a trade was turned around, `clear` when everything of it went through. Both its orders go the same way, so the exchange's record of
+ * either says which side was to open. Whether it did open says only that record: a stop that was turned down leaves a part undone over a side that is open.
  */
 export function turnedWords(became: Became | null, b: string, clear: boolean, r: OrderRecord | null): string {
-  const side = r ? (r.side === 'buy' ? 'long' : 'short') : null;
-  if (clear) return side ? `${b} ${side} is open` : `${b} is turned around`;
-  const not = side ? `the ${side} didn’t open` : 'it didn’t turn around';
-  return became === 'closed' || became === 'smaller' ? `${becameWords(became, b, '')}, ${not}` : `${b}: ${not}`;
+  const side = r?.side === 'buy' ? 'long' : 'short';
+  if (became === 'closed' || became === 'smaller') return `${becameWords(became, b, '')}, the ${side} didn’t open`;
+  if (r && (clear || became === 'open')) return `${b} ${side} is open`;
+  return clear ? `${b} is turned around` : 'Not all of it is done';
 }
 /** What the side made that a turn closed, its fees and funding included. Null: nothing was turned, or it isn't read yet. */
 export function useTurned(draft: Draft, since: number | undefined): Trade | null {

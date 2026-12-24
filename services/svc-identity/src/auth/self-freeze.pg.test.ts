@@ -89,6 +89,31 @@ if (!available) {
       expect(rows).toHaveLength(1);
     });
 
+    // Catches: somebody whose account is broken into a second time, and who reads that every step is done already: those were the steps after the first.
+    it('gives a second break-in a list of its own, and the same one to a repeat', async () => {
+      const u = await person();
+      const start = () => auth.startCompromise({ userId: u.userId, actor: me, password: PASSWORD });
+      const mine = async () => (await auth.compromiseCase(u.userId, me))!;
+      const doneOf = async (item: string) => (await mine()).checklist.find((one) => one.item === item)!.doneAt;
+      const first = await start();
+      await auth.markCompromiseReviewed({ userId: u.userId, actor: me, item: 'devices' });
+      expect(await doneOf('devices')).not.toBeNull();
+      expect((await start()).caseId).toBe(first.caseId);
+      expect(await doneOf('devices')).not.toBeNull();
+
+      await db.sql`UPDATE account_self_freezes SET state = 'lifted', lifted_at = now() WHERE user_id = ${u.userId}`;
+      const second = await start();
+      expect(second.caseId).not.toBe(first.caseId);
+      expect(await doneOf('devices')).toBeNull();
+      expect((await mine()).id).toBe(second.caseId);
+      const rows = await db.sql<Array<{ id: string; state: string }>>`
+        SELECT id, state FROM compromise_cases WHERE user_id = ${u.userId} ORDER BY opened_at`;
+      expect(rows).toEqual([
+        { id: first.caseId, state: 'closed' },
+        { id: second.caseId, state: 'open' },
+      ]);
+    });
+
     it('refuses a wrong password and changes nothing', async () => {
       const u = await person();
       await expect(

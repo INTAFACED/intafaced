@@ -29,12 +29,13 @@ import {
   many,
   marketsBy,
   pct,
+  plain,
   tone,
   useKnown,
   usePlug,
   when,
 } from '../columns/kit.tsx';
-import { sharesOf, soon, swapped } from '../columns/home.tsx';
+import { Brings, sharesOf, soon, swapped } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -435,7 +436,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {visits ? firstCoins : null}
       {next.length ? (
         <Pane className="coming" label="Comes next">
-          <Title to={{ k: 'next' }} more={<span className="dim">by itself</span>}>
+          <Title to={{ k: 'next' }} more={<span className="dim">by itself, from now</span>}>
             Comes next
           </Title>
           {next.slice(0, 7).map((x) => (
@@ -450,7 +451,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
                   {x.at && x.market ? <em>{numberWords(Number(x.at), { maximumFractionDigits: 6 })}</em> : null}
                 </>
               }
-              mid={<span className={`lm ${x.brings ? tone(x.brings) : ''}`}>{x.brings ? cash(x.brings, true) : ''}</span>}
+              mid={<Brings x={x} className="lm" />}
               b={x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
             />
           ))}
@@ -1088,7 +1089,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'activity' }}
               face={<Sign of="chart" />}
-              name="Trades and fees"
+              name="Your trades, fees inside"
               mid={<span className="lm">{sum(is.trades)}</span>}
               b=""
             />
@@ -1099,7 +1100,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'line', id: e.id }}
               face={<Face of={baseOf(plug, e.market!)} share={isShare(plug, e.market!)} />}
-              name={swapped(plug, e) ?? e.words}
+              name={swapped(plug, e) ?? plain(e.words)}
               mid={<span className="lm" />}
               b={<span className="dim">{when(e.at)}</span>}
             />

@@ -7,7 +7,7 @@ import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } f
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
-import { sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
+import { Brings, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   costOf,
   Away,
@@ -433,7 +433,7 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
     fit = Math.max(3, Math.floor(h / 30));
   return (
     <Pane className={`coming${short ? ' short' : ''}`} label="Comes next">
-      <Title press={() => open('', { k: 'next' })} more={<span className="dim">by itself</span>}>
+      <Title press={() => open('', { k: 'next' })} more={<span className="dim">by itself, from now</span>}>
         Comes next
       </Title>
       <div className="list" ref={box}>
@@ -448,7 +448,7 @@ function Coming({ all, short }: { all: readonly Soon[]; short: boolean }): JSX.E
                 </small>
               ) : null}
             </span>
-            <span className={`n ${x.brings ? tone(x.brings) : ''}`}>{x.brings ? cash(x.brings, true) : ''}</span>
+            <Brings x={x} className="n" />
             <span className="n far">
               {x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
             </span>

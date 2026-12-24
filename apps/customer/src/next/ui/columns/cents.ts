@@ -12,7 +12,7 @@ export const gets = (of: Of): string => cash(of && round(of, 2, 'floor'));
 export const costs = (of: Of): string => cash(of && round(of, 2, 'ceil'));
 
 /** To the nearest cent; under a dime to more digits, so that a small fee is neither doubled by rounding nor shown as none. */
-const cut = (v: Dec, least: number): Dec =>
+export const cut = (v: Dec, least: number): Dec =>
   round(v, Math.max(least, cmp(abs(v), '0.1') >= 0 ? 2 : cmp(abs(v), '0.001') >= 0 ? 4 : 6), 'half-up');
 /** What was booked: a fee that was paid, what a trade made. Rounded the ordinary way: only what something can still cost is rounded up. */
 export const booked = (of: Of, plus = false, least = 2): string => {

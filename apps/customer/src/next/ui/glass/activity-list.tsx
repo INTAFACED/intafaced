@@ -74,7 +74,7 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
   const a = now ?? was.current,
     sums = a?.sums,
     narrowed = !!(look.span || look.market || text || look.kind !== 'all');
-  const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day').map(rowOf), [a, look.kind]),
+  const rows = useMemo(() => rowsOf(a?.lines ?? [], look.kind === 'funding' ? 'hour' : 'day', a?.more).map(rowOf), [a, look.kind]),
     /** Lines that stand together count as one, so who sees all of them hears a number only when the last one is read. */
     count = a?.more ? a.sums.lines : rows.length,
     byId = useMemo(() => new Map(trades.map((t) => [t.id, t])), [trades]);

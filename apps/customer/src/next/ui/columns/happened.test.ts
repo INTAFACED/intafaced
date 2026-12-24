@@ -39,6 +39,8 @@ it('gathers the funding of a day into one line at its end, and loses no payment'
   ]);
   expect(paidOn(rows[0]!.of)).toEqual({ markets: ['ETH', 'SOL'], times: 2 });
   expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
+  // Catches: the funding of half a day, written as if it were the day's, because its older hours weren't read yet.
+  expect(rowsOf(lines, 'day', true)).toEqual(rows.slice(0, -1));
   // The one payment that isn't in a line of its own came with the end of a trade, whose own line counts it.
   expect(rows.reduce((sum, r) => sum + r.of.length, 0)).toBe(lines.length - 1);
 });

@@ -458,7 +458,7 @@ export function Next(): JSX.Element {
         ))}
         {near.length ? (
           <>
-            <Part name="At a price, the nearest first" a="at" b="brings" c="away" />
+            <Part name="At a price, the nearest first" a="at" b="from now" c="away" />
             {near.map((x) => (
               <SoonRow key={x.id} x={x} />
             ))}

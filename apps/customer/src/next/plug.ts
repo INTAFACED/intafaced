@@ -163,6 +163,8 @@ export interface Exit {
   /** Only once a part was closed: what is left makes or loses there by itself, from its entry, the fee of leaving paid. What was paid before stays out: the stop
    * doesn't change it. The one figure for "what does it still cost me", the same as `Preview.restIfStop` and `restIfTarget`. */
   rest?: Dec;
+  /** From the price of now to there: what it still gains or loses, the fee of leaving paid. The figure for what lies ahead, where `result` counts from the entry. */
+  ahead?: Dec;
   /** Only when it closes a part: "0.4" is 40 % of the position. "0": the liquidation comes before it, so it closes nothing. */
   covers?: Dec;
 }
