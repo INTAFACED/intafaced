@@ -17,10 +17,16 @@ export interface FoundWait {
  * can't any more, asks again. One that is on its way in any tab right now is left to that tab.
  */
 export async function findOutWaits(
-  asking: { readonly api: ApiClient; readonly venue: VenueApi; readonly userId: string },
+  asking: {
+    readonly api: ApiClient;
+    readonly venue: VenueApi;
+    readonly userId: string;
+    /** This page is still sending the order of this name again. */
+    readonly isOnItsWay?: (name: string) => boolean;
+  },
   found: (one: FoundWait) => void,
 ): Promise<void> {
-  const { api, venue, userId } = asking;
+  const { api, venue, userId, isOnItsWay = () => false } = asking;
   const tries = waitTries(userId);
   // Only those: a turn taken for any other would keep our service from being told that it sent nothing.
   const lost = tries.list().filter((one) => one.is !== 'unsent' && waitProofOf(one) !== null);
@@ -28,7 +34,7 @@ export async function findOutWaits(
     await ifTryIsFree(each, async () => {
       const wait = tries.of(each.by);
       const sent = wait && wait.is !== 'unsent' ? waitProofOf(wait) : null;
-      if (!wait || !sent) return;
+      if (!wait || !sent || isOnItsWay(sent.name)) return;
       const end = await findOutAll({ api, venue, owner: sent.owner }, { sent: [sent.proof], since: wait.at });
       // The page that sent it is gone, or had no answer.
       if (end.is === 'waiting') return wait.is === 'out' ? tries.put({ ...wait, is: 'lost' }) : undefined;

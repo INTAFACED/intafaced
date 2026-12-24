@@ -45,6 +45,7 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Point liquidated shared': 'Liquidated at {price} first · takes all your shared margin, {amount} {asset}',
   'Point then liquidated': 'then liquidated at {price}',
   'Point then liquidated costs': 'then liquidated at {price} · {result} from now',
+  'Point then not known': 'the liquidation of what is left is not known',
   'Point liquidation moves': 'Liquidation at {price} now · {result}',
   'With buy': '{result} with your buy at {price}',
   'With sell': '{result} with your sell at {price}',
@@ -106,6 +107,9 @@ export const exitLinesCopy = defineCopy('trade.futures.exit-lines', {
   'Both rest again': '{said} We are trying it again.',
   'Earlier half': 'An earlier move of it is still going on, so nothing was sent. Try again in a moment.',
   'Take old off': 'Take off the one at {from}',
+  'New one never there': 'The new {kind} at {price} never got to the venue. The one at {from} still rests.',
+  'Move not answered':
+    'The venue has not said whether your new {kind} at {price} rests. The one at {from} still rests. We are finding out.',
   'New one gone': 'The new {kind} at {price} no longer rests, so the one at {from} was left where it is.',
   'Orders not read': 'Your open orders could not be read, so nothing was sent. Try again in a moment.',
   'Old unknown':

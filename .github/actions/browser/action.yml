@@ -74,6 +74,8 @@ runs:
         key: ${{ steps.pw.outputs.debs_key }}
         restore-keys: ${{ steps.pw.outputs.debs_prefix }}
 
+    # `--force-unsafe-io`: dpkg otherwise waits for the disk after every file, about 5 s for these fonts, to survive a power cut
+    # this machine never has.
     # Fast path when this exact runner image (ImageVersion) and lockfile already cached its missing-package list and .debs,
     # skipping the 5 s `playwright install-deps --dry-run` simulation on every browser job. Falls through on any mismatch.
     - name: Install cached system packages
@@ -89,7 +91,7 @@ runs:
             echo "done=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if ls "$dir"/*.deb > /dev/null 2>&1 && sudo dpkg -i "$dir"/*.deb; then
+          if ls "$dir"/*.deb > /dev/null 2>&1 && sudo dpkg --force-unsafe-io -i "$dir"/*.deb; then
             echo "done=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -135,7 +137,7 @@ runs:
         dir="$RUNNER_TEMP/playwright-debs"
         read -ra pkgs <<<"$LIST"
         # The cache key cannot name the image when falling back via restore-keys, so check list.txt before installing.
-        if [ -f "$dir/list.txt" ] && [ "$(cat "$dir/list.txt" 2>/dev/null)" = "$LIST" ] && ls "$dir"/*.deb > /dev/null 2>&1 && sudo dpkg -i "$dir"/*.deb; then
+        if [ -f "$dir/list.txt" ] && [ "$(cat "$dir/list.txt" 2>/dev/null)" = "$LIST" ] && ls "$dir"/*.deb > /dev/null 2>&1 && sudo dpkg --force-unsafe-io -i "$dir"/*.deb; then
           echo "installed=true" >> "$GITHUB_OUTPUT"
           if [ -n "${ImageVersion:-}" ] && { [ "$(cat "$dir/image.txt" 2>/dev/null)" != "$ImageVersion" ] || [ "$HIT" != true ]; }; then
             printf '%s\n' "$ImageVersion" > "$dir/image.txt"
@@ -164,7 +166,7 @@ runs:
           sudo chown -R "$(id -u):$(id -g)" "$dir"
           echo "$LIST" > "$dir/list.txt"
           if [ -n "${ImageVersion:-}" ]; then printf '%s\n' "$ImageVersion" > "$dir/image.txt"; fi
-          if sudo dpkg -i "$dir"/*.deb; then
+          if sudo dpkg --force-unsafe-io -i "$dir"/*.deb; then
             echo "fetched=true" >> "$GITHUB_OUTPUT"
             echo "installed=true" >> "$GITHUB_OUTPUT"
             exit 0

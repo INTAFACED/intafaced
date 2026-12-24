@@ -114,7 +114,7 @@ export function TriggerEdit({
     });
   };
 
-  if (review.shown && market) return <ExitLineReview review={review} shown={review.shown} market={market} figures={null} />;
+  if (review.shown && market) return <ExitLineReview owner={owner} review={review} shown={review.shown} market={market} figures={null} />;
   const problem: MoveNote | null = review.problem ? { tone: 'bad', text: review.problem, code: null } : null;
   const said = note ?? problem;
   return (
