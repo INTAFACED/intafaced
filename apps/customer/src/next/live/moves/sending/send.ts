@@ -24,7 +24,6 @@ import { signingGate, type SigningGate } from '../../../../features/protocol/wal
 import {
   createProtocolApi,
   depositCoin,
-  networkLabel,
   toTokenUnits,
   type createVenueAccountApi,
   type VenueDepositRoute,
@@ -49,6 +48,7 @@ import {
   about,
   costOf,
   many,
+  nameOf,
   notHere,
   previewOf,
   stays,
@@ -285,8 +285,7 @@ export function payFacts(
   };
 }
 export function networkOf({ chainId, network }: Pick<VenueDepositRoute, 'chainId' | 'network'>): string {
-  const { known, name } = networkLabel(chainId);
-  return known ? name : (network ?? `network ${chainId}`);
+  return nameOf(chainId, network ?? null) ?? `network ${chainId}`;
 }
 
 export function createSending(deps: SendingDeps) {
