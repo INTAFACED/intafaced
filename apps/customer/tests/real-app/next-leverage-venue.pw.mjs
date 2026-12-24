@@ -70,6 +70,9 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
       expect(reply.status()).toBe(422);
       expect((await reply.text()).includes('trade.venue.not_offered')).toBe(true);
     }
+    await label('Margin used').evaluate((el) => {
+      el.textContent = '$0.00 → $0.00';
+    });
     await expect(label('Margin used')).toHaveText(cash(used) + ' → Unknown', wait);
     await expect(label('Margin change')).toHaveText('Unknown', wait);
     expect(await held()).toEqual(was);
