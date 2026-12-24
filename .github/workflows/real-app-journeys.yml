@@ -65,6 +65,9 @@ jobs:
     if: inputs.journeys != 'record'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    env:
+      LOCAL_STACK_PROFILE: launch-desk
+      LOCAL_STACK_TEST_MARKETS: 'off'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,7 +117,10 @@ jobs:
         run: |
           mkdir -p "$LOCAL_STACK_STATE" && mv ruler-market "$LOCAL_STACK_STATE/ruler-market"
           node tooling/scripts/local-test-stack.mjs start --no-admin
-          node tooling/ruler/full-account.mjs setup
+          bash tooling/ci/journey-shard.sh markets
+          mkdir -p ruler-out
+          node tooling/ruler/full-account.mjs setup || { cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/ 2>/dev/null; exit 1; }
+          cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/
       - name: Measure
         run: |
           mkdir -p ruler-out

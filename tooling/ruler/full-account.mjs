@@ -155,6 +155,7 @@ async function fill() {
   const kept = saved();
   console.log('filled', JSON.stringify(await fillAccount({ state: STATE, market, owner: kept.owner, user: kept.user })));
   await keepFilled({ state: STATE, bank: null, partner: null });
+  process.env.LOCAL_STACK_USER_VENUE = 'practice-test'; // every later restart asks for the same exchange
   restartWithSetting('trade', 'LOCAL_STACK_USER_VENUE', 'practice-test');
   const venue = await (await fetch(`${stackUrl('test-venue')}/venue`)).json();
   save({ ...kept, wallet: { ...kept.wallet, chainId: venue.chainId } });
