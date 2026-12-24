@@ -127,6 +127,40 @@ test('a close shows what the trade made after fees, and never its size in that p
     expect(box.textContent).toContain(says);
 });
 
+// Catches: "SOL is yours" over "$99.87": what was paid, where the coin that arrived belongs.
+test('a coin that was bought says how much of it first, then the price, what was paid and the fee', () => {
+  const records = cell<readonly OrderRecord[]>([]),
+    figure = (): string => box.querySelector('.slip > strong')?.textContent ?? '';
+  show(
+    { do: 'open', market: 'SOL-USDC', side: 'long', kind: 'market' } as Draft,
+    { result: 'accepted', filled: '1.66', price: '60.168', orders: ['0x1'], protected: false } as Outcome,
+    { records, markets: cell([partial<Market>({ id: 'SOL-USDC', base: 'SOL', kind: 'spot', priceStep: () => '0.001' })]) },
+  );
+  expect([box.querySelector('h2')?.textContent, figure()]).toEqual(['Bought', '1.66 SOL']);
+  act(() =>
+    records.set([
+      partial<OrderRecord>({
+        id: '0x1',
+        market: 'SOL-USDC',
+        side: 'buy',
+        did: 'bought',
+        size: '1.66',
+        price: '60.168',
+        at: SENT,
+        from: SENT,
+        fills: ['a'],
+        fee: { amount: '0.001162', asset: 'SOL' },
+        arrives: { amount: '1.658838', asset: 'SOL' },
+        brings: null,
+        whole: null,
+      }),
+    ]),
+  );
+  expect(figure()).toBe('1.66 SOL');
+  for (const says of ['Price60.168', 'You paid$99.88', 'Fee0.001162 SOL', 'You got, after the fee1.658838 SOL'])
+    expect(box.textContent).toContain(says);
+});
+
 // Catches: "It waits for your price" over an order that filled in part since, and a stop for a part of the trade told as if it held all of it.
 test('an order that waited tells what filled of it since, and how much of the trade a stop covers', () => {
   const asked = { kind: 'limit', size: '1.5', price: '59.8', trigger: null, closesOnly: false, at: SENT } as const,

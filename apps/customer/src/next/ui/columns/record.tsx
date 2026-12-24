@@ -24,11 +24,14 @@ const OVER = { cancelled: 'was cancelled', refused: 'was turned down', expired: 
 export const idleTitle = (r: OrderRecord | null): string | null =>
   !r || r.did || !r.state || r.state === 'filled' ? null : r.state === 'waits' ? 'It waits for your price' : `It ${OVER[r.state]}`;
 
-/** The one large figure of an order: what a close made, what a sale brought, else what it was worth. Null: it is still being read. */
+/** A coin that was bought to own: what arrived is the coin, and the dollars are what was paid for it. */
+const owned = (r: OrderRecord): boolean => !!r.arrives && r.arrives.asset !== 'USDC';
+/** The one large figure of an order: what a close made, what a sale brought, how much of a coin was bought, else what it was worth. Null: it is still being read. */
 export function figureOf(made: Made): JSX.Element | null {
   const r = made.record!;
   if (closed(r)) return made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : null;
   if (r.arrives?.asset === 'USDC') return <>{gets(r.arrives.amount)}</>;
+  if (owned(r)) return <>{`${many(r.size, 8)} ${r.arrives!.asset}`}</>;
   const worth = worthOf(r.size, r.price);
   return worth ? <>{cash(worth)}</> : null;
 }
@@ -60,6 +63,7 @@ export function OrderRows({
     part = some && !!all && cmp(all, size) > 0,
     rests = r?.state === 'waits',
     worth = worthOf(size, price),
+    /** The size stands above as the outcome, so here only its price does. */ own = !!r && owned(r) && some && !part,
     reading = <span className="old">being read</span>;
   return (
     <>
@@ -68,13 +72,17 @@ export function OrderRows({
       ) : made.reads ? (
         <One name="You asked for">{reading}</One>
       ) : null}
-      <One name="Filled">
-        {some
-          ? `${many(size, 8)} ${part ? `of ${many(all, 8)} ` : ''}${b}${price ? ` at ${priced(m, price)}` : ''}`
-          : rests
-            ? 'nothing yet'
-            : 'nothing'}
-      </One>
+      {own && price ? (
+        <One name="Price">{priced(m, price)}</One>
+      ) : (
+        <One name="Filled">
+          {some
+            ? `${many(size, 8)} ${part ? `of ${many(all, 8)} ` : ''}${b}${price ? ` at ${priced(m, price)}` : ''}`
+            : rests
+              ? 'nothing yet'
+              : 'nothing'}
+        </One>
+      )}
       {r && r.fills.length > 1 && r.at - r.from >= 1000 ? (
         <One name={`In ${r.fills.length} parts`}>{`${timeWords(r.from)} to ${timeWords(r.at)}`}</One>
       ) : null}
@@ -83,12 +91,16 @@ export function OrderRows({
       ) : null}
       {r?.why ? <One name="Why">{r.why}</One> : null}
       {worth && closes ? <One name="Worth">{cash(worth)}</One> : null}
+      {/* A fee in the coin is inside what was paid. One in dollars comes on top, and then this is only the worth. */}
+      {worth && r && owned(r) ? <One name={r.fee.asset === 'USDC' ? 'Worth' : 'You paid'}>{cash(worth)}</One> : null}
       {r?.did ? (
         <One name="Fee">{r.fee.asset === 'USDC' ? booked(r.fee.amount) : `${many(r.fee.amount, 8)} ${r.fee.asset}`}</One>
       ) : some && made.reads ? (
         <One name="Fee">{reading}</One>
       ) : null}
-      {r?.arrives && r.arrives.asset !== 'USDC' ? <One name="You got">{`${many(r.arrives.amount, 8)} ${r.arrives.asset}`}</One> : null}
+      {r?.arrives && r.arrives.asset !== 'USDC' ? (
+        <One name={r.fee.asset === 'USDC' ? 'You got' : 'You got, after the fee'}>{`${many(r.arrives.amount, 8)} ${r.arrives.asset}`}</One>
+      ) : null}
       {made.alone ? <One name="This close alone">{cash(made.alone, true)}</One> : null}
       {closes && !made.amount ? <One name="What it made">{reading}</One> : null}
     </>
