@@ -379,6 +379,7 @@ const auth = new AuthService(
 const sessionLimits = parseSessionLimits(env, { accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS });
 auth.setSessionLimits(sessionLimits);
 auth.setCountryListGate(countryListUnset);
+auth.useOpenLevel(shortcuts.openLevel);
 const s2s = s2sFromEnv(env, 'svc-identity');
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
 const outS2s = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
@@ -502,6 +503,7 @@ const tradingRestrictionReasons = parseKycRejectReasons(env.IDENTITY_TRADING_RES
 const founderControls = new FounderControls(sql, founderPair, {
   tradingRestrictRequiresApproval: env.IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL === true,
   tradingRestrictionReasons,
+  openLevel: shortcuts.openLevel,
 });
 await founderControls.bootstrap();
 const appeals = new AccountAppeals(sql, {

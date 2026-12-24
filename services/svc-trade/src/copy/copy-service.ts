@@ -1227,7 +1227,7 @@ export class CopyService {
         'identity.step_up_unavailable',
       );
     }
-    if (!input.stepUpApprovalId?.trim()) {
+    if (!this.stepUp.skip && !input.stepUpApprovalId?.trim()) {
       throw new StepUpCheckError('Confirm this with your passkey or authenticator code first', 'identity.step_up_required');
     }
     const requestId = input.requestId?.trim() ?? '';

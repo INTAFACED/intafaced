@@ -19,6 +19,7 @@ import { lockFounderControls } from './founder-control-lock.js';
 import { recordStaffAccountFreeze } from './staff-account-freeze.js';
 import type { KycRejectReasons } from '../kyc/cases.js';
 import { blankTierTerms } from './account-tiers.js';
+import { openedLevel } from '../kyc/open-level.js';
 import { TRADING_CHECKS_REVIEWER } from '../kyc/trading-checks.js';
 import type {
   AccountArchiveInput,
@@ -307,6 +308,7 @@ export class FounderControls {
     private readonly options: {
       readonly tradingRestrictRequiresApproval?: boolean;
       readonly tradingRestrictionReasons?: KycRejectReasons;
+      readonly openLevel?: 'full' | null;
     } = {},
   ) {}
 
@@ -1964,7 +1966,12 @@ export class FounderControls {
         subject: input,
         checkedAt: checkedAtIso,
         status: 'eligible',
-        account: { userId: input.userId, status: 'active', kycTier: row.kyc_tier ?? 'none', archived: Boolean(row.user_archived) },
+        account: {
+          userId: input.userId,
+          status: 'active',
+          kycTier: openedLevel(row.kyc_tier ?? 'none', this.options.openLevel ?? null),
+          archived: Boolean(row.user_archived),
+        },
         credential: { kind: ref.kind, ownership: { id: row.cred_id, userId: row.cred_user_id, revoked: false } },
         subAccount,
         version: row.control_version,

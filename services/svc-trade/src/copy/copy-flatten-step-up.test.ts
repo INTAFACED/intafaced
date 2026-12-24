@@ -141,6 +141,18 @@ describe('copy.flatten asks identity for a step-up first (J-copy-bots-otc-03 #4)
     expect(await store.getFollow(follow.followId)).toEqual(before);
   });
 
+  it('the beta closes without a confirmation, and still needs the request key', async () => {
+    const { copy, flatten } = wired(createStepUpCheck({ service: 'svc-trade', approvals: null, skip: true }));
+    const follow = await openFollow(copy);
+    await expect(copy.flatten(principal(), { followId: follow.followId })).rejects.toMatchObject({
+      code: 'trade.copy_request_key_invalid',
+    });
+    expect(flatten).not.toHaveBeenCalled();
+    const acked = await copy.flatten(principal(), { followId: follow.followId, requestId: REQUEST });
+    expect(acked.disposition).toBe('DETACH_FLATTEN');
+    expect(flatten).toHaveBeenCalledTimes(1);
+  });
+
   it('identity down, or not wired at all, refuses identity.step_up_unavailable and closes nothing', async () => {
     const down = recordingStepUp(new StepUpCheckError('identity could not check it', 'identity.step_up_unavailable'));
     for (const stepUp of [down.check, null, createStepUpCheck({ service: 'svc-trade', approvals: null })]) {

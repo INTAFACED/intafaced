@@ -90,6 +90,7 @@ pub struct Asked<'a> {
     pub user_id: &'a str,
     pub session_id: &'a str,
     pub approval_id: Option<&'a str>,
+    pub skip: bool,
 }
 
 impl Asked<'_> {
@@ -104,6 +105,9 @@ impl Asked<'_> {
 
     fn spend(&self, bound: &Bound) -> Result<(), OwnRefusal> {
         let approval_id = js_trim(self.approval_id.unwrap_or(""));
+        if self.skip && approval_id.is_empty() {
+            return Ok(());
+        }
         if approval_id.is_empty() || approval_id.len() > APPROVAL_ID_MAX {
             return Err(OwnRefusal::new(REQUIRED));
         }
@@ -164,6 +168,34 @@ mod tests {
     use service_kit::money::parse_amount;
 
     use super::*;
+
+    #[test]
+    fn the_beta_passes_a_looser_limit_without_a_confirmation_and_still_checks_one_that_was_sent() {
+        let one = parse_amount("1").unwrap();
+        let looser = [Change::raised("perCall", None, one)];
+        let code = |skip: bool, approval_id: Option<&str>| {
+            Asked {
+                identity: None,
+                user_id: "11111111-1111-4111-8111-111111111111",
+                session_id: "22222222-2222-4222-8222-222222222222",
+                approval_id,
+                skip,
+            }
+            .confirm("0a1b2c3d-0000-4000-8000-abcdef012345", &looser)
+            .map_err(|refused| refused.code)
+            .map(|bound| {
+                still(
+                    bound.as_ref(),
+                    "0a1b2c3d-0000-4000-8000-abcdef012345",
+                    &looser,
+                )
+                .is_ok()
+            })
+        };
+        assert_eq!(code(false, None), Err(REQUIRED.to_owned()));
+        assert_eq!(code(true, None), Ok(true));
+        assert_eq!(code(true, Some("made-up")), Err(UNAVAILABLE.to_owned()));
+    }
 
     /// `packages/contracts/src/customer-step-up.test.ts` holds the same hash of the same change.
     #[test]

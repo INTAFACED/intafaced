@@ -26,12 +26,18 @@ test('a stack nobody can reach from outside asks everything', () => {
   assert.deepEqual(shortcuts(), {});
 });
 
-test('the beta remembers a browser for weeks and asks no code for a new one', () => {
+test('the beta remembers a browser for weeks, and asks nobody a second time who they are', () => {
   process.env.LOCAL_STACK_PUBLIC_ORIGIN = 'https://beta.example.com';
   assert.deepEqual(shortcuts(), {
-    identity: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90', INTAFACED_BETA_SHORTCUT_NEW_DEVICE: 'trusted' },
+    identity: {
+      INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90',
+      INTAFACED_BETA_SHORTCUT_LEVEL: 'full',
+      INTAFACED_BETA_SHORTCUT_NEW_DEVICE: 'trusted',
+    },
     protocol: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90' },
-    trade: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90' },
+    trade: { INTAFACED_BETA_SHORTCUT_REMEMBER_DAYS: '90', INTAFACED_BETA_SHORTCUT_CONFIRM: 'skip' },
+    agents: { INTAFACED_BETA_SHORTCUT_CONFIRM: 'skip' },
+    p2p: { INTAFACED_BETA_SHORTCUT_CONFIRM: 'skip' },
   });
 });
 

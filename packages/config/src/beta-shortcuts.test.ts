@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BETA_CONFIRM_ENV,
+  BETA_LEVEL_ENV,
   BETA_NEW_DEVICE_ENV,
   BETA_POSTURE_ENV,
   BETA_REMEMBER_DAYS_ENV,
@@ -13,7 +15,12 @@ import {
 } from './index.js';
 
 type Env = Record<string, string | undefined>;
-const shortcuts: Env = { [BETA_REMEMBER_DAYS_ENV]: '90', [BETA_NEW_DEVICE_ENV]: 'trusted' };
+const shortcuts: Env = {
+  [BETA_REMEMBER_DAYS_ENV]: '90',
+  [BETA_NEW_DEVICE_ENV]: 'trusted',
+  [BETA_LEVEL_ENV]: 'full',
+  [BETA_CONFIRM_ENV]: 'skip',
+};
 const refusalOf = (env: Env): unknown => {
   try {
     loadEnv(baseEnvSchema, env);
@@ -31,7 +38,7 @@ describe('a shortcut works only where the money is TEST money', () => {
   ] as const)('%s takes it', (_label, where) => {
     const env = { ...where, ...shortcuts };
     expect(refusalOf(env)).toBeNull();
-    expect(betaShortcuts(env)).toEqual({ rememberSeconds: 90 * 86_400, trustNewDevice: true });
+    expect(betaShortcuts(env)).toEqual({ rememberSeconds: 90 * 86_400, trustNewDevice: true, openLevel: 'full', skipConfirm: true });
   });
 
   it.each([
@@ -54,7 +61,12 @@ describe('a shortcut works only where the money is TEST money', () => {
 
   it('production starts without them, also when one is there and blank', () => {
     expect(refusalOf({ APP_ENV: 'prod', [BETA_REMEMBER_DAYS_ENV]: ' ' })).toBeNull();
-    expect(betaShortcuts({ APP_ENV: 'prod' })).toEqual({ rememberSeconds: null, trustNewDevice: false });
+    expect(betaShortcuts({ APP_ENV: 'prod' })).toEqual({
+      rememberSeconds: null,
+      trustNewDevice: false,
+      openLevel: null,
+      skipConfirm: false,
+    });
   });
 });
 
@@ -66,6 +78,8 @@ describe('a shortcut that is not understood stops the start', () => {
     ['more days than a sign-in may last', { [BETA_REMEMBER_DAYS_ENV]: '91' }],
     ['words for days', { [BETA_REMEMBER_DAYS_ENV]: 'ninety' }],
     ['another word for trusted', { [BETA_NEW_DEVICE_ENV]: 'off' }],
+    ['a level nobody defined', { [BETA_LEVEL_ENV]: 'institutional' }],
+    ['another word for skip', { [BETA_CONFIRM_ENV]: 'true' }],
   ] as const)('%s', (_label, planted) => {
     expect(betaShortcutIssues({ APP_ENV: 'dev', ...planted })).toHaveLength(1);
     expect(refusalOf({ APP_ENV: 'dev', ...planted })).toBeInstanceOf(BetaShortcutError);

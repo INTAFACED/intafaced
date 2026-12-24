@@ -16,7 +16,7 @@ import { createLiveTradingOperator } from './controls/identity-port.js';
 import { createApiKeyRotationClient } from './account/api-key-rotation-rest.js';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
 import { busCopyNotices } from './copy/copy-notices.js';
-import { assertNoLocalTestFixtures, edgeTrustFromEnv } from '@intafaced/config';
+import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv } from '@intafaced/config';
 import { env } from './env.js';
 import { parseOptionTestQuotes } from './spot/options-test-quotes.js';
 import { registerPaperOptionPreviewRest } from './spot/paper-option-preview-rest.js';
@@ -265,6 +265,7 @@ const leaderDirectory = sqlLeaderDirectory(sql, { now: () => new Date(), feeShar
 registerLeadCheck(app, { read: (userId) => leaderDirectory.leadListing(userId), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 const stepUp = createStepUpCheck({
   service: 'svc-trade',
+  skip: betaShortcuts().skipConfirm,
   approvals: env.IDENTITY_URL?.trim()
     ? createIdentityApprovalClient({
         service: 'svc-trade',

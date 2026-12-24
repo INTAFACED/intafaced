@@ -13,13 +13,17 @@ export const BETA_SHORTCUT_PREFIX = 'INTAFACED_BETA_SHORTCUT_';
 export const BETA_REMEMBER_DAYS_ENV = `${BETA_SHORTCUT_PREFIX}REMEMBER_DAYS` as const;
 /** `trusted`: a sign-in from a new browser needs no mailed code. */
 export const BETA_NEW_DEVICE_ENV = `${BETA_SHORTCUT_PREFIX}NEW_DEVICE` as const;
+/** `full`: every account may do what a fully verified one may. What is on record about a person stays as it is. */
+export const BETA_LEVEL_ENV = `${BETA_SHORTCUT_PREFIX}LEVEL` as const;
+/** `skip`: a signed-in person isn't asked a second time who they are. The Rust services read it in `crates/service-kit/src/env.rs`. */
+export const BETA_CONFIRM_ENV = `${BETA_SHORTCUT_PREFIX}CONFIRM` as const;
 
 /** What JWT_REFRESH_TTL_SECONDS takes at most. External: the venue takes a trading key of at most 180 days. */
 export const BETA_REMEMBER_DAYS_MAX = 90;
 
 export const BETA_SHORTCUT_REFUSE_CODE = 'config.beta_shortcut_refused' as const;
 
-const KNOWN: ReadonlySet<string> = new Set([BETA_REMEMBER_DAYS_ENV, BETA_NEW_DEVICE_ENV]);
+const KNOWN: ReadonlySet<string> = new Set([BETA_REMEMBER_DAYS_ENV, BETA_NEW_DEVICE_ENV, BETA_LEVEL_ENV, BETA_CONFIRM_ENV]);
 
 export class BetaShortcutError extends Error {
   readonly code = BETA_SHORTCUT_REFUSE_CODE;
@@ -52,8 +56,12 @@ export function betaShortcutIssues(env: Env = process.env): string[] {
   const issues = set.filter((key) => !KNOWN.has(key)).map((key) => `${key} is not a shortcut this build knows`);
   if (isSet(env[BETA_REMEMBER_DAYS_ENV]) && rememberDays(env) === null)
     issues.push(`${BETA_REMEMBER_DAYS_ENV} must be whole days from 1 to ${BETA_REMEMBER_DAYS_MAX}`);
-  if (isSet(env[BETA_NEW_DEVICE_ENV]) && env[BETA_NEW_DEVICE_ENV] !== 'trusted')
-    issues.push(`${BETA_NEW_DEVICE_ENV} must be exactly trusted`);
+  for (const [key, word] of [
+    [BETA_NEW_DEVICE_ENV, 'trusted'],
+    [BETA_LEVEL_ENV, 'full'],
+    [BETA_CONFIRM_ENV, 'skip'],
+  ] as const)
+    if (isSet(env[key]) && env[key] !== word) issues.push(`${key} must be exactly ${word}`);
   return issues;
 }
 
@@ -66,11 +74,19 @@ export interface BetaShortcuts {
   /** Seconds a browser is remembered, or null where the ordinary limits hold. */
   readonly rememberSeconds: number | null;
   readonly trustNewDevice: boolean;
+  /** The level every account is let in at, or null where it needs its own. */
+  readonly openLevel: 'full' | null;
+  readonly skipConfirm: boolean;
 }
 
 /** The only reader of the shortcuts. It throws where they may not be set, so no caller can use one there. */
 export function betaShortcuts(env: Env = process.env): BetaShortcuts {
   assertBetaShortcuts(env);
   const days = rememberDays(env);
-  return { rememberSeconds: days === null ? null : days * 86_400, trustNewDevice: env[BETA_NEW_DEVICE_ENV] === 'trusted' };
+  return {
+    rememberSeconds: days === null ? null : days * 86_400,
+    trustNewDevice: env[BETA_NEW_DEVICE_ENV] === 'trusted',
+    openLevel: env[BETA_LEVEL_ENV] === 'full' ? 'full' : null,
+    skipConfirm: env[BETA_CONFIRM_ENV] === 'skip',
+  };
 }

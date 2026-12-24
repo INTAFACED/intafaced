@@ -176,6 +176,21 @@ if (!available) {
       expect(await authority()).toMatchObject({ status: 'eligible', account: { kycTier: 'basic' } });
     });
 
+    it('the beta lets an account in at the open level, at sign-in and on every request, and what is on record stays', async () => {
+      const userId = await person();
+      const [session] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${userId} LIMIT 1`;
+      const told = async (openLevel: 'full' | null) => {
+        auth.useOpenLevel(openLevel);
+        const controls = new FounderControls(db.sql, null, { openLevel });
+        const request = await controls.currentAuthority({ userId, credential: { kind: 'session', sessionId: session!.id } });
+        return [(await auth.sessionTier(userId)).tier, request.status === 'eligible' && request.account.kycTier];
+      };
+      expect(await told('full')).toEqual(['full', 'full']);
+      expect(await auth.kycTier(userId)).toBe('none');
+      expect(await records(userId)).toEqual([]);
+      expect(await told(null)).toEqual(['none', 'none']);
+    });
+
     it('a request submitted before a sanctions hit, or after the held record is rejected, still cannot be approved while held', async () => {
       const userId = await person('1970-01-01');
       const op = '00000000-0000-4000-8000-0000000000aa';

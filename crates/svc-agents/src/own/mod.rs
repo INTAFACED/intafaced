@@ -140,6 +140,8 @@ pub struct Own {
     pub retention: controls::memory::Retention,
     pub linked_wallets: Option<Arc<dyn crate::navigator::onchain::ports::LinkedWallets>>,
     pub confirmations: Option<IdentityClient>,
+    /// The beta with TEST money: a looser limit without a confirmation passes. `service_kit::env::base` stops any other start.
+    pub skip_confirmation: bool,
 }
 
 impl Own {
@@ -151,6 +153,7 @@ impl Own {
     ) -> confirm::Asked<'a> {
         confirm::Asked {
             identity: self.confirmations.as_ref(),
+            skip: self.skip_confirmation,
             user_id: principal.map_or("", |p| p.user_id.as_str()),
             session_id: principal.map_or("", |p| p.sid.as_str()),
             approval_id: input.get("stepUpApprovalId").as_str(),
@@ -171,6 +174,7 @@ impl Own {
             retention: controls::memory::Retention::default(),
             linked_wallets: None,
             confirmations: None,
+            skip_confirmation: false,
         }
     }
 }
