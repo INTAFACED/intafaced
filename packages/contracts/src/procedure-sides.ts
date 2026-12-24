@@ -49,7 +49,7 @@ export function sampleDisagreements(records: readonly ProcedureRecord[], exports
   return out;
 }
 
-export const RUST_READ_SERVICES = ['svc-bank', 'svc-dex', 'svc-tax'] as const;
+export const RUST_READ_SERVICES = ['svc-bank', 'svc-tax'] as const;
 
 export function rustRecordFiles(records: readonly ProcedureRecord[]): Record<string, string> {
   return Object.fromEntries(

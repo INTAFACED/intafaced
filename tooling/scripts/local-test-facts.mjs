@@ -148,7 +148,6 @@ const BASE_PORTS = {
   ops: 14519,
   protocol: 14520,
   indexer: 14524,
-  dex: 14529,
   campaigns: 14522,
   ws: 14523,
   // LOCAL TEST statements of each rail stand-in's own records, read by svc-ledger's per-rail outside controls

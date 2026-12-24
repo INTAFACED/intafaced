@@ -23,7 +23,6 @@ const ROOM = {
   quant: 'Trade tools',
   support: 'Support',
   tax: 'Tax',
-  dex: 'DEX',
   protocol: 'Protocol',
   ops: 'Operations',
   edge: 'Edge',
