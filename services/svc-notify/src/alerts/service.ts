@@ -2,7 +2,7 @@ import type { AlertEngineHealth, AlertOpsReader, AlertSweepFailure, AlertSweepRe
 import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
-import { WAIT_ANSWERED, WAIT_MOVED } from '@intafaced/contracts/alert-wait';
+import { WAIT_ANSWERED, WAIT_MOVED, type AlertWait } from '@intafaced/contracts/alert-wait';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import {
   evaluatePortfolioAlert,
