@@ -33,6 +33,7 @@ import {
   useSize,
   when,
 } from '../columns/kit.tsx';
+import { AllEnds } from '../columns/all-ends.tsx';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
 import { Why, useLeftOut, useWhy } from '../columns/state.tsx';
@@ -153,11 +154,6 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <Hero>
             {/* Which of them lead anywhere is known a moment later. Until then none is shown, so that none takes another one's place under a finger. */}
             <nav className={`do${plug.money && ways.is === 'loading' ? ' waits' : ''}`} aria-label="Your money">
-              {first.available && !first.previewing ? (
-                <button type="button" onClick={first.back}>
-                  First look
-                </button>
-              ) : null}
               {(
                 [
                   ['Add', 'in', { k: 'add' }],
@@ -215,6 +211,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
               ))}
               {!reading ? <Coming1 /> : null}
             </div>
+            {!reading ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
           </Pane>
         ) : null}
         <Tiles

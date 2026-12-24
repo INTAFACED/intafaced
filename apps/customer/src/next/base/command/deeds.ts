@@ -11,6 +11,7 @@ import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
+import { firstLook } from '../first-look.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
@@ -290,7 +291,21 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         act('look', 'See this account', { to: 'look', address: e.address }),
       ]);
   if (plug.copy && !visitor) {
-    const now = val(plug.copy.now.read());
+    const copy = plug.copy,
+      now = val(copy.now.read()),
+      who = val(plug.who.read()),
+      visit = s.host.visit;
+    if (visit && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet)
+      one(
+        'first look',
+        'First look',
+        'welcome onboarding borrow a public account',
+        {
+          to: 'go',
+          run: () => firstLook(copy, () => visit({ room: 'home' })),
+        },
+        'Open the starting screen on Home',
+      );
     one(
       'use my trades',
       'Use my trades',
@@ -909,6 +924,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           '',
           true,
         );
+    if (p.letters)
+      one(
+        'letters',
+        'Write to Support',
+        'support help contact customer service complaint message letter ticket chat person write to us',
+        room(s, 'account', 'support'),
+      );
     // Being told
     if (p.telling)
       one(

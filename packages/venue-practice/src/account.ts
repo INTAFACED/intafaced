@@ -143,10 +143,12 @@ export interface Fill {
 export interface BookedFill {
   /**
    * What the exchange says this fill made; null when it only opened. External: Hyperliquid counts it from the entry price it shows,
-   * which it cuts (`entryPriceOf`), so it can differ from the money by some millionths (its test network, 25 Dec 2026). No balance is
+   * which it cuts (`entryPriceOf`), so it can differ from the money (its test network, 25 Dec 2026). No balance is
    * counted from it: the money that moves is `change`, from the exact cost.
    */
   readonly pnl: Amount | null;
+  /** Gross result at the exact cost, before fees and any separate cover of an isolated loss. */
+  readonly settledPnl: Amount;
   readonly before: Amount;
   /** What an isolated position lost beyond its own margin, which is never taken from the rest of the account. */
   readonly covered: Amount;
@@ -204,7 +206,7 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
   }
   if (p.size === ZERO) s.positions.delete(m.symbol);
   else s.positions.set(m.symbol, p);
-  return { pnl, before, covered, change: add(sub(made, f.fees), covered) };
+  return { pnl, settledPnl: made, before, covered, change: add(sub(made, f.fees), covered) };
 }
 
 export function moneyIn(s: AccountState): Amount {

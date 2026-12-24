@@ -14,7 +14,7 @@ import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
 import { useLive, usePart } from './base/use-live';
 import { openWay, type Way } from './desk-way';
-import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt, whereIs } from './places';
+import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, isOwn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
@@ -123,14 +123,11 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
-/** The door hears it and takes this front away, unless a visitor may see it too. Then it stays, but not on the page of an account that nobody is in. */
+/** The door hears it and takes this front away, unless a visitor may see it too. Then it stays, but not in a room that holds only what is somebody's own. */
 const leaveAccount = (): void =>
   void signOut().then(() => {
-    if (standing && visitAt(location).room === 'account') openAgainAt(hrefOf({ room: 'home' }));
+    if (standing && isOwn(visitAt(location))) openAgainAt(hrefOf({ room: 'home' }));
   });
-/** Whether today's app has the place: nothing here draws it yet. */
-const elsewhere = (at: Visit): boolean => !drawn(at);
-
 const NOTHING_READ: NonNullable<Plug['copy']>['now'] = {
   read: () => ({ is: 'known', value: { at: 'none' }, at: 0 }),
   watch: () => () => undefined,
@@ -140,6 +137,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
   doorIs.current = atDoor;
+  // The list of markets says whether this is the practice exchange.
+  const known = usePart(plug.markets, (all) => all.length > 0);
   const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
@@ -221,14 +220,25 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       (why: unknown) => void stopped(why, step),
     );
   }, []);
+  /** Nobody is in, and the room holds only what is somebody's own. Who has one step left, such as opening their wallet, takes that one instead. */
+  const closed = useCallback(
+      (to: Visit): boolean => {
+        const who = plug.who.read();
+        return isOwn(to) && 'value' in who && who.value.as === 'visitor' && !who.value.next;
+      },
+      [plug],
+    ),
+    /** Whether the place isn't theirs to walk to by themselves: nothing here draws it yet, or the door stands before it. */
+    elsewhere = useCallback((to: Visit): boolean => !drawn(to) || closed(to), [closed]);
   const leave = useCallback(
     (to: Visit) => {
       // It leads back to where they are now.
+      if (closed(to)) return go({ room: 'door' }, () => history.pushState(null, '', signInAt(location)));
       if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)));
       const at = whereIs(to);
       go(at, () => history.pushState(null, '', hrefOf(at)));
     },
-    [go],
+    [go, closed],
   );
   // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
@@ -306,6 +316,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             leave={lookAround}
             alone={!stands}
             brings={brings.is === 'known' && brings.value}
+            asks={known.is === 'known' && plug.mode !== 'practice'}
           />
         </Suspense>
       </Leaves>

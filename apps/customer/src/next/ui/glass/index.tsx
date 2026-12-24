@@ -130,6 +130,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
       ...(elsewhere ? { elsewhere } : {}),
       ...(href ? { href } : {}),
       desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),
+      home: () => visit('home'),
       finds: {
         use: () => cmd.c.read(),
         pick: (k) => cmd.c.choose(k),
@@ -139,7 +140,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
         },
       },
     }),
-    [plug, open, times, cmd, leave, elsewhere, href],
+    [plug, open, times, cmd, leave, elsewhere, href, visit],
   );
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();

@@ -47,7 +47,7 @@ import {
   pageAt,
   type Page,
 } from '../columns/trail.ts';
-import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from './asked.tsx';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood, useAskedTime } from './asked.tsx';
 import { GoIs } from './read-told.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
@@ -622,7 +622,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     cmd.c.type(text);
     field.current?.focus();
   });
-  const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd], () =>
+  const time = useAskedTime(plug, s.open ? s.text : '');
+  const entries = useKept([s.open, blank, blank ? 0 : s.groups, plug, cmd, time], () =>
     !s.open ? [] : blank ? starts(plug) : found(plug, cmd, s.groups, s.text),
   );
   // What stands at each place of the list, and since when. What was typed may change it at once; what changes by itself under a hand that is about to press sleeps for a moment.

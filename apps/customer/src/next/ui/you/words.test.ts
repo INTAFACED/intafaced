@@ -33,6 +33,8 @@ describe('the form of an order that was typed', () => {
         { do: 'looked over', what: 'addresses' },
         { do: 'tell of stolen money', words: 'gone' },
         { do: 'change handle', handle: 'quiet' },
+        { do: 'close account' },
+        { do: 'keep account' },
         { do: 'end key', id: 'one' },
         { do: 'end all keys' },
         { do: 'stop trading for me', id: 'app' },

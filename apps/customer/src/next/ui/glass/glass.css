@@ -976,6 +976,42 @@ body {
     display: block;
   }
 }
+/* All of them together, as the last line of the card. It stays where it is while the trades above it move under it. */
+.home .together {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 18px;
+  padding: 8px 0 11px;
+  border-top: 1px solid rgba(var(--t3), 0.13);
+  & .sum {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  & .sum:nth-child(2) {
+    text-align: right;
+  }
+  & small {
+    display: block;
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .old {
+    color: var(--w3);
+  }
+  & .press {
+    flex: none;
+    width: auto;
+    --bh: 28px;
+    --bf: 12px;
+    --bp: 11px;
+  }
+}
 .home .have {
   & .name {
     flex: 1 1 0;

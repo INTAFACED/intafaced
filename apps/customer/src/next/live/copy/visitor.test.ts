@@ -118,6 +118,19 @@ it('what a visitor read stays while they come through the door, and is copied by
   expect(tab.size).toBe(0);
 });
 
+// Catches: a busy minute, in which a visitor's account comes without its past and stays without it, although our service has it two seconds later.
+it('the past joins the account they are looking at, however late it comes', async () => {
+  const one = page([...Array.from({ length: 14 }, () => done), whole]);
+  const answer = one.part.read({ address: THERE });
+  await pass(4_000);
+  expect(await answer).toMatchObject({ at: 'read', found: { history: null } });
+  await pass(8_000);
+  expect(one.last()).toMatchObject({ at: 'read', visiting: true, found: { history: { points: [{ v: 0 }, { v: 7050 }] } } });
+  const many = one.sent.length;
+  await pass(30_000);
+  expect(one.sent.length).toBe(many);
+});
+
 // Catches: a phone that loads the page anew on the way back from the mail with the code, and has forgotten the account they were about to keep.
 it('a page that begins anew shows it again, and reads it again when our service has forgotten it', async () => {
   const first = page([whole]);

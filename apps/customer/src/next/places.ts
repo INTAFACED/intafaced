@@ -94,7 +94,7 @@ const BEFORE: readonly (readonly [RegExp, Visit | ((rest: string | undefined) =>
   [/^\/(?:agents|bots)(?:\/|$)/, later('agents')],
   [/^\/developers(?:\/|$)/, later('developers')],
   [/^\/(?:verification|identbusiness)(?:\/|$)/, later('verification')],
-  [/^\/support(?:\/|$)/, later('support')],
+  [/^\/support(?:\/|$)/, { room: 'account', part: 'support' }],
   [/^\/(?:help|helplist|helpdetail)(?:\/|$)/, later('help')],
   [/^\/status(?:\/|$)/, later('status')],
   [/^\/fees(?:\/|$)/, later('fees')],
@@ -164,9 +164,12 @@ export function hrefOf(to: Visit): string {
 /** The door, with the way back to where somebody is now. `new`: where an account is made. */
 export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>, part?: string): string =>
   `${part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
-/** The door in the place of this address, or null when it opens for anybody: the account's own rooms are empty for somebody who isn't signed in. */
+const OWN: ReadonlySet<Room> = new Set(['account', 'money', 'activity']);
+/** Rooms that hold only what is somebody's own: whoever isn't signed in would stand in empty ones. */
+export const isOwn = (to: Visit): boolean => OWN.has(to.room);
+/** The door in the place of this address, or null when it opens for anybody. */
 export const doorBefore = (at: Pick<Location, 'pathname' | 'search' | 'hash'>, signedIn: boolean): string | null =>
-  !signedIn && visitAt(at).room === 'account' ? signInAt(at) : null;
+  !signedIn && isOwn(visitAt(at)) ? signInAt(at) : null;
 /** Another page of the door; none is signing in. Where they were going, or `going` from now on, and who invited them stays in its address. */
 export function otherDoor(part: string | undefined, { pathname, search }: Pick<Location, 'pathname' | 'search'>, going?: string): string {
   const to = (part && DOORS[part]) || PATHS.door,

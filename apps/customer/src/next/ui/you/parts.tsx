@@ -2,6 +2,7 @@
 import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
+import { firstLook } from '../../base/first-look.ts';
 import { useNow } from '../../base/use-live.ts';
 import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
@@ -264,7 +265,7 @@ export function Ways({ go }: { go: Go }): JSX.Element {
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
       />
-      <Row face="what" name="What is still to come" more="wallet sign-in, fresh recovery codes, closing the account" end="not here yet" />
+      <Row face="what" name="What is still to come" more="wallet sign-in, fresh recovery codes" end="not here yet" />
     </div>
   );
 }
@@ -609,15 +610,21 @@ const toldOf = ({ ways, about }: Told): string => {
 };
 /** `apart`: who may act for them stands in a card of its own beside this one. */
 export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Element {
+  const { plug, home } = useContext(HouseIs),
+    who = useKnown(plug.who),
+    copy = plug.copy;
   const look = useLook(),
     hidden = useHidden(),
     acting = useActing(),
-    p = usePlug().person,
+    p = plug.person,
     telling = useKnown(p?.telling);
   return (
     <div className="y-rows">
       <Name go={go} />
       <Wallet />
+      {home && copy && plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet ? (
+        <Row face="eye" name="First look" more="Open the starting screen on Home" press={() => firstLook(copy, home)} />
+      ) : null}
       {p?.keys && !apart ? (
         <Row
           face="key"
@@ -637,10 +644,28 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
         />
       ) : null}
       {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
+      {p?.letters ? (
+        <Row face="mail" name="Write to us" more="somebody here reads it" end={<Answered />} press={() => go({ do: 'letters' })} />
+      ) : null}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
+      {p?.can('close account') ? <Leaving go={go} /> : null}
     </div>
+  );
+}
+/** How many of their letters wait for them. */
+function Answered(): JSX.Element {
+  const n = useKnown(usePlug().person?.letters?.list)?.filter((x) => x.is === 'answered').length ?? 0;
+  return <>{n ? (n === 1 ? 'we answered' : `${n} answers`) : 'Open'}</>;
+}
+/** The way to close it, or the way back while it closes. */
+function Leaving({ go }: { go: Go }): JSX.Element {
+  const closing = useKnown(usePlug().person?.standing)?.closing;
+  return closing ? (
+    <Row face="clock" name="Keep my account" more={`it closes on ${day(closing.on)}`} press={() => go({ do: 'keep account' })} />
+  ) : (
+    <Row face="cross" name="Close my account" press={() => go({ do: 'close account' })} />
   );
 }
 /** The wallet they trade from. What can be done with it stands on a card of its own. */

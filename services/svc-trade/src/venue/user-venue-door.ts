@@ -416,6 +416,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_session_key_reused'
   | 'trade.venue_session_pending'
   | 'trade.venue_session_places_full'
+  | 'trade.venue_permission_places_full'
   | 'trade.venue_session_none'
   | 'trade.venue_session_unavailable'
   | 'trade.public_agent_key_seed'
@@ -1678,6 +1679,7 @@ export class UserVenueDoor {
           baseAsset: m.baseAsset,
           quoteAsset: m.quoteAsset,
           tickSize: m.tickSize,
+          priceSignificantFigures: m.priceSignificantFigures ?? null,
           lotSize: m.lotSize,
           status: m.status,
           session: m.session,

@@ -27,9 +27,16 @@ const KINDS: readonly (readonly [Kind, string])[] = [
   IN: Readonly<Record<Exclude<Kind, 'all'>, ReadonlySet<Message['about']>>> = {
     trades: new Set(['order', 'alert']),
     money: new Set(['money']),
-    account: new Set(['security']),
+    account: new Set(['security', 'support']),
   };
-const OF: Readonly<Record<Message['about'], MarkOf>> = { order: 'check', alert: 'clock', money: 'wallet', security: 'lock', news: 'what' };
+const OF: Readonly<Record<Message['about'], MarkOf>> = {
+  order: 'check',
+  alert: 'clock',
+  money: 'wallet',
+  security: 'lock',
+  support: 'mail',
+  news: 'what',
+};
 const dayOf = (at: number): string => {
   const that = new Date(at).toDateString(),
     now = new Date();
@@ -39,6 +46,7 @@ const dayOf = (at: number): string => {
 };
 /** Where a notice leads, when it is about something that has a page. */
 function pageOf(plug: Plug, m: Message): Page | null {
+  if (m.letter) return { k: 'account', act: { do: 'letter', id: m.letter } };
   if (m.market && (known(plug.daily?.asset(m.market).read()) || known(plug.markets.read())?.some((x) => x.id === m.market)))
     return coinOf(plug, m.market);
   return m.about === 'money' ? { k: 'activity' } : null;
