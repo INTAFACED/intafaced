@@ -128,10 +128,6 @@ const KNOWN: Readonly<Record<string, { title: string; body: string }>> = {
     title: 'This contract is missing terms',
     body: 'A strike, expiry or style is missing, so it cannot be traded.',
   },
-  'trade.unsettled_asset_class_listing': {
-    title: 'Live options are not open',
-    body: 'The settlement asset rule is not published, so only paper option markets can take orders.',
-  },
   'trade.market_kind_unsupported': {
     title: 'Live options are not open',
     body: 'The live options engine is not enabled. Paper markets only.',

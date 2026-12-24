@@ -467,53 +467,6 @@ export const quantSeriesSummarySchema = z.object({
 });
 export type QuantSeriesSummary = z.infer<typeof quantSeriesSummarySchema>;
 
-export const quantPublicResultSchema = z
-  .object({
-    claimLabel: z.literal('Historical simulation — not a forecast'),
-    simulated: z.literal(true),
-    live: z.literal(false),
-    symbol: z.string(),
-    window: z.object({ from: z.string(), to: z.string() }),
-    coverage: quantCoverageSchema,
-    costs: quantBacktestResultSchema.shape.costs,
-    totals: quantBacktestResultSchema.shape.totals,
-    metrics: quantBacktestMetricsSchema,
-    verdict: quantBacktestResultSchema.shape.verdict,
-    checks: z.array(quantCheckSchema),
-    warnings: z.array(quantBacktestLogLineSchema),
-    charts: quantSeriesSummarySchema,
-    variantCount: z.number().int().positive().nullable(),
-  })
-  .strict();
-export type QuantPublicResult = z.infer<typeof quantPublicResultSchema>;
-
-export const quantShareStateSchema = z.object({
-  runId: z.string(),
-  links: z.number().int().nonnegative(),
-  active: z.boolean(),
-  seq: z.number().int().nonnegative().nullable(),
-});
-export type QuantShareState = z.infer<typeof quantShareStateSchema>;
-
-export const quantShareCreatedSchema = quantShareStateSchema.extend({
-  token: z.string().nullable(),
-  path: z.string().nullable(),
-  embed: z
-    .object({
-      snippet: z.string().min(1),
-      origins: z.array(z.string().min(1)).min(1),
-    })
-    .nullable(),
-  embedRefusal: z.literal('quant.embed_origins_unset').nullable(),
-});
-export type QuantShareCreated = z.infer<typeof quantShareCreatedSchema>;
-
-export const quantShareEmbedSchema = z.object({
-  snippet: z.string().min(1),
-  origins: z.array(z.string().min(1)).min(1),
-});
-export type QuantShareEmbed = z.infer<typeof quantShareEmbedSchema>;
-
 export const QUANT_QUOTA_RESOURCES = [
   'strategies',
   'versions',

@@ -69,12 +69,6 @@ const schema = baseEnvSchema
       QUANT_CHECK_MAX_OFFSET_SHIFT_PERCENT: blankable(z.string().regex(/^\d{1,6}(\.\d{1,4})?$/)),
       /** Simulated account (ENGINE RK-5, J-algo-dev-02 #5): our own margin-call warning on a margin backtest, the margin level (equity over the margin used, in percent) it fires at, shown as ours beside the venue's published maximum leverage and maintenance level, which are read from the venue and never set here. NO DEFAULT: blank, a margin run refuses `quant.account_rule_unset` naming it; a cash run is unaffected. */
       QUANT_ACCOUNT_MARGIN_CALL_PERCENT: blankable(z.string().regex(/^\d{1,4}(\.\d{1,2})?$/)),
-      /** Public reads of a share link allowed in one window (AL-report-03). NO DEFAULT: blank refuses `quant.share_rate_unset`. Zero is a real cap and refuses every public read. */
-      QUANT_SHARE_RATE: blankable(z.string().regex(/^\d{1,7}$/)),
-      /** The window those reads are counted in, in whole seconds. NO DEFAULT: blank refuses `quant.share_window_unset`. */
-      QUANT_SHARE_WINDOW_SEC: blankable(z.string().regex(/^[1-9]\d{0,6}$/)),
-      /** Frame origins that may embed a shared result, comma-separated. NO DEFAULT: a blank list refuses only the embed snippet (`quant.embed_origins_unset`). The link still opens. */
-      QUANT_EMBED_ORIGINS: blankable(z.string().max(2000)),
       /** The longest release note a saved version may carry, in characters (AL-editor-01). NO DEFAULT: blank refuses a save that writes a note (`quant.release_note_limit_unset`); a save without a note still saves. At most 2000. */
       QUANT_RELEASE_NOTE_MAX: blankable(z.string().regex(/^(?:[1-9]\d{0,2}|1\d{3}|2000)$/)),
       /** How long a strategy's edit lock lasts before it lapses, in seconds (J-algo-dev-08). NO DEFAULT: blank refuses taking the lock (`quant.edit_lock_unset`), and so a teammate's save; the owner's own save still saves. */

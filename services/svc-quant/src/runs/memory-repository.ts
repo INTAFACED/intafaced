@@ -4,7 +4,7 @@ import { idempotencyConflict } from '../studio/keys.js';
 import { decodeListCursor, encodeListCursor } from '../studio/keys.js';
 import { assertResultFits, assertRunResultCap } from './limit.js';
 import type { BeginRun, ClaimInput, FinishRun, RunRepository } from './repository.js';
-import type { ClaimRow, PaperSettings, RunCounts, StoredPaperRun, StoredRun } from './types.js';
+import type { ClaimRow, PaperSettings, StoredPaperRun, StoredRun } from './types.js';
 import type { QuotaGate } from '../quota/quota.js';
 
 interface MemoryRun extends StoredRun {
@@ -209,26 +209,6 @@ export function createMemoryRunRepository(cap: number | null | undefined, quota?
     async okKinds(input) {
       const ok = [...rows.values()].filter((row) => row.userId === input.userId && row.finished && row.outcome === 'ok');
       return { backtest: ok.some((row) => row.kind === 'backtest'), sandbox: ok.some((row) => row.kind === 'sandbox') };
-    },
-
-    async counts(input): Promise<RunCounts> {
-      const matched = [...rows.values()].filter((row) => row.started >= input.from && row.started < input.to);
-      const byOutcome = new Map<string, number>();
-      let backtest = 0;
-      let sandbox = 0;
-      let paper = 0;
-      for (const row of matched) {
-        if (row.kind === 'backtest') backtest += 1;
-        if (row.kind === 'sandbox') sandbox += 1;
-        if (row.kind === 'paper') paper += 1;
-        const outcome = row.outcome ?? '';
-        byOutcome.set(outcome, (byOutcome.get(outcome) ?? 0) + 1);
-      }
-      return {
-        byKind: { backtest, sandbox, paper },
-        byOutcome: [...byOutcome.entries()].map(([outcome, count]) => ({ outcome, count })),
-        asOf: new Date().toISOString(),
-      };
     },
 
     async claimOnce(input: ClaimInput) {

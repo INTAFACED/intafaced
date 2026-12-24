@@ -1,11 +1,4 @@
-import {
-  QUANT_OPS_RUNS_FROM_UNSET,
-  QUANT_OPS_RUNS_LIMIT_UNSET,
-  QUANT_OPS_RUNS_TO_UNSET,
-  QUANT_RUN_RESULT_CAP_UNSET,
-  QUANT_RUN_RESULT_TOO_LARGE,
-  QuantError,
-} from '../errors.js';
+import { QUANT_OPS_RUNS_LIMIT_UNSET, QUANT_RUN_RESULT_CAP_UNSET, QUANT_RUN_RESULT_TOO_LARGE, QuantError } from '../errors.js';
 
 export const RUN_RESULT_MAX_BYTES = 262_144;
 
@@ -32,15 +25,6 @@ export function assertOpsRunsLimit(limit: number | null | undefined): number {
   const n = Math.floor(limit);
   if (n < 1) throw new QuantError(QUANT_OPS_RUNS_LIMIT_UNSET, 'ops.runs limit is unset');
   return Math.min(OPS_RUNS_LIMIT_CAP, n);
-}
-
-export function requireWindowBound(value: string | null | undefined, which: 'from' | 'to'): string {
-  const text = value?.trim() ?? '';
-  const code = which === 'from' ? QUANT_OPS_RUNS_FROM_UNSET : QUANT_OPS_RUNS_TO_UNSET;
-  if (!text) throw new QuantError(code, `ops.runCounts ${which} is unset`);
-  const parsed = Date.parse(text);
-  if (Number.isNaN(parsed)) throw new QuantError('quant.params_invalid', `ops.runCounts ${which} is not a timestamp`);
-  return new Date(parsed).toISOString();
 }
 
 export function optionalWindowBound(value: string | null | undefined, which: 'from' | 'to'): string | null {

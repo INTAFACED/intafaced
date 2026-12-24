@@ -27,7 +27,6 @@ import {
   tradeVenuePricePort,
 } from './engine/ports.js';
 import { openDisclosureRepository } from './disclosure/open.js';
-import { openShareRepository } from './share/open.js';
 import { openTemplateRepository } from './templates/open.js';
 import { createQuantRouter } from './router.js';
 import { idempotencyKeyHeaderOf, openKeyIdempotencyRepository, refuseKeyCall } from './key-api/key-api.js';
@@ -151,7 +150,6 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
   const disclosure = openDisclosureRepository(dbEnv);
   const templates = openTemplateRepository(dbEnv);
   const lifecycle = openLifecycleRepository(dbEnv);
-  const shares = openShareRepository(dbEnv);
   const notify = openNotifyRepository(dbEnv);
   const risk = openRiskRepository(dbEnv);
   const team = openTeamRepository(dbEnv, quota.gate);
@@ -167,10 +165,6 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
   };
   const lakeSql = env.DATABASE_URL && env.DATABASE_POOL_MAX ? postgres(env.DATABASE_URL, { max: 2, onnotice: () => undefined }) : null;
   const lakeStore = lakeSql ? createPostgresLakeStore(lakeSql) : createMemoryLakeStore();
-  const origins = (env.QUANT_EMBED_ORIGINS ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
   const num = (name: string) => (env[name] === undefined ? null : Number(env[name]));
   const router = createQuantRouter({
     wired: true,
@@ -220,12 +214,6 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
     monteCarlo: { runs: num('QUANT_MONTECARLO_RUNS'), minTrades: num('QUANT_MONTECARLO_MIN_TRADES') },
     dataLake: { store: lakeStore, settings: lakeSettings },
     releaseNoteMax: num('QUANT_RELEASE_NOTE_MAX'),
-    share: {
-      repository: shares.repository,
-      rate: num('QUANT_SHARE_RATE'),
-      windowSec: num('QUANT_SHARE_WINDOW_SEC'),
-      embedOrigins: origins.length === 0 ? null : origins,
-    },
   });
   const closers: Closer[] = [
     notify.close,
@@ -240,7 +228,6 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
     quota.close,
     lifecycle.close,
     approvals.close,
-    shares.close,
     async () => lakeSql?.end({ timeout: 5 }),
   ];
   return { router, closers };
@@ -289,9 +276,6 @@ function setEnv(url: string): QuantEnv {
     QUANT_LAKE_CAPTURE_SECONDS: '60',
     QUANT_LAKE_RETENTION_DAYS: '30',
     QUANT_RELEASE_NOTE_MAX: '200',
-    QUANT_SHARE_RATE: '100',
-    QUANT_SHARE_WINDOW_SEC: '60',
-    QUANT_EMBED_ORIGINS: 'https://embed.test',
   };
 }
 
@@ -556,17 +540,6 @@ function calls(seed: Seed): Call[] {
       ['valid', { runId: r, environment: 'backtest', idempotencyKey: 'claim-1' }],
       ['as-live', { runId: r, presentedAs: 'live', idempotencyKey: 'claim-2' }],
     ),
-    q('result.share.get', ['valid', { runId: r }], ['unknown', { runId: MISSING }]),
-    m(
-      'result.share.create',
-      ['valid', { runId: r, seq: 0 }],
-      ['stale-seq', { runId: r, seq: 5 }],
-      ['no-seq', { runId: r }],
-      ['unknown', { runId: MISSING, seq: 0 }],
-    ),
-    m('result.share.embed', ['valid', { runId: r, token: 'nope' }], ['no-token', { runId: r }]),
-    q('result.share.public', ['valid', { token: 'nope' }], ['blank', { token: '' }]),
-    m('result.share.revoke', ['valid', { runId: r }], ['unknown', { runId: MISSING }]),
     m(
       'paper.start',
       [
@@ -813,7 +786,6 @@ function calls(seed: Seed): Call[] {
       ['unknown', { accountId: MEMBER, profile: 'No plan', reason: 'replay', idempotencyKey: 'q-assign-2' }],
     ),
     m('ops.sandbox.corpus', ['valid', { profile: 'TEST plan' }]),
-    q('ops.runCounts', ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }], ['unset', {}]),
     q(
       'ops.runs',
       ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z', limit: 10 }],
@@ -919,13 +891,6 @@ function stable(body: string, ids: Map<string, string>): string {
   for (const [, token] of body.matchAll(/"token":"([A-Za-z0-9_-]{20,})"/g))
     if (!ids.has(token!)) ids.set(token!, `<token-${ids.size + 1}>`);
   for (const [token, place] of ids) if (place.startsWith('<token-')) body = body.split(token).join(place);
-  // External: `ops.runCounts` lists `byOutcome` in the order Postgres groups the rows, which no ORDER BY fixes
-  // (runs/postgres-repository.ts `counts`): the order is not part of main's answer, so it is recorded sorted.
-  if (body.includes('"byOutcome":')) {
-    const parsed = JSON.parse(body) as { result?: { data?: { byOutcome?: Array<{ outcome: string }> } } };
-    parsed.result?.data?.byOutcome?.sort((a, b) => (a.outcome < b.outcome ? -1 : a.outcome > b.outcome ? 1 : 0));
-    body = JSON.stringify(parsed);
-  }
   return body
     .replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"')
     .replace(/"(nextCursor|cursor)":"(?:[^"\\]|\\.)*"/g, '"$1":"<cursor>"')
@@ -1002,7 +967,7 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '5fded5e65067f48000c88e9b988375d6cb28d24eaf2f6f6536535f877314d320';
+const EXPECTED_CALLERS_SHA256 = '884c0e88e3315e64bdc89c1868c88ec790fb2941e0e002cb2742993eb36642a7';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'blank alert.create': '578eb7d2ba80212307afb7c4cdef8eded29f5d51d096f8a7250623ee80e6dbc4',
   'blank alert.list': '7fd43191dfd0f91be7115b5788f75c137b5441f014c7d92518d6216206bed112',
@@ -1064,7 +1029,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'blank ops.quota.sandbox': 'fecae70436ad5f874f0b25b3a70bffc7be9a2db2a0f848afc1c471d26183c65e',
   'blank ops.quota.set': '80291b1eaec2ecf5282e02130f2a4023c3d1882de29145ff340a66c040988274',
   'blank ops.quota.tier': 'e67003e73793f7efe600c50b7febf5282bc18c4adc24edf0e54d47c3bb02d8fe',
-  'blank ops.runCounts': '5d201b31e72fac64a705cfce9776940d798952d7fb087393ba504b72b935ccbe',
   'blank ops.runs': 'b0c8d8be5e8b67143886cc58342cd3096501ac8b9dfdd5cda9437cd94c89d2b0',
   'blank ops.sandbox.corpus': '783cad6a4efa870acea9ae52b944564666e0f36d923111fc27e0c3286517eed1',
   'blank ops.strategy.source': 'bf4fd30b95efe498813d21018d4c199ebae03e1af67ccd7243ccd0ab43109e0e',
@@ -1077,11 +1041,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'blank preview.act': 'b2647cbe04b31088415fc34a1ab2e96e3e8e1a4aee0ea2bd7cd67dca891c38f2',
   'blank quickStart': '73a060d8f5ab1133d1012036a62247f1acfce0110db817902d558b9fbeef0b5f',
   'blank quota.get': '6d444682cc203db688b2a7d38374836cbc015c46f0228b2776005b994c18a7ed',
-  'blank result.share.create': 'e1c3a24764a56f0ee17ee9718f55faf6b3906a7ff7d063b973ec2d1ac23e0331',
-  'blank result.share.embed': '9f9a5bfbc8481c173ab8728f31089b5c74a27e09d0da0f39acb5bb94ff6954a1',
-  'blank result.share.get': '390e3943505481b5b6a9977cc16a1cd7dccfd18857c14690a73de009a9878db7',
-  'blank result.share.public': '6bb7670953ecd9d93335d029cfabbfdf9c600bced6defcbd9b24ff2eaa81186b',
-  'blank result.share.revoke': 'fcbf35cdc90f90454dec0d246d2f2e53402f16edeff71f024758e452f4fae449',
   'blank risk.get': '27f4f1d50d3315d522b284a1d4672cf558ee4e3975bca98fe1a1f356d3e8c407',
   'blank risk.set': '4f2f7bc5bc735086320dbca258387e2397bee2915cfe10e483d056232717b88d',
   'blank risk.trading': 'a0f04253c5555d2a8e956954797cd1cbc64a986343100bdebfa44d6fe2417f68',
@@ -1115,13 +1074,13 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'blank template.get': '63afe4e63c46da178dbf7f737935df6e7ee4929d141c520bbe5ab76458665019',
   'blank template.list': '9ee49d53739c16e4129b42656ce8b339b03acd779ff4adc4767c9542b8dd900c',
   'blank tier.list': 'ba0fcf307f38a0357bd13e50ca19580b21be27ab372a7d264a33af3fdf93b847',
-  'set alert.create': '820936faeb9e5b2b452654dd25018a8ceabf40e32644d6dd11f54969106baed1',
+  'set alert.create': '7575d9aea6b9472412a030741956d778d4d12808413f663d8a7f0f9056235a57',
   'set alert.list': '0b1a7ca4f78c282c2ec922126e302a7265fd27ee4e2557f5e726d0405dc40866',
   'set approval.decide': '83edf0b40608b40f1bb11a84feb1c76fcc55d8c99e36c2f03243ec5c75287b45',
-  'set approval.get': '4f45b651ecae7914931fa2e6104df3c5edf7412912658b9d7b66bb1ed56444dd',
+  'set approval.get': '42bd61afbf1bd542b2d56532bfe9dc4c6fe86aab2c55b223ff03d5916dc15854',
   'set approval.policy.get': '5568fbd8dca66f45ae21cb3177aa1ec41e73f5de25f627be07fbdb18b32adae9',
   'set approval.policy.set': '35af19a5e128efd4f8040c286727b118f823aa56b47173f600ff2361d723f671',
-  'set approval.request': 'b0a1ce08404559aa757be99cf3894cbce82c28e438377b72c62e6b8a5f902f31',
+  'set approval.request': '92105080210b94f540d662ca82d205fb4f098f855b9e5ed496d3a15b1f84bead',
   'set backtest.accountRules': '4648fdd4c57486676d198a8f35e6e92d4c046c525dfb949979c40ab17f4c04dd',
   'set backtest.fee': '3bf0e76194a5046fc0cecb166b40c5e24b7891263fb3ff54686b7815958c685e',
   'set backtest.get': '6d423f679c8388528b0574d08ba169eacbdca75cb3d1f067ace494905d3cd8ea',
@@ -1139,19 +1098,19 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'set lake.catalogue': '596b2d4ae4b51d5dfa6e4808a4c812a044b3ee9026d7ae4b5f181c20ed8895e1',
   'set library.browse': '99873258e2a1a324a1a87b7c9a083d34493eedf3d03ed600a353619bae04db81',
   'set library.check': 'd9287de393811a750f0844c440c701ba2f4657cc27ed26aae99bb1f75c9c2e80',
-  'set library.clone': '7f9df7ef83fe34df1a2ac371435e05c61544ddbde90e6f656d1f0316ec631a1a',
-  'set library.get': '26f792e7cd402d04ab2caea3b0ed6f8863722396f61256d2eacc275d6f93c842',
+  'set library.clone': '6e6709e54bec2a9964a042fc146e4e337b14f8612510d243ec86a74960a73244',
+  'set library.get': 'e78e1d52af0c54aca9626ad19e114c036b3891f87bdb66191182a07995847348',
   'set library.grant': '8573cb514552dd241dba9ed130bb152a27bdab69d295163ca7c7cc428db64751',
   'set library.lineage': '2f8b83b3f512b538c4b67148d21d02d5d332fec73d8f82ddbac0cc179725005a',
-  'set library.mine': '58c297e49cb93c6dab581c37d6acd84fbe6b4a3942470c805121cff36bc4df2c',
+  'set library.mine': '327b75f9adf0dcb7faff62cec10fdc5a826eb9375e1cf2cb6d9d87415ec55ced',
   'set library.options': '5679011c9f23349480ae625c5e6cbdeeb87a82b6b6eda823cdb01b6d135b6000',
-  'set library.preview': '005c29230ae27192f10124ee96b231d72a0ba52e51b2f83c2e1769ce4bf4788d',
+  'set library.preview': 'f406580ddcfcc408859e0d5528f6920413100175e30ed2558d25f6dbdfc0c545',
   'set library.publish': '919b08f6884e8337a23621babe3d51db5f326d9f7cbed3908839696e25562619',
   'set library.request': 'fd44f9759e85c2cecce72b92776026c256a5b68eaab155b35e8103051e492148',
   'set library.review': '7b1b1e9e58c37a2e97550c7322ac5595d6c74ebf81157f8e0628c0bd0d560003',
   'set library.revoke': '91a9ba4c35d8963a329d0de8093b45c7da741d65d52e892e20855545bba80df0',
-  'set lifecycle.get': '4a1bd186d0afb8672e43483e45fbdebf88ed27bce8d0c21a0cfa3a4e9a39dfac',
-  'set lifecycle.promote': '764fc9b013ea42823b04066598cdf871a6f1262069cee5b8b906dc119543b561',
+  'set lifecycle.get': 'b1887c8cbb058c1bce48e9fb14f678ed8ade6aa510c147082ba94a38f7809711',
+  'set lifecycle.promote': '1bc131e131b873fa139839d25df298589cd58b9623c7b7460ae0ae4b33d6046c',
   'set limits.get': '0a00edc42c6c673d43fd9781c9487a7cac0b3e5155a0a979709e2da4d75aaa76',
   'set live.check': 'da345effdc4db59ceb23b755add44c1e7eb8c7ed796746028ba2218e799675c6',
   'set live.deploy': '71fbbc25c0f7dc0a566098207d747b2c19e4af33f40f45316a215d1dde942985',
@@ -1163,36 +1122,30 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'set ops.disclosure.counts': 'efad5ca60e8ec5a815903ca3e15cef50bf5b6a90e817575dae5ace929b7bd88f',
   'set ops.disclosure.publish': 'b5ebb9806fb6d17049f3550f1ea36c08aaca6a2e6dc9d9eb8b7863da227c5bed',
   'set ops.lake.capture': '0e77c4c7e92cc1d770b13b8334d34fb5dac8b03f87ecfed69995320afdb2da17',
-  'set ops.library.dispute.open': '6b56e046be1706b6ba834e7d0b7bb1155681ca138043eb2e69abd9ea286f0503',
+  'set ops.library.dispute.open': 'f4fbfd5eb38db315853ced55bf5960a59aa0408f0a953ff9aca6f4f3e3425667',
   'set ops.library.dispute.resolve': '5bcca3b264c38012511179d7b11377f518dab278f9add879cda8552205896c0d',
-  'set ops.library.hide': 'd186d4030e967d0d9724cee9019d59ec7fec366a179c5abef7a451622a61ef4e',
-  'set ops.library.queue': '15613ef60b08e6f0a3d0c888add48ca314d9459b69791832b98c75e6745cd766',
-  'set ops.library.remove': '4d3182251c5884db46de671aeaf834bd6529d2210ae52b5fce78377be2ebc417',
-  'set ops.library.unhide': 'a0247fe711aea338f308170c6b2f3195d7b56c5eee28e2236622d860e201ba1f',
-  'set ops.lifecycle.audit': 'e8e8d4923c1b7532d918ef40ac26c5f54dc9608447d7768fcdfd5eef912f8f48',
+  'set ops.library.hide': '42c48e23d184501cea5eee84b0812a15940d89d553b7acea9b3bcc74be039ed9',
+  'set ops.library.queue': 'da35faf7123fc1289b79fbbe8ff188a815938a469b34ca6c08d643d86bb502f7',
+  'set ops.library.remove': '38799ef0b20e80d84f7414e82b3130880b63da7616dad126b1dbca21637c5925',
+  'set ops.library.unhide': '62dd14bcb8ee858a3738d9cb9faccebbbe67bbd83df9399fe23fb073b0a9e8b6',
+  'set ops.lifecycle.audit': 'd1529d20c696acbeed1051431885ad01e2a3f3b13ea77d73d4747ff0c091a6b8',
   'set ops.quota.assign': 'dadb340f077f30921709c9a7473bade12d98641763c89439eee9d747e38cedfd',
   'set ops.quota.profile': 'd71352d74fca99d320cff6a6b051baa5d6eef807cd467a328c3a914fc5cd93f1',
   'set ops.quota.sandbox': 'fa7f22d3a791fd98056f8ad90b2d879b5df684302d96c4af895d15d5e3eab5a5',
   'set ops.quota.set': '59b73d5622dbf10ca11091c3c89e710602b5f66399b70ce0bb9d39c56d114f2b',
   'set ops.quota.tier': '746659fc8e2dc95b2b000681b8435dba099892570c71c726473d058bcabc8c91',
-  'set ops.runCounts': '81f01c696602fbad257e40e1d1d91689a66ab53ac91f73c22dcf77cb0559e1d0',
-  'set ops.runs': 'ae2dd0851bd50c94ac41705e6b891c73d3e25a1515c0d50b419deb5b2f169276',
+  'set ops.runs': 'f8e34196d0c626bcf2b36051dce9d4ee3f392ae7a7e5ad4092dc0899ddb0733f',
   'set ops.sandbox.corpus': 'fe9203c72f5e4dd3499098261a27767e38ebf29117354508d2bc360bd9b4ae25',
   'set ops.strategy.source': '971000ae41cf81b8b522e4d2b2b7a3074326d93c62cd86f1d84cc2cef94f88ec',
   'set ops.template.listing': 'eedc8457bfe52e02680c87fcfba7dbe6488e3d60bff1f9e05863c6fc037e6a39',
   'set ops.template.publish': '0ac5c8db01015bca93f3c13c4df6649d68011508b0c7bdfaab0d317be12b790b',
   'set paper.get': 'b3bceb1f7d82f7e161fc4bee7e3918fbd2d608adda14b0bdfdca61f9ba41f600',
-  'set paper.list': '6097c26aa94824967f07cd98d727a9f340991174a19e7a1eeaf95feb2f072df9',
-  'set paper.start': '89ba52c80544c4ed72fc8194f029a81386e2d5cc568d25d456df2f5af6d0a6e8',
+  'set paper.list': '08dac8f65c049e593f291de41023ce374bf96d2480e1a0c4f6b9f8a6b7d198b1',
+  'set paper.start': '61e238619bcbabc06e62880be375be2d1831478d2236094a61b2f1184ea4394e',
   'set paper.stop': '7faeb3afa3691cb6d774b5836063cd588317279f48b81ac32ebb8699728dbffc',
   'set preview.act': '93d3ad531569c2e21bc36bc7af3ae7439f78c23a206ab2ba585fe42d77abd44f',
   'set quickStart': 'a06700dc66f8c61aeb5e6d9525ffd74bac25b38ecd4fa47d2cfb1ef68307251e',
   'set quota.get': 'a41713bace7bf3a2f0db0eb245f692a54004e5fdb8aef7648d1044e71c2fb09e',
-  'set result.share.create': '0f0c64995cb49b31609b93fd09ce7d0d1e691a47d1037279a23ec2d87b6647c1',
-  'set result.share.embed': 'd8f3f3cb94e73f8f64fbb6fc42eb876c1dec5baad06de0521a3ce4b9d013ae53',
-  'set result.share.get': '83db66991a348701f71a35af9121e9b27b5d3d468c3b878e4723618f43788312',
-  'set result.share.public': 'd4ad16380aba368462385ac8c1f01540c9ff731f08d6cfbf542f655f14e860f0',
-  'set result.share.revoke': 'c5fbd5ea3931b3096bf99a6d68e44d86435104eb0eb9fed8d8a215c73aa72e77',
   'set risk.get': '67a37858d32779e05a691bb97ed950c82af21d4d88d70a69a24e7ee81d93e84f',
   'set risk.set': '234d1eb03f330b54182abcb4fb624c96a0c3c506d34a84beea975ad8183d52ec',
   'set risk.trading': '32f5a98c3996f44f71e94fab9431413ef873b3a856466ac7074713a54c980bd4',
@@ -1212,12 +1165,12 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'set studio.save': '0731651f06644286bf494f248b9fdd8339c7152d39255ca11d4227f86e07d422',
   'set studio.update': 'fd9310291228fbdb1387e2b0987b058d1d25928a4936bfc808f737a4f2dac301',
   'set team.get': '1c2916b48a5a494cc6c3b3fb82c310e48fbc33c7770e527091111e2710099f93',
-  'set team.grant': 'cb11df5e26637c22cf7cf2d8b65be9afc1f8822e315f9ffee64c88f1a64b681f',
+  'set team.grant': 'e8f5d002b9bde3b9ed39e3da14619116805e4293fc9847705770ac7c53559606',
   'set team.lock': '306aeed6678f538ad4f1ea315c5e433e64f3dcd51cd4e2490bcba7c78b998305',
   'set team.open': 'bf79099a07b740642d703a2b9a63ed4d701b67115085838c57232d492e3e084a',
   'set team.order': '9175b44c8b1f158dfe6bd183e4e5da845db9c974fa92a441e4f569fe592eed77',
-  'set team.paperRuns': '284e64fd63bf3094bb6c73275b70b22f10cdfbd7f7098ade88e4cbbbe679b59d',
-  'set team.remove': 'e54020bd034e33d61232a2247c283729d40885a48b3b56a04873620953a41805',
+  'set team.paperRuns': '0f057b3ca3deab456a1c7be4ce403d4a6e59ed97f92eb75d8eb233423d00673f',
+  'set team.remove': '3a8b0ae9dfa63c536816a292cd39f21f154fdfda955d18404d362c1c1c292c63',
   'set team.save': 'cc1e517023138fa7ac14fea6d36f1e57ab471f3c0a5db66fdc46c5ede66daaf8',
   'set team.set': 'e6612b20639fc75c63dc89b078a69a0da4561b18b8a4f3ea7a4e4fefca16ae36',
   'set team.shared': '850ad7a92685b3b497842873033cf3a59867ab430344571f07f9779997950b71',

@@ -27,11 +27,11 @@ import {
   QUANT_BACKTEST_HISTORY,
   QUANT_BACKTEST_MONTE_CARLO,
   QUANT_BACKTEST_RENAME,
+  QUANT_BACKTEST_REPORT,
   QUANT_BACKTEST_RESULT,
   QUANT_BACKTEST_RUN,
   QUANT_BACKTEST_START,
 } from '@intafaced/contracts/quant-backtest-procedures';
-import { QUANT_BACKTEST_REPORT } from '@intafaced/contracts/quant-result-share-procedures';
 import { type QuantContext, claimKeyIdempotency } from '../key-api/key-api.js';
 import { type RunResultBody } from '../runs/types.js';
 import { backtestBodyOf, runBacktest } from '../backtest/run.js';

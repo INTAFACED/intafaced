@@ -6,6 +6,7 @@ import {
   quantBacktestHistorySchema,
   quantBacktestInputSchema,
   quantBacktestResultSchema,
+  quantReportSchema,
 } from './quant-algo.js';
 import { quantMonteCarloSchema } from './quant-research.js';
 import {
@@ -304,6 +305,26 @@ export const QUANT_BACKTEST_GET = defineProcedure({
   ],
 });
 
+export const QUANT_BACKTEST_REPORT = defineProcedure({
+  ...base,
+  name: 'quant.backtest.report',
+  kind: 'query',
+  path: 'backtest.report',
+  refusals: {
+    'quant.run_not_found': 'NOT_FOUND',
+    'quant.database_url_unset': 'PRECONDITION_FAILED',
+    'quant.database_pool_max_unset': 'PRECONDITION_FAILED',
+  },
+  input: z.object({ runId: z.string().min(1), ...quantAccountField }),
+  output: quantReportSchema,
+  samples: [
+    { verdict: 'accept', input: { runId: 'r-1' } },
+    { verdict: 'accept', input: { runId: 'r-1', accountId: ACCOUNT } },
+    { verdict: 'refuse', input: { runId: '' } },
+    { verdict: 'refuse', input: {} },
+  ],
+});
+
 export const QUANT_BACKTEST_PROCEDURES = [
   QUANT_BACKTEST_RUN,
   QUANT_BACKTEST_START,
@@ -314,4 +335,5 @@ export const QUANT_BACKTEST_PROCEDURES = [
   QUANT_BACKTEST_HISTORY,
   QUANT_BACKTEST_RENAME,
   QUANT_BACKTEST_GET,
+  QUANT_BACKTEST_REPORT,
 ] as const;

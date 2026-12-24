@@ -68,7 +68,6 @@ import { isActiveMerchant, programmeVouch, reputationOnPublicDoor } from './merc
 import { COMPLETION_DEFINITION } from './completion-rate.js';
 import { displayStatus, tabOf } from './order-list.js';
 import type { MerchantEvent, MerchantRecord, MerchantService } from './merchant-service.js';
-import { BlockRfqError, type BlockRfqService } from './block-rfq.js';
 import type { ReviewRecord } from './reviews.js';
 import { refuseLiveOffersUntilOwnerKms } from './instrument-kms.js';
 import { AdvertiserTermsError } from './advertiser-terms.js';
@@ -96,7 +95,6 @@ import {
 export type P2pRouterOptions = {
   moderatorUserIds?: readonly string[];
   offerLimits?: OfferLimitPolicy;
-  blockRfq?: BlockRfqService;
   approvals?: ActionApprovalConsumer;
   instrumentKeyProvider?: 'none' | 'local-test';
   publicProfile?: PublicProfileLookup;
@@ -111,8 +109,6 @@ export type P2pRouterOptions = {
   instrumentStepUp?: InstrumentStepUp;
   contractEscrow?: ContractEscrowSetting;
 };
-
-const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18dp');
 
 const presentPresence = (presence: Presence): ProcedureOutput<typeof P2P_MERCHANTS_PRESENCE> => ({
   ...presence,
@@ -135,28 +131,6 @@ function toShareLinkOut<T extends ShareLinkRecord>(
     ...('token' in link ? { token: (link as { token: string }).token } : {}),
   } as never;
 }
-
-const blockQuoteOutput = z.object({
-  quoteId: z.string().guid(),
-  makerId: z.string(),
-  takerId: z.string(),
-  side: z.enum(['buy', 'sell']),
-  asset: z.string(),
-  fiatCurrency: z.string(),
-  size: amountString,
-  price: amountString,
-  notional: amountString,
-  createdAt: z.string(),
-  expiresAt: z.string(),
-  lifecycle: z.enum(['open', 'bound', 'expired']),
-  acceptedAt: z.string().nullable(),
-  fillPrice: amountString.nullable(),
-  capacity: z.enum(['principal', 'matched_principal', 'agency']),
-  firmness: z.literal('firm'),
-  lastLook: z.literal(false),
-  bookFill: z.literal(false),
-  midInvented: z.literal(false),
-});
 
 type OfferOut = z.infer<typeof P2P_OFFER>;
 type TradeOut = z.infer<typeof P2P_TRADE>;
@@ -217,24 +191,6 @@ function toTrpcError(err: unknown): TRPCError {
 
   if (err instanceof PricingError) {
     return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-  }
-
-  if (err instanceof BlockRfqError) {
-    switch (err.code) {
-      case 'p2p.rfq_not_found':
-        return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
-      case 'p2p.rfq_not_a_party':
-      case 'p2p.rfq_self_trade':
-      case 'p2p.trading_disabled':
-        return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
-      case 'p2p.rfq_expired':
-      case 'p2p.rfq_already_bound':
-      case 'p2p.rfq_terms_conflict':
-      case 'p2p.rfq_last_look_forbidden':
-        return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
-      default:
-        return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-    }
   }
 
   if (err instanceof P2pError) {
@@ -442,35 +398,6 @@ function toReviewOut(row: ReviewRecord, viewerId?: string): z.infer<typeof P2P_R
   };
 }
 
-const inlineSchema1 = z
-  .object({
-    takerId: z.string().guid(),
-    side: z.enum(['buy', 'sell']),
-    asset: z.string().min(1).max(16),
-    fiatCurrency: z.string().length(3),
-    size: amountString,
-    price: amountString,
-    expiresAt: z.string().min(1),
-    capacity: z.string().optional(),
-    firmness: z.string().optional(),
-    lastLook: z.union([z.boolean(), z.string()]).optional(),
-  })
-  .strict();
-const inlineSchema2 = z.object({ quoteId: z.string().guid(), assertedPrice: amountString.optional() }).strict();
-const inlineSchema3 = z.object({ quoteId: z.string().guid() }).strict();
-const inlineSchema4 = z.object({ quoteId: z.string().guid() }).strict();
-const inlineSchema5 = z
-  .object({
-    quoteId: z.string().guid(),
-    allocations: z.array(z.object({ receivingAccount: z.string().min(1).max(120) }).passthrough()).min(1),
-  })
-  .strict();
-const inlineSchema6 = z
-  .object({
-    quoteId: z.string().guid(),
-    receivingAccount: z.string().min(1).max(120),
-  })
-  .strict();
 const inlineSchema7 = z.object({ limit: z.number().int().min(1).max(200) });
 const inlineSchema8 = z.object({ cases: z.array(P2P_REMARK_CASE) });
 const inlineSchema10 = z
@@ -514,7 +441,6 @@ export function createP2pRouter(
 ) {
   const moderatorUserIds = options.moderatorUserIds ?? [];
   const offerLimits = options.offerLimits ?? NO_OFFER_LIMITS;
-  const blockRfq = options.blockRfq;
   const publicProfile = options.publicProfile;
   const chatNotify = options.chatNotify;
   const approvals = options.approvals ?? unwiredApprovalConsumer();
@@ -584,16 +510,6 @@ export function createP2pRouter(
       );
     }
     return consumed.approverId.trim();
-  };
-
-  const requireBlockRfq = (): BlockRfqService => {
-    if (!blockRfq) {
-      throw new TRPCError({
-        code: 'PRECONDITION_FAILED',
-        message: 'P2P block/RFQ is not wired in this deployment.',
-      });
-    }
-    return blockRfq;
   };
 
   const requireMerchants = (): MerchantService => {
@@ -733,72 +649,6 @@ export function createP2pRouter(
   });
 
   const handWritten = router({
-    rfq: router({
-      quote: merchantApiProcedure('p2p:write')
-        .input(inlineSchema1)
-        .output(blockQuoteOutput)
-        .mutation(async ({ ctx, input }) =>
-          guard(async () =>
-            requireBlockRfq().quote(ctx.principal, {
-              takerId: input.takerId,
-              side: input.side,
-              asset: input.asset,
-              fiatCurrency: input.fiatCurrency,
-              size: input.size,
-              price: input.price,
-              expiresAt: input.expiresAt,
-              capacity: input.capacity,
-              firmness: input.firmness,
-              lastLook: input.lastLook,
-            }),
-          ),
-        ),
-
-      accept: merchantApiProcedure('p2p:write')
-        .input(inlineSchema2)
-        .output(blockQuoteOutput)
-        .mutation(async ({ ctx, input }) =>
-          guard(async () =>
-            requireBlockRfq().accept(ctx.principal, {
-              quoteId: input.quoteId,
-              ...(input.assertedPrice === undefined ? {} : { assertedPrice: input.assertedPrice }),
-            }),
-          ),
-        ),
-
-      expire: merchantApiProcedure('p2p:write')
-        .input(inlineSchema3)
-        .output(blockQuoteOutput)
-        .mutation(async ({ ctx, input }) => guard(async () => requireBlockRfq().expire(ctx.principal, { quoteId: input.quoteId }))),
-
-      get: merchantApiProcedure('p2p:read')
-        .input(inlineSchema4)
-        .output(blockQuoteOutput)
-        .query(async ({ ctx, input }) => guard(async () => requireBlockRfq().get(ctx.principal, input.quoteId))),
-
-      allocate: merchantApiProcedure('p2p:write')
-        .input(inlineSchema5)
-        .mutation(async ({ ctx, input }) =>
-          guard(async () =>
-            requireBlockRfq().allocate(ctx.principal, {
-              quoteId: input.quoteId,
-              allocations: input.allocations.map((line) => ({ receivingAccount: line.receivingAccount })),
-            }),
-          ),
-        ),
-
-      giveUp: merchantApiProcedure('p2p:write')
-        .input(inlineSchema6)
-        .mutation(async ({ ctx, input }) =>
-          guard(async () =>
-            requireBlockRfq().giveUp(ctx.principal, {
-              quoteId: input.quoteId,
-              receivingAccount: input.receivingAccount,
-            }),
-          ),
-        ),
-    }),
-
     disputes: router({
       open: mountRecord(
         P2P_DISPUTES_OPEN,

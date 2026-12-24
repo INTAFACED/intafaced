@@ -12,7 +12,6 @@ export const REFUSAL_SPEC_NOTES = {
   'trade.otc_no_reference_price': 'SOCKET §13 socket.otc-mid-feed',
   'trade.options_settlement_law_unset': 'D26-P0-05 SOCKET §13 socket.options-settlement-asset-law',
   'trade.options_fixing_unconfigured': 'D7 TRADE_OPTIONS_SETTLEMENT_FIXING',
-  'trade.unsettled_asset_class_listing': 'D26-P0-05 socket.forex-settlement fiat settle rails',
   'trade.fee_schedule_blank': 'PTX-M21 fee/rebate schedule',
   'trade.rebate_recipe_unavailable': 'SP-fees-vip-01 / ENGINE DEC-7 signed-fee ledger recipe',
   'trade.min_fee_recipe_unavailable': 'SP-fees-vip-01 amount-level fee recipe',

@@ -7,7 +7,6 @@ import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, COPY_LAW_RESIDUAL 
 import { copyLawStatusLine } from './copy/fee-share-law.js';
 import { logRefusalSpec, REFUSAL_SPEC_NOTES, resetRefusalSpecLogForTests } from './refusal-spec-log.js';
 import { FEE_SCHEDULE_RESIDUAL } from './spot/fee-schedule.js';
-import { FOREX_SETTLEMENT_RESIDUAL, forexSettlementStatus } from './spot/forex-settlement.js';
 import { describeOptionsPolicy, OPTIONS_SETTLEMENT_RESIDUAL } from './spot/options-policy.js';
 
 const SRC = dirname(fileURLToPath(import.meta.url));
@@ -47,10 +46,8 @@ function customerTexts(): string[] {
       COPY_JURISDICTION_RESIDUAL,
       COPY_LAW_RESIDUAL,
       FEE_SCHEDULE_RESIDUAL,
-      FOREX_SETTLEMENT_RESIDUAL,
       OPTIONS_SETTLEMENT_RESIDUAL,
       copyLawStatusLine({ published: false }, { published: false }),
-      forexSettlementStatus(),
       describeOptionsPolicy(),
       CCXT_REFUSE_ARMS,
       CCXT_CAPABILITY_MATRIX,

@@ -42,8 +42,6 @@ import { createReleaseStepUp } from './release-step-up.js';
 import { createInstrumentStepUp } from './instrument-step-up.js';
 import { OpsReads } from './ops/ops-reads.js';
 import { createP2pRouter } from './router.js';
-import { BlockRfqService } from './block-rfq.js';
-import { SqlBlockQuoteStore } from './block-rfq-store.js';
 import { parseModeratorUserIds } from './moderation-auth.js';
 import { P2pErasure } from './erasure.js';
 import { instrumentKeyHealth } from './instrument-key-provider.js';
@@ -224,7 +222,6 @@ function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
   const erasure = new P2pErasure(sql);
   const moderatorUserIds = parseModeratorUserIds(env.P2P_MODERATOR_USER_IDS);
   const merchants: MerchantService = new MerchantService(sql, p2p);
-  const blockRfq = new BlockRfqService(new SqlBlockQuoteStore(sql), { isTradingEnabled: () => p2p.isTradingEnabled() });
   const takeGate = createTakeGate({ contact: unwiredContactReader() });
   const actionApprovals = unwiredApprovalConsumer();
   const contractEscrow = {
@@ -238,7 +235,6 @@ function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
     {
       moderatorUserIds,
       offerLimits,
-      blockRfq,
       approvals: actionApprovals,
       instrumentKeyProvider: instrumentKey.instrumentKeyProvider,
       opsReads: new OpsReads(sql),
@@ -533,8 +529,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'f11873ebeb1304387dda9dd99e3a02545214b97948e3f98a732ce8c1f9421c38';
-const EXPECTED_INPUTS_SHA256 = '1dd56e8e5f8b067a985a138793eb005df6ed23fed5af64e0e1534e7439965111';
+const EXPECTED_CALLERS_SHA256 = '5b8e21619204ca367101543bdc0e2adeb7127753d51aa2237b5e2ff3566b3adf';
+const EXPECTED_INPUTS_SHA256 = 'a1114797be7bdedc3ee87b013d8f577d313a627e194315b8ca2a9b93396e4bc9';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'boot POST /internal/closure-check': 'c309032bda60ec7dcb17ee4b2c9e8639a1e39a10569b7d8795f164ae4d2dbfa2',
   'boot access.eligibility': 'b6fc51bfe2b4a4652f488753c571fbc23aed343689c4d8e50592c74e78e828ed',
@@ -621,12 +617,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'boot reviews.list': 'aa996f094e33d3ca7edd252c9627c9600df983888e4bd5996373c0e30fec0c62',
   'boot reviews.moderate': 'f30b5310df732496f1a9205016174d7a1673b3c88bccfef95f0d2def29645884',
   'boot reviews.reply': '738bae2e960840c576600c872dd7214c67cb6d8ce6c700a1418a7061f29ac7fd',
-  'boot rfq.accept': 'db89f6d3fbae46393355b44d6e8d1eed3734764bdc26bb121f51b7babec17153',
-  'boot rfq.allocate': '83902cf60aa424dd3f8d0ff905928daf5d4f64a57e6c56094976758284b3db1e',
-  'boot rfq.expire': '2f350f8305cd193cec991563f3922b7a2b5c1110ee940560d6a90065576e7281',
-  'boot rfq.get': 'b3099369d399e1b9d6722a7c72efabcc92b05a334d111c11a575b2b6b18e514b',
-  'boot rfq.giveUp': '2f64fca8e240d8fca666ac70cb313236b915b49ab80f4fdc47d9ba58b8d32211',
-  'boot rfq.quote': 'e311d385328ae4db3a47697d9ebea442dacebab9cc058f5a93148010d5f040e4',
   'boot trades.attachContractDeal': 'a4b3ab196450846ffca140de81bf25b51b584f6b16231b657ec8589a99ed9ae8',
   'boot trades.cancel': 'f58b8d2b8871ba3a3b27f8b7737eadbbd46a60c578a73691581a87ad411bc944',
   'boot trades.confirmReceived': 'a03d5ed739ab93259d94558c471813ab3e4a676785bf716e2e8c2cc4f98372d6',
@@ -735,12 +725,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'stack reviews.list': 'aa996f094e33d3ca7edd252c9627c9600df983888e4bd5996373c0e30fec0c62',
   'stack reviews.moderate': 'f30b5310df732496f1a9205016174d7a1673b3c88bccfef95f0d2def29645884',
   'stack reviews.reply': '738bae2e960840c576600c872dd7214c67cb6d8ce6c700a1418a7061f29ac7fd',
-  'stack rfq.accept': 'db89f6d3fbae46393355b44d6e8d1eed3734764bdc26bb121f51b7babec17153',
-  'stack rfq.allocate': '83902cf60aa424dd3f8d0ff905928daf5d4f64a57e6c56094976758284b3db1e',
-  'stack rfq.expire': '2f350f8305cd193cec991563f3922b7a2b5c1110ee940560d6a90065576e7281',
-  'stack rfq.get': 'b3099369d399e1b9d6722a7c72efabcc92b05a334d111c11a575b2b6b18e514b',
-  'stack rfq.giveUp': '2f64fca8e240d8fca666ac70cb313236b915b49ab80f4fdc47d9ba58b8d32211',
-  'stack rfq.quote': 'e311d385328ae4db3a47697d9ebea442dacebab9cc058f5a93148010d5f040e4',
   'stack trades.attachContractDeal': 'a4b3ab196450846ffca140de81bf25b51b584f6b16231b657ec8589a99ed9ae8',
   'stack trades.cancel': 'f58b8d2b8871ba3a3b27f8b7737eadbbd46a60c578a73691581a87ad411bc944',
   'stack trades.confirmReceived': 'a03d5ed739ab93259d94558c471813ab3e4a676785bf716e2e8c2cc4f98372d6',
