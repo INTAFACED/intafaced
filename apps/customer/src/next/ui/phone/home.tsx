@@ -41,7 +41,7 @@ import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
 import { Drop, useTuner } from '../glass/tuner.tsx';
 import { Track } from '../glass/parts.tsx';
-import { Small, SmallOf } from '../glass/small.tsx';
+import { Small } from '../glass/small.tsx';
 import { useWould, type TradeThen } from '../glass/would.ts';
 import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
@@ -905,7 +905,7 @@ export const Tile = memo(function Tile({
         <Face of={a.symbol} share={a.group === 'stock'} />
         <b>{a.name ?? a.symbol}</b>
       </span>
-      <SmallOf id={a.main} path={path} kind="tile" hand={still} {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
+      <Small path={path} kind="tile" hand={still} {...(far ? { tone: tone(far, 4) as 'up' } : {})} />
       <span className="t-foot">
         <b>
           <Price id={a.main} />

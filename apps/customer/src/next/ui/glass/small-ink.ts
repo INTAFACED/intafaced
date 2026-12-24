@@ -273,7 +273,8 @@ export function ink(g: CanvasRenderingContext2D, a: Ask, l: Laid | null, on: Slo
       const s = slots[i]!,
         x = Math.round(slots[i - 1]!.x),
         w = Math.round(s.x) - x;
-      if (s.known && w > 0) g.rect(x, s.h, w, s.l - s.h + 1);
+      // a close alone has no band: its height would be a hair across the picture
+      if (s.known && w > 0 && s.l > s.h) g.rect(x, s.h, w, s.l - s.h + 1);
     }
     g.fill();
     g.beginPath();
@@ -283,6 +284,17 @@ export function ink(g: CanvasRenderingContext2D, a: Ask, l: Laid | null, on: Slo
     g.lineJoin = 'round';
     g.lineCap = 'butt';
     g.stroke();
+    // What nobody knows is dotted and dim, so the price of now belongs to its line and no way is claimed.
+    g.beginPath();
+    for (let i = 1; i < slots.length; i++)
+      if (!slots[i]!.known) {
+        g.moveTo(slots[i - 1]!.x, slots[i - 1]!.c + 0.5);
+        g.lineTo(slots[i]!.x, slots[i]!.c + 0.5);
+      }
+    g.setLineDash([k, 1.6 * k]);
+    g.strokeStyle = tint(c, 0.5);
+    g.stroke();
+    g.setLineDash([]);
   }
   if (l.waits) {
     const { y, out } = l.waits;
