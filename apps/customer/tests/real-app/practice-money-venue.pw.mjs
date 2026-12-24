@@ -82,10 +82,11 @@ test('on play money a typed trade keeps its stop, closes half, moves the stop to
   await signsUntil(page, () => expect(review).toBeVisible({ timeout: 500 }));
   await expect(review.locator('[data-line="stop_loss"]')).toHaveAttribute('data-price', /^2850(\.0+)?$/);
   // A first order also asks the wallet to approve the fee, and says so once it has read that it needs to.
-  const approve = review.getByRole('button', { name: 'Approve our builder fee in your wallet', exact: true });
+  // Asked for as a button that can be pressed: `isEnabled()` would wait for it when it goes away after `isVisible()` saw it (#17574).
+  const approve = review.getByRole('button', { name: 'Approve our builder fee in your wallet', exact: true, disabled: false });
   const send = review.getByRole('button', { name: 'Open long', exact: true });
   await signsUntil(page, async () => {
-    if ((await approve.isVisible()) && (await approve.isEnabled())) await approve.click();
+    if (await approve.isVisible()) await approve.click();
     await expect(send).toBeEnabled({ timeout: 500 });
   });
   await send.click();
