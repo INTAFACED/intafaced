@@ -220,8 +220,9 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [go],
   );
+  // The whole door is one step of the browser's back, whatever page of it stands: the room behind it counts on that one.
   const turn = useCallback((part?: DoorPart, going?: string) => {
-    history.pushState(null, '', otherDoor(part, location, going));
+    history.replaceState(null, '', otherDoor(part, location, going));
     stand((was) => next(visitAt(location), was));
   }, []);
   /** Back to the room behind it, or to the desk for whoever came from there. */

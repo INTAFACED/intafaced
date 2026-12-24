@@ -156,10 +156,14 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
   }, [deep, room, which, even, under]);
   useEffect(() => {
     const pop = (e: PopStateEvent): void => {
-      const to = stepAt(e.state);
-      if (!to) return;
-      const h = steps.current,
-        at = to.phone,
+      const to = stepAt(e.state),
+        h = steps.current;
+      // A step that isn't this page's: whatever it was on its way to, it isn't any more.
+      if (!to) {
+        h.busy = false;
+        return;
+      }
+      const at = to.phone,
         ours = h.busy;
       h.busy = false;
       h.have = at;
