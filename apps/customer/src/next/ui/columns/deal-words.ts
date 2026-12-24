@@ -16,6 +16,8 @@ export interface Said {
   /** What it brought or cost, with its sign. */
   figure: Dec | null;
   warn: boolean;
+  /** What was typed for it, where that is known. */
+  typed?: string | null;
 }
 const NAME = { stop: 'Stop', target: 'Target' } as const;
 const big = (b: string, size: Dec): string => `${many(size, 8)} ${b}`;
@@ -59,7 +61,9 @@ function orderWords(s: DealOrder, d: Deal, b: string, m: Market | null): Omit<Sa
   const by = { stop: ' by its stop', target: ' at its target', liquidation: ' by force', hand: '', unknown: '' }[s.by],
     /** What was open before it, and so how much of that it took. */
     before = s.left === null ? null : add(s.left, s.size),
-    half = before !== null && cmp(add(s.size, s.size), before) === 0,
+    /** The exchange takes whole steps only, so half of 0.97 is 0.48. */
+    off = before === null ? null : sub(add(s.size, s.size), before),
+    half = off !== null && cmp(off.startsWith('-') ? neg(off) : off, m?.sizeStep ?? '0') <= 0,
     words =
       s.did === 'opened'
         ? 'Opened'

@@ -14,6 +14,7 @@ import { personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { GOING, arrives, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
+import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { costs, gets, makes } from './cents.ts';
@@ -63,7 +64,7 @@ const SAYS = {
   sending: 'On its way, no second press needed',
   sent: 'Sent',
 } as const;
-export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Element {
+export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
   const plug = usePlug(),
     step = useStep(),
     open = useOpens(),
@@ -124,6 +125,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       .then(
         (out) => {
           if (out.result === 'accepted') {
+            keepTyped(plug, said, out);
             did(plug, { words: title, ...undoAfter(plug, r.draft, out, undo) });
             if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
           }

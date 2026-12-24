@@ -71,4 +71,8 @@ it('never says that something went through before the exchange did', () => {
     more: '1 SOL at 61.00 · fee $0.06 · 1 SOL left',
     figure: '0.9',
   });
+  // Half of 0.97 is 0.48, because the exchange takes whole steps only.
+  const part = (size: string, left: string) =>
+    saidOf(order({ did: 'made smaller', size, left, price: '61' }), deal({}), 'SOL', { ...m, sizeStep: '0.01' }).words;
+  expect([part('0.48', '0.49'), part('0.4', '0.57')]).toEqual(['Closed half', 'Closed a part']);
 });

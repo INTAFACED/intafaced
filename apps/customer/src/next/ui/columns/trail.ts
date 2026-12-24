@@ -62,7 +62,8 @@ export type Page =
   | { k: 'people'; asset?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
-  | { k: 'sure'; draft: Draft }
+  /** `said`: what was typed for it, where it came from a typed line. */
+  | { k: 'sure'; draft: Draft; said?: string }
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
