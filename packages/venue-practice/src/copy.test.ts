@@ -529,6 +529,33 @@ it('a borrowed book comes over whole, says whose it is to nobody, and is never o
   expect((await w.venue.readForCopy(person('late').account, { book: one!.id })).value.reading).toMatchObject({ failure: 'not_an_address' });
 });
 
+// Catches: the first account a visitor borrows holding $234,000 and trades of a few dollars, so that the page's first sentence is about three cents.
+it('offers the first account it finds at once, and those whose trades matter before the others', async () => {
+  const trades = (btc: string) => [
+    long('BTC', btc, { from: '99000', now: '100000' }),
+    long('HYPE', '20', { from: '59', now: '60' }),
+    long('xyz:TSLA', '4', { from: '390', now: '400' }),
+  ];
+  const crumbs = there({ dollars: '200000', open: trades('0.01') });
+  const real = there({ dollars: '9000', open: trades('0.1') });
+  const people = Array.from({ length: 6 }, (_, i) => `0x${`c${i}`.repeat(20)}`);
+  const last = { until: Promise.resolve(), go: () => {} };
+  last.until = new Promise((go) => (last.go = go));
+  const w = start({
+    ...reads(real),
+    traders: async () => people,
+    account: async (address) => {
+      if (address !== people[0]) await last.until;
+      return address === people[4] ? real : crumbs;
+    },
+  });
+  const offered = async () => (await w.venue.borrowedBooks()).value.map(({ worth }) => (worth < a('100000') ? 'matters' : 'crumbs'));
+  await offered();
+  await vi.waitFor(async () => expect(await offered()).toEqual(['crumbs']));
+  last.go();
+  await vi.waitFor(async () => expect(await offered()).toEqual(['matters', 'crumbs', 'crumbs']));
+});
+
 describe('a visitor sees an account and gets none', () => {
   const ME = '11111111-1111-4111-8111-111111111111';
   const book = there({ dollars: '7000', open: [long('BTC', '0.05', { from: '99000', now: '100000' })] });
