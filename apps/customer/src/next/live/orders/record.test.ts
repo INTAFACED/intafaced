@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/plain';
 import { madeBy } from '../../ui/columns/made';
-import type { Outcome } from '../../plug';
+import type { Order, Outcome, Past } from '../../plug';
 import { tradesOf } from '../trades-of';
-import { recordsOf } from './record';
+import { endOf, openOf, recordsOf } from './record';
 
 // TEST figures throughout.
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 24, 10, minute)).toISOString();
@@ -54,7 +54,7 @@ const accepted = (filled: string, ...orders: string[]): Outcome => ({ result: 'a
 
 // Catches: a receipt that shows the size of the last part as if it were the result, and a loss of the last part told as that of the trade.
 it('tells each order by itself, and the whole trade where it ended', () => {
-  const [last, half, open] = recordsOf(fills, wholeOf);
+  const [last, half, open] = recordsOf(fills, [], wholeOf);
   expect(open).toMatchObject({
     id: '0xOpen',
     did: 'opened',
@@ -77,25 +77,29 @@ it('tells each order by itself, and the whole trade where it ended', () => {
   // 0.21 by the price, 0.132 in fees, 0.01 funding.
   expect(last).toMatchObject({ did: 'closed', size: '1', brings: '-0.083', whole: '-0.352' });
 
-  const all = recordsOf(fills, wholeOf);
+  const all = recordsOf(fills, [], wholeOf);
   expect(madeBy(all, accepted('1', '0xLAST'))).toMatchObject({ amount: '-0.352', whole: true, alone: '-0.083', at: Date.parse(at(9)) });
   expect(madeBy(all, accepted('1', '0xhalf'))).toMatchObject({ amount: '-0.193', whole: false, alone: null });
 });
 
 it('says no figure while the exchange or the trade is not read to its end', () => {
   // Only the first of the two parts is in the list yet.
-  expect(madeBy(recordsOf(fills.slice(0, 2), wholeOf), accepted('1', '0xhalf'))).toMatchObject({ amount: null, fee: null });
+  expect(madeBy(recordsOf(fills.slice(0, 2), [], wholeOf), accepted('1', '0xhalf'))).toMatchObject({
+    amount: null,
+    record: null,
+    reads: true,
+  });
   // The last order is there and the trade isn't: its part is never shown as the whole.
   expect(
     madeBy(
-      recordsOf(fills, () => undefined),
+      recordsOf(fills, [], () => undefined),
       accepted('1', '0xlast'),
     ),
   ).toMatchObject({ amount: null, whole: false });
   // Nobody can say what the trade made: then the part is told as a part.
   expect(
     madeBy(
-      recordsOf(fills, () => null),
+      recordsOf(fills, [], () => null),
       accepted('1', '0xlast'),
     ),
   ).toMatchObject({ amount: '-0.083', whole: false, alone: null });
@@ -106,8 +110,40 @@ it('tells what arrived for a coin, with its fee paid', () => {
   const coin = { symbol: 'XRP-USDC', price: '0.78569', amount: '32' } as const;
   const sold = fill('0xsold', 1, 11, { ...coin, venueFee: '0.0100568', builderFee: '0.0088', feeAsset: 'USDC' });
   const bought = fill('0xbought', 1, 12, { ...coin, side: 'buy', venueFee: '0.0128', builderFee: '0', feeAsset: 'XRP' });
-  expect(recordsOf([sold, bought], () => null)).toMatchObject([
+  expect(recordsOf([sold, bought], [], () => null)).toMatchObject([
     { id: '0xbought', did: 'bought', arrives: { amount: '31.9872', asset: 'XRP' }, fee: { amount: '0.0128', asset: 'XRP' }, brings: null },
     { id: '0xsold', did: 'sold', arrives: { amount: '25.1232232', asset: 'USDC' }, brings: null },
   ]);
+});
+
+// Catches: an order that rests with a part of it filled and reads as done, and one that was turned down and is nowhere to be found.
+it('says what was asked for, how much of it filled, and what became of the rest', () => {
+  const order = (id: string, one: Partial<Order>): Order => ({
+    id,
+    market: 'SOL-PERP',
+    side: 'sell',
+    kind: 'limit',
+    size: '1',
+    filled: '0',
+    price: '59.8',
+    trigger: null,
+    closesOnly: true,
+    at: Date.parse(at(4)),
+    ...one,
+  });
+  const half = order('0xhalf', { size: '1.5', filled: '1' });
+  const [rests] = recordsOf(fills.slice(0, 3), [openOf(half)], wholeOf);
+  expect(rests).toMatchObject({ state: 'waits', size: '1', asked: { size: '1.5', price: '59.8', at: Date.parse(at(4)) } });
+  const over: Past = { order: half, ended: 'cancelled', words: 'position_closed', at: half.at };
+  expect(recordsOf(fills.slice(0, 3), [openOf(half), endOf(over)], wholeOf)[0]).toMatchObject({
+    state: 'cancelled',
+    why: 'its trade was closed',
+  });
+
+  const refused = endOf({ order: order('0xno', { size: '3' }), ended: 'refused', words: '', at: half.at });
+  expect(recordsOf([], [refused], wholeOf)).toMatchObject([
+    { id: '0xno', state: 'refused', did: null, size: '0', price: null, brings: null, fills: [] },
+  ]);
+  // The exchange calls it filled and its fills aren't in the list yet: nothing is said, and never that nothing filled.
+  expect(recordsOf([], [endOf({ ...over, ended: 'filled' })], wholeOf)).toEqual([]);
 });

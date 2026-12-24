@@ -1,4 +1,5 @@
 import { dec, roundScaled, str } from '../../../data/decimal';
+import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
@@ -106,3 +107,27 @@ export function clock(at: string | number): string {
   const day = dayDate(at);
   return day === dayDate(Date.now()) ? clockTime(at) : `${clockTime(at)} on ${day}`;
 }
+
+const ENDED_BY: Record<VenueEndReason, string> = {
+  position_closed: 'its trade was closed',
+  linked: 'the other exit filled first',
+  sibling_filled: 'the other exit filled first',
+  entry_ended: 'its entry ended before it filled',
+  scheduled_cancel: 'its time was up',
+  self_trade: 'it would have met an order of your own',
+  margin: 'there wasn’t enough free money for it',
+  reduce_only: 'there was nothing left to close',
+  liquidated: 'the exchange closed a trade by force',
+  delisted: 'the exchange took this market away',
+  open_interest_cap: 'this market was full',
+  no_liquidity: 'nobody traded at that price',
+  post_only: 'it would have filled at once',
+  price_step: 'the exchange doesn’t take that price',
+  trigger_price: 'the exchange doesn’t take that price',
+  below_minimum: 'it was smaller than the exchange takes',
+  spot_balance: 'there wasn’t enough in your trading place',
+  far_from_oracle: 'its price was too far away',
+  position_limit: 'it was larger than this market allows',
+};
+/** Why the exchange ended an order. Null: it gave no reason that these words know. */
+export const endedBy = (reason: string): string | null => (Object.hasOwn(ENDED_BY, reason) ? ENDED_BY[reason as VenueEndReason] : null);

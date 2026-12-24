@@ -3,7 +3,7 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Draft, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Told } from '../../plug.ts';
+import type { Draft, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told } from '../../plug.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
@@ -113,7 +113,9 @@ test('a close shows what the trade made after fees, and never its size in that p
         id: '0x1',
         did: 'closed',
         size: '0.99',
+        price: '60.367',
         at: SENT,
+        fills: ['a'],
         fee: { amount: '0.0598', asset: 'USDC' },
         brings: '-0.02',
         whole: '-0.151776',
@@ -123,4 +125,59 @@ test('a close shows what the trade made after fees, and never its size in that p
   expect(figure()).toBe('−$0.15');
   for (const says of ['the whole trade, after fees', 'Worth$59.76', 'Fee$0.06', 'This close alone−$0.02'])
     expect(box.textContent).toContain(says);
+});
+
+// Catches: "It waits for your price" over an order that filled in part since, and a stop for a part of the trade told as if it held all of it.
+test('an order that waited tells what filled of it since, and how much of the trade a stop covers', () => {
+  const asked = { kind: 'limit', size: '1.5', price: '59.8', trigger: null, closesOnly: false, at: SENT } as const,
+    order = (more: Partial<OrderRecord>) =>
+      partial<OrderRecord>({
+        id: '0x1',
+        market: 'SOL-PERP',
+        side: 'buy',
+        asked,
+        state: 'waits',
+        did: null,
+        size: '0',
+        price: null,
+        at: SENT,
+        from: SENT,
+        fills: [],
+        brings: null,
+        whole: null,
+        fee: { amount: '0', asset: 'USDC' },
+        ...more,
+      }),
+    exit = { orderId: '0x2', trigger: '55', result: null, open: null, covers: '0.333333333333333333' },
+    /** The stop that went out with it is an order of its own: it isn't what was asked for. */
+    stop = order({ id: '0x2', side: 'sell', asked: { ...asked, kind: 'stop', size: '0', trigger: '55', closesOnly: true } }),
+    records = cell<readonly OrderRecord[]>([stop, order({})]),
+    positions = cell<readonly Position[]>([]);
+  show(
+    { do: 'open', market: 'SOL-PERP', side: 'long', kind: 'limit' } as Draft,
+    { result: 'accepted', filled: '0', price: null, orders: ['0x1', '0x2'], protected: true } as Outcome,
+    { records, positions, markets: cell([partial<Market>({ id: 'SOL-PERP', base: 'SOL', kind: 'perp', priceStep: () => '0.001' })]) },
+  );
+  for (const says of ['It waits for your price', 'You asked for1.5 SOL at 59.8', 'Fillednothing yet'])
+    expect(box.textContent).toContain(says);
+  act(() => {
+    positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: exit, target: null, guardsRead: 'known' })]);
+    records.set([stop, order({ did: 'opened', size: '0.9', price: '59.79', fee: { amount: '0.03', asset: 'USDC' }, fills: ['a'] })]);
+  });
+  for (const says of [
+    'SOL long is open',
+    'Filled0.9 of 1.5 SOL at 59.79',
+    'The other 0.6 SOLstill waits',
+    'Fee$0.03',
+    'Protected now0.3 of 0.9 SOL, at 55',
+  ])
+    expect(box.textContent).toContain(says);
+  act(() =>
+    positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'known' })]),
+  );
+  expect(box.textContent).toContain('Protected nownothing, it has no stop');
+  act(() =>
+    positions.set([partial<Position>({ market: 'SOL-PERP', side: 'long', size: '0.9', stop: null, target: null, guardsRead: 'unknown' })]),
+  );
+  expect(box.textContent).toContain('Protected nownot read');
 });
