@@ -756,8 +756,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = '42555352911d5994febfc4b88434d132342ba8f914f17ab5b7210ad3627c2b63';
-const EXPECTED_INPUTS_SHA256 = '662f04e3618a80684e5eeb8291feba4ed8e529c8a0e31e6734ec2ba71b87311f';
+const EXPECTED_CALLERS_SHA256 = 'd98bfd5e3e983da9c949038e6a5a6fb4bafdec0fa18c9db99a265a81aa1882ec';
+const EXPECTED_INPUTS_SHA256 = '3353fc2661eaee69b92ec4b8d52cee7760d3a4777a4155d32a02e71e53349de3';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -1085,8 +1085,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   unlinkSigninMethod: 'bcd584c638a3dffe7354f5798d3bdcb51e2ccb028eb079b68999cde3d9267cc2',
   'users.payeeCard': '6b19b8e6ce0567dc28bdbab183a9e97aa5fd95e332e15439dfa4a63062862669',
   'users.resolveHandle': '5ba00230e4ebf57ada92f042a4fe15f484383caa1daf404ea1078042fc30ab42',
-  'users.searchPayees': '96e7f49b44ff638da296f0a9279eddaebea0e097aa5fa57f126af9ef26d8f7ed',
-  'users.setPayeeSearchConsent': '1f8d1d091f509e4afc45eda237d172c48c98deaf8e3f108e9b4d92b5b4be4ed6',
   'waitlist.enroll': 'bd6180ef09055b0567515bdddfa9201590c464592aaab074639f87dae29d6a7b',
   'waitlist.list': 'cdc321a87cefa2bbe487e58a75875d79fae554258b539b35fbd0d6b6db833500',
   'waitlist.mine': '6c73e2c1c2e773f0db5a8cc508cb79c5c96503db280fff90ffb0df97da30ff8c',

@@ -69,6 +69,8 @@
  * address, so with their own sign-in and the beta's services, until they press "Back to the beta" or its two days are over.
  * It lives in their own cookie (TRY_COOKIE), so nobody else meets it. Its files go out under the headers the beta gives its
  * own, which keep the page from any real exchange, and what fails in it is never logged as a fault of the beta.
+ * A preview of the new screens opens them for whoever has its link and is signed in (project-state decision PR #5554): what the
+ * server's answer to a sign-in says about the front is told here as the preview needs it. The list on the server stays as it is.
  *
  * The one click (project-state decision PR #5549, point 6): when the app asks `auth.outerLogin`, the front checks the
  * Access token's own signature, audience and end (outerLoginReader) and answers for the visitor with a ticket svc-identity
@@ -713,6 +715,7 @@ if(document.body)start();else addEventListener('DOMContentLoaded',start);
 }
 
 const TRY_COOKIE = 'intafaced_try';
+const TRY_FRONT_PATH = '/__beta/try-front.js';
 export const TRY_DAYS = 2;
 const TRY_FILE = /^(?:\/[\w-][\w.-]*)+\.(\w+)$/;
 const TRY_TYPES = {
@@ -743,14 +746,42 @@ export function readTry(dir, name) {
   }
 }
 
-const tryOf = (dir, headers) => readTry(dir, /(?:^|;\s*)intafaced_try=([^;]+)/.exec(String(headers.cookie ?? ''))?.[1]);
+/**
+ * The page's memory of which front to ask for (FRONT_MEMORY in apps/customer/src/app/front.ts), set before its first script reads
+ * it. Once for each time the link is opened: a visitor gets a no from the server and signs in on today's screens, and a page that
+ * asked again each time would load for ever.
+ */
+const tryFrontScript = ({ front, opened }) =>
+  `try{var k='intafaced.try.v1',v=${JSON.stringify(opened)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${front === 'next' ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`;
 
-/** A narrow tab on the left edge, inside the margin every screen keeps there: along the bottom it covered the phone's own bar. */
-function tryPage({ name, site }) {
-  const cut = 'overflow:hidden;text-overflow:ellipsis';
-  const strip = `<a id="beta-try" href="?try=off" target="_self" style="position:fixed;left:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;display:flex;gap:.5rem;max-height:70vh;box-sizing:border-box;padding:.5rem 0;z-index:2147483647;border-radius:0 6px 6px 0;background:#ffd23f;color:#111;font:700 11px/20px system-ui,sans-serif;text-decoration:none;white-space:nowrap"><span>Preview</span><span style="font-weight:400;${cut}">${name.replace(/-[0-9a-f]{8}$/, '')}</span><span style="text-decoration:underline">Back to the beta</span></a>`;
+/** The server's answer to a sign-in, with the front this preview shows. Every other answer passes as it came. */
+function tellFront(text, front) {
   try {
-    return fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<body[^>]*>/i, (body) => body + strip);
+    const body = JSON.parse(text);
+    const signedIn = [].concat(body).flatMap((one) => (typeof one?.result?.data?.accessToken === 'string' ? [one.result.data] : []));
+    for (const session of signedIn) {
+      if (front === 'next') session.front = front;
+      else delete session.front;
+    }
+    return signedIn.length > 0 ? JSON.stringify(body) : text;
+  } catch {
+    return text;
+  }
+}
+
+function tryOf(dir, headers) {
+  const [, name, opened] = /(?:^|;\s*)intafaced_try=([^;.]+)(?:\.(\w+))?/.exec(String(headers.cookie ?? '')) ?? [];
+  const found = readTry(dir, name);
+  return found && { ...found, opened: opened ?? '' };
+}
+
+/** A narrow tab on the left edge, inside the margin every screen keeps there (the new desk keeps 15 px): along the bottom it covered the phone's own bar. */
+function tryPage({ name, site, front }) {
+  const cut = 'overflow:hidden;text-overflow:ellipsis';
+  const strip = `<a id="beta-try" href="?try=off" target="_self" style="position:fixed;left:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;display:flex;gap:.5rem;max-height:70vh;box-sizing:border-box;padding:.5rem 0;z-index:2147483647;border-radius:0 6px 6px 0;background:#ffd23f;color:#111;font:700 11px/15px system-ui,sans-serif;text-decoration:none;white-space:nowrap"><span>Preview</span><span style="font-weight:400;${cut}">${name.replace(/-[0-9a-f]{8}$/, '')}</span><span style="text-decoration:underline">Back to the beta</span></a>`;
+  try {
+    const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<body[^>]*>/i, (body) => body + strip);
+    return front ? html.replace(/<head[^>]*>/i, (head) => `${head}<script src="${TRY_FRONT_PATH}"></script>`) : html;
   } catch {
     return null;
   }
@@ -942,7 +973,7 @@ export function frontApp({
       const found = readTry(dir, wanted);
       if (!found && wanted !== 'off') return send(res, 404, 'text/html; charset=utf-8', TRY_ENDED);
       asked.searchParams.delete('try');
-      const cookie = `${TRY_COOKIE}=${found ? wanted : ''}; Path=/; Max-Age=${found ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
+      const cookie = `${TRY_COOKIE}=${found ? `${wanted}.${Date.now().toString(36)}` : ''}; Path=/; Max-Age=${found ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
       return send(res, 302, 'text/plain; charset=utf-8', '', { location: asked.pathname + asked.search, 'set-cookie': cookie });
     }
     const tried = tryOf(dir, req.headers);
@@ -951,6 +982,7 @@ export function frontApp({
       res.writeHead(204, { 'cache-control': 'no-store' });
       return res.end();
     }
+    if (tried?.front && pathname === TRY_FRONT_PATH) return send(res, 200, TRY_TYPES.js, tryFrontScript(tried));
     if (pathname === TOUR_ON_PATH || pathname === TOUR_OFF_PATH) {
       req.resume();
       const on = pathname === TOUR_ON_PATH;
@@ -1073,7 +1105,8 @@ export function frontApp({
     const identityCall = who ? identityCallOf(req.url) : null;
     const failed = (status, code) => !tried && record({ msg: FRONT_EVENT.identity, viewer: who, call: identityCall, status, code });
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
-    if (page) delete headers['accept-encoding'];
+    const signIn = tried?.front && /^(?:auth|webauthn)\./.test(identityCallOf(req.url) ?? '');
+    if (page || signIn) delete headers['accept-encoding'];
     const forward = () => {
       const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
         const out = responseHeaders(ur, LOOPBACK_ORIGINS, PUBLIC_ORIGIN, { secureCookies: req.headers.host === APP_PUBLIC_HOST });
@@ -1093,13 +1126,20 @@ export function frontApp({
             failed(ur.statusCode, size <= ADDRESS_CALL_MAX_BYTES ? errorCodeOf(Buffer.concat(seenBytes).toString('utf8')) : null),
           );
         }
-        if (!html) {
+        const answer = signIn && ur.statusCode === 200 && !ur.headers['content-encoding'];
+        if (!html && !answer) {
           res.writeHead(ur.statusCode ?? 502, out);
           return void ur.pipe(res);
         }
         const chunks = [];
         ur.on('data', (c) => chunks.push(c));
+        ur.on('error', () => res.destroy());
         ur.on('end', () => {
+          if (answer) {
+            const told = tellFront(Buffer.concat(chunks).toString('utf8'), tried.front);
+            res.writeHead(200, { ...out, 'content-length': Buffer.byteLength(told) });
+            return res.end(told);
+          }
           // /walk-away reads the real exchange, so it stays the beta's own.
           const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried) : null;
           const text = shown ?? Buffer.concat(chunks).toString('utf8');

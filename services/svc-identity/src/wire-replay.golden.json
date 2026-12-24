@@ -1421,15 +1421,6 @@
       "caller": "scope"
     },
     {
-      "path": "users.searchPayees",
-      "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "users.setPayeeSearchConsent",
-      "type": "mutation"
-    },
-    {
       "path": "waitlist.enroll",
       "type": "mutation",
       "caller": "public"

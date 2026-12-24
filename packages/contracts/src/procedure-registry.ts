@@ -491,12 +491,7 @@ const part_bank_currencies_procedures: readonly ProcedureRecord[] = [m_bank_curr
 
 const part_bank_deposit_procedures: readonly ProcedureRecord[] = [
   m_bank_deposit_procedures.BANK_DEPOSITS_ASSETS,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESS,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_LIST,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_CREATE,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_LABEL,
   m_bank_deposit_procedures.BANK_DEPOSITS_PENDING,
-  m_bank_deposit_procedures.BANK_DEPOSITS_LIST,
 ];
 
 const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [
@@ -933,7 +928,6 @@ const part_identity_handle_procedures: readonly ProcedureRecord[] = [
 const part_identity_handles: readonly ProcedureRecord[] = [
   m_identity_handles.IDENTITY_ME,
   m_identity_handles.IDENTITY_USERS_RESOLVE_HANDLE,
-  m_identity_handles.IDENTITY_USERS_SEARCH_PAYEES,
   m_identity_handles.IDENTITY_USERS_PAYEE_CARD,
   m_identity_handles.IDENTITY_QR_MINE,
   m_identity_handles.IDENTITY_QR_RESOLVE,

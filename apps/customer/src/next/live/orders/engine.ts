@@ -52,6 +52,7 @@ import {
   UNSENT,
 } from './holds';
 import { asExchange } from './ends';
+import { keepLine, lookAt, owes, type KeepStep } from './keep';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, leftovers, stillOpen, type Plan, type Step } from './plan';
 import { answered, closedAll, isWide, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
@@ -145,10 +146,15 @@ const SUMMED = new Set<Draft['do']>(['close', 'protect', 'flip']);
 const turnedDown = (why: Refusal): Extract<Sent, { is: 'refused' }> => ({ is: 'refused', refusal: why });
 /** External: how an exchange turns down an order that may only wait, as in "Post only order would have immediately matched". */
 const WOULD_TRADE = /post.only|asked only to rest/i;
-const pause = () => new Promise((resolve) => setTimeout(resolve, 700));
+const pause = (ms = 700) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Our engine reads an order that fills in parts every five seconds, and once more before it takes it off its list. */
+const ENGINE_LOOKS = 9;
+const ENGINE_LOOK_MS = 1_500;
 const least = (a: Scaled, b: Scaled): Scaled => (compare(a, b) < 0 ? a : b);
 /** The exchange doesn't know that order any more, or it was over already. */
 const GONE = new Set(['unknown_order', 'order_final']);
+/** Nothing more of such an order can fill. */
+const FINAL = new Set(['canceled', 'filled', 'rejected', 'expired']);
 /** What a step that never went out leaves undone. An order is what was asked for, so its absence is always said. */
 const undone = (steps: readonly Step[]): string[] => steps.flatMap((step) => step.without ?? (step.do === 'order' ? UNSENT : []));
 
@@ -686,8 +692,8 @@ export function createOrders(deps: OrdersDeps) {
     const note: Note = (proof, asked) => {
       const since = Date.now();
       const step = steps[at]!;
-      // A step around the order is about itself: that order went through before it, or hasn't been sent.
-      const beside = step.do !== 'order' && steps.some((one) => one.do === 'order');
+      // A step around the order is about itself: that order went through before it, or hasn't been sent. A cancel that keeps a stop is too.
+      const beside = step.do !== 'order' && steps.some((one) => one.do === 'order' || one.do === 'keep');
       const words = beside
         ? besideWords(nameOf(step, market), since, undone(steps.slice(at + 1)), went())
         : `${mine.words} Sent at ${clock(since)}, no answer yet. Don't send it again: we are asking the exchange.`;
@@ -711,7 +717,11 @@ export function createOrders(deps: OrdersDeps) {
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
     let ordered = false;
+    /** An order that was asked to go is gone, by this press or before it: only then is there something left to keep. */
+    let gone = false;
+    const kept: string[] = [];
     for (const [i, step] of steps.entries()) {
+      if (step.do === 'keep' && !gone) continue;
       at = i;
       const before = hold.sent.length;
       // It threw before anything was noted as sent: nothing went out. After that, nobody knows.
@@ -736,10 +746,12 @@ export function createOrders(deps: OrdersDeps) {
       if (sent.is === 'refused') {
         // One cancel that was asked for never waits for another. Everything else rests on what came before it.
         const next = steps[i + 1];
-        const goesOn = step.do === 'act' && step.asked && next?.do === 'act' && next.asked;
+        if (sent.refusal.refused === 'next.no_such_order' && step.do === 'act' && step.asked) gone = true;
+        const goesOn =
+          next?.do === 'keep' ? step.do === 'keep' || gone : step.do === 'act' && step.asked && next?.do === 'act' && next.asked;
         const words = goesOn
           ? sent.refusal.words
-          : [sent.refusal.words, ...(step.without ? [step.without] : []), ...undone(steps.slice(i + 1))].join(' ');
+          : [sent.refusal.words, ...(step.without && step.do !== 'keep' ? [step.without] : []), ...undone(steps.slice(i + 1))].join(' ');
         stopped ??= { ...sent.refusal, words };
         parts.push({ market, words, state: 'refused' });
         if (goesOn) continue;
@@ -748,7 +760,10 @@ export function createOrders(deps: OrdersDeps) {
       // Answered: only what follows can still be open. An earlier step that is asked about again would only confirm itself.
       hold = { ...hold, sent: [], asked: [] };
       parts.push(...(sent.parts ?? [{ market, words: step.words, state: 'done' as const }]));
-      if (main === null || step.do === 'order') main = sent;
+      if (step.do === 'act' && step.asked) gone = true;
+      if (step.do === 'keep') kept.push(...(sent.parts ?? []).map((part) => part.words));
+      // A look that found nothing to do is no order that went out.
+      if ((main === null && !(step.do === 'keep' && sent.ids.length === 0)) || step.do === 'order') main = sent;
       if (step.do === 'order') ordered = true;
     }
     try {
@@ -758,7 +773,10 @@ export function createOrders(deps: OrdersDeps) {
     }
     tellHolds();
     moved?.();
-    if (main === null) return refused(stopped ?? { refused: 'next.failed', words: 'Nothing was sent.' });
+    if (main === null) {
+      const none = stopped ?? { refused: 'next.failed', words: 'Nothing was sent.' };
+      return refused({ ...none, words: [none.words, ...kept].join(' ') });
+    }
     // What was asked for is the order. If that one was refused, what went before it is told, and never called an accepted order.
     if (stopped && !ordered && steps.some((step) => step.do === 'order')) {
       return refused({ refused: stopped.refused, words: [stopped.words, ...before(went())].join(' ') });
@@ -797,9 +815,55 @@ export function createOrders(deps: OrdersDeps) {
         const left = await stillThere(step, facts.market.symbol);
         return 'is' in left ? left : moveExit({ ...step, size: left.size ?? positionIn(facts)?.size }, note);
       }
+      case 'keep':
+        return keep(step, facts, note);
       case 'sweep':
         return sweep(step, facts, note);
     }
+  }
+
+  /**
+   * The part of a cancelled order that filled keeps its stop or target. Every answer is about what the exchange holds after the cancel,
+   * so a part that filled on the way counts too. It sets one only when two looks in a row say that nobody else will.
+   */
+  async function keep(step: KeepStep, { owner, market: { symbol } }: Facts, note: Note): Promise<Sent> {
+    const say = (state: Part['state'], words: string): Sent => ({
+      is: 'taken',
+      filled: '0',
+      price: null,
+      ids: [],
+      parts: [{ market: symbol, words, state }],
+    });
+    let { engine } = step;
+    let filled: string | null = null;
+    let open: string | null = null;
+    let bare = 0;
+    for (let looks = 0; looks < ENGINE_LOOKS; looks += 1) {
+      if (looks > 0) await pause(filled === null ? 700 : ENGINE_LOOK_MS);
+      if (filled === null) {
+        const back = await venue().orderByClientId(owner, step.entry);
+        const order = back.ok ? back.data.value : null;
+        if (order && FINAL.has(order.status)) filled = order.filled;
+        else if (looks < 4) continue;
+        else return say('refused', keepLine(step, { is: 'resting' }));
+      }
+      const now = await read(symbol);
+      if (!now.ok) continue;
+      engine ||= owes(now.facts, step);
+      const seen = lookAt(now.facts, step, filled, engine);
+      if (seen.is === 'closed' || seen.is === 'covered') return say('done', keepLine(step, seen));
+      open = seen.open;
+      bare = seen.is === 'bare' ? bare + 1 : 0;
+      if (seen.is !== 'bare' || bare < 2) continue;
+      const side = step.entrySide === 'buy' ? 'sell' : 'buy';
+      const set = await placeExit({ do: 'exit', words: '', role: step.role, side, size: seen.size, at: step.at, symbol }, note);
+      if (set.is === 'refused')
+        return turnedDown({ ...set.refusal, words: keepLine(step, { is: 'refused', open, why: set.refusal.words }) });
+      if (set.is === 'unanswered') return set;
+      const words = keepLine(step, { is: 'covered', open, by: step.at });
+      return { ...set, parts: [{ market: symbol, words, state: 'done' }] };
+    }
+    return say('refused', keepLine(step, { is: 'unseen', open }));
   }
 
   /** One signed action can be several orders, and the exchange answers for each. Its "accepted" is only about the action. */

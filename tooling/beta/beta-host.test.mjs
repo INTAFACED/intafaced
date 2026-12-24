@@ -594,7 +594,7 @@ test("the beta's balance watch stays inside the test network's 1200 weight a min
       P: { data: '/tmp/beta-data', root: '/tmp/beta', state: '/tmp/beta-state' },
       TEST_FUTURES_LADDER_POLICY: '',
     }).env();
-    assert.deepEqual([env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE], ['15000', '24']);
+    assert.deepEqual([env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS, env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE], ['15000', '8']);
   } finally {
     if (prev === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
     else process.env.LOCAL_STACK_USER_VENUE = prev;
