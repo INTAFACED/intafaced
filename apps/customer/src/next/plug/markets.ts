@@ -102,34 +102,21 @@ export interface Figures {
   /** It trades enough, at a price that can be trusted, to count in `groups`. */
   counts: boolean;
 }
-export interface GroupDay {
-  group: Market['group'] | 'all';
-  count: number;
-  rose: number;
-  fell: number;
-  /** Half of them did better than this. */ middle: Dec | null;
-  volume: Dec;
-}
-export interface Board {
-  rows: Readonly<Record<string, Figures>>;
-  groups: readonly GroupDay[];
-}
+export interface GroupDay { group: Market['group'] | 'all'; count: number; rose: number; fell: number; /** Half of them did better than this. */ middle: Dec | null; volume: Dec }
+export interface Board { rows: Readonly<Record<string, Figures>>; groups: readonly GroupDay[] }
 export type Back = '1D' | '1W' | '1M' | '3M';
 /**
  * One moment on the way of a price. `t` runs from 0 to 1, which is now; `v` is how far the price had moved since the start, for drawing only.
  * The others stand in the price itself, as they were traded, and are absent wherever nobody knows them: then nothing is drawn or said of it.
  */
 export interface PathPoint {
-  t: number;
-  v: number;
+  t: number; v: number;
   /** Nobody knows the way from the point before to this one: draw it dim, never as a jump. */
   gap?: true;
   /** The moment itself, and the last price before it. */
-  at?: Time;
-  p?: number;
+  at?: Time; p?: number;
   /** The highest and the lowest price since the point before. */
-  h?: number;
-  l?: number;
+  h?: number; l?: number;
   /** What was traded since the point before, in its own unit, as in a candle. */
   n?: number;
 }
@@ -137,12 +124,7 @@ export interface PathPoint {
 export type Paths = Readonly<Record<string, readonly PathPoint[]>>;
 
 /** What is usual for one asset, from its own days: 8 of 10 stretches ended between `low` and `high`. */
-export interface Usual {
-  days: number;
-  low: Dec;
-  high: Dec;
-  count: number;
-}
+export interface Usual { days: number; low: Dec; high: Dec; count: number }
 export interface Facts {
   usual: readonly Usual[]; // a day, a week, a month
   best: { at: Time; change: Dec } | null;
@@ -152,20 +134,7 @@ export interface Facts {
   against: readonly { asset: Asset; like: Dec }[];
 }
 /** What one asset did for this person, in dollars: the trades that are over, fees and funding inside, the ones that are open, and in `sold` what came of the coins they sold, with every fee of buying and selling them. */
-export interface Did {
-  total: Dec;
-  closed: Dec;
-  sold?: Dec;
-  open: Dec;
-  funding: Dec;
-  trades: number;
-  won: number;
-  best: Dec | null;
-  worst: Dec | null;
-  /** It couldn't be read. `funding`: that field then holds no answer. `trades`: one that is over began before what we read, so what closed and the total are without it. `coins`: what the ones they sold had cost isn't known, so `sold` is left out. */ unread?: readonly (
-    'funding' | 'trades' | 'coins'
-  )[];
-}
+export interface Did { total: Dec; closed: Dec; sold?: Dec; open: Dec; funding: Dec; trades: number; won: number; best: Dec | null; worst: Dec | null; /** It couldn't be read. `funding`: that field then holds no answer. `trades`: one that is over began before what we read, so what closed and the total are without it. `coins`: what the ones they sold had cost isn't known, so `sold` is left out. */ unread?: readonly ('funding' | 'trades' | 'coins')[] }
 
 // ---------------------------------------------------------------- lists
 
@@ -195,10 +164,7 @@ export type AlertState = 'watching' | 'blind' | 'rang' | 'paused' | 'stopped' | 
  * `funding`: what a long of 1,000 dollars pays in a day; below zero it listens for being paid. `liquidation`: how near the
  * price is to the liquidation of this person's own position, as a share.
  */
-export interface Listen {
-  what: 'move' | 'funding' | 'liquidation';
-  level: Dec;
-}
+export interface Listen { what: 'move' | 'funding' | 'liquidation'; level: Dec }
 export interface Alert {
   id: string;
   market: MarketId;
@@ -235,12 +201,7 @@ export interface AlertLook {
   problem: string | null;
 }
 /** What the price did after an alert rang. Null: that moment hasn't come yet. */
-export interface After {
-  hour: Dec | null;
-  day: Dec | null;
-  now: Dec;
-  /** For drawing: from the ring to now, as shares. */ path: readonly { t: Time; v: number }[];
-}
+export interface After { hour: Dec | null; day: Dec | null; now: Dec; /** For drawing: from the ring to now, as shares. */ path: readonly { t: Time; v: number }[] }
 export interface Alerts {
   /** Newest first. Also the ones that rang, until the person removes them. */
   list: readonly Alert[];
