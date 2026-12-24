@@ -153,7 +153,7 @@ function whyMoved(plug: Plug, t: string): Asked | null {
     lines: [
       ...x.each.map((c) => line(c.name, c.made)),
       ...(x.more > 0 || Number(x.rest) ? [line(x.name, x.rest)] : []),
-      ...(Number(b.trades) ? [line('Your trades, fees inside', b.trades)] : []),
+      ...(Number(b.trades) ? [line('Your trades and other fees', b.trades)] : []),
     ],
   };
 }

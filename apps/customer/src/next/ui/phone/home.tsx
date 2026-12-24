@@ -1101,7 +1101,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'activity' }}
               face={<Sign of="chart" />}
-              name="Your trades, fees inside"
+              name="Your trades and other fees"
               mid={<span className="lm">{sum(is.trades)}</span>}
               b=""
             />

@@ -633,7 +633,7 @@ export function AwayIs(): JSX.Element {
               <Line to={{ k: 'worth' }} face={<Sign of="line" />} name={t.name} a={sum(t.rest)} b="" />
             ) : null}
             {Number(is.trades) ? (
-              <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades, fees inside" a={sum(is.trades)} b="" />
+              <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" a={sum(is.trades)} b="" />
             ) : null}
             {!t.each.length && !Number(t.rest) && !Number(is.trades) ? <Say>Nothing changed.</Say> : null}
           </Group>

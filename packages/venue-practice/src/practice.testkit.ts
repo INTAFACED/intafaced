@@ -59,6 +59,8 @@ export interface World {
   /** The real market's book in wide steps, by its coin and its figures: "BTC 3". */
   readonly wide: Map<string, RealBook>;
   readonly opens: { openMs: number; open: string; high: string; low: string; close: string; volume: string }[];
+  /** The coins whose candles never come. */
+  readonly silent: Set<string>;
   /** `between` gets the file while no venue has it. */
   restart(between?: () => void): void;
   close(): void;
@@ -80,7 +82,13 @@ export function world(
   let store = new PracticeStore(path);
   let trades = 0;
   const time = { now: Date.parse(over.now ?? '2026-12-22T10:10:00Z') };
-  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide'> = { warnings: [], rates: [], opens: [], wide: new Map() };
+  const kept: Pick<World, 'warnings' | 'rates' | 'opens' | 'wide' | 'silent'> = {
+    warnings: [],
+    rates: [],
+    opens: [],
+    wide: new Map(),
+    silent: new Set(),
+  };
   const open = () =>
     new PracticeVenue({
       id: 'practice',
@@ -95,7 +103,7 @@ export function world(
       addresses: over.addresses ?? null,
       warn: (message) => kept.warnings.push(message),
       history: {
-        candles: async () => kept.opens,
+        candles: async ({ coin }) => (kept.silent.has(coin) ? new Promise(() => undefined) : kept.opens),
         candlesSoFar: async ({ endMs }) => ({ rows: kept.opens, wholeToMs: endMs }),
         fundingHistory: async ({ startMs }) => kept.rates.filter((r) => r.timeMs >= startMs),
         wideBook: async ({ coin, figures }) => {

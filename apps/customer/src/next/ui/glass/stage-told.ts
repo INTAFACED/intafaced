@@ -1059,7 +1059,7 @@ function missed(plug: Plug, t: string): Asked | null {
     [
       ...x.each.map((c) => gain(c.name, c.made)),
       ...(x.more > 0 || Number(x.rest) ? [gain(x.name, x.rest)] : []),
-      ...(Number(b.trades) ? [gain('Your trades, fees inside', b.trades)] : []),
+      ...(Number(b.trades) ? [gain('Your trades and other fees', b.trades)] : []),
     ],
     ['See all that happened', { k: 'away' }],
   );

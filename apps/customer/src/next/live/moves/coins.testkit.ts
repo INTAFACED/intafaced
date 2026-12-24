@@ -416,6 +416,6 @@ export function world() {
     } as never);
     return { coins, orders };
   };
-  return { state, pair, rows, went, box, tab, dollars: () => str(state.dollars), coin: () => str(state.coin) };
+  return { state, pair, rows, went, box, storage, tab, dollars: () => str(state.dollars), coin: () => str(state.coin) };
 }
 export type World = ReturnType<typeof world>;

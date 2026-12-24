@@ -78,18 +78,23 @@ export function useReview<D, R extends { until: number; id: string }>(
     key = JSON.stringify(draft);
   useOn([key, turn, still], () => {
     if (still) return;
-    return askReview(() => ask(draft), 90, {
-      got(x) {
-        refuse(null);
-        set(x);
+    return askReview(
+      () => ask(draft),
+      90,
+      {
+        got(x) {
+          refuse(null);
+          set(x);
+        },
+        not(words, allow) {
+          refuse(words);
+          first(allow);
+          set(null);
+        },
+        again: () => next((n) => n + 1),
       },
-      not(words, allow) {
-        refuse(words);
-        first(allow);
-        set(null);
-      },
-      again: () => next((n) => n + 1),
-    });
+      r?.until,
+    );
   });
   // Long enough that a doubled press of Enter can't send what nobody has read.
   useEffect(() => {

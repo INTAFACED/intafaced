@@ -30,7 +30,7 @@ import {
 } from '../../../features/trade/plain';
 import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
-import { accountTurn as stands, clearsWithAccount } from '../../../shared/account-stands';
+import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Allow, Offered } from '../access';
@@ -349,10 +349,12 @@ export function createOrders(deps: OrdersDeps) {
     const mine = book();
     const at = Date.now();
     try {
-      const open = (mine?.list() ?? []).map(asHold);
+      const sent = mine?.list() ?? [];
       for (const one of mine?.told() ?? []) if (one.at >= watchedFrom && !globalThis.document?.hidden) onScreen.add(one.review);
       told.set({ is: 'known', value: (mine?.told() ?? []).map((one) => ({ ...one, words: toldWords(one) })), at });
-      holds.set({ is: 'known', value: open, at });
+      // Until it is heard which account stands there, nobody can say whether these are its own.
+      const whose = sent.every((one) => mine!.isHere(one));
+      holds.set(whose ? { is: 'known', value: sent.map(asHold), at } : { is: 'loading' });
     } catch {
       holds.set({ is: 'unknown', why: UNREADABLE.words });
     }
@@ -364,7 +366,10 @@ export function createOrders(deps: OrdersDeps) {
   clearsWithAccount(() => {
     for (const memory of [known, began, glanced, silent, doubts, older, own, shared]) memory.clear();
     paid = null;
-    return () => looks.set({ is: 'known', value: 0, at: Date.now() });
+    return () => {
+      looks.set({ is: 'known', value: 0, at: Date.now() });
+      tellHolds();
+    };
   });
   const once = <T extends object>(from: T, owner: string, had = shared, lives = SHARED_MS): T =>
     new Proxy(from, {
@@ -1042,7 +1047,8 @@ export function createOrders(deps: OrdersDeps) {
         return refused({ refused: 'next.busy', words: `Something else is being sent in ${coin} right now. Nothing was sent from here.` });
       // Only whoever has the turn writes down what it checks: when the turn is free again, its page is gone.
       const checks = free ? pressBook(mine.owner, box) : null;
-      checks?.put({ review: mine.id, market, does: doesOf(mine.draft), since: Date.now() });
+      const account = accountStanding(mine.owner) ?? undefined;
+      checks?.put({ review: mine.id, market, does: doesOf(mine.draft), since: Date.now(), account });
       // One that is over lets go of both turns at once, also while it waits for the second or for an answer.
       return unlessOver(way.over, () =>
         accountTurn(mine, () =>
@@ -1700,12 +1706,16 @@ export function createOrders(deps: OrdersDeps) {
     return now.facts.orders.find((one) => one.trigger && places.includes(one.venueClientOrderId ?? '')) ?? null;
   }
 
-  /** Asks about one hold. It ends when everything that may have gone out is answered for, never because time passed. */
+  /**
+   * Asks about one hold. It ends when everything that may have gone out is answered for, never because time passed. Only the account that sent it can
+   * answer: where another one came to stand there meanwhile, it is asked again once its own is back.
+   */
   async function ask(owner: string, held: Held): Promise<void> {
+    const stood = stands(owner);
     const found = await findOutAll({ venue: venue(), api: api(), owner }, held);
     if (found.is === 'waiting') return;
     const mine = holdBook(owner, box);
-    if (!mine.list().some((one) => one.review === held.review)) return;
+    if (stands(owner) !== stood || !mine.list().some((one) => one.review === held.review)) return;
     const stays = found.is === 'reached' ? await stillBeside(held) : null;
     if (stays === 'unread') return;
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
@@ -1744,7 +1754,8 @@ export function createOrders(deps: OrdersDeps) {
   async function askAll(): Promise<void> {
     const { owner } = acting();
     if (!owner) return;
-    const list = holdBook(owner, box).list();
+    const mine = holdBook(owner, box);
+    const list = mine.list().filter((one) => mine.isHere(one));
     const markets = new Set(list.map((one) => one.market));
     await Promise.all(
       [...markets].map((market) =>
@@ -1796,16 +1807,15 @@ export function createOrders(deps: OrdersDeps) {
       void tellUnsent().catch(() => {});
     };
     tellAll();
-    const stop = watchActing?.(tellAll);
     // Every screen asks again, and each of them has its market read at that moment.
-    const stopLooking = onLookAgain?.(() => {
+    const askAgain = () => {
       silent.clear();
       doubts.clear();
       looks.set({ is: 'known', value: Date.now(), at: Date.now() });
-    });
+    };
+    const stops = [watchActing?.(tellAll), watchAccountTurns(tellAll), onLookAgain?.(askAgain)];
     return () => {
-      stop?.();
-      stopLooking?.();
+      for (const stop of stops) stop?.();
       clearInterval(again);
       clearInterval(look);
       window.removeEventListener('storage', other);
