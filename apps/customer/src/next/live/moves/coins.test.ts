@@ -331,23 +331,29 @@ describe('nothing goes out twice', () => {
     expect(await refusedBy(w.tab(), buying('0.002'))).toBe('next.no_memory');
   });
 
+  /** An account is heard once for all of them, so each answer is newer than the last. */
+  let heardAt = T0 + 3_600_000;
   // Catches: a copy on which that coin is held back by a purchase of the account before it, or which asks its own exchange about it and then says
   // that it never came, also once it was answered.
-  it('leaves one that today’s page sent from another account to that account', async () => {
-    const stands = (account: string, seconds: number) =>
-      accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date(T0 + 3_600_000 + seconds * 1_000).toISOString() });
+  it.each([
+    ['says so', { account: 'before' }],
+    ['was written down before anybody noted the account', {}],
+  ])('leaves one that today’s page sent from another account to that account: it %s', async (_name, noted) => {
+    const stands = (account: string) => accountHeard(OWNER, { venueId: 'sim', account, asOf: new Date((heardAt += 1_000)).toISOString() });
     const actionKey = `convert:${OWNER}:cq-from-the-one-before`;
     const sent = { at: new Date(T0).toISOString(), side: 'buy', from: 'USDC', to: 'BTC', amount: '100' };
-    w.box.set(`venue-convert-unconfirmed:${OWNER}`, JSON.stringify({ actionKey, venueClientOrderId: '0x1', sent, account: 'before' }));
+    w.box.set(`venue-convert-unconfirmed:${OWNER}`, JSON.stringify({ actionKey, venueClientOrderId: '0x1', sent, ...noted }));
     const tab = w.tab();
     const seen = async () => [await refusedBy(tab, buying('0.002')), holdsOf(tab)?.length, toldBy(tab).length];
-    stands('copy', 0);
-    expect(await seen()).toEqual(['reviewed', 0, 0]);
-    stands('before', 1);
+    if ('account' in noted) {
+      stands('copy');
+      expect(await seen()).toEqual(['reviewed', 0, 0]);
+    }
+    stands('before');
     expect(await seen()).toEqual(['next.held', 1, 0]);
     const [held] = holdBook(OWNER, w.storage).list();
     holdBook(OWNER, w.storage).settle(held!, 'next', { reached: true, words: '' });
-    stands('copy', 2);
+    stands('copy');
     expect(await seen()).toEqual(['reviewed', 0, 0]);
   });
 
@@ -577,6 +583,26 @@ describe('what a person types', () => {
     expect(swap(ask)).toMatchObject({ problems: [{ words: w.state.waits }], draft: null });
     // Not a price yet: nothing to say, and nothing to send.
     expect(swap({ ...ask, at: '0' })).toMatchObject({ problems: [], draft: null });
+  });
+
+  it('keeps a waiting order available in either direction when the market stops instant trades', () => {
+    const buy = { from: 'USDC', to: 'BTC', give: '100' };
+    const sell = { from: 'BTC', to: 'USDC', give: '0.1' };
+    w.state.mode = 'limit_only';
+    for (const ask of [buy, sell]) {
+      expect(swap(ask)).toMatchObject({ draft: null, problems: [{ field: 'market', words: 'BTC takes only limit orders right now.' }] });
+      expect(swap({ ...ask, at: '40000' }).draft).toMatchObject({
+        kind: 'limit',
+        market: 'BTC-USDC',
+        do: 'open',
+        side: ask === buy ? 'long' : 'short',
+      });
+    }
+    w.state.mode = 'cancel_only';
+    for (const ask of [buy, sell])
+      for (const form of [ask, { ...ask, at: '40000' }]) {
+        expect(swap(form)).toMatchObject({ draft: null, problems: [{ field: 'market', words: 'BTC takes no new orders right now.' }] });
+      }
   });
 
   it('names what can’t be done in one sentence', () => {

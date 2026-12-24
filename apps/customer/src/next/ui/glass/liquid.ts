@@ -129,18 +129,21 @@ const LIGHT = 31;
 const ALONE = 60_000,
   LULL = 5000;
 const HANDS = ['pointerdown', 'wheel', 'keydown', 'focus'] as const;
-/** What it draws when one picture takes the graphics chip too long: fewer points first, then fewer pictures, then no light that follows the hand. */
+/** What it draws when one picture takes the graphics chip too long: fewer points first, then fewer pictures, then no light that follows the hand. The last one stands still and is drawn again only when something on it changes. */
 const STEPS = [
   { sharp: 1, every: 41, light: true },
   { sharp: 0.75, every: 41, light: true },
   { sharp: 0.6, every: 62, light: true },
   { sharp: 0.5, every: 100, light: false },
+  { sharp: 0.5, every: Infinity, light: false },
 ] as const;
 /** No more points than this to one px of the page: the liquid and its glass are soft, and the letters above them are drawn by the browser. */
 const FINE = 1.5;
 /** In ms: longer than this and it steps down, shorter than that for a while and it tries the step above again. */
 const SLOW = 12,
   QUICK = 4;
+/** In ms: a machine without a graphics chip draws by itself, and a picture that takes this long leaves it no time for the page. Twice in a row and the liquid stands still at once. */
+const STUCK = 120;
 type Name = 'flow' | 'soft' | 'ground' | 'pane';
 const NEAR = [0, 1] as const,
   FROST = [2, 3] as const,
@@ -369,6 +372,9 @@ export class Liquid {
       this.wake();
     };
   }
+  private get flows(): boolean {
+    return !this.still && this.seed === null && STEPS[this.step]!.every < Infinity;
+  }
   private frame = (now: number): void => {
     if (away()) {
       this.raf = 0;
@@ -378,7 +384,7 @@ export class Liquid {
     if (moving) this.size();
     const { every, light } = STEPS[this.step]!,
       dt = Math.min(100, now - this.told),
-      flows = !this.still && this.seed === null;
+      { flows } = this;
     this.told = now;
     const by = this.over ? -dt / 700 : now - this.hand > ALONE ? -dt / LULL : dt / 700;
     this.speed = now < this.busy ? 0 : Math.max(0, Math.min(1, this.speed + by));
@@ -386,6 +392,7 @@ export class Liquid {
     if (flows) this.clock += dt * this.speed;
     const dl = [this.aim[0]! - this.lamp[0]!, this.aim[1]! - this.lamp[1]!],
       swing = light && !this.still && !rests && Math.abs(dl[0]!) + Math.abs(dl[1]!) > 0.004;
+    if (every === Infinity) this.is.set(this.to);
     const turns = blend(this.is, this.to, now - this.last);
     if (turns) this.fresh = false;
     if (turns || moving || this.stale || (flows && !rests && now - this.last > every) || (swing && now - this.last > LIGHT)) {
@@ -494,7 +501,7 @@ export class Liquid {
     this.stale = false;
     this.watch.begin();
     // The picture behind us, the next one, and how far between them we are.
-    const flows = !this.still && this.seed === null && !turns,
+    const flows = this.flows && !turns,
       late = clock - this.from; // a quarter behind: so no picture is ever sharper than the next one
     if (this.calm !== this.calmed) {
       this.calmed = this.calm;
@@ -548,12 +555,13 @@ export class Liquid {
   }
 }
 
-/** How long the graphics chip needs for one picture, asked of the chip itself at every eighth one. It never makes the page wait for the answer. */
+/** How long the graphics chip needs for one picture, asked of the chip itself at the first ones and then at every eighth. It never makes the page wait for the answer. */
 class Watch {
   private readonly ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
   private asks: WebGLQuery | null = null;
   private open = false;
   private n = 0;
+  private stuck = 0;
   private took: number[] = [];
   private since = performance.now();
   private wait = 20_000;
@@ -562,7 +570,7 @@ class Watch {
   }
   begin(): void {
     const { gl, ext } = this;
-    if (!ext || this.asks || ++this.n % 8) return;
+    if (!ext || this.asks || (++this.n > 24 && this.n % 8)) return;
     this.asks = gl.createQuery();
     if (!this.asks) return;
     gl.beginQuery(ext.TIME_ELAPSED_EXT, this.asks);
@@ -574,20 +582,27 @@ class Watch {
       this.open = false;
     }
   }
-  /** The step to draw at from now on. The first pictures don't count: they pay for everything that is new. */
+  /** The step to draw at from now on. The first pictures count only when they are far too slow: they pay for everything that is new. */
   step(now: number): number {
     const { gl, ext, asks } = this;
     if (!ext || !asks || !gl.getQueryParameter(asks, gl.QUERY_RESULT_AVAILABLE)) return now;
     const ms = (gl.getQueryParameter(asks, gl.QUERY_RESULT) as number) / 1e6;
     gl.deleteQuery(asks);
     this.asks = null;
-    if (gl.getParameter(ext.GPU_DISJOINT_EXT) || this.n < 24) return now;
+    if (gl.getParameter(ext.GPU_DISJOINT_EXT)) return now;
+    this.stuck = ms > STUCK ? this.stuck + 1 : 0;
+    if (this.stuck > 1) {
+      this.took = [];
+      this.since = performance.now();
+      return STEPS.length - 1;
+    }
+    if (this.n < 24) return now;
     this.took.push(ms);
     if (this.took.length < 5) return now;
     if (this.took.length > 5) this.took.shift();
     const mid = [...this.took].sort((a, b) => a - b)[2]!,
       t = performance.now();
-    if (mid > SLOW && now < STEPS.length - 1) {
+    if (mid > SLOW && now < STEPS.length - 2) {
       this.took = [];
       this.since = t;
       return now + 1;

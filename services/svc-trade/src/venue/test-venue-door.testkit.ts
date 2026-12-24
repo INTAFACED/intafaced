@@ -93,6 +93,7 @@ export class TestVenueDoor {
       chainId: 84532,
       ordersPerAction: 10,
       cancelsPerAction: 20,
+      mergesSameId: false,
       ...(bothModes ? { positionModes: ['one_way', 'hedge'] } : { realVenue: HYPERLIQUID_NOT_OFFERED }),
     });
     await seedTestVenue(sim);

@@ -330,7 +330,7 @@ export function Stop({ source, trade, phone, updating }: { source: Plug; trade: 
               open('', { k: 'exit', market: trade.market, id: idOf(plug, trade.market), what: 'stop', at: stop });
           }}
         >
-          Review stop
+          Open stop form
         </button>
       ) : (
         <small>Preview only · No order will be placed.</small>

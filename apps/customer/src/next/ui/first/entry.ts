@@ -145,15 +145,6 @@ export function useFirst() {
   useEffect(() => {
     if (available && copy && !visitor) return onFirstLook(copy, back);
   }, [available, copy, visitor, back]);
-  useEffect(() => {
-    if (!visible) return;
-    const close = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.palette.open,.dock.typing,.stage,.sh,.dr')) return;
-      leave();
-    };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [visible, leave]);
   return {
     visible: !!visible && !asking,
     previewing: !!visible && !!asking,

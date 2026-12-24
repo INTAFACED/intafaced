@@ -116,12 +116,16 @@ export async function verify(page, who, level = 'Full') {
   }
   await page.goto('/verification');
   try {
-    // The request form is one tap away, in the level's own rung.
-    await page
+    // The request form is one tap away, in the level's own rung. Once the tap was taken and no form stood there, in the seconds in which a
+    // new account's level for trading is approved and the page reads itself again (#17990).
+    const unlock = page
       .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
-      .getByRole('button', { name: 'Verify to unlock', exact: true })
-      .click({ timeout: PRESS_MS });
-    await page.getByLabel('Level to request').selectOption({ label: level });
+      .getByRole('button', { name: 'Verify to unlock', exact: true });
+    const asked = page.getByLabel('Level to request');
+    await expect(async () => {
+      if (!(await asked.isVisible())) await unlock.click({ timeout: 10_000 });
+      await asked.selectOption({ label: level }, { timeout: 5_000 });
+    }, 'the request form opens and stays').toPass({ timeout: PRESS_MS });
     await page.getByLabel('Country code').fill('DE');
     await page.getByRole('button', { name: 'Review request' }).click({ timeout: PRESS_MS });
     await page.getByRole('button', { name: 'Submit this request' }).click({ timeout: PRESS_MS });

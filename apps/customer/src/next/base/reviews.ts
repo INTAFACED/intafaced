@@ -83,8 +83,9 @@ export function orderWords(o: Pick<Order, 'market' | 'side' | 'size' | 'filled' 
 function staysOpen(all: readonly Position[], names: Names): string {
   const called = (p: Position): string => `${names(p.market).base} ${p.side}`;
   const one = all.length === 1;
-  const unread = all.filter((p) => p.guardsRead === 'unknown');
-  const known = all.filter((p) => p.guardsRead !== 'unknown');
+  const dark = (p: Position): boolean => p.guardsRead === 'unknown' || (p.guardsRead === 'old' && !p.stop && !p.fired);
+  const unread = all.filter(dark);
+  const known = all.filter((p) => !dark(p));
   const fired = known.filter((p) => !p.stop && p.fired);
   const bare = known.filter((p) => !p.stop && !p.fired);
   const part = known.filter((p) => p.stop?.covers && cmp(p.stop.covers, '1') < 0);

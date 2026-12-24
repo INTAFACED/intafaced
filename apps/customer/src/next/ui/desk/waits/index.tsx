@@ -401,7 +401,7 @@ export function RiskList() {
             })}
           </div>
         ) : (
-          <p>Nothing is open.</p>
+          <p>{s.is === 'old' ? 'What you have open is being checked.' : 'Nothing is open.'}</p>
         )}
       </Buffered>
     </>

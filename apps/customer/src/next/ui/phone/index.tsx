@@ -234,10 +234,11 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
             page,
           ),
         );
-        if (base.at(-1) && JSON.stringify(base.at(-1)!.page) === JSON.stringify(page)) return s;
-        // What it takes the place of goes down while it comes up.
-        const stays = new Set(base.map((x) => x.id));
-        return [...s.map((x) => (x.out || stays.has(x.id) ? x : { ...x, out: true })), { id: ids++, page, out: false, line } as Sheet];
+        // What it takes the place of goes down while it comes up. Where it stands under those already, they only go down.
+        const stays = new Set(base.map((x) => x.id)),
+          left = s.map((x) => (x.out || stays.has(x.id) ? x : { ...x, out: true }));
+        if (base.at(-1) && JSON.stringify(base.at(-1)!.page) === JSON.stringify(page)) return base.length === keep.length ? s : left;
+        return [...left, { id: ids++, page, out: false, line } as Sheet];
       });
     },
     [visit, shut, elsewhere, leave],

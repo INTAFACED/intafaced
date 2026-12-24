@@ -58,8 +58,11 @@ export type Page =
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
   /** `title`: what it is about, where nothing was done. */
   | { k: 'told'; words: string; good: boolean; title?: string }
-  /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
-  | { k: 'lost'; market: MarketId; since: number; words: string }
+  /**
+   * An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it.
+   * `only`: about the one answer that came at `since`, and about no other in that market.
+   */
+  | { k: 'lost'; market: MarketId; since: number; words: string; only?: true }
   /** One trade from its first order until it is flat. `id` null: the one that is open there, else the last one. */
   | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
@@ -209,14 +212,14 @@ export interface Need {
 const TOLD_FOR = 86_400_000;
 const answered = (plug: Plug, whole: boolean): readonly Told[] =>
   (known(plug.became?.read() ?? NEVER) ?? []).filter((x) => !!x.whole === whole && x.at > Date.now() - TOLD_FOR && !isHeard(x));
-const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits = ''): Need => ({
+const about = (plug: Plug, id: string, market: MarketId, words: string, says: string, since: number, waits?: string): Need => ({
   id: `need:${id}`,
   market,
   words: `${baseOf(plug, market)}: ${words}`,
   cost: null,
   says,
   act: 'Look at it',
-  page: { k: 'lost', market, since, words: waits },
+  page: waits === undefined ? { k: 'lost', market, since, words: '', only: true } : { k: 'lost', market, since, words: waits },
 });
 /** An order without an answer, one that never went through, and one of which only a part arrived, also after a reload: whoever sent it may have to do something. */
 function sent(plug: Plug): Need[] {

@@ -201,6 +201,7 @@ function world() {
     accountSummary: vi.fn(async () =>
       state.account
         ? as({
+            asset: 'USDC',
             equity: '10000',
             free: state.aside === '0' ? '10000' : '9000',
             usedMargin: state.aside,
@@ -770,7 +771,9 @@ describe('what isn’t known', () => {
     );
     const tab = w.tab();
     const { preview } = await reviewed(tab, { do: 'leverage', market: 'ETH-PERP', leverage: '10', marginMode: 'cross' });
-    expect(preview.after).toEqual({ equity: '10000', free: null, marginUsed: hasPosition ? '950' : '1000' });
+    // The bid keeps 400 beside the margin of 1,000, and what it keeps at another leverage is as unknown.
+    expect(preview.before.marginUsed).toBe('1400');
+    expect(preview.after).toEqual({ equity: '10000', free: null, marginUsed: null });
     expect(preview.margin).toBe(hasPosition ? '-50' : '0');
     expect(w.state.submits).toBe(0);
   });
@@ -794,17 +797,18 @@ describe('what isn’t known', () => {
 
   // Catches: "Set aside $9.88" before and after a trade that closes whole: the review repeated the figures of now, so the person read that nothing comes free.
   it.each([
-    ['1', '100'],
-    ['0.5', '50'],
-  ])('counts what comes free when %s of a trade closes', async (share, freed) => {
+    ['1', '100', '0.05'],
+    ['0.5', '50', '0.025'],
+  ])('counts what comes free when %s of a trade closes', async (share, freed, spread) => {
     const w = world();
     w.state.aside = '1000';
     const tab = w.tab();
     await tab.send(await reviewed(tab));
     const { preview } = await reviewed(tab, { do: 'close', market: 'ETH-PERP', share, kind: 'market' });
-    const [fee, was] = [dec(preview.fee)!, dec(freed)!];
+    // It stands at 3,000 and is sold at 2,999.9: ten cents a coin come off beside the fee.
+    const [fee, was] = [add(dec(preview.fee)!, dec(spread)!), dec(freed)!];
     const { equity, free, marginUsed } = preview.before;
-    expect(fee).toBeGreaterThan(0n);
+    expect(dec(preview.fee)).toBeGreaterThan(0n);
     expect(preview.after).toEqual({
       equity: str(sub(dec(equity)!, fee)),
       free: str(sub(add(dec(free)!, was), fee)),
@@ -812,15 +816,20 @@ describe('what isn’t known', () => {
     });
   });
 
-  // An isolated trade's own margin may hold its open result or not: a sum from it told somebody with a loss of more to use than there is.
-  it('says that it doesn’t know what comes free of an isolated trade', async () => {
+  it('counts what comes free of a trade with its own margin', async () => {
     const w = world();
     w.state.aside = '1000';
     w.state.apart = true;
     const tab = w.tab();
     await tab.send(await reviewed(tab));
     const { preview } = await reviewed(tab, { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
-    expect(preview.after).toEqual({ equity: str(sub(dec(preview.before.equity)!, dec(preview.fee)!)), free: null, marginUsed: null });
+    const { equity, free, marginUsed } = preview.before;
+    const cost = add(dec(preview.fee)!, dec('0.05')!);
+    expect(preview.after).toEqual({
+      equity: str(sub(dec(equity)!, cost)),
+      free: str(sub(add(dec(free)!, dec('100')!), cost)),
+      marginUsed: str(sub(dec(marginUsed)!, dec('100')!)),
+    });
   });
 
   it('is asked for: the account’s own fee, and what this size costs in the book', async () => {

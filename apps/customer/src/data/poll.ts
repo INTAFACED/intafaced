@@ -2,6 +2,7 @@ import type { Loadable, Refused } from './types';
 import type { Source } from './source';
 import { readArrived, watchLink, type LinkEvent } from './feed-link';
 import type { UiMessage } from '../shared/ui-copy';
+import { mayWait } from '../shared/together';
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; reason: string; code?: string; status?: number; messageCopy?: UiMessage };
 export type Fetcher<T> = (signal: AbortSignal) => Promise<Outcome<T>>;
@@ -50,6 +51,8 @@ const MAX_BACKOFF = 8;
 const BURST = 20;
 const EARLY_RETRY_MS = 2_000;
 const EARLY_RETRIES = 3;
+/** A read that came back by itself waits this long for others to go with. */
+const COMPANY_MS = 2_000;
 
 class RequestBudget {
   private stamps: number[] = [];
@@ -105,6 +108,8 @@ interface Entry {
   startedAt: number;
   inflight: AbortController | null;
   timer: unknown;
+  /** Its time came: nobody pressed or opened anything that waits for it. */
+  byItself: boolean;
   ageing: unknown;
   idleSince: number | null;
   retry: () => void;
@@ -225,6 +230,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
     const delay = Math.max(0, entry.startedAt + wait - now());
     entry.timer = setTimer(() => {
       entry.timer = null;
+      entry.byItself = entry.lastGood !== null;
       run(entry);
     }, delay);
   }
@@ -299,6 +305,8 @@ export function createPoller(options: PollerOptions = {}): Poller {
 
   function start(entry: Entry) {
     const controller = new AbortController();
+    if (entry.byItself) mayWait(controller.signal, COMPANY_MS);
+    entry.byItself = false;
     entry.inflight = controller;
     entry.startedAt = now();
     const finish = (outcome: Outcome<unknown> | null) => {
@@ -374,6 +382,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
         startedAt: -Infinity,
         inflight: null,
         timer: null,
+        byItself: false,
         ageing: null,
         idleSince: null,
         retry: () => {

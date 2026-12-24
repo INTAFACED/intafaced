@@ -120,7 +120,7 @@ describe('a stop behind the liquidation price', () => {
     const soFar = { size: '1', entry: '100', parted: false, net: '0', carried: '0' };
     const f = {
       ...facts('110', held('long'), [stopOf('long', '95')]),
-      summary: { free: '1000' },
+      summary: { asset: 'USDC', free: '1000' },
       feeAllowed: true,
       soFar,
     } as never as Facts;

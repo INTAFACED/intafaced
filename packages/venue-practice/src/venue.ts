@@ -225,6 +225,8 @@ const REMOVAL_RULE =
 
 const LISTING_KEPT_MS = 1_000;
 
+/** What an order fills at one price. `mark`: where the market stands by then, for a part that waits. Without it: where it stands now. */
+type Part = Level & { readonly mark?: Amount };
 const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
 /** The trade service says who waits for an answer: a person, or a job of its own. */
@@ -669,7 +671,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
     const posted = intent.timeInForce === 'ALO';
     // One that waits for its price is worked out as if all of it filled at its own price then.
-    const now = waits ? [{ price, size: amount }] : posted ? [] : takes;
+    const now: readonly Part[] = waits && intent.trigger ? [{ price, size: amount, mark: intent.trigger.price }] : posted ? [] : takes;
     const filled = now.reduce((sum, t) => add(sum, t.size), ZERO);
     const later = rests ? sub(amount, filled) : ZERO;
 
@@ -723,7 +725,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           ? { known: false }
           : this.liquidationWith(state, m, {
               side,
-              parts: later === ZERO ? now : [...now, { price, size: later }],
+              parts: later === ZERO ? now : [...now, { price, size: later, mark: price }],
               fees: add(venueFee, builderFee),
             }),
       },
@@ -788,15 +790,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
   }
 
-  /** Where the position would be liquidated once the whole order had filled. */
+  /**
+   * Where the position would be liquidated once the whole order had filled. Isolated margin is counted at the mark price of the fill, and an
+   * order that waits fills when the market is at its price, not where it is now.
+   */
   private liquidationWith(
     before: AccountState,
     m: Market,
-    order: { readonly side: 'buy' | 'sell'; readonly parts: readonly Level[]; readonly fees: Amount },
+    order: { readonly side: 'buy' | 'sell'; readonly parts: readonly Part[]; readonly fees: Amount },
   ): UserVenuePosition['liquidationPrice'] {
     const { state, now } = new AccountChange(before, this.clock());
     const { mark } = this.openFor(m);
-    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, ...part, fees: i === 0 ? order.fees : ZERO, at: now, mark }));
+    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, mark, ...part, fees: i === 0 ? order.fees : ZERO, at: now }));
     const after = this.riskIn(state);
     return after?.positions.find((p) => p.symbol === m.symbol)?.liquidation ?? { known: false };
   }

@@ -216,9 +216,9 @@ export const Track = memo(function Track({
       <i className="in" style={{ left: `${xe}%` }} />
       <i className="bead" style={{ left: `${x}%` }} />
       <small className={S ? '' : 'warn'}>
-        {S ? priced(m, stop) : read === 'unknown' ? 'Stop not known' : read === 'fired' ? 'Stop fired' : 'No stop'}
+        {S ? priced(m, stop) : read === 'unknown' || read === 'old' ? 'Stop not known' : read === 'fired' ? 'Stop fired' : 'No stop'}
       </small>
-      <small>{T ? priced(m, target) : read === 'unknown' ? 'Target not known' : 'No target'}</small>
+      <small>{T ? priced(m, target) : read === 'unknown' || read === 'old' ? 'Target not known' : 'No target'}</small>
     </span>
   );
 });
