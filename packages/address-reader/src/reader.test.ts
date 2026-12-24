@@ -128,18 +128,66 @@ it('tells every fill from the moment on at which both lists are whole, and count
   exchange.answers.userFills = Array.from({ length: 2_000 }, (_, i) => fill(i, 9_000 - i));
   exchange.answers.userTwapSliceFills = [
     { twapId: 1, fill: fill(5_001, 8_500, { side: 'A', dir: 'Close Long', closedPnl: '3.5' }) },
+    // theirs was closed by force, and in the other one they were on the other side of somebody's
+    { twapId: 1, fill: fill(5_002, 8_600, { liquidation: { liquidatedUser: ADDRESS, markPx: '99.0', method: 'market' } }) },
+    { twapId: 1, fill: fill(5_003, 8_700, { liquidation: { liquidatedUser: `0x${'7'.repeat(40)}`, markPx: '99.0', method: 'market' } }) },
     { twapId: 1, fill: fill(5_000, 6_000) },
   ];
   const { fromMs, lines } = await reader.fills(ADDRESS);
   expect(fromMs).toBe(7_002);
-  expect(lines).toHaveLength(2_000);
+  expect(lines).toHaveLength(2_002);
+  expect(lines.filter((one) => one.liquidates).map(({ id }) => id)).toEqual(['5002']);
   expect(lines.map(({ atMs }) => atMs)).toEqual(lines.map(({ atMs }) => atMs).sort((a, b) => a - b));
   expect(lines.find(({ id }) => id === '5001')).toMatchObject({ side: 'sell', made: 3_500_000_000_000_000_000n });
   // a question costs 20, and every twenty lines of its answer one more
   expect(allowance.room.mock.calls).toEqual([
-    [20, 'later'],
-    [100, 'later'],
-    [20, 'later'],
-    [1, 'later'],
+    [20, 'past'],
+    [100, 'past'],
+    [20, 'past'],
+    [1, 'past'],
+  ]);
+});
+
+// Catches: money that came or left there told wrong, or a kind nobody knows passed over, so that the line of an earlier day is off by it.
+it('tells what came and left with its fee, and is whole only behind a kind it does not know', async () => {
+  const other = `0x${'cd'.repeat(20)}`;
+  const { exchange, reader } = reading();
+  const move = (time: number, delta: Record<string, string | number | boolean>) => ({
+    time,
+    hash: `0x${String(time).padStart(64, '0')}`,
+    delta,
+  });
+  const send = { type: 'send', sourceDex: 'spot', destinationDex: 'spot', fee: '0.0', nativeTokenFee: '0.0', feeToken: '' };
+  exchange.answers['userNonFundingLedgerUpdates'] = [
+    move(1_000, { type: 'deposit', usdc: '500.0' }),
+    move(2_000, { type: 'somethingNew', usdc: '7.0' }),
+    move(3_000, { type: 'withdraw', usdc: '99.0', nonce: 2_500_000, fee: '1.0' }),
+    move(4_000, {
+      ...send,
+      user: ADDRESS,
+      destination: other,
+      token: 'USDC',
+      amount: '20.0',
+      usdcValue: '20.0',
+      nativeTokenFee: '0.00004',
+    }),
+    move(5_000, { ...send, user: other, destination: ADDRESS, token: 'HYPE', amount: '2.0', usdcValue: '120.0' }),
+    move(6_000, { ...send, user: ADDRESS, destination: ADDRESS, token: 'USDC', amount: '9.0', usdcValue: '9.0' }),
+    move(7_000, { type: 'internalTransfer', usdc: '1000.0', user: other, destination: ADDRESS, fee: '1.0' }),
+    move(8_000, { type: 'cStakingTransfer', token: 'HYPE', amount: '1.5', isDeposit: true }),
+    move(9_000, { type: 'accountClassTransfer', usdc: '40.0', toPerp: true }),
+    move(9_500, { type: 'vaultWithdraw', vault: other, user: ADDRESS, requestedUsd: '50.0', netWithdrawnUsd: '49.0' }),
+  ];
+  const { fromMs, lines } = await reader.moves(ADDRESS, 500);
+  expect(fromMs).toBe(2_001);
+  expect(
+    lines.map((one) => [one.what, one.coin, formatAmount(one.amount), formatAmount(one.fee), one.feeCoin, formatAmount(one.worth)]),
+  ).toEqual([
+    ['withdrawal', 'USDC', '-99', '1', 'USDC', '-100'],
+    ['transfer', 'USDC', '-20', '0.00004', 'HYPE', '-20'],
+    ['transfer', 'HYPE', '2', '0', 'USDC', '120'],
+    ['transfer', 'USDC', '999', '0', 'USDC', '999'],
+    ['staking', 'HYPE', '-1.5', '0', 'USDC', '0'],
+    ['vault', 'USDC', '49', '0', 'USDC', '0'],
   ]);
 });

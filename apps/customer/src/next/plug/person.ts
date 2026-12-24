@@ -114,9 +114,9 @@ export type Door =
   | { at: 'password'; name: string }
   /** Asked for a new password. The same words whether or not the account exists. */
   | { at: 'new password'; sentTo: string; againAt: Time; until: Time | null; tip?: string }
-  /** Who they are is proved, and a code is on its way: with it the second step begins to fall away. `waits`: how long that takes, "3 days". */
+  /** Who they are is proved, and a code is on its way: with it the wait begins, after which the authenticator is removed. `waits`: how long, "3 days". */
   | { at: 'second step reset'; sentTo: string; until: Time; waits: string | null }
-  /** It falls away at `until`, unless somebody on the account stops it. `told`: every address that heard of it. */
+  /** The authenticator and its recovery codes are removed at `until`, unless somebody who is signed in stops it. `told`: every address that heard of it. */
   | { at: 'second step waits'; until: Time; told: readonly string[]; words: string }
   | { at: 'second step'; good: readonly Proof[]; until: Time; tip?: string }
   /** A device never used before. A code by mail or text, or a yes on a device that is already in. */
@@ -493,6 +493,8 @@ export interface Person {
   door: Live<Door>;
   /** What was typed is checked by the service, never only by the screen. */
   enter(order: DoorOrder): Promise<Answer>;
+  /** How long somebody waits who has lost the authenticator and its codes, "3 days". Null: our service has set none, so it can't be done. */
+  removal: Live<string | null>;
 
   first: Live<First>;
   wallets: Live<Wallets>;
@@ -528,4 +530,7 @@ export type PersonHere = Pick<
   Person,
   'me' | 'standing' | 'security' | 'devices' | 'reach' | 'happened' | 'before' | 'do' | 'prove' | 'again' | 'over'
 > &
-  Partial<Person> & { can(what: PersonOrder['do']): boolean };
+  Partial<Omit<Person, 'settings'>> & {
+    /** Only the settings that change something here. */ settings?: Live<Partial<Settings>>;
+    can(what: PersonOrder['do']): boolean;
+  };

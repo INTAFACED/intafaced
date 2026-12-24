@@ -1,6 +1,6 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
 import { useState, type JSX, type ReactNode } from 'react';
-import type { Device, Gain, Key, Reach, WayIn } from '../../plug/person.ts';
+import type { Device, Gain, Key, Reach, Telling as Told, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { useNow } from '../../base/use-live.ts';
 import { day, useKnown, usePlug, when } from '../columns/kit.tsx';
@@ -9,6 +9,7 @@ import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
 import { turn } from '../glass/tuner.tsx';
 import { Mark, Press, type MarkOf } from './bits.tsx';
+import { useHidden } from './eye.tsx';
 import { nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
 export type Go = (act: Act) => void;
@@ -506,12 +507,30 @@ export function Log({ most = 40 }: { most?: number }): JSX.Element {
 
 // ---------------------------------------------------------------- how others see them, and how the app looks to them
 
+/** By which ways it reaches them now, in a word or two. */
+const toldOf = ({ ways, about }: Told): string => {
+  const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.state === 'on').length,
+    off = about.filter((a) => !a.on.length).length;
+  return `${out ? `in the app and ${out} more` : 'in the app'}${off ? `, ${off} off` : ''}`;
+};
 export function You({ go }: { go: Go }): JSX.Element {
-  const look = useLook();
+  const look = useLook(),
+    hidden = useHidden(),
+    telling = useKnown(usePlug().person?.telling);
   return (
     <div className="y-rows">
       <Name go={go} />
       <Wallet />
+      {hidden ? (
+        <Row
+          face={hidden.on ? 'closed' : 'eye'}
+          name="Hide my amounts"
+          more="in every room, on this device"
+          end={<Switch on={hidden.on} />}
+          press={hidden.turn}
+        />
+      ) : null}
+      {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="Open" press={() => location.assign('/uc/sub-accounts#subaccount-list-heading')} />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />

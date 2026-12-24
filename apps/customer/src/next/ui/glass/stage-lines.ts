@@ -13,6 +13,8 @@ export interface Line {
   drag?: ((p: Dec) => void) | undefined;
   /** The hand let go of it there. */
   drop?: ((p: Dec) => void) | undefined;
+  /** A press on it leads to what it belongs to. */
+  open?: (() => void) | undefined;
 }
 /** From the price of now to there: what is won, or what is lost, on the way. */
 export interface Band {

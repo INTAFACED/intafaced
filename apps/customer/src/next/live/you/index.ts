@@ -6,6 +6,8 @@ import { all, derive, has, live, map, type Answer, type Get, type Store } from '
 import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
 import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
+import { createSettings } from './settings';
+import { tellingOf } from './telling';
 import { createWallets, type MadeBefore } from './wallets';
 
 export { createInbox } from './inbox';
@@ -39,8 +41,10 @@ export function createPerson(deps: {
   const open = mine((get) =>
     all([get(reads.freeze.now), get(reads.broken.now)] as const, (freeze, broken) => standing(freeze, broken, null)),
   );
+  const settings = createSettings();
   const orders = createOrders({
     api,
+    settings: settings.set,
     userId: () => userId.read(),
     reads,
     changed,
@@ -93,6 +97,8 @@ export function createPerson(deps: {
         permissions: [],
       })),
     ),
+    telling: mine((get) => map(get(reads.told.now), tellingOf)),
+    settings: settings.now,
     ...orders,
     wallets: wallets.wallets,
     picking: wallets.picking,

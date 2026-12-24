@@ -10,8 +10,9 @@ import type {
   RealLeverage,
   RealList,
   RealMoney,
+  RealMove,
   RealOrder,
-  RealPoint,
+  RealRecord,
   RealPosition,
   RealRole,
   RealSubAccount,
@@ -206,12 +207,14 @@ export function totalOf(data: Json): Amount {
 }
 
 /** The newest fills, the oldest first. The exchange sends them the other way round, and those of an order it works off in slices each in a wrapper. */
-export const fillsOf = (data: Json): RealFill[] =>
+/** `address`: whose they are. The other side of somebody's liquidation carries the same mark, with the name of who was liquidated. */
+export const fillsOf = (data: Json, address: string): RealFill[] =>
   arr(data, 'the fills')
     .map((raw) => {
       const line = obj(raw, 'a fill');
       const fill = line.fill === undefined ? line : obj(line.fill, 'a fill');
       const opens = str(fill.dir, 'what a fill did').startsWith('Open');
+      const forced = fill.liquidation == null ? null : obj(fill.liquidation, 'a fill’s liquidation').liquidatedUser;
       return {
         id: String(int(fill.tid, 'a fill’s number')),
         orderId: String(int(fill.oid, 'the number of a fill’s order')),
@@ -224,6 +227,8 @@ export const fillsOf = (data: Json): RealFill[] =>
         taker: fill.crossed === true,
         fee: amountOf(fill.fee, 'a fill’s fee'),
         feeCoin: str(fill.feeToken, 'what a fee was paid in'),
+        liquidates:
+          fill.liquidation != null && (forced === undefined || str(forced, 'who was liquidated').toLowerCase() === address.toLowerCase()),
         atMs: int(fill.time, 'a fill’s time'),
       };
     })
@@ -243,28 +248,116 @@ export const fundingOf = (data: Json): RealFunding[] =>
   });
 
 const SPANS = ['day', 'week', 'month', 'allTime'] as const;
+const FUTURES_SPANS = ['perpDay', 'perpWeek', 'perpMonth', 'perpAllTime'] as const;
 /** The exchange draws four times over, the shorter the finer, and each ends now. So each one fills in what the finer ones before it don't reach. */
-export function pointsOf(data: Json): RealPoint[] {
+export function recordOf(data: Json): RealRecord {
   const drawn = new Map(arr(data, 'the portfolio').map((row) => [str(arr(row, 'a time')[0], 'a time'), arr(row, 'a time')[1]] as const));
   const line = (raw: Answer): (readonly [number, Amount])[] =>
     arr(raw, 'the worth over time').map((point) => {
       const [atMs, value] = arr(point, 'the worth then');
       return [int(atMs, 'a time'), amountOf(value, 'the worth then')];
     });
-  let points: RealPoint[] = [];
-  for (const span of SPANS) {
-    const { accountValueHistory, pnlHistory } = obj(drawn.get(span), 'a time of the portfolio');
-    const made = line(pnlHistory);
+  /** A longer time has fewer points in it, so it tells only what is older than the shorter one. */
+  const over = <T extends { readonly atMs: number }>(names: readonly string[], one: (span: Answer) => T[]): T[] =>
+    names.reduce<T[]>((all, name) => {
+      const from = all[0]?.atMs ?? Number.POSITIVE_INFINITY;
+      return [...one(drawn.get(name)).filter(({ atMs }) => atMs < from), ...all];
+    }, []);
+  const madeIn = (span: Answer) => {
+    const made = line(obj(span, 'a time of the portfolio').pnlHistory);
     const now = made.at(-1)?.[1] ?? ZERO;
-    const then = new Map(made);
-    const from = points[0]?.atMs ?? Number.POSITIVE_INFINITY;
-    const older = line(accountValueHistory).flatMap(([atMs, worth]) => {
-      const so = then.get(atMs);
-      return atMs < from && so !== undefined ? [{ atMs, worth, made: so - now }] : [];
+    return made.map(([atMs, so]) => ({ atMs, made: so - now }));
+  };
+  return {
+    points: over(SPANS, (span) => {
+      const made = new Map(madeIn(span).map((one) => [one.atMs, one.made]));
+      return line(obj(span, 'a time of the portfolio').accountValueHistory).flatMap(([atMs, worth]) => {
+        const so = made.get(atMs);
+        return so === undefined ? [] : [{ atMs, worth, made: so }];
+      });
+    }),
+    futures: over(FUTURES_SPANS, madeIn),
+  };
+}
+
+export interface MoveRow {
+  readonly atMs: number;
+  readonly move: RealMove | 'nothing' | null;
+}
+/** Moves that change nothing here: between the two parts of one account, or told by the trades already. */
+const NO_MOVE: ReadonlySet<string> = new Set(['accountClassTransfer', 'liquidation', 'vaultLeaderCommission']);
+
+/**
+ * What came and left without a trade, as the exchange lists it: `address` stands at one end of each. A kind that isn't known here is told as
+ * null, so that nobody takes the list for whole. What each kind costs and brings stands in the adapter (`venue-hyperliquid/src/reads.ts`), and
+ * that together they are every jump in the exchange's own record was seen on real accounts (24 Dec 2026).
+ */
+export function movesOf(data: Json, address: string): MoveRow[] {
+  const seen = new Map<string, number>();
+  return arr(data, 'the moves').map((raw) => {
+    const row = obj(raw, 'a move');
+    const atMs = int(row.time, 'a move’s time');
+    const d = obj(row.delta, 'a move');
+    const what = str(d.type, 'a move’s kind');
+    const hash = str(row.hash, 'a move’s number').toLowerCase();
+    const n = seen.get(hash) ?? 0;
+    seen.set(hash, n + 1);
+    const id = n === 0 ? hash : `${hash}/${n}`;
+    const sum = (field: string): Amount => (typeof d[field] === 'string' ? amountOf(d[field], `a move’s ${field}`) : ZERO);
+    const dollars = (kind: RealMove['what'], amount: Amount, more: Partial<RealMove> = {}): MoveRow => {
+      const fee = more.fee ?? ZERO;
+      return {
+        atMs,
+        move: { id, what: kind, coin: 'USDC', amount, fee, feeCoin: 'USDC', worth: amount - fee, other: null, atMs, ...more },
+      };
+    };
+    const nothing: MoveRow = { atMs, move: 'nothing' };
+    const unknown: MoveRow = { atMs, move: null };
+    if (NO_MOVE.has(what) || (what === 'spotGenesis' && sum('amount') === ZERO)) return nothing;
+    if (what === 'deposit') return dollars('deposit', sum('usdc'));
+    if (what === 'withdraw') return dollars('withdrawal', -sum('usdc'), { fee: sum('fee') });
+    if (what === 'cStakingTransfer') {
+      const amount = d.isDeposit === true ? -sum('amount') : sum('amount');
+      return dollars('staking', amount, { coin: str(d.token, 'a move’s coin'), worth: ZERO });
+    }
+    if (what === 'vaultCreate' || what === 'vaultDeposit') {
+      // A vault lists what its followers put in, too: that is no move of its own money.
+      const vault = readAddress(d.vault);
+      return vault === address
+        ? unknown
+        : dollars('vault', -sum('usdc'), { fee: what === 'vaultCreate' ? sum('fee') : ZERO, worth: ZERO, other: vault });
+    }
+    if (what === 'vaultWithdraw' || what === 'vaultDistribution') {
+      const vault = readAddress(d.vault);
+      if (vault === address) return unknown;
+      return dollars('vault', sum(what === 'vaultWithdraw' ? 'netWithdrawnUsd' : 'usdc'), { worth: ZERO, other: vault });
+    }
+    const [from, to] = [readAddress(d.user), readAddress(d.destination)];
+    if (from === null || to === null) return unknown;
+    if (from === to) return nothing;
+    const left = from === address;
+    const other = left ? to : from;
+    if (what === 'subAccountTransfer') return dollars('sub_account', left ? -sum('usdc') : sum('usdc'), { other });
+    if (what === 'internalTransfer') {
+      // Its fee is a part of what was sent: 1,000 with a fee of 1 brought 999.
+      const lands = sum('usdc') - sum('fee');
+      return dollars('transfer', left ? -lands : lands, { fee: left ? sum('fee') : ZERO, other });
+    }
+    if (what !== 'send' && what !== 'spotTransfer') return unknown;
+    const coin = str(d.token, 'a move’s coin');
+    const [size, worth] = [sum('amount'), coin === 'USDC' ? sum('amount') : sum('usdcValue')];
+    if (!left) return dollars('transfer', size, { coin, worth, other });
+    // The sender pays on top: in the coin the exchange names, or a little of its own coin.
+    const [fee, gas] = [sum('fee'), sum('nativeTokenFee')];
+    const feeCoin = fee === ZERO ? 'HYPE' : typeof d.feeToken === 'string' && d.feeToken !== '' ? d.feeToken : 'USDC';
+    return dollars('transfer', -size, {
+      coin,
+      fee: fee === ZERO ? gas : fee,
+      feeCoin,
+      worth: feeCoin === 'USDC' ? -worth - fee : -worth,
+      other,
     });
-    points = [...older, ...points];
-  }
-  return points;
+  });
 }
 
 /** The token each market list is paid in, by the list's name. The exchange's own list comes first and has none. */
@@ -288,6 +381,12 @@ export function coinPricesOf(data: Json): RealCoins {
   );
   const prices = new Map<number, Amount>([[DOLLAR, parseAmount('1')]]);
   const pairs = new Map<string, { token: number; paidIn: number }>();
+  const named = new Map<string, number | null>();
+  for (const raw of arr(obj(meta, 'the coins').tokens, 'the coins')) {
+    const { name, index } = obj(raw, 'a coin');
+    const coin = str(name, 'a coin’s name');
+    named.set(coin, named.has(coin) ? null : int(index, 'a coin’s number'));
+  }
   for (const raw of arr(obj(meta, 'the coins').universe, 'the pairs')) {
     const pair = obj(raw, 'a pair');
     const name = str(pair.name, 'a pair’s name');
@@ -298,7 +397,7 @@ export function coinPricesOf(data: Json): RealCoins {
     // The first pair for dollars is the coin's own; a coin nobody trades has no price, and that is never zero.
     if (paidIn === DOLLAR && typeof mark === 'string' && !prices.has(token)) prices.set(token, amountOf(mark, 'a price'));
   }
-  return { prices, pairs };
+  return { prices, pairs, named };
 }
 
 const near = (a: Amount, b: Amount): boolean => (a > b ? a - b : b - a) < parseAmount('0.01');

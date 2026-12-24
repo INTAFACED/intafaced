@@ -40,6 +40,7 @@ const coinOf = (symbol) => symbol.replace(/-PERP$/, '');
 const side = (s) => (s === 'B' ? 'buy' : 'sell');
 
 const hyperliquid = {
+  live: true,
   async order(owner, cloid) {
     const said = await info({ type: 'orderStatus', user: user(owner), oid: cloid });
     if (said.status !== 'order') return null;
@@ -87,6 +88,7 @@ const hyperliquid = {
 };
 
 const simulator = {
+  live: false,
   async order(owner, cloid) {
     const o = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: cloid })).value;
     return o && { status: o.status, side: o.side, price: o.price, size: o.amount };

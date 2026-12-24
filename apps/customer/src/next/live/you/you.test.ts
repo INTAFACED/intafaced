@@ -7,6 +7,7 @@ import { messageOf } from './inbox';
 import { createOrders } from './orders';
 import { safeOf } from '../../ui/you/words';
 import type { Reads } from './reads';
+import { tellingOf, type Told } from './telling';
 
 type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
 /** As much of an answer as the code under test reads, and each field of it checked. */
@@ -60,6 +61,7 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
       userId: () => ME,
       reads,
       standing: () => null,
+      settings: () => ({ result: 'done', words: '' }),
       changed: () => void sent.push({ path: 'read again', input: {} }),
     }),
   };
@@ -318,5 +320,37 @@ describe('what happened while somebody was away', () => {
     });
     // without its figures the service's own words stand
     expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
+  });
+});
+
+// Catches: somebody leaves a trade open because the app says that Telegram or a mail will tell them, on a place that can't send either.
+describe('what reaches somebody', () => {
+  const row = (category: string, channel: string, more: object = {}) =>
+    ({
+      category,
+      channel,
+      enabled: true,
+      locked: category === 'security',
+      configured: channel === 'in_app',
+      notConnected: null,
+      ...more,
+    }) as const;
+  const told = partial<Told>({
+    channels: {
+      email: { facts: { ready: false, muted: false, target: { verified: true } }, address: 'n•••@example.com' },
+      push: { facts: { ready: false, muted: false, target: null }, address: null },
+      sms: { facts: { ready: false, muted: false, target: null }, address: null },
+    },
+    telegram: { state: 'linked', bot: 'test', test: true, linkedAt: '2026-12-01T00:00:00Z', handle: 'someone', profitTarget: null },
+    rows: ['security', 'orders'].flatMap((id) => ['in_app', 'email', 'push', 'sms'].map((way) => row(id, way))) as Told['rows'],
+  });
+
+  it('is only the app, while no mail, message or Telegram can be sent', () => {
+    const { ways, about } = tellingOf(told);
+    expect(ways.filter((w) => w.state === 'on').map((w) => w.way)).toEqual(['app']);
+    expect(about.map(({ id, can, on, always }) => ({ id, can, on, always }))).toEqual([
+      { id: 'security', can: ['app'], on: ['app'], always: true },
+      { id: 'orders', can: ['app'], on: ['app'], always: false },
+    ]);
   });
 });

@@ -136,7 +136,7 @@ export function MarketPeek({ id, x, y, root }: { id: MarketId; x: number; y: num
         </Pair>
       )}
       <Pair name="24h volume">
-        {compact(q?.volume24h)} <State of={s} />
+        <span data-open>{compact(q?.volume24h)}</span> <State of={s} />
       </Pair>
     </div>,
     root,

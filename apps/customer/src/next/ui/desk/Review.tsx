@@ -1,5 +1,5 @@
 import { dayDate, shownZone } from '../../base/shared.ts';
-import { atStop, atTarget, stopOf } from '../../base/exits.ts';
+import { atStop, atTarget, STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -34,6 +34,7 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { add, cmp, mul, toPixel } from '../../base/dec';
 import { asMeant, stopPrice, valid } from './parts/plan';
+import { becameOf, madeBy } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 
@@ -43,10 +44,10 @@ import { isTrade, type Kept } from './after/receipt';
 export { Window };
 /** An order that ends says the day, the year and the second. */
 const untilWhen = (at: number) => `${dayDate(at, shownZone(), Date.now(), { year: true })}, ${time(at)}`;
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, typed, children }: { title: string; typed?: boolean; children: ReactNode }) {
   const { popup } = useShell();
   return (
-    <Drawer title={title} close={() => popup(null)}>
+    <Drawer title={title} close={() => popup(null)} typed={typed}>
       {children}
     </Drawer>
   );
@@ -280,7 +281,7 @@ function Confirm({
   // An order that adds with a stop of its own: beside that price stands what this order makes there, and the whole position gets its own line.
   const adds = d.do === 'open' && v.ownIfStop != null,
     part = v.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null;
-  const { near } = stopOf(v);
+  const { near, reach } = stopOf(v);
   const several = severalOf(current) > 1;
   // One key turns the stop of what is added off or on: it is asked again as a whole, so what is confirmed is always what was read.
   const swap = cover && !cover.why && !held && !busy ? () => instead({ stop: 'none', cover: cover.taken ? 'no' : 'yes' }) : null;
@@ -375,7 +376,7 @@ function Confirm({
                     ? 'Stop'
                     : at === 'entry'
                       ? 'Break-even'
-                      : 'Stop ' + price(at) + (adds ? ' · this order' : near ? ' · at most' : ' · est.')
+                      : 'Stop ' + price(at) + (adds ? ' · this order, about' : ' · about')
                 }
               >
                 {at === 'none' ? (
@@ -392,8 +393,13 @@ function Confirm({
               </Pair>
             )}
             {near && (
-              <Pair name={'Filled at ' + price(v.price) + ' · est.'}>
+              <Pair name={STOP_SAYS.opened(price(v.price))}>
                 <span className={tone(near)}>{cash(near, true)}</span>
+              </Pair>
+            )}
+            {reach && (
+              <Pair name={STOP_SAYS.reach(price(reach.price))}>
+                <span className={tone(reach.makes)}>{cash(reach.makes, true)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (
@@ -618,6 +624,7 @@ function Receipt({
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
   const status = pos ? coverage(pos) : null;
+  const made = madeBy(val(useFeed(p.records ?? NORECORDS)) ?? null, out);
   // Refused while a step was missing, such as allowing this tab to trade: that step stands here, and then the same order is reviewed again.
   const step = val(useFeed(p.who))?.next,
     [stepped] = useState(() => out.result === 'refused' && !!again && !!step),
@@ -659,6 +666,8 @@ function Receipt({
         o.role !== 'target' &&
         cmp(o.filled, o.size) < 0,
     );
+  /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
+  const became = filled ? becameOf(d, out, made.record, undefined) : null;
   const waiting = d.do === 'open' && !filled,
     failed = out.parts?.some((r) => r.state !== 'done');
   const flat =
@@ -683,11 +692,11 @@ function Receipt({
             : 'No fill confirmed'
         : d.do === 'close'
           ? filled
-            ? !fresh
-              ? 'Close filled'
-              : pos
+            ? became === 'closed'
+              ? 'Position closed'
+              : became === 'smaller'
                 ? 'Position reduced'
-                : 'Position closed'
+                : 'Close filled'
             : 'Close order accepted'
           : d.do === 'close all'
             ? flat
@@ -841,7 +850,11 @@ function Leaves({ close }: { close: () => void }) {
   }, []);
   return null;
 }
-const NOTRADES: NonNullable<Plug['trades']> = { read: () => ({ is: 'known', value: [], at: 0 }), watch: () => () => {} };
+/** Where the engine keeps no such list. One answer for good: a new one at every look would draw the page without end. */
+const NOTHING = { is: 'known', value: [], at: 0 } as const,
+  none = { read: () => NOTHING, watch: () => () => {} };
+const NORECORDS: NonNullable<Plug['records']> = none;
+const NOTRADES: NonNullable<Plug['trades']> = none;
 /** Out of everything: what it all earned, then each market by itself. */
 function Cleared({
   out,
@@ -1328,7 +1341,7 @@ function EditPosition({ r }: { r: Position }) {
       </Card>
     );
   return (
-    <Card title={base(r.market) + ' · ' + r.side}>
+    <Card typed title={base(r.market) + ' · ' + r.side}>
       <Pair name="Size">
         {units(r.size)} {base(r.market)}
       </Pair>
@@ -1427,7 +1440,7 @@ function EditOrder({ r }: { r: Order }) {
     else review({ do: 'change order', orderId: r.id, price: value, size });
   }
   return (
-    <Card title={'Change ' + base(r.market) + ' ' + r.kind}>
+    <Card typed title={'Change ' + base(r.market) + ' ' + r.kind}>
       {r.waitsFor && <p className="warn">This exit waits for an entry fill.</p>}
       {r.stop && <Pair name="Attached stop">{price(r.stop)}</Pair>}
       {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}

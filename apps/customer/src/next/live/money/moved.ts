@@ -7,6 +7,7 @@ import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/deci
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import { perObject } from '../store';
 import { calledHere, isDollar } from './past';
 
 export interface Leg {
@@ -175,18 +176,8 @@ const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: nul
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
 
-/** What one row of the exchange says never changes, so it is worked out once for that row: months of trades are thousands of them. */
-function ofRow<T extends object>(work: (row: T) => Moved): (row: T) => Moved {
-  const made = new WeakMap<T, Moved>();
-  return (row) => {
-    const known = made.get(row);
-    if (known) return known;
-    const one = work(row);
-    made.set(row, one);
-    return one;
-  };
-}
-const tradeOf = ofRow((one: VenueFill): Moved => {
+// What one row of the exchange says never changes, so it is worked out once for that row: months of trades are thousands of them.
+const tradeOf = perObject((one: VenueFill): Moved => {
   const [size, price, cost] = [of(one.amount), of(one.price), add(of(one.venueFee), of(one.builderFee))];
   const fee: Leg | null = cost === ZERO ? null : { where: 'trading', asset: coinName(one.feeAsset), amount: cost };
   const perp = isPerp(one.symbol);
@@ -221,7 +212,7 @@ const tradeOf = ofRow((one: VenueFill): Moved => {
     to: null,
   };
 });
-const fundingOf = ofRow((one: VenueFundingPayment): Moved => ({
+const fundingOf = perObject((one: VenueFundingPayment): Moved => ({
   ...plain,
   id: one.paymentId,
   at: Date.parse(one.periodAt),

@@ -6,6 +6,7 @@
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import { add, compare, dec, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Change, CoinChange, Dec, Point, Time } from '../../plug';
+import { perKey, perObject } from '../store';
 import type { Leg, Moved } from './moved';
 
 /** What trading futures made, fees and funding included, from a moment until the last one the exchange recorded. */
@@ -143,52 +144,74 @@ function putInto(one: Moved, parts: Parts, price: PastIn['price'], only?: PastIn
   return legs.map((leg, i) => [leg, i === takes ? add(each[i] ?? ZERO, rest) : (each[i] ?? ZERO)] as const);
 }
 
-/** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
-export function pastOf(all: PastIn): Past | { readonly why: string } {
-  if (all.drift === null) return { why: 'The exchange’s list of moves doesn’t explain your balance, so what changed it isn’t known.' };
-  const { drift } = all;
+/** The newest first. */
+const newest = perObject((moved: readonly Moved[]): readonly Moved[] => [...moved].sort((a, b) => b.at - a.at));
+
+/**
+ * A moment that is over, without the dollars that lie there now and without what trading made until now. Those two change at every price; nothing
+ * else in here does, and together they come to the same worth of that moment whatever they are now.
+ */
+interface Step {
+  /** What every coin was worth then, less the dollars that moved since. */
+  readonly rest: Scaled;
+  readonly since: Parts;
+  readonly futures: Scaled;
+  readonly each: Pick<Moment, 'each'>;
+}
+interface Way {
+  /** One for each moment, the newest first, as far as everything is known. */
+  readonly steps: readonly Step[];
+  readonly stopped: string | null;
+}
+interface WayIn extends Pick<PastIn, 'moved' | 'known' | 'price' | 'only'> {
+  /** The moments, the newest first. */
+  readonly times: readonly Time[];
+  /** What lies there now but the dollars. */
+  readonly coins: readonly Leg[];
+  /** Each coin's worth of now is known, so what each of them did can be told. */
+  readonly told: boolean;
+  readonly paid: PastIn['price'];
+}
+const eachOf = (moves: ReadonlyMap<string, Omit<Coin, 'worth'>> | null, worths: readonly (Leg & { readonly value?: Scaled })[]) => {
+  if (!moves) return {};
+  const each: Record<string, Coin> = {};
+  for (const [name, one] of moves) each[name] = { ...one, worth: ZERO };
+  for (const { where, asset, value = ZERO } of worths) {
+    const was = each[nameOf({ where, asset })] ?? { where, asset, worth: ZERO, put: ZERO, into: ZERO, fees: ZERO };
+    each[nameOf(was)] = { ...was, worth: add(was.worth, value) };
+  }
+  return { each };
+};
+
+/** From now back through every move. */
+function wayBack({ moved, known, price, only, times: moments, coins, told, paid }: WayIn): Way {
   const amounts = new Map<string, Map<Leg['where'], Scaled>>();
+  let dollars: Scaled = ZERO;
   const put = ({ asset, where, amount }: Leg, way: 1n | -1n) => {
+    if (isDollar(asset)) {
+      dollars += way * amount;
+      return;
+    }
     const places = amounts.get(asset) ?? new Map<Leg['where'], Scaled>();
     amounts.set(asset, places.set(where, (places.get(where) ?? ZERO) + way * amount));
   };
-  for (const one of all.has) put(one, 1n);
+  for (const one of coins) put(one, 1n);
 
   /** Since then, coin by coin. Null: from here back nobody can tell it for each. */
-  let moves: Map<string, Omit<Coin, 'worth'>> | null = all.has.every((one) => one.value !== undefined) ? new Map() : null;
-  const eachOf = (worths: readonly (Leg & { readonly value?: Scaled })[]): Pick<Moment, 'each'> => {
-    if (!moves) return {};
-    const each: Record<string, Coin> = {};
-    for (const [name, one] of moves) each[name] = { ...one, worth: ZERO };
-    for (const { where, asset, value = ZERO } of worths) {
-      const was = each[nameOf({ where, asset })] ?? { where, asset, worth: ZERO, put: ZERO, into: ZERO, fees: ZERO };
-      each[nameOf(was)] = { ...was, worth: add(was.worth, value) };
-    }
-    return { each };
-  };
-  const now: Moment = { ...NOTHING, t: all.now, worth: all.worth, ...eachOf(all.has.filter((one) => !isDollar(one.asset))) };
-  const moments: Moment[] = [now];
-  const rows = [...all.moved].sort((a, b) => b.at - a.at);
-  const from = Math.max(-Infinity, ...all.known.map((one) => one.from));
+  let moves: Map<string, Omit<Coin, 'worth'>> | null = told ? new Map() : null;
+  const steps: Step[] = [];
+  const rows = newest(moved);
+  const from = Math.max(-Infinity, ...known.map((one) => one.from));
   let [next, since, futures]: [number, Parts, Scaled] = [0, NOTHING, ZERO];
-  let stopped: string | null = null;
-  for (const { at, until } of [...all.made].reverse()) {
-    // the exchange ends its record with this very moment, which `now` already is
-    if (at > all.now - 30_000) continue;
-    if (at < from) {
-      stopped = all.known.find((one) => one.from === from)?.words ?? null;
-      break;
-    }
-    for (; next < rows.length && rows[next]!.at > at && stopped === null; next++) {
+  for (const at of moments) {
+    if (at < from) return { steps, stopped: known.find((one) => one.from === from)?.words ?? null };
+    for (; next < rows.length && rows[next]!.at > at; next++) {
       const one = rows[next]!;
-      const parts = partsOf(one, all.paid ?? all.price, all.only);
-      if (parts === null) {
-        stopped = `What ${one.asset} was worth when it moved isn’t known.`;
-        break;
-      }
-      for (const leg of one.legs) if (!all.only || all.only.includes(leg.where)) put(leg, -1n);
+      const parts = partsOf(one, paid, only);
+      if (parts === null) return { steps, stopped: `What ${one.asset} was worth when it moved isn’t known.` };
+      for (const leg of one.legs) if (!only || only.includes(leg.where)) put(leg, -1n);
       if (moves && one.kind !== 'perp' && one.kind !== 'funding') {
-        const own = putInto(one, parts, all.paid ?? all.price, all.only);
+        const own = putInto(one, parts, paid, only);
         const none = ({ where, asset }: Pick<Leg, 'where' | 'asset'>) => ({ where, asset, put: ZERO, into: ZERO, fees: ZERO });
         const came = new Map<string, Scaled>();
         for (const [{ asset }, value] of own ?? []) came.set(asset, add(came.get(asset) ?? ZERO, value));
@@ -215,31 +238,63 @@ export function pastOf(all: PastIn): Past | { readonly why: string } {
         fees: add(since.fees, parts.fees),
       };
     }
-    if (stopped !== null) break;
-    const result = add(until, drift);
-    let worth = sub(ZERO, result);
+    let rest = dollars;
     const worths: (Leg & { value: Scaled })[] = [];
     for (const [asset, places] of amounts) {
-      const rows = [...places].map(([where, amount]) => ({ where, asset, amount, value: worthAt({ asset, amount }, at, all.price) }));
-      if (rows.some((one) => one.value === null)) {
-        stopped = `What ${asset} was worth before then isn’t known.`;
-        break;
-      }
-      const value = sumOf(rows.map((one) => one.value!));
+      const lay = [...places].map(([where, amount]) => ({ where, asset, amount, value: worthAt({ asset, amount }, at, price) }));
+      if (lay.some((one) => one.value === null)) return { steps, stopped: `What ${asset} was worth before then isn’t known.` };
+      const value = sumOf(lay.map((one) => one.value!));
       // a network's own fee is in no list, so a coin that paid some can come out a little under nothing
-      if (value < ZERO && !isDollar(asset)) {
+      if (value < ZERO) {
         if (value > -SMALL) continue;
-        stopped = `Some ${asset} came in a way no list shows.`;
-        break;
+        return { steps, stopped: `Some ${asset} came in a way no list shows.` };
       }
-      if (!isDollar(asset)) worths.push(...rows.map((one) => ({ ...one, value: one.value! })));
-      worth = add(worth, value);
+      worths.push(...lay.map((one) => ({ ...one, value: one.value! })));
+      rest = add(rest, value);
     }
-    if (stopped !== null) break;
-    moments.push({ ...since, trading: add(sub(result, since.funding), futures), t: at, worth, ...eachOf(worths) });
+    steps.push({ rest, since, futures, each: eachOf(moves, worths) });
   }
-  if (moments.length === 1 && stopped !== null) return { why: stopped };
-  return { moments: moments.reverse(), note: all.notes?.length ? all.notes.join(' ') : null, stopped };
+  return { steps, stopped: null };
+}
+
+const alike = <T>(a: readonly T[] | undefined, b: readonly T[] | undefined, same: (x: T, y: T) => boolean): boolean =>
+  a === b || (a !== undefined && b !== undefined && a.length === b.length && a.every((one, i) => same(one, b[i]!)));
+const isSame = (a: WayIn, b: WayIn): boolean =>
+  a.moved === b.moved &&
+  a.price === b.price &&
+  a.paid === b.paid &&
+  a.told === b.told &&
+  alike(a.times, b.times, Object.is) &&
+  alike(a.coins, b.coins, (x, y) => x.where === y.where && x.asset === y.asset && x.amount === y.amount) &&
+  alike(a.known, b.known, (x, y) => x.from === y.from && x.words === y.words) &&
+  alike(a.only, b.only, Object.is);
+/** The last way back, for whoever asks for the same past again at every new price: only the dollars of now and what trading made are counted anew. */
+export interface WayKept {
+  last?: { readonly from: WayIn; readonly is: Way };
+}
+
+/** The first moments have to be ones the exchange recorded: only there is it known what the open trades had made. */
+export function pastOf(all: PastIn, kept: WayKept = {}): Past | { readonly why: string } {
+  if (all.drift === null) return { why: 'The exchange’s list of moves doesn’t explain your balance, so what changed it isn’t known.' };
+  const { drift } = all;
+  // the exchange ends its record with this very moment, which `now` already is
+  const made = all.made.filter(({ at }) => at <= all.now - 30_000).reverse();
+  const coins = all.has.filter((one) => !isDollar(one.asset));
+  const told = all.has.every((one) => one.value !== undefined);
+  const { moved, known, price, only, paid = price } = all;
+  const from: WayIn = { moved, known, price, paid, told, coins, times: made.map((one) => one.at), ...(only ? { only } : {}) };
+  if (!kept.last || !isSame(kept.last.from, from)) kept.last = { from, is: wayBack(from) };
+  const { steps, stopped } = kept.last.is;
+  if (steps.length === 0 && stopped !== null) return { why: stopped };
+
+  const dollars = sumOf(all.has.filter((one) => isDollar(one.asset)).map((one) => one.amount));
+  const moments = steps.map(({ rest, since, futures, each }, i): Moment => {
+    const { at, until } = made[i]!;
+    const result = add(until, drift);
+    return { ...since, trading: add(sub(result, since.funding), futures), t: at, worth: add(sub(rest, result), dollars), ...each };
+  });
+  const now: Moment = { ...NOTHING, t: all.now, worth: all.worth, ...eachOf(told ? new Map() : null, coins) };
+  return { moments: [...moments.reverse(), now], note: all.notes?.length ? all.notes.join(' ') : null, stopped };
 }
 
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
@@ -282,20 +337,25 @@ const downToCent = (value: Scaled): Scaled => value - (((value % CENT) + CENT) %
 const inCents = (value: Scaled): Scaled => roundScaled(value, 2);
 /**
  * What each coin did between two moments, the fees of its own trades inside, in whole cents: with the rest in cents they come to the sum in cents.
- * Each stays within a cent of what it is: those that lie nearest to the next cent go up.
+ * Each stays within a cent of what it is: those that lie nearest to the next cent go up. One that is sold out made what Activity and the search say it
+ * made, so it is rounded like everywhere, and the line of the trades beside it takes what is left.
  */
 function coinsOf(a: Moment, b: Moment, sum: Scaled, coins: Scaled): readonly CoinChange[] | null {
   if (!a.each || !b.each) return null;
-  const rows = [...new Set([...Object.keys(a.each), ...Object.keys(b.each)])].map((name) => {
+  const names = [...new Set([...Object.keys(a.each), ...Object.keys(b.each)])];
+  const rows = names.map((name) => {
     const [from, to] = [a.each![name], b.each![name]];
     const { where, asset } = (from ?? to)!;
     const part = (of: 'put' | 'into' | 'fees') => sub(from?.[of] ?? ZERO, to?.[of] ?? ZERO);
     const made = sub(sub(sub(to?.worth ?? ZERO, from?.worth ?? ZERO), part('put')), part('fees'));
-    return { where, asset, made, had: add(from?.worth ?? ZERO, part('into')), fees: part('fees'), cents: downToCent(made) };
+    const gone = (to?.worth ?? ZERO) === ZERO;
+    return { where, asset, made, had: add(from?.worth ?? ZERO, part('into')), fees: part('fees'), gone, cents: downToCent(made) };
   });
   const others = add(sub(sum, coins), sumOf(rows.map((one) => one.fees)));
+  const fixed = (one: (typeof rows)[number]) => one.gone && others !== ZERO;
+  for (const one of rows) if (fixed(one)) one.cents = inCents(one.made);
   let left = inCents(sum) - inCents(others) - sumOf(rows.map((one) => one.cents));
-  for (const one of [...rows].sort((x, y) => compare(y.made - y.cents, x.made - x.cents))) {
+  for (const one of rows.filter((x) => !fixed(x)).sort((x, y) => compare(y.made - y.cents, x.made - x.cents))) {
     if (left < CENT || one.made === one.cents) break;
     one.cents += CENT;
     left -= CENT;
@@ -331,6 +391,14 @@ export function changeOf(a: Moment, b: Moment, note: string | null = null): Chan
   };
 }
 
+/** What every move since then put into the dollars of the trading account. */
+const listedSince = perObject((moved: readonly Moved[]) =>
+  perKey((from) => {
+    const own = moved.flatMap((one) => (one.at > Number(from) ? one.legs : []));
+    return sumOf(own.filter((leg) => leg.where === 'trading' && isDollar(leg.asset)).map((leg) => leg.amount));
+  }),
+);
+
 /**
  * What nothing explains of the dollars in the trading account, counted from a moment when they were known: what the open trades made
  * since the exchange's last record. Null when it is more than a price can do in that time: then a move is missing from the lists.
@@ -341,9 +409,7 @@ export function driftOf(
   moved: readonly Moved[],
   open: Scaled,
 ): Scaled | null {
-  const own = moved.flatMap((one) => (one.at > start.at ? one.legs : []));
-  const listed = sumOf(own.filter((leg) => leg.where === 'trading' && isDollar(leg.asset)).map((leg) => leg.amount));
-  const left = sub(dollars, sumOf([start.worth, start.made, listed]));
+  const left = sub(dollars, sumOf([start.worth, start.made, listedSince(moved)(String(start.at))]));
   const most = add(SMALL, times(open, dec('0.005')!));
   return (left < ZERO ? -left : left) <= most ? left : null;
 }

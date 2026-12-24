@@ -2,6 +2,7 @@
 import {
   ACCOUNT_COPY_BOOKS,
   ACCOUNT_COPY_CLEAR,
+  ACCOUNT_COPY_FORGET,
   ACCOUNT_COPY_GET,
   ACCOUNT_COPY_READ,
   ACCOUNT_COPY_TAKE,
@@ -91,7 +92,7 @@ const running = ({ reading, copy, refused }: View): boolean =>
     reading.state === 'reading' ||
     (reading.state === 'done' && refused === null && copy?.reading !== reading.id));
 
-type Press = 'read' | 'copy' | 'clear';
+type Press = 'read' | 'copy' | 'clear' | 'forget';
 
 function madeOf({ reading, copy }: View): Copied | null {
   if (!copy) return null;
@@ -191,11 +192,12 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
     const answer = await send(api(), of);
     if (mine !== turn) return null;
     if (answer.ok) show(answer.data);
-    if (!answer.ok || (how !== 'clear' && running(answer.data))) await follow(mine, of);
+    if (!answer.ok || ((how === 'read' || how === 'copy') && running(answer.data))) await follow(mine, of);
     if (mine !== turn) return null;
     if (!answer.ok && last.at !== 'failed' && !(view && arrived(view))) {
       // What they were asked, or the copy they wanted to clear, still stands there for another press.
-      if ((how === 'copy' && last.at === 'read') || (how === 'clear' && last.at === 'copied')) say({ ...last, refused: NOT_SENT });
+      if ((how === 'copy' && last.at === 'read') || ((how === 'clear' || how === 'forget') && last.at === 'copied'))
+        say({ ...last, refused: NOT_SENT });
       else notSent(NOT_SENT);
     }
     void awaitPast(mine, of);
@@ -287,6 +289,15 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
         'clear',
         (to, of) => to.call(ACCOUNT_COPY_CLEAR, { owner: of, stands, evenTraded: yes }),
         (then) => then.stands !== stands,
+      );
+    },
+    async forget() {
+      if (!view?.copy) return last;
+      const { stands } = view;
+      return press(
+        'forget',
+        (to, of) => to.call(ACCOUNT_COPY_FORGET, { owner: of, stands }),
+        (then) => then.copy?.address == null,
       );
     },
   };

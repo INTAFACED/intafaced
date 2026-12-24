@@ -63,10 +63,10 @@ export interface MarketReaderEvents {
 }
 
 /**
- * Whose turn a read is. `first` is money and the list of markets, `person` is somebody who looks at it now, and `later` is what
- * nobody waits for.
+ * Whose turn a read is. `first` is money and the list of markets, `person` is somebody who looks at it now, `past` is what happened on
+ * the account somebody just copied, which they see arrive, and `later` is what nobody waits for.
  */
-export type ReadTurn = 'first' | 'person' | 'later';
+export type ReadTurn = 'first' | 'person' | 'past' | 'later';
 
 export interface KeptChart {
   readonly coin: string;

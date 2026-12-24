@@ -35,7 +35,7 @@ import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Probl
 import type { Allow } from '../access';
 import { cell } from '../cell';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
-import { positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
+import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
 import {
   arrived,
@@ -86,8 +86,8 @@ export interface OrdersDeps {
   readonly watchActing?: (changed: () => void) => () => void;
   readonly box?: Box;
   readonly locks?: Pick<LockManager, 'request'>;
-  /** Called when something of ours may have changed the account, so that what is on the screen is read again. */
-  readonly moved?: () => void;
+  /** Called when something of ours may have changed the account, and in which market, so that what is on the screen is read again. */
+  readonly moved?: (market: string) => void;
   /** What the account stands at, for the moment before a market was read. */
   readonly standing?: () => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
@@ -957,7 +957,7 @@ export function createOrders(deps: OrdersDeps) {
           // It stands on the list as it was: that holds the market just as well.
         }
         tellHolds();
-        moved?.();
+        moved?.(market);
         return { result: 'unanswered', words: hold.words };
       }
       if (sent.is === 'refused' && moves) {
@@ -1019,7 +1019,7 @@ export function createOrders(deps: OrdersDeps) {
       // It stays on the list, where it is asked about again: it can hold an order back, never send one twice.
     }
     tellHolds();
-    moved?.();
+    moved?.(market);
     if (main === null && parts.length > 0 && steps[0]?.moves)
       return refused({ refused: stopped!.refused, words: ['No order moved.', ...failed()].join(' ') });
     if (main === null) {
@@ -1034,6 +1034,18 @@ export function createOrders(deps: OrdersDeps) {
     // A press for several markets leaves nothing to look at: every close has looked itself, and the screen reads it all again.
     const after = reads ? null : await read(market);
     const position = after?.ok ? positionIn(after.facts) : null;
+    // One order says what is left of the trade. Where a press was several, no one sum of what filled says it.
+    const [one, ...others] = steps.filter((step) => step.do === 'order');
+    const left =
+      after?.ok &&
+      now.ok &&
+      one?.do === 'order' &&
+      one.intent.kind === 'place_order' &&
+      others.length === 0 &&
+      !one.moves &&
+      main.filled !== '0'
+        ? openAfter(positionIn(now.facts), { side: one.intent.side, filled: main.filled }, position)
+        : undefined;
     // Its own stop says nothing about what was open before: while that can't be read, nobody says that all of it is covered.
     const alone = mine.plan.preview.effect !== 'adds' && main.protected === true;
     const isProtected = after?.ok ? position !== null && covered(position, after.facts.orders) : alone;
@@ -1043,6 +1055,7 @@ export function createOrders(deps: OrdersDeps) {
       price: main.price,
       orders: main.ids,
       protected: isProtected || (position === null && alone),
+      ...(left === undefined ? {} : { left }),
       ...(parts.length > 1 || steps[0]?.moves ? { parts } : {}),
     };
   }
@@ -1460,7 +1473,7 @@ export function createOrders(deps: OrdersDeps) {
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
     mine.settle(held, null, { reached: found.is === 'reached' && !didNothing(found.order), words: became(held, found, stays) });
     tellHolds();
-    moved?.();
+    moved?.(held.market);
     void read(held.market);
   }
 

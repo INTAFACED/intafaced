@@ -59,8 +59,11 @@ export interface World {
   /** The real market's book in wide steps, by its coin and its figures: "BTC 3". */
   readonly wide: Map<string, RealBook>;
   readonly opens: { openMs: number; open: string; high: string; low: string; close: string; volume: string }[];
-  restart(): void;
+  /** `between` gets the file while no venue has it. */
+  restart(between?: () => void): void;
   close(): void;
+  /** Whether this address stands anywhere in the file. */
+  knows(address: string): boolean;
   /** The whole file as a backup takes it, while the venue goes on. */
   copy(): string;
   /** One level each side, `gap` apart, unless whole sides are given. */
@@ -113,8 +116,10 @@ export function world(
     path,
     ...kept,
     close: () => store.close(),
-    restart() {
+    knows: (address: string) => store.knows(address),
+    restart(between) {
       store.close();
+      between?.();
       store = new PracticeStore(path);
       w.venue = open();
     },

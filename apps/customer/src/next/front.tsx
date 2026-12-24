@@ -4,13 +4,14 @@
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { signOut } from '../features/session/page-session';
+import { pageSession, signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
+import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
 import { useLive } from './base/use-live';
 import { openWay, type Way } from './desk-way';
-import { backFrom, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt } from './places';
+import { backFrom, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt } from './places';
 import type { Live, Plug } from './plug';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
@@ -68,8 +69,11 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
-/** The door hears it and takes this front away. */
-const leaveAccount = (): void => void signOut();
+/** The door hears it and takes this front away, unless a visitor may see it too. Then it stays, but not on the page of an account that nobody is in. */
+const leaveAccount = (): void =>
+  void signOut().then(() => {
+    if (standing && visitAt(location).room === 'account') openAgainAt(hrefOf({ room: 'home' }));
+  });
 /** Whether today's app has the place: nothing here draws it yet. */
 const elsewhere = (at: Visit): boolean => !drawn(at);
 
@@ -116,8 +120,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     },
     [go],
   );
-  const turn = useCallback((part?: DoorPart) => {
-    history.pushState(null, '', otherDoor(part, location));
+  const turn = useCallback((part?: DoorPart, going?: string) => {
+    history.pushState(null, '', otherDoor(part, location, going));
     stand({ at: visitAt(location), is: 'door' });
   }, []);
   const lookAround = useCallback(() => leave({ room: small() ? 'home' : 'desk' }), [leave]);
@@ -188,6 +192,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
 
 /** What the page needs first is asked for before anything is drawn. */
 export function begin(): void {
+  const door = doorBefore(location, pageSession.getState().session !== null);
+  if (door) history.replaceState(null, '', door);
   const is = productOf(visitAt(location));
   setUp(is);
   void LOADS[is]().catch(() => undefined);

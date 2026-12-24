@@ -636,14 +636,16 @@ const Have = memo(function Have({
       {...(h && !usd
         ? {
             a: (
-              <At
-                of={(t) => {
-                  const n = t.many(asset);
-                  return [n ? many(n.toFixed(8)) : ''];
-                }}
-              >
-                {many(all.map((x) => x.amount).reduce((a, b) => add(a, b)))}
-              </At>
+              <span data-own>
+                <At
+                  of={(t) => {
+                    const n = t.many(asset);
+                    return [n ? many(n.toFixed(8)) : ''];
+                  }}
+                >
+                  {many(all.map((x) => x.amount).reduce((a, b) => add(a, b)))}
+                </At>
+              </span>
             ),
           }
         : {})}
@@ -677,7 +679,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
           ''
         )
       }
-      a={p ? many(p.size) : ''}
+      a={p ? <span data-own>{many(p.size)}</span> : ''}
       b={<At of={(t) => tradeMade(t, id)}>{p ? <span className={tone(p.profit)}>{cash(p.profit, true)}</span> : '–'}</At>}
       c={<At of={(t) => tradeShare(t, id)}>{p?.share ? <span className={tone(p.share, 3)}>{pct(p.share, 1)}</span> : ''}</At>}
     />

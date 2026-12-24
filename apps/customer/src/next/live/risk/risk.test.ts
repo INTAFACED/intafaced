@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dec } from '../../../data/decimal';
+import { dec, ZERO } from '../../../data/decimal';
 import type { HurtAccount } from '../../../features/trade/risk/hurt';
 import { followedStop, hurtFixture, stopOrder, waitingOrder } from '../../../features/trade/risk/__fixtures__/hurt-fixture';
 import type { VenuePosition } from '../../../features/trade/venue-api';
@@ -61,6 +61,31 @@ describe('what can hurt', () => {
       words: expect.stringMatching(/^BTC 5% lower: ≈−\$5\.85, 0\.6% of equity/),
       cost: '5.8471',
     });
+  });
+
+  // Catches: "a rise of 223.4% to the stop costs $120,700" for a trade that is $69,646 ahead: from now the move costs $190,209, and that is what is at risk.
+  it('counts a stop from the price of now, and says by its name what the whole trade then made', () => {
+    const near = position({
+      symbol: 'NEAR-PERP',
+      side: 'short',
+      size: '38000',
+      entryPrice: '4.0732852631',
+      markPrice: '2.2405',
+      liquidationPrice: { known: true, value: '9.5' },
+    });
+    const orders = [stopOrder('NEAR-PERP', 'buy', '7.246', '38000')];
+    const whole = (made: string) =>
+      said(own([near], { orders, markets: [listed('NEAR-PERP')] }), {
+        equity: dec('933166.924943'),
+        leaveBps: () => ZERO,
+        atStop: () => dec(made),
+      }).find((one) => one.kind === 'stop');
+    expect(whole('-120700.24')).toMatchObject({
+      cost: '190209',
+      when: 'from now, if it rises 223.4% to its stop',
+      words: 'NEAR 223.4% higher: ≈−$190,209, 20% of equity from now if it fills at the stop. From its entry it then lost ≈$120,701.',
+    });
+    expect(whole('500')?.words).toMatch(/ From its entry it then made ≈\$500\.00\.$/);
   });
 
   it('what nobody can tell has no cost, and is never a zero', () => {

@@ -4,6 +4,7 @@ import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Draft, Known, Live, Outcome, Plug, Position, Reviewed, Underway } from '../../plug';
+import { openVeil } from '../../base/veil';
 import { Engine, Shell } from './core';
 import { RowExit, type RowHold } from './parts/RowExit';
 import { Review } from './Review';
@@ -240,4 +241,18 @@ test('a press that sends nothing, because the price stood still, says so once', 
   expect(sent).toHaveLength(1);
   expect(said()).toContain('Sending…');
   expect(said()).not.toContain('Not sent');
+});
+
+// Catches: an order confirmed on the desk without its amounts in sight, because the person hides what they have.
+test('with amounts hidden a review still says every amount', async () => {
+  const lift = openVeil({ read: () => true, watch: () => () => {} });
+  try {
+    await act(async () => button('Half').click());
+    await pass(1_000);
+    expect(said()).toContain('Confirm close half');
+    for (const amount of ['$0.30', '$100.00', '$1,000.00']) expect(said()).toContain(amount);
+    expect(said()).not.toContain('•');
+  } finally {
+    lift();
+  }
 });

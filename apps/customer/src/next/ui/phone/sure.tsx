@@ -1,18 +1,20 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
 import type { Dec, Draft, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
+import { tellPressed } from '../columns/landed.ts';
 import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { GOING, arrives, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
+import { keepTyped } from '../columns/typed.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { costs, gets, makes } from './cents.ts';
@@ -62,7 +64,7 @@ const SAYS = {
   sending: 'On its way, no second press needed',
   sent: 'Sent',
 } as const;
-export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Element {
+export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
   const plug = usePlug(),
     step = useStep(),
     open = useOpens(),
@@ -111,6 +113,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
     put('checking');
+    tellPressed(r.draft);
     navigator.vibrate?.(12);
     const undo = undoOf(plug, r.draft),
       since = Date.now();
@@ -122,14 +125,17 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       .then(
         (out) => {
           if (out.result === 'accepted') {
+            keepTyped(plug, said, out);
             did(plug, { words: title, ...undoAfter(plug, r.draft, out, undo) });
             if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
           }
           put('sent');
+          tellPressed(null);
           afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
         },
         () => {
           put('sent');
+          tellPressed(null);
           afterLift(() =>
             open(
               {
@@ -189,15 +195,13 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
           {v.fee ? fact('Fee', costs(v.fee)) : null}
           {v.arrives ? fact('You get', arrives(v.arrives)) : null}
           {stop.at
-            ? fact(
-                `Stop at ${priced(m, stop.at)}${stop.near ? ', at most' : ''}`,
-                <span className={tone(stop.most)}>{makes(stop.most)}</span>,
-              )
+            ? fact(STOP_SAYS.at(priced(m, stop.at)), <span className={tone(stop.makes)}>{makes(stop.makes)}</span>)
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
-          {stop.near
-            ? fact(`The same, filled at ${priced(m, v.price)}`, <span className={tone(stop.near)}>{makes(stop.near)}</span>)
+          {stop.near ? fact(STOP_SAYS.opened(priced(m, v.price)), <span className={tone(stop.near)}>{makes(stop.near)}</span>) : null}
+          {stop.reach
+            ? fact(STOP_SAYS.reach(priced(m, stop.reach.price)), <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>)
             : null}
           {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
           {target.at && (target.makes !== null || !stop.whole)

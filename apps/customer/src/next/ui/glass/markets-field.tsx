@@ -222,7 +222,7 @@ function Card({ l, w, h, path }: { l: Laid; w: number; h: number; path: readonly
         <b>
           <Price id={a.main} />
         </b>
-        <span>${brief(String(volume))} traded</span>
+        <span data-open>${brief(String(volume))} traded</span>
       </p>
       <p className="f-tells">
         {times >= 1.05 ? `${times.toFixed(1)} times as far as on a usual day` : 'No further than on a usual day'}

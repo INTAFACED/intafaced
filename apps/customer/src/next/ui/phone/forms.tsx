@@ -520,7 +520,16 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
         ? [{ price: stopAt, word: 'Stop', kind: edit === 'stop' ? ('new' as const) : ('stop' as const) }]
         : []),
       ...(targetAt ? [{ price: targetAt, word: 'Target', kind: edit === 'target' ? ('new' as const) : ('target' as const) }] : []),
-      ...(limit ? [{ price: limit, word: up ? 'Buy here' : 'Sell here', kind: 'new' as const }] : []),
+      // Only the price that is being set has a handle: the finger moves that one, wherever it is put.
+      ...(limit
+        ? [
+            {
+              price: limit,
+              word: up ? 'Buy here' : 'Sell here',
+              kind: edit === 'price' ? ('new' as const) : up ? ('buy' as const) : ('sell' as const),
+            },
+          ]
+        : []),
     ],
     [marks, stopAt, targetAt, edit, limit, up],
   );
@@ -559,7 +568,7 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
           market={market}
         />
         <Amount
-          label={byRisk ? 'You can lose' : 'Worth'}
+          label={byRisk ? 'Loss at the stop' : 'Worth'}
           unit="$"
           text={text}
           set={set}
@@ -1511,7 +1520,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
                 ['To', to, (x: Where) => lead(x === from ? to : from, x)],
               ] as const
             ).map(([name, on, press]) => (
-              <div key={name} className="f-row two" role="group" aria-label={name}>
+              <div key={name} className="f-row f-fromto" role="group" aria-label={name}>
                 <span>{name}</span>
                 <div className="f-chips small">
                   {ends.map((x) => (

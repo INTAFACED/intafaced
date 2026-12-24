@@ -39,9 +39,9 @@ export const USER_VENUE_READS = {
   withdrawalTerms: { path: '/withdrawal-terms', args: ['asset', 'account'] },
   depositRoutes: { path: '/deposit-routes', args: [] },
   deposits: { path: '/deposits', args: ['account'] },
-  arrivals: { path: '/arrivals', args: ['account'] },
-  departures: { path: '/departures', args: ['account'] },
-  ownMoves: { path: '/own-moves', args: ['account'] },
+  arrivals: { path: '/arrivals', args: ['account', 'past'] },
+  departures: { path: '/departures', args: ['account', 'past'] },
+  ownMoves: { path: '/own-moves', args: ['account', 'past'] },
   builderFeeApproval: { path: '/builder-fee-approval', args: ['account', 'builder'] },
   feeStatus: { path: '/fee-status', args: ['account'] },
   builderTotals: { path: '/builder-totals', args: ['builder'] },
@@ -78,6 +78,7 @@ export const USER_VENUE_READS = {
   borrowedBooks: { path: '/borrowed-books', args: [] },
   copyAccount: { path: '/copy-account', args: ['account', 'wanted'] },
   undoCopy: { path: '/undo-copy', args: ['account', 'undo'] },
+  forgetCopied: { path: '/forget-copied', args: ['account', 'forget'] },
 } as const satisfies { readonly [K in UserVenueReadName]: UserVenueReadSpec<NonNullable<Calls[K]>> };
 
 export type UserVenueReads = { readonly [K in UserVenueReadName]-?: NonNullable<Calls[K]> };

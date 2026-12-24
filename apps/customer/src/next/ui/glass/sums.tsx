@@ -2,15 +2,16 @@
 import { numberWords } from '../columns/locale.ts';
 import type { JSX, ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
-import { stopOf, targetOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, Plug, Preview } from '../../plug.ts';
+import type { Dec, Draft, Plug } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { forced } from '../../base/if-moved.ts';
 import { dollars } from '../sheet/figures.ts';
+import { useCounted } from '../columns/state.tsx';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
@@ -33,8 +34,6 @@ export const Pair = ({ name, children, t }: { name: string; children: ReactNode;
 export const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefined }): JSX.Element => (
   <>{of === null && bare ? `${cash(bare, true)} before fees` : cash(of, true)}</>
 );
-/** A market order is reckoned from the worst price it takes, also while its fee isn't known. */
-export const atMost = (v: Preview): boolean => stopOf(v).near !== null || Boolean(v.worst && v.bare?.stop);
 /** The same as one row of figures, for the strip. */
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
@@ -67,13 +66,18 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {stop.at ? (
-          <Pair name={`Stop ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
-            <Makes of={stop.most} bare={v.bare?.stop} />
+          <Pair name={STOP_SAYS.at(priced(m, stop.at))} t={tone(stop.makes ?? v.bare?.stop)}>
+            <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {stop.near ? (
-          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(stop.near)}>
+          <Pair name={STOP_SAYS.opened(priced(m, v.price))} t={tone(stop.near)}>
             {cash(stop.near, true)}
+          </Pair>
+        ) : null}
+        {stop.reach ? (
+          <Pair name={STOP_SAYS.reach(priced(m, stop.reach.price))} t={tone(stop.reach.makes)}>
+            {cash(stop.reach.makes, true)}
           </Pair>
         ) : null}
         {stop.whole ? (
@@ -143,8 +147,11 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => h.asset !== 'USDC'),
     // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
     bare = owns?.filter((h) => h.value === null) ?? [],
-    unread = !owns || (bare.length > 0 && bare.length === owns.length),
-    x = ifAll(plug, readNow(plug), move),
+    counted = useCounted(),
+    unread = counted !== 'all' || !owns || (bare.length > 0 && bare.length === owns.length),
+    wait = counted === 'unread' ? 'Can’t be read now' : 'Reading…',
+    // What ends or fills on the way is said with the sum it belongs to, and not alone.
+    x: If = counted === 'all' ? ifAll(plug, readNow(plug), move) : { move, change: 0, trades: 0, ends: [], unsure: false },
     of = (e: string): string =>
       x.ends
         .filter((q) => q.ends === e)
@@ -162,13 +169,13 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   return (
     <dl className="a-sum">
       <Pair name="Everything, before fees" t={unread ? '' : tone(String(all))}>
-        {unread ? 'Reading…' : sum(all)}
+        {unread ? wait : sum(all)}
       </Pair>
-      <Pair name="Your trades" t={tone(String(trades))}>
-        {sum(trades)}
+      <Pair name="Your trades" t={counted === 'all' ? tone(String(trades)) : ''}>
+        {counted === 'all' ? sum(trades) : wait}
       </Pair>
       <Pair name="Your coins" t={unread ? '' : tone(String(all - trades))}>
-        {unread ? 'Reading…' : sum(all - trades)}
+        {unread ? wait : sum(all - trades)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}

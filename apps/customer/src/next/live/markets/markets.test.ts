@@ -69,6 +69,7 @@ function shelf(
     positions: cell<readonly Position[]>(known([])),
     trades: cell<readonly Trade[]>(known([])),
     untold: cell<readonly Untold[]>(known([])),
+    sold: cell<Readonly<Record<MarketId, string | null>>>(known({})),
     now: () => NOW,
   };
   return { reads, part: () => createMarkets(reads) };
@@ -273,6 +274,15 @@ describe('what one asset did for a person', () => {
     expect(valueOf(did.read())?.unread).toEqual(['funding']);
     reads.untold.set(known([{ market: 'BTC-PERP', at: NOW }]));
     expect(valueOf(did.read())?.unread).toEqual(['funding', 'trades']);
+    reads.untold.set(known([]));
+    reads.trades.set(known([]));
+    reads.positions.set(known([]));
+    // a coin that was only bought and sold has a result too, and one whose cost nobody knows says so
+    reads.sold.set(known({ 'BTC-PERP': '-9.421458' }));
+    expect(valueOf(did.read())).toMatchObject({ sold: '-9.421458', total: '-9.421458', trades: 0 });
+    reads.sold.set(known({ 'BTC-PERP': null }));
+    expect(valueOf(did.read())).toMatchObject({ total: '0', unread: ['coins'] });
+    expect(valueOf(did.read())).not.toHaveProperty('sold');
     reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
     expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
   });

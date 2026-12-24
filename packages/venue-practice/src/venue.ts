@@ -13,6 +13,7 @@ import {
   isTriggerEntry,
   triggerChangeRule,
   venueClientOrderId,
+  type AccountCopyForget,
   type AccountCopyFrom,
   type AccountCopyPast,
   type AccountCopyUndo,
@@ -279,6 +280,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           look: (no, source) => this.writeCopy(this.successor(no), source),
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
+          forget: (no) => this.store.forgetAddress(no),
           bookOf: (id) => books?.addressOf(id) ?? null,
           warn: (message) => options.warn?.(message),
         })
@@ -292,6 +294,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
               .flatMap(({ no, body: { address, at }, begins }) => (address === null ? [] : [{ no, address, at, begins }])),
           keep: (no, past) => this.store.keepPast(no, past),
           cloidOf: (no, id) => this.copiedOrder(no, id),
+          madeNow: (no) => {
+            const s = this.loaded(no);
+            const now = s.used ? null : this.riskIn(s);
+            return now && madeOf(s, now.equity);
+          },
           warn: (message) => options.warn?.(message),
         })
       : null;
@@ -1419,14 +1426,19 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf(this.store.chainDeposits(this.of(account).no));
   }
 
-  async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
-    return this.asOf(this.store.arrivals(this.of(account).no));
+  async arrivals(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueArrival[]>> {
+    const { no } = this.of(account);
+    const before = past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'arrival' ? [one.row] : [])) : [];
+    return this.asOf([...before, ...this.store.arrivals(no)]);
   }
 
-  async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
-    const list = this.store.withdrawals(this.of(account).no).filter((w) => w.status !== 'failed');
-    return this.asOf(
-      list.map((one) => ({
+  async departures(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueDeparture[]>> {
+    const { no } = this.of(account);
+    const before = past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'departure' ? [one.row] : [])) : [];
+    const list = this.store.withdrawals(no).filter((w) => w.status !== 'failed');
+    return this.asOf([
+      ...before,
+      ...list.map((one) => ({
         departureId: `withdrawal:${one.nonce}`,
         kind: 'withdrawal' as const,
         asset: one.asset,
@@ -1437,7 +1449,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         leftAt: one.requestedAt,
         nonce: one.nonce,
       })),
-    );
+    ]);
   }
 
   /** Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between. */
@@ -1498,7 +1510,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       no,
       traded: used || this.store.hasPast(no),
       moving: this.store.moving(no),
-      copy: copy && { ...copy.body, past: copy.body.address === null ? null : (this.store.pastOf(no) ?? this.noPastYet(no)) },
+      copy: copy && { ...copy.body, past: this.store.pastOf(no) ?? (copy.body.address === null ? null : this.noPastYet(no)) },
       before: copy?.before ?? null,
     };
   }
@@ -1551,11 +1563,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf(this.copying().undo(this.of(account).owner, undo));
   }
 
+  async forgetCopied(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().forget(this.of(account).owner, forget));
+  }
+
   // What practice money never does
 
-  async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
-    this.of(account);
-    return this.asOf([]);
+  /** No account here has a sub-account or a vault, so there are only those from before a copy. */
+  async ownMoves(account: UserVenueAccount, past = false): Promise<AsOf<readonly UserVenueOwnMove[]>> {
+    const { no } = this.of(account);
+    return this.asOf(past ? this.store.pastMoves(no).flatMap((one) => (one.is === 'own' ? [one.row] : [])) : []);
   }
 
   async subAccounts(account: UserVenueAccount): Promise<AsOf<readonly UserVenueSubAccount[]>> {

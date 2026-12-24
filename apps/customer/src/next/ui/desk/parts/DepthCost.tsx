@@ -91,7 +91,7 @@ export const DepthCost = memo(function DepthCost({ m }: { m: Market }) {
           <tbody>
             {said.map(([amount, buy, sell]) => (
               <tr key={amount}>
-                <td>{compact(amount)}</td>
+                <td data-open>{compact(amount)}</td>
                 <td>{say(buy)}</td>
                 <td>{say(sell)}</td>
               </tr>

@@ -126,10 +126,10 @@ export function Coin({ id }: { id: string }): JSX.Element {
         name={a.name ?? a.symbol}
         sub={`${a.symbol} · ${GROUP[a.group]}`}
         figure={
-          <>
+          <span data-open>
             {m?.quote === 'USDC' ? '$' : ''}
             <Price live id={a.main} />
-          </>
+          </span>
         }
         more={
           <>
@@ -188,13 +188,15 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const orders = (useKnown(plug.orders) ?? []).filter((o) => a.markets.includes(o.market) && o.role !== 'stop' && o.role !== 'target'),
     alerts = (useKnown(plug.daily?.alerts)?.list ?? []).filter((x) => a.markets.includes(x.market) && x.state === 'watching');
   const trades = (useKnown(everyTrade(plug)) ?? []).filter((t) => a.markets.includes(t.market)),
-    did = useKnown(plug.daily?.did?.(a.id));
+    did = useKnown(plug.daily?.did?.(a.id)),
+    sold = !!did && (!!did.sold || !!did.unread?.includes('coins'));
   const used =
     (mine.length ? 1 + mine.length * 2 : 0) +
     (p ? 9 : 0) +
     (orders.length ? 1 + orders.length : 0) +
     (alerts.length ? 1 + alerts.length : 0) +
-    (did ? 4 : 0);
+    (did ? 4 : 0) +
+    (sold ? 1 : 0);
   return (
     <>
       {mine.length ? (
@@ -206,7 +208,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               id={`own:${h.where}`}
               to={{ k: 'place', where: h.where }}
               name={h.where === 'wallet' ? 'In your wallet' : h.where === 'trading' ? 'In trading' : 'In spending'}
-              a={many(h.amount)}
+              a={<span data-own>{many(h.amount)}</span>}
               b={cash(h.value)}
               c={<span className={tone(h.change24h, 4)}>{pct(h.change24h)}</span>}
             />
@@ -285,6 +287,9 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               c=""
             />
           ) : null}
+          {plug.deal ? (
+            <Row id="deal" to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="line" />} name="Everything that happened to it" />
+          ) : null}
         </>
       ) : null}
       {orders.length ? (
@@ -331,9 +336,16 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           ))}
         </>
       ) : null}
+      {did && (did.trades || sold) ? <Part name="What it made you" b="in dollars" /> : null}
+      {did && sold ? (
+        <Fact
+          name="What you sold, fees inside"
+          b={did.sold ? <span className={tone(did.sold)}>{cash(did.sold, true)}</span> : <span className="old">not known</span>}
+          c=""
+        />
+      ) : null}
       {did && did.trades ? (
         <>
-          <Part name="What it made you" b="in dollars" />
           <Fact name={`${did.trades} ended, ${did.won} won`} b={<span className={tone(did.closed)}>{cash(did.closed, true)}</span>} c="" />
           <Fact
             name="Best and worst"
@@ -510,9 +522,10 @@ export function Moves({
               c={<span className="down">{pct(r.top.below, 0)}</span>}
             />
           ) : null}
-          {r?.volume ? <Fact name="Traded in a day" b={`$${short(r.volume)}`} c="" /> : null}
+          {r?.volume ? <Fact name="Traded in a day" b={<span data-open>${short(r.volume)}</span>} c="" /> : null}
           {r?.carry ? (
             <Fact
+              open
               name="A long of $1,000 costs a day"
               b={<span className={tone(`${-Number(r.carry)}`)}>{cash(String(-Number(r.carry)), true)}</span>}
               c=""

@@ -1,13 +1,30 @@
-import { abs, compare, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { AddressReader, RealCoins, RealFill, RealFunding, RealLines, RealPoint } from '@intafaced/address-reader';
-import { COPIED, type AccountCopyPast, type UserVenueFill, type UserVenueFundingPayment } from '@intafaced/venue-contracts';
+import { abs, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import type {
+  AddressReader,
+  RealCoins,
+  RealFill,
+  RealFunding,
+  RealLines,
+  RealMove,
+  RealPoint,
+  RealRecord,
+} from '@intafaced/address-reader';
+import {
+  COPIED,
+  type AccountCopyPast,
+  type UserVenueArrival,
+  type UserVenueDeparture,
+  type UserVenueFill,
+  type UserVenueFundingPayment,
+  type UserVenueOwnMove,
+} from '@intafaced/venue-contracts';
 import { hourOf } from './account.js';
 import { coinSymbol } from './coins.js';
-import { DOLLAR, OWNABLE } from './copy.js';
+import { DOLLAR, isDollar, OWNABLE } from './copy.js';
 import { ASSET } from './engine.js';
 import { symbolOf } from './market.js';
 
-export type PastReads = Pick<AddressReader, 'coins' | 'fills' | 'funding' | 'points'>;
+export type PastReads = Pick<AddressReader, 'coins' | 'fills' | 'funding' | 'moves' | 'record'>;
 
 export interface PastPoint {
   readonly at: number;
@@ -15,11 +32,18 @@ export interface PastPoint {
   readonly pnl: Amount;
 }
 
+/** Money that came to the account there or left it, without a trade. */
+export type PastMove =
+  | { readonly is: 'arrival'; readonly row: UserVenueArrival }
+  | { readonly is: 'departure'; readonly row: UserVenueDeparture }
+  | { readonly is: 'own'; readonly row: UserVenueOwnMove };
+
 /** What happened there before the copy, in the words of this exchange. None of it moved a dollar here. */
 export interface Past {
   readonly told: AccountCopyPast;
   readonly fills: readonly UserVenueFill[];
   readonly fundings: readonly UserVenueFundingPayment[];
+  readonly moves: readonly PastMove[];
   readonly points: readonly PastPoint[];
 }
 
@@ -39,12 +63,22 @@ export interface PastsDeps {
   /** Writes it all at once, and once only. */
   readonly keep: (no: number, past: Past) => void;
   readonly cloidOf: (no: number, orderId: string) => string;
+  /** What the copy counts as made now, while nothing was done on it. Null: something was, or a price is away. */
+  readonly madeNow: (no: number) => Amount | null;
   readonly warn: (message: string) => void;
 }
 
 const DAY_MS = 86_400_000;
 /** Where the exchange tells of no trade at all. */
 const FUNDING_DAYS = 30;
+/** The longest line the app draws goes back so far, and every move in it has to be told. */
+const MOVES_DAYS = 366;
+/** The copy and the account there go apart once somebody trades on one of them. So long after the reading they are still the same. */
+const SAME_MS = 10 * 60_000;
+/** The exchange lists a withdrawal four to nine minutes after its dollars left (seen on 314 of them, 24 Dec 2026). */
+const LISTED_LATE_MS = 15 * 60_000;
+/** A dollar, in thousandths of what was listed. */
+const DOLLAR_OFF = parseAmount('1000');
 const AGAIN_MS = 60_000;
 const TRIES = 5;
 
@@ -107,40 +141,66 @@ export class AccountPasts {
   }
 
   private async read({ no, address, at, begins }: Unread): Promise<Past> {
-    const [points, fills, coins] = await Promise.all([this.reads.points(address), this.reads.fills(address), this.reads.coins()]);
+    const record = await this.reads.record(address);
+    // The record ends with the moment it was asked, so what the copy has made by then is taken before anything else is waited for.
+    const made = this.deps.now() - at.getTime() < SAME_MS ? this.deps.madeNow(no) : null;
+    const [fills, coins, moves] = await Promise.all([
+      this.reads.fills(address),
+      this.reads.coins(),
+      this.reads.moves(address, at.getTime() - MOVES_DAYS * DAY_MS),
+    ]);
     // As far back as the trades: what one of them came to is wrong without the funding it paid.
     const since = fills.fromMs ?? fills.lines[0]?.atMs ?? at.getTime() - FUNDING_DAYS * DAY_MS;
     const funding = await this.reads.funding(address, since);
-    return pastOf({ points, fills, coins, funding }, { at, begins, cloidOf: (id) => this.deps.cloidOf(no, id) });
+    return pastOf({ record, fills, coins, funding, moves }, { at, begins, made, cloidOf: (id) => this.deps.cloidOf(no, id) });
   }
 }
 
 interface RealPast {
-  readonly points: readonly RealPoint[];
+  readonly record: RealRecord;
   readonly fills: RealLines<RealFill>;
   readonly coins: RealCoins;
   readonly funding: RealLines<RealFunding>;
+  readonly moves: RealLines<RealMove>;
 }
 
 const when = (ms: number | null): Date | null => (ms === null ? null : new Date(ms));
 
+/** The coin that is owned here for what the exchange names there. Null: nobody can own it here, or two of its tokens have that name. */
+function coinNamed(name: string, { named }: RealCoins): string | null {
+  const token = named.get(name) ?? null;
+  if (token === null) return null;
+  return isDollar(token) ? ASSET : (OWNABLE.get(token) ?? null);
+}
+
+/** What one trade of a coin is here. Null: it was a coin that nobody can own here, or it was paid in another dollar, whose sums would stand among dollars. */
+function coinTraded({ coin }: RealFill, { pairs }: RealCoins): string | null {
+  const pair = pairs.get(coin);
+  return pair && pair.paidIn === DOLLAR ? (OWNABLE.get(pair.token) ?? null) : null;
+}
+
+/** One dollar for another. Here they are one. */
+const isSwap = ({ coin }: RealFill, { pairs }: RealCoins): boolean => {
+  const pair = pairs.get(coin);
+  return pair !== undefined && isDollar(pair.token) && isDollar(pair.paidIn);
+};
+
 export function pastOf(
-  { points, fills, coins, funding }: RealPast,
-  into: Pick<Unread, 'at' | 'begins'> & { readonly cloidOf: (orderId: string) => string },
+  { record, fills, coins, funding, moves: told }: RealPast,
+  into: Pick<Unread, 'at' | 'begins'> & { readonly made: Amount | null; readonly cloidOf: (orderId: string) => string },
 ): Past {
   const until = into.at.getTime();
+  const moves = { ...told, lines: whenLeft(record, told.lines) };
   const before = <T extends { readonly atMs: number }>(rows: readonly T[]): T[] => rows.filter(({ atMs }) => atMs <= until);
   const listed = before(fills.lines);
   const made = listed.flatMap((fill): UserVenueFill[] => {
-    const pair = coins.pairs.get(fill.coin);
-    const coin = pair && pair.paidIn === DOLLAR ? OWNABLE.get(pair.token) : undefined;
-    // A coin that nobody can own here, or a market paid in another dollar: its sums would stand among dollars.
-    if (pair ? coin === undefined : fill.feeCoin !== ASSET) return [];
+    const coin = coins.pairs.has(fill.coin) ? coinTraded(fill, coins) : undefined;
+    if (coin === undefined ? fill.feeCoin !== ASSET : coin === null) return [];
     return [
       {
         fillId: `${COPIED}${fill.id}:${fill.side}`,
         venueClientOrderId: into.cloidOf(fill.orderId),
-        symbol: coin === undefined ? symbolOf(fill.coin) : coinSymbol(coin),
+        symbol: coin ? coinSymbol(coin) : symbolOf(fill.coin),
         side: fill.side,
         price: fill.price,
         amount: fill.size,
@@ -148,10 +208,11 @@ export function pastOf(
         venueFee: fill.fee,
         // Whoever brought that order there earned its part of the fee. Nobody here did.
         builderFee: ZERO,
-        feeAsset: coin === undefined || fill.feeCoin === ASSET ? ASSET : coin,
-        realisedPnl: coin === undefined ? fill.made : null,
+        feeAsset: coin && fill.feeCoin !== ASSET ? coin : ASSET,
+        realisedPnl: coin ? null : fill.made,
         filledAt: new Date(fill.atMs),
-        ...(coin === undefined ? { positionBefore: fill.before } : {}),
+        ...(coin ? {} : { positionBefore: fill.before }),
+        ...(fill.liquidates ? { origin: 'liquidation' as const } : {}),
       },
     ];
   });
@@ -169,6 +230,7 @@ export function pastOf(
       asset: ASSET,
       periodAt: new Date(one.atMs),
     }));
+  const came = before(moves.lines).flatMap((one) => moveOf(one, coins));
   return {
     told: {
       state: 'here',
@@ -179,19 +241,158 @@ export function pastOf(
     },
     fills: made,
     fundings: paid,
-    points: lineTo(before(points), into.begins),
+    moves: came,
+    points: into.begins
+      ? lineTo({ record, fills, coins, moves }, { until, begins: into.begins, made: into.made }, dollarsOf(made, came))
+      : [],
   };
 }
 
 /**
- * What the account was worth, up to where the copy begins. The exchange counts vaults, staking and coins too that didn't come along, so what is
- * more than the copy is taken off all along. Where nothing would be left the line isn't known and begins later.
+ * Money that came or left there, as this exchange tells of its own. A coin that nobody can own here moved no dollar and isn't told. Neither is
+ * what went to the person's own stake, as with an account that isn't a copy: nobody else got it.
  */
-function lineTo(points: readonly RealPoint[], begins: Unread['begins']): PastPoint[] {
-  const last = points.at(-1);
-  if (!last || !begins) return [];
-  const more = sub(last.worth, begins.value);
-  const off = compare(abs(more) * 100n, abs(last.worth)) > 0 ? more : ZERO;
-  const line = points.map(({ atMs, worth, made }) => ({ at: atMs, value: sub(worth, off), pnl: begins.pnl + made }));
-  return line.slice(line.findLastIndex(({ value }) => value < ZERO) + 1);
+function moveOf(one: RealMove, coins: RealCoins): PastMove[] {
+  const asset = coinNamed(one.coin, coins);
+  if (asset === null || one.what === 'staking') return [];
+  const [id, amount, at] = [`${COPIED}${one.id}`, abs(one.amount), new Date(one.atMs)];
+  const feeAsset = one.fee === ZERO ? null : coinNamed(one.feeCoin, coins);
+  const cost = feeAsset === null ? {} : { accountFee: one.fee };
+  if (one.what === 'vault' || one.what === 'sub_account')
+    return [
+      {
+        is: 'own',
+        row: {
+          moveId: id,
+          with: one.what,
+          direction: one.amount < ZERO ? 'out' : 'in',
+          asset,
+          amount,
+          place: one.other ?? '',
+          movedAt: at,
+          ...cost,
+        },
+      },
+    ];
+  if (one.amount >= ZERO)
+    return [
+      { is: 'arrival', row: { arrivalId: id, kind: one.what === 'deposit' ? 'deposit' : 'transfer_in', asset, amount, arrivedAt: at } },
+    ];
+  return [
+    {
+      is: 'departure',
+      row: {
+        departureId: id,
+        kind: one.what === 'withdrawal' ? 'withdrawal' : 'transfer_out',
+        asset,
+        amount,
+        destination: one.other,
+        leftAt: at,
+        ...cost,
+        ...(feeAsset === null || feeAsset === asset ? {} : { accountFeeAsset: feeAsset }),
+      },
+    },
+  ];
+}
+
+/** What each of them did to the dollars, by its time. What trading futures made is in the record and in none of these. */
+function dollarsOf(fills: readonly UserVenueFill[], moves: readonly PastMove[]): { readonly atMs: number; readonly amount: Amount }[] {
+  const traded = fills.flatMap((one) => {
+    if (one.positionBefore !== undefined) return [];
+    const paid = mul(one.price, one.amount, 'half-up');
+    const fee = one.feeAsset === ASSET ? one.venueFee : ZERO;
+    return [{ atMs: one.filledAt.getTime(), amount: (one.side === 'buy' ? -paid : paid) - fee }];
+  });
+  const moved = moves.map(({ is, row }) => {
+    const [atMs, into] =
+      is === 'arrival'
+        ? [row.arrivedAt.getTime(), true]
+        : is === 'departure'
+          ? [row.leftAt.getTime(), false]
+          : [row.movedAt.getTime(), row.direction === 'in'];
+    const fee =
+      is !== 'arrival' && ('accountFeeAsset' in row ? row.accountFeeAsset : row.asset) === ASSET ? (row.accountFee ?? ZERO) : ZERO;
+    return { atMs, amount: (row.asset !== ASSET ? ZERO : into ? row.amount : -row.amount) - fee };
+  });
+  return [...traded, ...moved].filter(({ amount }) => amount !== ZERO);
+}
+
+/** What was made by then, between two moments of the record in even steps. */
+function madeBy(futures: RealRecord['futures'], atMs: number): Amount {
+  const next = futures.findIndex((one) => one.atMs >= atMs);
+  const [a, b] = [futures[next - 1], futures[next]];
+  if (!b) return futures.at(-1)?.made ?? ZERO;
+  if (!a) return b.made;
+  return a.made + ((b.made - a.made) * BigInt(atMs - a.atMs)) / BigInt(b.atMs - a.atMs);
+}
+
+/** Whether what the exchange counts for the address went from one point to the next by exactly these moves. */
+function explains(moves: readonly RealMove[], a: RealPoint, b: RealPoint): boolean {
+  const jump = sub(sub(b.worth, b.made), sub(a.worth, a.made));
+  const sum = moves.reduce((all, one) => all + one.worth, ZERO);
+  // A coin counts at the price of its own second there. What lies in a vault may count for the address or not.
+  const apart = moves.reduce((all, one) => (one.what === 'vault' ? all + one.amount - one.fee : all), ZERO);
+  const near = (listed: Amount): boolean => abs(sub(jump, listed)) * 1_000n <= abs(listed) + DOLLAR_OFF;
+  return near(sum) || near(sum + apart);
+}
+const between = (moves: readonly RealMove[], a: RealPoint, b: RealPoint): RealMove[] =>
+  moves.filter(({ atMs }) => atMs > a.atMs && atMs <= b.atMs);
+
+/** The same moves. A withdrawal whose dollars were gone from the record before the exchange listed it has the time of that point. */
+function whenLeft({ points }: RealRecord, listed: readonly RealMove[]): readonly RealMove[] {
+  let moves = listed;
+  for (const [i, b] of points.entries()) {
+    const a = points[i - 1];
+    if (!a || explains(between(moves, a, b), a, b)) continue;
+    const late = moves.filter(({ what, atMs }) => what === 'withdrawal' && atMs > b.atMs && atMs <= b.atMs + LISTED_LATE_MS);
+    const gone = late.map((_, n) => late.slice(0, n + 1)).find((some) => explains([...between(moves, a, b), ...some], a, b));
+    if (gone) moves = moves.map((one) => (gone.includes(one) ? { ...one, atMs: b.atMs } : one));
+  }
+  return moves;
+}
+
+/** From this moment on, every jump in what the exchange counts for the address is one of the moves it lists. */
+function explainedFrom({ points }: RealRecord, { fromMs, lines }: RealLines<RealMove>): number {
+  let to = points.at(-1)?.atMs ?? 0;
+  for (const [i, a] of [...points.entries()].slice(0, -1).reverse()) {
+    const b = points[i + 1] ?? a;
+    if (a.atMs < (fromMs ?? 0) || !explains(between(lines, a, b), a, b)) return to;
+    to = a.atMs;
+  }
+  return to;
+}
+
+/**
+ * What the account was worth, up to where the copy begins: from what it is worth there back through what trading futures made, and every
+ * dollar that came, left or was traded for a coin. So the lists told beside it explain it to the last cent, whatever else the exchange counts
+ * for that address. It begins where a move is missing from them.
+ */
+function lineTo(
+  { record, fills, coins, moves }: Pick<RealPast, 'record' | 'fills' | 'coins' | 'moves'>,
+  { until, begins, made }: { readonly until: number; readonly begins: NonNullable<Unread['begins']>; readonly made: Amount | null },
+  dollars: readonly { readonly atMs: number; readonly amount: Amount }[],
+): PastPoint[] {
+  const traded = fills.lines.filter(({ coin, atMs }) => atMs <= until && coins.pairs.has(coin));
+  const missing = traded.findLast((fill) => coinTraded(fill, coins) === null && !isSwap(fill, coins));
+  // Who has only dollars and futures needs no older trade told: what those made is in the record.
+  const alone = traded.length === 0 && abs(sub(record.points.at(-1)?.worth ?? ZERO, begins.value)) * 100n <= abs(begins.value);
+  const from = Math.max(explainedFrom(record, moves), missing ? missing.atMs + 1 : 0, alone ? 0 : (fills.fromMs ?? 0));
+  // The copy has the same trades, so what it made since then is what they made there. Read much later, only the record knows it.
+  const then = made === null ? madeBy(record.futures, until) : sub(begins.pnl, made);
+  const line: PastPoint[] = [];
+  const later = dollars.toSorted((a, b) => b.atMs - a.atMs);
+  let moved = ZERO;
+  for (const one of record.futures.toReversed()) {
+    if (one.atMs > until) continue;
+    if (one.atMs < from) break;
+    for (let next = later[0]; next && next.atMs > one.atMs; next = later[0]) {
+      moved += next.amount;
+      later.shift();
+    }
+    const pnl = begins.pnl + one.made - then;
+    const value = begins.value + (pnl - begins.pnl) - moved;
+    if (value < ZERO) break;
+    line.push({ at: one.atMs, value, pnl });
+  }
+  return line.reverse();
 }

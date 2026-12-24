@@ -86,7 +86,8 @@ export function useTaken(): Taken {
     account = useKnown(plug.account),
     mark = known(useLive(plug.quote(market ?? '')))?.mark ?? null,
     held = !!(useKnown(plug.positions) ?? []).some((x) => x.market === market),
-    missing = useStep();
+    // Planning their own needs a wallet; that trading is allowed in this browser is asked by that form's review.
+    missing = useStep('wallet');
   const [share, pick] = useState<string | null>(FIRST_RISK),
     [text, type] = useState(''),
     [stop, put] = useState(''),

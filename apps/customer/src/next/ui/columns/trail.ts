@@ -13,7 +13,7 @@ import type { PersonOrder } from '../../plug/person.ts';
 
 /** One thing somebody does to their account, or a part of it that has a page of its own. It stands in the browser's history, so it never holds what was typed. */
 export interface Act {
-  do: PersonOrder['do'] | 'way' | 'news' | 'keys';
+  do: PersonOrder['do'] | 'way' | 'news' | 'keys' | 'telling';
   id?: string;
 }
 export type Page =
@@ -55,12 +55,15 @@ export type Page =
   | { k: 'told'; words: string; good: boolean }
   /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
   | { k: 'lost'; market: MarketId; since: number; words: string }
+  /** One trade from its first order until it is flat. `id` null: the one that is open there, else the last one. */
+  | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
   | { k: 'add' }
   | { k: 'people'; asset?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
   | { k: 'shift'; from: Where; to: Where; amount?: string }
-  | { k: 'sure'; draft: Draft }
+  /** `said`: what was typed for it, where it came from a typed line. */
+  | { k: 'sure'; draft: Draft; said?: string }
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
@@ -153,11 +156,13 @@ const ACTS: Readonly<Record<string, Act>> = {
   passkey: { do: 'add passkey' },
   authenticator: { do: 'add authenticator' },
   keys: { do: 'keys' },
+  telling: { do: 'telling' },
   compromised: { do: 'someone got in' },
 };
 export function pageAt(at: Visit | undefined): Page | null {
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
+  if (at?.room === 'deal' && at.market) return { k: 'deal', market: at.market, id: at.part ?? null };
   if (at?.room !== 'money') return null;
   return at.part === 'add'
     ? { k: 'add' }

@@ -15,7 +15,7 @@ const long = (stop: string, over: Partial<Extract<Draft, { do: 'open' }>> = {}):
 });
 
 // Catches: "risk 50" told as a loss of 50 at a price where it is far less, because the size is counted with the worst price the order may fill at.
-it('says what the stop loses at most, and what it loses at the price that is shown', async () => {
+it('says about what the stop loses, what it loses at the price that is shown, and what where the price leaps past it', async () => {
   const tab = exchange().tab();
   const made = await tab.review(long('49500'));
   if ('refused' in made) throw new Error(made.words);
@@ -27,11 +27,22 @@ it('says what the stop loses at most, and what it loses at the price that is sho
   expect(-Number(filled?.ifStop)).toBeCloseTo(loses(Number(price)), 4);
   expect(-Number(ifStop)).toBeLessThanOrEqual(50);
   expect(-Number(filled?.ifStop)).toBeLessThan(38);
-  expect(stopOf(made.preview)).toEqual({ at: '49500', most: ifStop, near: filled?.ifStop, whole: null });
-  expect(made.words).toMatch(/you lose at most about 49\.\d\d USDC, fees included, and about 3\d\.\d\d if it fills at 50,001\./);
+  // The exchange takes a stop from us up to 10% past its price. That isn't the end either, so nothing here is called the most.
+  const reach = { price: '44550', makes: made.preview.stopReach!.makes };
+  expect(-Number(reach.makes)).toBeCloseTo((Number(worst) - 44_550) * Number(size) + (Number(worst) + 44_550) * Number(size) * 0.00055, 4);
+  expect(stopOf(made.preview)).toEqual({ at: '49500', makes: ifStop, near: filled?.ifStop, reach, whole: null });
+  expect(made.words).toMatch(
+    /you lose about 49\.\d\d USDC, fees included, or about 3\d\.\d\d USDC if the order gets in at 50,001\. If the price leaps past it, it may fill down to 44,550, for a loss of about \d+\.\d\d USDC\./,
+  );
+  expect(made.words).not.toMatch(/at most|maximum/);
   // A limit fills at its own price or better: there is only one figure.
   const waits = await tab.review(long('49500', { kind: 'limit', price: '49900' }));
   if ('refused' in waits) throw new Error(waits.words);
   expect(stopOf(waits.preview).near).toBeNull();
-  expect(waits.words).not.toContain('at most');
+  expect(stopOf(waits.preview).reach?.price).toBe('44550');
+  // A short leaves the other way.
+  const short = await tab.review(long('50500', { side: 'short' }));
+  if ('refused' in short) throw new Error(short.words);
+  expect(short.preview.stopReach?.price).toBe('55550');
+  expect(short.words).toContain('it may fill up to 55,550');
 });

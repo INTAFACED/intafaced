@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { roundScaled, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
 import type { Change } from '../../plug';
-import { ago, d, DOLLARS, drift, fill, hash, input, iso, month, moved, none, NOW, passed, past, price, result } from './month.testkit';
+import {
+  ago,
+  d,
+  DOLLARS,
+  drift,
+  fill,
+  hash,
+  input,
+  iso,
+  month,
+  moved,
+  none,
+  NOW,
+  passed,
+  past,
+  price,
+  result,
+  soldOut,
+} from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
 import { changeOf, driftOf, madeOf, pastOf, within } from './past';
 
@@ -65,6 +83,45 @@ describe('what changed everything a person has', () => {
     expect(moments[0]!.t).toBe(ago(3));
     expect(past({ known: [{ from: ago(7), words: 'Not listed before then.' }] }).moments[0]!.t).toBe(ago(6));
     expect(pastOf({ ...input, known: [{ from: NOW, words: 'Not recorded.' }] })).toEqual({ why: 'Not recorded.' });
+  });
+});
+
+describe('a past asked for again at every new price', () => {
+  // Catches: months of moves walked again for each new balance, and the moments of before told after something else of them changed.
+  it('looks no price up again for new dollars, and says the same as a fresh one', () => {
+    let asked = 0;
+    const counted = (asset: string, at: number) => {
+      asked += 1;
+      return price(asset, at);
+    };
+    const own = { ...input, price: counted, paid: counted };
+    const kept = {};
+    const both = (all: typeof own) => {
+      const again = pastOf(all, kept);
+      const looked = asked;
+      expect(again).toEqual(pastOf(all));
+      asked = looked;
+    };
+    both(own);
+    expect(asked).toBeGreaterThan(0);
+
+    asked = 0;
+    const more = (by: string) => own.has.map((one) => (one.asset === 'USDC' ? { ...one, amount: one.amount + d(by) } : one));
+    for (const by of ['1.25', '-40', '0.000001']) both({ ...own, drift: d(by), has: more(by), worth: own.worth + d(by) });
+    expect(asked).toBe(0);
+
+    const coins = own.has.map((one) => (one.asset === 'USDC' ? one : { ...one, amount: one.amount + d('0.5') }));
+    const other = (asset: string, at: number) => ((one) => one && times(one, d('2')))(price(asset, at));
+    for (const changed of [
+      { has: coins },
+      { made: own.made.slice(1) },
+      { moved: own.moved.slice(1) },
+      { known: [{ from: ago(7), words: 'Not listed before then.' }] },
+      { price: other },
+      { paid: other },
+      { only: ['trading'] as const },
+    ])
+      both({ ...own, ...changed });
   });
 });
 
@@ -169,6 +226,13 @@ describe('what each coin did in a day', () => {
     const sum = cents(sumOf([d(one.trading), d(one.coins), d(one.funding), d(one.fees)]));
     expect(str(sum)).toBe('39.12');
     expect(str(sub(sum, sumOf(one.by!.map((x) => d(x.made)))))).toBe('19.72');
+  });
+
+  // Catches: −$9.43 on Home beside −$9.42 in Activity and in the search, for the same coin that was bought and sold out.
+  it('says of a coin that is sold out what every other screen says', () => {
+    const one = day(movedOf({ ...none, arrivals: [deposit], fills: soldOut }), { XRP: '0.81' }, { XRP: '0.79' });
+    expect(one.by!.map(({ asset, made, exact }) => [asset, made, exact])).toEqual([['XRP', '-9.42', '-9.421458']]);
+    expect(str(sumOf([d(one.trading), d(one.coins), d(one.funding), d(one.fees)]))).toBe('-9.885966');
   });
 
   // Catches: +0.5 % beside a coin that rose 1 %, because it went from trading to their own wallet that day and counted in both.

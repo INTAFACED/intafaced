@@ -30,6 +30,7 @@ import { Candles, FITS, LENGTHS, type Length } from './candles.tsx';
 import { Lens } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
+import { DealMain, DealSide } from './stage-deal.tsx';
 import { AlertForm, ExitForm, OrderForm, SwapForm, TradeForm } from './stage-forms.tsx';
 import { LinesAt, type Line, type Shown } from './stage-lines.ts';
 import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
@@ -56,6 +57,7 @@ export function coinIn(plug: Plug, p: Page | undefined): string | null {
       return of(known(plug.orders.read())?.find((o) => o.id === p.id)?.market);
     case 'lost':
     case 'share':
+    case 'deal':
       return of(p.market);
     case 'taken':
       return of(takenIn(plug));
@@ -161,9 +163,7 @@ function Inside({ trail, back, id }: Props & { id: string | null }): JSX.Element
   return (
     <>
       {id ? (
-        <Guard>
-          <CoinIs id={id} shown={shown} free={!side} />
-        </Guard>
+        <Guard>{last.k === 'deal' ? <DealAt page={last} at={trail.length - 1} /> : <CoinIs id={id} shown={shown} free={!side} />}</Guard>
       ) : null}
       <div className={`side${side ? '' : ' at-rest'}`} ref={box}>
         {up ? (
@@ -213,7 +213,7 @@ function own(p: Page): JSX.Element | null {
     case 'order':
       return <OrderForm id={p.id} />;
     case 'sure':
-      return <Review draft={p.draft} />;
+      return <Review draft={p.draft} said={p.said} />;
     case 'suresell':
       return <ReviewSale ask={p.ask} />;
     case 'done':
@@ -234,11 +234,22 @@ function own(p: Page): JSX.Element | null {
       return <ToldIs {...p} />;
     case 'lost':
       return <LostIs {...p} />;
+    case 'deal':
+      return <DealSide {...p} />;
     case 'markets':
       return <Buy />;
     default:
       return null;
   }
+}
+/** Its picture reads the same trade as the column beside it, and the address follows once. */
+function DealAt({ page, at }: { page: Extract<Page, { k: 'deal' }>; at: number }): JSX.Element {
+  const col = useMemo<Col>(() => ({ ...LONE, at }), [at]);
+  return (
+    <ColIs.Provider value={col}>
+      <DealMain {...page} />
+    </ColIs.Provider>
+  );
 }
 function At({ page, at }: { page: Page; at: number }): JSX.Element {
   const col = useMemo<Col>(() => ({ ...LONE, at }), [at]),
@@ -301,7 +312,15 @@ function CoinIs({
     () =>
       shown?.lines ??
       marks.map((x, i): Line => {
-        const line: Line = { id: `${x.kind}:${i}`, price: x.price, word: x.word, kind: x.kind };
+        const line: Line = {
+          id: `${x.kind}:${i}`,
+          price: x.price,
+          word: x.word,
+          kind: x.kind,
+          ...(free && mine && x.kind === 'entry' && plug.deal
+            ? { open: () => house.open('stage', 0, '', { k: 'deal', market: mine, id: null }) }
+            : {}),
+        };
         if (!free || !mine || (x.kind !== 'stop' && x.kind !== 'target')) return line;
         const kind = x.kind;
         return {
@@ -311,7 +330,7 @@ function CoinIs({
           drop: (price) => house.open('stage', 0, '', { k: 'exit', id, market: mine, what: kind, at: price }),
         };
       }),
-    [shown, marks, free, mine, pulled, id, house],
+    [shown, marks, free, mine, pulled, id, house, plug],
   );
   if (!a)
     return (
@@ -369,7 +388,7 @@ function CoinIs({
       </div>
       <dl className="c-facts">
         {cells.map(([w, v, t]) => (
-          <div key={w}>
+          <div key={w} data-open={w === 'Traded in 24h' || undefined}>
             <dt>{w}</dt>
             <dd className={t}>{v}</dd>
           </div>

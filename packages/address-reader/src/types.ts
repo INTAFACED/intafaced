@@ -97,6 +97,8 @@ export interface RealCoins {
   /** Dollars for one of each token. A token without a price is not there. */
   readonly prices: ReadonlyMap<number, Amount>;
   readonly pairs: ReadonlyMap<string, { readonly token: number; readonly paidIn: number }>;
+  /** The number of a token by its name, which is all that a list of moves tells. Anybody may take a name: null where two tokens have it. */
+  readonly named: ReadonlyMap<string, number | null>;
 }
 
 /** `of`: whose account a trading key trades for. */
@@ -124,6 +126,8 @@ export interface RealFill {
   /** All fees together, in `feeCoin`. Below zero: it was paid for. */
   readonly fee: Amount;
   readonly feeCoin: string;
+  /** The exchange closed the position of this address by force with it. */
+  readonly liquidates: boolean;
   readonly atMs: number;
 }
 
@@ -138,11 +142,36 @@ export interface RealFunding {
   readonly atMs: number;
 }
 
+/** What came to the account or left it without a trade. */
+export interface RealMove {
+  readonly id: string;
+  /** `staking`: between the account and what it staked. `vault` and `sub_account`: money of the same person that lies apart. */
+  readonly what: 'deposit' | 'withdrawal' | 'transfer' | 'sub_account' | 'vault' | 'staking';
+  /** The exchange's name of the coin. */
+  readonly coin: string;
+  /** Below zero: it left. The fee is beside it. */
+  readonly amount: Amount;
+  readonly fee: Amount;
+  readonly feeCoin: string;
+  /** What it changed of what the exchange counts for the address, in dollars. Zero for what it counts on both sides. */
+  readonly worth: Amount;
+  /** The address at the other end. Null: the exchange doesn't say it, or there is none. */
+  readonly other: string | null;
+  /** When the exchange listed it. A withdrawal has left some minutes before. */
+  readonly atMs: number;
+}
+
 /** What the exchange counted for the address at one moment, vaults and staking too. `made` counts up to now, so it ends at zero. */
 export interface RealPoint {
   readonly atMs: number;
   readonly worth: Amount;
   readonly made: Amount;
+}
+
+/** The exchange's record of an account over time, the oldest first. `futures`: what trading futures alone made, funding and fees in it. */
+export interface RealRecord {
+  readonly points: readonly RealPoint[];
+  readonly futures: readonly Omit<RealPoint, 'worth'>[];
 }
 
 /** The oldest line first. `fromMs`: from here on nothing is missing. Null: there never was more. */
@@ -154,7 +183,7 @@ export interface RealLines<T> {
 /** How this reader takes its part of what one internet address may ask. It is counted together with the prices everybody uses. */
 export interface Allowance {
   /** Waits until this much more may be asked. */
-  room(weight: number, turn: 'person' | 'later'): Promise<void>;
+  room(weight: number, turn: 'person' | 'past'): Promise<void>;
   /** The exchange said that it was asked too often. */
   held(ms: number): void;
 }

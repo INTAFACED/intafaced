@@ -58,7 +58,7 @@ export interface DoorDeps {
   /** What the link that opened this page brought along. Asking takes it out of the address. */
   fromMail(): FromMail | null;
 }
-export type AtDoor = Pick<Person, 'door' | 'enter'>;
+export type AtDoor = Pick<Person, 'door' | 'enter' | 'removal'>;
 
 type Field = Extract<Answer, { result: 'refused' }>['field'];
 type In = ApiResult<SignInAnswer>;
@@ -570,8 +570,19 @@ export function createDoor(deps: DoorDeps): AtDoor {
   deps.watch(() => {
     if (here().at === 'in' && !deps.signedIn()) stand({ at: 'outside', invite: null });
   });
+  const removal = cell<string | null>();
   return {
     door: now,
+    removal: {
+      read: removal.read,
+      watch(onChange) {
+        if (!('value' in removal.read()))
+          void backIn
+            .removal()
+            .then((takes) => removal.set(takes === undefined ? { is: 'unknown', why: '' } : { is: 'known', value: takes, at: Date.now() }));
+        return removal.watch(onChange);
+      },
+    },
     enter(order) {
       if (order.do === 'leave') {
         forget();

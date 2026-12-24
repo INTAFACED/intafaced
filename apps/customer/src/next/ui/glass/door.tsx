@@ -6,6 +6,7 @@ import { useState, type JSX } from 'react';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug } from '../../plug.ts';
 import { Price, Moved, cash, tone } from '../columns/kit.tsx';
+import { useWhy } from '../columns/state.tsx';
 import { known } from '../columns/trail.ts';
 import { DoorFace } from './door-face.tsx';
 
@@ -43,7 +44,9 @@ export function Door({
 }
 /** What waits there. */
 function Say({ plug }: { plug: Plug }): JSX.Element {
-  const all = known(useLive(plug.positions)) ?? [],
+  const read = useLive(plug.positions),
+    all = known(read),
+    why = useWhy('Your open trades', plug.positions),
     a = known(useLive(plug.account)),
     made: Dec | null = a?.openProfit ?? null;
   return (
@@ -52,12 +55,13 @@ function Say({ plug }: { plug: Plug }): JSX.Element {
       <span>
         BTC <Price id="BTC-PERP" /> <Moved id="BTC-PERP" />
       </span>
-      {all.length && made ? (
+      {all?.length ? (
         <span>
-          {all.length} open {all.length === 1 ? 'trade' : 'trades'} <i className={tone(made)}>{cash(made, true)}</i>
+          {all.length} open {all.length === 1 ? 'trade' : 'trades'} {made ? <i className={tone(made)}>{cash(made, true)}</i> : null}
         </span>
       ) : (
-        <span>No open trades</span>
+        // Only an answer of now that is empty says that there are none.
+        <span>{read.is === 'known' ? 'No open trades' : (why ?? 'Your open trades can’t be read right now.')}</span>
       )}
     </div>
   );

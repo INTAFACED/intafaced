@@ -117,6 +117,11 @@ it('a refused press says so, and the copy that stands stays theirs to clear', as
   expect(await part.clear()).toMatchObject({ at: 'copied', refused: expect.stringContaining('Nothing has changed') });
   expect(await part.read({ address: 'nobody' })).toMatchObject({ why: 'not an address', made: { there: '7050' } });
 
+  const kept = page([mine, null, mine, { ...mine, reading: null, copy: { ...copy, address: null } }]);
+  await pass();
+  expect(await kept.part.forget()).toMatchObject({ refused: expect.stringContaining('Nothing has changed'), made: { address: THERE } });
+  expect(await kept.part.forget()).toMatchObject({ at: 'copied', refused: null, made: { address: null, trades: copy.positions } });
+
   const late = page([
     { ...none, traded: true, refused: 'has_traded', reading: done },
     { ...none, traded: true, refused: 'read_again' },

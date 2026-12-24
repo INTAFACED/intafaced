@@ -662,7 +662,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
       <Face of={asset} />
       <span className="name">
         <span>{name}</span>
-        <small>
+        <small data-own>
           {has ? (
             then ? (
               <>
@@ -761,7 +761,7 @@ function Movers({ busy = false }: { busy?: boolean }): JSX.Element {
             <span className="n">
               <Moved id={a.main} />
             </span>
-            <span className="n far">
+            <span className="n far" data-open={busy || undefined}>
               {busy
                 ? brief(board?.rows[a.id]?.volume ?? '0')
                 : board?.rows[a.id]?.times

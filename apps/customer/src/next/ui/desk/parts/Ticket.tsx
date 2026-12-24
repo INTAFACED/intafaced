@@ -143,7 +143,7 @@ function OrderTicket({ m }: { m: Market }) {
   const part = t.draft?.do === 'open' && v?.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null,
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
-  const near = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v).near : null;
+  const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
   const ifTarget =
     (selected && !coverage(selected, 'target').full) || !stands('target')
       ? null
@@ -289,6 +289,7 @@ function OrderTicket({ m }: { m: Market }) {
         onFocus={() => edit(true)}
         onChange={() => edit(true)}
         className="scroll orderForm"
+        data-open={t.typed || undefined}
         aria-label={'Order for ' + called(m.id)}
         onSubmit={(e) => {
           e.preventDefault();
@@ -590,7 +591,8 @@ function OrderTicket({ m }: { m: Market }) {
                     <span>
                       <span aria-label="Estimated profit or loss if filled at the stop">At stop</span>
                       <b className={tone(ifStop)}>{cash(ifStop, true)}</b>
-                      {near && <small>{'at most · ' + cash(near, true) + ' if filled at ' + price(v?.price, m)}</small>}
+                      {near && <small>{cash(near, true) + ' opened at ' + price(v?.price, m)}</small>}
+                      {reach && <small>{cash(reach.makes, true) + ' if it only fills at ' + price(reach.price, m)}</small>}
                     </span>
                   )}
                   {ifTarget != null && (

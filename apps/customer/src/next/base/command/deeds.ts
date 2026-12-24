@@ -13,7 +13,8 @@ import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
-import { askTrades, takeBack } from './copied.ts';
+import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
+import { USING } from './lines.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -140,7 +141,7 @@ function formOf({ host }: Seen, what: PersonOrder['do'], id?: string): Do | null
 }
 /** An order as its form is asked for: what it is about goes along, so that the form sends this very order. A switch has no form: null. */
 export function formFor(o: PersonOrder): { do: PersonOrder['do']; id?: string } | null {
-  if (o.do === 'be findable') return null;
+  if (o.do === 'be findable' || o.do === 'tell me about') return null;
   const id = 'id' in o ? o.id : o.do === 'looked over' ? o.what : o.do === 'freeze' ? o.why : undefined;
   return { do: o.do, ...(id ? { id } : {}) };
 }
@@ -290,7 +291,26 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       ]);
   if (plug.copy && !visitor) {
     const now = val(plug.copy.now.read());
-    one('use my trades', 'Use my trades', 'copy hyperliquid account address import paste play money practice', askTrades(plug.copy));
+    one(
+      'use my trades',
+      'Use my trades',
+      'copy bring in hyperliquid account address import paste play money practice',
+      // Without a window the line itself asks: the address goes behind these words.
+      s.host.owns ? { to: 'line', text: USING } : askTrades(plug.copy),
+      s.host.owns ? 'as play money, from the account’s public address' : '',
+    );
+    // Whoever signs in with a wallet of their own has told us an address already.
+    for (const { id, kind, words } of (plug.person && val(plug.person.security.read())?.ways) ?? [])
+      if (kind === 'wallet') {
+        const { asks, go } = lineOf(plug.copy, now, id.slice('wallet:'.length), s.host.owns);
+        one(
+          `use my trades of ${id}`,
+          asks ? `Copy ${words} in place of your account` : `Use the trades of ${words}`,
+          'use the trades of my copy hyperliquid account wallet import play money practice',
+          go,
+          asks ?? 'the wallet you sign in with',
+        );
+      }
     const asked = s.host.owns && now?.at === 'copied' ? now.asks : null;
     if (now && now.at !== 'none' && now.made)
       one(
@@ -299,6 +319,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         'undo copy copied account trades hyperliquid back',
         takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked !== null),
         asked ?? '',
+      );
+    if (now && now.at !== 'none' && now.made?.address)
+      one(
+        'forget the address',
+        'Forget the address I copied',
+        'delete remove hyperliquid account private privacy',
+        forgetIt(plug.copy),
+        'your copy stays',
       );
   }
   if (plug.again) {
@@ -866,14 +894,21 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         ]);
     if (keys?.list.some((k) => !k.over)) o('end keys', 'End all API keys', 'program bot stop emergency', { do: 'end all keys' }, '', true);
     // Being told
+    if (p.telling)
+      one(
+        'telling',
+        'What we tell you',
+        'notifications notify messages mail push telegram text alerts tell me',
+        room(s, 'account', 'telling'),
+      );
+    const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
     for (const w of tell?.ways ?? [])
       if (w.way !== 'app' && w.state !== 'off') {
-        const way = w.way,
-          by2 = { email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' }[way];
+        const way = w.way;
         type(
           'tell me by',
           `reach ${way}`,
-          `Reach me ${by2}`,
+          `Reach me ${by2[way]}`,
           'notifications tell',
           [{ ...field('to', 'Where'), hint: w.to ?? 'empty turns it off', free: true }],
           (v) => ({ do: 'tell me by', way, to: v['to'] || null }),
@@ -885,11 +920,11 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           `tell:${a.id}`,
           `Tell me about ${a.words}`,
           'notifications messages',
-          a.on.length ? a.on.join(', ') : 'off',
+          a.on.length ? a.on.map((way) => by2[way]).join(', ') : 'off',
           a.can.map((way) =>
             act(
               `tell ${way}`,
-              `${a.on.includes(way) ? 'Not any more' : 'Also'} ${{ app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' }[way]}`,
+              `${a.on.includes(way) ? 'Not any more' : 'Also'} ${by2[way]}`,
               person(s, { do: 'tell me about', id: a.id, way, on: !a.on.includes(way) }, a.words),
             ),
           ),
@@ -911,7 +946,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             }
           : a;
       });
-    const flip = (k: 'hideAmounts' | 'clearColours' | 'sounds' | 'keys', title: string, also: string): void =>
+    const flip = (k: 'hideAmounts' | 'clearColours' | 'sounds' | 'keys', title: string, also: string): void => {
+      if (now[k] === undefined) return;
       one(
         `set:${k}`,
         title,
@@ -919,12 +955,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         set({ [k]: !now[k] }, `${title}: ${now[k] ? 'off' : 'on'}.`, { [k]: now[k] }),
         now[k] ? 'on' : 'off',
       );
+    };
     // A product that covers amounts itself has a place for it.
     if (!s.places().some((x) => x.id === 'hide')) flip('hideAmounts', 'Hide amounts', 'cover privacy private balances show');
     flip('clearColours', 'Colours everyone can tell apart', 'colour blind red green');
     flip('sounds', 'Sounds', 'sound mute quiet');
     flip('keys', 'Trading keys', 'keyboard shortcuts hotkeys');
-    for (const l of now.languages)
+    for (const l of now.languages ?? [])
       if (l.code !== now.language)
         one(
           `language:${l.code}`,
@@ -932,7 +969,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           `language ${l.code} setting`,
           set({ language: l.code }, `Language: ${l.name}.`, { language: now.language }),
         );
-    for (const c of now.currencies)
+    for (const c of now.currencies ?? [])
       if (c !== now.currency)
         one(
           `currency:${c}`,

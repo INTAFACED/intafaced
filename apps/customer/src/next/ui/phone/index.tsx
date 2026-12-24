@@ -11,6 +11,7 @@ import { Times } from '../columns/times.tsx';
 import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import { useArrives } from '../columns/taken.ts';
 import { Tuner, useTuner } from '../glass/tuner.tsx';
+import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
 import { Dock, type Room } from './dock.tsx';
 import { PhoneHome } from './home.tsx';
@@ -54,7 +55,7 @@ interface Step {
   over: Over | null;
 }
 /** What is laid over a room and has an address of its own. */
-type Over = Extract<Page, { k: 'coin' | 'account' }>;
+type Over = Extract<Page, { k: 'coin' | 'account' | 'deal' }>;
 const stepAt = (state: unknown): Step | null => {
   const s = state as Step | null;
   return typeof s?.phone === 'number' && s.first ? s : null;
@@ -62,7 +63,12 @@ const stepAt = (state: unknown): Step | null => {
 /** Where the page opens: where this step of the browser's history stood, or else what the address asks for. */
 function begin(at: Visit | undefined): { room: Room; page: Page | null; first: Room; have: number } {
   const kept = stepAt(history.state);
-  if (kept) return { room: kept.room, page: kept.over ?? null, first: kept.first, have: kept.phone };
+  // A press that was on its way leads to its trade, which says what became of it.
+  if (kept) {
+    const [pressed, over] = [pressedIn(history.state), kept.over ?? null],
+      there = over?.k === 'deal' && over.market === pressed?.market;
+    return { room: kept.room, page: pressed && !there ? pressed : over, first: kept.first, have: kept.phone };
+  }
   const room = at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' ? at.room : 'home';
   return { room, page: pageAt(at), first: room, have: 0 };
 }
@@ -99,8 +105,8 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
   }, []);
   // ---- the way back: one step in the browser's history for every sheet, and one for a room that isn't the one it opened with. The phone's own back, a button or a swipe, goes one step.
   // Each step says in the address what stands there, so that a reload and a link open the same.
-  const top = live.findLast((x) => x.page.k === 'coin' || x.page.k === 'account')?.page,
-    laid = top?.k === 'coin' || top?.k === 'account' ? top : null,
+  const top = live.findLast((x) => x.page.k === 'coin' || x.page.k === 'account' || dealOfPage(x.page))?.page,
+    laid: Over | null = !top ? null : top.k === 'coin' || top.k === 'account' ? top : dealOfPage(top),
     which = JSON.stringify(laid),
     first = begun.first,
     deep = live.length + (room === first ? 0 : 1),
@@ -117,7 +123,13 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
     }
     const put = (phone: number, room: Room, over: Over | null, on: boolean): void => {
       const step: Step = { phone, first, room, over },
-        url = href?.(over?.k === 'coin' ? { room: 'coin', part: over.id } : { room: over ? 'account' : room });
+        url = href?.(
+          over?.k === 'coin'
+            ? { room: 'coin', part: over.id }
+            : over?.k === 'deal'
+              ? { room: 'deal', market: over.market, ...(over.id ? { part: over.id } : {}) }
+              : { room: over ? 'account' : room },
+        );
       if (on) history.pushState(step, '', url);
       else history.replaceState(step, '', url);
     };
@@ -208,7 +220,11 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
       const line = page.k === 'coin' ? pressed() : null;
       setStack((s): readonly Sheet[] => {
         const keep = s.filter((x) => !x.out),
-          from = Math.min(at, keep.length - 1);
+          from = Math.min(at, keep.length - 1),
+          stands = keep[from + 1];
+        // The same trade under its own address: nothing moves.
+        if (page.k === 'deal' && stands?.page.k === 'deal' && stands.page.market === page.market)
+          return s.map((x) => (x === stands ? { ...x, page } : x));
         const opener = keep[from]?.page.k,
           replace =
             (page.k === 'done' || page.k === 'move' || page.k === 'sold') &&

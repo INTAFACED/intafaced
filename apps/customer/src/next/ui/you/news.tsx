@@ -159,6 +159,11 @@ export function NewMark(): JSX.Element | null {
     </>
   );
 }
+/** The same sign where the name isn't in sight: on the phone it sits at Home, because that is the way to the name. */
+export function NewDot(): JSX.Element | null {
+  const { daily } = useContext(HouseIs).plug;
+  return daily ? <NewIn inbox={daily.inbox} /> : null;
+}
 /** While it is frozen, every room says so: whoever wonders why nothing can be sent finds the reason at their name. */
 function FrozenIn({ standing }: { standing: NonNullable<Plug['person']>['standing'] }): JSX.Element | null {
   const is = usePart(standing, (s) => s.is);

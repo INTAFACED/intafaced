@@ -254,6 +254,17 @@ export interface If {
   /** It can't be ruled out that some of them are closed by force. */ unsure: boolean;
   /** Where some are: all of it when the exchange keeps what was left behind them too. Null: not known. */ worst?: number | null;
 }
+/**
+ * Whether the trades and every coin are there to be counted. What "if every price moves" makes is a sum over all of them: with the trading account
+ * still being read it would be a nought, or the coins alone (#17643, #17612). What stood at the last visit isn't enough, because it has no trades.
+ */
+export type Counted = 'all' | 'reading' | 'unread';
+export function countedOf(plug: Plug): Counted {
+  const is = [plug.account, plug.positions, plug.holdings].map((one) => one.read().is);
+  if (is.includes('loading')) return 'reading';
+  const gaps = held(plug.money?.gaps.read()) ?? [];
+  return is.includes('unknown') || gaps.some((one) => one.id === 'trading') ? 'unread' : 'all';
+}
 export function ifAll(plug: Plug, n: Now, move: number): If {
   const opening = n.orders.flatMap(({ market }) => {
     const mark = n.positions.has(market) ? null : n.quotes[market]?.mark;

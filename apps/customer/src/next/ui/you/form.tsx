@@ -3,6 +3,7 @@
  * what came of it. What is typed in a password or a code field stays in that field: it is read when it is sent and wiped after.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { openAgainAt } from '../../base/open-again.ts';
 import type { Answer, Ask, PersonHere, Proof, Secret } from '../../plug/person.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { useOn } from '../columns/kept.ts';
@@ -77,6 +78,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
       setAsk(a.ask);
     } else if (a.result === 'done') {
       box.current?.reset();
+      // Still here: a visitor may see this front too, and gets Home, not the page of an account that nobody is in.
+      if (leaves === 'home' && door) return openAgainAt(door);
       if (leaves === 'sign in') leaving();
       setDone({ words: a.words, once: a.once ?? [], sure: true });
     } else if (a.result === 'unanswered') setDone({ words: a.words, once: [], sure: false });

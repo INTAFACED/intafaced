@@ -276,7 +276,7 @@ function Total(): JSX.Element {
         <h2>{had ?? 'All your money'}</h2>
         <strong>
           {whole}
-          {cents ? <i>.{cents}</i> : null}
+          {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
         <p>
           {why ?? (had ? ' ' : may ? `${cash(may)} of it can leave now` : a && !a.everything ? 'The sum can’t be shown here yet.' : ' ')}

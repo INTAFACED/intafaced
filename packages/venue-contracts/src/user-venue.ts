@@ -3,7 +3,14 @@ import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { VenueDescriptor } from './adapter.js';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
-import type { AccountCopyFrom, AccountCopyUndo, AccountCopyWanted, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
+import type {
+  AccountCopyForget,
+  AccountCopyFrom,
+  AccountCopyUndo,
+  AccountCopyWanted,
+  BorrowedBook,
+  UserVenueAccountCopy,
+} from './account-copy.js';
 
 export interface UserVenueAccount {
   readonly venueId: string;
@@ -590,6 +597,8 @@ export interface UserVenueFill {
   readonly realisedPnl: Amount | null;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
+  /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
+  readonly origin?: 'liquidation';
 }
 
 export interface UserVenueOrder {
@@ -1730,10 +1739,11 @@ export interface UserVenue {
    */
   orderHistory?(account: UserVenueAccount, opts?: { readonly fresh?: boolean }): Promise<AsOf<readonly UserVenueOrderRecord[]>>;
   deposits?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>>;
-  arrivals?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>>;
-  departures?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>>;
+  /** `past`: as for `fills`, with what came and left there before the account was copied. So for the next two. */
+  arrivals?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueArrival[]>>;
+  departures?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueDeparture[]>>;
   /** What `arrivals` and `departures` leave out: moves to and from sub-accounts and vaults. */
-  ownMoves?(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>>;
+  ownMoves?(account: UserVenueAccount, past?: boolean): Promise<AsOf<readonly UserVenueOwnMove[]>>;
   marketMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueMarketMargin>>;
   settlements?(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueSettlement[]>>;
   /** `past`: as with `fills`. */
@@ -1783,6 +1793,8 @@ export interface UserVenue {
   copyAccount?(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>>;
   /** Takes the copy back: the account from before stands there again, as it was. */
   undoCopy?(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>>;
+  /** Nobody knows any more whose account the copy was made of. The copy stays. */
+  forgetCopied?(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>>;
 }
 
 export interface UserVenueSubAccountReads {

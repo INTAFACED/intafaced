@@ -435,7 +435,8 @@ describe('one confirmation is one order', () => {
     const tab = w.tab();
     const made = await reviewed(tab);
     expect(made.words).toContain('Stop at 2,900');
-    expect(await tab.send(made)).toMatchObject({ result: 'accepted', filled: '0.5', protected: true });
+    // Read after it filled: whoever tells of it needs no list from before the order.
+    expect(await tab.send(made)).toMatchObject({ result: 'accepted', filled: '0.5', protected: true, left: { side: 'long', size: '0.5' } });
     expect([...w.held.values()]).toMatchObject([{ stop: '2900' }]);
     expect(w.state.submits).toBe(1);
   });

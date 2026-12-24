@@ -4,6 +4,7 @@
   { "path": "accountControls.history", "type": "query" },
   { "path": "accountCopy.books", "type": "query", "caller": "scope" },
   { "path": "accountCopy.clear", "type": "mutation", "caller": "scope" },
+  { "path": "accountCopy.forget", "type": "mutation", "caller": "scope" },
   { "path": "accountCopy.get", "type": "query", "caller": "scope" },
   { "path": "accountCopy.read", "type": "mutation", "caller": "scope" },
   { "path": "accountCopy.take", "type": "mutation", "caller": "scope" },

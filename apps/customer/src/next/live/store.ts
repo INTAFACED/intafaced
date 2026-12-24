@@ -114,6 +114,18 @@ export function kept<F extends object, R>(work: (from: F) => R): (from: F) => R 
   };
 }
 
+/** Works something out once for each object it is made from, and forgets it with that object. For what an object says that never changes. */
+export function perObject<K extends object, R>(work: (of: K) => R): (of: K) => R {
+  const made = new WeakMap<K, { readonly is: R }>();
+  return (of) => {
+    const known = made.get(of);
+    if (known) return known.is;
+    const one = { is: work(of) };
+    made.set(of, one);
+    return one.is;
+  };
+}
+
 /** One of a kind for each key, so that everybody who asks for the same market or wallet shares it. */
 export function perKey<T>(make: (key: string) => T): (key: string) => T {
   const kept = new Map<string, T>();
@@ -123,6 +135,41 @@ export function perKey<T>(make: (key: string) => T): (key: string) => T {
     const one = make(key);
     kept.set(key, one);
     return one;
+  };
+}
+
+/** How many answers that nobody watches any more stay for whoever comes back to them. */
+const LATELY = 20;
+/** The same for questions that somebody types, of which there is no end: what is watched stays, and of the rest only the last few. */
+export function perKeyLately<T extends Store<unknown>>(make: (key: string) => T, most = LATELY): (key: string) => T {
+  const kept = new Map<string, { is: T; watched: number }>();
+  return (key) => {
+    const known = kept.get(key);
+    // the one asked for last stands last
+    kept.delete(key);
+    if (known) {
+      kept.set(key, known);
+      return known.is;
+    }
+    const own = make(key);
+    const one = { is: own, watched: 0 };
+    one.is = {
+      ...own,
+      watch(onChange) {
+        one.watched += 1;
+        const off = own.watch(onChange);
+        let on = true;
+        return () => {
+          if (on) one.watched -= 1;
+          on = false;
+          off();
+        };
+      },
+    };
+    const idle = [...kept].filter(([, { watched }]) => watched === 0);
+    for (const [old] of idle.slice(0, Math.max(0, idle.length - most + 1))) kept.delete(old);
+    kept.set(key, one);
+    return one.is;
   };
 }
 

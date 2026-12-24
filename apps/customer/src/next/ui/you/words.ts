@@ -286,5 +286,6 @@ export function titleOfAct(act: Act | undefined): string {
   if (act.do === 'news') return 'What happened';
   if (act.do === 'way') return 'How you get in';
   if (act.do === 'keys') return 'Programs with a key';
+  if (act.do === 'telling') return 'What we tell you';
   return deedOf(act, null, null, null)?.title ?? 'Your account';
 }

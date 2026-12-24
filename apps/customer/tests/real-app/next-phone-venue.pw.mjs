@@ -1,5 +1,6 @@
 // World: book, restart
-import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { enrolOnAccount } from './next-authenticator.mjs';
+import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { chainUsd, mineBlocks } from './chain-node.mjs';
@@ -27,22 +28,26 @@ const coin = async (page) => {
   await button(page.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap({ timeout: 30_000 });
 };
 
+/**
+ * Whether a button can be pressed, asked in one question. `isEnabled()` waits for its element: when the button changed its words after
+ * `isVisible()` had seen the old ones, the walk stood still for its whole 30 seconds with the new prompt in plain sight (#17574).
+ */
+const ready = (one) => one.and(one.page().getByRole('button', { disabled: false })).isVisible();
+
 async function allow(sheet, until, asked, browserWallet) {
   const names = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   const next = async () => {
-    if ((await until.isVisible()) && (await until.isEnabled())) return 'ready';
-    for (const name of names) {
-      const step = button(sheet, name);
-      if (!asked.has(name) && (await step.isVisible()) && (await step.isEnabled())) return name;
-    }
+    if (await ready(until)) return 'ready';
+    for (const name of names) if (!asked.has(name) && (await ready(button(sheet, name)))) return name;
     return null;
   };
+  let looks = 0;
   for (let i = 0; i <= names.length; i++) {
     let choice = null;
     await expect
       .poll(async () => (choice = await next()), {
         timeout: 30_000,
-        message: 'Only a new permission or the final action can follow a grant',
+        message: `Only a new permission or the final action can follow a grant. Pressed so far: ${[...asked].join(', ') || 'nothing'}`,
       })
       .not.toBeNull();
     if (choice === 'ready') return;
@@ -57,6 +62,12 @@ async function allow(sheet, until, asked, browserWallet) {
       await grant.tap({ timeout: 5000 });
       asked.add(choice);
     } catch (e) {
+      // On a slow machine the sheet can take longer than one look to come to rest. While the prompt stands there and no touch was sent,
+      // it is looked at again, six times in all (#17667).
+      if (!/performing tap action/.test(e.message) && (await ready(grant)) && ++looks < 6) {
+        i--;
+        continue;
+      }
       // On a slow machine what follows a prompt that is gone comes after more than one look: the page still reads. It has to come, or
       // this is the failure of the tap.
       const follows = async () => !(await grant.isVisible()) && (await next()) !== null;
@@ -210,7 +221,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
   fundOnTestChain(owner, 'venue');
   const browserWallet = await installTestWallet(page, { privateKey, chainId: CHAIN_ID, rpcUrl: testChain().gateUrl });
   await signIn(page, other, '/verification');
-  const auth = await addAuthenticator(page, totp);
+  const auth = await enrolOnAccount(page, totp, true);
   const before = await chainUsd(owner);
   const read = async (path) => (await venueRecord(owner, path)).value;
   const free = async () => (await read('/balances')).find((x) => x.asset === 'USDC').free;

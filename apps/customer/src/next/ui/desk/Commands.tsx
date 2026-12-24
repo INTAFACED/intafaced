@@ -1,5 +1,5 @@
 import { useChange } from './change';
-import { stopOf } from '../../base/exits.ts';
+import { STOP_SAYS, stopOf } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft, Plug } from '../../plug';
 import { type Box, type Place, useCommand } from '../../base/command';
@@ -116,20 +116,25 @@ function Effect({ draft }: { draft: Draft }) {
     problem = v.problems.find((x) => x.weight === 'stops') ?? v.problems[0],
     stop = stopOf(v);
   return (
-    <div className="effect">
+    <div className="effect" data-open>
       {v.size && 'market' in draft && draft.market && (
         <Pair name="Size">
           {units(v.size)} {base(draft.market)}
         </Pair>
       )}
-      {stop.most != null && (
-        <Pair name={stop.near ? 'At stop, at most' : v.ownIfStop != null ? 'At stop' : 'If stop fills'}>
-          <span className={tone(stop.most)}>{cash(stop.most, true)}</span>
+      {stop.makes != null && (
+        <Pair name={stop.at ? STOP_SAYS.at(price(stop.at)) : 'At the stop, about'}>
+          <span className={tone(stop.makes)}>{cash(stop.makes, true)}</span>
         </Pair>
       )}
       {stop.near && (
-        <Pair name={'Filled at ' + price(v.price)}>
+        <Pair name={STOP_SAYS.opened(price(v.price))}>
           <span className={tone(stop.near)}>{cash(stop.near, true)}</span>
+        </Pair>
+      )}
+      {stop.reach && (
+        <Pair name={STOP_SAYS.reach(price(stop.reach.price))}>
+          <span className={tone(stop.reach.makes)}>{cash(stop.reach.makes, true)}</span>
         </Pair>
       )}
       {stop.whole && (

@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, Order, Plug, Quote } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
+import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
 
@@ -238,4 +239,94 @@ it('offers the yes to a reading only under the address it was sent for', async (
   expect(titles()).not.toContain('Copy it in place of your account');
   box.type(key);
   expect(titles()).toContain('Copy it in place of your account');
+});
+
+// Catches: somebody who signs in with a wallet of their own having to paste its address, and a line that asks for a yes that it never takes.
+it('offers the trades of the wallet somebody signs in with', async () => {
+  const wallet = `0x${'8'.repeat(40)}`;
+  let now: CopyNow = { at: 'none' };
+  const found = partial<Found>({ address: wallet, at: 1 });
+  const read = vi.fn(
+    async (): Promise<CopyNow> => (now = { at: 'read', found, asks: 'You have already traded here.', refused: null, made: null }),
+  );
+  const done = vi.fn(async (): Promise<CopyNow> => ({ at: 'none' }));
+  const ways = [
+    { id: 'key', kind: 'passkey', words: 'Passkey', added: null, for: ['sign in'] },
+    { id: `wallet:${wallet}`, kind: 'wallet', words: '0x8888…8888', added: null, for: ['sign in'] },
+  ] as const;
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  const person = partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
+    security: live(
+      partial<Security>({ ways, lock: { on: false, until: null }, idle: { seconds: null, range: { from: 5, to: 60 } }, open: [] }),
+    ),
+  });
+  const copy = partial<NonNullable<Plug['copy']>>({
+    now: { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
+    read,
+    copy: done,
+  });
+  const box = new Command(partial<Plug>({ ...plug, person, copy }), { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  box.type('use the trades of');
+  const lines = () => box.read().rows.filter(({ title }) => title.includes('0x8888…8888') && title.includes(' of '));
+  expect(lines().map(({ title }) => title)).toEqual(['Use the trades of 0x8888…8888']);
+  box.run(lines()[0]);
+  await vi.waitFor(() => expect(box.read().hint).toBe('You have already traded here.'));
+  expect(read.mock.calls).toEqual([[{ address: wallet }]]);
+
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+  expect(lines()).toMatchObject([{ title: 'Copy 0x8888…8888 in place of your account', note: 'You have already traded here.' }]);
+  box.run(lines()[0]);
+  await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+// Catches: a line that names a switch and then opens a page that can't throw it, with nothing changed (the review of #17654).
+it('throws the switch of what we tell somebody, and opens no page for it', async () => {
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  const order = vi.fn(async () => ({ result: 'done' as const, words: 'You aren’t told about it any more.' }));
+  const page = vi.fn();
+  const person = partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
+    security: unread,
+    telling: live<Telling>({
+      ways: [{ way: 'app', state: 'on', to: null, words: '' }],
+      about: [{ id: 'orders', words: 'Orders, stops and low margin', on: ['app'], can: ['app'], always: false }],
+    }),
+    before: () => partial<Before>({ takes: [] }),
+    do: order,
+  });
+  const box = new Command(partial<Plug>({ ...plug, person }), { here: () => null, open: () => undefined, person: page });
+  box.open();
+  box.type('tell me about orders');
+  const line = box.read().rows.find(({ title }) => title === 'Tell me about Orders, stops and low margin');
+  expect(line).toMatchObject({ note: 'in the app' });
+  box.run(line);
+  await vi.waitFor(() => expect(order).toHaveBeenCalledWith({ do: 'tell me about', id: 'orders', way: 'app', on: false }));
+  expect(page).not.toHaveBeenCalled();
+});
+
+// Catches: "use my trades" on Home answering with the trades that are open, or offering a question that no window there can ask.
+it('asks for the address on the line itself where there is no window, and takes it from there', async () => {
+  const address = `0x${'7'.repeat(40)}`;
+  const read = vi.fn(async () => ({ at: 'failed', why: 'nothing there', words: 'Nothing there.', others: [], made: null }) as const);
+  const copy = partial<NonNullable<Plug['copy']>>({ now: live({ at: 'none' }), read });
+  const box = new Command(partial<Plug>({ ...plug, copy }), { here: () => null, open: () => undefined, owns: true });
+  box.open();
+  for (const said of ['use my trades', 'copy my trades', 'import my hyperliquid account']) {
+    box.type(said);
+    expect(box.read().rows[0], said).toMatchObject({ title: 'Use my trades' });
+  }
+  box.run(box.read().rows[0]);
+  expect(box.read()).toMatchObject({ step: 'list', text: 'use the trades of ' });
+  expect(box.read().rows[0]).toMatchObject({ title: 'Paste the account’s public address here' });
+  box.type(`${box.read().text}${address}`);
+  expect(box.read().rows.map(({ title }) => title)).toEqual(['Use its trades as play money']);
+  box.run(box.read().rows[0]);
+  await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
 });
