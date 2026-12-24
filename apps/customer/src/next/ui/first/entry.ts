@@ -50,7 +50,7 @@ export function useFirst() {
   const dismissed = useKnown(saved);
   const copy = plug.copy;
   const now = useKnown(copy?.now);
-  const [page, set] = useState<'begin' | 'show' | 'no'>('begin');
+  const [page, set] = useState<'begin' | 'show' | 'edit' | 'no'>('begin');
   const [book, read] = useState<Look | null>(null);
   const asking = useWould((w) => w.key);
   const available = plug.mode === 'practice' && who?.as === 'person' && !who.next?.wallet && !!document.getElementById('beta-try');
@@ -75,7 +75,8 @@ export function useFirst() {
     account.is === 'known' &&
     account.value &&
     !gaps?.some((g) => g.id === 'trading');
-  const visible = available && (page === 'show' || (page === 'begin' && !dismissed && newAccount && (!copy || now?.at === 'none')));
+  const visible =
+    available && (page === 'show' || page === 'edit' || (page === 'begin' && !dismissed && newAccount && (!copy || now?.at === 'none')));
   // A fresh read may reach us before the practice exchange has reloaded. The former book cannot stand in for the copy.
   const stamp = now?.at === 'copied' ? now.made.copied : 0;
   const current = usePart(plug.positions, () => {
@@ -88,7 +89,7 @@ export function useFirst() {
   });
   const copied =
     visible && now?.at === 'copied' && !!ready && current.is === 'known' && current.value && refreshed.is === 'known' && refreshed.value;
-  const active = visible && (now?.at === 'read' || now?.at === 'copied' || !!book);
+  const active = visible && page !== 'edit' && (now?.at === 'read' || now?.at === 'copied' || !!book);
   const leave = useCallback(() => {
     read(null);
     set('no');
@@ -96,7 +97,7 @@ export function useFirst() {
   }, [saved]);
   const back = useCallback(() => {
     read(null);
-    set('show');
+    set('edit');
   }, []);
   useEffect(() => {
     read(null);

@@ -138,13 +138,33 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
   const title = info && snapshot ? 'Value at the time of the read' : 'Account value';
   const tryStop = focus && bare.includes(focus) ? focus : null;
   const target = lead ? baseOf(source, lead.market) : null;
+  const [pending, wait] = useState(false);
+  const restore = async (approved = false) => {
+    if (!first.copy || pending || state?.at !== 'copied') return;
+    if (state.asks && !approved) {
+      confirm(true);
+      return;
+    }
+    wait(true);
+    try {
+      const next = await first.copy.clear();
+      if (next?.at === 'copied') confirm(!!next.asks);
+    } finally {
+      wait(false);
+    }
+  };
   const actions = (
     <div className="ft-row ft-modes">
       <button type="button" className="ft-link" onClick={sample ? first.back : first.leave}>
         {sample ? 'Back' : 'Home'}
       </button>
-      {made && !sample ? (
-        <button type="button" className="ft-link" onClick={() => confirm(true)}>
+      {read && !sample ? (
+        <button type="button" className="ft-link" onClick={first.back}>
+          Another address
+        </button>
+      ) : null}
+      {made && !sample && !clear ? (
+        <button type="button" className="ft-link" disabled={pending} onClick={() => void restore()}>
           Clear
         </button>
       ) : null}
@@ -160,20 +180,14 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
           </b>
           {actions}
         </div>
-        {clear ? (
+        {state?.at === 'copied' && state.refused ? <p role="alert">{state.refused}</p> : null}
+        {clear && state?.at === 'copied' && state.asks ? (
           <div className="ft-row">
-            <p>Restore the previous account? Trades made on this copy will go too.</p>
-            <button type="button" className="press quiet" onClick={() => confirm(false)}>
+            <p>{state.asks}</p>
+            <button type="button" className="press quiet" disabled={pending} onClick={() => confirm(false)}>
               Keep
             </button>
-            <button
-              type="button"
-              className="press"
-              onClick={() => {
-                first.copy?.clear();
-                first.back();
-              }}
-            >
+            <button type="button" className="press" disabled={pending} onClick={() => void restore(true)}>
               Restore account
             </button>
           </div>
@@ -185,7 +199,16 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
         ) : read?.asks ? (
           <div className="ft-row">
             <p>{read.asks}</p>
-            <button type="button" className="press" onClick={() => first.copy?.copy()}>
+            <button
+              type="button"
+              className="press"
+              disabled={pending}
+              onClick={() => {
+                if (pending || !first.copy) return;
+                wait(true);
+                void first.copy.copy().finally(() => wait(false));
+              }}
+            >
               Copy to play money
             </button>
           </div>
@@ -195,7 +218,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
         {info && (info.line || cmp(info.there, info.here) !== 0) ? (
           <details>
             <summary>
-              {cash(info.there)} on Hyperliquid · {cash(info.here)} copied · {info.line ?? 'See details'}
+              {cash(info.there)} on Hyperliquid · {cash(info.here)} in play money · {info.line ?? 'See details'}
             </summary>
             {info.left.concat(info.turned).map((v, i) => (
               <p key={i}>{v.words}</p>
@@ -260,12 +283,12 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
                     : 'There are no open trades in this account.'}
                 </p>
                 {info?.others.map((o) => (
-                  <button className="ft-query" key={o.address} type="button" onClick={() => first.copy?.read({ address: o.address })}>
+                  <button className="ft-query" key={o.address} type="button" onClick={() => void first.copy?.read({ address: o.address })}>
                     Read {o.name}
                   </button>
                 ))}
                 {books?.[0] ? (
-                  <button className="ft-query" type="button" onClick={() => first.copy?.read({ book: books[0]!.id })}>
+                  <button className="ft-query" type="button" onClick={() => void first.copy?.read({ book: books[0]!.id })}>
                     Borrow a public account · {books[0].words}
                   </button>
                 ) : null}
@@ -294,7 +317,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
                 {focus && hedge === focus && move < 0 && answer?.lines.some((l) => l.words.includes('target')) ? (
                   <p>The short ends at its target. The coins keep falling.</p>
                 ) : null}
-                <small>Estimate before closing fees. Shared margin can cause earlier liquidation.</small>
+                <small>Estimate before closing fees.</small>
                 {tryStop ? (
                   <button
                     type="button"
@@ -454,7 +477,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
           <details>
             <summary>Other accounts on Hyperliquid</summary>
             {info.others.map((o) => (
-              <button className="ft-query" key={o.address} type="button" onClick={() => first.copy?.read({ address: o.address })}>
+              <button className="ft-query" key={o.address} type="button" onClick={() => void first.copy?.read({ address: o.address })}>
                 Read {o.name}
               </button>
             ))}

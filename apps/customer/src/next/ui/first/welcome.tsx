@@ -53,7 +53,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
     if (!copy || busy) return;
     warn('');
     first.open();
-    copy.read({ address: v });
+    void copy.read({ address: v });
   };
   return (
     <div className="ft-first ft-start">
@@ -133,7 +133,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
                   disabled={busy}
                   onClick={() => {
                     first.open();
-                    copy.read({ book: book.id });
+                    void copy.read({ book: book.id });
                   }}
                 >
                   <b>Borrow a public account</b>
@@ -181,7 +181,15 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
         )}
         {copy && now?.at === 'failed'
           ? now.others.map((one) => (
-              <button key={one.address} type="button" className="ft-query" onClick={() => copy.read({ address: one.address })}>
+              <button
+                key={one.address}
+                type="button"
+                className="ft-query"
+                onClick={() => {
+                  first.open();
+                  void copy.read({ address: one.address });
+                }}
+              >
                 Read {one.name}
               </button>
             ))

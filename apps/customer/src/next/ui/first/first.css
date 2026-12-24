@@ -791,3 +791,27 @@
     accent-color: var(--w1);
   }
 }
+/* The floating Home total belongs to the signed-in account. Keep it off a read-only book. */
+.ph .room[data-room='home']:has(.ft-book) ~ .pin {
+  display: none;
+}
+:is(.glass, .ph) .ft-first .ft-risk .ft-fields input[aria-label='Risk in dollars'] {
+  width: calc(8ch + 10px);
+}
+.ph .ft-first .ft-risk .ft-fields {
+  gap: 7px;
+}
+.ph .ft-first .ft-risk .ft-fields input:not([type='range']) {
+  font-size: 16px;
+}
+.ph .ft-first .ft-risk .ft-fields input[type='range'] {
+  min-width: 36px;
+}
+.ph .ft-first.ft-start .ft-intro .ft-link {
+  flex-shrink: 0;
+}
+@media (max-width: 370px) {
+  .ph .ft-first .ft-risk .ft-fields {
+    flex-wrap: wrap;
+  }
+}
