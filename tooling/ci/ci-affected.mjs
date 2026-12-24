@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NEEDS_BUILD } from '../scripts/tooling-tests.mjs';
 import { allEdges, pathReadEdges } from './cross-package-reads.mjs';
 import { reachesLook } from './look-paths.mjs';
+import { ALL_ROOMS, building, KEPT_ROOMS } from './phase.mjs';
 import { SPLIT, needsEvm, needsServices, shardCount, shardList, testPackages } from './test-shards.mjs';
 import {
   affectedPackagesForTask,
@@ -75,6 +76,12 @@ const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_
 const MONEY_SCREENS = /^(?:apps\/customer|packages\/(?:ui|i18n|exchange-contract|contracts))\//;
 const NO_SCREEN = /\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\/[^/]+\.(?:pw|playwright\.config)\.mjs$/;
 export const reachesMoneyScreens = (files) => files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f));
+/** Which of those checks this run makes. Every version of main runs them all. */
+export function screenChecks({ files, event, early = building }) {
+  const pull = event === 'pull_request';
+  const reached = !pull || reachesMoneyScreens(files);
+  return { rooms: !reached ? [] : pull && early ? KEPT_ROOMS : ALL_ROOMS, desk: reached && !(pull && early) };
+}
 
 const RUST_ROOT_FILES = new Set(['Cargo.lock', 'rust-toolchain.toml', 'clippy.toml', 'rustfmt.toml', 'deny.toml']);
 export const isRustFile = (file) => {
@@ -342,8 +349,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
   if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
     writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
-  // Every version of main runs them: the beta takes only one they passed on.
-  flags.money_screens = process.env.GITHUB_EVENT_NAME !== 'pull_request' || reachesMoneyScreens(files);
+  const { rooms, desk } = screenChecks({ files, event: process.env.GITHUB_EVENT_NAME });
+  flags.desk = desk;
+  const roomsLine = `rooms=${JSON.stringify(rooms)}`;
+  if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
+    writeFileSync(process.env.GITHUB_OUTPUT, `${roomsLine}\n`, { flag: 'a' });
   if (args.includes('--github-output')) {
     const ws = loadWorkspace();
     const crossReads = scanFileExactCrossReads(undefined, ws);
@@ -358,6 +368,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
       flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'test', crossReads, extraDirs }).packages : [];
     flags.customer = buildsCustomer(flags, built);
     githubOutput(flags, tested);
-    console.log(rustCratesLine);
-  } else console.log(JSON.stringify({ files, flags, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
+    console.log(`${rustCratesLine}\n${roomsLine}`);
+  } else console.log(JSON.stringify({ files, flags, rooms, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
 }

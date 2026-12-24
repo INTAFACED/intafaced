@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// A pull request that deletes, skips or loosens a test says why on a `Test-change:` line of its body, and no line clears a
-// test that failed on an earlier head of the same pull request, unless the file is still byte for byte what failed there
-// (Nino, 24 Dec 2026, project-state#5207): what left before a failure didn't leave to get green.
+// No pull request deletes, skips or loosens a test that failed on an earlier head of it, unless the file is still byte for byte
+// what failed there (Nino, 24 Dec 2026, project-state#5207): what left before a failure didn't leave to get green. Any other
+// test that goes is only named here until the launch (phase.mjs); then the pull request says why on a `Test-change:` line.
+import { building } from './phase.mjs';
 import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
@@ -300,7 +301,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
         `::error file=${esc(p.path).replace(/:/g, '%3A').replace(/,/g, '%2C')},title=${titleFor(p.why, 'Test-diff guard')}::${esc(p.why)}`,
       );
   };
-  const declared = DECLARED.test(body);
+  const declared = building || DECLARED.test(body);
   // External: GitHub keeps 10 annotations per step: the test findings the Test-change line does not cover come first.
   annotate([...green, ...(declared ? [] : problems)]);
   let failed = false;
@@ -319,7 +320,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     process.exit(failed ? 1 : 0);
   }
   const head = declared
-    ? '⚠ test-diff-guard — declared test change (Test-change: line present); reviewer must check it'
+    ? '⚠ test-diff-guard: tests that go, are skipped or are loosened here; the reviewer looks whether one of them held a guard'
     : '✖ test-diff-guard FAILED';
   console.error(`\n${head} — ${problems.length} finding(s)\n`);
   for (const p of problems) console.error(`  ${p.path}\n    → ${p.why}\n`);

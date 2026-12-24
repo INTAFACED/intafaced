@@ -14,11 +14,12 @@ const pr = (number, over = {}) => ({
 });
 const WALLET = ['services/svc-wallet/src/send.ts'];
 
-const run = async (pulls, { paths = {}, said = 'brought up to date with main', compare } = {}) => {
+const run = async (pulls, { paths = {}, said = 'brought up to date with main', compare, early = false } = {}) => {
   const updated = [];
   const read = [];
   const lines = await refresh({
     repo: REPO,
+    early,
     io: {
       get: async () => pulls,
       files: async (n) => {
@@ -40,6 +41,8 @@ test('a merge brings the armed pull requests it crosses up to date, and no other
   const r = await run([pr(1), pr(2)], { paths: { 2: ['services/svc-notify/src/index.ts'] } });
   assert.deepEqual(r.updated, [1]);
   assert.match(r.lines.join(), /^#1: brought up to date with main; main moved in /);
+  const early = await run([pr(1), pr(2)], { early: true });
+  assert.deepEqual([early.updated, early.read], [[], []], 'until the launch nobody gets a new round for it');
 });
 
 // Catches: a push to a branch its chat is still editing, or to one nobody asked to merge, which no seal test covers.
