@@ -34,6 +34,7 @@ COPY apps/customer/nginx.conf /etc/nginx/conf.d/default.conf
 #   CUSTOMER_STORAGE_ORIGIN  origin of presigned video URLs
 #   CUSTOMER_MEDIA_ORIGINS   further https origins for <video>/<audio>, space separated
 #   CUSTOMER_SANDBOX_API_ORIGIN  the developer sandbox's API origin, which the API explorer calls with a sandbox key
+#   CUSTOMER_EXCHANGE_ORIGIN  the exchange's own address, where the page reads the trader's own account
 # An invalid value stops the container at start. The filter keeps envsubst away
 # from nginx's own $variables.
 COPY apps/customer/security-headers.conf.template /etc/nginx/templates/security-headers.conf.template
