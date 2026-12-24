@@ -929,6 +929,9 @@
   & .y-run .y-mark {
     display: none;
   }
+  & section + .y-far {
+    margin-top: 26px;
+  }
   & section {
     margin-top: 22px;
     padding-top: 10px;
