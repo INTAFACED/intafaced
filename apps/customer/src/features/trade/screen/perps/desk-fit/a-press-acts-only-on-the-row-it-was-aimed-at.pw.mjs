@@ -131,8 +131,8 @@ test('Close opens its review at once on a position that has just come into an em
 
 // Catches: Close that does nothing right after the window with a position's stops was shut, because its lines had stood there.
 test('Close opens its review at once after the window with the exit orders is shut', async ({ page }) => {
-  const { row, close, review } = await deskWithSession(page, 1440, 900);
-  await row('BTC').getByRole('button', { name: 'Exit orders BTC', exact: true }).click();
+  const { row, close, review } = await deskWithSession(page, 1440, 700);
+  await row('BTC').getByRole('button', { name: 'Exit orders BTC-PERP', exact: true }).click();
   const exits = page.getByRole('dialog').filter({ has: page.locator('li[data-status="armed"]') });
   await expect(exits.locator('li[data-status="armed"]').first()).toBeVisible();
   const at = await middle(close('BTC'));
