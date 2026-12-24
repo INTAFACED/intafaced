@@ -29,11 +29,11 @@ import { GoIs } from '../glass/read-told.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner.tsx';
-import { WouldIs, useWould, wouldOf } from '../glass/would.ts';
+import { useWould } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
 import { useKeyboard, type Open } from './opens.ts';
-import { useKept, useOn } from '../columns/kept.ts';
+import { useKept } from '../columns/kept.ts';
 import { NewDot } from '../you/news.tsx';
 
 const LIST = 'found-lines';
@@ -195,8 +195,7 @@ export function Dock({
   }, [plug, open]);
   const typed = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
     [focus, setFocus] = useState(false),
-    times = useContext(HouseIs).times!,
-    would = useContext(WouldIs);
+    times = useContext(HouseIs).times!;
   const suggestion = useExample(plug);
   useFirstLine(plug, (text) => {
     if (!cmd.c.read().open) cmd.c.open();
@@ -216,11 +215,7 @@ export function Dock({
     );
   const move = typed.open && !told ? whatIf(typed.text) : null,
     lead = useKept([on, said, told, move], () => (on && said && !told && move === null ? cmd.lead(on) : null)),
-    page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null,
-    key = page ? JSON.stringify(page) : '';
-  useOn([key, plug, would], () => {
-    would.say(page ? wouldOf(plug, page) : null);
-  });
+    page = lead && (lead.k === 'sure' || lead.k === 'suremoney' || lead.k === 'suresell') ? lead : null;
   const stays = useRef(false);
   useEffect(() => {
     if (move === null) return;

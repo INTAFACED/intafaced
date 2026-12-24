@@ -56,8 +56,7 @@ import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, Makes, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { turn } from './tuner.tsx';
-import { WouldIs, wouldOf } from './would.ts';
-import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
+import { useKept, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
@@ -614,7 +613,6 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     list = useRef<HTMLDivElement>(null),
     [own, pick] = useState<{ text: string; i: number } | null>(null),
     blank = !s.text.trim(),
-    would = useContext(WouldIs),
     times = useContext(HouseIs).times;
   const suggestion = useExample(plug);
   useFirstLine(plug, (text) => {
@@ -671,11 +669,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
   const answer = s.open && !blank && !!on?.sum && !on.off,
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
     move = answer ? whatIf(s.text) : null,
-    page = answer ? JSON.stringify(on!.page ?? null) : '',
     lists = s.open && !answer && entries.length > 0;
-  useOn([answer, move, page, plug, would], () => {
-    would.say(answer && move === null ? wouldOf(plug, on!.page) : null);
-  });
   useEffect(() => {
     if (move === null) return;
     times?.line.put({ is: 'if', move }, true);
