@@ -37,6 +37,7 @@ import { registerAccountCallLog, rememberCaller } from './account-call-log.js';
 import { registerResponseCompression } from './response-compression.js';
 import { normalizeIp } from './request-client-ip.js';
 import { upstreamBody } from './proxy-body.js';
+import { fromReaders } from './readers.js';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
 import { statusBadgeHeaders } from './status-badge-proxy.js';
 import { historyDownloadHeaders, isBinaryHistoryReply } from './history-download-proxy.js';
@@ -401,7 +402,13 @@ await app.register(async (api) => {
             ...(body === undefined ? {} : { body }),
             signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS),
           };
-          response = await fetch(upstreamUrl, request);
+          response =
+            (await fromReaders(env.TRADE_READS_URL, {
+              method: req.method,
+              path: target.path,
+              search: url.search,
+              headers: upstreamHeaders,
+            })) ?? (await fetch(upstreamUrl, request));
         } catch (err) {
           req.log.error({ err, upstream: target.upstream.prefix }, 'edge: upstream unreachable');
           return reply.code(502).send({ error: userCopy('edge.upstream_unavailable'), code: 'edge.upstream_unavailable' });

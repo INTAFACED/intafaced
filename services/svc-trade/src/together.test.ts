@@ -2,8 +2,8 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { describe, expect, it } from 'vitest';
-import { installRouteInventory, privateRead } from './route-inventory.js';
-import { TOGETHER_MOST, TOGETHER_PATH, attachTogether } from './together.js';
+import { installRouteInventory, privateRead, privateWrite } from './route-inventory.js';
+import { TOGETHER_MOST, TOGETHER_PATH, attachTogether, keepToTogether } from './together.js';
 
 const SECRET = 'together-test-edge-secret-0123456789abcdef';
 const ANA = '11111111-1111-4111-8111-111111111111';
@@ -25,8 +25,9 @@ const as = (userId: string, more: Partial<Principal> = {}) => {
 };
 
 /** Somebody's own rows, a door only for services, a stream and a slow read, each deciding by itself who may see it. */
-function service() {
+function service({ readsOnly = false, now = () => 5_000 } = {}) {
   const app = Fastify();
+  if (readsOnly) keepToTogether(app);
   installRouteInventory(app, { edgeSecret: SECRET, serviceName: 'svc-trade' });
   const context = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });
   const requirePrincipal = (req: FastifyRequest, reply: FastifyReply) => {
@@ -44,12 +45,17 @@ function service() {
   app.get('/api/v1/venue/slow', privateRead, () => new Promise(() => undefined));
   app.get('/trpc/protections.list', async () => ({ result: { data: [] } }));
   app.get('/internal/everybody', async () => ({ everybody: [ANA, BEN] }));
-  attachTogether(app, { requirePrincipal, lateMs: 50 });
+  const sent: string[] = [];
+  app.post('/api/v1/venue/submit', privateWrite, async () => ({ sent: sent.push('TEST order') }));
+  app.get('/api/v1/venue/journal', privateRead, async () => {
+    throw new Error('cannot execute INSERT in a read-only transaction');
+  });
+  attachTogether(app, { requirePrincipal, readsOnly, lateMs: 50, now });
   const ask = async (parts: string[], headers: Record<string, string> = as(ANA)) => {
     const res = await app.inject({ url: `${TOGETHER_PATH}?${new URLSearchParams(parts.map((part) => ['ask', part]))}`, headers });
     return { status: res.statusCode, body: res.json() };
   };
-  return { ask };
+  return { ask, app, sent };
 }
 
 describe('many reads in one question', () => {
@@ -99,5 +105,43 @@ describe('many reads in one question', () => {
     const { ask } = service();
     const { body } = await ask(['/api/v1/venue/slow', '/api/v1/venue/positions?owner=0xa']);
     expect(body.answers).toEqual([null, { status: 200, body: { of: ANA } }]);
+  });
+});
+
+describe('a process that only reads', () => {
+  // Catches: an order or somebody's settings that reach a process of which several run.
+  it('answers nothing but gathered reads, whatever it is asked', async () => {
+    const { app, ask, sent } = service({ readsOnly: true });
+    const address = await app.listen({ host: '127.0.0.1', port: 0 });
+    for (const [method, url] of [
+      ['POST', '/api/v1/venue/submit'],
+      ['GET', '/api/v1/venue/positions?owner=0xa'],
+      ['GET', '/internal/everybody'],
+    ] as const) {
+      const res = await fetch(`${address}${url}`, { method, headers: { ...as(ANA), 'x-forwarded-for': 'within svc-trade' } });
+      expect(res.status, url).toBe(421);
+    }
+    expect(sent).toEqual([]);
+    expect((await ask(['/api/v1/venue/positions?owner=0xa'])).body.answers).toEqual([{ status: 200, body: { of: ANA } }]);
+    await app.close();
+  });
+
+  it('leaves what it could not answer to the whole service', async () => {
+    const { ask } = service({ readsOnly: true });
+    expect((await ask(['/api/v1/venue/journal', '/api/v1/venue/positions?owner=0xb'])).body.answers).toEqual([
+      null,
+      { status: 403, body: { intafacedCode: 'trade.venue_account_not_own' } },
+    ]);
+  });
+
+  // Catches: the whole service that no longer knows who is at their desk, and looks at their account only once an hour.
+  it('sends a page that asks every two seconds on to the whole service every twenty', async () => {
+    let at = 0;
+    const { ask } = service({ readsOnly: true, now: () => at });
+    const on: number[] = [];
+    for (; at < 100_000; at += 2_000) if ((await ask(['/api/v1/venue/positions?owner=0xa'])).status === 421) on.push(at);
+    expect(on.length).toBeGreaterThanOrEqual(5);
+    expect(on.length).toBeLessThanOrEqual(10);
+    for (const [i, one] of on.entries()) expect(one - (on[i - 1] ?? 0)).toBeLessThan(25_000);
   });
 });

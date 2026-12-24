@@ -28,6 +28,9 @@ const schema = baseEnvSchema
 
       IDENTITY_URL: z.string().url().default('http://localhost:4002'),
 
+      /** Where svc-trade's processes that only read are (src/readers.ts). Blank: the whole service answers every read. */
+      TRADE_READS_URL: z.string().optional(),
+
       EDGE_PRINCIPAL_PRIVATE_KEY: z.string().min(40).optional(),
       EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: z.coerce.number().int().min(1).max(300).optional(),
 

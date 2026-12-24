@@ -114,12 +114,14 @@ x-internal-secret: &internal-secret
 # `/health`, never `/ready` — the script explains why at length.
 x-healthcheck: &healthcheck
   test: ['CMD', 'node', '/app/tooling/infra/healthcheck.mjs']
-  interval: 5s
+  # Each look starts a Node of its own. Every five seconds in twenty containers that is a quarter of a processor for nothing, so
+  # it is often only while a service starts, when others and a new version wait for it.
+  interval: 30s
   timeout: 5s
-  retries: 30
-  # Node + Fastify + a JetStream handshake takes a few seconds; failures inside
-  # this window do not count against `retries`.
-  start_period: 20s
+  retries: 5
+  # Failures inside this window do not count against `retries`.
+  start_period: 150s
+  start_interval: 2s
 
 # What a service that owns a Postgres schema needs before it may start.
 x-needs-schema: &needs-schema
@@ -333,6 +335,7 @@ services:
       EDGE_ALLOWED_ORIGINS: ${EDGE_ALLOWED_ORIGINS:-}
       IDENTITY_URL: http://svc-identity:4002
       TRADE_URL: http://svc-trade:4004
+      TRADE_READS_URL: ${TRADE_READS_URL-http://svc-trade-reads:4004}
       LEDGER_URL: http://svc-ledger:4001
       AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
@@ -490,7 +493,7 @@ services:
     container_name: intafaced-svc-trade
     command: ['node', 'services/svc-trade/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-trade.env', required: false }]
-    environment:
+    environment: &trade-env
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-trade
       HTTP_PORT: '4004'
@@ -590,6 +593,22 @@ services:
         condition: service_healthy # owns the `identity` stream this publishes to
       svc-ledger:
         condition: service_healthy # fee income posts through it
+
+  # What an open page asks again and again, answered beside svc-trade by as many processes as TRADE_READERS says. They can't
+  # write (services/svc-trade/src/readers.ts). svc-trade itself signs and sends orders and runs once: never give it replicas.
+  svc-trade-reads:
+    <<: *app
+    container_name: intafaced-svc-trade-reads
+    command: ['node', 'services/svc-trade/dist/readers.js']
+    env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-trade.env', required: false }]
+    environment:
+      <<: *trade-env
+      TRADE_PART: reads
+      TRADE_READERS: ${TRADE_READERS:-2}
+    expose: ['4004']
+    healthcheck: *healthcheck
+    depends_on:
+      svc-trade: { condition: service_healthy }
 
   # THE ONLY OTHER PUBLIC PORT IN THE FLEET, AND THE ONE WITH LEAST TO STEAL.
   #
