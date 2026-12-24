@@ -27,6 +27,22 @@ const { COIN, PAYS, SELLS } = exchange.live ? { COIN: 'PURR', PAYS: '16', SELLS:
 /** TEST: all that leaves trading. What the way there costs is inside it, so less than that is signed. */
 const WITHDRAWN = '1.5';
 
+/**
+ * TEST setup: our service lets dollars go out of trading to somebody else only for a person it has verified. Before any walk, because
+ * whoever verifies them signs in for them, and after the second walk that takes a code of their authenticator.
+ */
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(180_000);
+  if (run.read().verified) return;
+  const page = await browser.newPage();
+  try {
+    await verify(page, run.read().person, 'Basic');
+    run.write({ verified: true });
+  } finally {
+    await page.close();
+  }
+});
+
 /** The next code of the person's authenticator: the server takes each one only once. */
 async function nextOfTheirs() {
   const { codes } = run.read();
@@ -193,8 +209,6 @@ test('on Hyperliquid’s test network dollars go from trading to somebody else o
   const { person } = run.read();
   // TEST: an address nobody has used. Its key is dropped here, so these test dollars stay where they are.
   const friend = privateKeyToAccount(testWalletKey()).address.toLowerCase();
-  // Out of trading our service pays somebody else only for a person it has verified.
-  await verify(page, person, 'Basic');
   await quiet();
   await openToTrade(page, person, privateKey);
   if (!run.read().codes) run.write({ codes: await enrolOnAccount(page, totp) });
