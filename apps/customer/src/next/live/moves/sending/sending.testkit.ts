@@ -9,7 +9,7 @@ import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
 import { bookOf, type Box } from './book';
 import type { Purse } from './person';
 import { rowOf } from './rows';
-import { createSending, gone, outFacts, type Call, type Paid, type SendingDeps } from './send';
+import { createSending, gone, outFacts, type Call, type Paid, type Passed, type SendingDeps } from './send';
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
 export const FRIEND = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
@@ -101,6 +101,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     verified: true as boolean | null,
     /** Somebody lists what leaves the wallet. */
     lists: true,
+    /** What else left the wallet, from another device. */
+    others: [] as Passed[],
     terms: 'agreed' as 'agreed' | 'needed' | 'unset' | 'unread',
     version: 'v1',
   };
@@ -416,7 +418,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       known: async () => state.known,
       contract: async () => state.contract,
       verified: async () => state.verified,
-      passed: async () => (state.lists ? chain.sent.filter((one) => !one.failed) : null),
+      passed: async () => (state.lists ? [...state.others, ...chain.sent.filter((one) => !one.failed)] : null),
       glance: {
         purses,
         verified: () => state.verified,

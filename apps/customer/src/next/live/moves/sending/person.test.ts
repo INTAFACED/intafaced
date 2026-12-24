@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sub, ZERO } from '../../../../data/decimal';
 import type { MoneyDraft } from '../../../plug/money';
-import { DOLLAR, FAST, FRIEND, into, KNOWS, OWNER, reviewed, T0, toFriend, world, type Tab } from './sending.testkit';
+import { DOLLAR, FAST, FRIEND, into, KNOWS, out, OWNER, reviewed, T0, toFriend, world, type Tab } from './sending.testkit';
 
 const MINUTE = 60_000;
 beforeEach(() => {
@@ -85,6 +85,39 @@ describe('sending to somebody out of the wallet', () => {
     expect(ids((await reviewed(again, toFriend('wallet'))).must)).toContain('again');
   });
 
+  it.each([
+    ['another person', { to: `0x${'ab'.repeat(20)}` }],
+    ['another amount', { units: 20_000_001n }],
+    ['another coin', { token: `0x${'cd'.repeat(20)}` }],
+  ])('never takes a payment of %s for the one that got no answer', async (_, other) => {
+    const w = world({ wallet: '80' });
+    w.state.wallet_ = 'lost before';
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    const mine = { hash: '0xother', to: FRIEND, token: DOLLAR, units: 20_000_000n, at: T0 };
+    w.state.others = [{ ...mine, ...other }];
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'asking', tx: null }]);
+    w.state.others = [mine];
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'left', tx: '0xother' }]);
+  });
+
+  it('finds one payment for one confirmation: the second of two alike isn’t the first', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    w.state.wallet_ = 'lost before';
+    expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'unanswered' });
+    await tab.look();
+    expect(
+      w
+        .kept()
+        .map((one) => one.is)
+        .sort(),
+    ).toEqual(['asking', 'left']);
+  });
+
   it('never says that it didn’t leave on a network nobody lists, once the network took a payment', async () => {
     const w = world({ wallet: '80' });
     Object.assign(w.state, { wallet_: 'lost after', lists: false });
@@ -145,6 +178,26 @@ describe('sending to somebody out of the wallet', () => {
     expect(await words(tab, into('25'))).toBe('20 USDC may leave your wallet now.');
   });
 
+  it('counts each coin for itself, also while one of them is still out', async () => {
+    const w = world({ wallet: '80' });
+    w.state.wallet_ = 'lost before';
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet', '0.5', 'ETH')), KNOWS);
+    expect((await reviewed(tab, toFriend('wallet', 'all'))).preview.amount).toBe('80');
+  });
+
+  it('stops when what pays the network is gone, right before it leaves', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    const made = await reviewed(tab, toFriend('wallet'));
+    w.state.gas = 1n;
+    expect(await tab.send(made, KNOWS)).toMatchObject({
+      result: 'refused',
+      words: 'Your wallet has too little to pay the network. Nothing left.',
+    });
+    expect([w.state.prompts, w.chain.sent.length]).toEqual([0, 0]);
+  });
+
   it('stops when the network got dearer than what was kept back, or less is there, right before it leaves', async () => {
     const w = world({ wallet: '80' });
     const tab = w.tab();
@@ -178,6 +231,7 @@ describe('sending to somebody out of the wallet', () => {
     [{}, '80.5', 'USDC', '80 USDC may leave your wallet now.'],
     [{}, '1', 'BTC', 'Your wallet holds no BTC that can be sent.'],
     [{ gas: 0n }, '1', 'USDC', 'Your wallet needs a little ETH on Base Sepolia first, to pay the network.'],
+    [{ gas: 1n }, '1', 'USDC', 'Your wallet has too little to pay the network. Nothing left.'],
     [{ gasPrice: null }, '1', 'USDC', 'The network doesn’t say what it takes right now. Nothing left. Try again in a moment.'],
     [{ node: false }, '1', 'USDC', 'Your wallet couldn’t be read. Nothing left. Try again in a moment.'],
     [{}, '0.0001', 'ETH', 'It has to be more than the fee of 0.00013 ETH.'],
@@ -204,6 +258,13 @@ describe('sending to somebody out of trading', () => {
     expect(w.proofs).toMatchObject([{ fields: { destination: FRIEND, amount: '20' } }]);
     expect(w.row()).toMatchObject({ listed: 'withdrawal:100', move: { kind: 'send', to: { address: FRIEND } } });
     expect(ids((await reviewed(tab, toFriend('trading'))).must)).toEqual(['last four', 'again']);
+  });
+
+  it('doesn’t take money that went to the person’s own wallet for money that went to somebody', async () => {
+    const w = world();
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, out('20')));
+    expect(ids((await reviewed(tab, toFriend('trading'))).must)).toEqual(['last four', 'first']);
   });
 
   it('is closed until the person is verified, before anything is asked of them', async () => {
