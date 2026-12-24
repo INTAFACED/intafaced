@@ -4,7 +4,7 @@ import type { Principal } from '@intafaced/auth';
 import type { OwnAgentPlanView, OwnAgentRules } from '@intafaced/contracts/trade-own-agents-procedures';
 import { VenueRefusalError, type UserVenue, type UserVenuePosition } from '@intafaced/venue-contracts';
 import { botOrdersHalted, NO_PAUSES, type PauseSnapshot } from '../controls/platform-pauses.js';
-import { floorTo } from '../grid/plan.js';
+import { floorTo } from './floor-to.js';
 import { AgentAccountError, assertPerson } from './agent-account.js';
 import { AgentVenueRefusal } from './agent-orders.js';
 import type { AgentEventStore, PendingOrder, PlanPatch, PlanRecord, PlanState, PlanStore } from './own-agent-plan-store.js';

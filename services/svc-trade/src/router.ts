@@ -7,7 +7,6 @@ import { unsetOptionsVolume, type OptionsVolumeReader } from './spot/options-out
 import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
 import { unsetCoinFacts, type CoinFactsReader } from './market-facts/coin-facts.js';
 import { asFactsTrpc } from './market-facts/outside-json.js';
-import type { VenueGrid } from './grid/venue-grid.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { recurringRouter } from './recurring/router.js';
 import type { VenueAutoTopUp } from './venue/auto-top-up.js';
@@ -44,7 +43,6 @@ import { quantLiveAdminRouter } from './quant/live-run/halts-admin.js';
 import type { StrategyHaltDesk } from './quant/live-run/halts.js';
 import type { AgentDesk } from './venue/agent-desk.js';
 import { z } from 'zod';
-import { gridRouter } from './grid/router.js';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { venueReviewRouter, type VenueDoors } from './venue/venue-review-router.js';
 import { ownBookDoors } from './own-book-doors.js';
@@ -231,7 +229,6 @@ export function createTradeRouter(
   signals?: SignalDesk,
   agentDesk?: AgentDesk | null,
   quantHalts?: StrategyHaltDesk | null,
-  venueGrid?: VenueGrid | null,
   recurring?: RecurringBuys | null,
   autoTopUp?: VenueAutoTopUp | null,
   venueAccounts?: VenueAccountReadDeps | null,
@@ -296,7 +293,7 @@ export function createTradeRouter(
     }),
     venue: ownVenueActivityRouter(venueActivity),
     signals: signalsRouter(signals),
-    bots: router({ grid: gridRouter(venueGrid), recurring: recurringRouter(recurring) }),
+    bots: router({ recurring: recurringRouter(recurring) }),
     autoTopUp: autoTopUpRouter(autoTopUp),
     riskAlerts: riskAlertsRouter(riskAlerts),
     profitLock: profitLockRouter(profitLocks),

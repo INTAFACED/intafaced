@@ -1,5 +1,4 @@
 import { MemorySeenStore, idempotent, type EventBus, type SeenStore, type Subscription } from '@intafaced/events';
-import type { VenueGrid } from './grid/venue-grid.js';
 import type { LiveRuns } from './quant/live-run/live-runs.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import type { AgentOrders } from './venue/agent-orders.js';
@@ -14,7 +13,6 @@ export interface SelfFreezeConsumers {
   readonly agentOrders: Pick<AgentOrders, 'applySelfFreeze'> | null;
   readonly ownAgentTrading: Pick<OwnAgentTrading, 'applySelfFreeze'> | null;
   readonly recurringBuys?: Pick<RecurringBuys, 'applySelfFreeze'> | null;
-  readonly venueGrid?: Pick<VenueGrid, 'applySelfFreeze'> | null;
   readonly venueAutoTopUp?: Pick<VenueAutoTopUp, 'applySelfFreeze'> | null;
   readonly venueProtections?: Pick<VenueProtections, 'applySelfFreeze'> | null;
   readonly venueSpotConditionals?: Pick<VenueSpotConditionals, 'applySelfFreeze'> | null;
@@ -27,7 +25,6 @@ async function applySelfFreeze(consumers: SelfFreezeConsumers, userId: string): 
     consumers.agentOrders?.applySelfFreeze(userId),
     consumers.ownAgentTrading?.applySelfFreeze(userId),
     consumers.recurringBuys?.applySelfFreeze(userId),
-    consumers.venueGrid?.applySelfFreeze(userId),
     consumers.venueAutoTopUp?.applySelfFreeze(userId),
     consumers.venueProtections?.applySelfFreeze(userId),
     consumers.venueSpotConditionals?.applySelfFreeze(userId),

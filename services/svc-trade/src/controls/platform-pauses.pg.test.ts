@@ -66,21 +66,21 @@ describe('the platform pause of bots takes two founders', () => {
   it('refuses the founder who asked, then stops exactly the scopes a second founder confirms', async () => {
     const { desk, ask, confirm } = harness();
     const scopes: PauseScopeInput[] = [
-      { kind: 'bot_type', value: 'grid' },
+      { kind: 'bot_type', value: 'dca' },
       { kind: 'symbol', value: 'BTC/USDT' },
     ];
     const requestIds = [];
     for (const scope of scopes) requestIds.push(await ask('pause', scope));
     for (const id of requestIds) await expect(confirm(FOUNDER_A, id)).rejects.toMatchObject({ code: 'approval_mismatch' });
     const none = await desk.snapshot();
-    expect(newBotPausedReason(none, 'grid', 'BTC/USDT', MARKET_ID)).toBeNull();
+    expect(newBotPausedReason(none, 'dca', 'BTC/USDT', MARKET_ID)).toBeNull();
 
     for (const id of requestIds) expect(await confirm(FOUNDER_B, id)).toMatchObject({ status: 'applied', confirmedBy: FOUNDER_B });
     for (const id of requestIds) await confirm(FOUNDER_B, id);
     expect(await audits()).toEqual(['copy_bots.pause', 'copy_bots.pause']);
 
     const on = await desk.snapshot();
-    expect(newBotPausedReason(on, 'grid', 'ETH/USDT')).toContain('New grid bots are paused');
+    expect(newBotPausedReason(on, 'dca', 'ETH/USDT')).toContain('New dca bots are paused');
     expect(newBotPausedReason(on, 'twap', 'BTC/USDT')).toContain('Bots on BTC/USDT are paused');
     expect(newBotPausedReason(on, 'twap', 'ETH/USDT')).toBeNull();
   });
@@ -88,7 +88,7 @@ describe('the platform pause of bots takes two founders', () => {
   // Catches: an approval the asker gave themselves passing as the second founder's.
   it('refuses an approval given by the founder who asked, and pauses nothing', async () => {
     const { desk, ask, confirm } = harness();
-    const id = await ask('pause', { kind: 'bot_type', value: 'grid' }, FOUNDER_A, FOUNDER_B);
+    const id = await ask('pause', { kind: 'bot_type', value: 'dca' }, FOUNDER_A, FOUNDER_B);
     await expect(confirm(FOUNDER_B, id)).rejects.toMatchObject({ code: 'approval_mismatch' });
     expect((await desk.snapshot()).botTypes.size).toBe(0);
     expect(await audits()).toEqual([]);
@@ -97,10 +97,10 @@ describe('the platform pause of bots takes two founders', () => {
   // Catches: one founder lifting a pause alone, or a resume that lifts more than its own scope.
   it('a resume takes two founders too, and lifts only its own scope', async () => {
     const { desk, ask, confirm } = harness();
-    for (const value of ['grid', 'twap']) await confirm(FOUNDER_B, await ask('pause', { kind: 'bot_type', value }));
-    const id = await ask('resume', { kind: 'bot_type', value: 'grid' });
+    for (const value of ['dca', 'twap']) await confirm(FOUNDER_B, await ask('pause', { kind: 'bot_type', value }));
+    const id = await ask('resume', { kind: 'bot_type', value: 'dca' });
     await expect(confirm(FOUNDER_A, id)).rejects.toMatchObject({ code: 'approval_mismatch' });
-    expect([...(await desk.snapshot()).botTypes].sort()).toEqual(['grid', 'twap']);
+    expect([...(await desk.snapshot()).botTypes].sort()).toEqual(['dca', 'twap']);
     await confirm(FOUNDER_B, id);
     expect([...(await desk.snapshot()).botTypes]).toEqual(['twap']);
   });

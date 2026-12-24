@@ -65,7 +65,7 @@ const BOTS: Readonly<Record<string, Words>> = {
   'trade.algo_principal_unavailable': { title: 'The schedule can’t act for you right now', body: 'Nothing was changed. Try again later.' },
 };
 
-const GRID: Readonly<Record<string, Words>> = {
+const RECURRING: Readonly<Record<string, Words>> = {
   'trade.bots_paused_by_platform': {
     title: 'Paused by the platform',
     body: 'The platform has paused new bots of this type or on this market. Bots already running keep running. Nothing was created.',
@@ -77,204 +77,6 @@ const GRID: Readonly<Record<string, Words>> = {
   'trade.bots_verification_level_not_set': {
     title: 'Bots are closed: no verification level is set',
     body: 'The platform hasn’t set the verification level bots need, so no one can start a bot. Nothing was created.',
-  },
-  'trade.grid_request_key_invalid': { title: 'This request can’t be sent', body: 'Refresh the page and try again. Nothing was created.' },
-  'trade.grid_request_conflict': {
-    title: 'That request already made a different bot',
-    body: 'We kept the first bot. Check My bots. Nothing new was created.',
-  },
-  'trade.grid_market_not_found': { title: 'That market isn’t listed', body: 'Choose a market from the list. Nothing was created.' },
-  'trade.grid_market_not_spot': {
-    title: 'That market isn’t open for spot trading',
-    body: 'Choose an open spot market. Nothing was created.',
-  },
-  'trade.bots_grid_bounds_not_set': {
-    title: 'Enter both bounds',
-    body: 'Lower price and Upper price are both required and must be above zero. Nothing was created.',
-  },
-  'trade.bots_grid_bounds_band_not_set': {
-    title: 'The allowed price range isn’t set',
-    body: 'The platform hasn’t set how far the bounds may be from the market price, so no grid bot can start. Nothing was created.',
-  },
-  'trade.bots_grid_bounds_out_of_band': {
-    title: 'A bound is too far from the market price',
-    body: 'Keep Lower price and Upper price within the distance shown under the market. Nothing was created.',
-  },
-  'trade.grid_investment_required': {
-    title: 'Enter an Investment',
-    body: 'Investment is required and must be above zero. Nothing was created.',
-  },
-  'trade.grid_count_required': { title: 'Enter Grids', body: 'Say how many grid levels to place. Nothing was created.' },
-  'trade.grid_bounds_inverted': {
-    title: 'Lower price must be below Upper price',
-    body: 'Swap or change the bounds. Nothing was created.',
-  },
-  'trade.grid_count_range_not_set': {
-    title: 'The allowed grid count isn’t set',
-    body: 'The platform hasn’t set how many grid levels a bot may use, so no grid bot can start. Nothing was created.',
-  },
-  'trade.bots_grid_count_out_of_range': {
-    title: 'Grids is out of range',
-    body: 'Choose a grid count inside the allowed range shown under the field. Nothing was created.',
-  },
-  'trade.grid_spacing_below_tick': {
-    title: 'The levels are too close together',
-    body: 'At this range the levels would be closer than the market’s price step. Widen the range or use fewer grids. Nothing was created.',
-  },
-  'trade.grid_level_below_minimum': {
-    title: 'Each level would be too small',
-    body: 'The investment split across the grids is below the market’s smallest order. Invest more or use fewer grids. Nothing was created.',
-  },
-  'trade.grid_mark_unavailable': {
-    title: 'No market price right now',
-    body: 'A grid is placed around the current bid and ask, and this market has none. Nothing was created.',
-  },
-  'trade.grid_reserve_exceeds_balance': {
-    title: 'Not enough free balance',
-    body: 'The investment is more than you have free after your other bots and copies. Lower it or add funds. Nothing was held.',
-  },
-  'trade.grid_initialization_failed': {
-    title: 'The grid could not start',
-    body: 'Its levels could not all be placed, so every placed order was cancelled and the reserve was released.',
-  },
-  'trade.bots_grid_wallet_required': {
-    title: 'Connect your wallet',
-    body: 'The bot trades on your own venue account, so connect the wallet that holds it. Nothing was created.',
-  },
-  'trade.bots_grid_builder_fee_unapproved': {
-    title: 'Approve our builder fee first',
-    body: 'Every sell the grid places carries our builder fee, so your wallet approves it once on your venue account. Nothing was created.',
-  },
-  'trade.bots_grid_wallet_rejected': {
-    title: 'You rejected the signature',
-    body: 'Your wallet did not sign the agent permission, so the bot placed nothing. Create it again to sign.',
-  },
-  'trade.bots_grid_wallet_failed': {
-    title: 'Your wallet did not answer',
-    body: 'Nothing was signed, so the bot placed nothing. Check your wallet and try again.',
-  },
-  'trade.bots_grid_not_signing': {
-    title: 'The agent permission is no longer asked for',
-    body: 'Refresh to see the bot as it is now. Nothing more was sent.',
-  },
-  'trade.bots_grid_venue_unreadable': {
-    title: 'The venue could not be read',
-    body: 'Your balance on the venue could not be read just now, so nothing was created. Try again in a moment.',
-  },
-  'trade.bots_grid_agent_key_unset': {
-    title: 'Grids on the venue are not set up',
-    body: 'The platform has not set up the key a grid signs with, so no grid runs on the venue. Nothing was created.',
-  },
-  'trade.bots_grid_withdraw_not_permitted': {
-    title: 'A bot can’t withdraw',
-    body: 'Its agent permission can’t withdraw. You withdraw from the venue with your own wallet. Nothing was moved.',
-  },
-  'trade.grid_tick_failed': {
-    title: 'The grid could not check its orders',
-    body: 'It tries again on its next check. Your reserve and orders stay as they are.',
-  },
-  'trade.bots_withdraw_amount_invalid': {
-    title: 'Enter an amount to withdraw',
-    body: 'The amount must be a number above zero. Nothing was withdrawn.',
-  },
-  'trade.bots_withdraw_asset_mismatch': {
-    title: 'This bot’s profit is in another asset',
-    body: 'Withdraw in the asset the bot trades against. Nothing was withdrawn.',
-  },
-  'trade.bots_withdraw_cap_unset': {
-    title: 'Withdrawals are closed: no daily limit is set',
-    body: 'The platform hasn’t set a daily withdrawal limit for this asset, so no profit can be withdrawn. Nothing was withdrawn.',
-  },
-  'trade.bots_withdraw_cap_exceeded': {
-    title: 'Over your daily withdrawal limit',
-    body: 'This amount is more than you have left to withdraw today. Lower it or try again tomorrow. Nothing was withdrawn.',
-  },
-  'trade.bots_withdraw_exceeds_profit': {
-    title: 'More than the bot’s profit',
-    body: 'You can withdraw only the profit the bot has made, not its investment. Lower the amount. Nothing was withdrawn.',
-  },
-  'trade.bots_withdraw_exceeds_balance': {
-    title: 'More than you have free',
-    body: 'Part of this profit is held in open orders or in the coin the bot bought. Lower the amount. Nothing was changed.',
-  },
-  'trade.bots_withdraw_reserve_released': {
-    title: 'This bot has stopped',
-    body: 'It no longer sets anything aside, so there is nothing to withdraw here.',
-  },
-  'trade.bots_withdraw_conflict': {
-    title: 'That request was already used for a different withdrawal',
-    body: 'Close this and start again. Nothing more was withdrawn.',
-  },
-  'identity.step_up_required': {
-    title: 'Confirm it’s you first',
-    body: 'This withdrawal needs a passkey or authenticator code for this exact amount. Nothing was withdrawn.',
-  },
-  'identity.step_up_unavailable': {
-    title: 'We can’t confirm it’s you right now',
-    body: 'The confirmation service isn’t answering, so nothing was withdrawn. Try again later.',
-  },
-  'trade.grid_not_found': { title: 'We couldn’t find that grid bot', body: 'Check My bots.' },
-  'trade.grid_request_invalid': { title: 'This grid request is incomplete', body: 'Check each field and try again.' },
-  'trade.grid_direction_not_built': {
-    title: 'Only a neutral grid can run',
-    body: 'Long and short grids aren’t built. Choose a neutral grid.',
-  },
-  'trade.grid_settlement_not_built': {
-    title: 'A stop keeps what the bot bought',
-    body: 'Selling the bought coins when the bot stops isn’t built. Stop it and keep them.',
-  },
-  'trade.api_withdraw_not_allowed': {
-    title: 'No API key or bot can withdraw',
-    body: 'Withdraw from the venue with your own wallet: you sign it there. Nothing was moved.',
-  },
-  'trade.grid_not_running': { title: 'This grid bot has already stopped', body: 'Refresh to see its final state.' },
-  'trade.bots_grid_topup_amount_invalid': {
-    title: 'Enter an amount to top up',
-    body: 'The amount must be a number above zero. Nothing was changed.',
-  },
-  'trade.bots_grid_topup_quote_only': {
-    title: 'A grid is topped up in its quote coin only',
-    body: 'A grid invests the coin it buys with, the one its investment is shown in. Choose that coin. Nothing was changed.',
-  },
-  'trade.bots_grid_topup_exceeds_free': {
-    title: 'More than you have free',
-    body: 'A top-up can use only what is free after your other bots and copies, shown as Free to add. Lower the amount. Nothing was changed.',
-  },
-  'trade.bots_grid_topup_conflict': {
-    title: 'That request was already used for a different top-up',
-    body: 'Close this and start again. Nothing more was added.',
-  },
-  'trade.bots_grid_trailing_shift_limit_required': {
-    title: 'Enter a shift limit.',
-    body: 'Trailing needs a shift limit: how far, in percent, the grid may move in all. Nothing was changed.',
-  },
-  'trade.bots_grid_trailing_shift_limit_invalid': {
-    title: 'The shift limit is out of range',
-    body: 'Enter a percent above 0 and at most 100. Nothing was changed.',
-  },
-  'trade.bots_grid_min_count_invalid': {
-    title: 'The minimum grid count must be a whole number',
-    body: 'Enter a whole number of at least 2. Nothing was changed.',
-  },
-  'trade.bots_grid_min_count_above_count': {
-    title: 'The minimum can’t be more than the grid count.',
-    body: 'Enter a minimum no larger than this grid’s grid count, shown above. Nothing was changed.',
-  },
-  'trade.bots_grid_trailing_not_built': {
-    title: 'Trailing isn’t built',
-    body: 'Your settings passed every check, but a grid can’t trail the price. It keeps its range. Nothing was changed.',
-  },
-  'trade.bots_grid_rsi_source_not_set': {
-    title: 'An RSI exit can’t be saved',
-    body: 'No RSI source is connected, so the bot can’t read RSI. Nothing was saved.',
-  },
-  'trade.bots_grid_exit_price_invalid': {
-    title: 'Check the exit prices',
-    body: 'Each exit is a price above zero, and the falls-to price must be below the rises-to price. Nothing was saved.',
-  },
-  'trade.bots_grid_idle_yield_unwired': {
-    title: 'Earning on idle funds isn’t connected',
-    body: 'A grid earns on its idle funds only through the bank’s earn service, which isn’t connected here. Nothing was moved.',
   },
   'trade.recurring_weights_not_100': {
     title: 'The weights must add up to 100%',
@@ -330,16 +132,12 @@ const GRID: Readonly<Record<string, Words>> = {
     title: 'Your wallet could not sign',
     body: 'Nothing is bought until your wallet signs the permission. Try again.',
   },
-  'trade.grid_unavailable': {
-    title: 'Grid bots aren’t available right now',
-    body: 'The grid service isn’t switched on here. Nothing was created.',
-  },
 };
 
 export function roomRefusal(failure: Extract<ApiResult<unknown>, { ok: false }>): RefusalCopy & { code: string | null } {
   if (isVerifyFirst(failure)) return { ...refusalCopy('denied.kyc_required', { gap: failure.messageCopy?.gap }), code: null };
   const code = failure.code ?? null;
-  const words = code ? (BOTS[code] ?? GRID[code] ?? DEVICE[code]) : undefined;
+  const words = code ? (BOTS[code] ?? RECURRING[code] ?? DEVICE[code]) : undefined;
   if (words) return { ...words, code };
   if (failure.reason === 'aborted' && failure.message) return { title: 'Not sent', body: failure.message, code };
   if (failure.reason === 'unreachable') {
@@ -358,5 +156,3 @@ export function roomRefusal(failure: Extract<ApiResult<unknown>, { ok: false }>)
   if (failure.reason === 'unauthorized') return { ...refusalCopy('auth.unauthorized'), code };
   return { ...refusalCopy(code ?? 'unknown'), code };
 }
-
-export const KNOWN_ROOM_CODES: readonly string[] = [...Object.keys(BOTS), ...Object.keys(GRID)];

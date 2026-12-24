@@ -108,26 +108,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
     // (trade.bots_verification_level_not_set, algo/bots-verification.ts), which a unit test keeps proving.
     // `LOCAL_STACK_TRADE_BOTS_LEVEL=blank` on a restart leaves it blank, so J-copy-bots-otc-14 #2 sees every bot refused.
     TRADE_BOTS_VERIFICATION_LEVEL: process.env.LOCAL_STACK_TRADE_BOTS_LEVEL === 'blank' ? '' : testValue('TRADE_BOTS_VERIFICATION_LEVEL'),
-    // LOCAL TEST, not owner decisions: the grid counts a spot grid bot may use. Either blank refuses every grid create
-    // (trade.grid_count_range_not_set, grid/policy.ts); production stays blank until the owner sets them.
-    TRADE_GRID_COUNT_MIN: testValue('TRADE_GRID_COUNT_MIN'),
-    TRADE_GRID_COUNT_MAX: testValue('TRADE_GRID_COUNT_MAX'),
-    // LOCAL TEST, not an owner decision: how far a grid bound may sit from the market price. Blank refuses every grid
-    // create (trade.bots_grid_bounds_band_not_set, grid/policy.ts); production stays blank until the owner sets it.
-    // `LOCAL_STACK_TRADE_GRID_BAND=blank` on a restart leaves it blank, so J-copy-bots-otc-14 #4 sees that refusal.
-    TRADE_GRID_BOUNDS_MAX_DISTANCE_BPS:
-      process.env.LOCAL_STACK_TRADE_GRID_BAND === 'blank' ? '' : testValue('TRADE_GRID_BOUNDS_MAX_DISTANCE_BPS'),
-    // LOCAL TEST, not an owner decision: the daily cap on grid bot profit withdrawals (owner setting
-    // trade.bots_withdraw_daily_cap). Blank refuses every withdrawal (trade.bots_withdraw_cap_unset, grid/policy.ts);
-    // production stays blank until the owner sets it. `LOCAL_STACK_TRADE_BOTS_WITHDRAW_CAP=blank` on a restart leaves it
-    // blank, so J-copy-bots-otc-14 #7 sees that refusal.
-    TRADE_BOTS_WITHDRAW_DAILY_CAP:
-      process.env.LOCAL_STACK_TRADE_BOTS_WITHDRAW_CAP === 'blank' ? '' : testValue('TRADE_BOTS_WITHDRAW_DAILY_CAP'),
     // LOCAL TEST, not an owner decision: the cap on what one recurring buy may invest in all once topped up by API (owner
     // setting trade.recurring_topup_cap). Blank refuses every top-up (trade.recurring_topup_cap_unset, recurring/policy.ts);
     // production stays blank until the owner sets it.
     TRADE_RECURRING_TOPUP_CAP: testValue('TRADE_RECURRING_TOPUP_CAP'),
-    // LOCAL TEST, not an owner decision: the jobs that move a venue grid, a recurring buy and a person's own agent plan
+    // LOCAL TEST, not an owner decision: the jobs that move a recurring buy and a person's own agent plan
     // run on TEST money. Production leaves them off until an operator turns them on.
     // LOCAL_STACK_TRADE_ALGO_JOBS=off restarts trade with them off.
     TRADE_ALGO_JOBS_ENABLED: process.env.LOCAL_STACK_TRADE_ALGO_JOBS === 'off' ? 'off' : 'on',

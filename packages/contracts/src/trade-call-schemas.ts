@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { venueGridSchema } from './trade-grid-procedures.js';
 
 export const deskQuarantine = z.object({ operatorId: z.string(), reason: z.string(), at: z.string(), requestId: z.string() });
 
@@ -129,25 +128,7 @@ export const signalWebhookFields = {
 
 export const signalWebhookCreatedAnswer = z.object({ ...signalWebhookFields, token: z.string().nullable() });
 
-export const gridAnswer = venueGridSchema;
-
 export const decimalOrBlank = z.string().max(64).optional().nullable();
-
-export const gridWithdrawalAnswer = z.object({
-  withdrawalId: z.string(),
-  botId: z.string(),
-  asset: z.string(),
-  amount: z.string(),
-  profitBefore: z.string(),
-  profitAfter: z.string(),
-  reserveBefore: z.string(),
-  reserveAfter: z.string(),
-  dailyCap: z.string(),
-  capUsed: z.string(),
-  capRemaining: z.string(),
-  stepUpEventId: z.string(),
-  appliedAt: z.string(),
-});
 
 export const ALGO_API_STATES = ['live', 'effective', 'partially_effective', 'canceled', 'order_failed'] as const;
 

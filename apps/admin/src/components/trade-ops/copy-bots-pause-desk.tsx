@@ -127,8 +127,8 @@ export function CopyBotsPauseDesk({ initial, userId }: { initial: Outcome<PauseD
     <div className="flex flex-col gap-4" data-room="copy-bots-pauses">
       <p className="text-sm text-fg-2">
         Pause new bots by type, or all bots on a symbol. Open positions keep running: a pause closes none of them. On a paused symbol a TWAP
-        waits and goes on after the pause, a recurring buy skips the buys that fall due, and a grid bot stops for good and its open orders
-        are cancelled. Every pause and every resume needs a second founder.
+        waits and goes on after the pause, and a recurring buy skips the buys that fall due. Every pause and every resume needs a second
+        founder.
       </p>
       {read.kind !== 'ok' ? <OutcomeNotice outcome={read} /> : null}
       {notice ? <OutcomeNotice outcome={notice.outcome} doneText={notice.doneText} /> : null}
