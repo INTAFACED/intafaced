@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
+import { TRADING_SESSION_HOURS } from '@intafaced/contracts/protocol-trading-session';
 import { uiCopy } from '../../../shared/ui-copy';
 import {
   bindLiveKey,
@@ -46,6 +47,8 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
         const kept = heldKey(userId);
         const next = bindLiveKey(userId, answer.data.current, kept) ?? (await joinLiveSession(userId, answer.data.current, kept));
         if (next && !signal.aborted) setHeld(next);
+        else if (kept && !signal.aborted && keyFor(answer.data.current, kept) === 'use')
+          setHeld((now) => (now?.address === kept.address ? now : kept));
       }
       return answer.ok ? { ...answer, data: { ...answer.data, after } } : answer;
     },
@@ -56,6 +59,8 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
   const live = on && read.data && keyFor(current, held) === 'use' ? held : null;
   const signing: SessionSigning = useMemo(() => ({ tradesSignedBy, live }), [tradesSignedBy, live]);
   const replaces = read.data?.next?.replaces ?? null;
+  const lastsSeconds = read.data?.lastsSeconds ?? TRADING_SESSION_HOURS * 3600;
+  const keptHere = read.data?.keptInBrowser === true;
   // A read that began before the approval was answered knows nothing of it, so it says nothing about it.
   const approval = sent && (sent.answer === null || (read.data?.after ?? 0) < sent.nth) ? sent : null;
   const sending = useCallback(() => setSent({ answer: null }), []);
@@ -69,6 +74,8 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
     failure: read.failure,
     current,
     replaces,
+    lastsSeconds,
+    keptHere,
     held,
     setHeld,
     reload: read.reload,
@@ -347,7 +354,7 @@ export function VenueSessionPanel({
       {line ? (
         <p role="status" data-testid="venue-session-line" data-session={line.line}>
           {lineText()}
-          {line.line === 'live' && (standing || whyFolded) ? ` ${t('Session keeps')}` : null}
+          {line.line === 'live' && (standing || whyFolded) ? ` ${t(session.keptHere ? 'Session kept here' : 'Session keeps')}` : null}
         </p>
       ) : sent ? (
         <p role="status" data-testid="venue-session-line" data-session="sent">

@@ -716,6 +716,7 @@ export interface UserVenueDoorDeps {
   readonly tradeLimit?: TradeLimitGuard;
   readonly tradingRestriction?: TradingRestrictionRead;
   readonly liveSignIns?: LiveSignInsRead;
+  readonly rememberSeconds?: number | null;
   readonly kycGates?: KycGatesRead;
   readonly paidSignatures?: PaidSignatureGate;
   readonly walletConnection?: VenueWalletConnectionGate;
@@ -1140,8 +1141,14 @@ export class UserVenueDoor {
     readonly store: Omit<PreparedActionStore, 'signOnce'>;
     readonly now: () => Date;
     readonly liveSignIns: LiveSignInsRead;
+    readonly rememberSeconds: number | null;
   } {
-    return { store: this.deps.store, now: this.deps.now, liveSignIns: this.deps.liveSignIns ?? (async () => 'unknown') };
+    return {
+      store: this.deps.store,
+      now: this.deps.now,
+      liveSignIns: this.deps.liveSignIns ?? (async () => 'unknown'),
+      rememberSeconds: this.deps.rememberSeconds ?? null,
+    };
   }
 
   async venue(): Promise<ConnectedUserVenue> {

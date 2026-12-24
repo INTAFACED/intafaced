@@ -62,6 +62,7 @@ function world(
     sendTakesMs?: number;
     liveSignIns?: LiveSignInsRead;
     recoverSigner?: RecoverSigner;
+    rememberSeconds?: number;
   } = {},
 ) {
   let now = new Date('2026-11-09T10:00:00.000Z');
@@ -119,7 +120,13 @@ function world(
     listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
   });
   const signedIn = new Set<string>();
-  const sessions = new SessionKeys({ door, store, now: clock, liveSignIns: opts.liveSignIns ?? (async () => signedIn) });
+  const sessions = new SessionKeys({
+    door,
+    store,
+    now: clock,
+    liveSignIns: opts.liveSignIns ?? (async () => signedIn),
+    rememberSeconds: opts.rememberSeconds ?? null,
+  });
   const account = { venueId: sim.venue.id, owner, subAccount: null };
   sim.deposit(account, 'USDC', a('100000'), 'test:session-key:usdc');
   let ownerPrompts = 0;
@@ -256,6 +263,20 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(next.started.sessionId).toBe(`${SIGN_IN_A}.2`);
     expect(next.key.address).not.toBe(key.address);
     expect((await placeWithSessionKey(w, p, next.key)).outcome).toMatchObject({ accepted: true });
+  });
+
+  it('on the beta a key made today still places an order a month later, and ends after its 90 days; the browser is told both', async () => {
+    const DAY = 86_400_000;
+    const w = world({ rememberSeconds: 90 * 86_400 });
+    await approveBuilderFee(w);
+    const { key, p } = await startSession(w);
+    expect(await w.sessions.status(p, owner)).toMatchObject({ lastsSeconds: 90 * 86_400, keptInBrowser: true });
+    w.advance(31 * DAY);
+    expect((await w.sessions.status(p, owner)).current?.state).toBe('live');
+    expect((await placeWithSessionKey(w, p, key)).outcome).toMatchObject({ accepted: true });
+    w.advance(59 * DAY + 1);
+    expect(await refusal(placeWithSessionKey(w, p, key))).toBe('signer_not_authorised');
+    expect(await world().sessions.status(p, owner)).toMatchObject({ lastsSeconds: 8 * 3600, keptInBrowser: false });
   });
 
   it('ending the session revokes the key on the venue; an order signed by it is refused; it is never approved again, by any route', async () => {

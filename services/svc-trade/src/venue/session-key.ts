@@ -57,6 +57,9 @@ export interface SessionStatus {
   readonly current: SessionKeyView | null;
   readonly next: { readonly replaces: SessionReplaced | null };
   readonly places: SessionPlaces;
+  readonly lastsSeconds: number;
+  /** The browser may keep the key, so that a reload or another day asks for no new one. Only ever true on the beta. */
+  readonly keptInBrowser: boolean;
   readonly asOf: Date;
 }
 
@@ -65,6 +68,8 @@ export interface SessionKeysDeps {
   readonly store: Pick<PreparedActionStore, 'listByPrefix' | 'recordOutcome'>;
   readonly now: () => Date;
   readonly liveSignIns: LiveSignInsRead;
+  /** How long a new trading key lives where the browser is remembered (the beta, `betaShortcuts`). Null: SESSION_KEY_TTL_MS. */
+  readonly rememberSeconds?: number | null;
 }
 
 interface SlotFacts {
@@ -106,6 +111,14 @@ function refusePlacesFull(places: SessionPlaces): never {
 
 export class SessionKeys {
   constructor(private readonly deps: SessionKeysDeps) {}
+
+  private get remembered(): number | null {
+    return this.deps.rememberSeconds ?? null;
+  }
+
+  private get ttlMs(): number {
+    return this.remembered === null ? SESSION_KEY_TTL_MS : this.remembered * 1000;
+  }
 
   private sid(principal: Principal): string {
     assertInteractive(principal, 'approve_agent');
@@ -287,6 +300,8 @@ export class SessionKeys {
       current: this.runningOrLatest(sid, { all, ends, agents }),
       next: { replaces: this.slot(sid, all, { agents, limit: places.limit, live }).replaces },
       places,
+      lastsSeconds: this.ttlMs / 1000,
+      keptInBrowser: this.remembered !== null,
       asOf: agents.asOf,
     };
   }
@@ -342,7 +357,7 @@ export class SessionKeys {
     if (places.full) refusePlacesFull(places);
     const n = (this.latestOf(every, sid)?.n ?? 0) + 1;
     const key = `${this.prefix(principal, venue.venue.id)}${sid}.${n}`;
-    const validUntil = new Date(this.deps.now().getTime() + SESSION_KEY_TTL_MS);
+    const validUntil = new Date(this.deps.now().getTime() + this.ttlMs);
     const answer = await this.deps.door.prepare(
       principal,
       {

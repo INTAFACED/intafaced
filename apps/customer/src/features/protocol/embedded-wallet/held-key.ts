@@ -16,6 +16,8 @@ export const heldSchema = z.object({
   session: z.string().min(1).optional(),
 });
 
+export const keptSchema = z.object({ address, privateKey, session: z.string().min(1) });
+
 export const lanesGivenSchema = z.object({ address, given: z.number().int().nonnegative() });
 
 const hex = (bytes: number) => z.string().regex(new RegExp(`^[0-9a-f]{${bytes * 2}}$`));

@@ -94,7 +94,7 @@ import { createPreferencesRouter } from './preferences/preferences-router.js';
 import { createMembershipRouter } from './membership/membership-router.js';
 import { OAuthService } from './oauth/oauth.js';
 import { createOAuthRouter } from './oauth/oauth-router.js';
-import { edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { createIdentityRequestContext, configuredIdentityOperationOwners } from './controls/founder-context.js';
 import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
@@ -352,12 +352,14 @@ const authKeyRing = new AuthKeyRing(sql, env.JWT_ACCESS_SECRET, parseAuthKeys(en
 await authKeyRing.refresh();
 authKeyRing.start();
 
+const shortcuts = betaShortcuts();
+const refreshTtlSeconds = shortcuts.rememberSeconds ?? env.JWT_REFRESH_TTL_SECONDS;
 const accessTokenConfig = authKeyRing.tokenConfig({
   secret: env.JWT_ACCESS_SECRET,
   issuer: env.JWT_ISSUER,
   audience: env.JWT_AUDIENCE,
   accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
-  refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
+  refreshTtlSeconds,
 });
 const apiKeyCapByTier = parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER);
 const auth = new AuthService(
@@ -495,7 +497,7 @@ auth.useLoginCodePolicy({
 auth.useMfaResetWait(env.IDENTITY_MFA_RESET_WAIT_SECONDS);
 auth.useSupportRecoveryLinkTtl(env.IDENTITY_SUPPORT_RECOVERY_LINK_TTL_SECONDS);
 auth.useNewDevicePolicy({
-  check: env.IDENTITY_NEW_DEVICE_CHECK === 'on',
+  check: env.IDENTITY_NEW_DEVICE_CHECK === 'on' && !shortcuts.trustNewDevice,
   flowTtlSeconds: env.IDENTITY_NEW_DEVICE_TTL_SECONDS,
   maxAttempts: env.IDENTITY_NEW_DEVICE_MAX_ATTEMPTS,
   trustedTtlSeconds: env.IDENTITY_TRUSTED_DEVICE_TTL_SECONDS,
@@ -800,7 +802,7 @@ export const appRouter = mergeRouters(
   createSessionFamiliesRouter(sql),
   createSessionSettingsRouter(sql, sessionLimits, {
     accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
-    refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
+    refreshTtlSeconds,
   }),
   createListSessionsRouter(sql),
   createPanicRevokeRouter(sql),

@@ -337,6 +337,8 @@ export function TradingSession(props: {
         const kept = heldKey(userId);
         const next = bindLiveKey(userId, answer.data.current, kept) ?? (await joinLiveSession(userId, answer.data.current, kept));
         if (next && !signal.aborted) setHeld(next);
+        else if (kept && !signal.aborted && keyFor(answer.data.current, kept) === 'use')
+          setHeld((now) => (now?.address === kept.address ? now : kept));
       }
       return answer;
     },
