@@ -1,0 +1,17 @@
+{"at":"2026-12-24T04:08:23.120Z","a":["api","repos/INTAFACED/intafaced/issues/16784","--jq","{title,state,labels:[.labels[].name],assignees:[.assignees[].login],user:.user.login,body}"]}
+{"at":"2026-12-24T04:08:23.157Z","a":["api","repos/INTAFACED/intafaced/issues/16784/comments","--jq",".[]|{user:.user.login,created_at,body}"]}
+{"at":"2026-12-24T04:08:25.267Z","a":["api","repos/INTAFACED/intafaced/issues/16784"]}
+{"at":"2026-12-24T04:08:25.292Z","a":["api","repos/INTAFACED/intafaced/issues/16784/comments"]}
+{"at":"2026-12-24T04:08:25.321Z","a":["api","repos/INTAFACED/intafaced","--jq","{full_name,private,allow_auto_merge,permissions}"]}
+{"at":"2026-12-24T04:08:32.745Z","a":["api","repos/INTAFACED/intafaced/branches/fix%2F16784","--jq","{name,sha:.commit.sha}"]}
+{"at":"2026-12-24T04:08:33.089Z","a":["api","repos/INTAFACED/intafaced/issues/16784"]}
+{"at":"2026-12-24T04:08:43.829Z","a":["api","repos/INTAFACED/intafaced/git/ref/heads/main"]}
+{"at":"2026-12-24T04:08:43.865Z","a":["api","repos/INTAFACED/intafaced/git/ref/heads/fix/16784"]}
+{"at":"2026-12-24T04:08:43.894Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&per_page=20"]}
+{"at":"2026-12-24T04:17:34.476Z","a":["api","repos/INTAFACED/intafaced/branches/fix%2F16784","--jq",".commit.sha"]}
+{"at":"2026-12-24T04:17:34.501Z","a":["api","repos/INTAFACED/intafaced/pulls?state=open&head=INTAFACED:fix/16784","--jq","length"]}
+{"at":"2026-12-24T04:17:34.542Z","a":["pr","view","--json","url"]}
+{"at":"2026-12-24T04:17:51.818Z","a":["api","-X","POST","repos/INTAFACED/intafaced/pulls","-f","title=fix(venue-hyperliquid): a pair of two dollar coins shows the fifth of the fee the exchange really takes","-f","head=fix/16784","-f","base=main","-F","draft=false","-F","body=@/tmp/claude-0/-home-user-intafaced/fb4834b0-9071-51c6-aaeb-568dd24f4dc8/scratchpad/pr.md"]}
+{"at":"2026-12-24T04:17:51.853Z","a":["pr","view","fix/16784","--json","url"]}
+{"at":"2026-12-24T04:18:00.656Z","a":["api","-X","PUT","repos/INTAFACED/intafaced/pulls/99999/ccr/auto_merge","-f","merge_method=squash"]}
+{"at":"2026-12-24T04:18:00.682Z","a":["api","repos/INTAFACED/intafaced/pulls/99999","--jq","{number,state,draft,auto_merge,head:.head,base:.base.ref,title}"]}

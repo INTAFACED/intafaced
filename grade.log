@@ -1,0 +1,50 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/auth, @intafaced/config, @intafaced/contracts, @intafaced/ledger-client, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 7 packages
+   • Remote caching disabled
+
+
+ Tasks:    7 successful, 7 total
+Cached:    6 cached, 7 total
+  Time:    479ms 
+
+
+ RUN  v4.1.12 /home/user/intafaced/packages/venue-hyperliquid
+
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+venue account: margin on the perp DEX xyz left not known: hyperliquid-testnet: venue_down: info clearinghouseState failed: xyz down
+perpetual prices: xyz dex left out: hyperliquid-testnet: venue_down: info metaAndAssetCtxs failed: xyz down
+perpetual prices: main dex left out: hyperliquid-testnet: venue_down: info metaAndAssetCtxs failed: all down
+perpetual prices: xyz dex left out: hyperliquid-testnet: venue_down: info metaAndAssetCtxs failed: all down
+venue listing: open interest cap for xyz:TSLA left not known: Malformed amount "NaN" — expected an optionally signed decimal string
+venue listing: funding for xyz:TSLA left not known: Malformed amount "1e-5" — expected an optionally signed decimal string
+venue listing: marks left not known: hyperliquid-testnet: venue_down: info metaAndAssetCtxs answered HTTP 400
+
+ Test Files  1 passed (1)
+      Tests  259 passed (259)
+   Start at  04:18:10
+   Duration  1.79s (transform 300ms, setup 0ms, import 536ms, tests 1.14s, environment 0ms)
+
+hidden tests exit 0
