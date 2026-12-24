@@ -113,7 +113,7 @@ function seenNow(get: Get): Answer<Seen> {
   };
 }
 
-const have: Live<Have> = live(account.whose, (get) => {
+export const have: Live<Have> = live(account.whose, (get) => {
   const seen = seenNow(get);
   return map(seen, (now) => haveOf(now, has(seen) ? seen.at : Date.now()));
 });
