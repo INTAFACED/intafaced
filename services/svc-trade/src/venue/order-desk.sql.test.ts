@@ -34,6 +34,7 @@ const order = (nonce: string): PreparedVenueAction => ({
     timeInForce: 'GTC',
     reduceOnly: false,
     clientOrderKey: `order:${USER}:desk:${nonce}`,
+    builderFee: null,
   },
   nonce,
   venueClientOrderId: `0x${nonce}`,

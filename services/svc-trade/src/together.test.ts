@@ -25,7 +25,7 @@ const as = (userId: string, more: Partial<Principal> = {}) => {
 };
 
 /** Somebody's own rows, a door only for services, a stream and a slow read, each deciding by itself who may see it. */
-function service({ readsOnly = false, now = () => 5_000 } = {}) {
+function service({ readsOnly = false, now = (): number => 5_000 } = {}) {
   const app = Fastify();
   if (readsOnly) keepToTogether(app);
   installRouteInventory(app, { edgeSecret: SECRET, serviceName: 'svc-trade' });
@@ -52,7 +52,7 @@ function service({ readsOnly = false, now = () => 5_000 } = {}) {
   });
   attachTogether(app, { requirePrincipal, readsOnly, lateMs: 50, now });
   const ask = async (parts: string[], headers: Record<string, string> = as(ANA)) => {
-    const res = await app.inject({ url: `${TOGETHER_PATH}?${new URLSearchParams(parts.map((part) => ['ask', part]))}`, headers });
+    const res = await app.inject({ url: `${TOGETHER_PATH}?${parts.map((part) => `ask=${encodeURIComponent(part)}`).join('&')}`, headers });
     return { status: res.statusCode, body: res.json() };
   };
   return { ask, app, sent };
