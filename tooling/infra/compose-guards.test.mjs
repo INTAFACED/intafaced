@@ -40,3 +40,14 @@ test('every container that stays up has a limit on its log', () => {
   assert.match(compose.slice(compose.indexOf('\nx-app: &app'), compose.indexOf('\nx-service-env')), /\n  logging: \*logs\n/);
   for (const block of services) assert.match(block, /\n    (logging: \*logs|<<: \*app)\n/, block.trim().split('\n')[0]);
 });
+
+// Catches: a new version that comes up at another address, which leaves everybody with a 502 until somebody restarts nginx.
+test('whatever the site passes calls on to has an address that never changes', () => {
+  const nginx = readFileSync(fileURLToPath(new URL('../../apps/customer/nginx.conf', import.meta.url)), 'utf8').replace(/#.*$/gm, '');
+  const behind = [...new Set([...nginx.matchAll(/\b(svc-[a-z]+):\d+/g)].map((found) => found[1]))];
+  assert.deepEqual(behind.sort(), ['svc-edge', 'svc-ws']);
+  for (const name of behind) {
+    const block = compose.split(/\n(?=  [a-z0-9-]+:\n)/).find((one) => one.startsWith(`  ${name}:\n`));
+    assert.match(block, /\n      front: \{ ipv4_address: 172\.30\.0\.\d+ \}\n/, name);
+  }
+});

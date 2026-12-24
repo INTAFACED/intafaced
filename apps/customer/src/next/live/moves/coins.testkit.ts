@@ -55,6 +55,8 @@ export function world() {
     dollars: dec('1000')! as Scaled,
     coin: dec('0.5')! as Scaled,
     aside: ZERO as Scaled,
+    /** What the wallet said the last time it was asked for something. */
+    turnedDown: {} as Partial<Record<string, string>>,
     /** What the person agreed to pay us at most, in hundredths of a percent. */
     agreed: '10',
     paused: false,
@@ -381,6 +383,7 @@ export function world() {
       },
       missing: () => state.missing,
       offer: (what: string) => ({ words: what, start: async () => undefined }),
+      turnedDown: (what: string) => state.turnedDown[what] ?? null,
       standing,
       box: storage,
       locks,

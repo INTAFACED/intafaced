@@ -291,11 +291,11 @@ export function foundOpen(open: Open): Finding[] {
     near?.urgent ? near : null,
     weakStop(open, 'late'),
     stopless,
-    near?.urgent ? null : near,
     ifItMoves(open, true),
     weakStop(open, 'limit'),
     breakEven(open),
     told ? null : ifItMoves(open, false),
+    near?.urgent ? null : near,
     ifEverythingMoves(open),
   ].flatMap((one) => one ?? []);
 }

@@ -4,7 +4,8 @@
   position: relative;
   transition: width 0.42s var(--ease);
   &.open {
-    width: min(900px, 62vw);
+    /* what stands at the right of the line, up to their name, needs 320px */
+    width: min(900px, 62vw, max(46vw, 100vw - 640px));
   }
   & .say {
     animation-duration: 0.5s;

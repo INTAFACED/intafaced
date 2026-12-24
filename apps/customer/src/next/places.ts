@@ -126,8 +126,10 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
   if (path === PATHS.account) return { room: 'account' };
-  if (path === PARTS['account/security'])
-    return { room: 'account', part: new URLSearchParams(search).get('at') === 'compromised' ? 'compromised' : 'security' };
+  if (path === PARTS['account/security']) {
+    const at = new URLSearchParams(search).get('at');
+    return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
+  }
   if (path === PARTS['account/compromised']) return { room: 'account', part: 'compromised' };
   if (path === PATHS.door) return { room: 'door' };
   if (MAKES.has(path)) return { room: 'door', part: 'new' };

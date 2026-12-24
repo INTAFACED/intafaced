@@ -32,7 +32,7 @@ import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import type { ApiClient } from '../../../shared/api';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
-import type { Allow } from '../access';
+import type { Allow, Offered } from '../access';
 import { cell } from '../cell';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
 import { openAfter, positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
@@ -97,7 +97,7 @@ export interface OrdersDeps {
   /** The order book of a market, when one is on the screen: what a size costs is counted in it. */
   readonly depth?: (market: string) => Depth | null;
   /** The step that gives a permission the ticket asks for, so that a screen can offer it there. */
-  readonly offer?: (what: Allow) => NonNullable<Problem['next']>;
+  readonly offer?: (what: Offered) => NonNullable<Problem['next']>;
   /** The exchange said that this browser may not trade yet. False while nobody knows: then sending finds out, before anything is signed. */
   readonly tradingFirst?: () => boolean;
   /** When the exchange showed what this wallet allowed on this page. A look from before that still says no, and would ask the wallet twice. */

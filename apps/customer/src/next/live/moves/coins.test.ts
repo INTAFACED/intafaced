@@ -360,6 +360,28 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     expect(tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' }).problems[0]!.words).toContain('500.00 USDC lies on the futures side');
   });
 
+  // Catches: somebody who paid in, can't buy a coin with it and is told of no way, or is offered one balance where even that wouldn't pay.
+  it('dollars that lie with the futures come with the step that makes one balance, as long as both together would pay', async () => {
+    const tab = w.tab();
+    const ask = { from: 'USDC', to: 'BTC', give: '100' } as const;
+    const first = () => tab.coins.swap(ask).problems[0];
+    const step = { words: 'balance' };
+    w.state.dollars = ZERO;
+    w.state.aside = dec('500')!;
+    expect(first()).toMatchObject({ field: 'account', next: step });
+    expect(await stepAfter(tab, buying('0.002'))).toMatchObject(step);
+    w.state.dollars = dec('40')!;
+    expect(first()).toMatchObject({ field: 'size', fits: '40', next: step });
+    expect(first()!.words).toContain('You have 40.00 USDC to buy with, and 500.00 USDC on the futures side.');
+    expect(await stepAfter(tab, buying('0.002'))).toMatchObject(step);
+    w.state.turnedDown = { balance: 'You turned it down in your wallet.' };
+    expect(first()).toMatchObject({ words: 'You turned it down in your wallet.', next: step });
+    w.state.aside = dec('59.99')!;
+    expect(first()).toMatchObject({ words: 'You have 40.00 USDC to buy with.', fits: '40' });
+    expect(first()!.next).toBeUndefined();
+    expect(await refusedBy(tab, buying('0.002'))).toBe('next.not_enough');
+  });
+
   it('a wallet that isn’t there, trading that isn’t allowed, and a fee nobody agreed to', async () => {
     const tab = w.tab();
     w.state.agreed = '9';

@@ -132,6 +132,13 @@ const whole = (row: Row | undefined, key: string): number => {
   return value;
 };
 
+type KeptPoint = UserVenueHistoryPoint & { readonly pnl: Amount };
+const pointOf = (row: Row | undefined): KeptPoint => ({
+  at: new Date(whole(row, 'at')),
+  value: BigInt(text(row, 'value')),
+  pnl: BigInt(text(row, 'pnl')),
+});
+
 /** One file owns every practice account. Each change is one transaction that is on disk before anyone is told it happened. */
 export class PracticeStore {
   private readonly db: DatabaseSync;
@@ -363,13 +370,13 @@ export class PracticeStore {
       WHERE owner NOT LIKE ? AND copies.account NOT IN (SELECT account FROM pasts) ORDER BY copies.account DESC`;
     return this.rows(sql, `%${SET_ASIDE}%`).map((r) => {
       const no = whole(r, 'no');
-      return { no, body: thaw<T>(text(r, 'body')), begins: this.points(no, 0)[0] ?? null };
+      return { no, body: thaw<T>(text(r, 'body')), begins: this.firstPoint(no) };
     });
   }
 
   /** What was before the copy, whole and once: a second time changes nothing. */
   keepPast(no: number, { told, fills, fundings, moves, points }: Past): void {
-    const first = this.points(no, 0)[0]?.at.getTime() ?? 0;
+    const first = this.firstPoint(no)?.at.getTime() ?? 0;
     this.atomic(() => {
       if (this.run('INSERT OR IGNORE INTO pasts (account, body) VALUES (?, ?)', no, freeze(told)) !== 1) return;
       fills.forEach((f, seq) => this.run('INSERT INTO past_fills (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
@@ -648,16 +655,21 @@ export class PracticeStore {
     return r ? thaw(text(r, 'body')) : null;
   }
 
-  /** Every point since then, and the last one before it. */
-  points(no: number, since: number): (UserVenueHistoryPoint & { readonly pnl: Amount })[] {
-    const from = 'COALESCE((SELECT MAX(at) FROM points WHERE account = ? AND at < ?), ?)';
-    return this.rows(`SELECT at, value, pnl FROM points WHERE account = ? AND at >= ${from} ORDER BY at`, no, no, since, since).map(
-      (r) => ({
-        at: new Date(whole(r, 'at')),
-        value: BigInt(text(r, 'value')),
-        pnl: BigInt(text(r, 'pnl')),
-      }),
-    );
+  /** What an account was worth since then, beginning with the last point before it: at most `most` points evenly apart, and the newest. */
+  line(no: number, since: number, most: number): KeptPoint[] {
+    const before = this.row('SELECT MAX(at) AS at FROM points WHERE account = ? AND at < ?', no, since)?.at;
+    const from = typeof before === 'number' ? before : since;
+    // An account that trades has a point every five minutes. Only the times are read of them all: the index alone has those.
+    const times = this.rows('SELECT at FROM points WHERE account = ? AND at >= ? ORDER BY at', no, from).map((r) => whole(r, 'at'));
+    const step = Math.max(1, Math.ceil(times.length / most));
+    const kept = times.filter((_, i) => i % step === 0 || i === times.length - 1);
+    const sql = 'SELECT at, value, pnl FROM points WHERE account = ? AND at = ?';
+    return kept.map((at) => pointOf(this.row(sql, no, at)));
+  }
+
+  firstPoint(no: number): KeptPoint | null {
+    const r = this.row('SELECT at, value, pnl FROM points WHERE account = ? ORDER BY at LIMIT 1', no);
+    return r ? pointOf(r) : null;
   }
 
   point(no: number, at: number, p: { readonly value: Amount; readonly pnl: Amount }): void {

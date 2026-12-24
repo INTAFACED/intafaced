@@ -34,7 +34,7 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
-import type { Allow } from '../access';
+import type { Allow, Offered } from '../access';
 import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
@@ -45,7 +45,7 @@ import { cents, coinOf, passedWords, shown } from './words';
 export interface Found extends Problem {
   readonly code: string;
   /** What the person has to allow first. */
-  readonly allow?: Allow;
+  readonly allow?: Offered;
 }
 type Open = Extract<Draft, { do: 'open' }>;
 type Close = Extract<Draft, { do: 'close' }>;

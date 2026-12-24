@@ -1,8 +1,7 @@
 // World: book, restart
-import { test, expect } from './journey.mjs';
-import { coinsOnRecord } from './next-coins.mjs';
-
-import { CHOOSE, chooseWallet, expectFront, openToTrade } from './next-front.mjs';
+import { test } from './journey.mjs';
+import { coinsOnRecord, reviewCoin } from './next-coins.mjs';
+import { expectFront, openToTrade } from './next-front.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 
 const run = nextVenue('spot');
@@ -15,7 +14,6 @@ test('buy a coin and sell part of it from Markets, matching each review and both
   await openToTrade(page, run.read().listed, privateKey);
 
   const granted = new Set();
-  const button = (name) => page.getByRole('button', { name, exact: true });
   await coinsOnRecord(
     page,
     owner,
@@ -27,44 +25,7 @@ test('buy a coin and sell part of it from Markets, matching each review and both
         .getByRole('listbox', { name: 'Markets' })
         .getByRole('option', { name: /\bBTC\b/ })
         .click({ timeout: 30_000 });
-      await page
-        .getByRole('navigation', { name: 'What you can do' })
-        .getByRole('button', { name: buy ? 'Buy' : 'Sell', exact: true })
-        .click({ timeout: 30_000 });
-
-      await page.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ }).fill(typed);
-      const confirm = page.getByRole('button', { name: /^Review\b/, disabled: false });
-      const choices = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
-      for (let step = 0; step <= choices.length; step++) {
-        const next = async () => {
-          if (await confirm.isVisible()) return confirm;
-          for (const name of choices) {
-            const grant = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
-            if (!granted.has(name) && (await grant.isVisible())) return { grant, name };
-          }
-          return null;
-        };
-        let choice;
-        await expect
-          .poll(
-            async () => {
-              choice = await next();
-              return Boolean(choice);
-            },
-            { timeout: 30_000, message: 'Review becomes available without another permission already granted' },
-          )
-          .toBe(true);
-        if (choice === confirm) {
-          await confirm.click();
-          break;
-        }
-        await choice.grant.click();
-        if (choice.name === CHOOSE) await chooseWallet(page);
-        granted.add(choice.name);
-      }
-      const hold = button(buy ? /^Hold to buy .*BTC/i : /^Hold to sell .*BTC/i);
-
-      return { hold, size: page.getByText('Size', { exact: true }).locator('..').locator('b') };
+      return reviewCoin(page, { coin: 'BTC', buy, typed, granted });
     },
     async () => {
       await page.getByRole('tab', { name: 'Home', exact: true }).click();

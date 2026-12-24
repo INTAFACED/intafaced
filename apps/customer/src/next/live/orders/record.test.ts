@@ -91,7 +91,26 @@ it('tells a turn across two price levels in either listing order', () => {
     [next, first],
   ]) {
     expect(recordsOf(rows, [], () => null)).toMatchObject([{ did: 'turned', size: '2', price: '59.5' }]);
+    // The fee line is the whole order. “This close alone” belongs to the first trade.
+    const record = recordsOf(rows, [], () => '-0.05');
+    expect(record[0]!.fee.amount).toBe('0.06');
+    expect(madeBy(record, accepted('2', 'turn'))).toMatchObject({ amount: '-0.05', alone: '-0.03' });
   }
+});
+
+// Catches: the opening share of a single fill counted against the old trade as well as the new one.
+it('assigns a reversal fee once even when the two sides have different sizes', () => {
+  const turn = fill('turn', 1, 2, {
+    positionBefore: '2',
+    amount: '3',
+    price: '61',
+    realisedPnl: '2',
+    venueFee: '0.06',
+    builderFee: '0.03',
+  });
+  const record = recordsOf([turn], [], () => '1.874');
+  expect(record[0]!.fee.amount).toBe('0.09');
+  expect(madeBy(record, accepted('3', 'turn'))).toMatchObject({ amount: '1.874', alone: '1.94' });
 });
 
 // Catches: using the same result twice when two trades end in one millisecond. Both have the same market and time.
