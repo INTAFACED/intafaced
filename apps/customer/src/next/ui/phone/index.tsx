@@ -256,7 +256,7 @@ export default function Phone({ plug, at, leave, out, href, elsewhere }: Product
     if (y > 118) b.dataset['pin'] = '';
     else delete b.dataset['pin'];
   }, []);
-  const [tuner, tune] = useTuner(false);
+  const [tuner, tune] = useTuner();
   /** What stands behind a sheet: the sheet below it that stays, or the page. Null while another sheet above it still holds that back. */
   const behind = (id: number): HTMLElement | null => {
     const s = all.current,

@@ -43,7 +43,6 @@ import { baseOf, coinOf, idOf, known, needs, type Need, type Page } from '../col
 import { told, useSince } from '../glass/since.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Me } from '../glass/me.tsx';
-import { Drop, useTuner } from '../glass/tuner.tsx';
 import { Track } from '../glass/parts.tsx';
 import { Small } from '../glass/small.tsx';
 import { useWould, type TradeThen } from '../glass/would.ts';
@@ -442,8 +441,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
   const p = usePrices(useLive(plug.quotes)),
     who = useKnown(plug.who),
     open = useOpens(),
-    house = useContext(HouseIs),
-    [tuner, tune] = useTuner(false);
+    house = useContext(HouseIs);
   return (
     <header className="top">
       <span className="brand">
@@ -477,7 +475,6 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
       ) : (
         <Me name={who?.name ?? null} known={!!who} leave={house.leave} out={house.out} />
       )}
-      <Drop on={tuner} set={tune} words={false} />
     </header>
   );
 }

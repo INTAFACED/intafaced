@@ -1,9 +1,13 @@
 /** What a press made, from the exchange's own record of its orders: the same on the Mac, on the phone and after a reload. */
-import { cmp } from '../../base/dec.ts';
-import type { Dec, MarketId, OrderRecord, Outcome, Time } from '../../plug.ts';
+import { cmp, mul } from '../../base/dec.ts';
+import type { Dec, Draft, OrderRecord, Outcome, Time } from '../../plug.ts';
 import { useKnown, usePlug } from './kit.tsx';
 
 export interface Made {
+  /** The order itself. Null: none, several, or not read yet (`reads`). */
+  record: OrderRecord | null;
+  /** The exchange's list doesn't have it yet. */
+  reads: boolean;
   /** What it brought, its fees paid: of the whole trade when it ended one, else of this part. Null: it isn't known yet, or it closed nothing. */
   amount: Dec | null;
   /** `amount` says what the whole trade made. */
@@ -12,37 +16,60 @@ export interface Made {
   alone: Dec | null;
   /** When the last of it filled. */
   at: Time | null;
-  fee: OrderRecord['fee'] | null;
-  arrives: { amount: Dec; asset: string } | null;
 }
-const NONE: Made = { amount: null, whole: false, alone: null, at: null, fee: null, arrives: null };
+const NONE: Made = { record: null, reads: false, amount: null, whole: false, alone: null, at: null };
 
-export function madeBy(records: readonly OrderRecord[] | null, out: Outcome): Made {
-  if (!records || out.result !== 'accepted') return NONE;
-  const ids = new Set(out.orders.map((id) => id.toLowerCase())),
-    mine = records.filter((x) => ids.has(x.id.toLowerCase())),
-    one = mine[0];
-  // The list of the exchange can run a moment behind its answer, and a part of an order says nothing about the whole of it. Where
-  // several orders of one press filled, none of them says what the press did.
-  if (!one || mine.length > 1 || cmp(one.size, out.filled) < 0) return NONE;
-  const ended = one.did === 'closed' || one.did === 'turned',
+const ENDS = ['closed', 'turned'],
+  CLOSES = ['made smaller', ...ENDS];
+/** It took something away from a trade that was open, so what that made is its figure. */
+export const closed = (r: OrderRecord): boolean => r.did !== null && CLOSES.includes(r.did);
+
+export function madeOf(r: OrderRecord): Made {
+  const ended = r.did !== null && ENDS.includes(r.did),
     // Until the whole trade is read its last part alone would look like all of it.
-    reads = ended && one.whole === undefined,
-    whole = one.whole ?? null;
+    reads = ended && r.whole === undefined,
+    whole = r.whole ?? null;
   return {
-    amount: reads ? null : (whole ?? one.brings),
+    record: r,
+    reads: false,
+    amount: reads ? null : (whole ?? r.brings),
     whole: whole !== null,
-    alone: whole !== null && one.brings !== null && cmp(one.brings, whole) !== 0 ? one.brings : null,
-    at: one.at,
-    fee: one.fee,
-    arrives: one.arrives ?? null,
+    alone: whole !== null && r.brings !== null && cmp(r.brings, whole) !== 0 ? r.brings : null,
+    at: r.did ? r.at : null,
   };
 }
-/** Watched only where a press in one market left something to tell: one for several markets has a sum of its own. */
-export function useMade(out: Outcome, market: MarketId | null): Made {
-  const plug = usePlug(),
-    all = useKnown(market && out.result === 'accepted' && cmp(out.filled, '0') > 0 ? plug.records : undefined);
-  return market ? madeBy(all, out) : NONE;
+export function madeBy(records: readonly OrderRecord[] | null, out: Outcome): Made {
+  if (out.result !== 'accepted') return NONE;
+  const ids = new Set(out.orders.map((id) => id.toLowerCase())),
+    mine = (records ?? []).filter((x) => ids.has(x.id.toLowerCase())),
+    // The stop and the target that went out with an order are orders of their own, and say nothing about it.
+    main = mine.length > 1 ? mine.filter((x) => !(x.asked?.trigger && x.asked.closesOnly)) : mine,
+    one = main[0];
+  // Where several orders of one press filled, none of them says what the press did.
+  if (main.length > 1) return NONE;
+  // The list of the exchange can run a moment behind its answer, and a part of an order says nothing about the whole of it.
+  return one && cmp(one.size, out.filled) >= 0 ? madeOf(one) : { ...NONE, reads: true };
 }
+/** Watched only where a press in one market left something to tell: one for several markets has a sum of its own. */
+export function useMade(draft: Draft, out: Outcome): Made {
+  const plug = usePlug(),
+    tells = (draft.do === 'open' || draft.do === 'close' || draft.do === 'flip') && out.result === 'accepted' && out.orders.length > 0,
+    all = useKnown(tells ? plug.records : undefined);
+  return tells && plug.records ? madeBy(all, out) : NONE;
+}
+/** The order that a line in what happened belongs to. */
+export function useRecordOf(line: string): Made | null {
+  const r = useKnown(usePlug().records)?.find((x) => x.fills.includes(line));
+  return r ? madeOf(r) : null;
+}
+/** An order that rests no longer. */
+export function useRecord(id: string | null): Made | null {
+  const plug = usePlug(),
+    r = useKnown(id ? plug.records : undefined)?.find((x) => x.id === id && x.state !== 'waits');
+  return r ? madeOf(r) : null;
+}
+/** What it was worth. */
+export const worthOf = (size: Dec, price: Dec | null | undefined): Dec | null =>
+  price && cmp(size, '0') > 0 ? mul(price, size, 'half-up') : null;
 /** What the figure of a close counts, in the few words that stand under it. */
 export const countsWords = (made: Made): string => (made.whole ? 'the whole trade, after fees' : 'this part, after its fee');

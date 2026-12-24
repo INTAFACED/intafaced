@@ -63,7 +63,7 @@ describe('an order that adds to a position with a stop', () => {
       problems: [],
     });
     // 0.2 from 50,250 at worst to 48,000 and 5.5 in 10,000 each way
-    expect(made.words).toContain('The added 0.2 BTC gets your stop at 48,000 too: if it fires there, this order loses about');
+    expect(made.words).toContain('The added 0.2 BTC gets your stop at 48,000 too: if it fires there, this order loses at most about');
     expect(made.words).toContain('The stops cover all 0.6 BTC.');
     const before = x.state.submits;
     expect(await sent(tab, made)).toMatchObject({ result: 'accepted', filled: '0.2', protected: true });
