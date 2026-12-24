@@ -87,7 +87,7 @@ registerProcessHooks(
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
-  idle_timeout: 60,
+  idle_timeout: 30,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'notify,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
@@ -622,7 +622,7 @@ reaper.unref();
 const postWebhook = httpPostWebhook(webhookPolicy);
 const alertWebhookWorker = startAdaptiveTimer({
   baseMs: ALERT_WEBHOOK_TICK_MS,
-  maxIdleMs: 30_000,
+  maxIdleMs: 60_000,
   run: async () => (await runWebhookTick(alertWebhooks, postWebhook, webhookPolicy)) > 0,
   onError: (err) => app.log.error({ err }, 'svc-notify alert webhook tick failed — due webhooks wait for the next tick'),
 });
@@ -646,7 +646,7 @@ void alertSweepOnce();
 
 const alertSweep = startAdaptiveTimer({
   baseMs: ALERT_SWEEP_INTERVAL_MS,
-  maxIdleMs: 30_000,
+  maxIdleMs: 60_000,
   run: async () => (await alertSweepOnce()) ?? false,
   onError: (err) => app.log.error({ err }, 'svc-notify alert sweep failed — active price watches were not evaluated on this tick'),
 });

@@ -12,7 +12,7 @@ pub const CUSTODY_LAYER_OPEN_BALANCES: &str = "ledger.custody_layer_open_balance
 pub const STARTUP_FREEZE_REASON: &str = "LEDGER_POSTING_ENABLED=false at startup";
 pub const STARTUP_FREEZE_ACTOR: &str = "env:LEDGER_POSTING_ENABLED";
 pub const OUTBOX_RECOVER_MS: u64 = 5_000;
-pub const OUTBOX_IDLE_MAX_MS: u64 = 30_000;
+pub const OUTBOX_IDLE_MAX_MS: u64 = 60_000;
 pub const OUTBOX_ROUNDS: usize = 20;
 
 static OUTBOX_WAKE: OnceLock<(Mutex<u64>, Condvar)> = OnceLock::new();

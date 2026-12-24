@@ -134,18 +134,22 @@ export function assertStackOwnership({
   ];
   for (const name of services) {
     const record = records[name];
-    const entry =
+    const entries =
       name === 'customer'
-        ? [path.join(marker.repo, 'tooling', 'scripts', 'local-test-stack.mjs'), '__serve-customer']
-        : [path.join(marker.repo, 'services', `svc-${name}`, 'dist', 'index.js')];
+        ? [
+            [path.join(marker.repo, 'tooling', 'scripts', 'local-test-site.mjs'), '__serve-customer'],
+            [path.join(marker.repo, 'tooling', 'scripts', 'local-test-stack.mjs'), '__serve-customer'],
+          ]
+        : [[path.join(marker.repo, 'services', `svc-${name}`, 'dist', 'index.js')]];
     const args = record?.argv?.slice(1) ?? [];
     const rustBinary = path.join(marker.repo, 'crates', `svc-${name}`, 'dist', `svc-${name}`);
     const ownBinary = record?.argv?.length === 1 && record.argv[0] === rustBinary;
     const hostEntry = [path.join(marker.repo, 'tooling', 'scripts', 'local-test-host.mjs'), stateDir];
     const ownHost =
       !ownBinary && Array.isArray(record?.argv) && args.length === hostEntry.length && hostEntry.every((value, i) => args[i] === value);
-    if (!ownBinary && !ownHost && (!record?.argv || args.length !== entry.length || !entry.every((value, i) => args[i] === value)))
-      refuse(`${name} checkout differs`);
+    const ownEntry =
+      Boolean(record?.argv) && entries.some((entry) => args.length === entry.length && entry.every((value, i) => args[i] === value));
+    if (!ownBinary && !ownHost && !ownEntry) refuse(`${name} checkout differs`);
     checks.push({
       name,
       pid: record.pid,
