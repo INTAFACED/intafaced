@@ -31,7 +31,7 @@ export function cents(value: string): string {
 /** A stop or a target that was moved by placing a new one, and whose old one didn't go. Something did go out. */
 export const MOVE_UNFINISHED = 'next.move_unfinished';
 
-export const coinOf = (market: string): string => market.replace(/-PERP$/, '').replace(/^[a-z0-9]+:/, '');
+export const coinOf = (market: string): string => market.replace(/-(?:PERP|USDC)$/, '').replace(/^[a-z0-9]+:/, '');
 
 /** Said of an entry on the far side of the price: it can't wait there. Null when it can, or when it is the price itself. */
 export function passedWords(side: 'long' | 'short', entry: string, now: string): string | null {

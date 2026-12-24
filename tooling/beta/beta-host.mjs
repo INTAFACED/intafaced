@@ -993,11 +993,16 @@ export async function round(paths = betaPaths(), io = {}) {
   // for a few seconds. The beta closes only when that switch fails.
   // It closes at once when testers were hurt by the version it leaves (held), or when its TEST chain was just replaced.
   const mayServe = prev.state === 'up' && (moves ? !held && !chain.fresh : !whole);
+  // The version that served until now had no prices either, so the venue is out and not the version that comes next.
+  let venueOut = false;
   const stillServes = async () => {
     // On a crowded box one answer can take longer than the time it gets.
     for (let tries = 3; tries > 0; tries--) {
       const seen = await readiedWith(BETA_LINK);
-      if (seen.ok || seen.answered) return true;
+      if (seen.ok || seen.answered) {
+        venueOut = !seen.ok;
+        return true;
+      }
       if (tries > 1) await sleep(READY_EVERY_MS);
     }
     return false;
@@ -1096,7 +1101,10 @@ export async function round(paths = betaPaths(), io = {}) {
     }
     if (launched !== 0) return { state: 'down', reason: `verify launch exited ${launched} (round.log)`, check: check.lines, ...base };
     let ready = await readiedWith(BETA_LINK);
-    for (const until = now() + READY_WAIT_MS; !ready.ok && now() < until;) {
+    // A stack that answers without prices ends up with a notice either way. While the venue is out, waiting only held up the
+    // version after this one (24 December: 5 minutes in every update).
+    const settledNow = () => ready.ok || (venueOut && ready.answered);
+    for (const until = now() + READY_WAIT_MS; !settledNow() && now() < until;) {
       await sleep(READY_EVERY_MS);
       ready = await readiedWith(BETA_LINK);
     }

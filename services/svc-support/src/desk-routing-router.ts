@@ -1,5 +1,3 @@
-import { z } from 'zod';
-import { scopedProcedure } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
   SUPPORT_DESK_AVAILABILITY_LOG,
@@ -10,29 +8,12 @@ import {
   SUPPORT_DESK_STAFF_SET_ROUTING,
   SUPPORT_DESK_TICKET_ROUTING,
   SUPPORT_DESK_TICKET_SET_SKILL,
-  supportRouteOutcomeSchema,
 } from '@intafaced/contracts/support-desk-procedures';
 import type { DeskRouting } from './desk-routing.js';
 import { requireSupportOps, type SupportService } from './support-service.js';
-import { mapError } from './router.js';
 import { supportRefusal } from './record-refusal.js';
 
-const guid = z.string().guid();
-
-const inlineSchema1 = z.object({ ticketId: guid });
-const inlineSchema2 = z.object({ subject: z.string().min(1).max(200).optional() }).optional();
-const inlineSchema3 = z.array(
-  z.object({ action: z.string(), subject: z.string(), value: z.string().nullable(), by: z.string(), at: z.string() }),
-);
-
 export function routingProcedures(routing: DeskRouting, support: SupportService) {
-  const run = async <T>(fn: () => Promise<T>): Promise<T> => {
-    try {
-      return await fn();
-    } catch (err) {
-      mapError(err);
-    }
-  };
   return {
     routingOverview: mountRecord(
       SUPPORT_DESK_ROUTING_OVERVIEW,
@@ -87,21 +68,6 @@ export function routingProcedures(routing: DeskRouting, support: SupportService)
       },
       supportRefusal,
     ),
-    routingRun: scopedProcedure('support:ops')
-      .input(inlineSchema1)
-      .output(supportRouteOutcomeSchema)
-      .mutation(({ ctx, input }) => {
-        requireSupportOps(ctx.principal!);
-        return run(() => routing.run(ctx.principal!.userId, input.ticketId));
-      }),
-
-    routingLog: scopedProcedure('support:ops')
-      .input(inlineSchema2)
-      .output(inlineSchema3)
-      .query(({ ctx, input }) => {
-        requireSupportOps(ctx.principal!);
-        return run(() => routing.log(ctx.principal!.userId, input?.subject));
-      }),
 
     staffAvailabilityLog: mountRecord(
       SUPPORT_DESK_AVAILABILITY_LOG,

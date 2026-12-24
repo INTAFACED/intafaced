@@ -11,7 +11,7 @@ const unread: Live<never> = { read: () => nothing, watch: () => () => undefined 
 export function createDaily({
   userId,
   ...read
-}: { readonly userId: Store<string | null> } & Omit<MarketsPart, 'may' | 'inbox' | 'swap'>): MarketsPart {
+}: { readonly userId: Store<string | null> } & Omit<MarketsPart, 'may' | 'inbox'>): MarketsPart {
   const may: MarketsPart['may'] = derive((get) => {
     const own = get(userId) !== null;
     const kept = own ? ('account' as const) : ('sign in' as const);
@@ -25,16 +25,5 @@ export function createDaily({
     ...read,
     may,
     inbox: { ...unread, mark: async () => REFUSED, older: async () => false, arrives: () => () => undefined },
-    swap: () => ({
-      problems: [{ field: 'market', words: REFUSED.words, weight: 'stops' }],
-      gives: null,
-      gets: null,
-      worst: null,
-      price: null,
-      cost: null,
-      fee: null,
-      smallest: null,
-      draft: null,
-    }),
   };
 }

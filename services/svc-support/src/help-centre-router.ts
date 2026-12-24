@@ -1,9 +1,5 @@
 import { TRPCError } from '@trpc/server';
 import {
-  supportHelpCentreChangeListSchema,
-  supportHelpCentreChangesInputSchema,
-  supportHelpCentreLanguageInputSchema,
-  supportHelpCentreLanguageSchema,
   supportHelpCentreSchema,
   supportHelpCentreSetInputSchema,
   supportHelpCentreTranslationSchema,
@@ -23,7 +19,7 @@ import {
   supportHelpCentreSetPayloadHash,
   supportHelpCentreTranslationSetPayloadHash,
 } from '@intafaced/contracts/support-settings-approval';
-import { publicProcedure, scopedProcedure } from '@intafaced/contracts/trpc';
+import { scopedProcedure } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS, SUPPORT_HELP_CENTRE } from '@intafaced/contracts/support-desk-settings-procedures';
 import type { Principal } from '@intafaced/auth';
@@ -78,17 +74,6 @@ export function helpCentreProcedures(
         }
       }),
 
-    helpCentreLanguage: publicProcedure
-      .input(supportHelpCentreLanguageInputSchema)
-      .output(supportHelpCentreLanguageSchema)
-      .query(async ({ ctx, input }) => {
-        try {
-          return await book.language({ ...input, viewer: kbViewerOf(ctx.principal) });
-        } catch (err) {
-          throw mapHelpCentre(err);
-        }
-      }),
-
     setHelpCentreTranslation: scopedProcedure('support:ops')
       .input(supportHelpCentreTranslationSetInputSchema)
       .output(supportHelpCentreTranslationSchema)
@@ -122,18 +107,6 @@ export function helpCentreProcedures(
       },
       supportRefusal,
     ),
-
-    helpCentreChanges: scopedProcedure('support:ops')
-      .input(supportHelpCentreChangesInputSchema)
-      .output(supportHelpCentreChangeListSchema)
-      .query(async ({ ctx, input }) => {
-        requireSupportOps(ctx.principal);
-        try {
-          return await book.listChanges(input.limit);
-        } catch (err) {
-          throw mapHelpCentre(err);
-        }
-      }),
   };
 }
 

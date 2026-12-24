@@ -1181,6 +1181,8 @@ export function createOrders(deps: OrdersDeps) {
     send,
     holds: holds as Live<readonly Hold[]>,
     told: toldLive,
+    /** Somebody else in this page wrote into the memory of what was sent. */
+    lookAgain: tellHolds,
     looks: looks as Live<number>,
     /** Every stop and target on one market's position, with what it is worth now. Unknown is never "no stop". */
     guards,
