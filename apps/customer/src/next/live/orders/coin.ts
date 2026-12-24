@@ -334,15 +334,25 @@ function wordsOf({ side, size, price, rests }: CoinOrder, made: Preview, coin: s
 
 /** The same limit can rest or fill immediately. Compare what actually reaches the person, before display rounding. */
 export function sameCoinTerms(a: Preview, b: Preview): boolean {
+  if (dec(a.worst) !== dec(b.worst) || dec(a.size) !== dec(b.size) || a.arrives?.asset !== b.arrives?.asset) return false;
+  // An immediately executable limit bounds the price. A tick inside it changes the dollar amounts,
+  // so compare both fee rates by exact cross multiplication, without dividing or rounding them.
+  const was = dec(a.value),
+    now = dec(b.value);
+  if (a.worst != null && was !== null && now !== null && was > ZERO && now > ZERO && was !== now) {
+    const sameRate = (left?: string, right?: string): boolean => {
+      const before = dec(left),
+        after = dec(right);
+      return before !== null && after !== null && before * now === after * was;
+    };
+    return sameRate(a.feeParts?.venue, b.feeParts?.venue) && sameRate(a.feeParts?.platform, b.feeParts?.platform);
+  }
   return (
     dec(a.price) === dec(b.price) &&
-    dec(a.worst) === dec(b.worst) &&
-    dec(a.size) === dec(b.size) &&
-    dec(a.value) === dec(b.value) &&
+    was === now &&
     dec(a.fee) === dec(b.fee) &&
     dec(a.feeParts?.venue) === dec(b.feeParts?.venue) &&
     dec(a.feeParts?.platform) === dec(b.feeParts?.platform) &&
-    a.arrives?.asset === b.arrives?.asset &&
     dec(a.arrives?.amount) === dec(b.arrives?.amount)
   );
 }

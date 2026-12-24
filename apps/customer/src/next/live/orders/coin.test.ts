@@ -266,3 +266,12 @@ it('asks again when a waiting bid would now fill and take a different fee', asyn
   const now = await reviewed(tab, buy('99'));
   expect(now.preview.fee).not.toEqual(offer.preview.fee);
 });
+
+it('keeps a marketable limit when the best offer improves by a tick at the same rate', async () => {
+  const x = exchange();
+  const tab = x.tab();
+  const offer = await reviewed(tab, buy('100.02'));
+  expect(offer.preview.worst).toBe('100.02');
+  x.priceTo(SOL, '99.99');
+  expect((await running(tab.send(offer))).result).toBe('accepted');
+});
