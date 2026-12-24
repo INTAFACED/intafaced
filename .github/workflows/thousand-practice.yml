@@ -47,20 +47,23 @@ jobs:
           cp ../tooling/thousand/replayed.mjs apps/customer/tests/real-app/next-replayed-venue.pw.mjs
           pnpm check
           cmp ../tooling/thousand/replayed.mjs apps/customer/tests/real-app/next-replayed-venue.pw.mjs
-      - name: Check the arithmetic changes
+      - name: Reconcile an order that both opens and closes
         working-directory: source
         run: |
           git log -1 --format=%H
-          git apply --include='apps/customer/src/next/ui/glass/stage-sure.test.tsx' ../tooling/thousand/paid.patch
-          if (cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass/stage-sure.test.tsx -t 'filled size and average price') > "$RUNNER_TEMP/story" 2>&1; then
+          export TMPDIR=/dev/shm
+          git apply --include='apps/customer/src/next/live/orders/record.test.ts' ../tooling/thousand/apportion.patch
+          if (cd apps/customer && node_modules/.bin/vitest run src/next/live/orders/record.test.ts -t 'two price levels|reversal fee once') > "$RUNNER_TEMP/story" 2>&1; then
             echo 'Already passes on main'
             exit 1
           fi
           cat "$RUNNER_TEMP/story"
           grep -q 'AssertionError: expected' "$RUNNER_TEMP/story"
-          git apply --exclude='apps/customer/src/next/ui/glass/stage-sure.test.tsx' ../tooling/thousand/paid.patch
+          git apply --exclude='apps/customer/src/next/live/orders/record.test.ts' ../tooling/thousand/apportion.patch
           git diff > "$RUNNER_TEMP/before"
           pnpm check
           git diff > "$RUNNER_TEMP/after"
           cmp "$RUNNER_TEMP/before" "$RUNNER_TEMP/after" || { diff -u "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"; exit 1; }
-          (cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass/stage-sure.test.tsx)
+          (cd apps/customer && node_modules/.bin/vitest run src/next/live/orders/record.test.ts)
+          cp -r ../tooling/thousand tooling/
+          node --import tsx tooling/thousand/day.mjs 0
