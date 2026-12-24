@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { derive, lingering, live, perKeyLately, type Store } from './store';
+import { derive, lingering, live, perKeyLately, toldOnce, type Store } from './store';
 
 /** A store the test changes by hand. It tells the ones that watch it in the order in which they came. */
 function source<T>(first: T): Store<T> & { set(next: T): void } {
@@ -125,5 +125,54 @@ describe('questions somebody types', () => {
     made.length = 0;
     ask('btc');
     expect(made).toEqual(['btc']);
+  });
+});
+
+describe('the parts of one answer', () => {
+  const parts = () => {
+    const prices = Array.from({ length: 20 }, () => source(0));
+    const each = prices.map((one) => toldOnce(one));
+    const count = vi.fn((get: <U>(one: Store<U>) => U) => each.reduce((sum, one) => sum + get(one), 0));
+    return { prices, each, count, sum: derive(count) };
+  };
+
+  // Catches: a year of past worth counted again for each of twenty markets that came in one answer, a quarter of a second on a phone.
+  it('are counted once, after the last, and whoever asks before that gets the newest', () => {
+    vi.useFakeTimers();
+    const { prices, count, sum } = parts();
+    const page = screen(sum);
+    count.mockClear();
+    for (const one of prices) one.set(1);
+    expect(count).not.toHaveBeenCalled();
+    vi.runAllTimers();
+    expect([page.shows, page.told, count.mock.calls.length]).toEqual([20, 1, 1]);
+
+    prices[0]!.set(5);
+    expect(sum.read()).toBe(24);
+    vi.runAllTimers();
+    expect([page.shows, page.told]).toEqual([24, 2]);
+    vi.useRealTimers();
+  });
+
+  // Catches: a page that was left and is told all the same, and one that fails and keeps the news from everybody after it.
+  it('are told to nobody who has left, and to all others also when one of them fails', () => {
+    vi.useFakeTimers();
+    const { prices, each } = parts();
+    const [left, stays] = [vi.fn(), vi.fn()];
+    const leave = each[0]!.watch(left);
+    each[1]!.watch(() => {
+      throw new Error('a screen that broke');
+    });
+    each[2]!.watch(stays);
+    const [first, second] = [each[3]!.watch(stays), each[4]!.watch(stays)];
+    for (const one of prices) one.set(1);
+    leave();
+    first();
+    first();
+    second();
+    expect(() => vi.runAllTimers()).toThrow('a screen that broke');
+    vi.runAllTimers();
+    expect([left.mock.calls.length, stays.mock.calls.length]).toEqual([0, 1]);
+    vi.useRealTimers();
   });
 });

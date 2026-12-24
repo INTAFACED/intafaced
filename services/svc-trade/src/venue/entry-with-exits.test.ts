@@ -49,7 +49,7 @@ const left: { readonly account: UserVenueAccount; readonly entryKey: string }[] 
 
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
+  ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532, mergesSameId: false }));
 });
 afterAll(async () => {
   vi.useRealTimers();

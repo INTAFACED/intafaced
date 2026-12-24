@@ -1,6 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { CHOOSE, chooseWallet, expectFront, numbersIn } from './next-front.mjs';
+import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy, numbersIn } from './next-front.mjs';
 import { toUnits } from './stack.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
@@ -12,8 +12,7 @@ const wait = { timeout: 30_000 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 async function ready(page, done) {
   const review = page.getByRole('button', { name: /^Review\b/, disabled: false });
-  const steps = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
-  for (let i = 0; i <= steps.length; i++) {
+  for (let i = 0; i <= ASKS.length; i++) {
     let found;
     await expect
       .poll(async () => {
@@ -21,8 +20,8 @@ async function ready(page, done) {
           found = undefined;
           return true;
         }
-        for (const name of steps) {
-          const choice = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
+        for (const name of ASKS) {
+          const choice = page.getByRole('button', { name: asksFor(name), disabled: false });
           if (await choice.isVisible()) {
             found = { choice, name };
             return true;
@@ -35,11 +34,12 @@ async function ready(page, done) {
       await review.focus();
       return page.keyboard.press('Enter');
     }
-    expect(done.has(found.name), 'asked for the same permission twice').toBe(false);
+    const given = givenBy(found.name, await found.choice.innerText());
+    for (const one of given) expect(done.has(one), 'asked for the same permission twice').toBe(false);
     await found.choice.click();
     if (found.name === CHOOSE) await chooseWallet(page);
-    await expect(page.getByRole('button', { name: new RegExp('^' + found.name + '(?: ↵)?$') })).toBeHidden(wait);
-    done.add(found.name);
+    await expect(page.getByRole('button', { name: asksFor(found.name) })).toBeHidden(wait);
+    for (const one of given) done.add(one);
   }
   throw new Error('The order never reached Review');
 }

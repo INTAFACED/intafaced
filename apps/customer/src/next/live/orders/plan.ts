@@ -1,4 +1,5 @@
-import { add, compare, dec, div2, str, ZERO } from './amounts';
+import { add, compare, dec, div2, str, ZERO, type Scaled } from './amounts';
+import { freed } from './aside';
 import {
   canonical,
   draftId,
@@ -241,7 +242,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`;
   const steps: Step[] = [];
   const old = positionIn(f) ? [] : leftovers(f);
-  const oldIds = old.map((o) => o.venueClientOrderId).filter((id) => id !== null);
+  const oldIds = namesOf(old);
   if (oldIds.length < old.length)
     return no(
       'next.exit_not_ours',
@@ -330,7 +331,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const { market, owner } = f;
   const coin = coinOf(market.symbol);
   const { position, rests } = order;
-  if (order.moves.some((one) => one.kind !== 'place' && idOf(one.order) === null)) return notOurs(coin);
+  if (order.moves.some(stuck)) return notOurs(coin);
   const intent: OrderIntent = {
     kind: 'place_order',
     symbol: market.symbol,
@@ -414,8 +415,19 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   };
 }
 
-const idOf = (order: VenueOrder) => order.venueClientOrderId;
-const notOurs = (coin: string) => no('next.exit_not_ours', `One of the stops on ${coin} wasn't set here, so it can't be changed here.`);
+/**
+ * What a cancel calls these orders. One placed on the exchange's own site often has no client id, and goes by the exchange's number. One
+ * cancel takes only one kind of name, so with such an order among them all go by their numbers.
+ */
+export const namesOf = (orders: readonly VenueOrder[]): readonly string[] => {
+  const ours = orders.every((o) => o.venueClientOrderId !== null);
+  return orders.map((o) => (ours ? o.venueClientOrderId : o.venueOrderId)).filter((id) => id !== null);
+};
+/** The exchange moves a stop only by its client id. Taking one off works by its number too. */
+const stuck = (one: ExitChange) =>
+  one.kind === 'move' ? one.order.venueClientOrderId === null : one.kind === 'drop' && namesOf([one.order]).length === 0;
+const notOurs = (coin: string) =>
+  no('next.exit_not_ours', `One of the stops on ${coin} wasn't set here, so it can't be moved here. Take it off and set a new one.`);
 
 const nameOf = (role: ExitLeg[0]) => (role === 'stop_loss' ? 'stop' : 'target');
 /** An old one that goes because another stands in its place: that is one change, not two. */
@@ -445,7 +457,7 @@ function exitStep(one: ExitChange, position: VenuePosition, f: Facts, after?: st
   const side = position.side === 'long' ? 'sell' : 'buy';
   if (one.kind === 'place') return { do: 'exit', words, role: one.role, side, size: position.size, at: one.at, ...later };
   if (one.kind === 'move') return { do: 'move', words, order: one.order, at: one.at, ...later };
-  return cancelStep(f, [idOf(one.order)!], words, one.role === 'stop_loss');
+  return cancelStep(f, namesOf([one.order]), words, one.role === 'stop_loss');
 }
 
 function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planned {
@@ -454,7 +466,7 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
   const { market } = f;
   const { position, changes } = order;
   const coin = coinOf(market.symbol);
-  if (changes.some((one) => one.kind !== 'place' && idOf(one.order) === null)) return notOurs(coin);
+  if (changes.some(stuck)) return notOurs(coin);
   const bare = draft.stop === 'none' && preview.removes?.includes('stop');
   const even = draft.stop === 'entry' ? preview.exits?.stop : null;
   /** The price that was reviewed: it doesn't move with a funding payment on the way out. */
@@ -484,13 +496,20 @@ export function batches(ids: readonly string[], { status }: Pick<Facts, 'status'
   return ids.length === 0 ? [] : [ids.slice(0, most), ...batches(ids.slice(most), { status })];
 }
 
-/** The dollars that waiting purchases of a coin keep aside are free again once they are cancelled. */
+/** The dollars that waiting orders keep aside are free again once they are cancelled. */
 function givesBack(f: Facts, orders: readonly VenueOrder[]): Pick<Preview, 'before' | 'after'> {
-  const now = { ...blank(f).before, free: f.coins ? str(f.coins.dollars) : null };
-  const [free, aside] = [dec(now.free), dec(now.marginUsed)];
-  const locked = orders.filter((o) => o.side === 'buy').reduce((sum, o) => add(sum, dec(o.locked) ?? ZERO), ZERO);
-  if (free === null || aside === null) return { before: now, after: now };
-  return { before: { ...now, marginUsed: str(add(aside, locked)) }, after: { ...now, free: str(add(free, locked)) } };
+  const all = blank(f).before;
+  // Only what lies free on the side for coins can buy one.
+  const before = f.market.kind === 'spot' ? { ...all, free: f.coins ? str(f.coins.dollars) : null } : all;
+  const back = freed(orders, f);
+  const by = (from: string | null, change: Scaled | null) => {
+    const was = dec(from);
+    return was === null || change === null ? null : str(add(was, change));
+  };
+  return {
+    before,
+    after: { ...before, free: by(before.free, back), marginUsed: by(before.marginUsed, back === null ? null : -back) },
+  };
 }
 
 function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned {
@@ -501,7 +520,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       o.symbol === market.symbol &&
       (draft.orders === 'all' ? !isExit(o) : draft.orders.some((id) => id === o.venueClientOrderId || id === o.venueOrderId)),
   );
-  const ids = wanted.map(idOf).filter((id) => id !== null);
+  const ids = namesOf(wanted);
   if (wanted.length === 0) return no('next.no_such_order', 'That order is no longer open.');
   if (ids.length !== wanted.length)
     return no('next.order_not_ours', "One of these orders wasn't placed here, so it can't be cancelled here.");
@@ -539,7 +558,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), ...(market.kind === 'spot' ? givesBack(f, wanted) : {}), removes },
+      preview: { ...blank(f), ...givesBack(f, wanted), removes },
       words,
       ...(keeps.length > 0 ? { keeps } : {}),
       steps: [
@@ -552,7 +571,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       spends: false,
       closes: false,
       again: (now) => {
-        const open = now.orders.filter((o) => ids.includes(o.venueClientOrderId ?? ''));
+        const open = now.orders.filter((o) => ids.includes(o.venueClientOrderId ?? '') || ids.includes(o.venueOrderId ?? ''));
         return open.length === 0 ? { refused: 'next.no_such_order', words: 'That order is no longer open. Nothing was sent.' } : null;
       },
     },
@@ -567,6 +586,10 @@ function planLeverage(draft: Extract<Draft, { do: 'leverage' }>, f: Facts): Plan
   if (market.maxLeverageBps !== null && leverageBps > market.maxLeverageBps)
     return no('next.leverage_too_high', `${coin} allows up to ${market.maxLeverageBps / 10_000}x.`);
   if (!market.marginModes.includes(draft.marginMode)) return no('next.margin_mode', `${coin} doesn't offer ${draft.marginMode} margin.`);
+  // External: Hyperliquid answers "Cannot switch leverage type with open position." (its test network, 25 Dec 2026).
+  const open = positionIn(f);
+  if (open && open.marginMode !== draft.marginMode)
+    return no('next.margin_mode_open', `Isolated or cross can only be changed while you have nothing open in ${coin}.`);
   const step = leverageStep(f, { symbol: market.symbol, leverageBps, marginMode: draft.marginMode });
   return {
     ok: true,

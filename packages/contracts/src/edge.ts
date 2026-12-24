@@ -305,6 +305,21 @@ interface VerifiedPrincipalCacheEntry {
 
 const verifiedPrincipalByHeaders = new WeakMap<object, VerifiedPrincipalCacheEntry>();
 
+/**
+ * The last signatures that proved right. A question that many reads share comes with one signature for all of them, and checking it
+ * costs more than most of the answers. A hit still compares the words, the region, the key and the time, exactly as below.
+ */
+const verifiedPrincipalBySignature = new Map<string, VerifiedPrincipalCacheEntry>();
+const SIGNATURES_KEPT = 512;
+function keepVerified(headersObj: object, entry: VerifiedPrincipalCacheEntry): void {
+  verifiedPrincipalByHeaders.set(headersObj, entry);
+  verifiedPrincipalBySignature.set(entry.sig, entry);
+  for (const oldest of verifiedPrincipalBySignature.keys()) {
+    if (verifiedPrincipalBySignature.size <= SIGNATURES_KEPT) return;
+    verifiedPrincipalBySignature.delete(oldest);
+  }
+}
+
 function clonePrincipal(p: Principal): Principal {
   return {
     ...p,
@@ -323,7 +338,7 @@ function readCachedPrincipal(input: {
 }): Principal | undefined {
   const { headersObj, raw, sig, region, trust, nowMs } = input;
   if (!raw || !sig) return undefined;
-  const entry = verifiedPrincipalByHeaders.get(headersObj);
+  const entry = verifiedPrincipalByHeaders.get(headersObj) ?? verifiedPrincipalBySignature.get(sig);
   if (
     !entry ||
     entry.raw !== raw ||
@@ -429,7 +444,7 @@ export function createEdgeContext(options: EdgeContextOptions): (req: EdgeReques
       principal = verified.principal;
       if (principal && rawPrincipal && principalSignature) {
         const asymmetric = principalSignature.startsWith(ED25519_PREFIX);
-        verifiedPrincipalByHeaders.set(req.headers, {
+        keepVerified(req.headers, {
           raw: rawPrincipal,
           sig: principalSignature,
           region,

@@ -10,7 +10,9 @@ import {
   refuseTestVenueOutsideTest,
   entryWithExitsOf,
   entryWithExitsProblem,
+  atMost,
   isTriggerEntry,
+  pastPricesOf,
   triggerChangeRule,
   venueClientOrderId,
   type AccountCopyForget,
@@ -86,6 +88,7 @@ import {
   type VenuePositionMode,
   type VenuePriceSample,
   type VenuePrint,
+  type VenuePastPrices,
   type VenueRefusal,
   type VenueSignature,
   type VenueSpotDay,
@@ -181,6 +184,8 @@ const CANCELS_PER_ACTION = 20;
 const SCHEDULED_CANCEL_LEAD_MS = 5_000;
 const ORDERS_KEPT_IN_HISTORY = 2_000;
 const MOST_CANDLES = 5_000;
+/** Twenty markets come in one answer. One whose candles are still on their way to us by then is left out, and is asked for alone. */
+const PAST_WAITS_MS = 300;
 const HISTORY_POINTS = 400;
 const FIGURES_OLD_AFTER_MS = 60_000;
 /** External: margin may leave an isolated position while a tenth of its value stays (Hyperliquid's margining page, read 22 Dec 2026). */
@@ -220,6 +225,8 @@ const REMOVAL_RULE =
 
 const LISTING_KEPT_MS = 1_000;
 
+/** What an order fills at one price. `mark`: where the market stands by then, for a part that waits. Without it: where it stands now. */
+type Part = Level & { readonly mark?: Amount };
 const known = <T>(value: T | null | undefined): MaybeKnown<T> =>
   value === null || value === undefined ? { known: false } : { known: true, value };
 /** The trade service says who waits for an answer: a person, or a job of its own. */
@@ -602,8 +609,32 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     );
   }
 
+  async pastPrices(symbols: readonly string[], interval: VenueCandleInterval, limit: number): Promise<AsOf<readonly VenuePastPrices[]>> {
+    const here: VenuePastPrices[] = [];
+    const reads = symbols.map(async (symbol) => {
+      const { rows } = await this.bars(symbol, interval, { limit });
+      here.push(pastPricesOf(symbol, interval, rows));
+    });
+    await atMost(PAST_WAITS_MS, Promise.allSettled(reads));
+    return this.asOf([...here]);
+  }
+
   async candles(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>> {
-    const { limit, since, openBefore, soFar }: VenueCandleQuery = typeof query === 'number' ? { limit: query } : query;
+    const { rows, wholeToMs } = await this.bars(symbol, interval, typeof query === 'number' ? { limit: query } : query);
+    return this.asOf(
+      rows.map((c) => ({
+        openAt: new Date(c.openMs),
+        openPrice: parseAmount(c.open),
+        highPrice: parseAmount(c.high),
+        lowPrice: parseAmount(c.low),
+        closePrice: parseAmount(c.close),
+        baseVolume: parseAmount(c.volume),
+      })),
+      wholeToMs === null ? undefined : new Date(wholeToMs),
+    );
+  }
+
+  private async bars(symbol: string, interval: VenueCandleInterval, { limit, since, openBefore, soFar }: VenueCandleQuery) {
     if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError(`candle limit must be a whole number above 0, not ${limit}`);
     if (!Object.hasOwn(VENUE_CANDLE_INTERVALS, interval) || interval === '6h')
       this.refuse('not_offered', `the real market publishes no ${interval} candles`);
@@ -612,26 +643,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const next = (Math.floor(this.clock().getTime() / stepMs) + 1) * stepMs;
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
-    if (startMs >= endMs) return this.asOf([]);
+    if (startMs >= endMs) return { rows: [], wholeToMs: null };
     const want = { coin, interval, startMs, endMs: endMs - 1, turn: turnNow() };
     const { history } = this.options;
     const { rows, wholeToMs } = await this.history(async () =>
       soFar ? history.candlesSoFar(want) : { rows: await history.candles(want), wholeToMs: null },
     );
-    return this.asOf(
-      rows
-        .filter((c) => c.openMs < endMs)
-        .slice(-limit)
-        .map((c) => ({
-          openAt: new Date(c.openMs),
-          openPrice: parseAmount(c.open),
-          highPrice: parseAmount(c.high),
-          lowPrice: parseAmount(c.low),
-          closePrice: parseAmount(c.close),
-          baseVolume: parseAmount(c.volume),
-        })),
-      wholeToMs === null ? undefined : new Date(wholeToMs),
-    );
+    return { rows: rows.filter((c) => c.openMs < endMs).slice(-limit), wholeToMs };
   }
 
   // What an order would do
@@ -653,7 +671,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
     const posted = intent.timeInForce === 'ALO';
     // One that waits for its price is worked out as if all of it filled at its own price then.
-    const now = waits ? [{ price, size: amount }] : posted ? [] : takes;
+    const now: readonly Part[] = waits && intent.trigger ? [{ price, size: amount, mark: intent.trigger.price }] : posted ? [] : takes;
     const filled = now.reduce((sum, t) => add(sum, t.size), ZERO);
     const later = rests ? sub(amount, filled) : ZERO;
 
@@ -707,7 +725,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           ? { known: false }
           : this.liquidationWith(state, m, {
               side,
-              parts: later === ZERO ? now : [...now, { price, size: later }],
+              parts: later === ZERO ? now : [...now, { price, size: later, mark: price }],
               fees: add(venueFee, builderFee),
             }),
       },
@@ -772,15 +790,18 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
   }
 
-  /** Where the position would be liquidated once the whole order had filled. */
+  /**
+   * Where the position would be liquidated once the whole order had filled. Isolated margin is counted at the mark price of the fill, and an
+   * order that waits fills when the market is at its price, not where it is now.
+   */
   private liquidationWith(
     before: AccountState,
     m: Market,
-    order: { readonly side: 'buy' | 'sell'; readonly parts: readonly Level[]; readonly fees: Amount },
+    order: { readonly side: 'buy' | 'sell'; readonly parts: readonly Part[]; readonly fees: Amount },
   ): UserVenuePosition['liquidationPrice'] {
     const { state, now } = new AccountChange(before, this.clock());
     const { mark } = this.openFor(m);
-    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, ...part, fees: i === 0 ? order.fees : ZERO, at: now, mark }));
+    order.parts.forEach((part, i) => bookFill(state, m, { side: order.side, mark, ...part, fees: i === 0 ? order.fees : ZERO, at: now }));
     const after = this.riskIn(state);
     return after?.positions.find((p) => p.symbol === m.symbol)?.liquidation ?? { known: false };
   }

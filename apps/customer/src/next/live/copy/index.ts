@@ -7,7 +7,7 @@ import {
   ACCOUNT_COPY_TAKE,
   ACCOUNT_LOOK_BOOKS,
 } from '@intafaced/contracts/trade-account-copy-procedures';
-import { accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
+import { accountChanged, accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
@@ -154,6 +154,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     const before = view;
     const [came, waits] = [comes(before), comes(next)];
     view = next;
+    // the total of the one before doesn't stand until the exchange answers again
+    if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);
     if (waits) coming(true);
     const state = nowOf(next, pressed);
     // The public read expires independently of the copy. A later poll about the old fills can no longer

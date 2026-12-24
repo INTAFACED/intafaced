@@ -5,7 +5,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
-import { parseAmount } from '@intafaced/ledger-client/money';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
   venueClientOrderId,
@@ -247,6 +247,27 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     expect(await resting()).toEqual(before);
   });
 
+  // Catches: a cancel that takes off the last stop unasked, because it calls the stop by the venue's own number.
+  it('a stop is held to the same rule whichever name a cancel gives it: the client id, or the number of the venue', async () => {
+    const stops = async () => (await resting()).filter((o) => o.trigger?.role === 'stop_loss');
+    const named = (os: Awaited<ReturnType<typeof stops>>, by: 'venueClientOrderId' | 'venueOrderId') => ({
+      kind: 'cancel_orders' as const,
+      orders: os.map((o) => ({ symbol: 'ETH-PERP', venueClientOrderId: o[by]! })),
+    });
+    const before = await stops();
+    expect(before.length).toBeGreaterThan(0);
+    for (const by of ['venueClientOrderId', 'venueOrderId'] as const)
+      await expect(run(named(before, by), `cancel-batch:${owner}:all-${by}`), by).rejects.toMatchObject({
+        code: 'trade.venue_stop_left_open',
+        status: 409,
+      });
+    expect(await stops()).toEqual(before);
+    expect((await run(named(before, 'venueOrderId'), `cancel-batch:${owner}:asked`, true)).outcome).toMatchObject({ accepted: true });
+    expect(await stops()).toEqual([]);
+    for (const [i, o] of before.entries()) await run(trigger(`again-${i}`, 'stop_loss', formatAmount(o.remaining)));
+    expect(await stops()).toHaveLength(before.length);
+  });
+
   // Catches: any flow that cancels a stop before its replacement rests, through either cancel, without saying the person asked for it; the order of two calls is no type's business.
   it('no run of cancels and stops leaves the position with less stop than it had, unless the person asked for the stop to go', async () => {
     const cover = async () => {
@@ -256,7 +277,7 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
     const placed: string[] = [];
     let n = 0;
     const step = fc.record({
-      does: fc.constantFrom('stop', 'cancel', 'cancel_many', 'asked'),
+      does: fc.constantFrom('stop', 'cancel', 'cancel_many', 'by_number', 'asked'),
       tenths: fc.integer({ min: 1, max: 9 }),
       pick: fc.nat(),
     });
@@ -275,8 +296,11 @@ describe('UserVenueDoor: one whole take profit and one whole stop loss (J-deriva
           const id = target.venueClientOrderId!;
           const ours = placed.find((k) => venueClientOrderId(venue.sim.venue.id, `order:${owner}:${k}`).toLowerCase() === id.toLowerCase());
           const intent =
-            does === 'cancel_many' || !ours
-              ? { kind: 'cancel_orders' as const, orders: [{ symbol: 'ETH-PERP', venueClientOrderId: id }] }
+            does === 'cancel_many' || does === 'by_number' || !ours
+              ? {
+                  kind: 'cancel_orders' as const,
+                  orders: [{ symbol: 'ETH-PERP', venueClientOrderId: does === 'by_number' ? target.venueOrderId! : id }],
+                }
               : { kind: 'cancel_order' as const, symbol: 'ETH-PERP', clientOrderKey: `order:${owner}:${ours}` };
           const said = await run(intent, `cancel:${owner}:prop-${n}`, does === 'asked').then(
             () => 'sent',

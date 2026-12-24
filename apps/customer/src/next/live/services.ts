@@ -33,6 +33,8 @@ export interface Reading<T> {
   data: T | null;
   failure: Failure | null;
   at: number;
+  /** About an account: from before this page was seen again, or too long ago. It is being asked for again. */
+  unsure?: boolean;
 }
 
 const readings = new Map<string, Store<Reading<unknown>>>();
@@ -71,13 +73,14 @@ export function read<T>(
   let made: Reading<T> = { data: null, failure: null, at: 0 };
   let of: string | null = null;
   const readingNow = (): Reading<T> => {
-    const { data, failure } = one.getSnapshot();
+    const { data, failure, unsure = false } = one.getSnapshot();
     const stamp = clockOf(data as { asOf: string } | null).asOf();
-    if (made.data === data && made.failure === failure && (of === stamp || stamp === null)) return made;
+    if (made.data === data && made.failure === failure && (made.unsure ?? false) === unsure && (of === stamp || stamp === null))
+      return made;
     // A clock somewhere can be a little ahead of this one. Such an answer is of the moment it came, not of every moment it is looked at.
     const at = stamp === null ? 0 : stamp === of ? made.at : Math.min(Date.parse(stamp), Date.now()) || Date.now();
     of = stamp;
-    return (made = { data, failure, at });
+    return (made = { data, failure, at, ...(unsure ? { unsure } : {}) });
   };
   const store: Store<Reading<T>> = {
     read: readingNow,
@@ -93,7 +96,7 @@ export function read<T>(
       const newer = () => {
         const now = readingNow();
         if (now === told) return;
-        if (now.data === told.data && now.failure === told.failure) tellLater(tell);
+        if (now.data === told.data && now.failure === told.failure && now.unsure === told.unsure) tellLater(tell);
         else tell();
       };
       const follow = () => {
@@ -124,11 +127,11 @@ const readWords = ({ code, message }: { code?: string; message: string }, why: s
   code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : code?.startsWith('trade.venue.') ? why : message || why;
 
 /**
- * A venue answer (`{ value, asOf }`) as this front counts it. A failed newest read makes the last good one late. One that has to
- * wait its turn is still loading: the exchange is there, and the read comes back by itself.
+ * A venue answer (`{ value, asOf }`) as this front counts it. A failed newest read makes the last good one late, and so does a time in which
+ * nobody looked: what is late is shown, and never says that something isn't there. One that has to wait its turn is still loading: the exchange is there, and the read comes back by itself.
  */
 export function answered<T>(one: Reading<{ value: T }>, why = 'It could not be read.'): Answer<T> {
-  if (one.data) return { value: one.data.value, at: one.at, ...(one.failure ? { late: true } : {}) };
+  if (one.data) return { value: one.data.value, at: one.at, ...(one.failure || one.unsure ? { late: true } : {}) };
   return one.failure && heldReadSeconds(one.failure) === null ? { missing: 'unread', why: readWords(one.failure, why) } : LOADING;
 }
 

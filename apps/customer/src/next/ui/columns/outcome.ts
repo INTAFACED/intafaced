@@ -1,4 +1,5 @@
 /** What a move of money comes to, written once: who got how much, and what it cost them. Its page, the lists and the way there all read these words. */
+import { carried } from '../../base/carried.ts';
 import { isZero } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move } from '../../plug/money.ts';
@@ -49,6 +50,7 @@ export function outcomeOf(m: Move): Outcome {
     from = endWords(m.from),
     left = sumIn(m.asset, m.amount),
     got = m.arrives === null ? null : sumIn(m.asset, m.arrives),
+    sum = sumIn(m.asset, carried(m)),
     sentFrom = m.from.where === 'outside' ? 'Sent to you' : `Left ${from}`,
     /** Somebody else is paid. Between two places of their own it only leaves one of them. */
     paid = m.to.where === 'somebody',
@@ -56,7 +58,10 @@ export function outcomeOf(m: Move): Outcome {
     should =
       got === null
         ? 'How much arrives isn’t known yet'
-        : `${paid ? `${big(to)} should receive ${got}` : `${got} should arrive`}${m.fee === null || isZero(m.fee) ? '' : `, after the ${sumIn(m.asset, m.fee)} fee`}`;
+        : `${paid ? `${big(to)} should receive ${got}` : `${got} should arrive`}${m.fee === null || isZero(m.fee) ? '' : `, after the ${sumIn(m.asset, m.fee)} fee`}`,
+    /** Before it leaves: what will, and what of it is the fee. Halfway through two steps it left its first place already. */
+    goes =
+      got === null ? should : m.now.where === m.from.where ? `${paid ? `You pay ${left}` : `${left} leaves ${from}`}${feeWords(m)}` : gone;
   switch (m.state) {
     case 'arrived':
       // It is there, but nobody told how much of it: then the figure is what left, and says so.
@@ -66,20 +71,26 @@ export function outcomeOf(m: Move): Outcome {
         ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${got}` }
         : { lead: `Arrived ${out ? 'at' : 'in'} ${to}`, figure: got, under: gone, line: `${got} arrived ${out ? 'at' : 'in'} ${to}` };
     case 'moving':
-      if (!hasLeft(m)) return { lead: `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${left} to ${to}` };
-      if (got === null) return { lead: sentFrom, figure: left, under: should, line: `${left} to ${to}` };
-      return { lead: paid ? `${big(to)} should receive` : `Should arrive in ${to}`, figure: got, under: gone, line: `${got} to ${to}` };
+      if (got === null)
+        return { lead: hasLeft(m) ? sentFrom : `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${left} to ${to}` };
+      return {
+        lead: paid ? `${big(to)} should receive` : `Should arrive in ${to}`,
+        figure: got,
+        under: hasLeft(m) ? gone : goes,
+        line: `${got} to ${to}`,
+      };
     case 'asking':
-      return { lead: 'We are finding out', figure: left, under: `If it went through: ${should}`, line: `${left} to ${to}, no answer yet` };
+      return { lead: 'We are finding out', figure: sum, under: `If it went through: ${should}`, line: `${sum} to ${to}, no answer yet` };
     case 'needs you':
-      return { lead: 'Waits for you', figure: left, under: should, line: `${left} to ${to}` };
+      return { lead: 'Waits for you', figure: sum, under: goes, line: `${sum} to ${to}` };
     case 'came back':
     case 'stopped':
       return {
         lead: m.now.where === 'not known' ? 'It didn’t go through' : `Still in ${liesIn(m) ?? from}`,
+        // all of it lies there, also what the fee would have been
         figure: left,
         under: paid ? `${big(to)} received nothing` : `Nothing arrived in ${to}`,
-        line: `Not ${paid ? 'sent' : 'moved'}: ${left} to ${to}`,
+        line: `Not ${paid ? 'sent' : 'moved'}: ${sum} to ${to}`,
       };
     default:
       return { lead: 'Not credited', figure: left, under: 'Nothing arrived in trading', line: `Not credited: ${left}` };

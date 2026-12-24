@@ -877,8 +877,9 @@ export function say(
   if (limit !== null && atMarket) return no('price', `At ${num(limit)} or at market? Keep one.`);
 
   // ---- which market
-  /** Positions that weren't read are never "none". */
-  const lacks = (words: string): string => (s.unread ? 'Your positions can’t be read right now. Try again in a moment.' : words);
+  /** Positions that weren't read are never "none", and neither are those that may have changed since. */
+  const lacks = (words: string): string =>
+    s.unread ? 'Your positions can’t be read right now. Try again in a moment.' : s.old ? 'Checking what you have open.' : words;
   const owned = (m: Market): boolean => !!posOf(s, m.id) || s.coins.some((c) => c.where === 'trading' && c.market === m.id);
   const margin = verb === 'margin in' ? 'add' : verb === 'margin out' ? 'take' : null;
   const holds = verb === 'close' || verb === 'flip' || verb === 'add' || verb === null || margin !== null || (selling && partly);
@@ -1134,7 +1135,7 @@ export function say(
     // A coin that is owned is neither: "close hype short" never sells it.
     if (!p) return no('market', lacks(`You have no ${shortName(m.id)} ${said}.`));
     const held = p.dir === 1 ? 'long' : 'short';
-    if (held !== said) return no('market', `You have no ${shortName(m.id)} ${said}. Your position is a ${held}.`, `close ${coin}`);
+    if (held !== said) return no('market', lacks(`You have no ${shortName(m.id)} ${said}. Your position is a ${held}.`), `close ${coin}`);
   }
   if (verb === 'close') {
     const have = p?.size ?? s.coins.find((c) => c.where === 'trading' && c.market === m!.id)?.amount;
@@ -1195,7 +1196,11 @@ export function say(
     if (!p)
       return owned(m)
         ? no('account', `Say buy ${coin} to get more of it.`, line.replace(/add/i, 'buy'))
-        : no('market', `You have no ${m.base} position to add to. Long or short?`, ...['long', 'short'].map((w) => swap(verbs[0]!.t, w)));
+        : no(
+            'market',
+            lacks(`You have no ${m.base} position to add to. Long or short?`),
+            ...['long', 'short'].map((w) => swap(verbs[0]!.t, w)),
+          );
     side = p.dir === 1 ? 'long' : 'short';
     verb = 'open';
   }

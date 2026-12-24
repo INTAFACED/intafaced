@@ -10,6 +10,7 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import { describe } from '../../base/command/words.ts';
 import { heldIn, type Held } from '../../base/held.ts';
+import { isOld } from '../../base/old.ts';
 import type { Dec, Market, Plug, Position } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { inWallet, placesOf, sells as canSell, sendable, staysHome } from '../columns/can.ts';
@@ -519,9 +520,12 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       })
       .map((o) => ({ ...o, deed: d }));
   /** Said of the coin and not of one exchange: `formsOf` looked at every market that carries the name. */
-  const none = (x: Asset, note: string): Opens[] => [
-    of(deed, x, `You have no open trade in ${x.name ?? x.symbol}`, note, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`),
-  ];
+  const none = (x: Asset, note: string): Opens[] => {
+    const [title, more] = isOld(plug.positions)
+      ? [`Checking what is open in ${x.name ?? x.symbol}`, 'It is being read again at this moment.']
+      : [`You have no open trade in ${x.name ?? x.symbol}`, note];
+    return [of(deed, x, title, more, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`)];
+  };
   const stands = (p: Position): string =>
       `${p.side === 'long' ? 'Long' : 'Short'} ${p.leverage}×, ${cash(p.value).split('.')[0]}, ${cash(p.profit, true)} now.`,
     /** Who says half is never offered all of it first. */ half = /\bhalf\b/.test(rest);
@@ -636,7 +640,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               : of(
                   deed,
                   a,
-                  `You have no ${a.name ?? a.symbol} to sell`,
+                  isOld(plug.holdings) ? `Checking how much ${a.name ?? a.symbol} you have` : `You have no ${a.name ?? a.symbol} to sell`,
                   futureOf(plug, a) ? 'If you think it falls: a short earns when it does.' : 'It can only be bought here.',
                   { k: 'coin', id: a.id },
                   `Open ${nameOf(a)}`,

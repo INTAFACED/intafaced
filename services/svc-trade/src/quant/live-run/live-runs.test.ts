@@ -118,7 +118,13 @@ describe('a live strategy run: stop, liquidate, manual orders, recovery and the 
   const now = () => new Date(clock);
 
   beforeAll(async () => {
-    ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
+    ({ server, sim, url } = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      mergesSameId: false,
+    }));
     await seedTestVenue(sim);
   });
   afterAll(

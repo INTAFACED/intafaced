@@ -1,3 +1,4 @@
+import { whyFirst } from '../../base/who.ts';
 import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
@@ -10,7 +11,7 @@ import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
-import { usePrices } from '../../base/prices.ts';
+import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
@@ -468,7 +469,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
 }
 
 function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
-  const p = usePrices(useLive(plug.quotes)),
+  const p = usePrices(useLive(plug.quotes), useUnsure(plug)),
     who = useKnown(plug.who),
     open = useOpens(),
     house = useContext(HouseIs);
@@ -590,7 +591,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
       press={() => void who.next!.start()}
       face={<Sign of="person" />}
       name={who.next.words}
-      {...(who.blocked ? { sub: who.blocked } : {})}
+      {...(whyFirst(who) ? { sub: whyFirst(who) } : {})}
       mid={<em className="press">Go on</em>}
     />
   ) : null;
@@ -1100,7 +1101,7 @@ function While({ quiet }: { quiet: boolean }): JSX.Element | null {
               className="thin"
               to={{ k: 'activity' }}
               face={<Sign of="chart" />}
-              name="Your trades, fees inside"
+              name="Your trades and other fees"
               mid={<span className="lm">{sum(is.trades)}</span>}
               b=""
             />

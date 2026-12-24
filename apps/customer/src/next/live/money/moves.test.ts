@@ -142,6 +142,16 @@ describe('where money is that moves', () => {
     expect(line('0xmara', 'transfer_out')).toEqual({ amount: '-99', fee: '1', left: '-100' });
   });
 
+  // Catches: a withdrawal told in Activity without the dollar the exchange took on top, beside a receipt that counts it.
+  it('says in the list what its receipt says left', () => {
+    const fee = { fee: { known: true, value: '1.05' }, networkFee: { known: true, value: '0.2' } } as const;
+    for (const state of [{}, { status: 'done' }] satisfies Partial<Left>[]) {
+      const away = movedOf({ ...none, left: [left({ ...state, ...fee, destination: '0xmara' })] });
+      expect(away).toMatchObject([{ what: 'withdrawal', amount: '-101.05' }]);
+      expect(movesOf(away, NOW)).toMatchObject([{ amount: '101.05', arrives: '99.8' }]);
+    }
+  });
+
   it('knows who money was sent to, and doesn’t count a person’s own wallet', () => {
     expect(peopleOf(moved)).toEqual([{ id: '0xsomebody', name: null, address: '0xsomebody', lastSent: ago(2), times: 1, opens: null }]);
   });
@@ -168,6 +178,27 @@ describe('where money is that moves', () => {
       ['own', 'wallet', '199.8', '0.2026', hash('c')],
     ]);
     expect(peopleOf(all)).toEqual([]);
+
+    // Catches: "Received $1.29" for the end of a person's own withdrawal, because an earlier one took the arrival of a later one that cost a cent
+    // less, or because one that went to somebody else took it. As on Hyperliquid's own test network on 24 Dec 2026.
+    const minutes = (n: number) => n / 1440;
+    const [first, other, second, third] = [
+      out(1, '1.49'),
+      out(1 - minutes(20), '1.5'),
+      out(1 - minutes(40), '1.49'),
+      out(1 - minutes(60), '1.5'),
+    ];
+    const seen = movedOf({
+      ...none,
+      departed: [third, second, other, first],
+      passed: [made(1 - minutes(60.2), '1.3', 'k'), made(1 - minutes(40.2), '1.29', 'j'), made(1 - minutes(0.2), '1.29', 'i')],
+    });
+    expect(seen.map((one) => [one.id, one.kind, one.amount, one.proof?.value])).toEqual([
+      [third.departureId, 'own', '1.3', hash('k')],
+      [second.departureId, 'own', '1.29', hash('j')],
+      [other.departureId, 'out', '-1.5', undefined],
+      [first.departureId, 'own', '1.29', hash('i')],
+    ]);
 
     // nothing came: it went to another address, and nobody says to which
     const gone = movedOf({ ...none, departed, passed: [made(1.39, '150', 'd'), passed('in', 'USDC', '1.29', 0.99, hash('e'))] });

@@ -370,6 +370,8 @@ export interface SimSwitches {
   ratesByTier: boolean;
   cancelVisibleNextPoll: boolean;
   weightBudgetPerMinute: number | null;
+  /** The same client id signed afresh gives back the first order. Off, it places a second one, as Hyperliquid does (`makeNewest`). */
+  mergesSameId: boolean;
 }
 
 export const REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE = 20_000;
@@ -737,6 +739,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           : this.realVenue
             ? REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE
             : null,
+      mergesSameId: true,
       ...options.switches,
     };
     for (const market of options.markets) {
@@ -3930,6 +3933,25 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: now };
   }
 
+  /** The order an id already stands for, on an exchange that compares ids. */
+  private sameId(state: AccountState, cloid: string): OrderState | undefined {
+    return this.switches.mergesSameId ? state.orders.get(cloid) : undefined;
+  }
+
+  /**
+   * External: Hyperliquid doesn't compare client ids. The same id signed afresh is a second order; the newest one answers to the id, and
+   * the older one only stands in the list, under its number (seen on its own test network on 24 Dec 2026: orders 67747508926 and
+   * 67747510601). Only the same signed bytes are done once. An exchange that gives back the first order hides one that we sent twice.
+   */
+  private makeNewest(state: AccountState, cloid: string, order: OrderState): void {
+    const older = this.switches.mergesSameId ? undefined : state.orders.get(cloid);
+    if (older) {
+      state.orders.delete(cloid);
+      state.orders.set(`${cloid} ${older.order.venueOrderId}`, older);
+    }
+    state.orders.set(cloid, order);
+  }
+
   /**
    * External: Hyperliquid's `grouping: 'normalTpsl'` ("TP/SL associated with a parent order", and public order histories read on
    * 22 Dec 2026): the exits keep the entry's whole size; an entry that fills at once, whole or in part, has them live with it; behind
@@ -3945,7 +3967,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       asOf,
     });
     const cloid = venueClientOrderId(this.venue.id, exit.clientOrderKey);
-    const placed = entry.account.orders.get(cloid);
+    const placed = this.sameId(entry.account, cloid);
     if (placed) return taken(placed.order);
     const fee = exit.builderFee ? { builder: exit.builderFee.builder.toLowerCase(), feeBps: exit.builderFee.feeBps } : null;
     const answered = this.placeTrigger(
@@ -4013,7 +4035,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private cancelOne(state: AccountState, target: { readonly symbol: string; readonly cloid: string }, lagCancel = false): VenueLegOutcome {
     const { symbol, cloid } = target;
     const now = this.clock();
-    const found = state.orders.get(cloid);
+    const found = state.orders.get(cloid) ?? [...state.orders.values()].find((o) => o.order.venueOrderId === cloid);
     if (!found || found.order.symbol !== symbol)
       return {
         definite: true,
@@ -4126,7 +4148,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         if (prepared.signer.role === 'agent' && !this.agentLive(state, prepared.signer.address)) {
           return refused('signer_not_authorised', 'the agent key is not approved on this account, or has expired');
         }
-        const placed = state.orders.get(venueClientOrderId(this.venue.id, intent.clientOrderKey));
+        const placed = this.sameId(state, venueClientOrderId(this.venue.id, intent.clientOrderKey));
         if (placed) return accepted(placed.order.venueOrderId, placed.order);
       }
       this.validate(prepared.account, prepared.signer, intent);
@@ -4139,7 +4161,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     switch (intent.kind) {
       case 'place_order': {
         const cloid = cloidOf(intent.clientOrderKey);
-        const existing = state.orders.get(cloid);
+        const existing = this.sameId(state, cloid);
         if (existing) return accepted(existing.order.venueOrderId, existing.order);
         const builderFee = intent.builderFee
           ? { builder: intent.builderFee.builder.toLowerCase(), feeBps: intent.builderFee.feeBps }
@@ -4676,7 +4698,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         ...(intent.label ? { label: intent.label } : {}),
       },
     };
-    state.orders.set(cloid, order);
+    this.makeNewest(state, cloid, order);
 
     const ordered = contra()
       .filter(crossesPrice)
@@ -5125,7 +5147,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         ...(intent.label ? { label: intent.label } : {}),
       },
     };
-    state.orders.set(cloid, order);
+    this.makeNewest(state, cloid, order);
     this.triggers.get(market.symbol)!.push(order);
     return accepted(order.order.venueOrderId, order.order);
   }

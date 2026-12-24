@@ -423,7 +423,7 @@ export function NextIs(): JSX.Element {
           ))}
         </Group>
       ) : (
-        <Say>No stop, target, order or alert waits for a price.</Say>
+        <Said what="Your trades and orders" of={[plug.positions, plug.orders]} none="No stop, target, order or alert waits for a price." />
       )}
       {funded.length ? (
         <Group name="What holding brings" more="a day">
@@ -633,7 +633,7 @@ export function AwayIs(): JSX.Element {
               <Line to={{ k: 'worth' }} face={<Sign of="line" />} name={t.name} a={sum(t.rest)} b="" />
             ) : null}
             {Number(is.trades) ? (
-              <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades, fees inside" a={sum(is.trades)} b="" />
+              <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" a={sum(is.trades)} b="" />
             ) : null}
             {!t.each.length && !Number(t.rest) && !Number(is.trades) ? <Say>Nothing changed.</Say> : null}
           </Group>

@@ -101,6 +101,46 @@ export function lingering<T>(one: Store<T>, forMs: number): Store<T> {
   };
 }
 
+const unheard = new Set<() => void>();
+const listening = new Map<() => void, number>();
+function hear() {
+  try {
+    for (const one of unheard) {
+      unheard.delete(one);
+      one();
+    }
+  } finally {
+    // one that failed keeps nobody else from hearing it
+    if (unheard.size > 0) setTimeout(hear);
+  }
+}
+/**
+ * For the parts of one answer, such as the past prices of twenty markets: each part arrives by itself, one right after the other, and whoever counts
+ * with all of them hears it once, after the last. Told at each, a sum over years would be done again twenty times before anybody can see it once.
+ */
+export function toldOnce<T>(one: Store<T>): Store<T> {
+  return {
+    read: one.read,
+    watch(onChange) {
+      listening.set(onChange, (listening.get(onChange) ?? 0) + 1);
+      const stop = one.watch(() => {
+        if (unheard.size === 0) setTimeout(hear);
+        unheard.add(onChange);
+      });
+      let gone = false;
+      return () => {
+        if (gone) return;
+        gone = true;
+        stop();
+        const left = listening.get(onChange)! - 1;
+        if (left > 0) return void listening.set(onChange, left);
+        listening.delete(onChange);
+        unheard.delete(onChange);
+      };
+    },
+  };
+}
+
 /** Works something out again only when a part of what it is made from is another one: for a list of months, asked for at every new price. */
 export function kept<F extends object, R>(work: (from: F) => R): (from: F) => R {
   let last: { readonly from: [string, unknown][]; readonly is: R } | null = null;

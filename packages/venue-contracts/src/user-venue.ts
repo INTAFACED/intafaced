@@ -141,6 +141,10 @@ export interface MoveTriggerIntent {
   readonly price: Amount;
 }
 
+/**
+ * `venueClientOrderId` also takes the venue's own number (`venueOrderId`), for an order without a client id: one placed on the venue's own
+ * site. A venue that can't cancel by number refuses it. One batch names all its orders the same way.
+ */
 export interface CancelUserOrdersIntent {
   readonly kind: 'cancel_orders';
   readonly orders: readonly { readonly symbol: string; readonly venueClientOrderId: string }[];
@@ -1455,6 +1459,19 @@ export interface VenueCandle {
   readonly baseVolume: Amount;
 }
 
+/** One market's candles for looking back. Each list is one text, its figures with a space between, oldest first: twenty markets are one small answer. */
+export interface VenuePastPrices {
+  readonly symbol: string;
+  /** When its oldest candle opened. */
+  readonly openAt: Date;
+  /** How many candle lengths after `openAt` each one opened. A time in which nobody traded has none. */
+  readonly at: string;
+  readonly open: string;
+  readonly high: string;
+  readonly low: string;
+  readonly close: string;
+}
+
 export interface VenueAssetAmount {
   readonly asset: string;
   readonly amount: Amount;
@@ -1731,6 +1748,9 @@ export interface UserVenue {
   watchMarks?(listener: VenueMarksListener): () => void;
 
   candles?(symbol: string, interval: VenueCandleInterval, query: number | VenueCandleQuery): Promise<AsOf<readonly VenueCandle[]>>;
+
+  /** The newest `limit` candles of each market in one answer. One that can't be read right now, or not soon, is left out: the others don't wait for it. */
+  pastPrices?(symbols: readonly string[], interval: VenueCandleInterval, limit: number): Promise<AsOf<readonly VenuePastPrices[]>>;
 
   prepare(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent, landBy?: Date): Promise<PreparedVenueAction>;
 

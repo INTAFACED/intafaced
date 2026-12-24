@@ -26,7 +26,8 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
   const { owner, privateKey } = await wallet(market);
   await openToTrade(page, run.read().listed, privateKey);
   const read = async (path, more) => (await venueRecord(owner, path, more)).value;
-  const account = () => read('/account-summary');
+  // All that the exchange has set aside: the margin, and what the stop keeps for its fee.
+  const setAside = async () => toUnits((await read('/balances')).find((b) => b.asset === 'USDC').locked);
   const held = async () => {
     const positions = await read('/positions');
     expect(positions).toHaveLength(1);
@@ -65,7 +66,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
   const money = (value) => fromUnits((toUnits(value) / toUnits('0.01')) * toUnits('0.01'));
   for (const adding of [true, false]) {
     const before = await own();
-    const summary = await account();
+    const aside = await setAside();
     const n = sent().length;
     const amount = adding ? '20' : before.removable;
     expect(toUnits(amount)).toBeGreaterThan(0n);
@@ -80,8 +81,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
     await expect(confirmButton).toBeEnabled(wait);
     await reviewBox.getByText('Order details', { exact: true }).click();
     const delta = toUnits(amount) * (adding ? 1n : -1n);
-    const used = toUnits(summary.usedMargin);
-    await expect(label('Margin used')).toHaveText(cash(used) + ' → ' + cash(used + delta), wait);
+    await expect(label('Set aside')).toHaveText(cash(aside) + ' → ' + cash(aside + delta), wait);
     await expect(label('Liquidation')).toContainText('→');
     expect(await own()).toEqual(before);
     expect(sent()).toHaveLength(n);
@@ -90,6 +90,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
     await expect.poll(async () => toUnits((await own()).margin), wait).toBe(toUnits(before.margin) + delta);
     const now = await own();
     expect(toUnits(now.free)).toBe(toUnits(before.free) - delta);
+    expect(await setAside()).toBe(aside + delta);
     const p = await held();
     expect(toUnits(p.size)).toBe(toUnits(start.size));
     expect(toUnits(p.margin)).toBe(toUnits(now.margin));

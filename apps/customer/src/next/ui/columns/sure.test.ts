@@ -43,7 +43,7 @@ it('says on Home what became of an order, until somebody read it', () => {
   const says = () => needs(plug).map((x) => [x.words, x.page]);
   expect(needs(plug).map(costOf)).toEqual(['We are asking the exchange', 'See what became of it']);
   const waits = ['BTC: no answer yet', { k: 'lost', market: 'BTC-PERP', since: 1, words: 'It has no answer yet.' }];
-  expect(says()).toEqual([waits, ['SOL: it didn’t go through', { k: 'lost', market: 'SOL-PERP', since: one.at, words: '' }]]);
+  expect(says()).toEqual([waits, ['SOL: it didn’t go through', { k: 'lost', market: 'SOL-PERP', since: one.at, words: '', only: true }]]);
   hear([one]);
   expect(says()).toEqual([waits]);
 });

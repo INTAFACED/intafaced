@@ -12,6 +12,7 @@ export * from './user-venue-wire.js';
 export * from './user-venue-calls.js';
 export * from './reversal.js';
 export * from './fills-pages.js';
+export * from './past-prices.js';
 export * from './agent-cap.js';
 export * from './held-figure.js';
 export * from './venue-figure.js';

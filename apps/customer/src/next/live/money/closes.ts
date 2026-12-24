@@ -1,6 +1,7 @@
 /** What a market cost at a moment that is over, from the candles that are at hand: a person's own reads and those our service keeps for everybody. */
 import type { DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
 import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
+import type { PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
 import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import { dec, type Scaled } from '../../../data/decimal';
 import type { Time } from '../../plug';
@@ -31,6 +32,21 @@ export const ofCandles = (candles: readonly VenueCandle[], ms: number, until: Ti
   until,
   rows: candles.flatMap((c) => rowOf(Date.parse(c.openAt), [c.openPrice, c.closePrice, c.highPrice, c.lowPrice])),
 });
+const listOf = (text: string): readonly string[] => (text === '' ? [] : text.split(' '));
+/** The same, as many markets come in one answer. Lists that don't match say nothing: a price would stand at another time. */
+export function ofPast(past: PastPrices, ms: number, until: Time): Closes {
+  const from = Date.parse(past.from);
+  const at = listOf(past.at);
+  const lists = [past.open, past.close, past.high, past.low].map(listOf);
+  if (lists.some((one) => one.length !== at.length)) return { ms, until, rows: [] };
+  const rows = at.flatMap((steps, i) =>
+    rowOf(
+      from + Number(steps) * ms,
+      lists.map((one) => one[i]),
+    ),
+  );
+  return { ms, until, rows };
+}
 /** Our service's last day. A line that was read before it kept half hours is still by the hour, and then its closest candles say so. */
 export function ofLine(line: DayLine): Closes {
   const opened = line.openAt.map((at) => Date.parse(at));

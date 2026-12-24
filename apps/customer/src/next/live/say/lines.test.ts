@@ -1166,6 +1166,15 @@ describe('read against the account the exchange gives', () => {
     });
   });
 
+  // Catches: "You have no SOL position." from a list that is older than the trade somebody opened in another tab.
+  it('never denies what may have come since it was read last', () => {
+    const old = { read: () => ({ is: 'old' as const, value: [], at: 0 }), watch: () => () => undefined };
+    const type = createSay({ ...deps, positions: old });
+    expect(
+      ['close eth', 'flip eth', 'close half eth short', 'add eth risk 50 stop 1520'].map((line) => type(line, null).problems[0]?.words),
+    ).toEqual(Array.from({ length: 4 }, () => 'Checking what you have open.'));
+  });
+
   // Catches: a bare number read as dollars, or as coins, without asking, because it is small or the other way is under the smallest order.
   it.each([
     ['short doge 13 stop 0.05205', '$13, or 13 DOGE for 0.62 USDC.', { in: 'quote', amount: '13' }, { in: 'base', amount: '13' }],

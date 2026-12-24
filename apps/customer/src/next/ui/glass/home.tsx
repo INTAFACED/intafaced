@@ -4,6 +4,7 @@ import { Balance, Welcome } from '../first/welcome.tsx';
 /** Home: what you have, whether anything needs you, what happened and what comes next. For when you are not trading. */
 import { numberWords } from '../columns/locale.ts';
 import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
+import { whyFirst } from '../../base/who.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
@@ -411,7 +412,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
             <Sign of="person" />
             <span className="name">
               <b>{who.next.words}</b>
-              {who.blocked ? <small>{who.blocked}</small> : null}
+              {whyFirst(who) ? <small>{whyFirst(who)}</small> : null}
             </span>
           </Item>
         ) : null}
@@ -528,7 +529,7 @@ function While(): JSX.Element {
             {Number(is.trades) ? (
               <Item to={{ k: 'activity' }} className="soon">
                 <Sign of="chart" />
-                <span className="name">Your trades, fees inside</span>
+                <span className="name">Your trades and other fees</span>
                 <span className={`n ${tone(is.trades)}`}>{cash(is.trades, true)}</span>
                 <span className="n far" />
               </Item>
