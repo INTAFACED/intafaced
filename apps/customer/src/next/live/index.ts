@@ -95,7 +95,9 @@ const who: Live<Who> = derive((get): Known<Who> => {
   if (!('value' in now) || now.value.as === 'visitor' || get(firstStep) === 'verify') return now;
   const { status, address } = get(walletNow);
   if (status !== 'connected') {
-    if (status !== 'disconnected' || !suggested()) return now;
+    const one = status === 'disconnected' ? suggested(get) : null;
+    if (!one) return now;
+    if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.' } };
     return {
       ...now,
       value: {

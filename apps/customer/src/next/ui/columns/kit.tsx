@@ -11,7 +11,7 @@ import type { State } from '../../base/command/index.ts';
 import { Coin } from '../app/coin.tsx';
 import type { Times } from './times.tsx';
 import { useNumber } from './number.ts';
-import { known, type Page } from './trail.ts';
+import { known, type Need, type Page } from './trail.ts';
 
 /** Pages that do something. Walking over a line never opens one; going there puts the keys in its first field. */
 export const ACTS: ReadonlySet<string> = new Set([
@@ -98,6 +98,11 @@ export function cash(of: Dec | null | undefined, plus = false): string {
   const t = f.money(a, { plus });
   return /^[+−]/.test(t) ? `${t[0]}$${t.slice(1)}` : `$${t}`;
 }
+/** What stands under a need: what it costs and in what case, or that nobody knows. Money that waits costs nothing. */
+export const costOf = (n: Need): string =>
+  n.cost
+    ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
+    : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
 /** An amount of a coin, in at most `most` figures: nobody reads the eighth digit in a list. */
 export function many(of: Dec, most = 6): string {
   const a = seen(of);

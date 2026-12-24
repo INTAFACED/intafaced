@@ -227,7 +227,15 @@ it('says whether the account can be left alone, and what needs the person', () =
   const leaving = { words: 'Your 1 stop stays at the exchange.', stays: { stops: 1, targets: 0, orders: 0 }, ends: 0, bare: [], fix: null },
     fix = { do: 'protect', market: 'BTC-PERP', stop: '45000', target: 'keep' } as const,
     walk = { is: 'not yet', words: 'Not yet', line: 'BTC has no stop.', fix } as const,
-    bare = { kind: 'no stop', market: 'BTC-PERP', words: 'BTC has no stop.', cost: '2090.92', fix } as const,
+    bare = {
+      kind: 'no stop',
+      market: 'BTC-PERP',
+      words: 'BTC has no stop.',
+      title: 'BTC has no stop',
+      cost: '2090.92',
+      when: 'if it falls 50%',
+      fix,
+    } as const,
     plug = (one: Partial<Plug>): Plug => ({ ...plugWith('5000', {}), dangers: live([]), holds: live([]), ...one });
   const asks = (one: Partial<Plug>, text = 'can i walk away'): unknown => {
     const x = asked(plug(one), text, false);
@@ -241,7 +249,7 @@ it('says whether the account can be left alone, and what needs the person', () =
   const hurts = asked(plug({ dangers: live([bare]) }), 'what can hurt me', false);
   expect([hurts?.title, hurts?.lines.map((l) => [l.words, l.text])]).toEqual([
     'One thing needs you',
-    [['BTC has no stop', 'up to $2,090.92']],
+    [['BTC has no stop', '$2,090.92 if it falls 50%']],
   ]);
 
   // A market that is closed now leaves nothing to press, and that is no reason to say that nothing is wrong.
@@ -261,7 +269,7 @@ it('says whether the account can be left alone, and what needs the person', () =
   expect(said({ ...bare, fix: null }, shut)).toEqual(['2 things to know', [bare.words, shut.words]]);
   expect(said(bare, crash)).toEqual([
     '2 things to know',
-    ['BTC has no stop: up to $2,090.92.', expect.stringContaining('That liquidates you.')],
+    ['BTC has no stop: $2,090.92 if it falls 50%.', expect.stringContaining('That liquidates you.')],
   ]);
   expect(said(stop)).toEqual(['Only what your stops would cost', [expect.stringContaining('if it fills at the stop.')]]);
   expect(said()).toEqual(['Nothing of yours needs you now', undefined]);

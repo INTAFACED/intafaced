@@ -2,14 +2,15 @@
 /**
  * A link to try a change before it is merged. On the beta's box:
  *
- *   node tooling/beta/beta-try.mjs [<branch> | <absolute path of a worktree>] [--front next|today]     without one: the worktree you are in
+ *   node tooling/beta/beta-try.mjs [<branch> | <absolute path of a worktree>] [--front next|everyone|today]     without one: the worktree you are in
  *
  * It takes a pushed branch of this repository, puts the version the beta runs under it, builds the screens on the beta's own
  * settings and prints one line with the link. beta-front.mjs shows that build to whoever opens the link and to nobody else. The
  * services stay the beta's own, so a change in one works only after the merge, and the line says so. The same branch keeps its link.
  *
  * A branch that changes the new screens (NEXT_SCREENS) opens them, for whoever has the link and nobody else (project-state decision
- * PR #5554). `--front` chooses by hand, for a change beside them that only one of the two fronts shows.
+ * PR #5554). `--front` chooses by hand, for a change beside them that only one of the two fronts shows. `everyone` also shows the new screens before
+ * somebody signs in, as the beta would with LOCAL_STACK_NEXT_FRONT=everyone; that setting itself stays as it is.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -126,7 +127,7 @@ const { values: asked, positionals } = parseArgs({
   options: { front: { type: 'string' }, locked: { type: 'boolean' } },
 });
 const [arg = process.cwd()] = positionals;
-if (![undefined, 'next', 'today'].includes(asked.front)) throw new Error('--front next, or --front today');
+if (![undefined, 'next', 'everyone', 'today'].includes(asked.front)) throw new Error('--front next, --front everyone, or --front today');
 if (!asked.locked) {
   // One build at a time: a second one waits its turn, and the box keeps its breath.
   fs.mkdirSync(TRIES, { recursive: true, mode: 0o700 });
@@ -148,7 +149,9 @@ try {
   const name = publish(branch, sha, front);
   const facts = [
     `${branch} at ${sha.slice(0, 9)}`,
-    ...(front ? [front === 'next' ? 'opens the new screens' : "opens today's screens"] : []),
+    ...(front
+      ? [{ next: 'opens the new screens', everyone: 'opens the new screens, also before signing in' }[front] ?? "opens today's screens"]
+      : []),
     `made in ${Math.round((Date.now() - began) / 1000)} s`,
     `gone in ${TRY_DAYS} days`,
     ...notes,

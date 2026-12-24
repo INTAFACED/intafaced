@@ -8,7 +8,7 @@ import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { VENUE_ACTION_SETTLE } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
-import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
+import { add, compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../../data/decimal';
 import type { confirmWithStepUp } from '../../../../features/account/plain';
 import { defaultWay, withdrawWays, WAY_CHANGED } from '../../../../features/money/move/move-flow';
 import {
@@ -119,6 +119,8 @@ export interface SendingDeps {
     readonly out: () => OutFacts | Why;
     readonly in: () => InFacts | Why;
     readonly purses: () => readonly Purse[] | Why;
+    /** What lies in the wallet under a dollar's name and isn't one that the exchange takes. */
+    readonly others: () => readonly { readonly asset: string; readonly amount: Dec }[];
     readonly verified: () => boolean | null;
     readonly places: () => readonly Place[] | null;
   };
@@ -356,8 +358,13 @@ export function createSending(deps: SendingDeps) {
       ? previewOf(draft, wayTo(facts), { places: glance.places(), decimals: facts.decimals })
       : stopped('account', WALLET_UNREAD.words);
   }
-  const noPurse = (purses: readonly Purse[], coin: string): string =>
-    purses.some((one) => one.coin === coin && one.has === null) ? WALLET_UNREAD.words : `Your wallet holds no ${coin} that can be sent.`;
+  function noPurse(purses: readonly Purse[], coin: string): string {
+    if (purses.some((one) => one.coin === coin && one.has === null)) return WALLET_UNREAD.words;
+    const other = sumOf(glance.others().map((one) => (one.asset === coin ? (dec(one.amount) ?? ZERO) : ZERO)));
+    return other > ZERO
+      ? `The ${str(other)} ${coin} in your wallet are another coin with the same name, so they can’t be sent from here.`
+      : `Your wallet holds no ${coin} that can be sent.`;
+  }
 
   // ---------------------------------------------------------------- what the exchange and the network say this second
 

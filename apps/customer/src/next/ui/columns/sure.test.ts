@@ -1,6 +1,7 @@
 /** The words over a stop and a target, before the press and after it, and what Home says of an order whose page went away. */
 import { expect, it } from 'vitest';
 import type { Live, Plug } from '../../plug.ts';
+import { costOf } from './kit.tsx';
 import { hear } from './left.ts';
 import { guarded } from './sure.tsx';
 import { needs } from './trail.ts';
@@ -29,6 +30,7 @@ it('says on Home what became of an order, until somebody read it', () => {
     became: is([one, { ...one, at: Date.now() - 2 * 86_400_000 }]),
   } as Partial<Plug> as Plug;
   const says = () => needs(plug).map((x) => [x.words, x.page]);
+  expect(needs(plug).map(costOf)).toEqual(['We are asking the exchange', 'See what became of it']);
   const waits = ['BTC: no answer yet', { k: 'lost', market: 'BTC-PERP', since: 1, words: 'It has no answer yet.' }];
   expect(says()).toEqual([waits, ['SOL: it didn’t go through', { k: 'lost', market: 'SOL-PERP', since: one.at, words: '' }]]);
   hear([one]);

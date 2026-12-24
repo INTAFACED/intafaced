@@ -746,24 +746,30 @@ export function readTry(dir, name) {
   }
 }
 
+const showsNext = (front) => front === 'next' || front === 'everyone';
+
 /**
  * The page's memory of which front to ask for (FRONT_MEMORY in apps/customer/src/app/front.ts), set before its first script reads
  * it. Once for each time the link is opened: a visitor gets a no from the server and signs in on today's screens, and a page that
- * asked again each time would load for ever.
+ * asked again each time would load for ever. `everyone` shows what the beta's own setting of that name would: the new screens also
+ * before signing in.
  */
 const tryFrontScript = ({ front, opened }) =>
-  `try{var k='intafaced.try.v1',v=${JSON.stringify(opened)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${front === 'next' ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`;
+  `try{var k='intafaced.try.v1',v=${JSON.stringify(opened)};if(sessionStorage.getItem(k)!==v){sessionStorage.setItem(k,v);${showsNext(front) ? "localStorage.setItem('intafaced.front.v1','next')" : "localStorage.removeItem('intafaced.front.v1')"}}}catch(e){}`;
 
-/** The server's answer to a sign-in, with the front this preview shows. Every other answer passes as it came. */
-function tellFront(text, front) {
+/** The server's answer to a sign-in, or about a visitor, with the front this preview shows. Every other answer passes as it came. */
+const VISITOR_FRONT_CALL = 'auth.visitorFront';
+function tellFront(text, front, call) {
   try {
     const body = JSON.parse(text);
     const signedIn = [].concat(body).flatMap((one) => (typeof one?.result?.data?.accessToken === 'string' ? [one.result.data] : []));
     for (const session of signedIn) {
-      if (front === 'next') session.front = front;
+      if (showsNext(front)) session.front = 'next';
       else delete session.front;
     }
-    return signedIn.length > 0 ? JSON.stringify(body) : text;
+    const visitors = front === 'everyone' && call === VISITOR_FRONT_CALL && body?.result?.data;
+    if (visitors) visitors.front = 'next';
+    return signedIn.length > 0 || visitors ? JSON.stringify(body) : text;
   } catch {
     return text;
   }
@@ -1159,7 +1165,7 @@ export function frontApp({
         ur.on('error', () => res.destroy());
         ur.on('end', () => {
           if (answer) {
-            const told = tellFront(Buffer.concat(chunks).toString('utf8'), tried.front);
+            const told = tellFront(Buffer.concat(chunks).toString('utf8'), tried.front, identityCallOf(req.url));
             res.writeHead(200, { ...out, 'content-length': Buffer.byteLength(told) });
             return res.end(told);
           }

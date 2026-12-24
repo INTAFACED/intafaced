@@ -154,10 +154,9 @@ describe('questions about the own account', () => {
     expect(untoldOf([...seen, { ...fill('HYPE-USDC', 'buy', '0'), positionBefore: undefined }])).toEqual([]);
     const older = untoldOf([...seen, fill('BTC-PERP', 'sell', '2')]);
     expect(older).toEqual([{ market: 'BTC-PERP', at }]);
-    // what a fill that turned opened isn't told either, so its end is missing as well
-    expect(untoldOf([fill('BTC-PERP', 'buy', '0'), fill('BTC-PERP', 'sell', '2', '3'), fill('BTC-PERP', 'buy', '-1', '1')])).toHaveLength(
-      1,
-    );
+    // one fill ends a long and begins a short: both are told. A fill that isn't here leaves the trade it was part of untold
+    const turned = [fill('BTC-PERP', 'buy', '0'), fill('BTC-PERP', 'sell', '2', '3'), fill('BTC-PERP', 'buy', '-1', '1')];
+    expect([untoldOf(turned), untoldOf([turned[0]!, fill('BTC-PERP', 'sell', '3', '3')])]).toEqual([[], [{ market: 'BTC-PERP', at }]]);
 
     reads.untold.set(known(older));
     expect(told('how did I do yesterday')).toMatchObject({
@@ -199,6 +198,26 @@ describe('questions about the own account', () => {
     expect(told('why can’t I withdraw?')).toMatchObject({
       title: '$600.50 can leave your trading account',
       lines: [{ amount: '1000' }, { amount: '399.5' }, { amount: '600.5' }],
+    });
+    // Catches: "Spending $0.00" for somebody whose money there only can't be moved, and a held line in the middle of what makes up the sum.
+    const lies = (name: string, mayLeave: string, stuck: readonly (readonly [string, string])[]) =>
+      partial<Place>({ name, mayLeave, stuck: stuck.map(([words, amount]) => ({ why: 'other', words, amount, until: null })) });
+    reads.places.set(
+      known([
+        lies('Trading', '11263.89', [['In coins', '59936.11']]),
+        lies('Your wallet', '5678.18', []),
+        lies('Spending', '0', [['In Spending', '1450']]),
+      ]),
+    );
+    reads.mayLeave.set(known('16942.07'));
+    expect(told('how much can I withdraw')).toMatchObject({
+      title: '$16,942.07 can leave now',
+      lines: [
+        { words: 'Trading', amount: '11263.89' },
+        { words: 'Your wallet', amount: '5678.18' },
+        { words: 'In coins', amount: '59936.11' },
+        { words: 'In Spending', amount: '1450' },
+      ],
     });
   });
 

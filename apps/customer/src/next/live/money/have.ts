@@ -6,6 +6,7 @@ import { add, compare, dec, str, sub, sumOf, times, ZERO, type Scaled } from '..
 import type { Dec, Draft, Holding, MarketId } from '../../plug';
 import type { Gap, Place, Stuck, StuckPart, Where } from '../../plug/money';
 import { has, type Answer } from '../store';
+import { calledHere } from './past';
 
 export interface Coin {
   readonly asset: string;
@@ -121,7 +122,8 @@ export function haveOf(seen: Seen, now: number): Have {
   /** Writes down the coins of one place and says what they are worth together. */
   const lies = (where: Where, coins: readonly Coin[], onItsWay = false): { asset: string; value: Scaled }[] =>
     together(coins).flatMap((coin) => {
-      const { asset, amount, sure } = coin;
+      const { amount, sure } = coin;
+      const asset = calledHere(coin.asset, sure);
       const { price, value } = worth(where, coin);
       holdings.push({
         asset,
@@ -133,7 +135,11 @@ export function haveOf(seen: Seen, now: number): Have {
         where,
         ...(onItsWay ? { onItsWay } : {}),
       });
-      if (value === null) gap(`price-${where}-${asset}${sure ? '' : '-unsure'}`, where, `${amount} ${asset} has no price`, asset, amount);
+      const words =
+        asset === coin.asset
+          ? `${amount} ${asset} has no price`
+          : `The ${amount} ${coin.asset} in your wallet are another coin with the same name, so they don’t count as dollars`;
+      if (value === null) gap(`price-${where}-${asset}${sure ? '' : '-unsure'}`, where, words, asset, amount);
       return value === null ? [] : [{ asset, value }];
     });
   const total = (rows: readonly { value: Scaled }[]) => sumOf(rows.map((one) => one.value));

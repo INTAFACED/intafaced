@@ -9,7 +9,7 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
-import { cash, day, everyTrade, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
+import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
@@ -680,7 +680,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
     five = (title: string, words: readonly string[]): Asked =>
       read(title, words.length > 6 ? [...words.slice(0, 5), `And ${words.length - 5} more.`] : words, page, MINE);
   if (other.length) {
-    const line = (n: Need): string => `${n.words}${n.cost ? `: up to ${cash(n.cost)}${n.when ? ` ${n.when}` : ''}` : ''}.`,
+    const line = (n: Need): string => `${n.words}${n.cost ? `: ${costOf(n)}` : ''}.`,
       first = all.filter((n) => n.page.k === 'exit'),
       then = all.filter((n) => n.page.k !== 'exit'),
       words = [...first.map(line), ...other, ...then.map(line)];
@@ -693,7 +693,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
     );
   return say(
     all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now',
-    all.slice(0, 5).map((n) => says(n.words, n.cost ? `up to ${cash(n.cost)}` : 'waits')),
+    all.slice(0, 5).map((n) => says(n.words, n.cost ? costOf(n) : n.market ? 'not known' : 'waits')),
     page,
     MINE,
   );
