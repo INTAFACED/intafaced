@@ -67,8 +67,11 @@ const bare = (words: string): string => words.replace(/\.$/, '').replace(/^(?=[A
 function after(f: Facts, order: VenueOrder, to: string, preview: ReturnType<typeof blank>): Facts {
   const { free } = preview.after;
   const summary = f.summary && free !== null && !order.reduceOnly ? ({ ...f.summary, free } as VenueAccountSummary) : f.summary;
-  const orders = f.orders.map((one) => (one === order ? { ...one, price: to, locked: preview.margin ?? one.locked } : one));
-  return { ...f, orders, summary };
+  // A purchase of a coin keeps its whole price aside, an order for a future its margin.
+  const locked = f.market.kind === 'spot' && order.side === 'buy' ? preview.value : preview.margin;
+  const orders = f.orders.map((one) => (one === order ? { ...one, price: to, locked: locked ?? one.locked } : one));
+  const dollars = f.market.kind === 'spot' && order.side === 'buy' ? dec(free) : null;
+  return { ...f, orders, summary, ...(f.coins && dollars !== null ? { coins: { ...f.coins, dollars } } : {}) };
 }
 
 /** What an order alone loses or makes at its own stop, bought or sold at this price. */
@@ -162,7 +165,7 @@ export function planMoves(draft: Move, f: Facts, turned: ReadonlyMap<string, str
         ifStop,
         ifStopNow,
         liquidation: { before: now.liquidation.before, after: now.liquidation.before },
-        after: { ...now.after, free: then.summary?.free ?? null },
+        after: { ...now.after, free: then.summary?.free ?? null, marginUsed: blank(then).before.marginUsed },
       },
       words: moveSays({
         moves,

@@ -7,6 +7,7 @@ import { VENUE_ACTION_RELEASE } from '@intafaced/contracts/trade-venue-action-pr
 import { VENUE_ORDER_LABELS_LIST } from '@intafaced/contracts/trade-venue-order-labels-procedures';
 import { venueAgentsSchema, venueDeparturesSchema, venueOwnMovesSchema } from '@intafaced/contracts/protocol-venue-account';
 import { decimalSchema, formatAmount, parseAmount } from '../../shared/money';
+import { keptHere } from '../../shared/kept-here';
 import { notePractice } from '../../shared/practice';
 import { ofStandingAccount } from '../../shared/account-stands';
 import { fundingSchema } from '@intafaced/contracts/customer-screens-charts-studies-data';
@@ -311,9 +312,13 @@ export interface AccountRecord {
 
 const WALLET_READS_KEPT_MS = 300_000;
 const WALLET_READS_RETRY_MS = 30_000;
+/** On this device: the exchange last said that own accounts are read through our service. */
+const THROUGH_US = 'venue-reads-through-us';
 interface KeptReader {
   readonly at: number;
   ttl: number;
+  /** Whether the exchange has said by now how it is read. */
+  said: boolean;
   built: { readonly target: string; readonly reader: WalletReader } | null;
   reader: Promise<WalletReader | null>;
 }
@@ -366,15 +371,18 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
   const kept = walletReaders.get(api);
   if (kept && now - kept.at < kept.ttl) return kept.reader;
   const built = kept?.built ?? null;
-  const entry: KeptReader = { at: now, ttl: WALLET_READS_KEPT_MS, built, reader: Promise.resolve(built?.reader ?? null) };
+  const entry: KeptReader = { at: now, ttl: WALLET_READS_KEPT_MS, said: false, built, reader: Promise.resolve(built?.reader ?? null) };
   const asked = notePractice(readSharedStatus(api)).then(async (status) => {
     if (!status.ok) {
       entry.ttl = WALLET_READS_RETRY_MS;
       return built?.reader ?? null;
     }
     entry.built = null;
+    entry.said = true;
     const s = status.data;
-    if (!s.enabled || !s.available || !s.walletReads) return null;
+    if (!s.enabled || !s.available) return null;
+    noteThroughUs(!s.walletReads);
+    if (!s.walletReads) return null;
     const target = { venueId: s.venue.id, baseUrl: s.walletReads.baseUrl, perpDexs: s.walletReads.perpDexs, live: true };
     if (built?.target === JSON.stringify(target)) {
       entry.built = built;
@@ -399,6 +407,21 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
   else void asked.then((reader) => (entry.reader = Promise.resolve(reader)));
   walletReaders.set(api, entry);
   return entry.reader;
+}
+
+function noteThroughUs(now: boolean): void {
+  if (now === (keptHere.get(THROUGH_US) !== null)) return;
+  if (now) keptHere.set(THROUGH_US, '1');
+  else keptHere.drop(THROUGH_US);
+}
+
+/**
+ * For the person's own account. Where this device last heard that our service reads it, nothing waits to hear that again:
+ * it kept every balance, position and order from a page that opened for as long as the first answer took. Never for somebody else's address.
+ */
+function ownReaderOf(api: ApiClient): Promise<WalletReader | null> {
+  const reader = walletReaderOf(api);
+  return walletReaders.get(api)?.said || keptHere.get(THROUGH_US) === null ? reader : Promise.resolve(null);
 }
 
 function historyArgs(query: Record<string, string | undefined>): Record<string, string | undefined> {
@@ -513,9 +536,10 @@ export function venueApi(api: ApiClient) {
       symbol?: string;
     },
     signal?: AbortSignal,
+    readerOf: typeof walletReaderOf = ownReaderOf,
   ): Promise<ApiResult<T>> => {
     if (!query.subAccount) {
-      const reader = await walletReaderOf(api);
+      const reader = await readerOf(api);
       if (signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
       if (reader && (query.venueId === undefined || query.venueId === reader.venueId))
         return reader.read(
@@ -550,9 +574,9 @@ export function venueApi(api: ApiClient) {
     if (signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
     if (fresh) reader?.forgetOwnReads('order');
     const [fills, positions, openOrders] = await Promise.all([
-      ownRead('fills', '/fills', asOf(z.array(venueFillSchema)), { owner, since }, signal),
-      ownRead('positions', '/positions', asOf(z.array(venuePositionSchema)), { owner }, signal),
-      ownRead('theirOpenOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal),
+      ownRead('fills', '/fills', asOf(z.array(venueFillSchema)), { owner, since }, signal, walletReaderOf),
+      ownRead('positions', '/positions', asOf(z.array(venuePositionSchema)), { owner }, signal, walletReaderOf),
+      ownRead('theirOpenOrders', '/orders/open', asOf(z.array(venueOrderSchema)), { owner }, signal, walletReaderOf),
     ]);
     if (!fills.ok) return fills;
     if (!positions.ok) return positions;

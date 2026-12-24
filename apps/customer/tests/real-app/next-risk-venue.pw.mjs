@@ -92,7 +92,11 @@ test('J-derivatives-34 #1 and #3 the reviewed loss buys the right number of lots
   });
   const { liquidationPrice, initialMargin } = preview.perpetual;
   expect(initialMargin.known && liquidationPrice.known).toBe(true);
-  await expect.poll(async () => (await details('Margin used')).at(-1), wait).toBe(round(toUnits(initialMargin.value), cent));
+  // Like the real exchange, the review counts the margin at the mark price. What the fill costs above that is laid in, and the fees come out.
+  const [mark, paid, many] = [listing.mark.value, preview.fill.value.averagePrice, size].map(toUnits);
+  const fees = toUnits(preview.venueFee.value.amount) + toUnits(preview.builderFee.value.amount);
+  const aside = (many * mark) / 5n / unit + (many * (paid - mark)) / unit - fees;
+  await expect.poll(async () => (await details('Set aside')).at(-1), wait).toBe(round(aside, cent));
   // An ETH liquidation in the thousands is displayed to five significant digits.
   expect(toUnits(liquidationPrice.value)).toBeGreaterThanOrEqual(toUnits('1000'));
   await expect.poll(() => details('Liquidation'), wait).toEqual([round(toUnits(liquidationPrice.value), toUnits('0.1'))]);
