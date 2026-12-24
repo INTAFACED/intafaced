@@ -105,9 +105,9 @@ export function sumsOf(rows: readonly Row[]): Sums {
 
 // ---------------------------------------------------------------- what somebody typed
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const monthOf = (word: string) =>
-  /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/.test(word) ? MONTHS.indexOf(word.slice(0, 3)) : -1;
+const MONTHS = 'january february march april may june july august september october november december'.split(' ');
+/** "dec", "sept" or the whole word. Mara, Mark and Augustin only begin like one. */
+const monthOf = (word: string) => (word.length < 3 ? -1 : MONTHS.findIndex((month) => month.startsWith(word)));
 interface Asked {
   readonly from: Time;
   readonly to: Time;
