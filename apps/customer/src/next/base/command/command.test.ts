@@ -1,6 +1,7 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, Order, Plug, Quote } from '../../plug.ts';
+import type { Copied, CopyNow } from '../../plug/copy.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
 
@@ -183,4 +184,33 @@ it('copies the account behind a typed address, also after the account changed wh
   box.run(row);
   await vi.waitFor(() => expect(read).toHaveBeenCalledWith({ address }));
   expect(box.read().hint).not.toMatch(/just changed|isn’t there/);
+});
+
+// Catches: "Clear" on Home after a trade on the copy, where no window can ask: the press did nothing anybody could see, or would have cleared without a question.
+it('asks on the line itself where the box has no window, and only the next press clears', async () => {
+  const asked = { at: 'copied', made: partial<Copied>({}), found: null, asks: null, refused: null } as const;
+  let now: CopyNow = asked;
+  const clear = vi.fn(async (yes?: boolean): Promise<CopyNow> => {
+    now = yes ? { at: 'none' } : { ...asked, asks: 'You have traded on this copy.' };
+    return now;
+  });
+  const copy = partial<NonNullable<Plug['copy']>>({
+    now: { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
+    clear,
+  });
+  const box = new Command(partial<Plug>({ ...plug, copy }), { here: () => null, open: () => undefined, owns: true });
+  const line = () => box.read().rows.find((one) => one.id === 'do:clear the copy');
+  box.open();
+  box.type('clear the copied account');
+  const first = line();
+  box.run(first);
+  await vi.waitFor(() => expect(box.read().hint).toBe('You have traded on this copy.'));
+  box.run(first);
+  expect(box.read().hint).toMatch(/just changed/);
+  expect(clear.mock.calls).toEqual([[false]]);
+
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_000);
+  expect(line()).toMatchObject({ title: 'Clear the copy, and what you did on it', note: 'You have traded on this copy.' });
+  box.run(line());
+  await vi.waitFor(() => expect(clear.mock.calls).toEqual([[false], [true]]));
 });
