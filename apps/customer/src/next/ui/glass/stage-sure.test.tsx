@@ -480,6 +480,47 @@ test('Activity shows just the selected trade and its own share of a reversal', (
   expect(showTrade(short)).toEqual(['−$0.10', '−$3.10', '−$3.20']);
 });
 
+// Catches: a bought coin opened again in Activity that names the fee and never what arrived after it (#17891).
+test('Activity tells a coin that was bought or sold as its receipt did', () => {
+  const market = 'DOGE-USDC',
+    markets = cell([partial<Market>({ id: market, base: 'DOGE', kind: 'spot', priceStep: () => '0.000001' })]),
+    said = (line: Partial<Line>, record: Partial<OrderRecord>): string => {
+      draw(<Story of={[partial<Line>({ id: 'a', at: SENT, market, what: 'trade', ...line })]} trade={undefined} />, {
+        markets,
+        trades: cell([]),
+        records: cell([
+          partial<OrderRecord>({ id: '0x1', market, at: SENT, from: SENT, fills: ['a'], brings: null, whole: null, ...record }),
+        ]),
+      });
+      return [...box.querySelectorAll('.s-fact')].map((x) => x.textContent).join(' | ');
+    };
+  const bought = said(
+    { words: 'DOGE bought', more: '504 at 0.049282', effect: '-0.0174', fee: '0.0174' },
+    {
+      side: 'buy',
+      did: 'bought',
+      size: '504',
+      price: '0.049282',
+      fee: { amount: '0.3528', asset: 'DOGE' },
+      arrives: { amount: '503.6472', asset: 'DOGE' },
+    },
+  );
+  for (const says of ['Price0.049282', 'You paid$24.84', 'Fee0.3528 DOGE', 'You got, after the fee503.6472 DOGE'])
+    expect(bought).toContain(says);
+  const sold = said(
+    { words: 'DOGE sold', more: '504 at 0.05', effect: '0.34', fee: '0.0176' },
+    {
+      side: 'sell',
+      did: 'sold',
+      size: '504',
+      price: '0.05',
+      fee: { amount: '0.0176', asset: 'USDC' },
+      arrives: { amount: '25.1824', asset: 'USDC' },
+    },
+  );
+  for (const says of ['Filled504 DOGE at 0.05', 'You got, after the fee$25.18']) expect(sold).toContain(says);
+});
+
 // Catches: a trade paying funding more than a hundred times whose first payments disappear from its detail.
 test('Activity counts all 101 funding payments while the full trade is being read', () => {
   const market = 'BTC-PERP';

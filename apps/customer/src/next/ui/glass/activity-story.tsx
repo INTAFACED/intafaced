@@ -376,6 +376,7 @@ function Foot({
 export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undefined }): JSX.Element {
   const plug = usePlug(),
     l = of[0]!,
+    made = useRecordOf(l.id),
     trades = useKnown(everyTrade(plug)) ?? [],
     positions = useKnown(plug.positions) ?? [],
     moves = useKnown(plug.money?.moves) ?? [];
@@ -437,12 +438,19 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
               />
             ))}
           </>
-        ) : l.more ? (
+        ) : l.more && !made ? (
           <p className="s-said">{plain(l.more)}</p>
         ) : null}
         <Fact n="On" v={`${day(l.at)}, ${hour(l.at)}`} />
-        {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? cash(l.amount!)} /> : null}
-        <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? booked(neg(l.fee), true) : 'Nothing'} />
+        {/* A coin belongs to no trade: here its order tells itself, as its receipt did. */}
+        {made ? (
+          <OrderRows market={made.record!.market} made={made} bare as={Told} />
+        ) : (
+          <>
+            {l.coin || l.amount ? <Fact n="Amount" v={inCoin(l) ?? cash(l.amount!)} /> : null}
+            <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? booked(neg(l.fee), true) : 'Nothing'} />
+          </>
+        )}
         <Fact
           n={l.words.endsWith(' sold') ? 'What its price made you, after this fee' : 'What it changed in all you have'}
           v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : cash(l.effect, true)}

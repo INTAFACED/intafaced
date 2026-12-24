@@ -58,12 +58,14 @@ export function OrderRows({
   made,
   got,
   closes = made.record !== null && closed(made.record),
+  bare = false,
   as: One,
 }: {
   market: MarketId;
   made: Made;
   got?: { size: Dec; price: Dec | null };
   closes?: boolean;
+  /** No large figure stands above it, so what a sale brought is said here. */ bare?: boolean;
   as: As;
 }): JSX.Element {
   const plug = usePlug(),
@@ -114,10 +116,10 @@ export function OrderRows({
       ) : some && made.reads ? (
         <One name="Fee">{reading}</One>
       ) : null}
-      {r?.arrives && r.arrives.asset !== 'USDC' ? (
-        <One
-          name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}
-        >{`${quantity(r.arrives.amount)} ${r.arrives.asset}`}</One>
+      {r?.arrives && (bare || r.arrives.asset !== 'USDC') ? (
+        <One name={r.fee.asset === r.arrives.asset ? 'You got, after the fee' : 'You got'}>
+          {r.arrives.asset === 'USDC' ? gets(r.arrives.amount) : `${quantity(r.arrives.amount)} ${r.arrives.asset}`}
+        </One>
       ) : null}
       {made.alone ? <One name="This close alone">{cash(made.alone, true)}</One> : null}
       {closes && !made.amount ? <One name="What it made">{reading}</One> : null}
