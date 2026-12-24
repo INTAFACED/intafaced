@@ -32,7 +32,7 @@ import {
 import { TRADE_LIMIT_GET } from '@intafaced/contracts/trade-limit-procedures';
 import { venueClientOrderId } from '@intafaced/venue-contracts';
 import type { ApiClient } from '../../../shared/api';
-import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short } from '../../plug';
+import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Allow } from '../access';
 import { cell } from '../cell';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
@@ -173,8 +173,20 @@ function unmoved(steps: readonly Step[], at: number): string[] {
 }
 const leftUndone = (steps: readonly Step[], at: number): string[] => (steps[at]!.moves ? unmoved(steps, at) : undone(steps.slice(at + 1)));
 
-/** Notes what is about to leave the browser. It throws when that can't be kept, and then nothing leaves. */
-type Note = (proof: Proof, asked?: Asked) => void;
+/** A send ends early only while nothing of it has left: the person stopped it, or the review it rests on is over. */
+interface Way {
+  /** Aborted: nothing of it left, and nothing ever will. */
+  readonly over: AbortSignal;
+  /** From here on it can't be taken back, and only its answer ends it. Throws when it is over already. */
+  readonly leaves: () => void;
+}
+/** Notes what is about to leave the browser. It throws when that can't be kept or the send is over, and then nothing leaves. */
+interface Note {
+  (proof: Proof, asked?: Asked): void;
+  readonly over: AbortSignal;
+}
+const STOPPED: Refusal = { refused: 'next.stopped', words: 'Stopped. Nothing was sent.' };
+const TOO_SLOW: Refusal = { refused: 'next.too_slow', words: 'The exchange is too slow right now. Nothing was sent.' };
 
 const frozen = <T>(value: T): T => {
   if (typeof value === 'object' && value !== null) {
@@ -675,19 +687,26 @@ export function createOrders(deps: OrdersDeps) {
   }
 
   /** `first`: runs when nothing here stands in its way any more, before the last look at the account. What it refuses doesn't go out. */
-  function send(reviewed: Reviewed, first?: First, leaves?: Leaves): Promise<Outcome> {
+  function send(reviewed: Reviewed, first?: First, leaves?: Leaves, underway?: Underway): Promise<Outcome> {
     const press = made.get(reviewed);
     if (!press) return Promise.resolve(refused({ refused: 'next.not_reviewed', words: 'Review this first. Nothing was sent.' }));
-    press.sending ??= sendPress(reviewed, press, first, leaves);
+    press.sending ??= sendPress(reviewed, press, first, leaves, underway);
     return press.sending;
   }
 
-  async function sendPress(reviewed: Reviewed, { each, wide }: Press, first?: First, leaves?: Leaves): Promise<Outcome> {
+  async function sendPress(
+    reviewed: Reviewed,
+    { each, wide }: Press,
+    first?: First,
+    leaves?: Leaves,
+    underway?: Underway,
+  ): Promise<Outcome> {
     const reads = wide ? oneMoment(each[0]!.owner) : undefined;
+    const press = underway && onePress(underway);
     const answers = await Promise.all(
       each.map((mine) =>
         // Whoever pressed always gets an answer, also when something here breaks: nothing went out, or nobody knows yet.
-        sendOnce(reviewed, mine, reads, first, leaves).catch((): Outcome =>
+        inTime(reviewed, press, (way) => sendOnce(reviewed, mine, way, reads, first, leaves)).catch((): Outcome =>
           mine.left === null
             ? refused({ refused: 'next.failed', words: 'That went wrong before anything was sent.' })
             : { result: 'unanswered', words: mine.left },
@@ -713,10 +732,58 @@ export function createOrders(deps: OrdersDeps) {
       ? { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' }
       : null;
 
+  /** Several markets are one press: once the first has left, none of the others can be stopped any more. */
+  function onePress({ stop, left }: Underway): Underway {
+    const quit = new AbortController();
+    let gone = false;
+    const stopped = () => (gone ? undefined : quit.abort());
+    stop.addEventListener('abort', stopped, { once: true });
+    if (stop.aborted) stopped();
+    return {
+      stop: quit.signal,
+      left() {
+        if (!gone) left();
+        gone = true;
+      },
+    };
+  }
+
+  /**
+   * Runs one send, whose reads can take as long as a slow exchange likes, and answers at once when it ends before anything left. What still
+   * runs then finds the way shut in `leaves`, the one step in front of everything that goes out.
+   */
+  async function inTime({ until }: Reviewed, underway: Underway | undefined, run: (way: Way) => Promise<Outcome>): Promise<Outcome> {
+    const over = new AbortController();
+    let left = false;
+    const end = (why: Refusal) => (left ? undefined : over.abort(why));
+    const stopped = () => end(STOPPED);
+    const leaves = () => {
+      over.signal.throwIfAborted();
+      if (!left) underway?.left();
+      left = true;
+    };
+    underway?.stop.addEventListener('abort', stopped);
+    if (underway?.stop.aborted) stopped();
+    const timer = setTimeout(() => end(TOO_SLOW), until - Date.now());
+    try {
+      return await unlessOver(over.signal, () => run({ over: over.signal, leaves }));
+    } finally {
+      clearTimeout(timer);
+      underway?.stop.removeEventListener('abort', stopped);
+    }
+  }
+  const unlessOver = (over: AbortSignal, run: () => Promise<Outcome>): Promise<Outcome> =>
+    new Promise((resolve, reject) => {
+      const ended = () => resolve(refused(over.reason as Refusal));
+      if (over.aborted) return ended();
+      over.addEventListener('abort', ended, { once: true });
+      run().then(resolve, reject);
+    });
+
   const accountTurn = <T>(mine: Made, run: () => Promise<T>): Promise<T> =>
     mine.plan.spends ? locks.request(`if.venue.account.${mine.owner.toLowerCase()}`, run) : run();
 
-  async function sendOnce(reviewed: Reviewed, mine: Made, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
+  async function sendOnce(reviewed: Reviewed, mine: Made, way: Way, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
     const { market } = mine.plan;
     const coin = coinOf(market);
     const outdated = old(reviewed);
@@ -726,11 +793,16 @@ export function createOrders(deps: OrdersDeps) {
     return inMarket({ locks, owner: mine.owner, market, alone: true }, async (free): Promise<Outcome> => {
       if (!free && !closesAll(mine.draft))
         return refused({ refused: 'next.busy', words: `Something else is being sent in ${coin} right now. Nothing was sent from here.` });
-      return accountTurn(mine, () => sendInTurn(reviewed, mine, reads, first, leaves).finally(() => plans.delete(mine.id)));
+      // One that is over lets go of both turns at once, also while it waits for the second or for an answer.
+      return unlessOver(way.over, () =>
+        accountTurn(mine, () =>
+          unlessOver(way.over, () => sendInTurn(reviewed, mine, way, reads, first, leaves)).finally(() => plans.delete(mine.id)),
+        ),
+      );
     });
   }
 
-  async function sendInTurn(reviewed: Reviewed, mine: Made, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
+  async function sendInTurn(reviewed: Reviewed, mine: Made, way: Way, reads?: Reads, first?: First, leaves?: Leaves): Promise<Outcome> {
     const { market } = mine.plan;
     const coin = coinOf(market);
     const holdsHere = holdBook(mine.owner, box);
@@ -753,6 +825,8 @@ export function createOrders(deps: OrdersDeps) {
     if (!now.ok) return refused({ ...now.refusal, words: `${now.refusal.words} Nothing was sent.` });
     const why = (now.from === null ? mine.plan.again(now.facts) : null) ?? old(reviewed) ?? (await noRoom(mine.plan, now.facts));
     if (why) return refused(why);
+    // Whoever comes next has this market's turn by now.
+    if (way.over.aborted) return refused(way.over.reason as Refusal);
     try {
       holdsHere.next(market);
     } catch {
@@ -766,7 +840,8 @@ export function createOrders(deps: OrdersDeps) {
     const went = () => parts.filter((part) => part.state === 'done').map((part) => sentence(part.words));
     const failed = () => parts.filter((part) => part.state !== 'done').map((part) => sentence(part.words));
     let at = 0;
-    const note: Note = (proof, asked) => {
+    const noted = (proof: Proof, asked?: Asked): void => {
+      way.leaves();
       const since = Date.now();
       const step = steps[at]!;
       // A step around the order is about itself: that order went through before it, or hasn't been sent. A cancel that keeps a stop is too.
@@ -792,6 +867,7 @@ export function createOrders(deps: OrdersDeps) {
       plans.set(mine.id, hold);
       tellHolds();
     };
+    const note: Note = Object.assign(noted, { over: way.over });
     let main: Extract<Sent, { is: 'taken' }> | null = null;
     let stopped: Refusal | null = null;
     let ordered = false;
@@ -841,6 +917,8 @@ export function createOrders(deps: OrdersDeps) {
           judgedAt = again.data.asOf;
         }
       }
+      // Our service may keep a stop itself, and then nothing is signed here.
+      if (step.do === 'exit') way.leaves();
       const before = hold.sent.length;
       // It threw before anything was noted as sent: nothing went out. After that, nobody knows.
       const sent = await sendStep(step, facts, note, judgedAt).catch((): Sent =>
@@ -1161,6 +1239,7 @@ export function createOrders(deps: OrdersDeps) {
     const sentAt = Date.now();
     const result = await actions.run(withExits?.intent ?? intent, {
       ...(judgedAt ? { reviewedAt: judgedAt } : {}),
+      givenUp: note.over,
       onSigned: () => {
         const key = withExits?.intent.actionKey ?? intent.clientOrderKey;
         note({ by: 'order', id: withExits?.entryId ?? venueClientOrderId(facts.status.venue.id, intent.clientOrderKey), key });
