@@ -30,6 +30,8 @@ test('J-derivatives-25 #4 buy 0.01 BTC in trading while Spending keeps every cen
   const spending = await balance();
   expect(spending).toBe(toUnits('400'));
   const ledger = await session.balances();
+  const tradingSetup = { tradesSignedBy: 'session_key', exitsWithEntry: true, cancelsPerAction: 20 };
+  expect((await testVenue('/test/switches', tradingSetup)).body).toMatchObject(tradingSetup);
   await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
   restartWithSetting('identity', FRONT, user);
   expect((await testVenue('/test/market-triggers', { symbol: 'BTC-PERP', sources: ['mark'] })).status).toBe(200);
