@@ -42,6 +42,8 @@ const world = vi.hoisted(() => ({
   balances: [] as Array<{ asset: string; free: string; locked: string; total: string }>,
   venue: 'on' as 'on' | 'off',
   signedIn: true,
+  lotSize: '0.01',
+  ask: '1.002',
   move: vi.fn<(action: unknown) => Promise<unknown>>(),
 }));
 const PAIRS = {
@@ -58,7 +60,9 @@ const PAIRS = {
     quote: 'USDC',
     maxPerConvert: null,
     minOrderNotional: '10',
-    lotSize: '0.01',
+    get lotSize() {
+      return world.lotSize;
+    },
     tickSize: '0.0001',
   })),
 };
@@ -86,6 +90,8 @@ beforeEach(() => {
   session.required = false;
   world.venue = 'on';
   world.signedIn = true;
+  world.lotSize = '0.01';
+  world.ask = '1.002';
   snapshots.clear();
   snapshots.set('venue-market-states', { status: 'ready', data: { value: { markets: [] } }, asOf: TEST_NOW_MS });
   world.balances = [{ asset: 'USDC', free: '25', locked: '0', total: '25' }];
@@ -124,7 +130,7 @@ const render = (search = '', conversions: unknown[] = [], Screen = TradeBuyScree
               : key.endsWith('venue-pairs')
                 ? PAIRS
                 : key.includes('-price:')
-                  ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
+                  ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: world.ask }, slippageCapBps: { known: true, value: '100' } }
                   : key.includes('-orders:')
                     ? { orders: [], value: [] }
                     : key.includes('-balances:')
@@ -333,6 +339,80 @@ describe('/trade/buy on the venue (the beta)', () => {
     }
     await act(async () => button('Review buy')!.click());
     expect(sheet().textContent).toContain('Review your buy');
+  });
+
+  // Catches: an amount of the buy sheet that is rounded, or rounded the other way (#17294): every figure is text to a type, the schema
+  // takes any amount, and the tests of the sums behind them never look at what the sheet asks for and draws.
+  it.each([
+    // 19.777 at no more than 1.0123 is 20.0202571, asked for in six places and never less than it takes
+    {
+      search: '?asset=BTC',
+      inCoin: true,
+      typed: '19.777',
+      asked: '20.020258',
+      answer: {
+        size: '19.777',
+        maxCost: '20.0202571',
+        fill: { known: true, amount: '19.777', averagePrice: '1.0023' },
+        venueFee: { known: true, asset: 'BTC', amount: '0.0138439' },
+      },
+      form: ['Up to 20.0202571 USDC', '0.0138439 BTC'],
+      review: { spend: '20.0202571 USDC', 'get-about': '19.7631561 BTC', 'venue-fee': '0.0138439 BTC' },
+    },
+    {
+      search: '?asset=BTC',
+      typed: '25.55',
+      asked: '25.55',
+      answer: {
+        size: '25.239',
+        maxCost: '25.5494397',
+        fill: { known: true, amount: '25.239', averagePrice: '1.0023' },
+        venueFee: { known: true, asset: 'BTC', amount: '0.0176673' },
+      },
+      form: ['Up to 25.5494397 USDC', '0.0176673 BTC', '0.0005603 USDC'],
+      review: { spend: '25.5494397 USDC', 'get-about': '25.2213327 BTC', 'venue-fee': '0.0176673 BTC' },
+    },
+    // 19.777 at 0.99913 is 19.75979401, less both fees
+    {
+      search: '?asset=BTC&side=sell',
+      typed: '19.777',
+      asked: '19.777',
+      answer: {
+        size: '19.777',
+        maxCost: '19.777',
+        fill: { known: true, amount: '19.777', averagePrice: '0.99913' },
+        venueFee: { known: true, asset: 'USDC', amount: '0.0138318558' },
+        builderFee: { kind: 'quote_asset', bps: '10', amount: { known: true, value: '0.0197597941' } },
+      },
+      form: ['19.72 USDC', '0.0138318558 USDC', '0.0197597941 USDC'],
+      review: {
+        spend: '19.777 BTC',
+        'get-about': '19.7262023601 USDC',
+        'venue-fee': '0.0138318558 USDC',
+        'builder-fee': '0.0197597941 USDC',
+      },
+    },
+  ])('asks for and shows the exact amounts of $typed in $search', async ({ search, inCoin, typed, asked, answer, form, review }) => {
+    world.lotSize = '0.001';
+    world.ask = '1.0023';
+    world.balances = [balance('USDC', '1000'), balance('BTC', '1000')];
+    const amounts: string[] = [];
+    rest.fn = async (path, _schema, options) => {
+      if (path !== '/venue/convert/quote') return new Promise(() => undefined);
+      const { quoteKey, amount, from, to } = (options as { body: Record<'quoteKey' | 'amount' | 'from' | 'to', string> }).body;
+      amounts.push(amount);
+      const side = from === 'USDC' ? 'buy' : 'sell';
+      return { ok: true, data: { ...quote(quoteKey), side, from, to, spend: amount, ...answer } };
+    };
+    await render(search);
+    if (inCoin) await act(async () => button('Enter in BTC')!.click());
+    await act(async () => type(typed));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    expect(amounts).toEqual([asked]);
+    for (const figure of form) expect(sheet().textContent).toContain(figure);
+    await act(async () => button(search.endsWith('sell') ? 'Review sell' : 'Review buy')!.click());
+    for (const [line, figure] of Object.entries(review))
+      expect(sheet().querySelector(`[data-testid="cvt-review"] [data-line="${line}"]`)?.textContent, line).toContain(figure);
   });
 
   // Catches: a buy the venue refuses at accept still showing a receipt, or accepting a quote other than the one reviewed; the accept's failure branch runs only against a venue answer, which types do not model.
