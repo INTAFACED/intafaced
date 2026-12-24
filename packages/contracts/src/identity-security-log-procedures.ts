@@ -14,6 +14,7 @@ export const SECURITY_LOG_KINDS = [
   'totp_added',
   'totp_removed',
   'totp_replaced',
+  'recovery_codes_renewed',
   'passkey_added',
   'passkey_removed',
   'password_changed',
@@ -28,6 +29,7 @@ export const SECURITY_MAIL_CHANGES = [
   'totp_added',
   'totp_removed',
   'totp_replaced',
+  'recovery_codes_renewed',
   'passkey_added',
   'passkey_removed',
 ] as const;
