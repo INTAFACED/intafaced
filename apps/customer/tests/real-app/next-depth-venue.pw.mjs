@@ -76,9 +76,12 @@ test('J-charts-desk-24 #2 depth keeps its place, size and market and the price p
   const shifted = await bounds();
   await move(page, 'Alt+BracketRight');
   await expect.poll(async () => (await bounds())[2], wait).toBeGreaterThan(shifted[2]);
-  const saved = await bounds();
   await levels(page, 'ETH-PERP');
   await before();
+  // Measure the settled box, not an intermediate frame while it is growing.
+  await menu(page).click({ trial: true });
+  const saved = await bounds();
+  expect(saved[2]).toBeGreaterThan(shifted[2]);
   await page.reload();
   await expectFront(page, 'next');
   await windowsAway(page);
