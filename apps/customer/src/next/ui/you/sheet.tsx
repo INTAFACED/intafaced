@@ -6,7 +6,7 @@ import { useOpens } from '../phone/opens.ts';
 import { Press } from './bits.tsx';
 import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
-import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
 import { midway, titleOfAct } from './words.ts';
 import './you.css';
@@ -16,11 +16,13 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
     person = usePlug().person,
     me = useKnown(person?.me),
     /** Somebody got in: then the steps stand right under how it is. */ broken = midway(useKnown(person?.standing)),
+    { outside, left } = useOutside(),
     back = (): void => open(null, at - 1),
     go = (to: Act): void => open({ k: 'account', act: to }, at),
     /** One change after another: the next takes the place of the one that is done. */ on = (to: Act): void =>
       open({ k: 'account', act: to }, at - 1);
-  if (act)
+  // What a change ended with stays, also when it signed this device out: that is where they read it.
+  if (act && (left || !outside))
     return (
       <div className="sh-body you phone">
         <h2 className="y-head">{titleOfAct(act)}</h2>
@@ -35,6 +37,14 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
         ) : (
           <AccountForm act={act} phone back={back} go={on} />
         )}
+        <div className="sh-end" />
+      </div>
+    );
+  if (outside)
+    return (
+      <div className="sh-body you phone">
+        <h2 className="y-name">Your account</h2>
+        <Outside />
         <div className="sh-end" />
       </div>
     );

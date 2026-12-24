@@ -1,9 +1,9 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useContext, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { useNow } from '../../base/use-live.ts';
-import { day, hour, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { day, hour, HouseIs, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
@@ -14,6 +14,26 @@ import { midway, nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
 export type Go = (act: Act) => void;
 const ago = (at: number, now: number): string => (at && now - at > 59_000 ? `${age(at, now)} ago` : 'just now');
+
+// ---------------------------------------------------------------- nobody is in
+
+/** Nobody is signed in on this device: they never were, or another device of theirs signed it out. Then there is no account to show, and nothing to press but this. */
+export function useOutside(): { outside: boolean; /** It ended while this page stood here. */ left: boolean } {
+  const as = useKnown(usePlug().who)?.as,
+    was = useRef(false);
+  if (as === 'person') was.current = true;
+  return { outside: as === 'visitor', left: as === 'visitor' && was.current };
+}
+export function Outside(): JSX.Element {
+  const { leave } = useContext(HouseIs);
+  return (
+    <div className="y-safe">
+      <h1>Nobody is signed in here</h1>
+      <p>Sign in, and this page says whether your account is safe, who else is in it and what happened while you were away.</p>
+      {leave ? <Press press={() => leave({ room: 'door', part: 'account' })}>Sign in</Press> : null}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- how safe
 
