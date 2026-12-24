@@ -573,6 +573,8 @@ export interface Problem {
   words: string;
   /** `stops` means it can't be reviewed. `warns` is shown and can be accepted. */
   weight: 'stops' | 'warns';
+  /** What is missing is on its way: nothing is wrong with what was typed, and nobody has to fill anything in. */
+  reading?: true;
   /** The size is too big: this much, in the quote currency, fits now. One press may take it. */
   fits?: Dec;
   /** What the person can allow right here. A screen offers it as a button beside the words, so it never asks for what it can't give. */

@@ -25,7 +25,7 @@ const btc: Market = {
 };
 
 /** The line as it is typed, read against the same engine that reviews it. */
-const READING = { field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops' };
+const READING = { field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops', reading: true };
 async function typing(looked = true, shut = false) {
   const tab = exchange().tab(shut ? { acting: () => ({ owner: null }) as never } : {});
   // The engine knows a market once somebody looked at it.
