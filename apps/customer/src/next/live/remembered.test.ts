@@ -3,7 +3,9 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
 import type { Known, Live } from '../plug';
+import type { Copied, CopyNow, Found } from '../plug/copy';
 import { cell } from './cell';
+import { copyHistory } from './copy/line';
 import { createRemembered } from './remembered';
 import type { Store } from './store';
 
@@ -94,4 +96,40 @@ it('keeps the last whole sum while the newest answer still lacks a part', () => 
   expect(shown.read()).toEqual({ is: 'old', value: { free: '17', all: '11000' }, at: NOW - 1 });
   now.set(known({ free: '17', all: '11017' }));
   expect(shown.read()).toMatchObject({ is: 'known', value: { all: '11017' } });
+});
+
+// Catches: after a reload the first day and peak vanish with the public read, or stand on the next copy.
+it('a signed-in return visit keeps only that copy’s chart, and only until it is cleared or forgotten', () => {
+  const history = {
+    words: 'Deposits affect the line.',
+    points: [
+      { t: 1, v: 100 },
+      { t: 2, v: 50 },
+    ],
+  };
+  const open = (stamp: number, source: Found | null = null, address: string | null = 'public address') => {
+    const made = { at: 2, copied: stamp, address } as Copied;
+    const state: CopyNow = { at: 'copied', found: source, made, asks: null, refused: null };
+    const now = cell(known<CopyNow>(state));
+    const { remembered, start } = createRemembered({ userId: here<string | null>('ann'), wallet: () => '0xann', venue: () => 'one' });
+    const view = copyHistory(now, remembered);
+    return { now, view, leave: start() };
+  };
+  const source: Partial<Found> = { history, address: 'public address' };
+  const first = open(10, source as Found);
+  first.leave();
+  const saved = localStorage.getItem('intafaced.next.ann.last-seen')!;
+  expect(saved).not.toContain('public address');
+  const back = open(10);
+  expect(back.view.read()).toMatchObject({ is: 'old', value: history });
+  back.now.set({ is: 'loading' });
+  expect(back.view.read()).toEqual({ is: 'loading' });
+  back.leave();
+  const other = open(20);
+  expect(other.view.read()).toMatchObject({ value: null });
+  other.leave();
+  const forgotten = open(10, null, null);
+  expect(forgotten.view.read()).toMatchObject({ value: null });
+  forgotten.leave();
+  expect(localStorage.getItem('intafaced.next.ann.last-seen')).not.toContain(history.words);
 });
