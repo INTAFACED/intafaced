@@ -718,6 +718,9 @@ describe('what isn’t known', () => {
     expect(preview.margin).toBe('-50');
     expect(preview.after).toEqual({ equity: '10000', free: '9050', marginUsed: '950' });
     w.venue.leverageChange.mockResolvedValueOnce({ ok: false, reason: 'error', message: 'No preview.' });
+    expect(await tab.review(draft)).toMatchObject({ refused: 'next.leverage_unread' });
+    const unsupported = { ok: false, reason: 'error', code: 'trade.venue.not_offered', message: 'No published change.' } as const;
+    w.venue.leverageChange.mockResolvedValueOnce(unsupported);
     expect((await reviewed(tab, draft)).preview.after).toEqual({ equity: '10000', free: null, marginUsed: null });
   });
 
