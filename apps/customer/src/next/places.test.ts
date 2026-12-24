@@ -132,10 +132,12 @@ describe('the addresses of the account', () => {
     );
     expect([visitAt(helped), backFrom(helped)]).toEqual([{ room: 'door' }, '/uc/safe/compromised']);
   });
-  // Catches: the new front taking the only pages with sub-accounts and the rarer locks, which nobody it is open for could reach then.
-  it('leave what the room doesn’t do itself to today’s app', () => {
-    for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/uc/safe/staff-access'])
+  // Catches: a link in a mail that opens a sentence instead of doing what it says.
+  it('leave to today’s app only what a mail’s link does there', () => {
+    for (const href of ['/confirm-email?token=x', '/freeze/confirm?token=x', '/support/guest/verify', '/status/unsubscribe'])
       expect(drawnAt(href)).toBe(false);
+    for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/agents', '/status', '/no/such/page'])
+      expect(drawnAt(href)).toBe(true);
   });
 });
 

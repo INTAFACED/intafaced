@@ -245,9 +245,10 @@ test('with the new front open to everybody, a new browser gets in, and a browser
   try {
     await page.goto('/');
     await expectFront(page, 'next');
-    // From a page that only today's app has, the way in is the new one too.
+    // An address that only today's app had opens the new front too, which says that it isn't there yet.
     await page.goto('/help');
-    await expectFront(page, 'today');
+    await expectFront(page, 'next');
+    await expect(page.getByText('Help has no page in this app yet.')).toBeVisible({ timeout: 30_000 });
     await page.goto('/login?redirect=/home');
     await expectFront(page, 'next');
     await signInThere(page, other);
