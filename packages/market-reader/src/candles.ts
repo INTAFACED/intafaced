@@ -85,6 +85,11 @@ export interface CandleWindow {
   readonly endMs: number;
 }
 export type CandleAsk = CandleWindow & { readonly turn: ReadTurn };
+export interface CandlesSoFar {
+  /** Oldest first. */
+  readonly rows: readonly RealCandle[];
+  readonly wholeToMs: number;
+}
 
 export interface CandleSource {
   ask(want: CandleWindow, turn: ReadTurn): { readonly answer: Promise<RealCandle[]>; want(turn: ReadTurn): void };
@@ -123,6 +128,21 @@ export class Candles {
   /** Oldest first. */
   rows(ask: CandleAsk): Promise<readonly RealCandle[]> {
     return this.until(ask, this.clock() + (ask.turn === 'first' ? MONEY_WAITS_MS : PERSON_WAITS_MS));
+  }
+
+  /** What is held of a chart right now, and until when it is whole. What it misses is read for the next time. With nothing held it waits. */
+  async soFar(ask: CandleAsk): Promise<CandlesSoFar> {
+    const market = this.market(ask.coin);
+    const endMs = Math.min(ask.endMs, this.clock());
+    const chart = this.chart(market, ask.interval);
+    if (!chart || ask.startMs < chart.fromMs) return { rows: await this.rows(ask), wholeToMs: endMs };
+    const job = this.missing(market, chart, { ...ask, endMs });
+    const rows = chart.rows.filter((row) => row.openMs >= ask.startMs && row.openMs <= endMs);
+    if (job === null) return { rows, wholeToMs: endMs };
+    job.want(ask.turn);
+    // without the bar that was open then, nobody can tell a quiet time from one that wasn't kept
+    const openMs = openOf(chart)(chart.wholeToMs) ?? chart.fromMs;
+    return { rows, wholeToMs: (chart.rows.at(-1)?.openMs ?? 0) >= openMs ? chart.wholeToMs : openMs };
   }
 
   /** From `sinceMs` on every trade of this coin is heard; with null, none is. */
@@ -184,13 +204,13 @@ export class Candles {
     }
   }
 
-  /** The bars that closed since this chart was last kept. One whose volume is unsure is kept up to before its newest read. */
+  /** The bars that closed since this chart was last kept, and the one still open. One whose volume is unsure is kept up to before its newest read. */
   private news(coin: string, chart: Chart): KeptChart[] {
     const { interval, barMs, fromMs, savedMs } = chart;
     const wholeToMs = chart.unsure ? Math.min(chart.wholeToMs, chart.readAtMs) : chart.wholeToMs;
     if (wholeToMs <= savedMs) return [];
     chart.savedMs = wholeToMs;
-    const rows = chart.rows.filter((row) => row.openMs + barMs > savedMs && row.openMs + barMs <= wholeToMs);
+    const rows = chart.rows.filter((row) => row.openMs + barMs > savedMs && (chart.unsure ? row.openMs + barMs : row.openMs) <= wholeToMs);
     return [{ coin, interval, fromMs, wholeToMs, rows }];
   }
 

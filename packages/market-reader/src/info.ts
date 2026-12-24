@@ -44,7 +44,7 @@ interface Waiting {
 
 export interface Asked {
   readonly answer: Promise<Json>;
-  /** Somebody asks for the same thing again: it moves to the front of their turn. */
+  /** Somebody asks for the same thing again: it moves to the front of their turn. With `later` it keeps its place. */
   want(turn: ReadTurn): void;
 }
 
@@ -73,7 +73,8 @@ export class InfoLine {
       else this.waiting.add(one);
     });
     const want = (again: ReadTurn) => {
-      one.wantedMs = this.clock();
+      // what nobody waits for keeps its place in the line, however often our own services come back for it
+      if (again !== 'later') one.wantedMs = this.clock();
       if (TURNS.indexOf(again) < TURNS.indexOf(one.turn)) one.turn = again;
       this.send();
     };
