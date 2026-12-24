@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '../../../shared/api';
+import { keptHere } from '../../../shared/kept-here';
 import { venueApi } from '../venue-api';
 
 const OWNER = '0x00000000000000000000000000000000000000AA';
@@ -116,12 +117,12 @@ const TYPES = [
   { venueClientOrderId: '0x00000000000000000000000000000013', type: 'market' },
 ];
 
-function door(status: unknown) {
+function door(status: unknown, told: Promise<void> = Promise.resolve()) {
   const asked: string[] = [];
   const api = createApiClient({
     fetch: async (input) => {
       const path = new URL(String(input), 'http://app.test').pathname.replace(/^\/api\/v1/, '');
-      if (path === '/venue/status') return Response.json(status);
+      if (path === '/venue/status') return told.then(() => Response.json(status));
       if (path === '/venue/submit') return Response.json({});
       asked.push(path);
       if (path === '/api/trade/trpc/venueOrderLabels.list') return Response.json({ result: { data: { labels: LABELS, types: TYPES } } });
@@ -142,7 +143,10 @@ function testNetwork() {
   return sent;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const name of keptHere.names()) keptHere.drop(name);
+});
 
 describe("the desk's own-wallet reads", () => {
   it('read through the door for a sub-account, another venue, or a door that names no wallet reads', async () => {
@@ -182,5 +186,37 @@ describe("the desk's own-wallet reads", () => {
     expect(read.ok && read.data.openOrders).toHaveLength(2);
     expect(asked).toEqual([]);
     expect(sent.map((s) => s.body.type)).toEqual(expect.arrayContaining(['userFillsByTime', 'clearinghouseState', 'frontendOpenOrders']));
+  });
+
+  // Catches: every balance and position of a page that opens kept back until the exchange has said again what this device
+  // knows, seconds on a busy page; and that shortcut taken for the address of somebody who shared a trade.
+  it('asks our service at once where the exchange last said so, but never for another person', async () => {
+    const sent = testNetwork();
+    const never = new Promise<void>(() => undefined);
+    const first = door(STATUS, never);
+    void venueApi(first.api).balances(OWNER);
+    await venueApi(door(STATUS).api).balances(OWNER);
+    expect(first.asked).toEqual([]);
+
+    const again = door(STATUS, never);
+    void venueApi(again.api).recordOf(OWNER, new Date(0).toISOString(), false);
+    void venueApi(again.api).openingRoom(OWNER, 'ZZZ-PERP');
+    expect((await venueApi(again.api).balances(OWNER)).ok).toBe(true);
+    expect((await venueApi(again.api).positions(OWNER)).ok).toBe(true);
+    expect([again.asked, sent]).toEqual([['/venue/balances', '/venue/positions'], []]);
+  });
+
+  // Catches: a device that goes on asking our service after the exchange became one the browser reads by itself.
+  it('forgets that as soon as the exchange names reads of its own', async () => {
+    const sent = testNetwork();
+    await venueApi(door(STATUS).api).balances(OWNER);
+    const named = door({ ...STATUS, walletReads: NAMED });
+    await venueApi(named.api).balances(OWNER);
+    await venueApi(named.api).recordOf(OWNER, new Date(0).toISOString(), false);
+    expect(named.asked).toEqual(['/venue/balances']);
+    const read = sent.length;
+    const next = door({ ...STATUS, walletReads: NAMED });
+    await venueApi(next.api).balances(OWNER);
+    expect([next.asked, sent.length > read]).toEqual([[], true]);
   });
 });
