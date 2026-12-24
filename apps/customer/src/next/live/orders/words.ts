@@ -1,6 +1,6 @@
-import { dec, roundScaled, str } from '../../../data/decimal';
+import { dec, roundScaled, str, times } from '../../../data/decimal';
 import type { VenueEndReason } from '@intafaced/venue-contracts';
-import type { ActionResult } from '../../../features/trade/plain';
+import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
 import { moment } from '../../base/reviews';
@@ -42,6 +42,31 @@ export const TRADING_FIRST: Refusal = {
   words: 'Allow trading in this browser first. Your wallet signs once; it can trade, and never withdraw.',
   allow: 'trading',
 };
+
+/** Our fee as the exchange takes it, in percent of what an order is worth: "0.05%". Null: we take none, or it can't be read. */
+export function feeShare(up: Pick<VenueUp, 'builder'> | null): string | null {
+  const bps = dec(up?.builder?.feeBps);
+  return bps === null ? null : `${shown(str(times(bps, HUNDREDTH)))}%`;
+}
+const HUNDREDTH = dec('0.01')!;
+/** What somebody agrees to, before they do: the number stands in it. The exchange holds us to it, so more needs another yes of their wallet. */
+export const feeWords = (up: Pick<VenueUp, 'builder'> | null): string => {
+  const share = feeShare(up);
+  return share === null
+    ? 'What INTAFACED takes of an order can’t be read right now.'
+    : `INTAFACED takes ${share} of each order, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.`;
+};
+export const feeFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
+  refused: 'next.fee_not_allowed',
+  words: `Agree to our fee first. ${feeWords(up)} Your wallet signs once.`,
+  allow: 'fee',
+});
+/** Both at once, for whoever allowed nothing yet: one press, and the wallet asks two times because the exchange wants each signed by itself. */
+export const bothFirst = (up: Pick<VenueUp, 'builder'> | null): Refusal => ({
+  refused: TRADING_FIRST.refused,
+  words: `Your wallet signs twice, only this once. First, this browser may trade for you, and never withdraw. Then our fee: ${feeWords(up)}`,
+  allow: 'trading and fee',
+});
 
 /** A stop or a target that was moved by placing a new one, and whose old one didn't go. Something did go out. */
 export const MOVE_UNFINISHED = 'next.move_unfinished';

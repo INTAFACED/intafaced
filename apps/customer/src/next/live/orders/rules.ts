@@ -34,12 +34,12 @@ import {
   type VenuePosition,
 } from '../../../features/trade/plain';
 import type { Draft, Preview, Problem, Short } from '../../plug';
-import type { Allow, Offered } from '../access';
+import type { Offered } from '../access';
 import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { cents, coinOf, passedWords, shown } from './words';
+import { cents, coinOf, feeFirst, feeWords, passedWords, shown } from './words';
 
 /** A problem with the stable code it is reported under. */
 export interface Found extends Problem {
@@ -478,24 +478,25 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       'next.stop_not_together',
       "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
     );
-  const asks = (field: Problem['field'], allow: Allow, code: string, words: string) =>
+  const asks = (field: Problem['field'], allow: Offered, code: string, words: string) =>
     void problems.push({ field, code, words, weight: 'stops', allow });
+  const asksStops = exits.length > 0 && rests && f.stopsAllowed === false;
   if (exits.length > 0 && rests && f.stopsAllowed === null)
     stops(
       'stop',
       'next.stops_unread',
       "We can't see right now whether INTAFACED may set your stop on each part that fills. Try again in a moment.",
     );
-  else if (exits.length > 0 && rests && !f.stopsAllowed)
+  else if (asksStops)
     asks(
       'stop',
-      'stops',
+      f.feeAllowed === false ? 'stops and fee' : 'stops',
       'next.stops_not_allowed',
-      'A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.',
+      `A limit order can fill in parts. Allow INTAFACED to set your stop on each part first, or trade at market.${f.feeAllowed === false ? ` The same step agrees to our fee. ${feeWords(status)}` : ''}`,
     );
   if (f.feeAllowed === null)
     stops('account', 'next.fee_unread', "We can't see right now whether you agreed to the INTAFACED fee. Try again in a moment.");
-  else if (!f.feeAllowed) asks('account', 'fee', 'next.fee_not_allowed', 'Agree to the INTAFACED fee first.');
+  else if (!f.feeAllowed && !asksStops) asks('account', 'fee', 'next.fee_not_allowed', feeFirst(status).words);
 
   if (draft.kind === 'limit' && price !== null && market.priceBand?.known) {
     const band = clampToBand(price, market.priceBand.value, market.tickSize);

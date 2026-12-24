@@ -411,6 +411,7 @@ function Needs({ all }: { all: readonly Need[] }): JSX.Element {
             <Sign of="person" />
             <span className="name">
               <b>{who.next.words}</b>
+              {who.blocked ? <small>{who.blocked}</small> : null}
             </span>
           </Item>
         ) : null}

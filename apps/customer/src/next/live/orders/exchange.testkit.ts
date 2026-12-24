@@ -485,7 +485,7 @@ export function exchange() {
     },
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
-    builderFeeApproval: async () => as(state.feeAgreed),
+    builderFeeApproval: async () => (state.feeAgreed === 'unread' ? unreadable : as(state.feeAgreed)),
     preview: async (_owner: string, intent: Intent) => {
       const value = typeof state.ends === 'function' ? state.ends(intent) : state.ends;
       return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});

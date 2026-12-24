@@ -8,7 +8,8 @@ import * as account from '../account';
 import { standing } from '../act';
 import * as market from '../market';
 import { PRICE_LIVES_MS } from '../orders/facts';
-import { refusedAs, type Refusal } from '../orders/words';
+import { feeFirst, feeWords, refusedAs, type Refusal } from '../orders/words';
+import { compare, dec, ZERO } from '../../../data/decimal';
 import { api, listing, read, userId, type Reading } from '../services';
 import { derive, has, type Answer, type Get, type Store } from '../store';
 import { createCoinStops, type CoinNow } from './coin-stops';
@@ -148,13 +149,14 @@ export function createMoves({
     },
   });
   /** Whether our service may sell for this person when a stop is reached: the permission for stops. */
-  const mayStop = (get: Get): boolean | null => {
+  const mayStop = (get: Get): boolean | null => may(get, 'stops');
+  const may = (get: Get, what: 'stops' | 'fee'): boolean | null => {
     const now = get(access.now);
     if (!('value' in now) || now.value.wallet !== access.acting().owner) return null;
-    if (now.value.missing.some((one) => one.what === 'stops')) return false;
+    if (now.value.missing.some((one) => one.what === what)) return false;
     return now.value.unsure ? null : true;
   };
-  const readOf = coinRead(holdings, mayStop);
+  const readOf = coinRead(holdings, may);
   const reads = new Map<string, () => ReturnType<typeof readOf>>();
   const readNow = (symbol: string) => {
     let one = reads.get(symbol);
@@ -166,7 +168,16 @@ export function createMoves({
     acting: access.acting,
     isCoin,
     standing,
-    allow: () => ({ words: turnedDown('stops') ?? ALLOW.stops, next: offer('stops') }),
+    allow: (what) => {
+      const fee = feeFirst(access.status()).words;
+      const words =
+        what === 'fee'
+          ? fee
+          : what === 'stops'
+            ? ALLOW.stops
+            : `${ALLOW.stops} The same step agrees to our fee. ${feeWords(access.status())}`;
+      return { words: turnedDown(what) ?? words, next: offer(what) };
+    },
     moved: reloadAllVenueReads,
     glance(symbol) {
       const now = readNow(symbol);
@@ -176,26 +187,29 @@ export function createMoves({
       const row = listing.read().data?.value.find((one) => one.symbol === symbol);
       if (!row) return { refused: 'next.no_coin', words: 'This coin can’t be sold here right now.' };
       const from = venueApi(api.read());
-      const [balances, how, rows, agent, best, open] = await Promise.all([
+      const up = access.status();
+      const [balances, how, rows, agent, best, open, fee] = await Promise.all([
         from.balances(owner),
         from.accountMode(owner),
         from.spotOrders(owner),
         from.spotAgent(owner),
         from.bestPrices(symbol),
         from.openOrders(owner),
+        up?.builder ? from.builderFeeApproval(owner) : null,
       ]);
       for (const one of [balances, how, rows, agent, best]) if (!one.ok) return refusedAs(one);
       if (!balances.ok || !how.ok || !rows.ok || !agent.ok || !best.ok)
         return { refused: 'next.unread', words: 'It can’t be read right now.' };
       const held = holdings.read();
       const mine = 'value' in held ? held.value.find((one) => one.where === 'trading' && one.asset === row.baseAsset) : undefined;
-      return nowOf(row, access.status(), {
+      return nowOf(row, up, {
         has: totalOf(balances.data.value, how.data.value, row.baseAsset),
         bid: Date.now() - Date.parse(best.data.asOf) > PRICE_LIVES_MS ? null : best.data.value.bid,
         cost: costOf(mine),
         stops: rows.data.orders,
         orders: open.ok ? open.data.value : null,
         allowed: agent.data.approved,
+        agreed: !up?.builder ? true : fee?.ok ? compare(dec(fee.data.value) ?? ZERO, dec(up.builder.feeBps) ?? ZERO) >= 0 : null,
         fee: coinFee(row, own().tier),
       });
     },

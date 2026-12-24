@@ -20,6 +20,7 @@ function world() {
     has: '2',
     bid: '100' as string | null,
     allowed: true as boolean | null,
+    agreed: true as boolean | null,
     readable: true,
     owner: OWNER as string | null,
     /** What goes wrong, one for each question, in turn. */
@@ -96,6 +97,7 @@ function world() {
     stops: state.readable ? rows.map((one) => ({ ...one })) : null,
     target: null,
     allowed: state.allowed,
+    agreed: state.agreed,
   });
   const standing = { equity: null, free: null, marginUsed: null };
   const tab = () =>
@@ -106,7 +108,10 @@ function world() {
       glance: now,
       fresh: async () => now(),
       standing: () => standing,
-      allow: () => ({ words: 'Allow it first', next: { words: 'Allow stops', start: async () => undefined } }),
+      allow: (what: string) => ({
+        words: 'Allow it first',
+        next: { words: what === 'stops' ? 'Allow stops' : what, start: async () => undefined },
+      }),
       locks: { request: (_: string, __: unknown, go: (lock: object) => unknown) => go({}) },
       pause: async () => undefined,
     } as never);
@@ -178,6 +183,16 @@ describe('a stop on a coin', () => {
     expect(review).toMatchObject({ refused: 'next.no_coin_stop', words: 'Allow it first', next: { words: 'Allow stops' } });
     w.state.allowed = null;
     expect(await w.tab().review(stop('70'))).toMatchObject({ words: expect.stringMatching(/can’t be read/) });
+  });
+
+  // The sale has our fee: whoever never agreed to it had a stop that the exchange turned down on the day it was needed.
+  it.each([
+    [true, 'fee'],
+    [false, 'stops and fee'],
+  ] as const)('asks for the fee too, in the same step (stops allowed: %s)', async (allowed, what) => {
+    Object.assign(w.state, { allowed, agreed: false });
+    expect(await w.tab().review(stop('70'))).toMatchObject({ refused: 'next.no_coin_stop', next: { words: what } });
+    expect(await w.tab().review({ ...stop('70'), stop: 'none' } as Draft)).not.toMatchObject({ next: { words: what } });
   });
 
   it.each(['none', '70'])('keeps the stop changed from another tab after reviewing %s', async (at) => {

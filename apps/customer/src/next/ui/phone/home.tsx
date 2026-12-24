@@ -590,6 +590,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
       press={() => void who.next!.start()}
       face={<Sign of="person" />}
       name={who.next.words}
+      {...(who.blocked ? { sub: who.blocked } : {})}
       mid={<em className="press">Go on</em>}
     />
   ) : null;

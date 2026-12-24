@@ -52,6 +52,7 @@ import { tick } from './touch.ts';
 import { useOften } from './often.ts';
 import type { Page } from '../columns/trail.ts';
 import { useKept } from '../columns/kept.ts';
+import { withoutOne } from '../columns/no-stop.ts';
 import { useMeant } from '../columns/meant.ts';
 import { Why } from '../columns/state.tsx';
 
@@ -1066,6 +1067,7 @@ export function ExitForm({
     m = useMarket(market),
     open = useOpens(),
     p = useHeld(market),
+    dangers = useKnown(plug.dangers),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
@@ -1186,7 +1188,9 @@ export function ExitForm({
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
           {stops && !p.stop ? (
             p.read === 'known' ? (
-              <Fact name="Without one" warn>{`all of ${cash(p.value)} can go`}</Fact>
+              <Fact name="Without one" warn>
+                {withoutOne(dangers, { market, value: p.value, coin: p.coin })}
+              </Fact>
             ) : (
               <Fact name="Its stop now">can’t be read, it may have one</Fact>
             )
