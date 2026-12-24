@@ -44,7 +44,7 @@
  *
  * While the beta switches to a new version (`pause` is there), this front holds what the app asks, for seconds, and sends it
  * once the new version answers: nothing is lost, and nothing is sent twice, because nothing held was ever sent. Whoever hangs up
- * meanwhile is forgotten. When the switch fails (beta-host.mjs writes `updating` to its status file) or the beta is
+ * meanwhile is forgotten, and a call that would wait longer than the app does is answered with "not sent" and never sent (#17295). When the switch fails (beta-host.mjs writes `updating` to its status file) or the beta is
  * down, a page load gets a short "updating" page instead of the app, and an open app tab, which
  * reads /__beta/state every 15 s through a script this front adds to the app's page, reloads onto it (#10299). The same
  * read names when the viewer's account was last approved or funded (`changed`), and the tab reloads once when that
@@ -849,15 +849,32 @@ function accessAppReader(file) {
   };
 }
 
-// The app gives up on an answer after 15 s; a pause left behind by a crash must not hold the beta for ever.
+// A pause left behind by a crash must not hold the beta for ever.
 const PAUSE_MOST_MS = 60_000;
 
-/** Waits while the beta switches versions. False when whoever asked is gone by then: what they asked is never sent. */
-export async function doorOpen(file, gone, pollMs = 50) {
+/**
+ * How long a call may be held. The app gives up on most answers after 15 s (`shared/api.ts`), on a few after 10 s and on renewing a
+ * sign-in after 5 s (`session-restore.ts`), so it is answered well before that. A page and its files have a browser that waits.
+ */
+export function heldAtMost(url) {
+  if (!String(url ?? '').startsWith('/api/')) return Infinity;
+  return identityCallsOf(url).includes('auth.refresh') ? 3_500 : 8_000;
+}
+/** The app reads `sent: false` as proof that nothing went out, and knows the code (`NOT_SENT` in `shared/api.ts`). */
+const NOT_SENT = JSON.stringify({
+  code: 'edge.not_sent',
+  message: 'A new version is just starting, so this was not sent. Try again in a moment.',
+  sent: false,
+});
+
+/** Waits while the beta switches versions. What is `gone` (whoever asked hung up) or `late` is never sent, also when the door opens just then. */
+async function doorOpen(file, gone, mostMs = Infinity, pollMs = 50) {
+  const since = performance.now();
   for (;;) {
-    if (gone()) return false;
+    if (gone()) return 'gone';
+    if (performance.now() - since >= mostMs) return 'late';
     const shut = fs.statSync(file, { throwIfNoEntry: false });
-    if (!shut || Date.now() - shut.mtimeMs > PAUSE_MOST_MS) return true;
+    if (!shut || Date.now() - shut.mtimeMs > PAUSE_MOST_MS) return 'open';
     await new Promise((r) => setTimeout(r, pollMs));
   }
 }
@@ -935,6 +952,7 @@ export function frontApp({
   eventsFile = path.join(dir, 'front-events.log'),
   answersFile = path.join(dir, 'answers.json'),
   pauseFile = path.join(dir, 'pause'),
+  heldMost = heldAtMost,
   mailUpstream = MAIL.upstream,
   secretsFile = path.join(dir, 'state', 'secrets.json'),
   tunnelFile = path.join(os.homedir(), '.cloudflared', 'intafaced-beta.yml'),
@@ -1093,7 +1111,12 @@ export function frontApp({
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
-    if (!(await doorOpen(pauseFile, () => res.destroyed))) return;
+    const door = await doorOpen(pauseFile, () => res.destroyed, heldMost(req.url));
+    if (door === 'gone') return;
+    if (door === 'late') {
+      req.resume();
+      return send(res, 503, 'application/json; charset=utf-8', NOT_SENT, { 'retry-after': '5' });
+    }
     const page = wantsPage(req);
     const read = status();
     const hold = holdOf(read);
@@ -1187,7 +1210,7 @@ export function frontApp({
     if (!APP_HOSTS.has(req.headers.host ?? ''))
       return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     if (refusalOf(req)) return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
-    if (!(await doorOpen(pauseFile, () => socket.destroyed))) return;
+    if ((await doorOpen(pauseFile, () => socket.destroyed)) !== 'open') return;
     const upSocket = net.connect(upstream, '127.0.0.1', () => {
       const headers = appRequestHeaders(req.headers, { upgrade: true, peer: req.socket.remoteAddress });
       const lines = [`${req.method} ${req.url} HTTP/1.1`];

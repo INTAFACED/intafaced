@@ -1,5 +1,5 @@
 import type { Position } from '@intafaced/exchange-contract/schemas';
-import type { ApiResult } from '../../../../shared/api';
+import { wentNowhere, type ApiResult } from '../../../../shared/api';
 import { dec, isPositive } from '../../../../data/decimal';
 import { clearPending, readPending, runGuarded, type BlockReason, type Pending } from '../buy/write-lock';
 import type {
@@ -268,13 +268,10 @@ export async function runIntent(
   const id = intentId(intent);
   const pending: Pending = { kind: 'position', id, symbol: intentSymbol(intent), startedAt: Date.now() };
   if (userId && !options.recheck && !saveIntent(userId, intent)) return { kind: 'blocked', reason: 'storage' };
-  const guarded = await runGuarded(
-    userId,
-    pending,
-    () => send(api, intent),
-    (result) => !result.ok && result.reason === 'uncertain' && !isDefinite(result),
-    options,
-  );
+  // One that is asked about again was sent before: a second try that went nowhere says nothing about it.
+  const unsure = (result: Awaited<ReturnType<typeof send>>) =>
+    !result.ok && ((result.reason === 'uncertain' && !isDefinite(result)) || (options.recheck === true && wentNowhere(result)));
+  const guarded = await runGuarded(userId, pending, () => send(api, intent), unsure, options);
   if (guarded.kind === 'blocked') {
     if (userId && !options.recheck) dropIntent(userId, id);
     return { kind: 'blocked', reason: guarded.reason, pending: guarded.pending };
@@ -285,7 +282,7 @@ export async function runIntent(
     if (userId) dropIntent(userId, id);
     return { kind: 'done', ...result.data };
   }
-  if (result.reason === 'uncertain' && !isDefinite(result)) return { kind: 'uncertain', id };
+  if (unsure(result)) return { kind: 'uncertain', id };
   if (userId) dropIntent(userId, id);
   return { kind: 'refused', refusal: futuresRefusal(result) };
 }

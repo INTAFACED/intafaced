@@ -5,7 +5,7 @@ import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
 import { isSessionKeyName, SESSION_KEY_NAME, SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 import { keccak256, stringToHex } from 'viem';
-import type { ApiClient, ApiResult } from '../../../shared/api';
+import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import type { embeddedWalletCopy } from './embedded-wallet-copy';
@@ -605,7 +605,7 @@ export function TradingSession(props: {
       const signature = await signWithSessionKey(key, prepared.data.prepared);
       const sent = await venue.submit(prepared.data.actionKey, signature);
       if (!sent.ok) {
-        if (sent.reason === 'error' || sent.reason === 'not_mounted') settled();
+        if (!wentNowhere(sent) && (sent.reason === 'error' || sent.reason === 'not_mounted')) settled();
         return refused(sent);
       }
       const outcome = sent.data.outcome;

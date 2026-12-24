@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant as Clock};
 
 use crate::json::Json;
@@ -203,6 +203,17 @@ impl<D: Door> App<D> {
     }
 }
 
+struct WakeWatcher<'a>(&'a (Mutex<bool>, Condvar));
+
+impl Drop for WakeWatcher<'_> {
+    fn drop(&mut self) {
+        *self.0.0.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        self.0.1.notify_all();
+    }
+}
+
+const STOP_POLL: Duration = Duration::from_millis(250);
+
 pub fn serve<D: Door>(
     server: &tiny_http::Server,
     app: &App<D>,
@@ -210,21 +221,41 @@ pub fn serve<D: Door>(
     telemetry: &Telemetry,
     stop: &Arc<AtomicBool>,
 ) {
-    std::thread::scope(|s| {
-        for _ in 0..WORKERS {
-            s.spawn(|| {
-                while !stop.load(Ordering::SeqCst) {
-                    match server.recv_timeout(Duration::from_millis(200)) {
-                        Ok(Some(req)) => answer(req, app, log, telemetry),
-                        Ok(None) => {}
-                        Err(e) => {
-                            log.error(vec![("err", Json::str(e.to_string()))], "accept failed");
-                            std::thread::sleep(Duration::from_millis(50));
+    let done = (Mutex::new(false), Condvar::new());
+    std::thread::scope(|outer| {
+        outer.spawn(|| {
+            let mut finished = done.0.lock().unwrap_or_else(PoisonError::into_inner);
+            while !*finished {
+                if stop.load(Ordering::SeqCst) {
+                    for _ in 0..WORKERS {
+                        server.unblock();
+                    }
+                    return;
+                }
+                let (guard, _) = done
+                    .1
+                    .wait_timeout(finished, STOP_POLL)
+                    .unwrap_or_else(PoisonError::into_inner);
+                finished = guard;
+            }
+        });
+        let _wake = WakeWatcher(&done);
+        std::thread::scope(|workers| {
+            for _ in 0..WORKERS {
+                workers.spawn(|| {
+                    while !stop.load(Ordering::SeqCst) {
+                        match server.recv() {
+                            Ok(req) => answer(req, app, log, telemetry),
+                            Err(_) if stop.load(Ordering::SeqCst) => break,
+                            Err(e) => {
+                                log.error(vec![("err", Json::str(e.to_string()))], "accept failed");
+                                std::thread::sleep(Duration::from_millis(50));
+                            }
                         }
                     }
-                }
-            });
-        }
+                });
+            }
+        });
     });
 }
 
@@ -331,4 +362,112 @@ fn answer<D: Door>(mut req: tiny_http::Request, app: &App<D>, log: &Logger, tele
         ],
         "request completed",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        reason = "a test: a failure is the point"
+    )]
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpStream;
+
+    use super::*;
+    use crate::http::{Fetch, UreqFetch};
+
+    struct Sink(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Sink {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct Plain(RequestIds);
+
+    impl Door for Plain {
+        fn next_request_id(&self) -> String {
+            self.0.next()
+        }
+        fn handle_as(&self, _req: &Request<'_>, _request_id: &str) -> Response {
+            Response {
+                status: 200,
+                body: "{}".to_owned(),
+            }
+        }
+    }
+
+    #[test]
+    fn serve_answers_requests_and_shuts_down_cleanly_without_accept_error_logs() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let addr = server.server_addr().to_ip().unwrap();
+        let app = App {
+            wire: Plain(RequestIds::new()),
+            service_name: "svc-test".to_owned(),
+            ready_body: "{}".to_owned(),
+        };
+        let logged = Arc::new(Mutex::new(Vec::new()));
+        let log = Logger::new("error", Box::new(Sink(Arc::clone(&logged))));
+        let fetch: Arc<dyn Fetch> = Arc::new(UreqFetch::new());
+        let telemetry = Telemetry::start(false, "svc-test", "", "test", fetch, log.clone());
+        let stop = Arc::new(AtomicBool::new(false));
+
+        let stopped_elapsed = std::thread::scope(|s| {
+            let handle = s.spawn(|| serve(&server, &app, &log, &telemetry, &stop));
+            let mut conn = TcpStream::connect(addr).unwrap();
+            conn.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            conn.write_all(b"GET /health HTTP/1.1\r\nhost: svc-test\r\nconnection: close\r\n\r\n")
+                .unwrap();
+            let mut reply = String::new();
+            conn.read_to_string(&mut reply).unwrap();
+            assert!(reply.starts_with("HTTP/1.1 200"), "{reply:?}");
+            assert!(
+                reply.contains(r#"{"ok":true,"service":"svc-test"}"#),
+                "{reply:?}"
+            );
+
+            let stopping = Clock::now();
+            stop.store(true, Ordering::SeqCst);
+            handle.join().unwrap();
+            stopping.elapsed()
+        });
+
+        assert!(
+            stopped_elapsed < Duration::from_secs(1),
+            "shutdown took {stopped_elapsed:?}"
+        );
+        let text = String::from_utf8_lossy(&logged.lock().unwrap()).into_owned();
+        assert!(
+            !text.contains("accept failed"),
+            "unexpected error logs on shutdown: {text}"
+        );
+    }
+
+    #[test]
+    fn serve_exits_immediately_when_stop_is_already_set() {
+        let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
+        let app = App {
+            wire: Plain(RequestIds::new()),
+            service_name: "svc-test".to_owned(),
+            ready_body: "{}".to_owned(),
+        };
+        let log = Logger::new("error", Box::new(std::io::sink()));
+        let fetch: Arc<dyn Fetch> = Arc::new(UreqFetch::new());
+        let telemetry = Telemetry::start(false, "svc-test", "", "test", fetch, log.clone());
+        let stop = Arc::new(AtomicBool::new(true));
+
+        let started = Clock::now();
+        serve(&server, &app, &log, &telemetry, &stop);
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < Duration::from_secs(1),
+            "watcher should wake immediately via condvar, took {elapsed:?}"
+        );
+    }
 }

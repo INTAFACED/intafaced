@@ -157,10 +157,8 @@ function create(input: { clientRequestId?: string }, unapproved: string, view: o
   return ok({ ruleId: 'r-1', botId: 'b-1', amount: '10', quoteAsset: 'USDC', next: null, ...view });
 }
 
-import { useVenueGrid } from './GridVenue';
 import { RecurringBuyButton, RecurringRoom } from './RecurringBuy';
 import type { ApiResult } from '../../../../shared/api';
-import type { GridRequest, RoomApi } from './api';
 import { TestSessionProvider } from '../../../session';
 
 let host: HTMLDivElement;
@@ -199,40 +197,6 @@ async function press(text: string) {
 const asked = () => sign.mock.calls.map(([request]) => request.kind);
 const EACH = ['trade.wallet_connection_none', 'trade.wallet_connection_expired'];
 
-describe('a grid bot', () => {
-  let grid: ReturnType<typeof useVenueGrid>;
-  const room = { gridCreate: (input) => create(input, 'trade.bots_grid_builder_fee_unapproved', {}) } as RoomApi;
-  function Grid() {
-    grid = useVenueGrid(room, STATUS as never, 'BTC-USDC');
-    return null;
-  }
-  const start = async () => {
-    await act(async () =>
-      root.render(
-        <TestWalletProvider value={testWallet}>
-          <TestSessionProvider
-            value={{
-              userId: 'u-12823',
-              session: { accessToken: 't' },
-              api,
-            }}
-          >
-            <Grid />
-          </TestSessionProvider>
-        </TestWalletProvider>,
-      ),
-    );
-    return act(() => grid.create({ clientRequestId: 'grid-1' } as GridRequest));
-  };
-
-  it('run out after the approval was signed: the same signed approval is sent once the wallet is connected', async () => {
-    Object.assign(world, { connected: true, expiresBeforeSubmit: true });
-    expect(await start()).toMatchObject({ ok: true });
-    expect(asked()).toEqual(['typedData', 'message']);
-    expect(world.calls).toEqual(['create', '/venue/prepare', '/venue/submit', ...CONNECT, '/venue/submit', 'create']);
-  });
-});
-
 describe('a recurring buy', () => {
   const save = async () => {
     await act(async () =>
@@ -253,6 +217,14 @@ describe('a recurring buy', () => {
     await press('Recurring buy');
     await press('Save');
   };
+
+  it('run out after the approval was signed: the same signed approval is sent once the wallet is connected', async () => {
+    Object.assign(world, { connected: true, expiresBeforeSubmit: true });
+    await save();
+    await vi.waitFor(() => expect(document.querySelector('[role="status"]')?.textContent).toContain('Saved.'));
+    expect(asked()).toEqual(['typedData', 'message']);
+    expect(world.calls).toEqual(['create', '/venue/prepare', '/venue/submit', ...CONNECT, '/venue/submit', 'create']);
+  });
 
   it('declined: the form says so, and the next press is the same request', async () => {
     sign.mockResolvedValueOnce({ status: 'rejected' });

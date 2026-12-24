@@ -8,6 +8,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'free',
   'locked',
   'total',
+  'settled',
   'filled',
   'remaining',
   'averagePrice',
@@ -138,6 +139,7 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'leaderShare',
   'totalStake',
   'markPrice',
+  'settled',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([

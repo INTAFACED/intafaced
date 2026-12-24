@@ -5,6 +5,8 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import {
   VenueRefusalError,
+  decodeVenueWire,
+  encodeVenueWire,
   type AsOf,
   type UserVenue,
   type UserVenueAccount,
@@ -289,6 +291,7 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
 
   // Catches: every look paying for the account's mode, or for its fills each time a price moves its open position, which spends
   // the room other people's notices are read with (#17251); and a fill or a deposit missed by the cheaper look. All of it is well typed.
+  // Every answer goes over the wire, as the venue server's do: a figure that arrives as text ends the look (#17287).
   it('a quiet account costs one glance, a moving price no fills, and a fill listed late is still told once', async () => {
     let now = Date.UTC(2026, 11, 24, 4, 0, 0);
     const account: UserVenueAccount = { venueId: 'test-venue', owner: '0x00000000000000000000000000000000000000f1', subAccount: null };
@@ -301,7 +304,7 @@ describe('the venue balance watch (J-cex-spot-15 #9)', () => {
       <T>(name: string, value: () => T) =>
       async () => {
         asked.push(name);
-        return asOf(value());
+        return decodeVenueWire<AsOf<T>>(JSON.parse(JSON.stringify(encodeVenueWire(asOf(value())))));
       };
     const row = (asset: string, total: bigint) => ({ asset, free: total, locked: a('0'), total });
     const published: VenueBalanceChange[] = [];

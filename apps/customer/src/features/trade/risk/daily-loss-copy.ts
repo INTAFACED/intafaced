@@ -20,7 +20,8 @@ const en = {
   warnMe: 'Warn me',
   stopNew: 'Stop new trades',
   warnMeHint: 'New opening orders still go, after you confirm.',
-  stopNewHint: 'New opening orders are refused until the day resets. Closing orders still go.',
+  stopNewHint:
+    'New opening orders are refused until the day resets. Those placed here that still wait are cancelled too, if you allowed INTAFACED to set your stops. Closing orders still go.',
   limitLabel: 'Limit ({asset})',
   save: 'Save',
   saving: 'Saving',

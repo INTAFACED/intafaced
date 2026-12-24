@@ -11,7 +11,7 @@
 
 ## Trade state machine
 
-Source: `src/state.ts`. `ESCROW_HOLDING_STATUSES` are exactly the states where the seller's destination is disclosed to the buyer.
+Source: `src/state.ts`. The seller's destination is disclosed to the buyer only in the states of `DISCLOSABLE_STATUSES` (`src/instrument-service.ts`).
 
 | State       | Deadline                | Clock                                  |
 | ----------- | ----------------------- | -------------------------------------- |
@@ -31,7 +31,7 @@ Procedures and error codes: `src/router.ts`.
 - `trades.*` never carry a payment instrument; `instruments.list` returns headers only (a fingerprint is an oracle).
 - `disputes.list`/`disputes.resolve` need `admin:compliance` or an id in `P2P_MODERATOR_USER_IDS`; API keys never rule on disputes (D-S-08). A contract order's ruling always needs a second person, and closes the order only once two support judges have signed it on the chain (`disputes.contractRuling`; `docs/adr/2026-08-08-sovereign-p2p-escrow.md`). The `p2p:moderate` scope split is an owner sign-off, not minted here.
 - `instruments.*` changes need a fresh single-use confirmation (`stepUpApprovalId`). `trades.take` and `trades.confirmReceived` need one too, repeatable for ten minutes (D-145, fixed); a take's confirmation never covers a release. An API key never takes, releases or changes payment methods.
-- Without the instrument key, `instruments.create` and `offers.create` refuse `p2p.instrument_kms_required`; no env unblocks plaintext. `details` is plain `jsonb`: envelope encryption needs an owner-gated key-management decision (Class X, `AGENTS.md`).
+- Without the instrument key, `instruments.create` and `offers.create` refuse `p2p.instrument_kms_required`; no env unblocks plaintext. `details` is plain `jsonb`: envelope encryption needs a key-management decision of the owner's (`AGENTS.md`, floor 7).
 - `p2p.counterparty_unavailable` covers frozen, closed and unknown maker accounts alike.
 - Blank owner-published settings refuse `p2p.config_unset` naming the setting, never "no cap"; `P2P_FEE_BPS` unset refuses `p2p.fee_bps_unset`.
 - No risk notice gates a take (owner decision 2026-10-27, until launch prep); `p2p.risk_acceptances` stays in the schema and `data.export`/`data.erase` cover it.

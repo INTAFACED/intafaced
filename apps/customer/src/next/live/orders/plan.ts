@@ -16,7 +16,7 @@ import {
 import type { Draft, Preview } from '../../plug';
 import type { Depth } from './cost';
 import { positionIn, type Facts } from './facts';
-import { isExit } from './guards';
+import { isExit, kindOf } from './guards';
 import { amongWords, keepSteps, restsOf, restWords } from './keep';
 import {
   blank,
@@ -27,6 +27,7 @@ import {
   leverageFor,
   protectionIn,
   standing,
+  stopsOn,
   type ExitChange,
   type Found,
 } from './rules';
@@ -483,7 +484,11 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
   if (ids.length !== wanted.length)
     return no('next.order_not_ours', "One of these orders wasn't placed here, so it can't be cancelled here.");
   const position = positionIn(f);
-  const left = position ? protectionIn({ ...f, orders: f.orders.filter((o) => !wanted.includes(o)) }, position) : [];
+  const others = f.orders.filter((o) => !wanted.includes(o));
+  const left = position ? protectionIn({ ...f, orders: others }, position) : [];
+  // One of several stops can go, and the others keep their own size.
+  const then = position && stopsOn(position, others);
+  const less = position && compare(then!.closes, stopsOn(position, f.orders).closes) < 0;
   const removes = position ? protectionIn(f, position).filter((kind) => !left.includes(kind)) : [];
   const rests = restsOf(f, wanted);
   const keeps = rests.flatMap(amongWords);
@@ -492,11 +497,15 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
       : rests[0]
         ? restWords(rests[0])
-        : `Cancel your ${coin} order at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}.`,
+        : `Cancel your ${coin} ${isExit(wanted[0]!) ? kindOf(wanted[0]!.trigger!.role) : 'order'} at ${shown(wanted[0]!.trigger?.price ?? wanted[0]!.price)}.`,
     ...(draft.orders === 'all' && position && left.length > 0
       ? [`The ${left.join(' and ')} on your position ${left.length > 1 ? 'stay' : 'stays'}.`]
       : []),
-    ...(removes.includes('stop') ? ['Your position then has no stop.'] : []),
+    ...(removes.includes('stop')
+      ? ['Your position then has no stop.']
+      : less
+        ? [`Your stops then cover ${shown(str(then!.closes))} of ${shown(str(then!.of))} ${coin}. The rest has no stop.`]
+        : []),
   ].join(' ');
   const holds = keepSteps(f, rests);
   /** Each exit it keeps gets an answer of its own, so the cancel answers for itself alone. */

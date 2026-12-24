@@ -60,7 +60,7 @@ export interface PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
-    kind?: 'place_order' | 'place_orders',
+    kind?: PlacingKind,
   ): Promise<StoredVenueAction[]>;
   signedSince(userId: string, since: Date): Promise<readonly StoredVenueAction[]>;
   routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]>;
@@ -116,6 +116,9 @@ interface SignedAccountFields {
   readonly signerAddress: string;
   readonly signedBy: string | null;
 }
+
+/** Each of these puts a new order on the exchange, under a client id made from its key. */
+export type PlacingKind = 'place_order' | 'place_orders' | 'replace_order';
 
 const ORDER_KINDS = ['place_order', 'place_orders', 'replace_order', 'amend_order'] as const satisfies readonly VenueIntent['kind'][];
 const isOrderKind = (kind: VenueIntent['kind']): boolean => ORDER_KINDS.some((k) => k === kind);
@@ -418,7 +421,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
-    kind: 'place_order' | 'place_orders' = 'place_order',
+    kind: PlacingKind = 'place_order',
   ) {
     return [...this.rows.values()]
       .filter(
@@ -859,7 +862,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     account: { venueId: string; owner: string },
     after: { createdAt: Date; businessKey: string } | null,
     limit: number,
-    kind: 'place_order' | 'place_orders' = 'place_order',
+    kind: PlacingKind = 'place_order',
   ) {
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions

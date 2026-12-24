@@ -98,7 +98,6 @@ describe('moving every order that waits', () => {
     expect(at(x)).toEqual(['49900', '45200']);
   });
 
-  // Catches: "3 moved" while one of them filled, was cancelled or was changed since the review, or a second order for one that is gone.
   // Catches: an order that goes to a price where its trade would be closed by force before its stop could help.
   it('leaves an order where it is when the exchange itself would close its trade before its stop', async () => {
     const { x, tab } = await bids(['45000', '44000']);
@@ -121,6 +120,7 @@ describe('moving every order that waits', () => {
     expect((await reviewed(tab, change)).preview.liquidation.after).toBe('39000');
   });
 
+  // Catches: "3 moved" while one of them filled, was cancelled or was changed since the review, or a second order for one that is gone.
   it('names what filled, went or changed meanwhile, and moves the others', async () => {
     const { x, tab } = await bids(['45000', '44000', '43000', '42000', '41000'], 'none');
     const made = await reviewed(tab, move('100'));

@@ -32,7 +32,7 @@ Held by these, which floor 4 includes: `tooling/ci/boundary-scan.mjs` (another s
 ## 4. There is one way to do each thing in today's front
 
 - **Load data** with `useSource` (`apps/customer/src/data/hooks.ts`) or `useResource` (`apps/customer/src/shared/resource.ts`).
-- **Add a page** in two places: its row in `apps/customer/src/app/rooms/<area>.ts`, and its branch in the area's `features/*/<Area>Routes.tsx` (`person` is `AccountRoutes`, `web3` is `ProtocolRoutes`). A row with a `screen` id is drawn by that feature's `screen/` folder instead; a new id goes in `app/screen-types.ts` and `app/screens.ts` first. The beta shows only the pages in `app/beta-screens.json`, which `apps/customer/scripts/beta-screens.mjs` writes from a run of the launch journeys.
+- **Add a page** in two places: its row in `apps/customer/src/app/rooms/<area>.ts`, and its branch in the area's `features/*/<Area>Routes.tsx` (`person` is `AccountRoutes`, `web3` is `ProtocolRoutes`). A row with a `screen` id is drawn by that feature's `screen/` folder instead; a new id goes in `app/screen-types.ts` and `app/screens.ts` first. The beta shows only the pages in `app/beta-screens.json`: add the route under `rooms` there by hand.
 - **A part you only move** keeps its exact output, bugs included.
 - **Open live streams** only with `useLiveSocket`.
 

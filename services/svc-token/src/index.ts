@@ -24,6 +24,7 @@ registerProcessHooks(
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
+  idle_timeout: 15,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'token,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,

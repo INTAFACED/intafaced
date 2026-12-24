@@ -904,6 +904,11 @@ test(`${J} #7 links a phone with its texted code and a wallet with its own signa
   const removeSheet = page.getByRole('dialog', { name: /confirm it’s you/i });
   await removeSheet.getByRole('button', { name: 'Use a passkey', exact: true }).click();
   await expect(removeSheet).toBeHidden();
+  // It was the only passkey, so every session ended with it, this one too: the sign-in page opens, and the wallet signs in.
+  await expect(page).toHaveURL(/\/login/);
+  await page.getByRole('button', { name: 'Continue with a wallet', exact: true }).click();
+  await page.waitForURL((url) => url.pathname !== '/login');
+  await page.goto('/uc/safe');
   await openSecurity(page, 'methods');
   await expect(row('Passkeys')).toContainText('None on this account.');
   await expect(card).toContainText('This is your only way to sign in, so it cannot be removed. Add another first.');

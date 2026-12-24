@@ -1,9 +1,10 @@
 /** The whole market at once: what moved, against what is usual, and which things move alike. It only reads, and it adds no money. */
 import type { DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
+import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
 import { add, compare, dec, ratio, roundScaled, SCALE, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import { chartValue } from '../../../shared/chart-value';
 import type { Candle, Dec, Market, MarketId, Quote, Time } from '../../plug';
-import type { Asset, Back, Board, Facts, Figures, GroupDay, Paths, Usual } from '../../plug/markets';
+import type { Asset, Back, Board, Facts, Figures, GroupDay, PathPoint, Paths, Usual } from '../../plug/markets';
 import { counted, type Prices } from './moved';
 import { closeNear, DAY, daysOf, HOUR, pastOf, type Days, type Pasts } from './pasts';
 
@@ -75,13 +76,13 @@ function rangeOf(days: Days, mark: Scaled, now: Time): Figures['range'] {
   return { low: str(all[0] ?? mark), high: str(all.at(-1) ?? mark) };
 }
 
-/** The highest it ever was here: on the days that are over, in the hours since, or right now. */
-function topOf(days: Days, hours: DayLine | null, mark: Scaled, now: Time): Figures['top'] {
+/** The highest it ever was here: on the days that are over, in the last day, or right now. */
+function topOf(days: Days, line: DayLine | null, mark: Scaled, now: Time): Figures['top'] {
   let top = days.top;
   if (!top) return null;
-  hours?.high.forEach((high, i) => {
+  line?.high.forEach((high, i) => {
     const price = dec(high);
-    if (top && price !== null && price > top.price) top = { at: Date.parse(hours.openAt[i] ?? ''), price };
+    if (top && price !== null && price > top.price) top = { at: Date.parse(line.openAt[i] ?? ''), price };
   });
   if (mark > top.price) top = { at: Math.floor(now / HOUR) * HOUR, price: mark };
   return { at: top.at, price: str(top.price), below: text(move(mark, top.price)) ?? '0' };
@@ -128,7 +129,7 @@ export function boardOf(
       carry: carryOf(quote.funding),
       like: alikeBtc === null ? null : alikeBtc.toFixed(3),
       listed: days?.since ?? null,
-      top: days ? topOf(days, pastOf(pasts.hours, asset), mark, now) : null,
+      top: days ? topOf(days, pastOf(pasts.slices, asset), mark, now) : null,
       range: days ? rangeOf(days, mark, now) : null,
       leverage: market(asset.main)?.maxLeverage ?? null,
       counts: counts !== null,
@@ -156,56 +157,108 @@ export function boardOf(
 
 // ---------------------------------------------------------------- the small lines
 
+const MINUTE = 60_000;
 const SPAN: Record<Back, number> = { '1D': DAY, '1W': 7 * DAY, '1M': 30 * DAY, '3M': 90 * DAY };
-type Point = Paths[string][number];
+/** What was written down of the time that ended at `at`: its last price, and where it is known how far it went and how much was traded. */
+type Slice = Required<Pick<PathPoint, 'at' | 'p'>> & Pick<PathPoint, 'h' | 'l' | 'n'>;
 
-/** The prices in between that somebody wrote down: when, and what it cost. */
-function pointsOf(asset: Asset, back: Back, pasts: Pasts): { first: Scaled | null; at: readonly (readonly [Time, number])[] } {
-  if (back === '1D') {
-    const line = pastOf(pasts.hours, asset);
-    const read = Date.parse(line?.readAt ?? '');
-    // the hour that was running when it was read ends there
-    const at = line?.close.map((close, i) => [Math.min(Date.parse(line.openAt[i] ?? '') + HOUR, read), Number(close)] as const) ?? [];
-    return { first: null, at };
-  }
-  const one = pastOf(pasts.days, asset);
-  const days = one && daysOf(one);
-  if (!one || !days) return { first: null, at: [] };
-  const at = one.close.flatMap((close, i) => (close === null ? [] : [[days.from + (i + 1) * DAY, Number(close)] as const]));
-  return { first: back === '1W' ? days.weekAgo : null, at };
+function slicesOf(line: DayLine): Slice[] {
+  const read = Date.parse(line.readAt);
+  const opened = line.openAt.map((at) => Date.parse(at));
+  // a time in which nobody traded has no slice, so the closest two say how long one is
+  const long = opened.reduce((least, at, i) => Math.min(least, (opened[i + 1] ?? Infinity) - at), HOUR);
+  return opened.flatMap((at, i) => {
+    const [close, high, low, volume] = [line.close[i], line.high[i], line.low[i], line.volume[i]];
+    if (close === undefined || high === undefined || low === undefined || volume === undefined) return [];
+    // the one that was running when it was read ends there
+    return { at: Math.min(at + long, read), p: chartValue(close), h: chartValue(high), l: chartValue(low), n: chartValue(volume) };
+  });
 }
+const closesOf = (one: MarketDays, from: Time): Slice[] =>
+  one.close.flatMap((close, i) => (close === null ? [] : [{ at: from + (i + 1) * DAY, p: chartValue(close) }]));
 
-/** For drawing only. An asset whose price at the start isn't known has no line. */
-export function pathsOf(assets: readonly Asset[], quotes: Quotes, back: Back, { pasts, now }: { pasts: Pasts; now: Time }): Paths {
-  const span = SPAN[back];
-  const from = now - span;
-  const step = back === '1D' ? HOUR : DAY;
-  const out: Record<string, readonly Point[]> = {};
+/** What a line was drawn from: the same minute and the same past give the same points, so only the price of now is new. */
+interface Drawn {
+  readonly past: DayLine | MarketDays | null;
+  readonly from: Time;
+  readonly first: number;
+  readonly body: readonly PathPoint[];
+  whole: readonly PathPoint[];
+}
+export type Kept = Map<string, Drawn>;
+
+/** More than an hour and a half that nobody wrote down, or a day and a half between two days, is a gap and no move. */
+const holeAfter = (last: Time, at: Time, day: boolean): true | undefined => (at - last > 1.6 * (day ? HOUR : DAY) ? true : undefined);
+/** The way of one price from `first` until the last thing that was written down of it. */
+function bodyOf(slices: readonly Slice[], first: number, [from, now]: readonly [Time, Time], day: boolean): PathPoint[] {
+  const [early, late] = day ? [5 * MINUTE, 0] : [0.4 * DAY, 0.2 * DAY];
+  const points: PathPoint[] = [{ t: 0, v: 0, at: from }];
+  let last = from;
+  for (const { at, p, h, l, n } of slices) {
+    if (at <= from + early || at <= last || at >= now - late) continue;
+    const gap = holeAfter(last, at, day);
+    // the first one began before the line did, so what it touched may lie outside
+    const whole = !gap && points.length > 1;
+    points.push({
+      t: (at - from) / (now - from),
+      v: p / first - 1,
+      at,
+      p,
+      ...(gap ? { gap } : {}),
+      ...(whole && h !== undefined && l !== undefined ? { h, l } : {}),
+      ...(whole && n !== undefined ? { n } : {}),
+    });
+    last = at;
+  }
+  return points;
+}
+/** For drawing only. An asset whose price at the start isn't known has no line. `kept`: what was drawn before, for the same `back`. */
+export function pathsOf(
+  assets: readonly Asset[],
+  quotes: Quotes,
+  back: Back,
+  { pasts, now, kept = new Map() }: { pasts: Pasts; now: Time; kept?: Kept },
+): Paths {
+  const day = back === '1D';
+  const minute = Math.floor(now / MINUTE) * MINUTE;
+  const from = minute - SPAN[back];
+  const out: Record<string, readonly PathPoint[]> = {};
   for (const asset of assets) {
     const quote = quotes[asset.main];
     const mark = quote ? chartValue(quote.mark) : 0;
     if (!quote || !(mark > 0)) continue;
-    const { first: exact, at } = pointsOf(asset, back, pasts);
-    const near = at.reduce<readonly [Time, number] | null>(
-      (best, one) => (Math.abs(one[0] - from) <= step / 2 && (!best || Math.abs(one[0] - from) < Math.abs(best[0] - from)) ? one : best),
-      null,
-    );
-    // the start of a day is the one the exchange counts its own change from
-    const day = back === '1D' && quote.change24h !== null ? mark / (1 + Number(quote.change24h)) : null;
-    const first = day ?? (exact === null ? (near?.[1] ?? null) : Number(str(exact)));
+    const line = day ? pastOf(pasts.slices, asset) : null;
+    const days = day ? null : pastOf(pasts.days, asset);
+    const past = line ?? days;
+    const slices = line ? slicesOf(line) : days ? closesOf(days, daysOf(days).from) : [];
+    const first = firstOf(slices, back, { quote, mark, from, weekAgo: days && daysOf(days).weekAgo });
     if (!first || !Number.isFinite(first)) continue;
-    const points: Point[] = [{ t: 0, v: 0 }];
-    let last = from;
-    const put = (when: Time, price: number) => {
-      // more than an hour and a half that nobody wrote down is a gap and no move
-      points.push({ t: (when - from) / span, v: price / first - 1, ...(when - last > 1.6 * step ? { gap: true as const } : {}) });
-      last = when;
-    };
-    for (const [when, price] of at) if (when > from + step * 0.4 && when > last && when < now - step * 0.2) put(when, price);
-    put(now, mark);
-    out[asset.id] = points;
+    let drawn = kept.get(asset.id);
+    // the price a day ago comes out of a rounded share: its last digit trembles, and that alone moves no line
+    if (!drawn || drawn.past !== past || drawn.from !== from || Math.abs(first / drawn.first - 1) > 2e-6) {
+      drawn = { past, from, first, body: bodyOf(slices, first, [from, minute], day), whole: [] };
+      kept.set(asset.id, drawn);
+    }
+    const gap = holeAfter(drawn.body.at(-1)?.at ?? from, now, day);
+    const was = drawn.whole.at(-1);
+    if (was?.p !== mark || was.gap !== gap)
+      drawn.whole = [...drawn.body, { t: 1, v: mark / drawn.first - 1, at: now, p: mark, ...(gap ? { gap } : {}) }];
+    out[asset.id] = drawn.whole;
   }
   return out;
+}
+
+/** The start of a day is the price the exchange counts its own change from. Otherwise it is what was written down nearest to it. */
+function firstOf(
+  slices: readonly Slice[],
+  back: Back,
+  { quote, mark, from, weekAgo }: { quote: Quote; mark: number; from: Time; weekAgo: Scaled | null },
+): number | null {
+  if (back === '1D' && quote.change24h !== null) return mark / (1 + Number(quote.change24h));
+  if (back === '1W' && weekAgo !== null) return Number(str(weekAgo));
+  const away = (one: Slice) => Math.abs(one.at - from);
+  const near = slices.reduce<Slice | null>((best, one) => (!best || away(one) < away(best) ? one : best), null);
+  return near && away(near) <= (back === '1D' ? HOUR : DAY) / 2 ? near.p : null;
 }
 
 // ---------------------------------------------------------------- one asset

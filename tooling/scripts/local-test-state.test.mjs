@@ -149,6 +149,23 @@ assert.doesNotThrow(
   () => assertStackOwnership(rust(['/fixture/checkout/crates/svc-ledger/dist/svc-ledger'])),
   "ownership: this checkout's Rust binary passes",
 );
+const hosted = (argv) => {
+  const f = fixture();
+  f.records.edge = { pid: 22, argv, startedAt: new Date(startedAt + 123).toISOString(), hosted: true };
+  f.processes.set(22, { command: argv.join(' '), startedAt });
+  f.listeners.set(22, new Set(['127.0.0.1:14500']));
+  return f;
+};
+assert.doesNotThrow(
+  () => assertStackOwnership(hosted(['/usr/bin/node', '/fixture/checkout/tooling/scripts/local-test-host.mjs', stateDir])),
+  "ownership: this checkout's consolidated local-test-host passes",
+);
+for (const [argv, why] of [
+  [['/usr/bin/node', '/fixture/old/tooling/scripts/local-test-host.mjs', stateDir], "another checkout's host"],
+  [['/usr/bin/node', '/fixture/checkout/tooling/scripts/local-test-host.mjs', '/fixture/other'], "another state's host"],
+  [['/usr/bin/node', '--import', 'file:///tmp/x.mjs', '/fixture/checkout/tooling/scripts/local-test-host.mjs', stateDir], 'preloaded host'],
+])
+  assert.throws(() => assertStackOwnership(hosted(argv)), /edge checkout differs/, `ownership: ${why} refuses`);
 for (const [bin, why] of [
   [['/fixture/old/crates/svc-ledger/dist/svc-ledger'], "another checkout's binary"],
   [['/fixture/checkout/crates/svc-ledger/dist/svc-ledger', '--other-root'], 'an extra argument'],

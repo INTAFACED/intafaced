@@ -67,6 +67,8 @@ export interface Ears {
   /** A shape was finished, or the person gave up. */
   tool(next: Shape | null): void;
   write(drawing: Drawing): void;
+  /** It shows another market than the one the desk trades. */
+  beside?(): boolean;
   still: boolean;
 }
 
@@ -1693,7 +1695,7 @@ export class Stage implements Drawn {
     if (want === this.wallsOf || (rows > 14 && rows < 200)) return;
     this.wallsOf = want;
     this.wallsEnd?.();
-    const book = this.plug.book(this.market.id, want);
+    const book = this.plug.book(this.market.id, want, this.ears.beside?.());
     let late = 0;
     const take = () => {
       this.walls = val(book.read()) ?? null;

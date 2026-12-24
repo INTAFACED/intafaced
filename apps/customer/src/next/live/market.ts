@@ -17,8 +17,8 @@ import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import type { Book, Candle, Dec, Known, Level, Live, Market, MarketId, Print, Quote, Step, Time } from '../plug';
 import { answered, api, firstStep, listing, polled, read, venue } from './services';
 import { cell } from './cell';
+import { coinPrice, dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { everyHour } from './markets/pasts';
-import { dayRange, figuresAt, joined, queue, slippageBps } from './figures';
 import { derive, has, live, map, perKey, type Answer, type Get } from './store';
 
 /** As many rows as the desk has room for on a large screen. */
@@ -126,7 +126,9 @@ export const quotes: Live<Readonly<Record<MarketId, Quote>>> = live(everywhere, 
   for (const symbol of new Set([...Object.keys(day.value.value), ...mine.keys()])) {
     const row = day.value.value[symbol];
     const listed = mine.get(symbol);
-    const mark = listed?.mark.known ? listed.mark.value : (row?.mark ?? null);
+    const published = listed?.mark.known ? listed.mark.value : (row?.mark ?? null);
+    const isCoin = (facts.get(symbol)?.kind ?? listed?.kind) === 'spot';
+    const mark = published ?? (isCoin && row ? coinPrice(row) : null);
     // no mark, no quote: a screen then says that the price is not known
     if (mark === null) continue;
     const held = listed?.openInterest?.known ? dec(listed.openInterest.value.size) : null;
@@ -246,8 +248,8 @@ const bookOf = perKey((key): Live<Book> => {
       }),
   );
 });
-export const book = (market: MarketId, group?: Dec): Live<Book> => {
-  queueMicrotask(() => look(market));
+export const book = (market: MarketId, group?: Dec, beside?: boolean): Live<Book> => {
+  if (!beside) queueMicrotask(() => look(market));
   return bookOf(group ? `${market} ${group}` : market);
 };
 

@@ -191,6 +191,10 @@ const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 const lanes = new AsyncLocalStorage<VenueLane>();
 export const requestLane = (): VenueLane => lanes.getStore() ?? 'background';
 
+const callers = new AsyncLocalStorage<AbortSignal>();
+/** Aborted once whoever sent the request this runs for has hung up. */
+export const requestCaller = (): AbortSignal | null => callers.getStore() ?? null;
+
 function serveEvents(req: http.IncomingMessage, res: http.ServerResponse, watch: (write: (frame: string) => void) => () => void): void {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
   res.flushHeaders();
@@ -306,8 +310,14 @@ export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): h
       const path = url.pathname;
       const answer = () =>
         answerUserVenue(venue, info, { method: req.method ?? 'GET', path, rawBody: Buffer.concat(chunks).toString('utf8') });
+      const left = new AbortController();
+      res.once('close', () => {
+        if (!res.writableFinished) left.abort();
+      });
+      // An order on its way is never dropped: whoever sent it asks later what became of it.
+      const forCaller = path === '/submit' ? answer : () => callers.run(left.signal, answer);
       lanes.run(lane, () =>
-        (req.headers[JOURNEY_READ_HEADER] === '1' ? journeyRead.run(true, answer) : answer())
+        (req.headers[JOURNEY_READ_HEADER] === '1' ? journeyRead.run(true, forCaller) : forCaller())
           .then(([status, payload]) => {
             res.writeHead(status, { 'content-type': 'application/json' });
             res.end(userVenueAnswerJson(payload));
@@ -360,6 +370,7 @@ export async function startHyperliquidVenueServer(
           shareReads: true,
           budget: BOX_WEIGHT_BUDGET,
           lane: requestLane,
+          caller: requestCaller,
           keepMs: BOX_HISTORY_KEEP_MS,
           ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
           ...(opts.onStreamed ? { onStreamed: opts.onStreamed } : {}),

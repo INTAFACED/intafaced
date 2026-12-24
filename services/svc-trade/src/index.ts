@@ -35,6 +35,7 @@ import { registerClosureCheck } from './closure/closure-check.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
 import { OwnAgentPlans } from './venue/own-agent-plans.js';
+import { OwnRuleWatch } from './venue/own-rule-watch.js';
 import type { OwnAgentsDoor } from './venue/own-agents-router.js';
 import { identityApprovalBook } from './admin/identity-approval.js';
 import { SignalDesk, parseSignalMaxAge, parseSignalWebhookDays } from './signals/signal-desk.js';
@@ -131,9 +132,6 @@ import { SqlVenueHistory } from './spot/venue-history.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
-import { loadGridPolicy } from './grid/policy.js';
-import { VenueGrid } from './grid/venue-grid.js';
-import { SqlVenueGridStore } from './grid/venue-grid-store.js';
 import { RecurringBuys } from './recurring/recurring-buys.js';
 import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
@@ -469,6 +467,32 @@ if (venueProtections && protectionEngineMs > 0) {
       });
   }, protectionEngineMs).unref();
 }
+const ownRuleWatch =
+  userVenue && env.TRADE_AGENT_KEY_SEED.trim() !== ''
+    ? new OwnRuleWatch({
+        door: userVenue,
+        limits: dailyLossStore,
+        coolDowns: coolDownStore,
+        keys: new ServerAgentKeys({ store: serverAgentKeys, keySeed: env.TRADE_AGENT_KEY_SEED, now: () => new Date() }),
+        now: () => new Date(),
+      })
+    : null;
+if (ownRuleWatch && protectionEngineMs > 0) {
+  // It counts whole days, so it has a turn of its own and never holds up a stop.
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    ownRuleWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.own_rule_watch.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, protectionEngineMs).unref();
+}
 const balanceWatchMs = /^\d+$/.test(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
   ? Number(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
   : protectionEngineMs;
@@ -567,21 +591,7 @@ await userVenueWiring.startAtBoot();
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
 const { builderFees } = builderFeeWiring;
 const readPlatformPauses = () => platformPauses.snapshot();
-const venueGridTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const venueGrid = userVenue
-  ? new VenueGrid({
-      door: userVenue,
-      store: new SqlVenueGridStore(sql),
-      keys: serverAgentKeys,
-      policy: loadGridPolicy(process.env),
-      verification: () => botVerification,
-      keySeed: env.TRADE_AGENT_KEY_SEED,
-      liveTier: (userId) => venueGridTier.tierOf(userId),
-      freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
-      platformPauses: readPlatformPauses,
-      now: () => new Date(),
-    })
-  : null;
+const recurringTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const recurringBuys = userVenue
   ? new RecurringBuys({
       door: userVenue,
@@ -589,7 +599,7 @@ const recurringBuys = userVenue
       keys: serverAgentKeys,
       verification: () => botVerification,
       keySeed: env.TRADE_AGENT_KEY_SEED,
-      liveTier: (userId) => venueGridTier.tierOf(userId),
+      liveTier: (userId) => recurringTier.tierOf(userId),
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       notices: busRecurringNotices(bus, (message, fields) => app.log.warn(fields, message)),
       platformPauses: readPlatformPauses,
@@ -692,7 +702,6 @@ export const appRouter = createTradeRouter(
   signalDesk,
   agentDesk,
   quantHalts,
-  venueGrid,
   recurringBuys,
   venueAutoTopUp,
   {
@@ -756,7 +765,6 @@ const freezeConsumers = {
   agentOrders,
   ownAgentTrading,
   recurringBuys,
-  venueGrid,
   venueAutoTopUp,
   venueProtections,
   venueSpotConditionals,
@@ -803,13 +811,11 @@ const feeTierJobs = startFeeTierJobs({
   },
 });
 const ownAgentPlans = ownAgentsDoor?.plans;
-const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
-if (env.TRADE_ALGO_JOBS_ENABLED && venueGrid)
-  gridJobs.every('trade.venue_grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => venueGrid.tickAll());
+const planJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'plan tick failed') });
 if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
-  gridJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
+  planJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && ownAgentPlans)
-  gridJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
+  planJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async (_req, reply) => {
   try {
@@ -1010,7 +1016,7 @@ await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info(
   {
     port: env.HTTP_PORT,
-    gridJobs: gridJobs.list(),
+    planJobs: planJobs.list(),
     venueMoneyJobs: venueMoneyJobs.list(),
     trpc: true,
   },
@@ -1023,7 +1029,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       historyJobs.stop();
       feeTierJobs.stop();
       feedWatch.stopAll();
-      gridJobs.stopAll();
+      planJobs.stopAll();
       await app.close();
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();

@@ -83,6 +83,8 @@ export function exchange() {
     owed: [] as OwedExit[],
     /** Where the exchange says it would close the position by force after an order. Undefined: it doesn't say. */
     ends: undefined as string | ((intent: Intent) => string | undefined) | undefined,
+    /** Where it says so for the position that is open now. Null: it doesn't say. */
+    forced: null as string | null,
     /** What happens at the exchange while an action is on its way to it. */
     onTheWay: null as null | (() => void),
   };
@@ -302,7 +304,7 @@ export function exchange() {
           size: str(abs(held)),
           entryPrice: str(from),
           markPrice: str(mark),
-          liquidationPrice: { known: false },
+          liquidationPrice: state.forced === null ? { known: false } : { known: true, value: state.forced },
           unrealisedPnl: str(times(sub(mark, from), held)),
           marginMode: 'cross',
           leverageBps: 50_000,

@@ -57,41 +57,49 @@ export function createPostgresQuota(sql: Sql, options: PostgresQuotaOptions): { 
   const sandboxTable = relation(schema, 'sandbox_limits');
   const now = options.now ?? (() => new Date());
   const seed = options.seed ?? null;
+  let seededDone = false;
   let seeded: Promise<void> | null = null;
 
   async function query<T>(db: Queryable, text: string, params: readonly unknown[]): Promise<T[]> {
     return db.unsafe(text, params as never[]);
   }
 
+  async function seedIn(db: Queryable): Promise<void> {
+    if (!seed) return;
+    for (const resource of QUOTA_RESOURCES) {
+      const value = seed.limits[resource];
+      if (value === undefined) continue;
+      await query(
+        db,
+        `INSERT INTO ${limitsTable} (profile, resource, limit_value, reason, set_by, set_at)
+         VALUES ($1, $2, $3::numeric, 'TEST profile seeded on the local and CI stack', 'svc-quant:test-seed', $4)
+         ON CONFLICT (profile, resource) DO NOTHING`,
+        [seed.profile, resource, value, now().toISOString()],
+      );
+    }
+    for (const limit of SANDBOX_LIMITS) {
+      const value = seed.sandbox?.[limit];
+      if (value === undefined) continue;
+      await query(
+        db,
+        `INSERT INTO ${sandboxTable} (profile, limit_name, limit_value, reason, set_by, set_at)
+         VALUES ($1, $2, $3::numeric, 'TEST profile seeded on the local and CI stack', 'svc-quant:test-seed', $4)
+         ON CONFLICT (profile, limit_name) DO NOTHING`,
+        [seed.profile, limit, value, now().toISOString()],
+      );
+    }
+  }
+
   function ensureSeed(): Promise<void> {
-    if (!seed) return Promise.resolve();
-    seeded ??= (async () => {
-      for (const resource of QUOTA_RESOURCES) {
-        const value = seed.limits[resource];
-        if (value === undefined) continue;
-        await query(
-          sql,
-          `INSERT INTO ${limitsTable} (profile, resource, limit_value, reason, set_by, set_at)
-           VALUES ($1, $2, $3::numeric, 'TEST profile seeded on the local and CI stack', 'svc-quant:test-seed', $4)
-           ON CONFLICT (profile, resource) DO NOTHING`,
-          [seed.profile, resource, value, now().toISOString()],
-        );
-      }
-      for (const limit of SANDBOX_LIMITS) {
-        const value = seed.sandbox?.[limit];
-        if (value === undefined) continue;
-        await query(
-          sql,
-          `INSERT INTO ${sandboxTable} (profile, limit_name, limit_value, reason, set_by, set_at)
-           VALUES ($1, $2, $3::numeric, 'TEST profile seeded on the local and CI stack', 'svc-quant:test-seed', $4)
-           ON CONFLICT (profile, limit_name) DO NOTHING`,
-          [seed.profile, limit, value, now().toISOString()],
-        );
-      }
-    })().catch((err) => {
-      seeded = null;
-      throw err;
-    });
+    if (!seed || seededDone) return Promise.resolve();
+    seeded ??= seedIn(sql)
+      .then(() => {
+        seededDone = true;
+      })
+      .catch((err) => {
+        seeded = null;
+        throw err;
+      });
     return seeded;
   }
 
@@ -329,7 +337,7 @@ export function createPostgresQuota(sql: Sql, options: PostgresQuotaOptions): { 
     async check(db, accountId, needs) {
       if (!db) throw new Error('the Postgres quota gate checks inside a transaction');
       if (needs.length === 0) return;
-      await ensureSeed();
+      if (seed && !seededDone) await seedIn(db);
       const profile = await appliedIn(db, accountId);
       const limits = profile ? await limitsIn(db, profile.name) : [];
       judgeNeeds(profile, (resource) => limits.find((row) => row.resource === resource)?.limit ?? null, needs);

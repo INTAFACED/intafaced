@@ -192,15 +192,17 @@ test('only an account on the server’s list gets the new front, stays signed in
   await signIn(page, other, '/verification');
   await page.reload();
   await expectFront(page, 'today');
-  // Whoever sets the browser's own memory by hand is asked about at the server, and that says no.
+  // Whoever sets the browser's own memory by hand is asked about at the server, and that says no. Not before this page knows who
+  // is signed in: it writes the server's answer down then, over what is set here.
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => localStorage.setItem('intafaced.front.v1', 'next'));
   await page.reload();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('intafaced.front.v1')).catch(() => 'next'), { timeout: 30_000 })
     .toBeNull();
   await expectFront(page, 'today');
-  await signOutBrowser(page.context());
 
+  // The first person is still signed in here: who signs in over them goes on to the next page too, and gets their own front (#17293).
   await signIn(page, listed, '/verification');
   await page.goto('/home');
   await expectFront(page, 'next');
@@ -245,7 +247,10 @@ test('with the new front open to everybody, a browser whose sign-in is gone sign
     // The same by the address of the sign-in page alone.
     await signOutBrowser(page.context());
     await signIn(page, other, '/verification');
-    // A link in a mail opens its page, and takes the new front from nobody.
+    // A link in a mail opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
+    // has said who they are. It never says so there (#17275).
+    const onTheLink = () => new URL(page.url()).pathname === '/confirm-email';
+    await page.route('**/api/identity/trpc/auth.refresh*', (route) => (onTheLink() ? undefined : route.continue()));
     await page.goto('/confirm-email');
     await expectFront(page, 'today');
     await page.goto('/home');

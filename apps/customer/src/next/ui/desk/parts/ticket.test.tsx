@@ -1,0 +1,134 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Account, Draft, Known, Live, Market, Plug, Preview, Quote } from '../../../plug';
+import { Engine, Shell } from '../core';
+import { TicketLink } from '../Link';
+import { Ticket } from './Ticket';
+
+// What stands beside the order: none of it is a figure of the order.
+vi.mock('./Exposure', () => ({ Exposure: () => null }));
+vi.mock('./Levels', () => ({ AtLevels: () => null, Profile: () => null }));
+vi.mock('./DepthCost', () => ({ DepthCost: () => null }));
+vi.mock('./PriceStudy', () => ({ StopHistory: () => null }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+/** The part of it that the ticket reads, each field checked. */
+const partial = <T,>(some: Partial<T>): T => some as T;
+const live = <T,>(value: T): Live<T> => {
+  const known: Known<T> = { is: 'known', value, at: 0 };
+  return { read: () => known, watch: () => () => {} };
+};
+const market: Market = {
+  id: 'X-PERP',
+  base: 'X',
+  quote: 'USDC',
+  name: null,
+  kind: 'perp',
+  group: 'crypto',
+  open: true,
+  closed: null,
+  maxLeverage: 40,
+  sizeStep: '0.01',
+  priceStep: () => '0.01',
+  minValue: '10',
+};
+const quote = partial<Quote>({ mark: '100', last: '100', bid: '99.95', ask: '100.05' });
+const account = partial<Account>({ equity: '1234.79', free: '1000', marginUsed: '0' });
+/** What `judgeOpen` answers to 500.55 USDC at three times (`live/orders/most.test.ts`), with a stop. */
+const answer: Preview = {
+  problems: [],
+  effect: 'opens',
+  size: '4.97',
+  value: '497.2485',
+  margin: '166.577833333333333335',
+  price: '100.05',
+  slippage: null,
+  worst: '100.55',
+  fee: '0.274853425',
+  inAndOut: { total: '1.4349', spread: '0.497', slippage: '0.39', fees: '0.5479' },
+  liquidation: { before: null, after: null },
+  ifStop: '-12.7451',
+  ifTarget: null,
+  before: { equity: '1234.79', free: '1000', marginUsed: '0' },
+  after: { equity: '1234.515146575', free: '833.147313241666666665', marginUsed: '166.577833333333333335' },
+};
+const asked: Draft[] = [];
+const review = vi.fn();
+let root: Root;
+beforeEach(async () => {
+  asked.length = 0;
+  review.mockClear();
+  localStorage.clear();
+  document.body.innerHTML = '<div id="root"></div>';
+  root = createRoot(document.getElementById('root')!);
+  const plug = partial<Plug>({
+    mode: 'test',
+    who: live({ as: 'person', name: 'TEST', blocked: null }),
+    markets: live([market]),
+    quote: () => quotes,
+    account: live(account),
+    positions: live([]),
+    orders: live([]),
+    fills: live([]),
+    holds: live([]),
+    preview: (draft: Draft) => {
+      asked.push(draft);
+      return answer;
+    },
+  });
+  const quotes = live(quote);
+  const shell = { market: 'X-PERP', limit: null, accepted: null, instruction: null, review, popup: () => {} } as never;
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={shell}>
+          <TicketLink>
+            <Ticket m={market} />
+          </TicketLink>
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+});
+afterEach(() => act(async () => root.unmount()));
+
+const box = () => document.querySelector<HTMLInputElement>('[data-label="Size"] input,[data-label="Risk $"] input')!;
+const press = (words: string) =>
+  act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === words)!.click());
+const send = () => act(async () => document.querySelector('form')!.requestSubmit());
+
+// Catches: an amount of the ticket that is rounded the wrong way on its way to the screen or from it (#17294). To a type each figure is
+// only text, and the tests of the engine end before the ticket draws it.
+test('the ticket shows the size, value, fee and total of the order to the cent', async () => {
+  const shown = document.querySelector('.estimate')!.textContent;
+  expect(shown).toContain('4.97 X');
+  expect(shown).toContain('$497.25');
+  expect(shown).toContain('$166.58 + $0.27');
+  expect(document.querySelector('.estimate data')!.getAttribute('value')).toBe('0.274853425');
+  expect(shown).toContain('Est. round trip$1.43');
+  expect(shown).toContain('Available after$833.15');
+  expect(shown).toContain('−$12.75');
+});
+
+test('the ticket asks for exactly what was typed, and Max and a risk are never rounded up', async () => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), '500.557');
+    box().dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await send();
+  expect(review.mock.lastCall![0].size).toEqual({ in: 'quote', amount: '500.557' });
+  await press('Max');
+  expect(asked.some((one) => one.do === 'open' && one.size.in === 'free' && one.size.amount === '1')).toBe(true);
+  // Of 497.2485
+  expect(box().value).toBe('497.24');
+  await act(async () => {
+    const unit = document.querySelector<HTMLSelectElement>('[aria-label="Size in"]')!;
+    unit.value = 'risk';
+    unit.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  // 12.3479
+  await press('1%');
+  expect(box().value).toBe('12.34');
+});
