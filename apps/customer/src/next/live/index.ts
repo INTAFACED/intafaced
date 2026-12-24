@@ -78,6 +78,7 @@ const orders = createOrders({
     const now = access.now.read();
     return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === 'trading');
   },
+  shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   soFar: (one) => {
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
@@ -97,11 +98,20 @@ async function take(ask: () => Promise<Refused | null | void>): Promise<void> {
   put(false, answer ? answer.words : null);
 }
 const ALLOWING: Readonly<Record<Allow, string>> = { trading: 'Allow trading', fee: 'Agree to the fee', stops: 'Allow stops' };
+/** When the exchange showed what a wallet allowed here: a form knows it at once, and not only after its next look. */
+const shown = new Map<string, number>();
+async function allow(what: Allow): Promise<Refused | null> {
+  const no = await access.allow(what);
+  const now = access.now.read();
+  if (!no && 'value' in now && now.value.wallet && !now.value.unsure && !now.value.missing.some((one) => one.what === what))
+    shown.set(`${now.value.wallet} ${what}`, Date.now());
+  return no;
+}
 /** One permission as a button: the same words and the same press at the top of the page and in the ticket that asks for it. */
 const offer = (what: Allow) => {
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
-  return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => access.allow(what)) };
+  return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => allow(what)) };
 };
 const {
   coins,
