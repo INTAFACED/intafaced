@@ -112,7 +112,18 @@ export function guarded({ stop, target }: Extract<Draft, { do: 'protect' }>): { 
     ? { does: `Take the ${what} away`, done: `The ${what} ${both ? 'are' : 'is'} gone` }
     : { does: `Set the ${what}`, done: `Your ${what} ${both ? 'stand' : 'stands'}` };
 }
-const TITLE = (d: Draft, b: string): string => {
+/** What a close of several trades is called, on its button too: never "everything" while one of them stays. */
+export function closesWhat({ only, except }: Extract<Draft, { do: 'close all' }>, name: (market: MarketId) => string): string {
+  const names = (all: readonly MarketId[]): string =>
+    all.length > 3
+      ? `${all.length} trades`
+      : all
+          .map(name)
+          .join(', ')
+          .replace(/, ([^,]*)$/, ' and $1');
+  return only ? `Close ${names(only)}` : except?.length ? `Close everything except ${names(except)}` : 'Close everything';
+}
+const TITLE = (d: Draft, b: string, name: (market: MarketId) => string): string => {
   switch (d.do) {
     case 'open':
       return `${d.side === 'long' ? 'Buy' : 'Short'} ${b}`;
@@ -127,7 +138,7 @@ const TITLE = (d: Draft, b: string): string => {
     case 'flip':
       return `Turn ${b} around`;
     case 'close all':
-      return 'Close everything';
+      return closesWhat(d, name);
     case 'leverage':
       return 'Change the leverage';
     case 'margin':
@@ -194,7 +205,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     own = v ? marginRows(m, v) : null,
     stop = stopOf(v),
     target = targetOf(v),
-    title = TITLE(draft, b),
+    title = TITLE(draft, b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
   return (
     <>
