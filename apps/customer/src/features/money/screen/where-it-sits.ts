@@ -1,6 +1,6 @@
 import { formatAmount, parseAmount } from '../../../shared/money';
 import { collateralPar } from './standing';
-import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol';
+import { APP_CHAIN_ID, depositCoin, exactUnits, type VenueDepositRoute } from '../../protocol/plain';
 import type { VenueWithdrawalNetwork } from '@intafaced/contracts/protocol-venue-account';
 import { isPractice } from '../../../shared/practice';
 

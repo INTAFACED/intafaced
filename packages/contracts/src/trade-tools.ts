@@ -3,72 +3,6 @@ import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
 
 export const side = z.enum(['buy', 'sell']);
 export const source = z.object({ kind: z.literal('book'), symbol: z.string(), asOf: z.string() });
-export const convertQuoteSchema = z.object({
-  quoteId: z.string(),
-  symbol: z.string(),
-  side,
-  requestedQty: decimalSchema,
-  filledQty: decimalSchema,
-  bookNotional: decimalSchema,
-  userNotional: decimalSchema,
-  avgPrice: decimalSchema,
-  fullyFilled: z.boolean(),
-  convertSpreadBps: z.number().int(),
-  expiresAt: z.string(),
-  source,
-  inAsset: z.string(),
-  outAsset: z.string(),
-  inAmount: decimalSchema,
-  outAmount: decimalSchema,
-});
-export const convertTradeSchema = z.object({
-  quoteId: z.string(),
-  fillId: z.string(),
-  takerOrderId: z.string(),
-  makerOrderId: z.string(),
-  symbol: z.string(),
-  side,
-  inAsset: z.string(),
-  outAsset: z.string(),
-  inAmount: decimalSchema,
-  outAmount: decimalSchema,
-  fillPrice: decimalSchema,
-  fillNotional: decimalSchema,
-  convertSpreadBps: z.number().int(),
-  source,
-  expiresAt: z.string(),
-  acceptedAt: z.string(),
-  settledAt: z.string(),
-});
-export const algoSchema = z.object({
-  id: z.string(),
-  symbol: z.string(),
-  side,
-  kind: z.enum(['twap', 'vwap', 'pov']),
-  totalQty: decimalSchema,
-  durationMs: z.number().int(),
-  sliceIntervalMs: z.number().int(),
-  limitPrice: decimalSchema.nullable(),
-  status: z.enum(['active', 'paused', 'cancelled', 'completed', 'halted']),
-  slicesPlanned: z.number().int(),
-  nextSliceIndex: z.number().int(),
-  childrenEmitted: z.number().int(),
-  missesRecorded: z.number().int(),
-  haltReason: z.string().nullable(),
-  createdAt: z.string(),
-  projectedEndsAt: z.string(),
-});
-export const algoProgressSchema = z.object({
-  parentId: z.string(),
-  status: z.enum(['active', 'paused', 'cancelled', 'completed', 'halted']),
-  haltReason: z.string().nullable(),
-  childrenEmitted: z.number().int(),
-  missesRecorded: z.number().int(),
-  slicesPlanned: z.number().int(),
-  nextSliceIndex: z.number().int(),
-  filledQty: decimalSchema,
-  totalQty: decimalSchema,
-});
 export const copyFollowSchema = z.object({
   followId: z.string(),
   leaderId: z.string().nullable(),
@@ -92,21 +26,6 @@ export const copyFollowSchema = z.object({
   relationshipState: z.string(),
   newIntentFenced: z.boolean(),
   createdAt: z.string().optional(),
-});
-export const copyStatusSchema = z.object({
-  feeSharePublished: z.boolean(),
-  leaderShareBps: z.string().nullable(),
-  jurisdictionPublished: z.boolean(),
-  statusLine: z.string(),
-  residual: z.string().nullable().optional(),
-  autoMirrorPlace: z.object({ published: z.boolean(), residual: z.string().nullable() }).optional(),
-});
-export const otcStatusSchema = z.object({ published: z.boolean(), statusLine: z.string(), residual: z.string().nullable().optional() });
-export const otcMakersSchema = z.object({
-  published: z.boolean(),
-  makers: z.array(z.object({ id: z.string(), name: z.string(), route: z.enum(['platform', 'outside']) })),
-  selectCap: z.number().nullable(),
-  emptyLabel: z.string().nullable(),
 });
 export const otcQuoteSchema = z.object({
   quoteId: z.string(),
@@ -212,27 +131,11 @@ export const convertPairsSchema = z.object({
   paused: z.boolean().default(false),
 });
 export type ConvertPairs = z.infer<typeof convertPairsSchema>;
-export const convertRouteSchema = z.object({ kind: z.literal('direct'), symbol: z.string(), side: z.enum(['buy', 'sell']) });
 
-export const convertHistoryRowSchema = z.object({
-  quoteId: z.string(),
-  inAsset: z.string(),
-  outAsset: z.string(),
-  inAmount: decimalSchema,
-  outAmount: decimalSchema,
-  lifecycle: z.enum(['quoted', 'accepted', 'settled', 'refused', 'expired', 'unknown']),
-  createdAt: z.string(),
-  expiresAt: z.string(),
-  acceptedAt: z.string().nullable(),
-  settledAt: z.string().nullable(),
-});
-export type ConvertHistoryRow = z.infer<typeof convertHistoryRowSchema>;
-export const convertHistorySchema = z.object({ rows: z.array(convertHistoryRowSchema), nextCursor: z.string().nullable() });
 export const copyActionSchema = z.object({
   followId: z.string(),
   relationshipState: z.string(),
   newIntentFenced: z.boolean(),
   disposition: z.string(),
 });
-export const otcSettledSchema = otcFillSchema.extend({ fillId: z.string(), takerOrderId: z.string(), makerOrderId: z.string() });
 export const adlDisclosureSchema = z.object({ version: z.string(), copy: z.string(), acknowledged: z.boolean() });

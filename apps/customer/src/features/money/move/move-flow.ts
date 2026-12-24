@@ -10,8 +10,8 @@ import {
   type TypedDataDocument,
   type VenueWithdrawalTerms,
   type WithdrawalRoute,
-} from '../../protocol';
-import type { SignResult } from '../../protocol';
+  type SignResult,
+} from '../../protocol/plain';
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { VenueWithdrawalAsset } from '@intafaced/contracts/trade-venue-door';
 

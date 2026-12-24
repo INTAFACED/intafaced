@@ -263,7 +263,6 @@ export type TradeErrorCode =
   | 'trade.convert_limit_conflict'
   | 'trade.convert_limit_not_found'
   | 'trade.convert_limit_not_waiting'
-  | 'trade.standing_instruction_disabled'
   | 'trade.convert_no_liquidity'
   | 'trade.convert_liquidity_unavailable'
   | 'trade.convert_insufficient_depth'

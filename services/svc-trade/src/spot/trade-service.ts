@@ -1,4 +1,3 @@
-import { NO_PAUSES, type PauseSnapshot } from '../copy/platform-pauses.js';
 import type { Sql } from 'postgres';
 import { TradingControlError, type TradingAdmissionPort } from '../controls/trading-controls.js';
 import type { EventBus } from '@intafaced/events';
@@ -75,7 +74,6 @@ export class TradeService {
   private readonly paperOptions: PaperOptionsBook;
   readonly paperOrders: PaperOptionOrders;
   private readonly feeSchedule: OwnerFeeSchedule;
-  private readPlatformPauses: () => Promise<PauseSnapshot> = async () => NO_PAUSES;
 
   constructor(
     readonly sql: Sql,
@@ -132,14 +130,6 @@ export class TradeService {
       parentBusinessId && parent?.grantId ? { parentBusinessId, parentGrantId: parent.grantId } : undefined,
       subAccountId,
     );
-  }
-
-  bindPlatformPauses(read: () => Promise<PauseSnapshot>): void {
-    this.readPlatformPauses = read;
-  }
-
-  platformPauses(): Promise<PauseSnapshot> {
-    return this.readPlatformPauses();
   }
 
   async markets(limit: number): Promise<Market[]> {
