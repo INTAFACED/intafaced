@@ -297,6 +297,10 @@ test('on the phone send dollars to the checked address once and reconcile both w
   await button(page, 'Review').tap(wait);
   const hold = button(page, /^Hold to send \$4\.27$/);
   const sheet = page.getByRole('dialog').filter({ has: hold });
+  await sheet.getByText(new RegExp('^' + friend + '$', 'i')).evaluate((el) => {
+    const t = el.textContent;
+    el.textContent = t.slice(0, 12) + (t[12] === '0' ? '1' : '0') + t.slice(13);
+  });
   await expect(sheet.getByText(new RegExp('^' + friend + '$', 'i'))).toBeVisible(wait);
   await expect(sheet.getByText('Dollars in your wallet', { exact: true }).locator('..').locator('b')).toHaveText('$100.00 → $95.73');
   const four = sheet.getByRole('textbox', { name: /last four|last 4/i });
