@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formFor } from '../../base/command/deeds.ts';
-import type { PersonOrder } from '../../plug/person.ts';
+import type { PersonOrder, Telling, Way } from '../../plug/person.ts';
+import { reachOf } from './telling.tsx';
 import { deedOf } from './words.ts';
 
 describe('the form of an order that was typed', () => {
@@ -39,5 +40,21 @@ describe('the form of an order that was typed', () => {
     // a switch has no form: it is thrown where it stands
     expect(formFor({ do: 'be findable', on: false })).toBeNull();
     expect(formFor({ do: 'tell me about', id: 'orders', way: 'app', on: false })).toBeNull();
+  });
+});
+
+describe('what we tell somebody', () => {
+  // Catches: somebody with Telegram counting on it for a price alert or a sign-in, which it never sends (the review of #17654).
+  it('says of each way only what it sends', () => {
+    const way = (w: Way, state: Telling['ways'][number]['state']) => ({ way: w, state, to: null, words: '' });
+    const none = [way('app', 'on'), way('email', 'off'), way('push', 'off'), way('sms', 'off')];
+    expect(reachOf([...none, way('telegram', 'off')])).toContain('nothing reaches you yet: we can’t send mail');
+    const chat = reachOf([...none, way('telegram', 'on')]);
+    expect(chat).toContain(
+      'On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.',
+    );
+    expect(chat).not.toMatch(/reaches you|nothing reaches/);
+    const mail = reachOf([way('app', 'on'), way('email', 'on'), way('push', 'off'), way('telegram', 'on')]);
+    expect(mail).toMatch(/reaches you by mail too\. Nothing comes on this device\. On Telegram you hear of/);
   });
 });

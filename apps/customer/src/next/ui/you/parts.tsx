@@ -509,7 +509,7 @@ export function Log({ most = 40 }: { most?: number }): JSX.Element {
 
 /** By which ways it reaches them now, in a word or two. */
 const toldOf = ({ ways, about }: Told): string => {
-  const out = ways.filter((w) => w.way !== 'app' && w.state === 'on').length,
+  const out = ways.filter((w) => w.way !== 'app' && w.way !== 'telegram' && w.state === 'on').length,
     off = about.filter((a) => !a.on.length).length;
   return `${out ? `in the app and ${out} more` : 'in the app'}${off ? `, ${off} off` : ''}`;
 };

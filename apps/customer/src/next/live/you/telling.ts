@@ -72,7 +72,7 @@ export function tellingOf(t: Told): Telling {
     t.telegram.state === 'off' || t.telegram.test
       ? { way: 'telegram', state: 'off', to: null, words: 'We can’t send this way yet.' }
       : t.telegram.state === 'linked'
-        ? { way: 'telegram', state: 'on', to: t.telegram.handle, words: 'Reaches you.' }
+        ? { way: 'telegram', state: 'on', to: t.telegram.handle, words: 'Fills, margin use and your profit target.' }
         : { way: 'telegram', state: 'not set up', to: null, words: 'Not linked yet.' },
   ];
   const reach = new Set(ways.filter((w) => w.state === 'on').map((w) => w.way));
