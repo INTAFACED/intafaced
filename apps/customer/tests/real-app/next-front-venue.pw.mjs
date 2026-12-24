@@ -19,6 +19,7 @@ import {
   expectSignedIn,
   feeShown,
   fillTicket,
+  moneyShown,
   numbersIn,
   openToTrade,
   ordersShown,
@@ -121,6 +122,37 @@ async function honestPosition(page, owner, { market, size, stop }) {
     );
   };
   await expect.poll(off, { timeout: 30_000, message: 'the position on the page is the one on record' }).toEqual([]);
+}
+
+/**
+ * What came in, what closing made and what it cost are what the exchange has on record, and together they are what lies there now. The
+ * parts of what changed add up to the last digit.
+ */
+async function honestMoney(page, owner) {
+  const off = async () => {
+    const [shown, summary, fills] = await Promise.all([
+      moneyShown(page),
+      record(owner, '/account-summary'),
+      record(owner, '/fills', { since: new Date(0).toISOString() }),
+    ]);
+    const sum = (of) => fromUnits(fills.reduce((all, one) => all + of(one), 0n));
+    const wanted = {
+      'sum-in': START,
+      'sum-out': '0',
+      'sum-closed': sum((one) => toUnits(one.realisedPnl ?? '0')),
+      'sum-fees': sum((one) => -toUnits(one.venueFee) - toUnits(one.builderFee)),
+      'sum-net': summary.equity,
+      'trading-to': summary.equity,
+    };
+    const wrong = Object.entries(wanted).flatMap(([name, value]) =>
+      shown[name] && sameDecimal(shown[name], value) ? [] : [`${name} ${shown[name]}, on record ${value}`],
+    );
+    if (wrong.length > 0) return wrong;
+    const parts = ['deposits', 'withdrawals', 'trading', 'coins', 'funding', 'fees'].map((name) => toUnits(shown[`trading-${name}`]));
+    const left = toUnits(shown['trading-to']) - toUnits(shown['trading-from']) - parts.reduce((all, one) => all + one, 0n);
+    return left === 0n ? [] : [`the parts of what changed leave ${fromUnits(left)} over`];
+  };
+  await expect.poll(off, { timeout: 45_000, message: 'what the page says about the money is on record' }).toEqual([]);
 }
 
 /** Its review names these figures, and nothing leaves the browser before Send. */
@@ -234,6 +266,7 @@ test('the stop of a position moves, half of it closes under that stop, and closi
   await stands(owner, { positions: [], stops: [], orders: [] }, 'nothing is open and nothing rests');
   await expect.poll(() => positionsShown(page), { timeout: 30_000 }).toBe('none');
   await honestAccount(page, owner);
+  await honestMoney(page, owner);
 });
 
 // Catches: a changed order that rests twice, at its old price or without its stop, and a cancel that leaves something resting.
@@ -288,6 +321,10 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
   await expect.poll(() => positionsShown(page), { timeout: 45_000, message: 'the page says that it can’t tell' }).toBe('unknown');
   await expect.poll(() => ordersShown(page), { timeout: 45_000 }).toBe('unknown');
   expect(await accountShown(page)).toEqual({ equity: null, free: null });
+  expect(
+    Object.keys(await moneyShown(page)).filter((name) => name.startsWith('trading-')),
+    'nobody knows what changed',
+  ).toEqual([]);
   expect(lost, 'it asked, and got no answer').toBeGreaterThan(0);
 
   await fillTicket(page, trade);

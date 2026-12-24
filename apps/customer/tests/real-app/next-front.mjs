@@ -63,6 +63,14 @@ export async function accountShown(page) {
   return { equity: await figure('equity'), free: await figure('free') };
 }
 
+/** The parts of what changed in the trading account and the sums of the activity, as shown; null for one that isn't shown. */
+export async function moneyShown(page) {
+  const all = await page
+    .locator('[data-bare^="trading-"], [data-bare^="sum-"]')
+    .evaluateAll((found) => found.map((one) => [one.dataset.bare, one.innerText]));
+  return Object.fromEntries(all.map(([name, text]) => [name, numberIn(text)]));
+}
+
 /** A list as the page shows it: its rows, `none` when it says there are none, `unknown` when it can't say, null while it reads. */
 async function listShown(page, name, none) {
   const section = page.getByRole('region', { name, exact: true });
