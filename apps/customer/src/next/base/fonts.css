@@ -8,7 +8,7 @@
 }
 /*
  * The signs that neither our letters nor a Mac's own hold: ⌘ (on a key), ↵, ⇄ and the wide space. A Mac searches all its fonts for each of them,
- * 50 to 180 ms whenever a page opens. These are the very fonts it finds, in the weight it takes, by name: the same picture in 5 ms. Keys stands
+ * 15 to 180 ms whenever a page opens. These are the very fonts it finds, in the weight it takes, by name: the same picture in 5 ms. Keys stands
  * last in a list, so it only gives what the others lack. A machine without these fonts searches as before.
  */
 @font-face {
