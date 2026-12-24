@@ -90,7 +90,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await signIn(page, run.read().listed, '/verification');
   await coin(page);
   await button(bitcoin(page), 'Long').tap();
-  await fill(/^Worth/, '601');
+  await fill(/^Worth/, '607');
   await fill('Stop, a price', '57000');
   await fill('Target, a price', '63000');
   const asked = new Set();
