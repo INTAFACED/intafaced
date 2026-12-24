@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,11 +28,13 @@ export function copyArt() {
     configurePreviewServer(server) {
       serve(server.middlewares);
     },
-    generateBundle() {
-      if (!existsSync(ART_DIR)) return;
+    writeBundle({ dir }) {
+      if (!dir || !existsSync(ART_DIR)) return;
+      const outDir = join(dir, 'art');
+      mkdirSync(outDir, { recursive: true });
       for (const name of readdirSync(ART_DIR)) {
         if (!/\.(?:webp|png|svg)$/.test(name)) continue;
-        this.emitFile({ type: 'asset', fileName: `art/${name}`, source: readFileSync(join(ART_DIR, name)) });
+        copyFileSync(join(ART_DIR, name), join(outDir, name));
       }
     },
   };

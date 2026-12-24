@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use crate::door::Slice;
 use crate::env::AgentsEnv;
 
-const IDLE_MAX_WAIT: Duration = Duration::from_secs(15);
+const IDLE_MAX_WAIT: Duration = Duration::from_secs(75);
 
 #[derive(Clone, Copy)]
 struct TickState {
