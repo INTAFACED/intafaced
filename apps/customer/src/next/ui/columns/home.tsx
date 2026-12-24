@@ -1,4 +1,5 @@
 /** Home. The first column answers: what you have, whether you can leave it alone, what happened, what comes next. */
+import type { Move } from '../../plug/money.ts';
 import { leads } from './can.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
@@ -70,7 +71,12 @@ export interface Soon {
   /** It should have been there by now. */ late?: true;
   /** Counted from now: what lies ahead, and never what the whole trade makes from its entry. */
   brings: Dec | null;
+  asset?: string;
 }
+
+/** An arrival can become known or late without the transfer changing state. */
+export const moveLines = (moves: readonly Move[]): string =>
+  JSON.stringify(moves.map((m) => [m.id, m.state, m.needs, m.arrives, m.late, m.expected]));
 const carried = (all: readonly Position[]): Dec | null =>
   all.reduce<Dec | null>((n, p) => (p.carry ? add(n ?? '0', p.carry.amount) : n), null);
 /** What selling at the stop of a coin makes against its cost, without what it has made until now. */
@@ -85,7 +91,8 @@ export function soon(plug: Plug): Soon[] {
     orders = known(plug.orders.read()) ?? [];
   const face = (m: MarketId): JSX.Element => <Face of={baseOf(plug, m)} share={by.get(m)?.group === 'stock'} />;
   for (const m of known(plug.money?.moves.read()) ?? [])
-    if (m.state === 'moving')
+    // Only an amount coming to this account belongs here. Money and Activity still show the transfer in full.
+    if (m.state === 'moving' && m.to.where !== 'somebody' && m.to.where !== 'outside' && m.arrives !== null)
       out.push({
         id: `move:${m.id}`,
         near: -2e12 + (m.expected ?? 0) / 1e3,
@@ -94,7 +101,8 @@ export function soon(plug: Plug): Soon[] {
         name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Money arrives' : 'Money lands',
         page: { k: 'move', id: m.id },
         ...(m.late ? { late: true as const } : m.expected ? { until: m.expected } : {}),
-        brings: m.to.where === 'somebody' ? null : m.arrives,
+        brings: m.arrives,
+        asset: m.asset,
       });
   const paid = positions.filter((p) => p.carry);
   if (paid.length)
@@ -183,7 +191,8 @@ export function Brings({ x, className = '' }: { x: Soon; className?: string }): 
       return own ? coinAhead(own) : null;
     }),
     v = known(trade) ?? known(coin) ?? (exit ? null : x.brings);
-  return <span className={`${className} ${v ? tone(v) : ''}`}>{v ? cash(v, true) : ''}</span>;
+  const amount = v && x.asset && x.asset !== 'USDC' ? `${many(v, 32)} ${x.asset}` : v ? cash(v, true) : '';
+  return <span className={`${className} ${v ? tone(v) : ''}`}>{amount}</span>;
 }
 export function SoonRow({ x }: { x: Soon }): JSX.Element {
   return (
@@ -213,9 +222,7 @@ const useLines = (plug: Plug): void => {
   usePart(plug.holds, (x) => x.map((one) => one.market + one.since).join());
   usePart(plug.became ?? (NONE as never), (x: readonly { at: number }[]) => x[0]?.at ?? 0);
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.where + x.amount).join());
-  usePart(plug.money?.moves ?? (NONE as never), (m: readonly { id: string; state: string; needs: unknown }[]) =>
-    m.map((x) => x.id + x.state + JSON.stringify(x.needs)).join(),
-  );
+  usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.events, (e) => e[0]?.id ?? '');
   usePart(plug.daily?.alerts ?? (NONE as never), (a: { list: readonly { id: string; state: string }[] }) =>
     a.list.map((x) => x.id + x.state).join(),
