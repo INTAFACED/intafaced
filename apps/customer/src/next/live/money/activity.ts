@@ -5,7 +5,7 @@ import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Statement, S
 import { dayDate } from '../../../shared/time';
 import { soldOf } from './coins';
 import type { Moved } from './moved';
-import { changeOf, isDollar, partsOf, type Moment, type Past, type PastIn } from './past';
+import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type Past, type PastIn } from './past';
 
 const isTrade = (one: Pick<Moved, 'kind'>) => one.kind === 'perp' || one.kind === 'spot';
 const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
@@ -48,13 +48,15 @@ function uncountedOf(one: Moved, parts: unknown): string | null {
   const coin = [one.fee, ...one.legs].find((leg) => !isDollar(leg.asset))?.asset ?? one.asset;
   return `What ${coin} was worth on ${dayDate(one.at)} ${CANT}`;
 }
-/** Every move with what it did to the total, in dollars. */
+/** Every move with what it did to the total, in dollars. `only`: the places the total is made of, where that isn't every one of them. */
 export function rowsOf(
-  moved: readonly Moved[],
+  all: readonly Moved[],
   price: PastIn['price'],
   trades: readonly Trade[] = [],
   orders?: ReadonlyMap<string, string>,
+  only?: PastIn['only'],
 ): Row[] {
+  const moved = only ? cameIn(all) : all;
   const of = new Map<MarketId, Trade[]>();
   const endedByFill = new Map<string, string>();
   for (const trade of trades) {
@@ -69,7 +71,10 @@ export function rowsOf(
       ? undefined
       : (endedByFill.get(one.id) ?? of.get(one.market)?.find((trade) => one.at >= trade.openedAt && one.at <= trade.closedAt)?.id);
   return moved.map((one) => {
-    const parts = one.unsaid ? null : partsOf(one, price);
+    // what they did beside a copied account is told, with its own fee, and is in none of its sums
+    const aside = only !== undefined && !touches(one, only);
+    const parts = aside ? NOTHING : one.unsaid ? null : partsOf(one, price, only);
+    const own = aside && !one.unsaid ? partsOf(one, price) : null;
     const put = parts ? add(parts.deposits, parts.withdrawals) : ZERO;
     const apart = parts ? parts.apart : ZERO;
     const [ended, paid, cost] = parts ? [parts.trading, parts.funding, parts.fees] : [ZERO, ZERO, ZERO];
@@ -91,8 +96,9 @@ export function rowsOf(
       asset: one.asset,
       ...(coin === null ? {} : { coin }),
       effect: parts && blind === null ? str(sumOf([put, apart, closed, paid, cost])) : null,
-      fee: parts ? str(-cost) : null,
+      fee: aside ? own && str(-own.fees) : parts ? str(-cost) : null,
       where: one.where,
+      ...(aside ? { aside } : {}),
       ...(GROUP[one.kind] === 'money' && one.kind !== 'swap' && one.kind !== 'apart' ? { move: one.id } : {}),
       ...(trade ? { trade } : {}),
       ...(one.proof ? { proof: one.proof } : {}),
@@ -106,7 +112,7 @@ export function rowsOf(
       blind,
       paid,
       cost,
-      uncounted: uncountedOf(one, parts),
+      uncounted: aside ? null : uncountedOf(one, parts),
     };
   });
 }

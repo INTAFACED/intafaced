@@ -839,6 +839,20 @@ describe('a position', () => {
     expect(own.map((c) => c.openAt.getTime())).toEqual([at('07:00'), at('09:00')]);
   });
 
+  // Catches: a quote taking extra margin despite an open gain (#18016). A valid difference can still disagree with the signed change.
+  it('counts the open gain when lowering isolated leverage and quotes no transfer', async () => {
+    const w = btc();
+    await leverage(w, ann, 10, 'isolated');
+    await send(w, ann, market('buy', { amount: '0.1', price: '101000' }));
+    w.live('BTC', { bid: '104000', ask: '104010' });
+    const { margin } = (await positionOf(w, ann))!;
+    const quote = await w.venue.leverageChange(ann.account, BTC, 80_000, 'isolated');
+    expect(quote.value).toMatchObject({ marginNow: margin, marginAfter: margin, difference: a('0') });
+    expect((await w.venue.leverage(ann.account, BTC)).value?.leverageBps).toBe(100_000);
+    expect(taken(await leverage(w, ann, 8, 'isolated'))).toBe(true);
+    expect((await positionOf(w, ann))!.margin).toBe(margin);
+  });
+
   // Catches: margin taken out until the position hangs on nothing, or a mode change that moves its margin.
   it('gives margin back only down to what it needs', async () => {
     const w = btc();
@@ -1018,6 +1032,10 @@ describe('as Hyperliquid answered the same', () => {
     await send(w, ann, market('buy', { amount: '0.0146', price: '1660' }));
     expect(await margin()).toBe('3.295472');
     expect(taken(await leverage(w, ann, 9, 'isolated'))).toBe(true);
+    // Catches: a valid-looking quote for a change that submission refuses (#18016). The signed result alone misses the review.
+    await expect(w.venue.leverageChange(ann.account, BTC, 50_000, 'isolated')).rejects.toMatchObject({
+      refusal: { code: 'venue_rejected', detail: expect.stringContaining('add margin') },
+    });
     expect(refusal(await leverage(w, ann, 5, 'isolated'))).toBe('venue_rejected');
     expect(await margin()).toBe('3.295472');
     meets(w, 'BTC', 'buy', [['1580.2', '9']], '1580');

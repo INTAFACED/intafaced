@@ -6,6 +6,7 @@ import { carried } from '../../base/carried.ts';
 import { isWithout, stillGoes } from '../../base/fired.ts';
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, fromPixel, mul, sub, toPixel } from '../../base/dec.ts';
+import { countedIn } from '../../base/total.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { isOld } from '../../base/old.ts';
 import { whoIn } from '../../base/command/match.ts';
@@ -294,6 +295,8 @@ const linesOf = (of: Booked): Line[] => {
 };
 /** What has no price now is in no sum, so it is named beside it. */
 const unpriced = (of: readonly string[]): Line[] => (of.length ? [says('Not counted, no price now', [...new Set(of)].join(', '))] : []);
+/** Their own money beside a copied account. */
+const NOT_COUNTED = ', not counted';
 const WHERE = { wallet: 'In your wallet', trading: 'In trading', spending: 'To spend' } as const;
 /** "How much btc do I have", "my sol", "how much money do I have". */
 function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
@@ -313,7 +316,9 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           `You own ${many(x.amount, 5)} ${a.symbol}${x.value === null ? '. What it is worth isn’t known now' : `, worth ${usd(x.value, false)}`}`,
           [
             ...x.all.map((h) => says(WHERE[h.where], `${many(h.amount, 5)} ${a.symbol}`)),
-            ...(all && x.value !== null ? [says('Of everything you have', pct((x.value / all).toFixed(6), 1, false))] : []),
+            ...(all && x.value !== null && !x.all.some((h) => h.aside)
+              ? [says('Of everything you have', pct((x.value / all).toFixed(6), 1, false))]
+              : []),
             ...(x.day === null ? [] : [gain('In 24 hours', x.day)]),
             ...trade,
           ],
@@ -365,8 +370,8 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     if (no) return no;
     const usdc = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === 'USDC');
     return say(
-      `You have ${usd(sum(usdc.map((h) => h.amount)), false)} in dollars`,
-      usdc.map((h) => says(h.onItsWay ? 'On its way' : WHERE[h.where], usd(h.amount, false))),
+      `You have ${usd(sum(countedIn(usdc).map((h) => h.amount)), false)} in dollars`,
+      usdc.map((h) => says(`${h.onItsWay ? 'On its way' : WHERE[h.where]}${h.aside ? NOT_COUNTED : ''}`, usd(h.amount, false))),
       ['Open Money', { k: 'money' }],
     );
   }
@@ -379,7 +384,7 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ? `${hadWords(drawn.at)}: ${usd(last, false)}`
         : `You have ${usd(account.equity, false)} in trading. The rest isn’t known now`,
     [
-      ...places.map((p) => says(p.name, usd(p.value, false))),
+      ...places.map((p) => says(`${p.name}${p.aside ? NOT_COUNTED : ''}`, usd(p.value, false))),
       ...(account.today ? [gain('Your trading account, in 24 hours', account.today.change)] : []),
     ],
     ['Open everything', { k: 'worth' }],

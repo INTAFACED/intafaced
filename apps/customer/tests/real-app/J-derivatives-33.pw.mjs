@@ -22,6 +22,7 @@ import {
   venueWrites,
   walletDoorAct,
 } from './venue.mjs';
+import { nextReads } from './gathered.mjs';
 
 // J-derivatives-33, in the running app (docs/roadmap/journeys.json): I flatten everything with one hold and hear "all
 // clear" only when the venue confirms it. One test per step, titled "J-derivatives-33 #<n>", against the stack's TEST
@@ -189,10 +190,7 @@ async function confirmFlatten(page, flatten) {
   await expect(reviewOf(page)).toHaveCount(0);
 }
 /** Two of the desk's own reads of the open orders: one poll interval of the desk (2 s) has passed. */
-async function twoPolls(page) {
-  for (let i = 0; i < 2; i++)
-    await page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/orders/open', { timeout: 30_000 });
-}
+const twoPolls = (page) => nextReads(page, 'orders/open', 2);
 
 /** Every leg line the flatten shows, as `{ kind, symbol, state, text }`. */
 async function legLines(flatten) {

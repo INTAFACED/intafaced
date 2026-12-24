@@ -358,6 +358,7 @@ function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any): void
       {e ? (
         <>
           {name} <b className={tone(atExit(e))}>{cash(atExit(e), true)}</b>
+          {e.ahead ? ' from now' : ''}
         </>
       ) : p.guardsRead === 'unknown' ? (
         `${name} not read`

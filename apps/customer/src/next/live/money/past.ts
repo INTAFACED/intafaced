@@ -77,7 +77,7 @@ export interface Past {
   readonly older?: boolean;
 }
 const SMALL = dec('1')!;
-const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
+export const NOTHING: Parts = { deposits: ZERO, withdrawals: ZERO, apart: ZERO, trading: ZERO, funding: ZERO, fees: ZERO };
 
 export const isDollar = (asset: string) => PAR_ASSETS.has(asset);
 /** What a coin goes by here. One that calls itself a dollar and isn't one of those the exchange takes has a name of its own: every screen reads "USDC" as dollars. */
@@ -351,7 +351,7 @@ export function sinceRange<T extends { readonly t: Time }>(moments: readonly T[]
  * back, and then only the whole past can tell which moment it is. Null as well where a move is missing from the lists: its fee is missing too.
  */
 export function feesBefore(
-  all: Pick<PastIn, 'now' | 'made' | 'moved' | 'known' | 'drift'> & { readonly paid: PastIn['price'] },
+  all: Pick<PastIn, 'now' | 'made' | 'moved' | 'known' | 'drift' | 'only'> & { readonly paid: PastIn['price'] },
   range: keyof typeof LONG,
 ): Scaled | null {
   const from = all.now - LONG[range] * 86_400_000;
@@ -361,7 +361,7 @@ export function feesBefore(
   let fees = ZERO;
   for (const one of all.moved) {
     if (one.at <= first.at || !one.fee) continue;
-    const cost = one.at <= from ? null : feeOf(one, all.paid);
+    const cost = one.at <= from ? null : feeOf(one, all.paid, all.only);
     if (cost === null) return null;
     fees = sub(fees, cost);
   }
@@ -453,6 +453,18 @@ export function changeOf(a: Moment, b: Moment, note: string | null = null): Chan
     ...(note === null ? {} : { note }),
   };
 }
+
+/** The same moves as the exchange sees them: what left for the trading account and hasn't come in yet is no money of it, and explains none of it. */
+export const cameIn = perObject((moved: readonly Moved[]): readonly Moved[] => {
+  const waits = (one: Moved, leg: Leg) => one.state === 'on its way' && leg.where === 'trading' && leg.amount > ZERO;
+  if (!moved.some((one) => one.legs.some((leg) => waits(one, leg)))) return moved;
+  return moved.map((one) => (one.legs.some((leg) => waits(one, leg)) ? { ...one, legs: one.legs.filter((leg) => !waits(one, leg)) } : one));
+});
+/** Whether it did anything in one of these places. What never happened is told where it was asked for. */
+export const touches = (one: Moved, only: readonly Leg['where'][]): boolean =>
+  one.legs.length === 0
+    ? one.where !== null && (only as readonly string[]).includes(one.where)
+    : [...one.legs, ...(one.fee ? [one.fee] : [])].some((leg) => only.includes(leg.where));
 
 /** What every move since then put into the dollars of the trading account. */
 const listedSince = perObject((moved: readonly Moved[]) =>

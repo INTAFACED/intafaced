@@ -157,13 +157,40 @@ describe('what can hurt', () => {
     expect(first([fired({ filled: '0', remaining: '0.0188' })])?.words).toMatch(/fired\. 0\.0094 is still being sold, at no/);
     const back = { ...half, side: 'short', liquidationPrice: { known: true, value: '109' } } as const;
     expect(first([fired({ side: 'buy' })], back)?.title).toBe('BTC stop fired, still buying back 0.0094');
-    expect(leavingOf({ account: own([half], { orders: [fired()] }), fills: [], closed: () => null, silent: () => false })).toMatchObject({
+    expect(
+      leavingOf({ account: own([half], { orders: [fired()] }), equity: dec('1000'), fills: [], closed: () => null, silent: () => false }),
+    ).toMatchObject({
       words: 'Nothing of yours waits at the exchange. The stop on BTC fired, and 0.0094 is still being sold.',
       fix: null,
     });
     // the rest expired or was cancelled: now it has none
     for (const orders of [[], [fired({ status: 'cancelled' })], [fired({ status: 'expired' })]])
       expect(first(orders)).toMatchObject({ kind: 'no stop', title: 'BTC has no stop' });
+  });
+
+  // Catches: "BTC: a large loss at its stop" about the very stop the app had proposed a minute earlier (seen by a trader on 24 Dec 2026).
+  it('never warns about the stop it proposed: a trade that is large for the account gets a closer one', () => {
+    const far = { liquidationPrice: { known: false, none: true } } as const;
+    for (const side of ['long', 'short'] as const)
+      for (const [size, away] of [
+        ['20', 3],
+        ['50', 1],
+        ['100', 0.5],
+        ['300', 0.15],
+      ] as const) {
+        const one = position({ ...far, side, size });
+        const fix = said(own([one]))[0]?.fix;
+        const at = String(side === 'long' ? 100 - away : 100 + away);
+        // on the market's step of 0.1, so 99.85 is offered at 99.8
+        const step = String(Math.floor(Number(at) * 10) / 10);
+        expect(fix).toEqual({ do: 'protect', market: 'BTC-PERP', stop: step, target: 'keep' });
+        const taken = stopOrder('BTC-PERP', side === 'long' ? 'sell' : 'buy', step, size);
+        const then = said(own([one], { orders: [taken] })).find((x) => x.kind === 'stop');
+        expect(then).toMatchObject({ title: 'BTC: what its stop costs', fix: null });
+      }
+    // and a stop that he put farther away himself is still told
+    const wide = said(own([position({ ...far, size: '50' })], { orders: [stop('97', '50')] })).find((x) => x.kind === 'stop');
+    expect(wide).toMatchObject({ title: 'BTC: a large loss at its stop', fix: { do: 'close', share: '0.5' } });
   });
 
   it('proposes nothing while the last order has no answer or the market takes none', () => {

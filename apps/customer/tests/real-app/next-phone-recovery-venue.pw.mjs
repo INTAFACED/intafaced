@@ -8,6 +8,7 @@ import { expectFront, openWallet } from './next-front.mjs';
 import { button, coin, allow, openReview } from './next-phone.mjs';
 import { nextVenue, wallet, START } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 
 test.use({ ...devices['iPhone 15'], viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
 const run = nextVenue('phone-recovery');
@@ -71,7 +72,8 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
       ['Stop', stop],
       ['Target', target],
     ]) {
-      if (price) await expect(button(panel, new RegExp('^' + kind + ' ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
+      if (price)
+        await expect(button(panel, new RegExp('^' + kind + ', from now ' + BigInt(price).toLocaleString('en-US') + ' '))).toBeVisible(wait);
       else await expect(button(panel, 'No ' + kind.toLowerCase() + ' Set one')).toBeVisible(wait);
     }
   };
@@ -176,13 +178,10 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   }
   // The second tab can renew sign-in. Wait for a read begun here after it closes before asking for a new permission (#17651).
   await page.waitForRequest(async (request) => {
-    const url = new URL(request.url());
-    return (
-      request.method() === 'GET' &&
-      url.pathname === '/api/v1/venue/session' &&
-      url.searchParams.get('owner') === owner &&
-      (await request.response())?.ok() === true
-    );
+    const isRead = (url) => url.pathname === '/api/v1/venue/session' && url.searchParams.get('owner') === owner;
+    if (request.method() !== 'GET' || !asksOf(request.url()).some(isRead)) return false;
+    const response = await request.response();
+    return response !== null && (await answersOf(response)).some(({ url, status }) => isRead(url) && status === 200);
   }, wait);
   const closeSheets = async () => {
     const close = button(page, 'Close this page');

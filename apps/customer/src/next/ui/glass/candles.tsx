@@ -149,7 +149,7 @@ export const Candles = memo(function Candles({
       odd = (full - dot) % 2 !== 0,
       body = (odd ? (full + 2 <= pitch * k ? full + 1 : Math.max(dot, full - 1)) : full) / k,
       wick = (body * k - dot) / 2 / k;
-    // the scale never jumps: it flows to where everything of yours fits in, and it stands still while a line lies in the hand
+    // the scale never jumps: it flows to where everything of yours fits in, also where the price never moves, and it stands still while a line lies in the hand
     let toLo = Math.min(now, ...bars.map((b) => b.l)),
       toHi = Math.max(now, ...bars.map((b) => b.h));
     const r0 = toHi - toLo || 1;
@@ -165,7 +165,7 @@ export const Candles = memo(function Candles({
     if (!was || was.key !== key || calm()) view.current = { key, lo: toLo, hi: toHi, t };
     else if (!held.current || edge) {
       const f = 1 - Math.exp(-Math.min(50, t - was.t) / (edge ? 420 : 85)),
-        near = Math.abs(toLo - was.lo) + Math.abs(toHi - was.hi) < (toHi - toLo) * 0.0012;
+        near = Math.abs(toLo - was.lo) + Math.abs(toHi - was.hi) < Math.max(toHi - toLo, Math.abs(toHi) * 1e-4) * 0.0012;
       view.current = near ? { key, lo: toLo, hi: toHi, t } : { key, lo: was.lo + (toLo - was.lo) * f, hi: was.hi + (toHi - was.hi) * f, t };
       if (!near) again();
     } else was.t = t;

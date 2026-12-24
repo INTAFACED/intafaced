@@ -1,4 +1,4 @@
-import { atStop } from '../../../base/exits';
+import { aheadAt, atStop } from '../../../base/exits';
 import { abs, cmp } from '../../../base/dec';
 import { usualStop } from '../../../base/usual-stop';
 import type { Dec, Draft, Live, Market, Order, Plug, Side } from '../../../plug';
@@ -11,6 +11,7 @@ export interface Usual {
   price: Dec;
   away: Dec;
   loses: Dec;
+  /** Counted from the price of now: the trade is open already. */ ahead: boolean;
   draft: Draft;
 }
 /** `wanted`: the past is read only while there is a place for the offer. */
@@ -33,7 +34,9 @@ export function usualFor(
   const d = draft(at),
     v = p.preview(d),
     loses = v.ownIfStop ?? atStop(v);
-  return loses == null || v.problems.some((x) => x.weight === 'stops') ? null : { price: at, away, loses, draft: d };
+  return loses == null || v.problems.some((x) => x.weight === 'stops')
+    ? null
+    : { price: at, away, loses, ahead: v.ownIfStop == null && aheadAt(v, 'stop') !== null, draft: d };
 }
 /** A stop is on its way to what is open: an order filled in part, and what it came with isn't set on that part yet. Nobody needs a second one. */
 export const onItsWay = (orders: readonly Order[] | null | undefined, market: string) =>
@@ -59,7 +62,8 @@ export function UsualLine({
         Stop {price(u.price, m)}, your usual {pct(u.away, 1, false)}.
       </span>{' '}
       <span className="keep">
-        You’d {cmp(u.loses, '0') < 0 ? 'lose' : 'keep'} {cash(abs(u.loses))}.
+        You’d {cmp(u.loses, '0') < 0 ? 'lose' : 'keep'} {cash(abs(u.loses))}
+        {u.ahead ? ' from now' : ''}.
         {tab && (
           <>
             {' '}

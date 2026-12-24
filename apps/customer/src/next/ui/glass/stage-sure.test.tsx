@@ -17,6 +17,7 @@ import type {
   Outcome,
   Plug,
   Position,
+  Preview,
   Told,
   Trade,
 } from '../../plug.ts';
@@ -30,6 +31,7 @@ import { Brings, soon, type Soon } from '../columns/home.tsx';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { received, type Page } from '../columns/trail.ts';
 import { asked, useAskedTime } from './asked.tsx';
+import { EndsFoot } from './sums.tsx';
 import { LostIs, Receipt } from './stage-sure.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -130,6 +132,11 @@ test('"See" on one of several received orders tells about that one, and leaves t
   expect(box.textContent).toContain('rests there: 3 SOL');
   expect(box.textContent).not.toMatch(/4 SOL|2 SOL/);
   expect(lines().map((x) => x.says?.match(/\d SOL/)?.[0])).toEqual(['4 SOL', '2 SOL']);
+  // and while it stands there it goes on telling how that order stands
+  const cancelled = 'Your order did reach the exchange and was cancelled: 3 SOL at 52. Nothing was bought.';
+  act(() => became.set([did(1, '4'), { ...did(2, '3'), words: cancelled }, did(3, '2')]));
+  expect(box.textContent).toContain('and was cancelled: 3 SOL at 52. Nothing was bought.');
+  expect(box.textContent).not.toContain('rests there');
 });
 
 test('several orders of one press: one without an answer is no tick, and says when it has one', () => {
@@ -488,6 +495,18 @@ test('what comes next is counted again with every price', () => {
   expect(box.textContent).toBe('−$1,109.95');
   act(() => positions.set([sol('-1114.32')]));
   expect(box.textContent).toBe('−$1,114.32');
+});
+
+// Catches: "counted from where you got in" under "from now about −$284.57": the sentence was chosen once, before the fee was read.
+test('the sentence under a typed stop says from when its figure counts, also when that is read later', () => {
+  let v = partial<Preview>({ effect: 'none' as never, exits: { stop: '62.7', target: null }, ifStop: null });
+  const quote = cell({ mark: '60' }),
+    plug = partial<Plug>({ quote: () => quote as never, account: cell(partial<Account>({})), preview: () => v });
+  draw(<EndsFoot draft={{ do: 'protect', market: 'SOL-PERP', stop: '62.7', target: 'keep' }} />, plug);
+  expect(box.textContent).toBe('Nothing is sent yet.');
+  v = { ...v, aheadIfStop: '-284.57' };
+  act(() => quote.set({ mark: '60.1' }));
+  expect(box.textContent).toBe('What the trade still brings there is counted from the price of now. Nothing is sent yet.');
 });
 
 // Catches: a tick and "Done" over a turn that only closed the long, with the reason cut off in the middle.

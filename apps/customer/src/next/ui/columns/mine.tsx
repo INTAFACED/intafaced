@@ -235,7 +235,7 @@ export function Money(): JSX.Element {
           to={{ k: 'place', where: p.where }}
           face={<Sign of={SIGN[p.where]} />}
           name={PLACE[p.where]}
-          more={p.where === 'wallet' ? '' : p.keptBy}
+          more={p.aside ? 'not counted' : p.where === 'wallet' ? '' : p.keptBy}
           b={p.read === 'unknown' ? 'Not read' : cash(p.value)}
         />
       ))}

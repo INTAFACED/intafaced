@@ -1384,7 +1384,8 @@ test('a call is never held longer than the app waits: it is answered as not sent
 
 // Catches: a preview of an unmerged change shown to somebody who never opened it, its cookie reaching the stack, or its crash
 // filed as the beta's own, or the new screens opened for somebody without the link; the front's other tests know one build only.
-test('a preview shows only to whoever opened its link, until the way back, and leaves no trace in what the beta reports', async () => {
+// And, since nothing on the screen says which build it is: somebody who opens the beta and is left in a preview without knowing.
+test('a preview shows only to whoever opened its link, never at the beta’s own address, and leaves no trace in what the beta reports', async () => {
   const [fs, http] = await Promise.all([import('node:fs'), import('node:http')]);
   const { frontApp } = await import('./beta-front.mjs');
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
@@ -1392,7 +1393,7 @@ test('a preview shows only to whoever opened its link, until the way back, and l
   const make = (name, at, front) => {
     fs.mkdirSync(join(dir, 'tries', name, 'site', 'assets'), { recursive: true });
     fs.writeFileSync(join(dir, 'tries', name, 'try.json'), JSON.stringify({ at, front }));
-    fs.writeFileSync(join(dir, 'tries', name, 'site', 'index.html'), `<html><head></head><body>${name}</body></html>`);
+    fs.writeFileSync(join(dir, 'tries', name, 'site', 'index.html'), `<html lang="en"><head></head><body>${name}</body></html>`);
     fs.writeFileSync(join(dir, 'tries', name, 'site', 'assets', 'a.js'), name);
   };
   make('one-1', new Date().toISOString());
@@ -1410,9 +1411,14 @@ test('a preview shows only to whoever opened its link, until the way back, and l
   });
   const front = frontApp({ upstream: await listen(stack), dir });
   const port = await listen(front);
-  const ask = (path, cookie = '', { method = 'GET', body } = {}) =>
+  const ask = (path, cookie = '', { method = 'GET', body, says } = {}) =>
     new Promise((resolve, reject) => {
-      const headers = { host: 'beta.intafaced.com', accept: 'text/html', cookie: `${accessCookie('alice@gmail.com').cookie}; ${cookie}` };
+      const headers = {
+        host: 'beta.intafaced.com',
+        accept: 'text/html',
+        cookie: `${accessCookie('alice@gmail.com').cookie}; ${cookie}`,
+        ...says,
+      };
       const r = http.request({ host: '127.0.0.1', port, method, path, headers }, (res) => {
         let text = '';
         res.on('data', (c) => (text += c));
@@ -1424,14 +1430,28 @@ test('a preview shows only to whoever opened its link, until the way back, and l
   const crash = { method: 'POST', body: JSON.stringify({ kind: 'error', message: 'boom', where: '/trade' }) };
   try {
     const opened = await ask('/trade?try=one-1&pair=BTC');
-    assert.deepEqual([opened.status, opened.headers.location], [302, '/trade?pair=BTC']);
     const cookie = opened.headers['set-cookie'][0].split(';')[0];
-    const page = await ask('/trade', cookie);
-    assert.match(page.text, /one-1<\/body>/);
-    assert.match(page.text, /Back to the beta/);
-    const file = await ask('/assets/a.js', cookie);
+    const { text } = opened;
+    assert.deepEqual(
+      [opened.status, text.replace(/<script[^>]*><\/script>/g, '')],
+      [200, '<html data-try="one-1" lang="en"><head></head><body>one-1</body></html>'],
+    );
+    assert.match(text, /<head><script src="\/__beta\/try\.js\?try=one-1"><\/script>/, 'before the first script of the app');
+    // What a real browser says of a page: from where it was opened, and at which address the page before it stood.
+    const typed = { 'sec-fetch-site': 'none', 'sec-fetch-dest': 'document' };
+    const inApp = (from) => ({ 'sec-fetch-site': 'same-origin', referer: `https://beta.intafaced.com${from}` });
+    assert.match((await ask('/trade?try=one-1', cookie, { says: typed })).text, /one-1<\/body>/, 'a reload stays in it');
+    assert.match((await ask('/trade', cookie, { says: inApp('/?pair=BTC&try=one-1') })).text, /one-1<\/body>/);
+    for (const says of [typed, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-origin' }, inApp('/trade')])
+      assert.match((await ask('/', cookie, { says })).text, /<body>the beta/, JSON.stringify(says));
+    assert.match((await ask('/trade', cookie)).text, /one-1<\/body>/, 'a browser that says nothing keeps to its last link');
+    const file = await ask('/assets/a.js', cookie, {
+      says: { 'sec-fetch-site': 'same-origin', referer: 'https://beta.intafaced.com/assets/b.js' },
+    });
     assert.deepEqual([file.text, file.headers['content-security-policy']], ['one-1', "connect-src 'self'"]);
     assert.match(file.headers['cache-control'], /^private/, 'no shared cache hands it to anyone else');
+    const state = async (from) => JSON.parse((await ask('/__beta/state', cookie, { says: inApp(from) })).text).changed;
+    assert.notEqual(await state('/?try=one-1'), await state('/'), 'a new build reloads the page that shows it, not the beta beside it');
 
     for (const other of ['', 'intafaced_try=old-1', 'intafaced_try=../one-1', 'intafaced_try=nobody'])
       assert.match((await ask('/trade', other)).text, /<body>the beta/, other);
@@ -1450,7 +1470,8 @@ test('a preview shows only to whoever opened its link, until the way back, and l
     assert.deepEqual(await refresh('intafaced_try=all-1.x'), { result: { data: { ...session.result.data, front: 'next' } } });
     const everyone = await ask('/api/identity/trpc/auth.visitorFront', 'intafaced_try=all-1.x');
     assert.deepEqual(JSON.parse(everyone.text), { result: { data: { front: 'next' } } });
-    assert.match((await ask('/__beta/try-front.js', 'intafaced_try=all-1.x')).text, /setItem\('intafaced\.front\.v1','next'\)/);
+    assert.match((await ask('/__beta/try.js?try=all-1')).text, /setItem\('intafaced\.front\.v1','next'\)/);
+    assert.equal((await ask('/__beta/try.js?try=old-1')).status, 404);
 
     await ask('/__beta/error', cookie, crash);
     assert.ok(!fs.existsSync(join(dir, 'front-events.log')));

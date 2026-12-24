@@ -749,6 +749,52 @@ describe('whose money it is', () => {
     for (const one of [money.days!('1M'), money.years!, money.results('1M'), money.statements])
       expect(one.read()).toEqual({ is: 'unknown', why: `${why}.` });
   });
+  // What left their wallet and hasn't come in, and what somebody sent there while the exchange knew nothing of it.
+  const beside = (owner: string) => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const row = { hash: '0xab', network: 'Base Sepolia', asset: 'USDC', sure: true, failed: false, link: null };
+    const rows = [
+      { ...row, id: 'went', at: Date.parse(ago(1)), amount: '9', way: 'out', with: '0xdoor' },
+      { ...row, id: 'came', hash: '0xcd', at: Date.parse(ago(3)), amount: '500', way: 'in', with: '0xben' },
+    ];
+    w.answers.set('passage', ok({ network: 'Base Sepolia', chainId: 84532, from: 0, coins: null, rows }));
+    w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '491' }], unread: [] }));
+    const waits = { status: 'confirming', txHash: '0xab', depositRef: 'd', asset: 'USDC', amount: '9', seenAt: ago(1) };
+    for (const list of ['landings', 'deposits']) w.answers.set(`next-${list}:${owner}`, ok([waits]));
+    const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    const up = { venue: { id: 'v', displayName: 'Hyperliquid', practice: true }, chainId: 84532, deposit };
+    w.venueStatus.set({ up, closed: null });
+    w.venueSays.set({ value: up, at: 2 });
+    w.walletNow.set({ connected: { provider: {} }, address: owner, chainId: 84532 });
+  };
+  // Catches: 9 dollars that never came in told as money in trading: "You added +$9" on the line, and a past that nothing explained any more.
+  it('counts no money in trading that is still on its way there', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    const { change } = await import('./then');
+    expect(change('1W', 'trading').read()).toMatchObject({ value: { deposits: '1000', trading: '20.5', to: '1020.5' } });
+    // it left nothing of theirs: with it on its way there everything is as much as before
+    expect(change('1W', 'everything').read()).toMatchObject({ value: { deposits: '1500', trading: '20.5', to: '1520.5' } });
+  });
+  // Catches: "+$500 came in" on the account of somebody else, for money that a friend sent to the person's own wallet.
+  it('adds nothing they moved themselves to a copied account, and still lists it', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    beside('0xann');
+    (await import('./copied')).asksWhich(w.store({ is: 'known', value: { account: '2', copy: true }, at: 1 }) as never);
+    const [then, { moneyWith }] = [await import('./then'), await import('./rooms')];
+    expect(then.change('1W', 'everything').read()).toMatchObject({ value: { deposits: '1000', trading: '20.5', to: '1020.5' } });
+    const money = moneyWith();
+    const [said, now] = [money.activity({ what: 'money' }).read(), then.began.read()];
+    if (!('value' in said) || !('value' in now)) throw new Error(`${said.is} ${now.is}`);
+    expect(said.value.sums).toMatchObject({ in: '1000', out: '0', fees: '0', net: '1000', lines: 3 });
+    expect(said.value.lines.map(({ amount, aside, effect }) => [amount, aside ?? false, effect])).toEqual([
+      ['9', true, '0'],
+      ['500', true, '0'],
+      ['1000', false, '1000'],
+    ]);
+  });
   // Catches: a year for the tax that leaves out a fee whose coin has no price, and says nothing.
   it('adds up no day and no year over a fee that it can’t put in dollars', async () => {
     account('0xann', 'ann', '1020.5');

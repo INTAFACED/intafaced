@@ -20,6 +20,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
+import { asksOf } from './gathered.mjs';
 
 // J-derivatives-28, "My order goes to the best venue I can sign for", in the running app against the stack's two TEST
 // venue simulators (LOCAL_STACK_USER_VENUE=two: the first venue with its 1 BTC a level TEST ladder, and a second TEST venue
@@ -597,6 +598,14 @@ test(`${J} money: a lost answer to the review's approval read never asks for a s
     readsLost++;
     await route.abort('failed');
   });
+  // The same part of a gathered question is lost too: the page then asks it by itself, above.
+  await page.route('**/api/v1/together?*', async (route) => {
+    const lost = asksOf(route.request().url()).map((url) => url.pathname === '/api/v1/venue/builder-fee-approval');
+    if (!loseReads || !lost.includes(true)) return route.continue();
+    const response = await route.fetch();
+    const { answers } = await response.json();
+    await route.fulfill({ response, json: { answers: answers.map((one, i) => (lost[i] ? null : one)) } });
+  });
   const order = await sizeFor(v.a);
   const t0 = new Date().toISOString();
   const sheet = await reviewLong(page, order);
@@ -627,6 +636,7 @@ test(`${J} money: a lost answer to the review's approval read never asks for a s
     expect(await openOrders(venue, owner)).toEqual([]);
   }
   await page.unroute('**/api/v1/venue/builder-fee-approval?*');
+  await page.unroute('**/api/v1/together?*');
   run.write({ lastVenueId: chosen.id });
 });
 

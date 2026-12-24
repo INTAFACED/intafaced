@@ -10,6 +10,7 @@ import { connectWhenAsked, openMoneyBreakdown } from './dex.mjs';
 import { shownStamp } from './clock.mjs';
 import { confirmWithin, deskPace, WEIGHT_WINDOW_MS, weightWaitMs } from './venue-minute.mjs';
 import { HL_TRADER_KEY_ENV, HyperliquidFileError, hlLiveKey, hyperliquidFileRun } from './hl-file-run.mjs';
+import { answersOf, asksOf } from './gathered.mjs';
 
 // What the venue journeys (J-derivatives-01-venue; J-cex-spot-01 had one until its own file covered its venue steps) share: svc-trade's user-venue door switched on
 // for one file and off after it, the stack's LOCAL TEST venue simulator (tooling/scripts/local-test-venue.mjs) reached
@@ -571,11 +572,11 @@ export async function openPositionsRoom(page, row, cells) {
 export function positionsReadTimes(page) {
   const times = [];
   page.on('response', (r) => {
-    if (r.request().method() !== 'GET' || new URL(r.url()).pathname !== '/api/v1/venue/positions') return;
-    void r
-      .json()
-      .catch(() => null)
-      .then((body) => typeof body?.asOf === 'string' && times.push(body.asOf));
+    const isRead = (url) => url.pathname === '/api/v1/venue/positions';
+    if (r.request().method() !== 'GET' || !asksOf(r.url()).some(isRead)) return;
+    void answersOf(r).then((all) => {
+      for (const { url, body } of all) if (isRead(url) && typeof body?.asOf === 'string') times.push(body.asOf);
+    });
   });
   return times;
 }

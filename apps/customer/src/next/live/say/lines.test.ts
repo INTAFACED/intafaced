@@ -1249,3 +1249,21 @@ describe('an order over time, or for later', () => {
     target: 'none',
   });
 });
+
+// Catches: "close my eth perp" answered with "I don’t know “perp”", and "… half" offered in its place, so that Enter closed half of it.
+describe('a future called by its name and the word perp', () => {
+  reads('close my eth perp', { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
+  reads('close half my eth perp', { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' });
+  reads('stop on my btc perp at 44000', { do: 'protect', market: 'BTC-PERP', stop: '44000', target: 'keep' });
+  reads('long 0.1 btc perp at 44800 stop 44000', {
+    do: 'open',
+    market: 'BTC-PERP',
+    side: 'long',
+    size: { in: 'base', amount: '0.1' },
+    kind: 'limit',
+    price: '44800',
+    stop: '44000',
+    target: 'none',
+  });
+  refuses('close my perp', /perp/);
+});

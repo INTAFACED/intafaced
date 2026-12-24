@@ -81,9 +81,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {stop.at ? (
           <Pair
             name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}
-            t={tone(stop.makes ?? far ?? v.bare?.stop)}
+            t={tone(stop.makes ?? v.bare?.stop)}
           >
-            <Makes of={stop.makes ?? far} bare={v.bare?.stop} />
+            <Makes of={stop.makes} bare={v.bare?.stop} />
           </Pair>
         ) : null}
         {stop.near ? (
@@ -104,9 +104,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         {target.at ? (
           <Pair
             name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target ${priced(m, target.at)}`}
-            t={tone(target.makes ?? near ?? v.bare?.target)}
+            t={tone(target.makes ?? v.bare?.target)}
           >
-            <Makes of={target.makes ?? near} bare={v.bare?.target} />
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}
@@ -114,6 +114,18 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
       </dl>
     </>
   );
+}
+/** From when the figures of `DraftSum` count. It listens as they do: the sentence stays while a figure can still turn from one into the other. */
+export function EndsFoot({ draft }: { draft: Draft }): JSX.Element {
+  const plug = usePlug();
+  useLive(plug.quote('market' in draft && draft.market ? draft.market : ''));
+  useLive(plug.account);
+  useLive(plug.positions);
+  const v = plug.preview(draft);
+  if (aheadAt(v, 'stop') !== null || aheadAt(v, 'target') !== null)
+    return <>What the trade still brings there is counted from the price of now. Nothing is sent yet.</>;
+  if (stopOf(v).makes === null && targetOf(v).makes === null) return <>Nothing is sent yet.</>;
+  return <>What the trade makes there is counted from where you got in. Nothing is sent yet.</>;
 }
 export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'suresell' }> }): JSX.Element | null {
   const plug = usePlug();
@@ -164,7 +176,7 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
 /** What a move of every price would do, in the same figures as the big line. */
 export function WhatSum({ move }: { move: number }): JSX.Element {
   const plug = usePlug(),
-    owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => h.asset !== 'USDC'),
+    owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => !h.aside && h.asset !== 'USDC'),
     // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
     bare = owns?.filter((h) => h.value === null) ?? [],
     counted = useCounted(),

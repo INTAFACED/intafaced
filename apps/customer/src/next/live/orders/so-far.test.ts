@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { VenueFill, VenueFundingPayment, VenuePosition } from '../../../features/trade/plain';
 import { dec, str } from './amounts';
-import { aheadAt } from '../../base/exits';
+import { aheadAt, atExit, atStop, atTarget, sinceAt, wholeAhead } from '../../base/exits';
+import { exitTold } from '../figures';
 import type { Facts } from './facts';
 import { judgeClose, judgeOpen, judgeProtect } from './rules';
-import { evenAt, nearStep, soFar } from './so-far';
+import { evenAt, nearStep, soFar, stillOf, wayOutBps } from './so-far';
 
 const at = (minute: number) => new Date(Date.parse('2026-12-23T10:00:00.000Z') + minute * 60_000).toISOString();
 const fill = (
@@ -165,6 +166,10 @@ describe('what a review says about a trade that was closed in part', () => {
     // no stop of its own: the one at 95 closes 1 of 2 at an entry of 105, so 10 and 0.05225 out, with half of the 0.405 and the 0.0275
     const bare = judgeOpen({ ...add, stop: 'none', target: 'none' }, f).preview;
     expect([bare.ifStop, bare.ownIfStop, bare.stops]).toEqual(['-10.2685', undefined, { covers: '1', of: '2' }]);
+    // From the price of now, over the whole of it: 1 from 110 to 105 and 1 from 110 to its own 95, with 0.05775 and 0.05225 to leave.
+    const now = exitTold(position, [stop as never], 'stop_loss', { sum: stillOf(f.soFar, position), bps: wayOutBps(f) });
+    expect(wholeAhead(both, now)).toBe('-20.11');
+    expect([wholeAhead(both, null), wholeAhead({ ...both, effect: 'opens' }, null)]).toEqual([null, atStop(both)]);
     const partly = judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, orders: [{ ...stop, remaining: '0.4' }] as never }).preview;
     expect([partly.ifStop, partly.ownIfStop, partly.stops]).toEqual([null, '-5.08525', { covers: '1.4', of: '2' }]);
     expect(judgeOpen({ ...add, stop: '105', target: 'none' }, { ...f, soFar: null }).preview).toMatchObject({
@@ -194,6 +199,20 @@ describe('what a review says about a trade that was closed in part', () => {
     expect(exits({ ...waits, stop: '105' }, flat)).toBeNull();
   });
 
+  // Catches: one stop with two prices. The form said -$309.47 from now, the review one press later -$152.84 from the entry, and half of it changed again after it closed.
+  it('says one figure for a stop from the form to the receipt: what it still costs from the price of now', () => {
+    const asked = judgeProtect(protect('95', 'keep'), facts({ orders: [] as never })).preview;
+    // from 110 to 95 on 1, and 0.05225 to leave
+    expect([atStop(asked), sinceAt(asked, 'stop')]).toEqual(['-15.05225', '-5.05225']);
+    const stands = { ...stop, trigger: { ...stop.trigger, price: '95' } } as never;
+    const told = (size: string, sum: Facts['soFar']) =>
+      exitTold({ ...position, size }, [stands], 'stop_loss', { sum: stillOf(sum, position), bps: wayOutBps(facts()) });
+    expect(atExit(told('1', facts().soFar))).toBe('-15.05225');
+    const half = judgeClose(close('0.5'), facts()).preview;
+    expect([atStop(half), sinceAt(half, 'stop')]).toEqual(['-7.526125', '-2.526125']);
+    expect(atExit(told('0.5', null))).toBe('-7.526125');
+  });
+
   it('says nothing for a stop that covers only a part, a fee or a history nobody can read', () => {
     const partly = judgeProtect(protect('keep', '120'), facts({ orders: [{ ...stop, remaining: '0.4' }] as never })).preview;
     expect([partly.ifStop, partly.restIfStop]).toEqual([null, null]);
@@ -201,10 +220,10 @@ describe('what a review says about a trade that was closed in part', () => {
     expect([unread.ifTarget, unread.restIfTarget, unread.fromEntry]).toEqual([null, undefined, undefined]);
     // From 110 to 120 on 1, and 0.066 to leave: that much is known without the beginning.
     expect(unread.aheadIfTarget).toBe('9.934');
-    // A screen says that one only where the whole trade has no figure.
-    expect(aheadAt(unread, 'target')).toBe('9.934');
+    // Every screen leads with that one. What it makes from its entry is another figure, and only said where somebody can read how it began.
+    expect([atTarget(unread), aheadAt(unread, 'target'), sinceAt(unread, 'target')]).toEqual(['9.934', '9.934', null]);
     const read = judgeProtect(protect('keep', '120'), facts()).preview;
-    expect([read.aheadIfTarget, aheadAt(read, 'target')]).toEqual(['9.934', null]);
+    expect([atTarget(read), aheadAt(read, 'target'), sinceAt(read, 'target')]).toEqual(['9.934', '9.934', '19.934']);
     const { market } = facts();
     const free = judgeClose(close('0.5'), facts({ market: { ...market, takerFeeBps: { known: false } } as never })).preview;
     expect([free.fee, free.earns, free.fromEntry, free.restIfStop]).toEqual([null, undefined, undefined, null]);

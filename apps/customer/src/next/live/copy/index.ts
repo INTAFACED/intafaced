@@ -9,9 +9,10 @@ import {
 } from '@intafaced/contracts/trade-account-copy-procedures';
 import { accountChanged, accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { Known } from '../../plug';
+import type { Known, Live } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
+import type { Which } from '../money/copied';
 import type { Store } from '../store';
 import { readBook } from './read-book';
 import {
@@ -23,11 +24,13 @@ import {
   historyOf,
   leftOf,
   lineOf,
+  NO_ANSWER,
   NO_WALLET,
   NOT_SENT,
   pastOf,
   REFUSED,
   RESTLESS,
+  TRYING,
   turnedOf,
   type Reading,
   type View,
@@ -55,6 +58,11 @@ const PAST_ASKED_MOST = 150;
 const LINE_ASKED_MOST = 30;
 /** One answer that got lost says nothing. So many in a row do. */
 const LOST_MOST = 5;
+/** So long a press goes on by itself while our service doesn't answer. Its door is closed for some seconds whenever a new version of it starts. */
+const INSIST_MS = 45_000;
+const INSIST_EVERY_MS = 1_000;
+/** The total waits until somebody says whether this is a copy, so after that it is still asked for, at this pace. */
+const AGAIN_MS = 5_000;
 
 type Source = Pick<
   NonNullable<View['copy']>,
@@ -108,6 +116,11 @@ const lacksLine = (view: View | null): boolean => {
 
 type Press = 'read' | 'copy' | 'clear' | 'forget';
 
+/** Nobody knows whether it arrived, or it never reached our service. A refusal is an answer. */
+const lost = (answer: ApiResult<View>): boolean =>
+  !answer.ok &&
+  (answer.reason === 'unreachable' || answer.reason === 'uncertain' || (answer.reason === 'error' && (answer.status ?? 0) >= 500));
+
 function madeOf({ reading, copy }: View): Copied | null {
   if (!copy) return null;
   const { positions: trades, orders, coins, copiedAt, past } = copy;
@@ -135,8 +148,10 @@ function nowOf(view: View, pressed: Press | null): CopyNow {
   return { at: 'copied', made, found, asks: clearing && refused === 'has_traded' ? CLEAR_ASKS : null, refused: clearing ? no : null };
 }
 
-export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart {
+/** `which`: the account our service last said stands there. It is asked for as long as somebody watches this or `now`. */
+export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart & { readonly which: Store<Known<Which>> } {
   const now = cell<CopyNow>();
+  const which = cell<Which>();
   let whose: string | null = null;
   let view: View | null = null;
   let pressed: Press | null = null;
@@ -149,11 +164,16 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
   let pressing = 0;
 
   const say = (value: CopyNow) => now.set({ is: 'known', value: (last = value), at: Date.now() });
+  /** The account they were asked about, or the copy they wanted to clear, still stands there. */
+  const stays = (words: string) => {
+    if (last.at === 'copied' || last.at === 'read') say({ ...last, refused: words });
+  };
   const notSent = (words: string) => say({ at: 'failed', why: 'not sent', words, others: [], made: view && madeOf(view) });
   const show = (next: View) => {
     const before = view;
     const [came, waits] = [comes(before), comes(next)];
     view = next;
+    which.set({ is: 'known', value: { account: next.stands, copy: next.copy !== null }, at: Date.now() });
     // the total of the one before doesn't stand until the exchange answers again
     if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);
     if (waits) coming(true);
@@ -206,6 +226,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
         coming(false);
         if (pressed) notSent(NOT_SENT);
         else now.set({ is: 'unknown', why: NOT_SENT });
+        if (!pressed || view?.stands !== accountStanding(of)) void later(mine, of);
         return;
       }
       await new Promise((go) => setTimeout(go, EVERY_MS));
@@ -213,9 +234,44 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     }
   }
 
+  async function later(mine: number, of: string): Promise<void> {
+    if (which.read().is === 'loading') which.set({ is: 'unknown', why: NOT_SENT });
+    await new Promise((go) => setTimeout(go, AGAIN_MS));
+    if (mine !== turn) return;
+    await follow(mine, of);
+    if (mine === turn) void awaitPast(mine, of);
+  }
+
   /**
-   * Every call here may be sent twice and does its thing once. So a lost answer is looked up, and nothing is sent again by itself. `arrived`: what
-   * our service shows then is the work of this press, and not what stood there already.
+   * A press whose answer got lost. What our service shows says whether it arrived, and until it did it is sent again: it names the copy or the
+   * reading it is about, so it does its thing once. Null: a newer press counts. `heard`: our service answered in the end.
+   */
+  async function insist(
+    mine: number,
+    of: string,
+    send: (api: ApiClient, of: string) => Promise<ApiResult<View>>,
+    arrived: (then: View) => boolean,
+  ): Promise<{ readonly answer: ApiResult<View>; readonly heard: boolean } | null> {
+    const until = Date.now() + INSIST_MS;
+    for (let asked = 0; ; asked++) {
+      const now = await api().call(ACCOUNT_COPY_GET, { owner: of });
+      if (mine !== turn) return null;
+      if (now.ok && arrived(now.data)) return { answer: now, heard: true };
+      // it is there again, and the press isn't: that goes at once, and a second time only after a while
+      if (!now.ok || asked > 0) {
+        stays(TRYING);
+        await new Promise((go) => setTimeout(go, INSIST_EVERY_MS));
+        if (mine !== turn) return null;
+      }
+      const answer = await send(api(), of);
+      if (mine !== turn) return null;
+      if (!lost(answer) || Date.now() >= until) return { answer, heard: now.ok || !lost(answer) };
+    }
+  }
+
+  /**
+   * Every call here may be sent twice and does its thing once. So a lost answer is looked up, and only a reading is never sent again by itself: it
+   * would be another one. `arrived`: what our service shows then is the work of this press, and not what stood there already.
    */
   async function press(
     how: Press,
@@ -231,19 +287,29 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     }
     const mine = ++turn;
     pressing += 1;
-    const answer = await send(api(), of);
+    let answer = await send(api(), of);
+    let heard = true;
+    if (mine === turn && how !== 'read' && lost(answer)) {
+      const end = await insist(mine, of, send, arrived);
+      if (end) ({ answer, heard } = end);
+    }
     if (mine === turn && answer.ok) show(answer.data);
-    if (mine === turn && (!answer.ok || ((how === 'read' || how === 'copy') && running(answer.data)))) await follow(mine, of);
+    if (mine === turn && heard && (!answer.ok || ((how === 'read' || how === 'copy') && running(answer.data)))) await follow(mine, of);
     pressing -= 1;
     if (mine !== turn) return null;
     if (!answer.ok && last.at !== 'failed' && !(view && arrived(view))) {
       // What they were asked, or the copy they wanted to clear, still stands there for another press.
       if ((how === 'copy' && last.at === 'read') || ((how === 'clear' || how === 'forget') && last.at === 'copied'))
-        say({ ...last, refused: NOT_SENT });
-      else notSent(NOT_SENT);
+        stays(heard ? NOT_SENT : NO_ANSWER);
+      else notSent(heard ? NOT_SENT : NO_ANSWER);
     }
     void awaitPast(mine, of);
-    return last;
+    if (heard) return last;
+    const said = last;
+    coming(comes(view));
+    // the exchange may have named another account while our service was silent
+    look();
+    return said;
   }
 
   /**
@@ -267,6 +333,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     const mine = ++turn;
     coming(elsewhere);
     now.set({ is: 'loading' } satisfies Known<CopyNow>);
+    which.set({ is: 'loading' });
     if (address === null) return;
     const most = elsewhere ? LOST_MOST : 1;
     void follow(mine, address, most).then(() => (mine === turn ? awaitPast(mine, address) : undefined));
@@ -289,7 +356,23 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
   }
 
   let stop: () => void = () => undefined;
+  const watched = <T>(one: Live<T>): Live<T> => ({
+    read: one.read,
+    watch(onChange) {
+      if (watching++ === 0) {
+        const stops = [owner.watch(look), watchAccountTurns(look)];
+        stop = () => stops.forEach((each) => each());
+        look();
+      }
+      const own = one.watch(onChange);
+      return () => {
+        own();
+        if (--watching === 0) stop();
+      };
+    },
+  });
   return {
+    which: watched(which),
     view: readBook,
     books: {
       read: books.read,
@@ -303,21 +386,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
         };
       },
     },
-    now: {
-      read: now.read,
-      watch(onChange) {
-        if (watching++ === 0) {
-          const stops = [owner.watch(look), watchAccountTurns(look)];
-          stop = () => stops.forEach((one) => one());
-          look();
-        }
-        const own = now.watch(onChange);
-        return () => {
-          own();
-          if (--watching === 0) stop();
-        };
-      },
-    },
+    now: watched(now),
     async read(from) {
       const before = view?.reading?.id;
       const what = 'book' in from ? { book: from.book } : { address: from.address.slice(0, 200) };

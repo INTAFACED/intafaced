@@ -136,7 +136,8 @@ export interface Account {
   openProfit: Dec;
   today: { change: Dec; share: Dec | null } | null; // share "0.0053" is +0.53 %. The last 24 hours, without deposits and withdrawals
   /**
-   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`. Not there
+   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
+   * `aside`: while a copied account stands, it is that account alone. Not there
    * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
    */
   everything?: Dec;
@@ -380,6 +381,8 @@ export interface Holding {
   bought?: { at: Time; price: Dec; cost: Dec; gain: Dec };
   /** Between two of the person's own places: it is theirs and counts in `everything`, and it lies at `where` as soon as it arrives. */
   onItsWay?: true;
+  /** Theirs, beside a copied account that stands in trading: a copy is `everything` by itself, so this is in no sum and in no picture of it. */
+  aside?: true;
 }
 /**
  * A coin of theirs in the trading account, with what ends it. The exchange has no stops for coins: `stop` is watched by our service, also
@@ -761,8 +764,8 @@ export interface Preview {
    * `earns` and this don't add up to `ifStop`: the whole trade also holds what was paid before, and what closed before. */
   restIfStop?: Dec | null;
   restIfTarget?: Dec | null;
-  /** Only for `protect`: from the price of now to there, the fee of leaving paid, the same as `Exit.ahead` afterwards. Known also where nobody can read how
-   * the trade began, and then `ifStop` is null. Never say it as what the whole trade makes. */
+  /** For `protect`, and for what a close leaves open: from the price of now to there, the fee of leaving paid, the same as `Exit.ahead` afterwards. Known also
+   * where nobody can read how the trade began, and then `ifStop` is null. Never say it as what the whole trade makes. */
   aheadIfStop?: Dec | null;
   aheadIfTarget?: Dec | null;
   before: Short;

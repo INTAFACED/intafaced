@@ -61,6 +61,15 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
   const line = money.getByText('Behind orders', { exact: true });
   const listed = money.getByRole('button', { name: /BTC buy/ });
   const inspect = async (order) => {
+    // J-wallet-01 #7. One pool backs both kinds of trading, even with a reservation on it.
+    expect(await read('/account-mode')).toMatchObject({ mode: 'unified', spot: null, perps: null });
+    const cash = (await read('/balances')).filter((b) => /^USDC/i.test(b.asset));
+    expect(cash.map((b) => b.asset)).toEqual(['USDC']);
+    const [pool] = cash;
+    const value = (await read('/vault-holdings')).accountValue;
+    expect(value.asset).toBe('USDC');
+    expect(toUnits(value.amount)).toBe(toUnits(pool.total));
+    expect(toUnits(pool.total)).toBe(toUnits(START));
     const account = await summary();
     const reserved = await orders();
     const kept = reserved.reduce((sum, o) => sum + toUnits(o.locked), 0n);
@@ -75,6 +84,9 @@ test('J-portfolio-01 #3 and #5 only the confirmed price changes what can leave, 
     await money.getByRole('tab', { name: 'Money', exact: true }).click();
     const all = money.getByRole('region', { name: 'All your money', exact: true });
     await expect(all.locator('strong')).toHaveText(total, wait);
+    await expect(all.getByRole('button', { name: /^Dollars in trading/ })).toHaveCount(1, wait);
+    expect(toUnits(pool.locked)).toBe(kept);
+    expect(toUnits(pool.free) + kept).toBe(toUnits(value.amount));
     const free = all.getByRole('button', { name: /^Dollars in trading/ }).getByText(/^\$/);
     await expect(free).toHaveText(dollars(toUnits(account.withdrawable)), wait);
     if (order) {
