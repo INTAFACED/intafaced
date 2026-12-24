@@ -70,6 +70,8 @@ async function badDay() {
 }
 
 async function load() {
+  run('mkdir', ['-p', 'launch-pictures/trade', 'launch-pictures/edge', 'launch-pictures/reads']);
+  run('chmod', ['-R', '777', 'launch-pictures']);
   const { load: play } = await import('./load.mjs');
   // The whole crowd comes from one address here, so what one address may do is lifted; on the launch day it isn't.
   await open(({ env, own }) => {

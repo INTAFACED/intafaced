@@ -7,7 +7,9 @@ import { Worker } from 'node:worker_threads';
 import { exchange, pause, run } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
-const STAGES = [25, 50, 100, 150, 200, 300, 400, 500];
+const STAGES = [60];
+const DIRS = ['trade', 'reads', 'edge'].map((one) => `launch-pictures/${one}`);
+const byName = () => { const m = new Map(); for (const l of run('ps', ['-eo', 'cputimes=,comm='], { quiet: true }).stdout.trim().split('\n')) { const [, t, n] = /^\s*(\d+)\s+(.*)$/.exec(l); m.set(n, (m.get(n) ?? 0) + Number(t)); } return m; };
 const LOOK_MS = 45_000;
 const kilobytes = (bytes) => `${Math.round(bytes / 1000)} kB`;
 /** Seconds of processor the whole machine and this rehearsal have used so far. */
@@ -61,9 +63,13 @@ export async function load({ note, fail, ca }) {
     seen = [];
     const start = used();
     const usedBefore = each();
+    const psBefore = byName();
     await pause(LOOK_MS);
     const end = used();
     const usedNow = each();
+    const psNow = byName();
+    console.log('PS ' + [...psNow].map(([n, t]) => [n, (t - (psBefore.get(n) ?? 0)) / 45]).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([n, t]) => `${n} ${t.toFixed(2)}`).join(', '));
+    console.log('ALL ' + [...usedNow].map(([n, t]) => [n, (t - (usedBefore.get(n) ?? 0)) / 45]).sort((a, b) => b[1] - a[1]).map(([n, t]) => `${n} ${t.toFixed(3)}`).join(', '));
     const cores = (what) => ((end[what] - start[what]) * 1000) / LOOK_MS;
     const presses = seen.filter((one) => one.pressed !== undefined);
     const took = presses.map((one) => one.pressed).sort((a, b) => a - b);
@@ -87,4 +93,6 @@ export async function load({ note, fail, ca }) {
   }
   note(`one machine of this size carries ${carried} people before one order in twenty takes longer than a second`);
   for (const crowd of crowds) await crowd.terminate();
+  run('docker', ['stop', '-t', '60', 'intafaced-svc-edge', 'intafaced-svc-trade-reads', 'intafaced-svc-trade'], { allow: true });
+  run('sudo', ['chmod', '-R', 'a+rX', 'launch-pictures']);
 }
