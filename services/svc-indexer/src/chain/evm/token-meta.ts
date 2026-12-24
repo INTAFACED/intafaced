@@ -103,21 +103,30 @@ export class TokenMetaReader {
     return token;
   }
 
-  /** Asked at the block it was seen in. A token's name doesn't belong to a block, so where the node no longer knows that one, today's answer is as good. */
-  async #call(to: string, data: string, height: number | 'latest'): Promise<string | null> {
+  /**
+   * Asked at the block it was seen in. A token's name doesn't belong to a block, so where the node no longer knows that one, the answer at
+   * its newest block is as good. A node that isn't past the block yet may not know the token: that stays a failure, because an empty
+   * answer would be kept for good.
+   */
+  async #call(to: string, data: string, height: number): Promise<string | null> {
     try {
-      const answer = await this.client.request({
-        method: 'eth_call',
-        params: [
-          { to: to as Hex, data: data as Hex, gas: `0x${TOKEN_CALL_GAS.toString(16)}` as Hex },
-          height === 'latest' ? height : numberToHex(height),
-        ],
+      return await this.#ask(to, data, height).catch(async (err: unknown) => {
+        if (isCallFailedInEvm(err) || !refusedBlock(err)) throw err;
+        const head = await this.client.getBlockNumber({ cacheTime: 0 }).then(Number, () => height);
+        if (head <= height) throw err;
+        return this.#ask(to, data, head);
       });
-      return typeof answer === 'string' ? answer : null;
     } catch (err) {
       if (isCallFailedInEvm(err)) return null;
-      if (height !== 'latest' && refusedBlock(err)) return this.#call(to, data, 'latest');
       throw classifyChainError(err, `tokenMeta(${to})`, this.rpcUrl);
     }
+  }
+
+  async #ask(to: string, data: string, height: number): Promise<string | null> {
+    const answer = await this.client.request({
+      method: 'eth_call',
+      params: [{ to: to as Hex, data: data as Hex, gas: `0x${TOKEN_CALL_GAS.toString(16)}` as Hex }, numberToHex(height)],
+    });
+    return typeof answer === 'string' ? answer : null;
   }
 }
