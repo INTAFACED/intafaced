@@ -57,6 +57,18 @@ export async function switchAccounts(run, page, context, phone) {
       }
     }
     if (phone) {
+      if (who === other)
+        await tab.evaluate((amount) => {
+          const stale = document.createElement('b');
+          stale.textContent = amount;
+          document.body.append(stale);
+          return new Promise((resolve) =>
+            requestAnimationFrame(() => {
+              stale.remove();
+              resolve();
+            }),
+          );
+        }, first);
       await name.tap();
       await tab.getByRole('button', { name: 'Sign out', exact: true }).tap(wait);
       const confirm = tab.getByRole('heading', { name: 'Sign out here', exact: true }).locator('..');
