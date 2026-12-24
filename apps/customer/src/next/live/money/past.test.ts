@@ -68,6 +68,45 @@ describe('what changed everything a person has', () => {
   });
 });
 
+describe('a past asked for again at every new price', () => {
+  // Catches: months of moves walked again for each new balance, and the moments of before told after something else of them changed.
+  it('looks no price up again for new dollars, and says the same as a fresh one', () => {
+    let asked = 0;
+    const counted = (asset: string, at: number) => {
+      asked += 1;
+      return price(asset, at);
+    };
+    const own = { ...input, price: counted, paid: counted };
+    const kept = {};
+    const both = (all: typeof own) => {
+      const again = pastOf(all, kept);
+      const looked = asked;
+      expect(again).toEqual(pastOf(all));
+      asked = looked;
+    };
+    both(own);
+    expect(asked).toBeGreaterThan(0);
+
+    asked = 0;
+    const more = (by: string) => own.has.map((one) => (one.asset === 'USDC' ? { ...one, amount: one.amount + d(by) } : one));
+    for (const by of ['1.25', '-40', '0.000001']) both({ ...own, drift: d(by), has: more(by), worth: own.worth + d(by) });
+    expect(asked).toBe(0);
+
+    const coins = own.has.map((one) => (one.asset === 'USDC' ? one : { ...one, amount: one.amount + d('0.5') }));
+    const other = (asset: string, at: number) => ((one) => one && times(one, d('2')))(price(asset, at));
+    for (const changed of [
+      { has: coins },
+      { made: own.made.slice(1) },
+      { moved: own.moved.slice(1) },
+      { known: [{ from: ago(7), words: 'Not listed before then.' }] },
+      { price: other },
+      { paid: other },
+      { only: ['trading'] as const },
+    ])
+      both({ ...own, ...changed });
+  });
+});
+
 describe('every move once', () => {
   it('joins the two lists that tell a move between a person’s own places', () => {
     const own = moved.filter((one) => one.kind === 'own');

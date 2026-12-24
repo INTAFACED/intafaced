@@ -131,6 +131,7 @@ import {
   customerSecurityHeaders,
   describeCustomerDist,
   forwardedFor,
+  newFrontForEverybody,
   proxyHeaders,
   publicOrigin,
   serveCustomer,
@@ -2655,14 +2656,16 @@ function customerSiteEnv(env = process.env) {
     CUSTOMER_WS_URL: customerWsUpstream(),
     ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
     ...(env.LOCAL_STACK_USER_VENUE ? { LOCAL_STACK_USER_VENUE: env.LOCAL_STACK_USER_VENUE } : {}),
+    ...(newFrontForEverybody(env) ? { LOCAL_STACK_NEXT_FRONT: env.LOCAL_STACK_NEXT_FRONT } : {}),
   };
 }
 
-// These two read the built app on every request, so a new build of it needs no restart.
-const customerPart = () => ({
-  ...scriptPart('customer', customerSiteEnv(), `${CUSTOMER_ORIGIN}/`),
-  argv: [process.execPath, SITE_SCRIPT, '__serve-customer'],
-});
+// These two read the built app on every request, so a new build of it needs no restart. Giving everybody the new front, or no longer, does.
+const customerPart = () => {
+  const part = scriptPart('customer', customerSiteEnv(), `${CUSTOMER_ORIGIN}/`);
+  const build = newFrontForEverybody() ? `${part.extra.build} for-everybody` : part.extra.build;
+  return { ...part, argv: [process.execPath, SITE_SCRIPT, '__serve-customer'], extra: { build } };
+};
 const invitationPart = () => scriptPart('invitation', baseEnv(), `${INVITATION_ORIGIN}/`);
 const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${urlOf('rail-statements')}/health`);
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);

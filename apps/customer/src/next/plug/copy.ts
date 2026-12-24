@@ -59,7 +59,7 @@ export interface NotTheSame {
 }
 
 export interface Found {
-  /** Null for a borrowed book. */
+  /** Null for a borrowed book, and once they had it forgotten. */
   readonly address: string | null;
   /** The moment it was read, by the exchange's own clock. */
   readonly at: Time;
@@ -141,6 +141,10 @@ export interface CopiedPast {
   readonly trades: number;
   /** From here on no trade is missing. Null: there never was an older one, or it isn't here. */
   readonly from: Time | null;
+  /** From here on no funding is missing. What a trade came to that was opened before it isn't known. Null: it isn't here. */
+  readonly funding: Time | null;
+  /** Trades that didn't come along, in coins and dollars that this exchange doesn't have. */
+  readonly left: number;
   /** The whole sentence: "1,612 past trades came along, from 29 Oct on." */
   readonly words: string;
 }
@@ -178,6 +182,8 @@ export interface CopyPart {
   copy(): Promise<CopyNow | null>;
   /** Takes back what was copied. Their account from before is there again, as it was. `yes`: they read `asks` just now, so what they did on it goes too. */
   clear(yes?: boolean): Promise<CopyNow | null>;
+  /** We no longer keep the address of the copy that stands here (`made.address` is null from then on). The copy stays. Clearing forgets it as well. */
+  forget(): Promise<CopyNow | null>;
   /** Two or three, picked among those that trade now. The first who looks sees an empty list for up to a minute, while they are picked. */
   readonly books?: Live<readonly Book[]>;
 }

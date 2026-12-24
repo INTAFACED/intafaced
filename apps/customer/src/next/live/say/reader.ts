@@ -1052,7 +1052,8 @@ export function say(
     if (typeof targetAim !== 'object' || targetAim?.unit !== 'r' || at === 'none' || at === 'keep') return draft;
     const found = targetOf(look, m!, at, dir === 1, targetAim.n, aim);
     // Twice the way to the stop is too near, so until the fees are read there is no target, and nothing that could be sent. A target that stands stays.
-    if (found === null) problems.push({ field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops' });
+    if (found === null)
+      problems.push({ field: 'target', words: 'Reading the market. Your target comes with it.', weight: 'stops', reading: true });
     return aim(found ?? unknown);
   };
   const nothing = (): Said =>

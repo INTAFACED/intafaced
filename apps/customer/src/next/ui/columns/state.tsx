@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
+import type { CopyNow } from '../../plug/copy.ts';
 import { cash, day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { useKept } from './kept.ts';
 import { known } from './trail.ts';
@@ -42,6 +43,13 @@ export function useWhy(what: string, ...of: readonly Source[]): string | null {
 export function Why({ what, of, none }: { what: string; of: readonly Source[]; none?: string }): JSX.Element | null {
   const w = useWhy(what, ...of) ?? none;
   return w ? <p className="words">{w}</p> : null;
+}
+const NO_COPY = { at: 'none' } as const satisfies CopyNow;
+const NO_COPIES: Live<CopyNow> = { read: () => ({ is: 'known', value: NO_COPY, at: 0 }), watch: () => () => undefined };
+/** What stands where the line of everything they have isn't there: the past of a copied account arrives some seconds behind the copy. */
+export function useNoLine(none: string): string {
+  const coming = known(usePart(usePlug().copy?.now ?? NO_COPIES, (c) => 'made' in c && c.made?.past?.state === 'coming'));
+  return coming ? 'What it was worth before is still being read' : none;
 }
 /** What some lines did together. Null as soon as one of them isn't known: a sum without it would be wrong. */
 export function summed(of: readonly { effect: Dec | null }[]): Dec | null {

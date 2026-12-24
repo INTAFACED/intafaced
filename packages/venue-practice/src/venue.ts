@@ -13,6 +13,7 @@ import {
   isTriggerEntry,
   triggerChangeRule,
   venueClientOrderId,
+  type AccountCopyForget,
   type AccountCopyFrom,
   type AccountCopyPast,
   type AccountCopyUndo,
@@ -279,6 +280,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           look: (no, source) => this.writeCopy(this.successor(no), source),
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
+          forget: (no) => this.store.forgetAddress(no),
           bookOf: (id) => books?.addressOf(id) ?? null,
           warn: (message) => options.warn?.(message),
         })
@@ -1498,7 +1500,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       no,
       traded: used || this.store.hasPast(no),
       moving: this.store.moving(no),
-      copy: copy && { ...copy.body, past: copy.body.address === null ? null : (this.store.pastOf(no) ?? this.noPastYet(no)) },
+      copy: copy && { ...copy.body, past: this.store.pastOf(no) ?? (copy.body.address === null ? null : this.noPastYet(no)) },
       before: copy?.before ?? null,
     };
   }
@@ -1549,6 +1551,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async undoCopy(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>> {
     return this.asOf(this.copying().undo(this.of(account).owner, undo));
+  }
+
+  async forgetCopied(account: UserVenueAccount, forget: AccountCopyForget): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().forget(this.of(account).owner, forget));
   }
 
   // What practice money never does

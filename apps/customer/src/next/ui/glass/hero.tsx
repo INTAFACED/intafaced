@@ -6,9 +6,9 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
-import type { Dec, Plug, Point } from '../../plug.ts';
+import type { Dec, Event, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { SOME, Why, useGap, useHad, useLeftOut, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, Why, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -21,6 +21,7 @@ import { fits, notYet, useGain, useSpans } from './reach.ts';
 import { useLook } from './tone.ts';
 import { useWould } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
+import { useOutside } from '../columns/outside.ts';
 
 export const SPANS: readonly (readonly [Span, string])[] = [
   ['day', 'Day'],
@@ -130,6 +131,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
     out = useLeftOut(),
+    noLine = useNoLine('Your line begins today'),
     said = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
     // what couldn't be read stands under the sum already
     note = out
@@ -175,11 +177,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     most = past.reduce((x, p) => Math.max(x, p.v), total ?? 0),
     gut = w > 420 ? gutOf(most, total ?? 0, h) : 0;
   // Money that came in or went out, and the trades that ended.
-  const events = usePart(plug.events, (l) =>
-      l.reduce((n, e) => n + (e.what === 'deposit' || e.what === 'withdrawal' ? e.id + e.state : ''), ''),
-    ),
+  const came = useOutside(),
     over = usePart(everyTrade(plug) ?? NONE, (l) => `${l.length}|${l[0]?.id}`),
-    marks = useKept(['value' in events && events.value, 'value' in over && over.value, plug], () => marksOf(plug));
+    marks = useKept([came, 'value' in over && over.value, plug], () => marksOf(plug, came));
   const x0 = then + GAP,
     x1 = w - END,
     xOf = (x: Moment): number =>
@@ -334,7 +334,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       <canvas ref={ink} />
       {w && total !== null && past.length < 2 ? (
         <div className="line-why" style={{ left: gut, width: then - gut - 20 }}>
-          <Why what="What it was worth" of={[worth]} none="Your line begins today." />
+          <Why what="What it was worth" of={[worth]} none={`${noLine}.`} />
         </div>
       ) : null}
       {w && total !== null ? (
@@ -367,11 +367,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
 }
 const NONE = { read: () => ({ is: 'loading' as const }), watch: () => () => {} };
 /** Money that came in or went out, and what each trade that ended had made. */
-function marksOf(plug: Plug): readonly Mark[] {
+function marksOf(plug: Plug, came: readonly Event[]): readonly Mark[] {
   const out: Mark[] = [];
-  for (const e of known(plug.events.read()) ?? [])
-    if ((e.what === 'deposit' || e.what === 'withdrawal') && e.amount && e.state === 'done' && !/ in transit /.test(e.words))
-      out.push({ t: e.at, v: e.what === 'withdrawal' ? -Math.abs(toPixel(e.amount)) : toPixel(e.amount), is: 'money' });
+  for (const e of came) out.push({ t: e.at, v: e.what === 'withdrawal' ? -Math.abs(toPixel(e.amount!)) : toPixel(e.amount!), is: 'money' });
   for (const t of known(everyTrade(plug)?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
   return out;
 }

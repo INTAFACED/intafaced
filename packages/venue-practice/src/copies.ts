@@ -1,6 +1,7 @@
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { AddressReader, AddressReaderError, type RealAccount } from '@intafaced/address-reader';
 import type {
+  AccountCopyForget,
   AccountCopyFrom,
   AccountCopyMade,
   AccountCopyRefusal,
@@ -35,6 +36,7 @@ export interface CopiesDeps {
   /** Opens the copy in place of this account, whole and at once. */
   readonly take: (standing: Standing, source: CopySource, reading: string) => void;
   readonly undo: (no: number, before: number) => void;
+  readonly forget: (no: number) => void;
   /** The address behind a borrowed book, or null when it is gone. */
   readonly bookOf: (id: string) => string | null;
   readonly warn: (message: string) => void;
@@ -162,6 +164,15 @@ export class AccountCopies {
     if (moving) return this.view(owner, 'money_on_its_way');
     this.jobs.delete(owner);
     this.deps.undo(no, before);
+    return this.view(owner);
+  }
+
+  /** The address goes, here and in the file. The copy stays as it is. */
+  forget(owner: string, { stands }: AccountCopyForget): UserVenueAccountCopy {
+    const { no, copy } = this.deps.standing(owner);
+    if (String(no) !== stands || !copy) return this.view(owner);
+    this.jobs.delete(owner);
+    this.deps.forget(no);
     return this.view(owner);
   }
 

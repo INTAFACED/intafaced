@@ -55,7 +55,8 @@ const HELD_MS = 10_000;
 const LEVERAGES = 50;
 const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
 
-const FUNDING_ASKED_MOST = 6;
+/** 6,000 lines: one open trade for eight months, or ten of them for 25 days. */
+const FUNDING_ASKED_MOST = 12;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -143,7 +144,7 @@ export class AddressReader {
     this.line.close();
   }
 
-  private async ask(question: Question, turn: 'person' | 'later' = 'person'): Promise<Json> {
+  private async ask(question: Question, turn: 'person' | 'past' = 'person'): Promise<Json> {
     const { allowance } = this.options;
     for (let tries = 0; ; tries++) {
       await allowance.room(weightOf(question), turn);
@@ -222,13 +223,13 @@ export class AddressReader {
   }
 
   /**
-   * The fills the exchange still tells of. Nobody waits for the past, so it asks after everybody who does wait. An order that is
+   * The fills the exchange still tells of. The past asks after everybody who waits for a price or for the account itself. An order that is
    * worked off in slices is told in a list of its own, and the past begins where both lists tell everything.
    */
   async fills(address: string): Promise<RealLines<RealFill>> {
     const told = [];
     for (const of of ['fills', 'slices'] as const) {
-      const lines = await this.parsed(this.ask({ of, address }, 'later'), read.fillsOf);
+      const lines = await this.parsed(this.ask({ of, address }, 'past'), read.fillsOf);
       // A full answer ends somewhere among the fills of its first moment.
       told.push({ lines, fromMs: lines.length < LINES_MOST[of] ? 0 : (lines[0]?.atMs ?? 0) + 1 });
     }
@@ -242,7 +243,7 @@ export class AddressReader {
     const found = new Map<string, RealFunding>();
     let from = sinceMs;
     for (let asked = 0; asked < FUNDING_ASKED_MOST; asked++) {
-      const lines = await this.parsed(this.ask({ of: 'funding', address, sinceMs: from }, 'later'), read.fundingOf);
+      const lines = await this.parsed(this.ask({ of: 'funding', address, sinceMs: from }, 'past'), read.fundingOf);
       for (const one of lines) found.set(`${one.coin}:${one.atMs}`, one);
       if (lines.length < LINES_MOST.funding) return { fromMs: sinceMs, lines: [...found.values()] };
       from = Math.max(from + 1, lines.at(-1)?.atMs ?? from);
@@ -252,7 +253,7 @@ export class AddressReader {
 
   /** What the exchange counted for the address over time, the oldest first. */
   points(address: string): Promise<readonly RealPoint[]> {
-    return this.parsed(this.ask({ of: 'total', address }, 'later'), read.pointsOf);
+    return this.parsed(this.ask({ of: 'total', address }, 'past'), read.pointsOf);
   }
 
   /** The whole account at one moment: read until two readings agree. Two people who ask for the same one get the same reading. */
