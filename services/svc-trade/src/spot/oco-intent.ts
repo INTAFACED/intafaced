@@ -1,58 +1,5 @@
 import type { Sql } from 'postgres';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
-import { orderIdFor } from './ids.js';
-import { TradeError } from './types.js';
-
-export async function rememberOcoIntent(
-  sql: Sql,
-  userId: string,
-  marketId: string,
-  input: { readonly clientOrderId?: unknown },
-  takeProfit: Amount,
-  stopLoss: Amount,
-  stopLossLimit: Amount | null,
-): Promise<void> {
-  const clientOrderId = typeof input.clientOrderId === 'string' ? input.clientOrderId : '';
-  if (clientOrderId.length === 0) {
-    throw new TradeError('clientOrderId is required (1–64 chars) so a retry cannot open a second hold', 'trade.client_order_id_required');
-  }
-  const orderId = orderIdFor(userId, marketId, clientOrderId);
-  const limit = stopLossLimit === null ? null : formatAmount(stopLossLimit);
-  await sql`
-    INSERT INTO trade.order_oco_intent (order_id, user_id, take_profit, stop_loss, stop_loss_limit)
-    VALUES (${orderId}, ${userId}, ${formatAmount(takeProfit)}::numeric, ${formatAmount(stopLoss)}::numeric, ${limit}::numeric)
-    ON CONFLICT (order_id) DO NOTHING
-  `;
-  const rows = await sql<Array<{ take_profit: string; stop_loss: string; stop_loss_limit: string | null }>>`
-    SELECT take_profit::text, stop_loss::text, stop_loss_limit::text FROM trade.order_oco_intent WHERE order_id = ${orderId}
-  `;
-  const stored = rows[0];
-  const same =
-    stored !== undefined &&
-    parseAmount(stored.take_profit) === takeProfit &&
-    parseAmount(stored.stop_loss) === stopLoss &&
-    (stored.stop_loss_limit === null
-      ? stopLossLimit === null
-      : stopLossLimit !== null && parseAmount(stored.stop_loss_limit) === stopLossLimit);
-  if (!same) {
-    throw new TradeError('clientOrderId was already used for an OCO with different legs', 'trade.client_order_id_conflict');
-  }
-}
-
-export async function forgetOcoIntentWithoutOrder(
-  sql: Sql,
-  userId: string,
-  marketId: string,
-  input: { readonly clientOrderId?: unknown },
-): Promise<void> {
-  const clientOrderId = typeof input.clientOrderId === 'string' ? input.clientOrderId : '';
-  if (clientOrderId.length === 0) return;
-  const orderId = orderIdFor(userId, marketId, clientOrderId);
-  await sql`
-    DELETE FROM trade.order_oco_intent
-     WHERE order_id = ${orderId} AND NOT EXISTS (SELECT 1 FROM trade.orders WHERE id = ${orderId})
-  `;
-}
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
 export async function readOcoIntents(
   sql: Sql,

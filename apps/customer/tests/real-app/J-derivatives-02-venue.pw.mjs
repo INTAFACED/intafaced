@@ -477,7 +477,12 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
     for (const o of open) {
       const row = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${o.venueClientOrderId}"]`);
       await expect(row).toBeVisible({ timeout: 20_000 });
-      await row.getByRole('button', { name: 'Cancel', exact: true }).click();
+      // The second order moves up when the first one goes. For about a second its Cancel then says "Press again" and sends nothing.
+      const asks = page.getByRole('dialog', { name: 'Check before you sign', exact: true });
+      await expect(async () => {
+        if (!(await asks.isVisible())) await row.getByRole('button', { name: 'Cancel', exact: true }).click({ timeout: 2_000 });
+        await expect(asks).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 20_000 });
       await continueInWallet(page);
       await expect(row).toHaveCount(0, { timeout: 20_000 });
     }

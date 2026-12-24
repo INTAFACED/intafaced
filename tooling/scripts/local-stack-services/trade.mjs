@@ -1,4 +1,3 @@
-import { startCustodyLayer } from '../local-test-state.mjs';
 import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-venue.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
@@ -28,23 +27,7 @@ function developerHosts() {
   return JSON.stringify(hosts);
 }
 
-function otcDeskLaw() {
-  const law = JSON.parse(testValue('TRADE_OTC_DESK_LAW'));
-  if (process.env.LOCAL_STACK_TRADE_OTC_SETTLE_WINDOW === 'off') delete law.settleWindowMs;
-  if (process.env.LOCAL_STACK_TRADE_OTC_MIN_NOTIONAL === 'off') delete law.minNotional;
-  if (process.env.LOCAL_STACK_TRADE_OTC_ASSETS === 'off') delete law.assets;
-  if (process.env.LOCAL_STACK_TRADE_OTC_MIN_TIER === 'off') delete law.minTier;
-  return JSON.stringify(law);
-}
-
-function otcMakerDirectory() {
-  if (process.env.LOCAL_STACK_TRADE_OTC_MAKERS === 'off') return '';
-  const directory = JSON.parse(testValue('TRADE_OTC_MAKER_DIRECTORY'));
-  if (process.env.LOCAL_STACK_TRADE_OTC_SPREADS === 'off') for (const maker of directory.makers) delete maker.spreadBps;
-  return JSON.stringify(directory);
-}
-
-export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
   name: 'trade',
   env: () => ({
     ...c('svc-trade', PORTS.trade),
@@ -66,20 +49,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY })
     AGENTS_URL: urlOf('agents'),
     CAMPAIGNS_URL: urlOf('campaigns'),
     QUANT_URL: urlOf('quant'),
-    LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     NOTIFY_URL: urlOf('notify'),
-    TOKEN_URL: urlOf('token'),
     IDENTITY_ADMISSION_SECRET: secrets.tradeAdmission,
-    // LOCAL TEST owner risk limits, not owner decisions: the stack stands in for the owner
-    // under Nitro's 2026-10-13 option B. pretrade-credit.ts only requires them to be published
-    // integers; it does not compare orders against them. Test funds only.
-    // LOCAL TEST tape history (local-test-market.mjs history): svc-trade's signed route that moves TEST tape fills
-    // into the past. svc-trade refuses to start with it outside APP_ENV dev/test (spot/local-test-tape.ts).
-    TRADE_LOCAL_TEST_TAPE_RETIME: 'on',
     TEST_AGE_DOOR: 'on',
-    TRADE_MAX_ORDER: '100000',
-    TRADE_MAX_POSITION: '5000000',
-    TRADE_MAX_LOSS: '100000',
     // LOCAL TEST, not an owner decision (option B, 2026-10-13): realistic retail-exchange commercial values.
     // Market buys are funded at bestAsk x (1 + cap) and refuse trade.slippage_cap_unset without it
     // (services/svc-trade/src/env.ts TRADE_MARKET_SLIPPAGE_CAP_BPS): 50 bps. `LOCAL_STACK_TRADE_SLIPPAGE_CAP=off` on a restart
@@ -97,25 +69,12 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY })
     // such close is refused by name (trade.close_slippage_unset).
     TRADE_CLOSE_SLIPPAGE_BPS: process.env.LOCAL_STACK_TRADE_CLOSE_SLIPPAGE === 'off' ? '' : '1000',
     TRADE_CONVERT_ENABLED: 'true',
-    TRADE_CONVERT_SPREAD_BPS: '20',
-    // LOCAL TEST, not owner decisions: the operator reconcile sweep (J-cex-spot-18 #3) is switched on here, with a size and
-    // an age floor. Off or blank, the sweep refuses (reconcile_sweep_disabled, reconcile_sweep_unconfigured). 15 s is the
-    // stack's own guess at how long a fill takes to reach trade.fills; a hold is released only on a second sighting of
-    // its order's engine miss at least that long after the first.
-    TRADE_OPERATOR_SWEEP_ENABLED: 'true',
-    TRADE_OPERATOR_SWEEP_LIMIT: '500',
-    TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS: '15',
-    // LOCAL TEST, not an owner decision: how often the limit-convert sweep prices each waiting limit convert. Without it
-    // no sweep runs and placing one refuses trade.convert_limit_unset; every 2 s so J-cex-spot-11 #8 sees its fill soon.
-    TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS: '2000',
-    TRADE_CONVERT_QUOTE_TTL_MS: '15000',
     TRADE_CONVERT_ACCEPT_WINDOW_MS: testValue('TRADE_CONVERT_ACCEPT_WINDOW_MS'),
     // LOCAL TEST, not an owner decision (option B, 2026-10-13): the dead-man switch (cancel-all-after) timeouts, in
     // seconds, as retail exchanges publish them (OKX accepts 10 to 120). Without them arming refuses
-    // trade.cancel_all_after_unset. The sweep runs every second here so a journey does not wait on the 5 s default.
+    // trade.cancel_all_after_unset.
     TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC: '10,30,60,120',
     TRADE_MARGIN_USE_WARN_LEVELS: testValue('TRADE_MARGIN_USE_WARN_LEVELS'),
-    TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: '1000',
     // LOCAL TEST, not an owner decision: how often the fee tier snapshot job looks for a due snapshot. It runs a
     // snapshot only when the schedule in force has a tier programme with a snapshot time (spot/fee-tier-jobs.ts), so
     // with the boot schedule below it does nothing; J-cex-spot-10 #5-#6 publishes a TEST programme. Blank is off.
@@ -130,11 +89,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY })
     TRADE_AGENT_KEY_SEED: secrets.tradeAgentKeySeed,
     // LOCAL TEST, not an owner decision (option B, 2026-10-13). Fee schedule reference: OKX's public
     // regular-user spot tier, maker 8 bps, taker 10 bps, no maker rebate (makerRebateBps omitted).
-    // Without it trade refuses every order with 400 trade.fee_schedule_blank
-    // (services/svc-trade/src/spot/fee-schedule.ts, trade-service.ts assertOwnerFeeSchedulePublished).
+    // Without it the fee pages refuse trade.fee_schedule_blank (services/svc-trade/src/spot/fee-schedule.ts).
     // The perpetual block is LOCAL TEST too: the regular-tier perpetual rates OKX is widely reported to publish,
-    // maker 2 bps and taker 5 bps (not checked against its own page). Futures orders keep these rates; without the
-    // block they refuse trade.fee_product_unpublished (svc-trade futures/matched-order-plan.ts perpetualFeeRates).
+    // maker 2 bps and taker 5 bps (not checked against its own page).
     TRADE_FEE_SCHEDULE: JSON.stringify({
       published: true,
       version: 'local-test:okx-regular-spot-reference',
@@ -142,28 +99,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY })
       takerBps: '10',
       perpetual: { makerBps: '2', takerBps: '5' },
     }),
-    // LOCAL TEST futures, not owner decisions (option B, 2026-10-13), for the derivatives journeys. The one listing is
-    // the labelled TEST perpetual `local-test-gates.mjs futures` lists (`test = true`, shown only with TRADE_FUTURES_TEST_SEED).
-    // Opens refuse trade.futures_unconfigured without a profit source, and liquidation prices stay unknown without
-    // the ladder. The ladder is the coarse mechanism-test table (ladder-policy.test-harness.ts), not a risk opinion.
     TRADE_FUTURES_ENABLED: 'true',
     TRADE_FUTURES_TEST_SEED: process.env.LOCAL_STACK_TEST_MARKETS === 'off' ? 'false' : 'true',
-    TRADE_FUTURES_JOBS_ENABLED: 'true',
-    TRADE_FUTURES_PROFIT_SOURCE: 'house:futures-loss:available',
-    TRADE_FUTURES_LADDER_POLICY: process.env.LOCAL_STACK_TRADE_FUTURES_LADDER === 'off' ? '' : JSON.stringify(TEST_FUTURES_LADDER_POLICY),
-    // LOCAL TEST liquidation mark limits, not an owner publication (MKT-0057): the code's own compiled 300 s / 60 s /
-    // 2000 bps, set here so the TEST perpetual's liquidation runs on the stack (J-derivatives-04 #2). Blank, as in
-    // production until the owner publishes them, the tick refuses every liquidation with trade.mark_unusable.
-    TRADE_FUTURES_LIQUIDATION_LIMITS: JSON.stringify({ maxAgeSeconds: 300, liquidationMaxAgeSeconds: 60, maxDeviationBps: 2000 }),
-    TRADE_FUTURES_MAX_LEVERAGE: '10',
-    TRADE_FUTURES_MATCHING_ENABLED: 'true',
-    TRADE_FUTURES_PRICE_BAND: '0.05',
-    TRADE_FUTURES_CONDITIONAL_JOBS_ENABLED: 'true',
-    TRADE_FUTURES_CONDITIONAL_JOBS_INTERVAL_MS: '2000',
-    // LOCAL TEST collateral haircut, not an owner decision: 0 bps on cash in the settle asset, as large venues are widely
-    // reported to count USDT margin in full. Without it every futures open refuses trade.haircut_unset.
-    TRADE_COLLATERAL_HAIRCUT_BPS: '0',
-    TRADE_FUTURES_INDEX_SPOT_MARKETS: 'BTC/USDT:USDT=BTC/USDT',
     // LOCAL TEST, not owner decisions: copy trading's leader fee share, country list, risk disclosure and lead-page
     // metric definitions, read from the labelled TEST profile so the copy journeys run on TEST money. Each one
     // blank refuses by name (services/svc-trade/src/env.ts); production stays blank until the owner sets it.
@@ -226,22 +163,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, TEST_FUTURES_LADDER_POLICY })
     // (packages/config jurisdiction.ts testBusinessBlocksFromEnv), and edge.mjs then stamps every request from AA, so the
     // venue door's region gate blocks this account, named on the gated list (J-derivatives-01 #2), as bank.mjs does.
     ...(process.env.LOCAL_STACK_TEST_REGION_SERVED === 'off' ? { INTAFACED_TEST_BUSINESS_BLOCKS: 'TEST:AA' } : {}),
-    // LOCAL TEST, not owner decisions: the quote desk's law and its reference price, read from the labelled TEST profile
-    // so the OTC journeys price, accept and settle on TEST money against the house inventory.
-    // Each one blank refuses by name (services/svc-trade/src/otc/); production stays blank until the owner sets it.
-    // `LOCAL_STACK_TRADE_OTC_SETTLE_WINDOW=off` on a start or restart leaves the law's settle window blank (no deferral),
-    // so its "Not set" state can be seen too (J-copy-bots-otc-24 #7). `LOCAL_STACK_TRADE_OTC_MIN_NOTIONAL=off` leaves the
-    // desk minimum blank, so a request refuses `trade.rfq_size_not_set` (J-copy-bots-otc-24 #4).
-    // `LOCAL_STACK_TRADE_OTC_MAKERS=off` leaves the provider list blank, so a request refuses "No providers set" (#2).
-    // `LOCAL_STACK_TRADE_OTC_SPREADS=off` leaves every outside provider's spread blank, so asking one refuses
-    // `trade.otc_provider_spread_unset` (#5).
-    // `LOCAL_STACK_TRADE_OTC_ASSETS=off` leaves the desk's asset list blank, so the overview reads "Not set" and a request
-    // refuses `trade.otc_assets_unset` (#1). `LOCAL_STACK_TRADE_OTC_MIN_TIER=off` leaves the desk's verification level
-    // blank, so every request refuses `trade.otc_level_unset` (#3).
-    TRADE_OTC_DESK_LAW: otcDeskLaw(),
-    TRADE_OTC_MAKER_DIRECTORY: otcMakerDirectory(),
-    TRADE_OTC_CONVERT_BOUNDS: testValue('TRADE_OTC_CONVERT_BOUNDS'),
-    TRADE_OTC_MIDS: testValue('TRADE_OTC_MIDS'),
     // LOCAL TEST ONLY, not an owner decision: the developer portal's hosts, regional host rule and data terms
     // (J-developer-01 #2, #3, #6). `LOCAL_STACK_TRADE_DEVELOPER_HOSTS=off`, `LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE=off`
     // or `LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS=off` on a start or restart leaves that setting blank, so its refusal can be

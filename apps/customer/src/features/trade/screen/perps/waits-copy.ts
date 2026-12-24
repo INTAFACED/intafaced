@@ -26,6 +26,8 @@ export const waitsCopy = defineCopy('trade.perps.waits', {
   'Still waiting': 'This order still waits: its moment has not come.',
   'Answered before':
     'This order was answered before: it was sent, or it may have been, or you let it pass. Nothing was sent now. Look at your orders and your position before you type it again.',
+  'Other exchange':
+    'You wrote this order when we traded on another exchange. Its prices and your position there don’t count here, so it ended and nothing was sent. Type it again if you still want it.',
   'Not taken':
     'Our service didn’t confirm that this order may go now, so it was not sent. It stays in your list of orders, and asks again when our service can be reached.',
   'Still asks': 'Nothing was sent. This order still asks, in your list of orders.',

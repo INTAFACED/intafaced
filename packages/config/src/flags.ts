@@ -78,7 +78,6 @@ export const FLAG_REGISTRY: readonly FlagDef[] = [
   def('launch.memeFactory', 'launch', 'III', 'Meme factory one-click launches', NOT_ENFORCED),
   def('edge.gateway', 'edge', 'I', 'Public API gateway accepts traffic', NOT_ENFORCED),
   def('dex.routing', 'dex', 'V', 'Protocol Plane DEX — smart order routing', NOT_ENFORCED),
-  def('trade.spot', 'trade', 'III', 'Spot order book live', serviceEnv('svc-trade', 'TRADE_SPOT_ENABLED')),
   def('ws.gateway', 'ws', 'III', 'Public market-data websocket fan-out (depth)', serviceEnv('svc-ws', 'WS_GATEWAY_ENABLED')),
 
   def('platform.open', 'identity', 'IV', 'Fully open registration', NOT_ENFORCED),

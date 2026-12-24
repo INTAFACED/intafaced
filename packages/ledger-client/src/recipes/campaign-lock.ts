@@ -1,7 +1,7 @@
 import type { Amount } from '../money.js';
 import type { AccountRef, EntryInput, PostRequest } from '../types.js';
 import { InvalidEntryError, isValidOwnerId } from '../types.js';
-import { moduleAccount, rewardsEngine, userAvailable } from '../accounts.js';
+import { moduleAccount, rewardsEngine } from '../accounts.js';
 
 const debit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'debit', amount });
 const credit = (account: AccountRef, amount: Amount): EntryInput => ({ account, direction: 'credit', amount });
@@ -66,17 +66,6 @@ export function campaignRewardLock(input: CampaignLockInput): PostRequest {
     reason: 'campaigns.reward.locked',
     meta: { rewardKey: p.rewardKey, userId: p.userId },
     entries: [credit(rewardsEngine(p.assetId), input.amount), debit(p.lock, input.amount)],
-  };
-}
-
-export function campaignRewardUnlock(input: CampaignLockInput): PostRequest {
-  const p = checked(input, 'locked reward unlock amount');
-  return {
-    idempotencyKey: `campaigns:unlock:${p.rewardKey}`,
-    module: 'campaigns',
-    reason: 'campaigns.reward.unlocked',
-    meta: { rewardKey: p.rewardKey, userId: p.userId },
-    entries: [credit(p.lock, input.amount), debit(userAvailable(p.userId, p.assetId), input.amount)],
   };
 }
 

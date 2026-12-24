@@ -25,6 +25,7 @@ import { waitedOrder, type WaitInReview } from '../../venue/waited-order';
 import { waitProofOf } from '../../venue/wait-proof';
 import { findOutWaits } from '../../venue/waits-out';
 import { closeNeverArrived } from '../futures/closes-asked';
+import { isAttended, movesUnderWay } from '../futures/moves-under-way';
 import { exitNeverArrived } from '../futures/unanswered-exits';
 import { useDeskAlertsOf } from './desk-alerts-read';
 import { asItStands, isWait } from './wait-rows';
@@ -73,15 +74,23 @@ export function useWaitsFoundOut(asksAgain: (id: string) => void): void {
     if (!asks || userId === null || asking.current || (alerts === null && failure === null)) return;
     asking.current = true;
     const found: Parameters<typeof findOutWaits>[1] = ({ wait, name, arrived }) => {
+      const moves = movesUnderWay.named(name);
       if (!arrived) {
         closeNeverArrived(name);
         exitNeverArrived(name);
+        for (const { id } of moves) movesUnderWay.drop(id);
         asksAgain(wait.id);
       }
+      // A stop that takes the place of another is only half of it: the desk says what became of both.
+      if (arrived && moves.length > 0) return;
       const sentence = alerts?.items.find((row) => row.id === wait.id)?.wait?.sentence;
-      toast?.add({ title: t(arrived ? 'Went after all' : 'Never went'), ...(sentence ? { description: sentence } : {}), timeout: 0 });
+      toast?.add({
+        title: t(arrived ? 'Went after all' : 'Never went'),
+        ...(sentence ? { description: sentence } : {}),
+        ...(arrived ? {} : { timeout: 0 }),
+      });
     };
-    void findOutWaits({ api, venue, userId }, found).finally(() => {
+    void findOutWaits({ api, venue, userId, isOnItsWay: (name) => isAttended('sends', [name]) }, found).finally(() => {
       asking.current = false;
     });
   };
@@ -104,7 +113,8 @@ function useOpenRead(owner: string | null): (row: PriceAlert | undefined) => voi
     if (!kept || !isWait(kept)) return say(t('Not found'));
     const { row, unsure } = asItStands(kept, waitTries(userId ?? '').list());
     if (unsure) return say(t('Went unsure'));
-    const { fired, answer, owner: writtenFor } = row.wait;
+    const { fired, answer, moved, owner: writtenFor } = row.wait;
+    if (moved) return say(t('Other exchange'));
     if (!fired) return say(t(row.status === 'active' ? 'Still waiting' : 'Not found'));
     if (answer) {
       waitReviewOpens(row.id);
@@ -153,7 +163,8 @@ export function useWaitInReview(owner: string | null): (id: string | undefined) 
       const kept = read.data.items.find((row) => row.id === id);
       if (!kept || !isWait(kept)) return 'Not found';
       const { row, unsure } = asItStands(kept, waitTries(userId ?? '').list());
-      return unsure ? 'Went unsure' : row.wait.answer ? 'Answered before' : 'Still asks';
+      if (unsure) return 'Went unsure';
+      return row.wait.moved ? 'Other exchange' : row.wait.answer ? 'Answered before' : 'Still asks';
     };
     return {
       ...waited,

@@ -28,9 +28,7 @@ use svc_bank::partner_account::recovery::{self, recovery_claim_id, recovery_clai
 use support::TestDb;
 use svc_bank::partner_account::ledger::AccountRef;
 use svc_bank::partner_account::ledger::Balance;
-use svc_bank::partner_account::ledger::BankTransfer;
 use svc_bank::partner_account::ledger::Ledger;
-use svc_bank::partner_account::ledger::PostError;
 
 const SECRET: &str = "a-bank-recovery-claims-edge-secret-long-0";
 const OWNER: &str = "71111111-1111-4111-8111-111111111111";
@@ -46,17 +44,8 @@ fn amt(s: &str) -> Amount {
 }
 
 #[derive(Default)]
-struct Faults {
-    fail_next: usize,
-    refuse: Option<&'static str>,
-    drain: Option<(String, String)>,
-}
-
-#[derive(Default)]
 struct BookState {
     accounts: BTreeMap<String, (AccountRef, Amount)>,
-    keys: BTreeMap<String, String>,
-    faults: Faults,
 }
 
 #[derive(Clone, Default)]
@@ -113,12 +102,6 @@ impl Book {
     fn bal(&self, a: &AccountRef) -> String {
         format_amount(self.0.lock().unwrap().balance(a))
     }
-    fn has_key(&self, key: &str) -> bool {
-        self.0.lock().unwrap().keys.contains_key(key)
-    }
-    fn faults(&self, f: impl FnOnce(&mut Faults)) {
-        f(&mut self.0.lock().unwrap().faults);
-    }
 }
 
 impl Ledger for Book {
@@ -135,51 +118,6 @@ impl Ledger for Book {
                 amount: *n,
             })
             .collect())
-    }
-
-    fn posts(&self) -> bool {
-        true
-    }
-
-    fn bank_transfer(&self, t: &BankTransfer) -> Result<String, PostError> {
-        let mut s = self.0.lock().unwrap();
-        let key = format!(
-            "bank.transfer.{}:{}:{}",
-            t.key_space, t.transfer_id, t.occurrence
-        );
-        if let Some(code) = s.faults.refuse {
-            return Err(PostError::Ledger {
-                code: code.into(),
-                message: "TEST refusal".into(),
-            });
-        }
-        if let Some((pot, owner)) = s.faults.drain.clone()
-            && key.contains(&pot)
-        {
-            s.faults.drain = None;
-            s.shift(&pot_account(&pot, "USDT"), &user(&owner, "USDT"), amt("25"));
-        }
-        if let Some(tx) = s.keys.get(&key) {
-            return Ok(tx.clone());
-        }
-        if s.balance(&t.from) < t.amount {
-            return Err(PostError::Ledger {
-                code: "ledger.insufficient_funds".into(),
-                message: "insufficient funds".into(),
-            });
-        }
-        s.shift(&t.from, &t.to, t.amount);
-        let tx = format!("tx-{}", s.keys.len() + 1);
-        s.keys.insert(key, tx.clone());
-        if s.faults.fail_next > 0 {
-            s.faults.fail_next -= 1;
-            return Err(PostError::Ledger {
-                code: "ledger.writes_blocked_store_unavailable".into(),
-                message: "ledger writes are blocked: ledger.writes_blocked_store_unavailable"
-                    .into(),
-            });
-        }
-        Ok(tx)
     }
 }
 
@@ -465,11 +403,6 @@ fn db() -> Option<TestDb> {
     Some(db)
 }
 
-fn total(book: &Book, accounts: &[AccountRef]) -> Amount {
-    let s = book.0.lock().unwrap();
-    accounts.iter().map(|a| s.balance(a)).sum()
-}
-
 #[test]
 fn lists_only_the_accounts_identity_names_for_the_caller_with_what_a_sweep_moves() {
     let Some(db) = db() else { return };
@@ -686,267 +619,27 @@ fn identity_refusing_the_signatures_moves_nothing_and_names_identitys_code() {
 }
 
 #[test]
-fn sweeps_every_free_balance_into_the_heir_once_a_retry_posts_nothing_later_value_goes_in_the_next_round()
- {
+fn a_claim_moves_no_customer_money_its_row_says_so_and_it_stays_open() {
     let Some(db) = db() else { return };
     let m = mount(&db, &[(HEIR, NOTICE)]);
     m.ledger.fund(OWNER, "USDT", "100");
-    m.ledger.fund(OWNER, "BTC", "0.5");
-    m.ledger.fund(HEIR, "USDT", "5");
-    let pot = named_pot(&db, &m.ledger, OWNER, "TEST Holiday", "30");
-    let usdt = [
-        user(OWNER, "USDT"),
-        pot_account(&pot, "USDT"),
-        user(HEIR, "USDT"),
-    ];
-    let btc = [user(OWNER, "BTC"), user(HEIR, "BTC")];
-    let before = (total(&m.ledger, &usdt), total(&m.ledger, &btc));
-
     let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
     let done = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(field(&done, "round"), Json::int(0));
+    assert_eq!(
+        rows(&list(&done, "sweeps"), &["status", "refusalCode"]),
+        [r#"["refused","ledger.custody_layer_off"]"#]
+    );
     let c = field(&done, "claim");
-    assert_eq!(text(&c, "status"), "executed");
+    assert_eq!(text(&c, "status"), "open");
     assert_eq!(field(&c, "round"), Json::int(1));
-    assert_eq!(
-        sorted(rows(
-            &list(&done, "sweeps"),
-            &["ownerType", "assetId", "amount", "status"]
-        )),
-        sorted(vec![
-            r#"["subaccount","USDT","30","posted"]"#.to_owned(),
-            r#"["user","BTC","0.5","posted"]"#.to_owned(),
-            r#"["user","USDT","70","posted"]"#.to_owned(),
-        ])
-    );
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "105");
-    assert_eq!(m.ledger.bal(&user(HEIR, "BTC")), "0.5");
-    assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "0");
-    assert_eq!(m.ledger.bal(&pot_account(&pot, "USDT")), "0");
-    assert_eq!((total(&m.ledger, &usdt), total(&m.ledger, &btc)), before);
-    assert_eq!(
-        count(
-            &db,
-            &format!(
-                "SELECT count(*)::bigint FROM bank.spaces WHERE user_id = '{HEIR}' AND asset_id = 'BTC' AND kind = 'primary'"
-            )
-        ),
-        1
-    );
-
-    let keys: Vec<String> = db
-        .client()
-        .query(
-            "SELECT idempotency_key FROM bank.recovery_sweeps ORDER BY 1",
-            &[],
-        )
-        .unwrap()
-        .iter()
-        .map(|r| r.get(0))
-        .collect();
-    assert_eq!(keys.len(), 3);
-    for key in &keys {
-        let prefix = format!("bank.transfer.recovery:{claim}:");
-        assert!(key.starts_with(&prefix) && key.ends_with(":0"), "{key}");
-        assert!(m.ledger.has_key(key), "{key}");
-    }
-
+    assert_eq!(field(&c, "executedAt"), Json::Null);
     let again = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(field(&again, "round"), Json::Null);
-    assert!(list(&again, "sweeps").is_empty());
-    assert_eq!(text(&field(&again, "claim"), "status"), "executed");
-    assert_eq!(field(&field(&again, "claim"), "round"), Json::int(1));
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "105");
-
-    m.ledger.fund(OWNER, "USDT", "12");
-    let later = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(field(&later, "round"), Json::int(1));
-    assert_eq!(
-        rows(&list(&later, "sweeps"), &["assetId", "amount", "status"]),
-        [r#"["USDT","12","posted"]"#]
-    );
-    assert_eq!(field(&field(&later, "claim"), "round"), Json::int(2));
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "117");
-    let key: String = db
-        .client()
-        .query_one(
-            "SELECT idempotency_key FROM bank.recovery_sweeps WHERE round = 1",
-            &[],
-        )
-        .unwrap()
-        .get(0);
-    assert!(key.ends_with(":1"), "{key}");
+    assert_eq!(field(&again, "round"), Json::int(1));
+    assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "100");
 }
 
 #[test]
-fn free_value_moves_while_held_value_stays_and_a_later_round_moves_it_once_released() {
-    let Some(db) = db() else { return };
-    let m = mount(&db, &[(HEIR, NOTICE)]);
-    m.ledger.fund(OWNER, "USDT", "100");
-    let hold = account("user", OWNER, "USDT", "hold", Some("order:test-order-1"));
-    m.ledger.shift(&user(OWNER, "USDT"), &hold, "10");
-    let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
-    let listed = estates(&m.door, HEIR);
-    let e = &list(&listed, "estates")[0];
-    assert_eq!(
-        rows(&list(e, "held"), &["assetId", "kind", "amount"]),
-        [r#"["USDT","hold","10"]"#]
-    );
-    assert!(list(e, "blockers").is_empty());
-    let first = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(
-        rows(
-            &list(&first, "sweeps"),
-            &["assetId", "amount", "status", "spaceId"]
-        ),
-        [r#"["USDT","90","posted",null]"#]
-    );
-    assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "0");
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "90");
-    let after = estates(&m.door, HEIR);
-    assert_eq!(
-        rows(&list(&list(&after, "estates")[0], "held"), &["amount"]),
-        [r#"["10"]"#]
-    );
-    m.ledger.shift(&hold, &user(OWNER, "USDT"), "10");
-    let later = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(
-        rows(&list(&later, "sweeps"), &["assetId", "amount", "status"]),
-        [r#"["USDT","10","posted"]"#]
-    );
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "100");
-}
-
-#[test]
-fn a_crash_after_the_plan_resumes_the_same_keys_and_never_posts_twice() {
-    let Some(db) = db() else { return };
-    let m = mount(&db, &[(HEIR, NOTICE)]);
-    m.ledger.fund(OWNER, "USDT", "100");
-    m.ledger.fund(OWNER, "BTC", "2");
-    let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
-    m.ledger.faults(|f| f.fail_next = 1);
-    let crashed = execute_as(&m.door, HEIR, &claim);
-    assert_eq!(crashed.0, 500, "{}", crashed.1.compact());
-    assert_eq!(refused(&crashed).1, "INTERNAL_SERVER_ERROR");
-    let statuses: Vec<String> = db
-        .client()
-        .query(
-            "SELECT status FROM bank.recovery_sweeps ORDER BY account_key",
-            &[],
-        )
-        .unwrap()
-        .iter()
-        .map(|r| r.get(0))
-        .collect();
-    assert!(statuses.iter().any(|s| s == "pending"), "{statuses:?}");
-    let (status, round): (String, i32) = {
-        let r = db
-            .client()
-            .query_one("SELECT status, round FROM bank.recovery_claims", &[])
-            .unwrap();
-        (r.get(0), r.get(1))
-    };
-    assert_eq!((status.as_str(), round), ("open", 0));
-
-    m.ledger.fund(OWNER, "USDT", "1");
-    let resumed = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(field(&resumed, "round"), Json::int(0));
-    assert_eq!(
-        rows(&list(&resumed, "sweeps"), &["status"]),
-        [r#"["posted"]"#, r#"["posted"]"#]
-    );
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "100");
-    assert_eq!(m.ledger.bal(&user(HEIR, "BTC")), "2");
-    assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "1");
-    let next = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(
-        rows(&list(&next, "sweeps"), &["assetId", "amount"]),
-        [r#"["USDT","1"]"#]
-    );
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "101");
-}
-
-#[test]
-fn value_gone_between_the_plan_and_the_post_settles_that_row_refused_and_the_next_round_takes_what_is_left()
- {
-    let Some(db) = db() else { return };
-    let m = mount(&db, &[(HEIR, NOTICE)]);
-    m.ledger.fund(OWNER, "USDT", "100");
-    let pot = named_pot(&db, &m.ledger, OWNER, "TEST Pot", "40");
-    let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
-    m.ledger
-        .faults(|f| f.drain = Some((pot.clone(), OWNER.to_owned())));
-    let done = data(execute_as(&m.door, HEIR, &claim));
-    let sweeps = list(&done, "sweeps");
-    let pot_row = sweeps
-        .iter()
-        .find(|s| text(s, "ownerType") == "subaccount")
-        .unwrap();
-    assert_eq!(text(pot_row, "status"), "refused");
-    assert_eq!(text(pot_row, "refusalCode"), "ledger.insufficient_funds");
-    assert_eq!(text(&field(&done, "claim"), "status"), "executed");
-    assert_eq!(field(&field(&done, "claim"), "round"), Json::int(1));
-    let next = data(execute_as(&m.door, HEIR, &claim));
-    assert!(
-        list(&next, "sweeps")
-            .iter()
-            .all(|s| text(s, "status") == "posted")
-    );
-    assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "0");
-    assert_eq!(m.ledger.bal(&pot_account(&pot, "USDT")), "0");
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "100");
-}
-
-#[test]
-fn a_round_another_call_already_posted_is_not_planned_again_new_value_goes_in_the_next_round() {
-    let Some(db) = db() else { return };
-    let m = mount(&db, &[(HEIR, NOTICE)]);
-    m.ledger.fund(OWNER, "USDT", "100");
-    let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
-    data(execute_as(&m.door, HEIR, &claim));
-    db.client()
-        .execute(
-            "UPDATE bank.recovery_claims SET round = 0 WHERE id = $1::text::uuid",
-            &[&claim],
-        )
-        .unwrap();
-    m.ledger.fund(OWNER, "USDT", "3");
-    let next = data(execute_as(&m.door, HEIR, &claim));
-    assert_eq!(field(&next, "round"), Json::int(1));
-    assert_eq!(
-        rows(&list(&next, "sweeps"), &["amount", "status"]),
-        [r#"["3","posted"]"#]
-    );
-    assert_eq!(field(&field(&next, "claim"), "round"), Json::int(2));
-    assert_eq!(m.ledger.bal(&user(HEIR, "USDT")), "103");
-}
-
-#[test]
-fn a_ledger_refusal_that_proves_nothing_posted_settles_the_row_and_a_claim_that_moved_nothing_stays_open()
- {
-    for code in ["ledger.invalid_entry", "ledger.frozen"] {
-        let Some(db) = db() else { return };
-        let m = mount(&db, &[(HEIR, NOTICE)]);
-        m.ledger.faults(|f| f.refuse = Some(code));
-        m.ledger.fund(OWNER, "USDT", "100");
-        let claim = text(&data(open_as(&m.door, HEIR, OWNER)), "claimId");
-        let done = data(execute_as(&m.door, HEIR, &claim));
-        assert_eq!(
-            rows(&list(&done, "sweeps"), &["status", "refusalCode"]),
-            [format!(r#"["refused","{code}"]"#)]
-        );
-        let c = field(&done, "claim");
-        assert_eq!(text(&c, "status"), "open");
-        assert_eq!(field(&c, "round"), Json::int(1));
-        assert_eq!(field(&c, "executedAt"), Json::Null);
-        let again = data(execute_as(&m.door, HEIR, &claim));
-        assert_eq!(field(&again, "round"), Json::int(1));
-        assert_eq!(m.ledger.bal(&user(OWNER, "USDT")), "100");
-    }
-}
-
-#[test]
-fn the_door_built_from_the_environment_moves_nothing_until_a_ledger_post_door_is_wired() {
+fn the_door_built_from_the_environment_moves_nothing_until_a_ledger_is_wired() {
     let Some(db) = db() else { return };
     let identity = Identity::new(&[(HEIR, NOTICE)]);
     let mut wiring = Wiring::from_env(&env()).unwrap();
@@ -968,7 +661,7 @@ fn the_door_built_from_the_environment_moves_nothing_until_a_ledger_post_door_is
     let answer = execute_as(&b, HEIR, &claim);
     assert_eq!(answer.0, 500, "{}", answer.1.compact());
     let message = text(answer.1.get("error").unwrap(), "message");
-    assert!(message.contains("slice is not ported"), "{message}");
+    assert!(message.starts_with("Bank operation failed"), "{message}");
     assert_eq!(
         count(&db, "SELECT count(*)::bigint FROM bank.recovery_sweeps"),
         0

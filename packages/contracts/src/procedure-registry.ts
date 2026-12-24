@@ -1916,7 +1916,6 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   m_support_read_grants.SUPPORT_GRANT_READ,
   m_support_read_grants.SUPPORT_READ_ACCESS,
   m_support_read_grants.SUPPORT_CUSTOMER_BALANCE_READ,
-  m_support_read_grants.SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
   m_support_read_grants.SUPPORT_VENUE_WITHDRAWALS_READ,
   m_support_read_grants.SUPPORT_VENUE_LINKS_READ,
   m_support_read_grants.SUPPORT_LINKED_RECORDS_READ,
@@ -1977,14 +1976,11 @@ const part_trade_admin_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_algo_procedures: readonly ProcedureRecord[] = [
   m_trade_algo_procedures.TRADE_ALGO_PROGRESS,
-  m_trade_algo_procedures.TRADE_ALGO_PREVIEW_TWAP_SIZES,
-  m_trade_algo_procedures.TRADE_ALGO_RESULT,
   m_trade_algo_procedures.TRADE_ALGO_GET,
   m_trade_algo_procedures.TRADE_ALGO_PAUSE,
   m_trade_algo_procedures.TRADE_ALGO_RESUME,
   m_trade_algo_procedures.TRADE_ALGO_CANCEL,
   m_trade_algo_procedures.TRADE_ALGO_POLICY,
-  m_trade_algo_procedures.TRADE_ALGO_CREATE_TWAP,
   m_trade_algo_procedures.TRADE_ALGO_LIST,
 ];
 
@@ -1996,12 +1992,7 @@ const part_trade_auto_top_up_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_trade_bots_procedures: readonly ProcedureRecord[] = [
-  m_trade_bots_procedures.TRADE_BOTS_GRID_SETUP,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_PRESETS,
   m_trade_bots_procedures.TRADE_BOTS_GRID_STOP,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_TOP_UP_FREE,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_TOP_UP,
-  m_trade_bots_procedures.TRADE_BOTS_GRID_MODIFY,
   m_trade_bots_procedures.TRADE_BOTS_GRID_WITHDRAW_PROFIT,
   m_trade_bots_procedures.TRADE_BOTS_GRID_CREATE,
   m_trade_bots_procedures.TRADE_BOTS_GRID_GET,
@@ -2082,11 +2073,7 @@ const part_trade_desk_snapshot: readonly ProcedureRecord[] = [m_trade_desk_snaps
 
 const part_trade_entry_exits_procedures: readonly ProcedureRecord[] = [m_trade_entry_exits_procedures.ENTRY_EXITS_LIST];
 
-const part_trade_grid_procedures: readonly ProcedureRecord[] = [
-  m_trade_grid_procedures.GRID_SUBMIT_PERMISSION,
-  m_trade_grid_procedures.GRID_SET_EXITS,
-  m_trade_grid_procedures.GRID_SET_IDLE_YIELD,
-];
+const part_trade_grid_procedures: readonly ProcedureRecord[] = [m_trade_grid_procedures.GRID_SUBMIT_PERMISSION];
 
 const part_trade_headlines_procedures: readonly ProcedureRecord[] = [m_trade_headlines_procedures.TRADE_HEADLINES];
 
@@ -2113,7 +2100,6 @@ const part_trade_options_volume_procedures: readonly ProcedureRecord[] = [m_trad
 
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   m_trade_otc_procedures.TRADE_OTC_MAKERS_LIST,
-  m_trade_otc_procedures.TRADE_OTC_ACCEPT,
   m_trade_otc_procedures.TRADE_OTC_SETTLE,
   m_trade_otc_procedures.TRADE_OTC_CONVERT_BOUNDS,
   m_trade_otc_procedures.TRADE_OTC_CONVERT_QUOTE,
@@ -2147,9 +2133,6 @@ const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
 const part_trade_rfq_procedures: readonly ProcedureRecord[] = [
   m_trade_rfq_procedures.TRADE_RFQ_GET,
   m_trade_rfq_procedures.TRADE_RFQ_ACCEPT,
-  m_trade_rfq_procedures.TRADE_RFQ_EXPIRE,
-  m_trade_rfq_procedures.TRADE_RFQ_QUOTE,
-  m_trade_rfq_procedures.TRADE_RFQ_BOARD,
 ];
 
 const part_trade_risk_alerts_procedures: readonly ProcedureRecord[] = [

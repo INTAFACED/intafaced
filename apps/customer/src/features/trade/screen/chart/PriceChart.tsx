@@ -317,7 +317,19 @@ export function PriceChart({
   countsDown.current = showsCountdown(look);
   const ownColour = () => (colourToken ? boxColours(host.current)(colourToken) || null : null);
 
-  const seriesScene = useRestart([mode, tickSize, language, symbol, upColor, accessibleColours]);
+  const formatRef = useRef(priceFormat(tickSize, language));
+  formatRef.current = priceFormat(tickSize, language);
+  const clearanceRef = useRef<ReturnType<typeof tickClearance> | null>(null);
+  const symbolRef = useRef(symbol);
+  symbolRef.current = symbol;
+  const tickSizeRef = useRef(tickSize);
+  tickSizeRef.current = tickSize;
+  const languageRef = useRef(language);
+  languageRef.current = language;
+  const appliedMarket = useRef('');
+  const hostedTick = useRef(tickSize);
+
+  const seriesScene = useRestart([mode, upColor, accessibleColours]);
   useChartPart<ChartApiLike, SeriesApi>(ready > 0 ? chart.current : null, seriesScene, {
     draw: (api, replaced) => {
       const lib = engine.current;
@@ -325,23 +337,25 @@ export function PriceChart({
       const c = readColors(host.current);
       main.current = null;
       if (replaced) api.removeSeries(replaced);
-      if (scaledFor.current !== symbol) {
+      if (scaledFor.current !== symbolRef.current) {
         api.applyOptions({ rightPriceScale: { autoScale: true } });
         for (const drawnForTheLastMarket of [volume.current, ...averages.current]) drawnForTheLastMarket?.setData([]);
       }
-      scaledFor.current = symbol;
+      scaledFor.current = symbolRef.current;
+      hostedTick.current = tickSizeRef.current;
+      appliedMarket.current = `${symbolRef.current}:${tickSizeRef.current}:${languageRef.current}`;
       lines.current = [];
       shown.current = null;
-      const format = priceFormat(tickSize, language);
       let own: SeriesApi | null = null;
       const clearance = tickClearance(
         () => (own && main.current === own ? own : null),
         PRICE_AXIS_TYPE,
-        (price) => own?.priceFormatter().format(price) ?? format.formatter(price),
+        (price) => own?.priceFormatter().format(price) ?? formatRef.current.formatter(price),
         (tickmarksFormatter) => own?.applyOptions({ priceFormat: { tickmarksFormatter } }),
         () => countsDown.current,
       );
-      const clearOfTags = { ...format, tickmarksFormatter: clearance.formatter };
+      clearanceRef.current = clearance;
+      const clearOfTags = { ...formatRef.current, tickmarksFormatter: clearance.formatter };
       own = main.current = api.addSeries(lib[SERIES_KIND[mode]], {
         ...seriesColours(mode, c, ownColour()),
         priceFormat: clearOfTags,
@@ -349,9 +363,51 @@ export function PriceChart({
       });
       own.attachPrimitive(clearance.primitive);
       averages.current.forEach((s) => s.applyOptions({ visible: !closesOnly(mode), priceFormat: clearOfTags }));
-      if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
+      if (host.current)
+        handHost.current?.({
+          lib,
+          chart: api,
+          main: main.current,
+          element: host.current,
+          tickSize: tickSizeRef.current,
+          symbol: symbolRef.current,
+        });
       setReady((n) => n + 1);
       return own;
+    },
+    erase: () => {},
+  });
+
+  const marketScene = useRestart([symbol, tickSize, language, ready]);
+  useChartPart(main, marketScene, {
+    draw: () => {
+      const api = chart.current;
+      const lib = engine.current;
+      const series = main.current;
+      const clearance = clearanceRef.current;
+      if (!api || !lib || !series || !clearance) return null;
+      const nextKey = `${symbol}:${tickSize}:${language}`;
+      if (appliedMarket.current === nextKey) return null;
+      appliedMarket.current = nextKey;
+      const clearOfTags = { ...formatRef.current, tickmarksFormatter: clearance.formatter };
+      series.applyOptions({ priceFormat: clearOfTags });
+      averages.current.forEach((s) => s.applyOptions({ priceFormat: clearOfTags }));
+      const symbolChanged = scaledFor.current !== symbol;
+      const tickChanged = hostedTick.current !== tickSize;
+      if (symbolChanged) {
+        scaledFor.current = symbol;
+        api.applyOptions({ rightPriceScale: { autoScale: true } });
+        series.setData([]);
+        for (const drawnForTheLastMarket of [volume.current, ...averages.current]) drawnForTheLastMarket?.setData([]);
+        for (const line of lines.current) series.removePriceLine(line);
+        lines.current = [];
+        shown.current = null;
+      }
+      if (symbolChanged || tickChanged) {
+        hostedTick.current = tickSize;
+        if (host.current) handHost.current?.({ lib, chart: api, main: series, element: host.current, tickSize, symbol });
+      }
+      return null;
     },
     erase: () => {},
   });
@@ -426,7 +482,7 @@ export function PriceChart({
         title: order.axisOnly ? '' : (order.title ?? (order.side === 'buy' ? labels.buy : labels.sell)),
       }));
     },
-    useRestart([orderLines, ready, labels.buy, labels.sell, summit]),
+    useRestart([orderLines, ready, labels.buy, labels.sell, summit, symbol]),
   );
 
   useSeriesMarkers(
@@ -442,7 +498,7 @@ export function PriceChart({
         { buy: labels.buy.charAt(0), sell: labels.sell.charAt(0) },
       );
     },
-    useRestart([fills, fills.length > 0 ? candles : null, interval, ready, labels.buy, labels.sell]),
+    useRestart([fills, fills.length > 0 ? candles : null, interval, ready, labels.buy, labels.sell, symbol]),
   );
 
   const lookKey = JSON.stringify(look);

@@ -3,7 +3,6 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { parseAmount } from '@intafaced/ledger-client';
 import { createTradeRouter } from '../router.js';
 import type { TradeService } from '../spot/trade-service.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -38,27 +37,11 @@ function headers(): Record<string, string> {
   };
 }
 
-const WIRE_QUOTE = {
-  quoteId: 'q-1',
-  symbol: 'BTC/USDT',
-  side: 'buy',
-  requestedQty: '0.0997',
-  filledQty: '0.0997',
-  bookNotional: '9.9700000',
-  userNotional: '9.994925',
-  avgPrice: '100.25',
-  fullyFilled: true,
-  convertSpreadBps: 25,
-  expiresAt: '2026-10-14T00:00:15.000Z',
-  source: { kind: 'book', symbol: 'BTC/USDT', asOf: '2026-10-14T00:00:00.000Z' },
-  inAsset: 'USDT',
-  outAsset: 'BTC',
-  inAmount: '9.994925',
-  outAmount: '0.0997',
-};
-
-async function call(input: Record<string, unknown>) {
-  const convertQuote = vi.fn(async () => WIRE_QUOTE);
+async function call(
+  input: Record<string, unknown>,
+  { path = 'convert.quote', signedIn = true }: { path?: 'convert.quote' | 'convert.accept'; signedIn?: boolean } = {},
+) {
+  const convertQuote = vi.fn(async () => undefined);
   const router = createTradeRouter({ convertQuote } as unknown as TradeService);
   const app = Fastify({ logger: false });
   await app.register(fastifyTRPCPlugin, {
@@ -69,42 +52,47 @@ async function call(input: Record<string, unknown>) {
     } satisfies FastifyTRPCPluginOptions<typeof router>['trpcOptions'],
   });
   await app.ready();
-  const res = await app.inject({
-    method: 'GET',
-    url: `/trpc/convert.quote?input=${encodeURIComponent(JSON.stringify(input))}`,
-    headers: headers(),
-  });
+  const sender = signedIn ? headers() : { 'x-intafaced-region': 'DE' };
+  const res =
+    path === 'convert.accept'
+      ? await app.inject({ method: 'POST', url: `/trpc/${path}`, headers: sender, payload: input })
+      : await app.inject({ method: 'GET', url: `/trpc/${path}?input=${encodeURIComponent(JSON.stringify(input))}`, headers: sender });
   await app.close();
-  return { convertQuote, statusCode: res.statusCode, body: res.json() as { result?: { data?: typeof WIRE_QUOTE } } };
+  return {
+    convertQuote,
+    statusCode: res.statusCode,
+    body: res.json() as { error?: { data?: { cause?: { code?: string } } }; result?: unknown },
+  };
 }
 
-describe('convert.quote wire — quoteQty (U7)', () => {
-  it('passes a spend as exact bigint quoteQty and no qty', async () => {
+describe('convert.quote wire: our own book prices nothing', () => {
+  it('refuses a spend by code, with no quote in the answer', async () => {
     const { convertQuote, statusCode, body } = await call({ symbol: 'BTC/USDT', side: 'buy', quoteQty: '10' });
-    expect(statusCode).toBe(200);
-    expect(convertQuote).toHaveBeenCalledWith(expect.anything(), {
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      qty: undefined,
-      quoteQty: parseAmount('10'),
-    });
-    expect(body.result?.data?.inAmount).toBe('9.994925');
+    expect(statusCode).toBe(503);
+    expect(convertQuote).not.toHaveBeenCalled();
+    expect([body.error?.data?.cause?.code, body.result]).toEqual(['trade.convert_disabled', undefined]);
   });
 
-  it('keeps the base-amount shape unchanged', async () => {
-    const { convertQuote, statusCode } = await call({ symbol: 'BTC/USDT', side: 'buy', qty: '0.5' });
-    expect(statusCode).toBe(200);
-    expect(convertQuote).toHaveBeenCalledWith(expect.anything(), {
-      symbol: 'BTC/USDT',
-      side: 'buy',
-      qty: parseAmount('0.5'),
-      quoteQty: undefined,
-    });
+  it('refuses a base amount the same way', async () => {
+    const { convertQuote, statusCode, body } = await call({ symbol: 'BTC/USDT', side: 'buy', qty: '0.5' });
+    expect([statusCode, body.error?.data?.cause?.code]).toEqual([503, 'trade.convert_disabled']);
+    expect(convertQuote).not.toHaveBeenCalled();
   });
 
   it('rejects a malformed spend before the service is called', async () => {
     const { convertQuote, statusCode } = await call({ symbol: 'BTC/USDT', side: 'buy', quoteQty: '-1' });
     expect(statusCode).toBe(400);
     expect(convertQuote).not.toHaveBeenCalled();
+  });
+
+  it('an anonymous caller is refused before anything else', async () => {
+    const { statusCode, body } = await call({ symbol: 'BTC/USDT', side: 'buy', qty: '1' }, { signedIn: false });
+    expect([statusCode, body.result]).toEqual([401, undefined]);
+  });
+
+  it('rejects a symbol that is too short, and an accept that names no quote', async () => {
+    expect((await call({ symbol: 'B', side: 'buy', qty: '1' })).statusCode).toBe(400);
+    const accept = { symbol: 'BTC/USDT', side: 'buy', qty: '1', clientConvertId: 'no-quote' };
+    expect((await call(accept, { path: 'convert.accept' })).statusCode).toBe(400);
   });
 });

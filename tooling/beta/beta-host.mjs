@@ -15,15 +15,13 @@ import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
 import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
-import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_BALANCE_NODE, HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 import { processRecordMatches, readProcessIdentity } from '../scripts/local-test-state.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
-const LAUNCH_CUSTODY_FILE = fileURLToPath(new URL('../scripts/launch-custody.mjs', import.meta.url));
-const selfHash = () => `${fileHash(SELF)}:${fileHash(LAUNCH_CUSTODY_FILE)}`;
+const selfHash = () => fileHash(SELF);
 
 export { BETA_SLOT };
 export const BETA_LINK = `http://localhost:${3210 + 1000 * BETA_SLOT}/`;
@@ -115,7 +113,6 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
     LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
     ...(ceiling === null ? {} : { LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: String(ceiling) }),
-    LOCAL_STACK_CUSTODY_LAYER: LAUNCH_CUSTODY_LAYER,
     LOCAL_STACK_PROFILE: 'launch-desk',
     LOCAL_STACK_CHAIN_HISTORY: '3600',
     LOCAL_STACK_WS_MAX_CONNECTIONS: BETA_WS_SOCKETS,
@@ -124,8 +121,6 @@ const betaStackSettings = (ceiling) =>
     LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS: BETA_REFRESH_RECOVERY_SECONDS,
     LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS: 'test',
   });
-const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
-export const BETA_CUSTODY = BETA_STACK_SETTINGS.LOCAL_STACK_CUSTODY_LAYER;
 export function ownerWalkEmail(paths) {
   let raw;
   try {
@@ -174,26 +169,6 @@ function settingsChanged(paths, ceiling) {
   } catch {
     return true;
   }
-}
-
-function bookOnOtherCustody(paths, custody = BETA_CUSTODY) {
-  const ledger = readJson(path.join(paths.state, 'run', 'processes.json'), {})?.ledger;
-  if (!ledger || !fs.existsSync(path.join(paths.state, 'data', 'postgres'))) return null;
-  const layer = ledger.custodyLayer ?? 'on';
-  return layer === custody ? null : layer;
-}
-
-function moveBookAside(paths, layer, now = new Date()) {
-  const from = path.join(paths.state, 'data');
-  const to = path.join(
-    paths.state,
-    `data-custody-${layer}-${now
-      .toISOString()
-      .replace(/[-:]/g, '')
-      .replace(/\.\d+Z$/, 'Z')}`,
-  );
-  fs.renameSync(from, to);
-  return `custody: the database was served custody ${layer}, so it is kept at ${to} and the stack starts on a fresh one (custody ${BETA_CUSTODY})`;
 }
 
 const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
@@ -326,7 +301,7 @@ export function listeningSockets(text) {
 
 const loopbackListen = (host) => host.startsWith('127.') || host === '::1' || host.startsWith('::ffff:127.');
 
-export function fundsCheck({ records, readEnviron, readListeners = () => null, page, allow = NO_HOSTS, custody = null }) {
+export function fundsCheck({ records, readEnviron, readListeners = () => null, page, allow = NO_HOSTS }) {
   const findings = [];
   const passes = [];
   const named = Object.entries(records ?? {}).filter(([, r]) => Number.isInteger(r?.pid));
@@ -348,17 +323,6 @@ export function fundsCheck({ records, readEnviron, readListeners = () => null, p
     }
   }
   if (named.length && read === 0) findings.push('no running process could be read');
-  if (custody && named.length) {
-    const carriers = named.filter(([name, r]) => name === 'ledger' || r.custodyLayer !== undefined);
-    const unlike = carriers.filter(([, r]) => (r.custodyLayer ?? 'on') !== custody);
-    for (const [name, r] of unlike)
-      findings.push(
-        `${name} (pid ${r.pid}): runs LEDGER_CUSTODY_LAYER ${r.custodyLayer ?? 'unrecorded (on)'}, not ${custody} as launch does`,
-      );
-    if (!carriers.some(([name]) => name === 'ledger')) findings.push('no svc-ledger record: its custody switch could not be read');
-    else if (unlike.length === 0)
-      passes.push(`${carriers.map(([name]) => name).join(', ')}: LEDGER_CUSTODY_LAYER ${custody}, as launch runs it`);
-  }
   const where = allow.size ? 'this machine, a reserved name or the hosted allow list' : 'this machine or a reserved name';
   if (clean) passes.push(`${clean} of ${read} running processes: every address in their environments is ${where}`);
   if (read) passes.push(`the ${read} running processes: ${running.join(', ')}`);
@@ -422,26 +386,9 @@ function getText(url, { refusals = false } = {}) {
   });
 }
 
-async function checkStack(state, link, allow = NO_HOSTS, custody = null) {
+async function checkStack(state, link, allow = NO_HOSTS) {
   const records = readJson(path.join(state, 'run', 'processes.json'), {});
-  return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow, custody });
-}
-
-export function readied({ markets, tickers }) {
-  let list;
-  let prices;
-  try {
-    list = JSON.parse(markets ?? '');
-    prices = JSON.parse(tickers ?? '');
-  } catch {
-    return { ok: false, why: 'the market list or the prices did not answer' };
-  }
-  if (!Array.isArray(list) || !prices || typeof prices !== 'object')
-    return { ok: false, why: 'the market list or the prices did not answer' };
-  const priced = list.filter((m) => m && m.test !== true && Number.isFinite(Number.parseFloat(prices[m.symbol]?.last)));
-  return priced.length
-    ? { ok: true, why: `${priced.length} of ${list.length} markets have a price` }
-    : { ok: false, why: `none of ${list.length} markets that are not TEST pairs has a price yet` };
+  return fundsCheck({ records, readEnviron, readListeners, page: await getText(link), allow });
 }
 
 export function venueReadied(text) {
@@ -466,10 +413,8 @@ export function venueReadied(text) {
     : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
 }
 
-export async function readiedNow(link, custody = BETA_CUSTODY) {
-  if (custody === 'off') return venueReadied(await getText(`${link}api/v1/venue/tickers`, { refusals: true }));
-  const [markets, tickers] = await Promise.all([getText(`${link}api/v1/markets?limit=500`), getText(`${link}api/v1/tickers?limit=500`)]);
-  return readied({ markets, tickers });
+export async function readiedNow(link) {
+  return venueReadied(await getText(`${link}api/v1/venue/tickers`, { refusals: true }));
 }
 
 export const READY_WAIT_MS = 5 * 60_000;
@@ -915,7 +860,7 @@ function buildFronts(into) {
 const roundIo = {
   git,
   run,
-  check: (state, link) => checkStack(state, link, BETA_ROUND_HOSTS, BETA_CUSTODY),
+  check: (state, link) => checkStack(state, link, BETA_ROUND_HOSTS),
   readied: readiedNow,
   proven: provenNow,
   gate: passedNow,
@@ -1040,9 +985,8 @@ export async function round(paths = betaPaths(), io = {}) {
   const chain = anvil(paths);
   log(paths, chain.line);
   const settingsNew = settingsChanged(paths, paidCeiling);
-  const otherCustody = bookOnOtherCustody(paths);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
-  const whole = chain.fresh || settingsNew || Boolean(otherCustody);
+  const whole = chain.fresh || settingsNew;
   const halfBuilt = readJson(path.join(paths.state, 'build-stamp.json'), {})?.head === null;
   const moves = step === 'update' || resumed || (prev.state === 'up' && (prev.sha !== head || halfBuilt));
   // While the next version is installed and built, the one that serves goes on serving, and the switch holds what people ask
@@ -1083,13 +1027,12 @@ export async function round(paths = betaPaths(), io = {}) {
     if (underway?.phase === 'building') writeStatus(paths, (underway = { ...underway, phase: 'going-live' }), provider);
     else if (serving()) updating(moving, prev.sha, sha, 'going-live');
   };
-  // Before the first launch on new settings the stack stops whole, and a book of the other custody goes aside.
+  // Before the first launch on new settings the stack stops whole.
   let settled = !whole;
   const settle = async () => {
     if (settled) return;
     settled = true;
     await stopStack(paths, run, reapAnvil);
-    if (otherCustody) log(paths, moveBookAside(paths, otherCustody, new Date(now())));
   };
   if (beside) {
     const why = `${next.slice(0, 9)} is built beside it, then the beta switches`;
@@ -1177,7 +1120,7 @@ export async function round(paths = betaPaths(), io = {}) {
   };
 
   if (chain.fresh) log(paths, 'anvil: new or changed, so the stack is stopped and started whole on its TEST chain');
-  else if (settingsNew || otherCustody)
+  else if (settingsNew)
     log(paths, `settings: ${settingsLine(paths, paidCeiling)} are new, so the stack is stopped and started whole on them`);
   if (step === 'update') {
     const co = git(paths.checkout, 'checkout', '--quiet', '--detach', target);
@@ -1457,9 +1400,9 @@ async function serve(paths) {
     }
     if (SELF.startsWith(paths.checkout + path.sep) && selfHash() !== mine) {
       if (selfRestart() === 'restart') {
-        log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; systemd starts the new copy now');
+        log(paths, 'serve: beta-host.mjs changed on main; systemd starts the new copy now');
         await new Promise((r) => setTimeout(r, 30_000));
-      } else log(paths, 'serve: beta-host.mjs or launch-custody.mjs changed on main; exiting so the new copy starts');
+      } else log(paths, 'serve: beta-host.mjs changed on main; exiting so the new copy starts');
       process.exit(0);
     }
     await waitForRound(paths, {
@@ -1597,7 +1540,7 @@ async function main(argv) {
     const marker = readJson(path.join(state, 'LOCAL-TEST-STACK.json'), {});
     const link = state === paths.state || !marker.ports?.customer ? BETA_LINK : `http://127.0.0.1:${marker.ports.customer}/`;
     const allow = state === paths.state ? BETA_ROUND_HOSTS : NO_HOSTS;
-    const c = await checkStack(state, link, allow, state === paths.state ? BETA_CUSTODY : null);
+    const c = await checkStack(state, link, allow);
     for (const l of c.lines) console.log(l);
     process.exit(c.ok ? 0 : 1);
   }

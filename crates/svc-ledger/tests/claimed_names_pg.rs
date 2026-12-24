@@ -18,7 +18,6 @@ const SEED_KEY: &str = "test:claimed-names:seed-1";
 const SHARED_ONLY: Setup<'static> = Setup {
     mode: None,
     services: &[],
-    custody_on: false,
 };
 
 fn production() -> Option<(TestDb, Kit)> {

@@ -15,7 +15,6 @@ import {
   betaPaths,
   ensureAnvil,
   provenHead,
-  readied,
   round,
   statusLine,
   syncFront,
@@ -28,7 +27,7 @@ import { holdOf } from './beta-front.mjs';
 const OLD = 'a'.repeat(40);
 const CEILING = 400;
 const settingsFor = (ceiling) =>
-  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_TRADE_DEVELOPER_HOSTS=off LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE=off LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS=off LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test`;
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_VENUE_LISTINGS=traded LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_DESK_OUTSIDE_SOURCES=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_HOSTS=off LOCAL_STACK_SUPPORT_OFFICIAL_CHANNELS=off LOCAL_STACK_SUPPORT_MULE_POLICY=off LOCAL_STACK_TRADE_DEVELOPER_HOSTS=off LOCAL_STACK_TRADE_DEVELOPER_REGIONAL_RULE=off LOCAL_STACK_TRADE_DEVELOPER_DATA_TERMS=off LOCAL_STACK_TRADE_DEVELOPER_BOT_POLICY=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600 LOCAL_STACK_WS_MAX_CONNECTIONS=1000 LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS=1000 LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS=86400 LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS=600 LOCAL_STACK_SUPPORT_ATTACHMENT_LIMITS=test`;
 const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const THIRD = 'c'.repeat(40);
@@ -131,7 +130,7 @@ function fakes(
   return { io, seen };
 }
 
-test("readied with custody off reads the venue's own prices, since our own book's markets have none at launch (#11019)", () => {
+test("readied reads the venue's own prices (#11019)", () => {
   const live = JSON.stringify({
     venueId: 'hyperliquid-testnet',
     value: {
@@ -149,38 +148,6 @@ test("readied with custody off reads the venue's own prices, since our own book'
   assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null } } })).ok, false);
   assert.equal(venueReadied(JSON.stringify({ code: 'trade.user_venue_off' })).ok, false);
   assert.equal(venueReadied(null).ok, false);
-  assert.equal(
-    readied({ markets: JSON.stringify([{ symbol: 'BTC/USDC', test: false }]), tickers: JSON.stringify({ 'BTC/USDC': { last: null } }) }).ok,
-    false,
-  );
-});
-
-test('a database served custody on is kept aside once, so svc-ledger starts custody off on a fresh book (#11019)', async () => {
-  const paths = home();
-  const records = (custodyLayer) =>
-    fs.writeFileSync(path.join(paths.state, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1, custodyLayer } }));
-  fs.mkdirSync(path.join(paths.state, 'run'), { recursive: true });
-  fs.mkdirSync(path.join(paths.state, 'data', 'postgres'), { recursive: true });
-  fs.writeFileSync(path.join(paths.state, 'data', 'postgres', 'PG_VERSION'), '16\n');
-  records('on');
-  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, upSince: '2026-11-23T04:00:00Z' }));
-  const { io, seen } = fakes(paths, { target: OLD });
-  const end = await round(paths, io);
-  assert.equal(end.state, 'up');
-  assert.deepEqual(seen.map((s) => s.step).slice(0, 2), ['stop', 'launch'], 'stopped whole before the move, then launched');
-  assert.equal(fs.existsSync(path.join(paths.state, 'data')), false, 'the custody-on database no longer serves');
-  const kept = fs.readdirSync(paths.state).filter((n) => n.startsWith('data-custody-on-'));
-  assert.equal(kept.length, 1);
-  assert.equal(fs.readFileSync(path.join(paths.state, kept[0], 'postgres', 'PG_VERSION'), 'utf8'), '16\n', 'kept, never deleted');
-  assert.match(
-    fs.readFileSync(paths.log, 'utf8'),
-    /custody: the database was served custody on, so it is kept at .*data-custody-on-\d{8}T\d{6}Z/,
-  );
-  fs.mkdirSync(path.join(paths.state, 'data', 'postgres'), { recursive: true });
-  records('off');
-  await round(paths, fakes(paths, { target: OLD }).io);
-  assert.equal(fs.existsSync(path.join(paths.state, 'data', 'postgres')), true);
-  assert.equal(fs.readdirSync(paths.state).filter((n) => n.startsWith('data-custody-')).length, 1);
 });
 
 // Catches: testers thrown out by every move (23 December: five times in an hour, for 3 to 5 minutes each).
@@ -632,17 +599,30 @@ test('the journeys run ends red when a machine sent no report or was red', () =>
   const step = workflow.split('- name: Red when a shard was red or sent no report\n')[1].split(/\n {6}\S/)[0];
   assert.match(step, /if: always\(\)/);
   assert.doesNotMatch(step, /continue-on-error/);
+  assert.match(step, /FOUND: \$\{\{ steps\.merge\.outputs\.found \}\}/, 'it counts what the merge read');
   const script = step.split('run: |\n')[1];
-  const ends = (reports, shards) => {
+  const ends = (reports, shards, { last = null, own = 'success' } = {}) => {
     const temp = removedAtExit(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-shards-')));
-    fs.mkdirSync(path.join(temp, 'blobs'));
-    for (let i = 0; i < reports; i++) fs.writeFileSync(path.join(temp, 'blobs', `${i}.zip`), '');
-    const env = { ...process.env, RUNNER_TEMP: temp, SHARDS_RESULT: shards, SHARD_COUNT: '3' };
+    const said = { SHARDS_RESULT: shards, OWN_RESULT: own, SHARD_COUNT: '3' };
+    const env = { ...process.env, ...said, RUNNER_TEMP: temp, GITHUB_OUTPUT: path.join(temp, 'output') };
+    for (let i = 1; i <= reports; i++) {
+      const at = path.join(temp, 'shards', `real-app-journeys-shard-${i}`);
+      fs.mkdirSync(at, { recursive: true });
+      const report = { suites: [{ file: `J-${i}.pw.mjs` }], stats: { startTime: '2026-12-24T00:00:00Z', duration: 1 } };
+      fs.writeFileSync(path.join(at, 'report.json'), i === reports && last !== null ? last : JSON.stringify(report));
+    }
+    spawnSync(process.execPath, ['tooling/ci/shard-merge.mjs', path.join(temp, 'shards'), path.join(temp, 'journeys/report.json')], {
+      env,
+    });
+    const output = fs.existsSync(env.GITHUB_OUTPUT) ? fs.readFileSync(env.GITHUB_OUTPUT, 'utf8') : '';
+    env.FOUND = /^found=(\d+)$/m.exec(output)?.[1] ?? '';
     return spawnSync('bash', ['-e', '-c', script], { env }).status;
   };
   assert.equal(ends(3, 'success'), 0);
   assert.equal(ends(2, 'success'), 1, 'one machine sent no report');
+  assert.equal(ends(3, 'success', { last: '{"suites":[' }), 1, 'one machine sent half a report');
   assert.equal(ends(3, 'failure'), 1, 'one machine was red');
+  assert.equal(ends(3, 'success', { own: 'failure' }), 1, 'the machine with a stack of its own was red');
 });
 
 // Catches: a re-run of the served version's checks taking the beta back to an older version.

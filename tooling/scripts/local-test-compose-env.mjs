@@ -204,15 +204,12 @@ export function composeMarker(services, stackId, now = new Date()) {
     if (!published) throw new Error(`refusing: compose publishes no loopback port for ${svc}`);
     ports[name] = Number(published.published);
   }
-  const custodyLayer = services['svc-ledger']?.environment?.LEDGER_CUSTODY_LAYER ?? 'off';
-  if (custodyLayer !== 'on' && custodyLayer !== 'off') throw new Error(`refusing: svc-ledger's custody switch is "${custodyLayer}"`);
   return {
     kind: 'intafaced-local-test-stack',
     runtime: 'compose',
     warning: 'LOCAL TEST STACK — balances are test funds, not real money',
     repo: '/app',
     stackId,
-    custodyLayer,
     ports,
     database: { host: '127.0.0.1', port: ports.postgres, name: 'intafaced' },
     updatedAt: now.toISOString(),

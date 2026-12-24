@@ -10,14 +10,11 @@ use crate::support;
 use service_kit::json::Json;
 use service_kit::s2s::{Mode, legacy_headers, system_seconds};
 use support::TestDb;
-use support::door::{Kit, SECRET, Setup, fx, fx_list, migrated};
-use svc_ledger::errors::{CALLER_FORBIDDEN, CALLER_UNBOUND, UNAUTHENTICATED};
+use support::door::{Kit, SECRET, Setup, fx, migrated};
+use svc_ledger::errors::{CALLER_FORBIDDEN, UNAUTHENTICATED};
 
-const BUYBACK: [&str; 3] = [
-    "buybackOrderHold",
-    "buybackOrderHoldRelease",
-    "buybackTakerFill",
-];
+const WARNING: &str = "ledger caller binding violation";
+
 fn s(v: &Json, k: &str) -> String {
     match v.get(k) {
         Some(Json::String(t)) => t.clone(),
@@ -42,14 +39,11 @@ fn refused((status, body): (u16, Json), want: u16, code: &str) -> Json {
 }
 
 fn kit(db: &TestDb, mode: Option<Mode>, services: &[&str]) -> Kit {
-    Kit::new(
-        db,
-        &Setup {
-            mode,
-            services,
-            custody_on: true,
-        },
-    )
+    Kit::new(db, &Setup { mode, services })
+}
+
+fn warnings(k: &Kit) -> usize {
+    k.log.text().matches(WARNING).count()
 }
 
 fn counts(k: &Kit) -> Vec<(&'static str, String, u64)> {
@@ -63,93 +57,55 @@ fn total(k: &Kit) -> i64 {
         .get(0)
 }
 
-fn buyback_book(k: &Kit, set: &str, recipe: &str) {
-    for p in fx_list(&["buyback", set, "book", "funded"]) {
-        k.engine(&p);
-    }
-    if recipe != "buybackOrderHold" {
-        k.engine(&fx(&["buyback", set, "book", "held"]));
-    }
-    if recipe == "buybackTakerFill" {
-        for p in fx_list(&["buyback", set, "book", "ask"]) {
-            k.engine(&p);
-        }
-    }
-}
-
-fn buyback_body(set: &str, recipe: &str) -> Json {
-    fx(&["buyback", set, "bodies", recipe])
-}
-
 #[test]
-fn buyback_no_key_proven_service_may_post_a_buyback_recipe_and_nothing_books() {
-    // svc-token may post nothing at all, so the ledger refuses it at the door and names the door instead of the recipe.
-    let services = ["svc-trade", "svc-campaigns", "svc-token"];
-    for recipe in BUYBACK {
-        for service in services {
-            let Some(db) = migrated() else { return };
-            let k = kit(&db, Some(Mode::Dual), &services);
-            buyback_book(&k, "grant", recipe);
-            let body = buyback_body("grant", recipe);
-            let before = total(&k);
-            let err = refused(k.keyed(service, "/trpc/post", &body), 403, CALLER_FORBIDDEN);
-            assert!(
-                s(&err, "message").contains(service),
-                "{recipe} {service}: {}",
-                err.compact()
-            );
-            let named = if service == "svc-token" {
-                "may not call post"
-            } else {
-                recipe
-            };
-            assert!(
-                s(&err, "message").contains(named),
-                "{recipe} {service}: {}",
-                err.compact()
-            );
-            assert_eq!(total(&k), before, "{recipe} {service}");
-        }
-    }
-}
+fn svc_ops_reads_a_booked_key_back_but_may_not_post_and_balance_and_history_refuse_it() {
+    let Some(db) = migrated() else { return };
+    let k = kit(&db, Some(Mode::Keypair), &["svc-ops"]);
+    let funded = cb("funded");
+    k.engine(&funded);
+    let key = s(&funded, "idempotencyKey");
 
-#[test]
-fn key_required_dual_refuses_a_shared_secret_buyback_and_counts_it() {
-    for recipe in BUYBACK {
-        let Some(db) = migrated() else { return };
-        let k = kit(&db, Some(Mode::Dual), &["svc-trade"]);
-        buyback_book(&k, "bind", recipe);
-        let before = total(&k);
+    let read = booked(k.keyed(
+        "svc-ops",
+        "/trpc/txByKey",
+        &Json::obj([("idempotencyKey", Json::str(key.clone()))]),
+    ));
+    assert!(
+        read.compact().contains(&k.tx(&key).unwrap().0),
+        "{}",
+        read.compact()
+    );
+
+    let before = total(&k);
+    let deposit = fx(&["staffHold", "deposit"]);
+    refused(
+        k.keyed("svc-ops", "/trpc/post", &deposit),
+        403,
+        CALLER_FORBIDDEN,
+    );
+    assert!(k.tx(&s(&deposit, "idempotencyKey")).is_none());
+    assert_eq!(total(&k), before);
+
+    for door in ["balance", "balances", "history", "historyPage"] {
         refused(
-            k.shared("svc-trade", "/trpc/post", &buyback_body("bind", recipe)),
-            401,
-            CALLER_UNBOUND,
-        );
-        assert_eq!(total(&k), before, "{recipe}");
-        assert_eq!(
-            counts(&k),
-            [
-                ("recipe", "svc-trade".to_owned(), 1),
-                ("unbound", "svc-trade".to_owned(), 1)
-            ],
-            "{recipe}"
+            k.keyed(
+                "svc-ops",
+                &format!("/trpc/{door}"),
+                &fx(&["staffHold", "read"]),
+            ),
+            403,
+            CALLER_FORBIDDEN,
         );
     }
+    assert_eq!(total(&k), before);
 }
 
-const CALLERS: [&str; 5] = [
-    "svc-trade",
-    "svc-campaigns",
-    "svc-agents",
-    "svc-bank",
-    "svc-edge",
-];
+const CALLERS: [&str; 3] = ["svc-trade", "svc-agents", "svc-edge"];
 
 fn bound(mode: Option<Mode>) -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = kit(&db, mode, &CALLERS);
     k.engine(&fx(&["callerBinding", "funded"]));
-    k.engine(&fx(&["callerBinding", "fundedFees"]));
     Some((db, k))
 }
 
@@ -173,7 +129,7 @@ fn binding_posts_an_allowed_pair_signed_by_that_services_own_key_and_refuses_ano
             return;
         };
         refused(
-            k.keyed("svc-campaigns", "/trpc/post", &body),
+            k.keyed("svc-agents", "/trpc/post", &body),
             403,
             CALLER_FORBIDDEN,
         );
@@ -198,6 +154,37 @@ fn binding_refuses_a_spoofed_module_on_a_body_the_caller_is_otherwise_allowed_to
         err.compact()
     );
     assert!(k.tx(&s(&body, "idempotencyKey")).is_none());
+}
+
+#[test]
+fn binding_posts_the_same_fee_when_the_module_is_the_one_svc_agents_actually_sends() {
+    let Some((_db, k)) = bound(Some(Mode::Keypair)) else {
+        return;
+    };
+    let body = cb("chargeEarnAgents");
+    let tx = booked(k.keyed("svc-agents", "/trpc/post", &body));
+    assert_eq!(k.tx(&s(&body, "idempotencyKey")).unwrap().0, s(&tx, "txId"));
+}
+
+#[test]
+fn binding_counts_and_logs_an_off_list_key_signed_post_and_refuses_it_in_dual_mode_too() {
+    let Some((_db, k)) = bound(Some(Mode::Dual)) else {
+        return;
+    };
+    let body = cb("budgetFund");
+    refused(
+        k.keyed("svc-agents", "/trpc/post", &body),
+        403,
+        CALLER_FORBIDDEN,
+    );
+    assert!(k.tx(&s(&body, "idempotencyKey")).is_none());
+    assert_eq!(
+        counts(&k).iter().map(|c| c.2).sum::<u64>(),
+        1,
+        "{:?}",
+        counts(&k)
+    );
+    assert_eq!(warnings(&k), 1, "{}", k.log.text());
 }
 
 #[test]

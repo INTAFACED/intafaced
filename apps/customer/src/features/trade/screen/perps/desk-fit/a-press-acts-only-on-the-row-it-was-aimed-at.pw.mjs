@@ -114,6 +114,19 @@ test('a press where another position stood a moment ago does nothing and says so
   expect(closed(world)).toEqual([['XCRS-PERP', 'sell', '40']]);
 });
 
+// Catches: Close that does nothing right after the first position came, because the line that said "none open" had stood there.
+test('Close opens its review at once on a position that has just come into an empty list', async ({ page }) => {
+  const { account, list, close, review } = await deskWithSession(page, 1440, 900);
+  const [first] = account.positions.splice(0);
+  await expect(list.locator('tr[data-symbol]')).toHaveCount(0);
+  await page.mouse.move(600, 400);
+  await expect(list.locator('tr[data-gone]')).toHaveCount(0);
+  account.positions.push(first);
+  await close(first.symbol.replace('-PERP', '')).click();
+  await expect(review).toBeVisible();
+  await expect(page.getByTestId('list-press-refused')).toHaveCount(0);
+});
+
 // Catches: a hold that ends without a word because the position was closed elsewhere: its row took the sentence along.
 test('a position that is closed elsewhere while it is held says that nothing was sent, and it can still be read', async ({ page }) => {
   const { world, row, close, leaves } = await deskWithSession(page, 1710, 1107);

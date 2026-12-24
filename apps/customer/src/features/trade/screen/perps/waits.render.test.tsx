@@ -245,6 +245,14 @@ it('an order that goes while a finger is on the list keeps its place, and its ke
   expect(rows()).toEqual([[false, other.wait.sentence]]);
 });
 
+// Catches: an order that ended with a change of exchange and still asks on the desk, where a no is announced and changes nothing.
+it('doesn’t list an order that ended because we changed exchange, whether it had happened or not', async () => {
+  const moved = at(-0.5);
+  const over = [row('w1', { status: 'fired' }, { fired, moved }), row('w2', { status: 'expired' }, { moved })];
+  await show([...over, row('w3', { status: 'fired' }, { fired })]);
+  expect(host.querySelectorAll('[data-testid="waiting-order"]')).toHaveLength(1);
+});
+
 describe('an order that left here, or was asked for, on a connection that broke', () => {
   const TAKEN = row('w1', { status: 'fired' }, { fired, answer: 'opened', by: 'try-1' });
   const proof = { owner: OWNER, name: 'TEST-order', proof: { by: 'order', id: '0xabc', key: 'TEST-order' } };
@@ -285,6 +293,22 @@ describe('an order that left here, or was asked for, on a connection that broke'
     expect(toast()).toContain(SENTENCE);
     expect(state()).toBe(after);
     expect(asked).toEqual(after === null ? [] : [[NOTIFY_ANSWER_WAIT.path, { id: 'w1', answer: 'not_sent', by: 'try-1' }]]);
+  });
+
+  // Catches: good news that stays over the chart until somebody closes it, or a warning that leaves before it was read.
+  it.each([
+    ['good news leaves by itself', { shows: { status: 'filled', filled: '1' } }, 'did go out', false],
+    ['one that never went out stays', { settles: 'never_sent' }, 'never went out', true],
+  ])('%s', async (_name, truth, words, stays) => {
+    vi.useFakeTimers({ now: NOW });
+    const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+    Object.assign(exchange, truth);
+    kept({ is: 'lost', proof });
+    await show([TAKEN]);
+    await pass(1_000);
+    expect(toast()).toContain(words);
+    await pass(60_000);
+    expect(toast()?.includes(words) ?? false).toBe(stays);
   });
 
   it('says so and opens nothing while it isn’t known whether it went out', async () => {

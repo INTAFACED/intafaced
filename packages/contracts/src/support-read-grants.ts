@@ -110,13 +110,12 @@ export const SUPPORT_READ_ACCESS = defineProcedure({
   ],
 });
 
-const doorRefusals = (service: 'trade' | 'pay'): Refusals =>
-  Object.freeze({
-    [`${service}.unauthenticated`]: 'UNAUTHORIZED',
-    [`${service}.support_read_forbidden`]: 'FORBIDDEN',
-    [`${service}.support_read_input`]: 'BAD_REQUEST',
-    [`${service}.support_read_unavailable`]: 'SERVICE_UNAVAILABLE',
-  });
+const doorRefusals: Refusals = Object.freeze({
+  'trade.unauthenticated': 'UNAUTHORIZED',
+  'trade.support_read_forbidden': 'FORBIDDEN',
+  'trade.support_read_input': 'BAD_REQUEST',
+  'trade.support_read_unavailable': 'SERVICE_UNAVAILABLE',
+});
 
 export const SUPPORT_CUSTOMER_BALANCE_READ = defineProcedure({
   name: 'trade.support.customerBalance',
@@ -125,39 +124,12 @@ export const SUPPORT_CUSTOMER_BALANCE_READ = defineProcedure({
   method: 'POST',
   path: '/internal/support/customer-balance',
   access: { caller: 'service', callers: ['svc-support'] },
-  refusals: doorRefusals('trade'),
+  refusals: doorRefusals,
   input: z.object({ userId: z.string().guid() }).strict(),
   output: z.object({ balances: supportCustomerBalancesSchema }).strict(),
   samples: [
     { verdict: 'accept', input: { userId: USER } },
     { verdict: 'refuse', input: { userId: 'someone' } },
-  ],
-});
-
-export const SUPPORT_WITHDRAWAL_DESTINATIONS_READ = defineProcedure({
-  name: 'pay.support.withdrawalDestinations',
-  service: 'svc-pay',
-  transport: 'http',
-  method: 'POST',
-  path: '/internal/support/withdrawal-destinations',
-  access: { caller: 'service', callers: ['svc-support'] },
-  refusals: doorRefusals('pay'),
-  input: z
-    .object({
-      userId: z.string().min(1).max(128),
-      withdrawalIds: z.array(z.string().guid()).min(1).max(SUPPORT_READ_DESTINATIONS_MAX),
-    })
-    .strict(),
-  output: z
-    .object({
-      withdrawals: z
-        .array(supportWithdrawalDestinationSchema.extend({ withdrawalId: z.string().guid() }))
-        .max(SUPPORT_READ_DESTINATIONS_MAX),
-    })
-    .strict(),
-  samples: [
-    { verdict: 'accept', input: { userId: USER, withdrawalIds: [TICKET] } },
-    { verdict: 'refuse', input: { userId: USER, withdrawalIds: [] } },
   ],
 });
 
@@ -168,7 +140,7 @@ export const SUPPORT_VENUE_WITHDRAWALS_READ = defineProcedure({
   method: 'POST',
   path: '/internal/support/venue-withdrawals',
   access: { caller: 'service', callers: ['svc-support'] },
-  refusals: doorRefusals('trade'),
+  refusals: doorRefusals,
   input: z
     .object({
       userId: z.string().guid(),
@@ -199,7 +171,7 @@ export const SUPPORT_VENUE_LINKS_READ = defineProcedure({
   method: 'POST',
   path: '/internal/support/venue-links',
   access: { caller: 'service', callers: ['svc-support'] },
-  refusals: doorRefusals('trade'),
+  refusals: doorRefusals,
   input: z
     .object({
       userId: z.string().guid(),
@@ -242,7 +214,7 @@ export const SUPPORT_LINKED_RECORDS_READ = defineProcedure({
   method: 'POST',
   path: '/internal/support/linked-records',
   access: { caller: 'service', callers: ['svc-support'] },
-  refusals: doorRefusals('trade'),
+  refusals: doorRefusals,
   input: z
     .object({ userId: z.string().guid(), records: z.array(supportLinkedRecordInputSchema).min(1).max(SUPPORT_READ_DESTINATIONS_MAX) })
     .strict(),

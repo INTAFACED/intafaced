@@ -329,7 +329,6 @@ pub struct DoorConfig {
     pub clock_skew_bound_ms: Option<i64>,
     pub now_ms: fn() -> i64,
     pub log: Logger,
-    pub custody: crate::reconcile::CustodyLayer,
     pub reconcile_statement_timeout_ms: i64,
     pub posting: crate::posting::Posting,
     pub reconciliation_sources: Arc<dyn crate::controls::sources::Sources>,

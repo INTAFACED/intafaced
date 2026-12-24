@@ -68,6 +68,13 @@ async function play(seed: number): Promise<{ readonly acted: number; readonly fi
       () => market(side, { amount: size, price: worst, ...more, reduceOnly: true }),
       () => order(side, { amount: size, price: near, ...more }),
       () => order(side, { amount: size, price: near, ...more, reduceOnly: true }),
+      () =>
+        market(side, {
+          amount: size,
+          price: worst,
+          ...more,
+          trigger: { price: a(price(c, -down * d.next() * 0.02)), source: 'mark', role: 'stop_loss' },
+        }),
       () => ({
         kind: 'place_orders',
         actionKey,

@@ -4,8 +4,6 @@
  *
  *   pnpm local:stack                      start (idempotent) and print a health table
  *   pnpm local:stack:stop                 stop only the processes this script started
- *   pnpm local:fund <email|userId> <ASSET> <amount>
- *                                         credit labelled TEST funds through the real ledger
  *   node tooling/scripts/local-test-stack.mjs status
  *   node tooling/scripts/local-test-stack.mjs age-addresses <email> <hours>
  *                                         move a TEST account's saved addresses back in time (the cooling-off wait)
@@ -147,7 +145,6 @@ import {
   writeFounderPinStamp,
 } from './local-test-founders.mjs';
 import { consoleTreasuryToken, makeContext } from './local-test-gates.mjs';
-import { RailRecordError, recordRailMovement } from './local-test-rail-records.mjs';
 import {
   localStackState,
   localPgBin,
@@ -160,10 +157,6 @@ import {
   readPostgresMark,
   writePostgresMark,
   localPgOsUser,
-  stackCustodyLayer,
-  stackCustodyOff,
-  startCustodyLayer,
-  custodyOffRefusal,
   DEFAULT_SERVICES,
 } from './local-test-state.mjs';
 import { lostAccountFiles, pgDurable, pgServerFlags, retireAccountFiles } from './local-test-db-state.mjs';
@@ -241,7 +234,6 @@ const SCHEMAS = [
   'campaigns',
 ];
 const STREAM_PREFIX = 'LOCAL_TEST';
-const FUND_RAIL = 'local-test';
 const MIN_FREE_GB = 14;
 
 const NATS_PRIOR =
@@ -443,7 +435,7 @@ const keyrings = new WeakMap();
 
 export function s2sEnv(secrets, name, mode = process.env.LOCAL_STACK_S2S) {
   if (mode === undefined || mode === '' || mode === 'off') return {};
-  if (mode !== 'dual') throw new Error(`LOCAL_STACK_S2S must be off or dual (keypair would refuse the local fund and seed scripts)`);
+  if (mode !== 'dual') throw new Error(`LOCAL_STACK_S2S must be off or dual (keypair would refuse the seed-own-record script)`);
   const keys = secrets.s2sKeys ?? {};
   const missing = S2S_SERVICES.filter((svc) => !keys[svc]);
   if (missing.length)
@@ -457,19 +449,6 @@ export function s2sEnv(secrets, name, mode = process.env.LOCAL_STACK_S2S) {
 
 const dbUrl = (role, secrets) => `postgres://${role}:${secrets.pgService}@${HOST}:${PORTS.postgres}/${DB_NAME}`;
 const urlOf = (name) => `http://${HOST}:${PORTS[name]}`;
-/** LOCAL TEST maintenance ladder for the TEST perpetual (TRADE_FUTURES_LADDER_POLICY). Same numbers as
- * services/svc-trade/src/futures/ladder-policy.test-harness.ts: coarse on purpose, never an owner D3 table. */
-export const TEST_FUTURES_LADDER_POLICY = Object.freeze({
-  tiers: [
-    { uptoDepthBps: 500, maintenanceBps: 50 },
-    { uptoDepthBps: 2_000, maintenanceBps: 100 },
-    { uptoDepthBps: 5_000, maintenanceBps: 250 },
-    { uptoDepthBps: Number.MAX_SAFE_INTEGER, maintenanceBps: 500 },
-  ],
-  marginCallBps: 12_000,
-  targetBps: 15_000,
-  maxTrancheBps: 2_500,
-});
 
 const PLACEHOLDER_OPERATOR_IDS = '00000000-0000-4000-8000-0000000000a1,00000000-0000-4000-8000-0000000000b2';
 
@@ -525,7 +504,8 @@ function spawnProc(name, argv, env, cwd, extra = {}) {
     startedAt: new Date().toISOString(),
     kernelStart,
     ...(off.length ? { offOverrides: off } : {}),
-    ...(env?.LEDGER_CUSTODY_LAYER ? { custodyLayer: env.LEDGER_CUSTODY_LAYER } : {}),
+    // The beta's host from before 24 December refuses a ledger that doesn't record this, and it runs again when the beta goes back.
+    ...(name === 'ledger' ? { custodyLayer: 'off' } : {}),
     ...extra,
   };
 }
@@ -1295,7 +1275,7 @@ function validS2sMode() {
   const raw = process.env.LOCAL_STACK_S2S;
   const mode = raw === undefined || raw === '' ? 'off' : raw;
   if (mode !== 'off' && mode !== 'dual')
-    fail(`LOCAL_STACK_S2S must be off or dual, not "${raw}" (keypair would refuse the local fund and seed scripts)`, 2);
+    fail(`LOCAL_STACK_S2S must be off or dual, not "${raw}" (keypair would refuse the seed-own-record script)`, 2);
   return mode;
 }
 
@@ -1441,7 +1421,6 @@ function serviceDefs(secrets) {
     opsOutreachEnv,
     localOperatorIds,
     PLACEHOLDER_OPERATOR_IDS,
-    TEST_FUTURES_LADDER_POLICY,
     EDGE_UPSTREAMS,
     testChain,
   };
@@ -1955,8 +1934,7 @@ function userVenueOn(env = process.env) {
 }
 
 export function testVenueEnv({ kind, hl, venueId, chain, strict, env = process.env }) {
-  const strictOn =
-    typeof strict === 'boolean' ? strict : venueSimStrictOn(env.LOCAL_STACK_VENUE_SIM_STRICT, startCustodyLayer(env) === 'off');
+  const strictOn = typeof strict === 'boolean' ? strict : venueSimStrictOn(env.LOCAL_STACK_VENUE_SIM_STRICT, true);
   return {
     ...baseEnv(),
     APP_ENV: 'dev',
@@ -1976,9 +1954,7 @@ function testVenuePart(name = 'test-venue') {
   const kind = userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '';
   let strict = false;
   try {
-    const defaultStrict =
-      (process.env.LOCAL_STACK_CUSTODY_LAYER ?? '').trim() !== '' ? startCustodyLayer(process.env) === 'off' : stackCustodyOff(STATE);
-    strict = name === 'test-venue' && venueSimStrictOn(process.env.LOCAL_STACK_VENUE_SIM_STRICT, defaultStrict);
+    strict = name === 'test-venue' && venueSimStrictOn(process.env.LOCAL_STACK_VENUE_SIM_STRICT, true);
   } catch (err) {
     fail(err.message, 2);
   }
@@ -2840,7 +2816,7 @@ async function cmdStart(flags) {
       ? '  Founders: local_test_founder_a and local_test_founder_b are the identity pair on this stack'
       : '  Founders: pair not pinned (identity and edge must both be up)',
   );
-  say(`  Open: ${CUSTOMER_ORIGIN}   (register, sign in, then: pnpm local:fund <email> USDT 1000)`);
+  say(`  Open: ${CUSTOMER_ORIGIN}   (register and sign in)`);
   say(`  Invitation site: ${INVITATION_ORIGIN}   (the public join and partner enquiry forms)`);
   say(`  Founder console: ${ADMIN_ORIGIN}   (local_test_founder_a / _b; credentials in ${FOUNDER_VAULT_NAME})`);
   const consoleRec = readProcs().admin;
@@ -3455,135 +3431,6 @@ function cmdExpireEmailConfirmations(args) {
   say(`  ${moved.length} open email confirmation link(s) of ${who} now expired (LOCAL TEST fixture)`);
 }
 
-const LOST_REPLY_PAUSE_MS = 1_000;
-
-export async function replayLostReply(send, { pauseMs = LOST_REPLY_PAUSE_MS, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
-  try {
-    const first = await send();
-    if (first.res.status < 500) return first;
-  } catch {}
-  await wait(pauseMs);
-  return send();
-}
-
-async function cmdFund(rawArgs) {
-  const args = [...rawArgs];
-  let ref;
-  const refAt = args.indexOf('--ref');
-  if (refAt !== -1) {
-    ref = args[refAt + 1];
-    args.splice(refAt, 2);
-    if (!ref || !/^[A-Za-z0-9-]{4,64}$/.test(ref)) fail('--ref must be 4-64 letters, digits or dashes', 2);
-  }
-  const [who, assetRaw, amountStr] = args;
-  if (!who || !assetRaw || !amountStr)
-    fail(
-      'usage: pnpm local:fund <email-or-userId|house> <ASSET> <decimal-amount> [--ref <id>]   e.g. pnpm local:fund me@example.com USDT 1000  (house = Convert counterparty inventory)',
-      2,
-    );
-  const asset = assetRaw.toUpperCase();
-  if (!/^[A-Z0-9]{2,12}$/.test(asset)) fail(`bad asset id: ${assetRaw}`, 2);
-  if (!AMOUNT_RE.test(amountStr)) fail(`amount must be a plain decimal string like 1000 or 12.5 (got "${amountStr}")`, 2);
-
-  if (!fs.existsSync(P.marker)) fail(`refusing: marker ${P.marker} not found. Start the stack first (pnpm local:stack).`);
-  const marker = readJson(P.marker);
-  if (marker.kind !== 'intafaced-local-test-stack') fail('refusing: marker file is not a local test stack marker');
-  if (who !== 'house' && stackCustodyOff(STATE)) fail(custodyOffRefusal(`local:fund ${asset} to ${who}`), 3);
-  const secrets = readJson(P.secrets);
-  const dbUrlParsed = new URL(dbUrl('svc_identity', secrets));
-  if (
-    dbUrlParsed.hostname !== '127.0.0.1' ||
-    dbUrlParsed.port !== String(marker.ports?.postgres) ||
-    String(marker.ports?.postgres) !== String(PORTS.postgres)
-  ) {
-    fail('refusing: database is not 127.0.0.1 on the local test stack port');
-  }
-  if (!pgRunning()) fail('refusing: the local stack Postgres is not running. Run: pnpm local:stack');
-  if (!ownedAlive(readProcs().ledger)) fail('refusing: the local stack ledger is not running. Run: pnpm local:stack');
-  assertActiveLocalStack({ stateDir: STATE, services: ['ledger'] });
-
-  const toHouse = who === 'house';
-  let userId = null;
-  let email = null;
-  if (!toHouse) {
-    const found = psql(secrets, `SELECT id::text || E'\\t' || email::text FROM identity.users WHERE email = :'who' OR id::text = :'who'`, {
-      db: DB_NAME,
-      user: 'svc_identity',
-      password: secrets.pgService,
-      vars: { who },
-      tuples: true,
-    })
-      .trim()
-      .split('\n')
-      .filter(Boolean);
-    if (found.length === 0) fail(`no user "${who}" in the local identity database. Register at ${CUSTOMER_ORIGIN} first.`);
-    if (found.length > 1) fail(`"${who}" matches more than one user`);
-    [userId, email] = found[0].split('\t');
-  }
-
-  const load = (pkg) => import(pathToFileURL(path.join(REPO, 'packages', pkg, 'dist', 'index.js')).href);
-  let ledgerClient, contracts;
-  try {
-    [ledgerClient, contracts] = await Promise.all([load('ledger-client'), load('contracts')]);
-  } catch (err) {
-    fail(`packages are not built (${err.message}). Run: pnpm local:stack --rebuild`);
-  }
-  const { recipes, parseAmount, formatAmount } = ledgerClient;
-  const railRef = ref
-    ? `LOCAL-TEST-${ref}`
-    : `LOCAL-TEST-${new Date().toISOString().replace(/[-:.]/g, '').replace('T', '-').slice(0, 19)}-${crypto.randomBytes(3).toString('hex')}`;
-  let amount;
-  try {
-    amount = parseAmount(amountStr);
-  } catch (err) {
-    fail(`ledger refused the amount "${amountStr}": ${err.message}`, 2);
-  }
-  let request;
-  try {
-    request = toHouse
-      ? recipes.marketMakerSeedFund({ assetId: asset, amount, seedId: railRef, rail: FUND_RAIL })
-      : recipes.deposit({ userId, assetId: asset, amount, rail: FUND_RAIL, railRef });
-  } catch (err) {
-    fail(`ledger refused the deposit: ${err.message}`, 2);
-  }
-  const wire = {
-    idempotencyKey: request.idempotencyKey,
-    module: request.module,
-    reason: request.reason,
-    meta: { ...request.meta, label: 'LOCAL TEST FUNDS — not real money' },
-    entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: formatAmount(e.amount) })),
-  };
-  const ledgerUrl = urlOf('ledger');
-  const call = async (route, body) => {
-    const raw = JSON.stringify(body);
-    const headers = {
-      'content-type': 'application/json',
-      ...contracts.serviceAuthHeadersForBody('local-test-fund', secrets.internal, raw),
-    };
-    const send = async () => {
-      const res = await fetch(`${ledgerUrl}/trpc/${route}`, { redirect: 'error', method: 'POST', headers, body: raw });
-      return { res, text: await res.text() };
-    };
-    const { res, text } = await replayLostReply(send);
-    if (!res.ok && text.includes('ledger.custody_layer_off')) fail(custodyOffRefusal(`local:fund ${asset} to ${who}`), 3);
-    if (!res.ok) fail(`ledger ${route} refused (${res.status}): ${text.slice(0, 400)}`);
-    return JSON.parse(text);
-  };
-  const posted = await call('post', wire);
-  const bal = await call(
-    'balance',
-    toHouse
-      ? { ownerType: 'house', ownerId: 'market-maker', assetId: asset, kind: 'available' }
-      : { ownerType: 'user', ownerId: userId, assetId: asset, kind: 'available' },
-  );
-  say(`TEST FUNDS credited through the real ledger (rail "${FUND_RAIL}", not real money)`);
-  say(toHouse ? `  account   house market-maker inventory (Convert counterparty)` : `  user      ${email}  (${userId})`);
-  say(`  credited  ${formatAmount(amount)} ${asset}`);
-  say(`  railRef   ${railRef}   (to retry safely: --ref ${railRef.replace(/^LOCAL-TEST-/, '')})`);
-  say(`  ledger tx ${posted.txId ?? JSON.stringify(posted)}`);
-  say(`  available ${bal.amount} ${asset}   (read back from svc-ledger)`);
-}
-
 async function cmdSeedOwnRecord(rawArgs) {
   const args = [...rawArgs];
   const option = (name) => {
@@ -3677,198 +3524,6 @@ async function cmdSeedOwnRecord(rawArgs) {
   say(`  key       ${request.idempotencyKey}`);
   if (reported) say(`  reported  ${reported.at}   (the TEST ${reporter}'s own line)`);
   say(`  ledger tx ${posted.txId ?? JSON.stringify(posted)}`);
-}
-
-async function cmdSeedWithdrawal(rawArgs) {
-  const args = [...rawArgs];
-  const option = (name) => {
-    const at = args.indexOf(name);
-    if (at === -1) return undefined;
-    const value = args[at + 1];
-    args.splice(at, 2);
-    return value;
-  };
-  const state = option('--state');
-  const ref = option('--ref');
-  const countRaw = option('--count');
-  const failureCode = option('--failure-code');
-  const [who, assetRaw, amountStr] = args;
-  const usage =
-    'usage: node tooling/scripts/local-test-stack.mjs seed-withdrawal <email-or-userId> <ASSET> <amount> --state requested|held|dispatching|broadcast|sent|failed --ref <label> [--count <n>, requested only] [--failure-code <code>, failed only]';
-  if (!who || !assetRaw || !amountStr || !state || !ref) fail(usage, 2);
-  if (!['requested', 'held', 'dispatching', 'broadcast', 'sent', 'failed'].includes(state))
-    fail(`--state must be requested, held, dispatching, broadcast, sent or failed (got "${state}")`, 2);
-  if ((state === 'failed') !== (failureCode !== undefined)) fail('--failure-code goes with --state failed, and only with it', 2);
-  if (failureCode !== undefined && !/^[a-z][a-z_]*(\.[a-z_]+)+$/.test(failureCode))
-    fail(`--failure-code must be a dotted code like rail.refused (got "${failureCode}")`, 2);
-  if (!/^[A-Za-z0-9-]{4,48}$/.test(ref)) fail('--ref must be 4-48 letters, digits or dashes', 2);
-  const asset = assetRaw.toUpperCase();
-  if (!/^[A-Z0-9]{2,12}$/.test(asset)) fail(`bad asset id: ${assetRaw}`, 2);
-  if (!AMOUNT_RE.test(amountStr)) fail(`amount must be a plain decimal string like 40 or 12.5 (got "${amountStr}")`, 2);
-  if (countRaw !== undefined && (!/^\d{1,3}$/.test(countRaw) || Number(countRaw) < 1 || Number(countRaw) > 500))
-    fail(`--count must be a whole number from 1 to 500 (got "${countRaw}")`, 2);
-  if (countRaw !== undefined && state !== 'requested') fail('--count writes requested withdrawals only (nothing is held for them)', 2);
-  const { secrets, userId } = localFixturePerson(who);
-  if (!ownedAlive(readProcs().ledger)) fail('refusing: the local stack ledger is not running. Run: pnpm local:stack');
-  const asPay = (sql, vars) =>
-    psql(secrets, sql, { db: DB_NAME, user: 'svc_pay', password: secrets.pgService, vars, tuples: true })
-      .trim()
-      .split('\n')
-      .filter((line) => line && !/^(INSERT|UPDATE) \d+( \d+)?$/.test(line));
-
-  if (countRaw !== undefined) {
-    const count = Number(countRaw);
-    asPay(
-      `INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status, attempts, created_at, updated_at)
-       SELECT :'uid', :'asset', :'amount'::numeric, 'crypto-native',
-              jsonb_build_object('kind', 'crypto', 'ref', '0x' || substr(md5(:'ref' || '-to-' || n), 1, 40)),
-              :'ref' || '-' || n, 'pending', 0, now() - (n || ' seconds')::interval, now()
-         FROM generate_series(1, :'count'::int) AS n
-       ON CONFLICT (user_id, client_ref) DO NOTHING`,
-      { uid: userId, asset, amount: amountStr, ref: `local-test-${ref}`, count: String(count) },
-    );
-    const [found] = asPay(
-      `SELECT count(*)::text FROM pay.withdrawals
-        WHERE user_id = :'uid' AND status = 'pending' AND asset_id = :'asset' AND amount = :'amount'::numeric
-          AND client_ref IN (SELECT :'ref' || '-' || n FROM generate_series(1, :'count'::int) AS n)`,
-      { uid: userId, ref: `local-test-${ref}`, asset, amount: amountStr, count: String(count) },
-    );
-    if (Number(found) !== count) fail(`--ref ${ref} already names other withdrawals (${found} of ${count} match); use a new --ref`, 2);
-    say(`TEST withdrawals (LOCAL TEST, not real money)`);
-    say(`  withdrawals ${count}`);
-    say(`  state       requested   ${asset} ${amountStr} each   references local-test-${ref}-1..${count}`);
-    return;
-  }
-
-  const clientRef = `local-test-${ref}`;
-  const txRef = `0x${crypto.createHash('sha256').update(`seed-withdrawal:${ref}`).digest('hex')}`;
-  const destination = JSON.stringify({
-    kind: 'crypto',
-    ref: `0x${crypto.createHash('sha256').update(`seed-withdrawal-to:${ref}`).digest('hex').slice(0, 40)}`,
-  });
-  asPay(
-    `INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status, attempts)
-     VALUES (:'uid', :'asset', :'amount'::numeric, 'crypto-native', :'dest'::jsonb, :'ref', 'pending', 0)
-     ON CONFLICT (user_id, client_ref) DO NOTHING`,
-    { uid: userId, asset, amount: amountStr, dest: destination, ref: clientRef },
-  );
-  const [found] = asPay(
-    `SELECT id::text || E'\\t' || status::text || E'\\t' || amount::text || E'\\t' || asset_id FROM pay.withdrawals
-      WHERE user_id = :'uid' AND client_ref = :'ref'`,
-    { uid: userId, ref: clientRef },
-  );
-  if (!found) fail('svc-pay has no row for that reference after the insert');
-  const [id, stored, storedAmount, storedAsset] = found.split('\t');
-  const load = (pkg) => import(pathToFileURL(path.join(REPO, 'packages', pkg, 'dist', 'index.js')).href);
-  let ledgerClient, contracts;
-  try {
-    [ledgerClient, contracts] = await Promise.all([load('ledger-client'), load('contracts')]);
-  } catch (err) {
-    fail(`packages are not built (${err.message}). Run: pnpm local:stack --rebuild`);
-  }
-  if (ledgerClient.parseAmount(storedAmount) !== ledgerClient.parseAmount(amountStr) || storedAsset !== asset)
-    fail(`--ref ${ref} already names a withdrawal of ${storedAmount} ${storedAsset}`, 2);
-
-  const post = async (recipe, label) => {
-    const request = ledgerClient.recipes[recipe]({
-      userId,
-      assetId: asset,
-      amount: ledgerClient.parseAmount(amountStr),
-      rail: 'crypto-native',
-      withdrawalId: `${id}:0`,
-    });
-    const raw = JSON.stringify({
-      idempotencyKey: request.idempotencyKey,
-      module: request.module,
-      reason: request.reason,
-      meta: { ...request.meta, label },
-      entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: ledgerClient.formatAmount(e.amount) })),
-    });
-    const res = await fetch(`${urlOf('ledger')}/trpc/post`, {
-      redirect: 'error',
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...contracts.serviceAuthHeadersForBody('local-test-fund', secrets.internal, raw) },
-      body: raw,
-    });
-    if (!res.ok) fail(`ledger refused the TEST ${recipe} (${res.status}): ${(await res.text()).slice(0, 400)}`);
-  };
-  if (state === 'failed' && stored !== 'pending' && stored !== 'failed')
-    fail(`--ref ${ref} already names a withdrawal that is ${stored}, not failed; use a new --ref`, 2);
-  if (state !== 'requested' && stored === 'pending') {
-    await post('withdrawHold', 'LOCAL TEST withdrawal hold, not real money');
-    asPay(
-      `UPDATE pay.withdrawals SET status = 'held', dispatch_journaled = true, updated_at = now() WHERE id = :'id' AND status = 'pending'`,
-      {
-        id,
-      },
-    );
-  }
-  if (state === 'dispatching' || state === 'broadcast' || state === 'sent' || state === 'failed') {
-    const outcome = { dispatching: 'requested', failed: 'refused' }[state] ?? 'accepted';
-    asPay(
-      `INSERT INTO pay.withdrawal_rail_attempts (withdrawal_id, attempt, outcome, rail_ref)
-       VALUES (:'id', 0, :'outcome', NULLIF(:'tx', '')) ON CONFLICT DO NOTHING`,
-      { id, outcome, tx: outcome === 'accepted' ? txRef : '' },
-    );
-  }
-  if (state === 'failed' && stored !== 'failed') {
-    const [outcome] = asPay(`SELECT outcome FROM pay.withdrawal_rail_attempts WHERE withdrawal_id = :'id' AND attempt = 0`, { id });
-    if (outcome !== 'refused')
-      fail(`--ref ${ref} already names a withdrawal whose send is ${outcome ?? 'not journalled'}, not refused; use a new --ref`, 2);
-    asPay(`UPDATE pay.withdrawals SET failure_code = :'code', updated_at = now() WHERE id = :'id' AND status = 'held'`, {
-      id,
-      code: failureCode,
-    });
-    await post('withdrawReverse', 'LOCAL TEST withdrawal reverse, not real money');
-    asPay(
-      `UPDATE pay.withdrawals SET status = 'failed', attempts = attempts + 1, updated_at = now() WHERE id = :'id' AND status = 'held'`,
-      { id },
-    );
-  }
-  if (state === 'sent' && stored !== 'sent') {
-    const [outcome] = asPay(`SELECT outcome FROM pay.withdrawal_rail_attempts WHERE withdrawal_id = :'id' AND attempt = 0`, { id });
-    if (outcome !== 'accepted')
-      fail(`--ref ${ref} already names a withdrawal whose send is ${outcome ?? 'not journalled'}, not sent; use a new --ref`, 2);
-    chainRecord({
-      key: `withdrawal:${id}:0`,
-      direction: 'out',
-      assetId: asset,
-      amount: ledgerClient.formatAmount(ledgerClient.parseAmount(amountStr)),
-    });
-    await post('withdrawSettle', 'LOCAL TEST withdrawal settle, not real money');
-    asPay(`UPDATE pay.withdrawals SET status = 'sent', rail_ref = :'tx', updated_at = now() WHERE id = :'id' AND status = 'held'`, {
-      id,
-      tx: txRef,
-    });
-  }
-  const [after] = asPay(
-    `SELECT w.status::text || E'\\t' || coalesce(a.outcome, 'none') || E'\\t' || coalesce(w.failure_code, '') FROM pay.withdrawals w
-       LEFT JOIN pay.withdrawal_rail_attempts a ON a.withdrawal_id = w.id AND a.attempt = w.attempts
-      WHERE w.id = :'id'`,
-    { id },
-  );
-  const [nowStored, journal, storedCode] = (after ?? '').split('\t');
-  const reached = {
-    pending: 'requested',
-    held: { none: 'held', requested: 'dispatching', accepted: 'broadcast' }[journal],
-    sent: journal === 'accepted' ? 'sent' : undefined,
-    failed: journal === 'none' && storedCode === failureCode ? 'failed' : undefined,
-  }[nowStored];
-  if (state === 'failed' && nowStored === 'failed' && storedCode !== failureCode)
-    fail(`--ref ${ref} already names a withdrawal that failed with ${storedCode || 'no code'}, not ${failureCode}; use a new --ref`, 2);
-  if (reached !== state) fail(`--ref ${ref} already names a withdrawal that is ${reached ?? nowStored}, not ${state}; use a new --ref`, 2);
-  say(`TEST withdrawal (LOCAL TEST, not real money)`);
-  say(`  withdrawal ${id}`);
-  say(`  state      ${state}   ${asset} ${amountStr}   reference ${clientRef}`);
-}
-
-function chainRecord(movement) {
-  try {
-    recordRailMovement(STATE, { rail: 'crypto-native', ...movement });
-  } catch (err) {
-    if (err instanceof RailRecordError) fail(`refusing: the TEST chain record: ${err.message}`, 2);
-    throw err;
-  }
 }
 
 export function localTestServiceEnvs(secrets = PLAN_SECRETS) {
@@ -3973,10 +3628,7 @@ async function runCli() {
   else if (cmd === 'csp-report') cmdCspReport(rest);
   else if (cmd === 'restart') await cmdRestart(rest);
   else if (cmd === 'second-worker') await cmdSecondWorker(rest);
-  else if (cmd === 'fund') await cmdFund(rest);
   else if (cmd === 'seed-own-record') await cmdSeedOwnRecord(rest);
-  else if (cmd === 'custody') process.stdout.write(`${stackCustodyLayer(STATE)}\n`);
-  else if (cmd === 'seed-withdrawal') await cmdSeedWithdrawal(rest);
   else if (cmd === 'expire-email-confirmations') cmdExpireEmailConfirmations(rest);
   else if (cmd === 'age-task-progress') cmdAgeTaskProgress(rest);
   else if (cmd === 'age-addresses') cmdAgeAddresses(rest);
@@ -3989,7 +3641,7 @@ async function runCli() {
     process.exit(ok ? 0 : 1);
   } else
     fail(
-      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | fund | seed-withdrawal | age-addresses | expire-email-confirmations | age-task-progress | plan | restart | customer-dist`,
+      `unknown command "${cmd}". Use: start | build | switch | stop | status | overrides | age-addresses | expire-email-confirmations | age-task-progress | plan | restart | customer-dist`,
       2,
     );
 }

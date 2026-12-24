@@ -130,7 +130,7 @@ function makeCopy(opts?: {
 
 describe('trade.copy product mount', () => {
   it('deskStatus is refuse-closed when §8 laws are blank', async () => {
-    const router = createTradeRouter(stubTrade(), undefined, makeCopy());
+    const router = createTradeRouter(stubTrade(), makeCopy());
     const status = await router.createCaller(signed()).copy.deskStatus();
     expect(status.feeSharePublished).toBe(false);
     expect(status.leaderShareBps).toBeNull();
@@ -153,7 +153,7 @@ describe('trade.copy product mount', () => {
   });
 
   it('deskStatus publishes the owner-configured leader share as a wire string', async () => {
-    const router = createTradeRouter(stubTrade(), undefined, makeCopy({ fee: publishedFee, jur: publishedJur }));
+    const router = createTradeRouter(stubTrade(), makeCopy({ fee: publishedFee, jur: publishedJur }));
     const status = await router.createCaller(signed()).copy.deskStatus();
     expect(status.feeSharePublished).toBe(true);
     expect(status.leaderShareBps).toBe('5000');
@@ -161,7 +161,7 @@ describe('trade.copy product mount', () => {
   });
 
   it('follow refuses blank jurisdiction — never invents allowlist', async () => {
-    const router = createTradeRouter(stubTrade(), undefined, makeCopy({ fee: publishedFee, jur: { published: false } }));
+    const router = createTradeRouter(stubTrade(), makeCopy({ fee: publishedFee, jur: { published: false } }));
     await expect(
       router.createCaller(signed()).copy.follow({
         clientRequestId: 'test-request-1',
@@ -176,7 +176,7 @@ describe('trade.copy product mount', () => {
   });
 
   it('follow → killFeeShare → unfollow stays reachable while fee rates are blank', async () => {
-    const router = createTradeRouter(stubTrade(), undefined, makeCopy({ fee: { published: false }, jur: publishedJur }));
+    const router = createTradeRouter(stubTrade(), makeCopy({ fee: { published: false }, jur: publishedJur }));
     const caller = router.createCaller(signed());
 
     const follow = await caller.copy.follow({
@@ -206,7 +206,7 @@ describe('trade.copy product mount', () => {
   it('unfollow waits for an in-flight public mirror, then rejects every later mirror', async () => {
     const store = new BlockingMirrorStore();
     const copy = makeCopy({ fee: { published: false }, jur: publishedJur, store });
-    const caller = createTradeRouter(stubTrade(), undefined, copy).createCaller(signed());
+    const caller = createTradeRouter(stubTrade(), copy).createCaller(signed());
     const follow = await caller.copy.follow({
       clientRequestId: 'test-request-4',
       leaderId: LEADER,
@@ -252,7 +252,7 @@ describe('trade.copy product mount', () => {
   });
 
   it('refuses anonymous callers on copy.follow', async () => {
-    const router = createTradeRouter(stubTrade(), undefined, makeCopy({ fee: publishedFee, jur: publishedJur }));
+    const router = createTradeRouter(stubTrade(), makeCopy({ fee: publishedFee, jur: publishedJur }));
     await expect(
       router.createCaller(anonymous()).copy.follow({
         clientRequestId: 'test-request-5',
@@ -267,7 +267,7 @@ describe('trade.copy product mount', () => {
   });
 
   it('listMyFollows returns only the caller’s follows', async () => {
-    const router = createTradeRouter(stubTrade(), undefined, makeCopy({ fee: publishedFee, jur: publishedJur }));
+    const router = createTradeRouter(stubTrade(), makeCopy({ fee: publishedFee, jur: publishedJur }));
     const caller = router.createCaller(signed());
     expect(await caller.copy.listMyFollows({ limit: 50 })).toEqual([]);
 
@@ -288,7 +288,7 @@ describe('trade.copy product mount', () => {
   });
 
   it('planMirror plans within envelope and redelivers the same fillId', async () => {
-    const router = createTradeRouter(stubTrade(), undefined, makeCopy({ fee: publishedFee, jur: publishedJur }));
+    const router = createTradeRouter(stubTrade(), makeCopy({ fee: publishedFee, jur: publishedJur }));
     const caller = router.createCaller(signed());
     const follow = await caller.copy.follow({
       clientRequestId: 'test-request-7',

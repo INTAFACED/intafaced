@@ -176,14 +176,14 @@ describe('copy.flatten asks identity for a step-up first (J-copy-bots-otc-03 #4)
   it('over tRPC: no approval answers 403 identity.step_up_required; identity unwired 503', async () => {
     const { copy } = wired(recordingStepUp().check);
     const follow = await openFollow(copy);
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
     await expect(caller.copy.flatten({ followId: follow.followId })).rejects.toMatchObject({
       code: 'FORBIDDEN',
       cause: { code: 'identity.step_up_required' },
     });
     const unwired = wired(null);
     const other = await openFollow(unwired.copy);
-    const caller2 = createTradeRouter({} as TradeService, undefined, unwired.copy).createCaller(signed());
+    const caller2 = createTradeRouter({} as TradeService, unwired.copy).createCaller(signed());
     await expect(caller2.copy.flatten({ followId: other.followId, requestId: REQUEST, stepUpApprovalId: 'appr-1' })).rejects.toMatchObject({
       code: 'SERVICE_UNAVAILABLE',
       cause: { code: 'identity.step_up_unavailable' },

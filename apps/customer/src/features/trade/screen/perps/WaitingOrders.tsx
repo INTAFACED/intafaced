@@ -38,7 +38,10 @@ export function WaitingOrders({ owner }: { owner: string }) {
   /** The one clear no. Somebody else may have sent it in the meantime, and then that is said. */
   const pass = async ({ id, wait: { sentence } }: WaitRow) => {
     const said = await passWait(api, userId, id);
-    if (said.ok) toast?.add({ title: said.data.alert.wait?.answer === 'opened' ? t('Answered before') : t('Passed said', { sentence }) });
+    if (said.ok) {
+      const { answer, moved } = said.data.alert.wait ?? {};
+      toast?.add({ title: moved ? t('Other exchange') : answer === 'opened' ? t('Answered before') : t('Passed said', { sentence }) });
+    }
     return said;
   };
   const keysOf = (row: WaitRow, state: WaitState) => {

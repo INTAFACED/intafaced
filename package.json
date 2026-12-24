@@ -43,7 +43,6 @@
     "local:stack:stop": "node tooling/scripts/local-test-stack.mjs stop",
     "local:stack:restart": "node tooling/scripts/local-test-stack.mjs restart",
     "local:stack:plan": "node tooling/scripts/local-test-stack.mjs plan",
-    "local:fund": "node tooling/scripts/local-test-stack.mjs fund",
     "local:stack:test": "node tooling/scripts/local-test-stack.test.mjs",
     "local:founder": "node tooling/scripts/local-founder-seed.mjs",
     "local:founder:test": "node --test tooling/scripts/local-founder-seed.test.mjs",

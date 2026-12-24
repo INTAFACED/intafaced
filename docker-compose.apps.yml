@@ -233,10 +233,6 @@ services:
       # reaches the container. Do not default posting OFF — that would halt the
       # money plane on a clean clone.
       LEDGER_POSTING_ENABLED: ${LEDGER_POSTING_ENABLED:-true}
-      # The custody switch (OWNER 226: no customer money held at launch). Off unless the environment says on: this file
-      # is also staging's deployment unit. The TEST journey stacks (pnpm local:stack, the CX-8 boot) set it on for the
-      # journeys marked Later. tooling/ci/custody-layer-check.mjs fails if this default stops being off.
-      LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
       # Owner-published reconcile cadence — pass-through, no compose default.
       # Blank refuses boot. Host may set 60 explicitly. Never invent 60.
       RECONCILE_CRON_MINUTES: ${RECONCILE_CRON_MINUTES:-}
@@ -563,7 +559,6 @@ services:
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
       AGENTS_URL: http://svc-agents:4008
-      TOKEN_URL: http://svc-token:4003
       # Access-token lifetime / iss / aud (authEnvSchema defaults 900 /
       # intafaced / intafaced.api). Host `.env` can pin token life for trade;
       # without these names the container keeps schema-only defaults.
@@ -572,15 +567,6 @@ services:
       JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-      # Spot kill-switch for our own order book. Host `.env` can halt new
-      # places; cancels still work. Off unless the host says on: our own book
-      # settles fills as customer money in our ledger, which this file
-      # (staging's unit) does not hold with custody off; env.ts refuses boot on
-      # "spot on, custody off" (OWNER 288). A host that sets
-      # LEDGER_CUSTODY_LAYER=on sets this on too.
-      TRADE_SPOT_ENABLED: ${TRADE_SPOT_ENABLED:-false}
-      # The custody switch, the same variable and default as svc-ledger's (OWNER 226), for the boot guard above.
-      LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
       # Worst price a market BUY may be funded at, above the best ask.
       # Empty = refuse market-buy hold (`trade.slippage_cap_unset`). Never invent 200.
       TRADE_MARKET_SLIPPAGE_CAP_BPS: ${TRADE_MARKET_SLIPPAGE_CAP_BPS:-}
@@ -590,22 +576,7 @@ services:
       # How far a stop's market exit and a reduce-only close cross the market (bps).
       # Empty = refuse every such close (`trade.close_slippage_unset`). Never invented.
       TRADE_CLOSE_SLIPPAGE_BPS: ${TRADE_CLOSE_SLIPPAGE_BPS:-}
-      # MAY A FUTURES MARKET ACCEPT AN ORDER? Default `false`, and the default is
-      # the decision this line exists to make explicit rather than leave to a zod
-      # schema nobody reads at deploy time.
-      #
-      # OFF is a product state, not an outage: the container starts, spot trades,
-      # ticker and orderbook answer for the futures symbol too, cancellations
-      # work, and an ORDER into a futures book is refused by name with
-      # `trade.futures_disabled` (403). Turning it on is one variable in `.env`
-      # plus a restart.
-      #
-      # It does NOT turn futures on as a product. Funding still needs
-      # TRADE_FUTURES_JOBS_ENABLED, an explicit market list, and
-      # TRADE_FUTURES_FUNDING_MAX_ABS_RATE (no product default — D2 residual);
-      # realised profit still needs TRADE_FUTURES_PROFIT_SOURCE (PKT-B5 named
-      # in .env.example; compose still has no default). This flag governs
-      # orderability only.
+      # Our own futures book is gone too; `false` is what the app reads as "our own futures are off".
       TRADE_FUTURES_ENABLED: ${TRADE_FUTURES_ENABLED:-false}
       # Local TEST swap on the public board. Default OFF. Does not enable futures.
       TRADE_FUTURES_TEST_SEED: ${TRADE_FUTURES_TEST_SEED:-false}
@@ -614,62 +585,11 @@ services:
       # ticks on a clean clone while env.ts still read as off. Does not invent
       # a market list or a |rate| ceiling; those stay empty until named.
       TRADE_FUTURES_JOBS_ENABLED: ${TRADE_FUTURES_JOBS_ENABLED:-false}
-      # Conditional stops, take-profits, and trails. Default OFF. A blank
-      # interval does not start the timer. Does not enable futures or the
-      # liquidation job.
-      TRADE_FUTURES_CONDITIONAL_JOBS_ENABLED: ${TRADE_FUTURES_CONDITIONAL_JOBS_ENABLED:-false}
-      TRADE_FUTURES_CONDITIONAL_JOBS_INTERVAL_MS: ${TRADE_FUTURES_CONDITIONAL_JOBS_INTERVAL_MS:-}
-      # Liquidation scan interval when jobs are on. Matches env.ts 15s.
-      # Does not turn jobs on. Host `.env` can pin cadence.
-      TRADE_FUTURES_LIQ_INTERVAL_MS: ${TRADE_FUTURES_LIQ_INTERVAL_MS:-15000}
-      # Connect WS / MaintainedBook stream for venue marks. Default OFF.
-      # `${VAR:-true}` here would treat a clean clone as stream-first while
-      # env.ts still read as snapshot poll. Empty symbol map still starts nothing.
-      TRADE_VENUE_MARK_STREAM: ${TRADE_VENUE_MARK_STREAM:-false}
-      # Venue id + market UUID→symbol map. Empty = mark port off (depth mid
-      # only). No invented venue, no invented UUID list. Host env cannot leak
-      # a map into a clean clone because compose names the empty default.
-      TRADE_VENUE_MARK_VENUE: ${TRADE_VENUE_MARK_VENUE:-}
-      TRADE_VENUE_MARK_SYMBOLS: ${TRADE_VENUE_MARK_SYMBOLS:-}
-      # TWAP create vs scheduler (trade.algo). Create defaults ON (matches env.ts); JOBS stay
-      # OFF until an operator opts in. Never `${VAR:-true}` on jobs.
-      TRADE_ALGO_ENABLED: ${TRADE_ALGO_ENABLED:-true}
+      # The scheduler of TWAPs on a person's own venue account. OFF until an operator opts in. Never `${VAR:-true}`.
       TRADE_ALGO_JOBS_ENABLED: ${TRADE_ALGO_JOBS_ENABLED:-false}
       TRADE_ALGO_JOBS_INTERVAL_MS: ${TRADE_ALGO_JOBS_INTERVAL_MS:-1000}
-      # Convert RFQ kill + house spread + quote TTL (trade.convert). Spread/TTL
-      # empty = refuse quote/execute. Never invent 10 bps or 15000 ms.
+      # Convert's own switch (trade.convert).
       TRADE_CONVERT_ENABLED: ${TRADE_CONVERT_ENABLED:-true}
-      TRADE_STANDING_INSTRUCTION_ENABLED: ${TRADE_STANDING_INSTRUCTION_ENABLED:-false}
-      TRADE_CONVERT_SPREAD_BPS: ${TRADE_CONVERT_SPREAD_BPS:-}
-      TRADE_CONVERT_QUOTE_TTL_MS: ${TRADE_CONVERT_QUOTE_TTL_MS:-}
-      # Absolute max |period funding rate| — empty refuses publish/settle.
-      # Required when funding market ids are non-empty. No invented ceiling.
-      # D3 isolated-margin ladder policy JSON. Empty = refuse — never invent tiers.
-      TRADE_FUTURES_LADDER_POLICY: ${TRADE_FUTURES_LADDER_POLICY:-}
-      TRADE_FUTURES_FUNDING_MAX_ABS_RATE: ${TRADE_FUTURES_FUNDING_MAX_ABS_RATE:-}
-      # Funding tick interval (ms). Empty = do not schedule funding ticks.
-      # D2: no product 8h. Pin empty so an omitted key cannot fall through to a
-      # schema default if one is ever reintroduced.
-      TRADE_FUTURES_FUNDING_INTERVAL_MS: ${TRADE_FUTURES_FUNDING_INTERVAL_MS:-}
-      # Funding market membership. Empty = no schedule even when jobs are on.
-      # Host `.env` pins ids; compose does not invent UUIDs.
-      TRADE_FUTURES_FUNDING_MARKET_IDS: ${TRADE_FUTURES_FUNDING_MARKET_IDS:-}
-      # THE ACCOUNT REALISED FUTURES PROFIT IS PAID FROM — its balance is the
-      # ceiling (docs/adr/2026-10-20-futures-matched-traders.md). It is the
-      # futures clearing pot, named in `.env.example`. This
-      # line still has NO compose default — a host that blanks .env keeps
-      # futures profit refused; a typed-wrong pot still fails boot.
-      TRADE_FUTURES_PROFIT_SOURCE: ${TRADE_FUTURES_PROFIT_SOURCE:-}
-      # Maximum leverage on a futures open. Empty refuses every open. The owner's
-      # ceiling is 10×; no code refuses a higher value, so never set one.
-      TRADE_FUTURES_MAX_LEVERAGE: ${TRADE_FUTURES_MAX_LEVERAGE:-}
-      TRADE_FUTURES_MATCHING_ENABLED: ${TRADE_FUTURES_MATCHING_ENABLED:-false}
-      TRADE_FUTURES_PRICE_BAND: ${TRADE_FUTURES_PRICE_BAND:-}
-      TRADE_FUTURES_INDEX_SPOT_MARKETS: ${TRADE_FUTURES_INDEX_SPOT_MARKETS:-}
-      # Dated futures settlement fixing (trade.futures / PTX-M10-R03). Empty =
-      # refuse style=dated listing (`trade.dated_futures_fixing_unconfigured`).
-      # Opaque stamp only — never invent last trade / mark as settlement.
-      TRADE_FUTURES_SETTLEMENT_FIXING: ${TRADE_FUTURES_SETTLEMENT_FIXING:-}
       # D26-P0-02 copy fee-share + D26-P0-15 geo — pass-through, no compose default.
       # The owner sets the JSON on the host (see the private records). Blank host still refuse-closed.
       TRADE_COPY_FEE_SHARE_LAW: ${TRADE_COPY_FEE_SHARE_LAW:-}
@@ -722,36 +642,12 @@ services:
       # (`trade.quant_live_deploy_unpinned`). Compose never invents a pin
       # or launches a live runtime. Paper still cannot ledger.
       TRADE_QUANT_LIVE_DEPLOY_PIN: ${TRADE_QUANT_LIVE_DEPLOY_PIN:-}
-      # OTC RFQ desk (trade.otc). Empty law = unpublished refuse. Host `.env`
-      # can publish; compose never invents desk JSON, mids, or symbols.
-      TRADE_OTC_DESK_LAW: ${TRADE_OTC_DESK_LAW:-}
-      TRADE_OTC_MIDS: ${TRADE_OTC_MIDS:-}
       TRADE_DEVELOPER_HOSTS: ${TRADE_DEVELOPER_HOSTS:-}
       # Owner-published stream hosts (public, private, business; primary and
       # failover). Blank refuses trade.developer_stream_hosts_unset.
       TRADE_DEVELOPER_STREAM_HOSTS: ${TRADE_DEVELOPER_STREAM_HOSTS:-}
       TRADE_DEVELOPER_DATA_TERMS: ${TRADE_DEVELOPER_DATA_TERMS:-}
       TRADE_DEVELOPER_REGIONAL_RULE: ${TRADE_DEVELOPER_REGIONAL_RULE:-}
-      TRADE_OTC_MID_FROM_VENUE: ${TRADE_OTC_MID_FROM_VENUE:-false}
-      TRADE_OTC_VENUE_SYMBOLS: ${TRADE_OTC_VENUE_SYMBOLS:-}
-      # Spot candle materialization (A-TRADE-SPOT-1). Default OFF — same shape as
-      # TRADE_FUTURES_JOBS_ENABLED. `${VAR:-true}` here would copy buckets on a
-      # clean clone while env.ts still read as off. Empty market ids still skip
-      # (never invent a UUID list). Empty timeframes/limit = typed refuse when
-      # jobs are later enabled (never invent 1m / 500). Owner may set 1m / 500.
-      TRADE_CANDLE_JOBS_ENABLED: ${TRADE_CANDLE_JOBS_ENABLED:-false}
-      TRADE_CANDLE_JOBS_INTERVAL_MS: ${TRADE_CANDLE_JOBS_INTERVAL_MS:-60000}
-      TRADE_CANDLE_JOBS_MARKET_IDS: ${TRADE_CANDLE_JOBS_MARKET_IDS:-}
-      TRADE_CANDLE_JOBS_TIMEFRAMES: ${TRADE_CANDLE_JOBS_TIMEFRAMES:-}
-      TRADE_CANDLE_JOBS_LIMIT: ${TRADE_CANDLE_JOBS_LIMIT:-}
-      # Engine ↔ ledger reconcile sweep. Default OFF. Does not turn jobs on.
-      # Host `.env` can pin cadence. No invented market list.
-      TRADE_RECONCILE_JOBS_ENABLED: ${TRADE_RECONCILE_JOBS_ENABLED:-false}
-      TRADE_RECONCILE_JOBS_INTERVAL_MS: ${TRADE_RECONCILE_JOBS_INTERVAL_MS:-60000}
-      # Lost order.hold reply (TRD-0540). Default ON. Reads order.hold:<orderId>
-      # for rows left in hold_unknown. Does not release a hold it has not seen.
-      TRADE_HOLD_UNKNOWN_SWEEP_ENABLED: ${TRADE_HOLD_UNKNOWN_SWEEP_ENABLED:-true}
-      TRADE_HOLD_UNKNOWN_SWEEP_INTERVAL_MS: ${TRADE_HOLD_UNKNOWN_SWEEP_INTERVAL_MS:-60000}
       # Dead-man switch (cancel-all-after). Timeouts in seconds, owner-published, comma separated.
       # Compose ships empty: blank refuses arming (trade.cancel_all_after_unset). Local rigs set test values.
       TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC: ${TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC:-}
@@ -762,9 +658,6 @@ services:
       TRADE_WALLET_WATCH_CHAIN_ID: ${TRADE_WALLET_WATCH_CHAIN_ID:-}
       TRADE_WALLET_WATCH_TOKENS: ${TRADE_WALLET_WATCH_TOKENS:-}
       TRADE_WALLET_WATCH_CONFIRMATIONS: ${TRADE_WALLET_WATCH_CONFIRMATIONS:-}
-      TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: ${TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS:-5000}
-      # Market, IOC, and FOK rows older than this are released, not submitted.
-      TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS: ${TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS:-30000}
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4004']
     healthcheck: *healthcheck
@@ -773,7 +666,7 @@ services:
       svc-identity:
         condition: service_healthy # owns the `identity` stream this publishes to
       svc-ledger:
-        condition: service_healthy # every fill settles through it
+        condition: service_healthy # fee income and copy shares post through it
 
   # THE ONLY OTHER PUBLIC PORT IN THE FLEET, AND THE ONE WITH LEAST TO STEAL.
   #
@@ -1306,13 +1199,9 @@ services:
       # mountain moves no value (§0.6) and a refund is a request it files, not a
       # transaction it posts.
       IDENTITY_URL: http://svc-identity:4002
-      # Read-only, for a request's links to the customer's own records (J-support-public-20 #1): svc-trade's
-      # support order read and svc-pay's one-boolean ownership door. Neither moves value.
+      # Read-only, for a request's links to the customer's own records (J-support-public-20 #1): svc-trade answers for a
+      # linked order and for a linked withdrawal, which is the customer's own venue withdrawal. It moves no value.
       TRADE_URL: http://svc-trade:4004
-      PAY_URL: http://svc-pay:4006
-      # The custody switch, as svc-ledger's: off, a linked withdrawal is the customer's own venue withdrawal, which
-      # svc-trade answers for.
-      LEDGER_CUSTODY_LAYER: ${LEDGER_CUSTODY_LAYER:-off}
       # Access-token life + iss/aud (edge/identity defaults). Host `.env` can
       # pin them; without these lines the desk keeps schema-only 900 /
       # intafaced / intafaced.api. No JWT_ACCESS_SECRET here — the desk

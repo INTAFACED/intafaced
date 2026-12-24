@@ -11,10 +11,6 @@ export const OPTIONS_TERMS_INCOMPLETE = 'trade.options_terms_incomplete' as cons
 export const OPTIONS_SETTLEMENT_RESIDUAL =
   'Options stay closed until the settlement asset, the fixing source, and complete European terms are set.';
 
-export type OptionType = 'call' | 'put';
-
-export type OptionStyle = 'european';
-
 export type OptionsPolicySummary = {
   readonly socket: typeof OPTIONS_SETTLEMENT_SOCKET;
   readonly settlementLawUnsetCode: typeof OPTIONS_SETTLEMENT_LAW_UNSET;

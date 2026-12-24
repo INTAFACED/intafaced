@@ -174,9 +174,13 @@ export function TopSearch({
     },
     true,
   );
-  useEventListener<KeyboardEvent>(used ? null : document, 'keydown', (event) => {
-    if (event.key === 'Meta' || event.key === 'Control') void Finder.preload().catch(() => undefined);
-  });
+  const [preloaded, setPreloaded] = useState(false);
+  const warmFinder = () => {
+    setPreloaded(true);
+    void Finder.preload().catch(() => undefined);
+  };
+  useEventListener<KeyboardEvent>(used || preloaded ? null : document, 'keydown', warmFinder, { capture: true, passive: true });
+  useEventListener<PointerEvent>(used || preloaded ? null : document, 'pointerdown', warmFinder, { capture: true, passive: true });
   useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
     if (event.target instanceof Node && !boxRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) close();
   });

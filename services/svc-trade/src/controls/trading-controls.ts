@@ -22,7 +22,7 @@ import {
 } from '@intafaced/contracts/account-controls';
 import { identityOperationDecisionSchema, identityOperationIntentSchema } from '@intafaced/contracts/operation-identity-decisions';
 import { writeRestrictionAudit } from '../admin/common.js';
-import type { RiskPass } from '../futures/overload.js';
+import type { RiskPass } from './risk-pass.js';
 import { currentTradingRestrictApprovals, tradingRestrictGate, tradingRestrictRequiresApproval } from '../admin/trading-restrict.js';
 
 const SELF_FROZEN_MESSAGE =

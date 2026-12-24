@@ -28,25 +28,31 @@ fn kit(db: &TestDb, clock: fn() -> i64) -> Kit {
         &Setup {
             mode: None,
             services: &[],
-            custody_on: true,
         },
         clock,
     )
 }
 
-fn user_account(kind: &str, purpose: Option<&str>) -> Json {
+fn usdt(owner_type: &str, owner_id: &str) -> Json {
     Json::Object(
         [
-            ("ownerType", "user"),
-            ("ownerId", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+            ("ownerType", owner_type),
+            ("ownerId", owner_id),
             ("assetId", "USDT"),
-            ("kind", kind),
+            ("kind", "available"),
         ]
         .into_iter()
-        .chain(purpose.map(|p| ("purpose", p)))
         .map(|(k, v)| (k.to_owned(), Json::str(v)))
         .collect(),
     )
+}
+
+fn fees() -> Json {
+    usdt("house", "fees:builder")
+}
+
+fn budget() -> Json {
+    usdt("module", "trade:fee-share-budget:test-venue")
 }
 
 fn hold_the_lock(url: String) -> (mpsc::Sender<()>, thread::JoinHandle<()>) {
@@ -118,26 +124,29 @@ fn refused_post_expired((status, body): (u16, Json)) {
     );
 }
 
-fn nothing_held(k: &Kit) {
-    assert!(k.tx("order.hold:order-bind").is_none());
-    assert_eq!(k.bal(&user_account("available", None)), "100");
-    assert_eq!(k.bal(&user_account("hold", Some("order:order-bind"))), "0");
+fn nothing_booked(k: &Kit) {
+    assert!(
+        k.tx("fee-share:budget-fund:test-venue:claim-bind")
+            .is_none()
+    );
+    assert_eq!(k.bal(&fees()), "100");
+    assert_eq!(k.bal(&budget()), "0");
 }
 
 #[test]
-fn a_retry_of_a_hold_that_already_booked_gets_it_back_however_old_its_signature() {
+fn a_retry_of_a_booking_that_already_booked_gets_it_back_however_old_its_signature() {
     let Some(db) = migrated() else { return };
     let k = kit(&db, eight_minutes_ago);
     k.engine(&fx(&["callerBinding", "funded"]));
-    let hold = fx(&["callerBinding", "orderHold"]);
-    k.engine(&hold);
-    let (booked_id, _) = k.tx("order.hold:order-bind").unwrap();
+    let fund = fx(&["callerBinding", "budgetFund"]);
+    k.engine(&fund);
+    let (booked_id, _) = k.tx("fee-share:budget-fund:test-venue:claim-bind").unwrap();
 
-    let (status, body) = k.shared_at("svc-trade", "/trpc/post", &hold, eight_minutes_ago());
+    let (status, body) = k.shared_at("svc-trade", "/trpc/post", &fund, eight_minutes_ago());
 
     assert_eq!(status, 200, "{}", body.compact());
     assert_eq!(body.get("txId"), Some(&Json::str(booked_id)));
-    assert_eq!(k.rows("order.hold:order-bind"), 1);
+    assert_eq!(k.rows("fee-share:budget-fund:test-venue:claim-bind"), 1);
 }
 
 fn just_inside_the_door() -> i64 {
@@ -145,28 +154,28 @@ fn just_inside_the_door() -> i64 {
 }
 
 #[test]
-fn an_order_hold_fresh_when_it_arrives_but_past_the_bound_by_its_commit_is_refused() {
+fn a_booking_fresh_when_it_arrives_but_past_the_bound_by_its_commit_is_refused() {
     let Some(db) = migrated() else { return };
     let k = kit(&db, system_seconds);
     k.engine(&fx(&["callerBinding", "funded"]));
-    let hold = fx(&["callerBinding", "orderHold"]);
+    let fund = fx(&["callerBinding", "budgetFund"]);
 
     refused_post_expired(queued_for(
         &k,
-        &hold,
+        &fund,
         just_inside_the_door(),
         Duration::from_secs(4),
     ));
-    nothing_held(&k);
+    nothing_booked(&k);
 }
 
 #[test]
-fn an_order_hold_signed_on_a_clock_running_ahead_is_refused() {
+fn a_booking_signed_on_a_clock_running_ahead_is_refused() {
     let Some(db) = migrated() else { return };
     let k = kit(&db, system_seconds);
     k.engine(&fx(&["callerBinding", "funded"]));
-    let hold = fx(&["callerBinding", "orderHold"]);
+    let fund = fx(&["callerBinding", "budgetFund"]);
 
-    refused_post_expired(k.shared_at("svc-trade", "/trpc/post", &hold, system_seconds() + 60));
-    nothing_held(&k);
+    refused_post_expired(k.shared_at("svc-trade", "/trpc/post", &fund, system_seconds() + 60));
+    nothing_booked(&k);
 }

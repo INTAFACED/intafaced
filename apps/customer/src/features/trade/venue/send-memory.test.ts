@@ -269,12 +269,13 @@ describe('today’s desk and the new front share one memory of an order without 
 
 /** Our service, which gives a waiting order to one try only. Each message to it can be lost on the way there or on the way back. */
 function waitService() {
-  const kept = { answer: null as string | null, by: null as string | null };
+  const kept = { answer: null as string | null, by: null as string | null, moved: false };
   const lose: ('there' | 'back' | 'neither')[] = [];
   const call = async (_record: unknown, { answer, by }: { answer: string; by: string }) => {
     const lost = lose.shift();
     const said = () => {
       if (answer === 'not_sent' && kept.by === by) Object.assign(kept, { answer: null, by: null });
+      else if (answer === 'opened' && kept.moved) return { ok: false, reason: 'error', status: 409, code: 'alert.wait_moved' };
       else if (answer === 'opened' && kept.answer === null) Object.assign(kept, { answer, by });
       else if (answer === 'opened' && kept.by !== by) return { ok: false, reason: 'error', status: 409, code: 'alert.wait_answered' };
       return { ok: true, data: { alert: { wait: { ...kept } } } };
@@ -327,6 +328,16 @@ describe('a waiting order goes out at most once', () => {
     expect(await one.yes()).toEqual(no('trade.wait_answered'));
     expect(world.submit).toHaveBeenCalledTimes(1);
     expect(service.kept.answer).toBe('opened');
+  });
+
+  // Catches: an order written for the exchange we traded on before, sent on the new one from a review that was open already.
+  it('one of another exchange never goes out, and says why', async () => {
+    const [world, service] = [exchange(), waitService()];
+    const { yes, waited } = page(world, service, 'one');
+    service.kept.moved = true;
+    for (const _ of [1, 2]) expect(await yes()).toMatchObject({ kind: 'refused', code: 'trade.wait_moved', message: 'Other exchange' });
+    expect(world.submit).not.toHaveBeenCalled();
+    expect(waited.asks()).toBe(false);
   });
 
   // Catches: an order that went out and keeps asking, because the message that says so was lost.

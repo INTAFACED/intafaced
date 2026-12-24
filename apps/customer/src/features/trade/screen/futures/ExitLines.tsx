@@ -22,11 +22,12 @@ import { pricePane } from '../../../charts';
 import { AtMark } from './at-mark';
 import { BreakevenAnswer } from './BreakevenAnswer';
 import type { BreakevenNote } from './use-breakeven';
-import { liquidationTakes, type LiquidationAccount } from './pointed-liquidation';
+import { liquidationNow, liquidationTakes, type LiquidationAccount } from './pointed-liquidation';
 import {
   closableSize,
   exitOf,
   lateStop,
+  liquidatedFirst,
   netAt,
   openingStop,
   rAt,
@@ -38,7 +39,6 @@ import {
 import { isPositive } from '../../../../data/decimal';
 import { countedWords, coversWords, firstWords, otherOrders, resultWords, rWords } from './exit-line-words';
 import { onTheWay, wholeOnTheWay, type PathResult } from './pointed-path';
-import { useStopsCoverMoved } from './stops-cover-after';
 import { exitLinesCopy } from './exit-lines-copy';
 import { venuePriceAt } from './chart-price';
 import { useDeskView } from './desk-view';
@@ -197,17 +197,16 @@ export function ExitLines({
     goesTo ?? '',
   );
 
-  const covers = useStopsCoverMoved(owner, review.shown);
   /** An exit that takes less than all of it shows its own result, so the review also says what the tag said of the whole position. */
   const reviewed = ({ to, order, position: of, size: part, orders, share }: ExitReview) => {
-    const own = figures(to, order, { of, part, orders: orders && withAcceptedMoves(orders) });
-    if (!orders || share === 'half') return own;
+    const own = figures(to, order, { of, part, orders: withAcceptedMoves(orders) });
+    if (share === 'half') return own;
     const rest = without(order, orders);
     const { net } = wholeOnTheWay({ position: of, mark: of.markPrice, to, orders: withAcceptedMoves(rest), basis });
     return { ...own, whole: net === own.net ? null : net };
   };
   const sheet = review.shown ? (
-    <ExitLineReview review={review} shown={review.shown} market={market} figures={reviewed(review.shown)} covers={covers} />
+    <ExitLineReview owner={owner} review={review} shown={review.shown} market={market} figures={reviewed(review.shown)} />
   ) : null;
   if (!host || !position || hideBalances) return sheet;
   const pane = pricePane(host);
@@ -375,24 +374,41 @@ export function ExitLines({
   };
   const wholeAt = (to: string, mark: string | null, orders = openOrders) => wholeOnTheWay({ position, mark, to, orders, basis });
   const resultOf = ({ net, met }: PathResult) => countedWords(t, resultWords(t, net, market.quoteAsset), otherOrders(met));
+  const comesBefore = (price: string | null | undefined, end: string) =>
+    liquidatedFirst({ side: position.side, liquidationPrice: { known: true, value: end } }, price) === false;
   /** What the exchange does before the price gets here, with what the stops close before that: null where the position still stands. */
   const liquidatedAt = (price: string, mark: string | null): PointedAnswer | null => {
     if (liquidation === null || !lateStop(position, price)) return null;
-    const at = { price: priceAtTick(liquidation, market.tickSize), asset: market.quoteAsset };
     const said = { tone: 'sell', net: null, act: null, also: null } as const;
     const stops = restingExits(position, openOrders, 'stop_loss');
-    const inTime = stops.filter((order) => counting(order.trigger?.price ?? null));
-    const path = wholeAt(
-      liquidation,
-      mark,
-      openOrders.filter((order) => !stops.includes(order) || inTime.includes(order)),
-    );
+    // A stop that closes a part first moves the liquidation of the rest.
+    const rest = stops.some((order) => comesBefore(order.trigger?.price, liquidation))
+      ? liquidationNow(position, account, stops)
+      : { at: liquidation };
+    const end = rest?.at ?? liquidation;
+    const inTime = stops.filter((order) => comesBefore(order.trigger?.price, end));
+    const counted = openOrders.filter((order) => !stops.includes(order) || inTime.includes(order));
+    const path = wholeAt(end, mark, counted);
     const others = otherOrders(path.met);
-    const moves = others.length > 0 ? t('Point liquidation moves', { ...at, result: countedWords(t, t('Not known'), others) }) : null;
-    const takes = moves === null ? liquidationTakes(position, account, price, inTime) : null;
+    const now = { price: priceAtTick(liquidation, market.tickSize), asset: market.quoteAsset };
+    const at = { ...now, price: priceAtTick(end, market.tickSize) };
+    const moves = others.length > 0 ? t('Point liquidation moves', { ...now, result: countedWords(t, t('Not known'), others) }) : null;
+    const stands = rest !== null && isPositive(path.open) && (rest.at === null || comesBefore(price, end));
+    if (moves === null && stands) {
+      const here = wholeAt(price, mark, counted);
+      const result = resultOf(here);
+      const words = firstWords(t, 'stop', here, { result, rest: t('Point there', { price: displayAmount(price), result }) });
+      return { ...said, words, net: here.net };
+    }
+    const takes = moves === null && rest !== null ? liquidationTakes(position, account, price, inTime) : null;
     if (others.length < path.met.length) {
       const result = takes === null ? null : resultWords(t, `-${takes}`, market.quoteAsset);
-      const then = result === null ? t('Point then liquidated', at) : t('Point then liquidated costs', { ...at, result });
+      const then =
+        rest === null
+          ? t('Point then not known')
+          : result === null
+            ? t('Point then liquidated', at)
+            : t('Point then liquidated costs', { ...at, result });
       const words = firstWords(t, 'stop', path, { result: resultOf(path), rest: moves ?? then });
       return { ...said, words, net: isPositive(path.open) ? null : path.net };
     }

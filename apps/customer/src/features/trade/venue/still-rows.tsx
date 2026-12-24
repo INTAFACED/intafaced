@@ -14,7 +14,8 @@ const SAID_MS = 4_000;
 const ROWS = 'tbody > tr, ul > li';
 const KEYS = 'button, label, [role="checkbox"]';
 
-/** Where the rows stood on the screen, up to the last moment that was seen. */
+/** Where the rows stood on the screen, up to the last moment that was seen. A line with no key, such as the one that says a list is empty, is no
+    row that a press could have been aimed at. */
 interface Sight {
   readonly rows: readonly { readonly row: Element; readonly top: number; readonly bottom: number }[];
   readonly scrolled: number;
@@ -22,7 +23,7 @@ interface Sight {
 }
 
 function sightOf(list: Element): Sight {
-  const rows = [...list.querySelectorAll(ROWS)];
+  const rows = [...list.querySelectorAll(ROWS)].filter((row) => row.querySelector(KEYS));
   let scrolled = 0;
   for (let up = rows[0]?.parentElement; up; up = up.parentElement) scrolled += up.scrollTop;
   return {

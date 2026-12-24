@@ -98,10 +98,11 @@ async function letGo(api: ApiClient, tries: ReturnType<typeof waitTries>, own: r
 }
 
 /**
- * Asks our service for an order that waited, in that order's turn. Unread: nobody can say who has it, so nothing may go out. What was
+ * Asks our service for an order that waited, in that order's turn. Unread: nobody can say who has it, so nothing may go out. Moved: it was
+ * written on the exchange we traded on before, so it ended. What was
  * taken is still kept as unsent: whoever sends it writes down first that it leaves.
  */
-export async function takeWaitHere(api: ApiClient, userId: string, id: string): Promise<WaitTry | 'answered' | 'unread'> {
+export async function takeWaitHere(api: ApiClient, userId: string, id: string): Promise<WaitTry | 'answered' | 'moved' | 'unread'> {
   const tries = waitTries(userId);
   madeHere.add(id);
   const before = tries.list().filter((one) => one.id === id && one.is === 'unsent');
@@ -115,6 +116,7 @@ export async function takeWaitHere(api: ApiClient, userId: string, id: string): 
     if (answer === 'taken') return mine;
     if (answer === 'unread') return 'unread';
     tries.drop(mine.by);
+    if (answer === 'moved') return 'moved';
     // Somebody has it. That can be an earlier try from here, whose message came late.
     if (before.length === 0 || ask > 0) return 'answered';
     if (await letGo(api, tries, before)) return 'unread';

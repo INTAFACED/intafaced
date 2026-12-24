@@ -134,9 +134,19 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
     other: 'The venue holds your stop at {to} for the whole position, and the ones at {from} are cancelled.',
   },
   'Stops stay': {
-    one: 'Your stop at {to} rests, but the old one at {from} was not cancelled: {detail} Both rest until you cancel the old one in the list below.',
+    one: 'Your stop at {to} rests, but the old one at {from} was not cancelled: {detail} Both rest until the old one is taken off.',
     other:
-      'Your stop at {to} rests, but the old ones at {from} were not cancelled: {detail} They all rest until you cancel the old ones in the list below.',
+      'Your stop at {to} rests, but the old ones at {from} were not cancelled: {detail} They all rest until the old ones are taken off.',
+  },
+  'Stops may stay': {
+    one: 'Your stop at {to} rests, and the venue has not said whether the old one at {from} is gone. Both may rest until the old one is taken off.',
+    other:
+      'Your stop at {to} rests, and the venue has not said whether the old ones at {from} are gone. They may all rest until the old ones are taken off.',
+  },
+  'Stops unknown': {
+    one: 'The venue has not said whether your new stop at {to} rests. Nothing was cancelled: the old one at {from} still rests. We are finding out.',
+    other:
+      'The venue has not said whether your new stop at {to} rests. Nothing was cancelled: the old ones at {from} still rest. We are finding out.',
   },
   'Old one kept by us': 'the new one could not be seen to cover as much.',
   'Stop cancel unknown': 'the venue has not said whether it is gone.',

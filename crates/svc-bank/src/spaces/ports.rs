@@ -101,12 +101,6 @@ pub trait Ledger: Send + Sync {
     }
 }
 
-/// The one posting the bank still makes: a recovery claim moves what a person who died held. Apart from [`Ledger`], so
-/// nothing that reads the ledger can post to it.
-pub trait RecipeDoor: Send + Sync {
-    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure>;
-}
-
 pub const UNWIRED: &str = "svc-bank in Rust: no ledger is wired";
 
 pub struct NoLedger;
@@ -161,7 +155,6 @@ impl LedgerHttp {
                 status,
                 detail,
                 message,
-                attempts: attempt + 1,
             };
             if timeout == 0 {
                 return Err(fail(
@@ -234,18 +227,11 @@ pub const HISTORY: Budget = Budget {
     deadline_ms: 12_000,
 };
 
-pub const POST: Budget = Budget {
-    attempt_ms: 10_000,
-    retries: 2,
-    deadline_ms: 25_000,
-};
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallFailure {
     pub status: Option<u16>,
     pub detail: Option<String>,
     pub message: String,
-    pub attempts: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -262,73 +248,6 @@ pub struct LedgerTx {
     pub key: String,
     pub posted_at: service_kit::time::Instant,
     pub entries: Vec<TxEntry>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PostFailure {
-    /// svc-ledger named a code (`LedgerError`): `ledger.insufficient_funds`, `ledger.frozen`, ... `attempts` is how many
-    /// attempts had started, so "the only attempt was refused" can be told from "the last of several was".
-    Coded {
-        code: String,
-        message: String,
-        attempts: u32,
-    },
-    Unknown(String),
-}
-
-impl PostFailure {
-    pub fn code(&self) -> Option<&str> {
-        match self {
-            PostFailure::Coded { code, .. } => Some(code),
-            PostFailure::Unknown(_) => None,
-        }
-    }
-
-    pub fn message(&self) -> &str {
-        match self {
-            PostFailure::Coded { message, .. } | PostFailure::Unknown(message) => message,
-        }
-    }
-}
-
-/// `rehydrateLedgerHttpError`: svc-ledger's own code from its answer, else an unknown failure. The funds refusal with no
-/// code but its words is read as `ledger.insufficient_funds`, as the TypeScript client reads it.
-fn post_failure(f: CallFailure) -> PostFailure {
-    let (Some(status), Some(detail)) = (f.status, f.detail.as_deref()) else {
-        return PostFailure::Unknown(f.message);
-    };
-    let parsed = json::parse(detail).ok();
-    let field = |k: &str| match parsed.as_ref().and_then(|p| p.get(k)) {
-        Some(Json::String(s)) => Some(s.clone()),
-        _ => None,
-    };
-    let code = field("code");
-    let message = field("message").unwrap_or_else(|| detail.to_owned());
-    let funds_words = detail.contains("insufficient_funds") || {
-        let m = message.as_str();
-        m.find("Insufficient ")
-            .map(|at| &m[at + "Insufficient ".len()..])
-            .is_some_and(|rest| {
-                let word: String = rest
-                    .chars()
-                    .take_while(|c| c.is_alphanumeric() || *c == '_')
-                    .collect();
-                !word.is_empty() && rest[word.len()..].starts_with(':')
-            })
-    };
-    match code {
-        Some(code) => PostFailure::Coded {
-            code,
-            message,
-            attempts: f.attempts,
-        },
-        None if status == 400 && funds_words => PostFailure::Coded {
-            code: "ledger.insufficient_funds".to_owned(),
-            message,
-            attempts: f.attempts,
-        },
-        None => PostFailure::Unknown(format!("svc-ledger failed ({status}): {detail}")),
-    }
 }
 
 fn ledger_tx(id: &str, key: &str, posted_at: &str, entries: &Json) -> Result<LedgerTx, String> {
@@ -508,30 +427,6 @@ impl Ledger for LedgerHttp {
             entries,
             next_cursor,
         })
-    }
-}
-
-impl RecipeDoor for LedgerHttp {
-    fn post_recipe(&self, recipe: &str, input: &Json, key: &str) -> Result<LedgerTx, PostFailure> {
-        let body = Json::obj([("recipe", Json::str(recipe)), ("input", input.clone())]);
-        let answer = self
-            .call_with("/trpc/postRecipe", &body, POST)
-            .map_err(post_failure)?;
-        let unknown = |why: &str| {
-            PostFailure::Unknown(format!(
-                "svc-ledger invalid post acknowledgement; outcome unknown ({why})"
-            ))
-        };
-        if text(&answer, "idempotencyKey").ok().as_deref() != Some(key) {
-            return Err(unknown("the receipt names another key"));
-        }
-        let id = text(&answer, "txId").map_err(|e| unknown(&e))?;
-        let at = text(&answer, "postedAt").map_err(|e| unknown(&e))?;
-        let entries = answer
-            .get("entries")
-            .cloned()
-            .unwrap_or(Json::Array(Vec::new()));
-        ledger_tx(&id, key, &at, &entries).map_err(|e| unknown(&e))
     }
 }
 

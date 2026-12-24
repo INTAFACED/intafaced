@@ -317,6 +317,9 @@ export const en = {
   'notify.wait.ended.title': 'We could not tell whether it happened',
   'notify.wait.ended.unread.body':
     'The price of {market} could not be read from {unwatchedFrom} to {unwatchedTo}, and your order stopped waiting. You asked: “{sentence}”. Nothing was sent.',
+  'notify.wait.moved.title': 'An order that waited has ended',
+  'notify.wait.moved.body':
+    'You asked: “{sentence}”. You wrote it when we traded on another exchange, and its prices and your position there don’t count here. Nothing was sent. Type it again if you still want it.',
   'notify.alert.funding.crossed.title': 'Funding watch',
   'notify.alert.funding.crossed.body': 'Funding watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',

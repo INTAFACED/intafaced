@@ -16,7 +16,6 @@ import {
   buildProposal,
   draftFrom,
   pairGroupViews,
-  rateText,
   rebateTiers,
   shownTime,
   shownVersions,
@@ -539,101 +538,6 @@ function Notice({ scheduled }: { scheduled: readonly FeeVersionRow[] }) {
   );
 }
 
-function ConvertLimits({ view }: { view: FeesDeskView['convert'] }) {
-  if (view.kind !== 'ok') return <Problem outcome={view} title="Convert's settings could not be read" />;
-  const c = view.data;
-  const bounds = (b: { minQty: string; maxQty: string } | null) => (b ? `${b.minQty} to ${b.maxQty}` : 'not set');
-  return (
-    <div className="flex flex-col gap-3" data-fees="convert">
-      <p className="text-sm" data-convert="state">
-        {c.paused ? 'Convert is paused for maintenance: every quote refuses trade.convert_disabled.' : 'Convert is open.'}
-      </p>
-      <Pairs
-        items={[
-          {
-            label: 'Spread on a quote',
-            value: c.spreadRefusal ? `set, but every quote refuses ${c.spreadRefusal}` : rateText(c.spreadBps),
-          },
-          {
-            label: 'A quote holds for',
-            value: c.quoteTtlRefusal
-              ? `set, but every quote refuses ${c.quoteTtlRefusal}`
-              : c.quoteTtlMs === null
-                ? 'not set'
-                : `${c.quoteTtlMs} ms`,
-          },
-          { label: 'Size at the desk price, convert', value: bounds(c.deskBounds.convert) },
-          { label: 'Size at the desk price, one-click buy', value: bounds(c.deskBounds.oneClickBuy) },
-          { label: 'Listed only on markets Convert refuses now', value: c.restricted.length ? c.restricted.join(', ') : 'none' },
-        ]}
-      />
-      <table className={TABLE} data-convert="limits">
-        <thead>
-          <tr>
-            <th scope="col">Asset</th>
-            <th scope="col">Maximum per conversion</th>
-          </tr>
-        </thead>
-        <tbody>
-          {c.assets.map((a) => (
-            <tr key={a.asset} data-asset={a.asset}>
-              <td>{a.asset}</td>
-              <td className="if-num">{a.maxPerConvert ? `${a.maxPerConvert.amount} ${a.maxPerConvert.asset}` : 'not set'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function SellQuotes({ view }: { view: FeesDeskView['sellQuotes'] }) {
-  if (view.kind !== 'ok') return <Problem outcome={view} title="The sell quotes could not be read" />;
-  return (
-    <div data-fees="quotes" className="flex flex-col gap-2">
-      <p className="text-sm text-fg-2">The latest convert quotes where a customer sells, exactly as they were given. Read only.</p>
-      {view.data.length === 0 ? (
-        <p className="text-sm text-fg-2">No sell quote has been given.</p>
-      ) : (
-        <table className={TABLE}>
-          <thead>
-            <tr>
-              <th scope="col">Quoted at</th>
-              <th scope="col">Customer</th>
-              <th scope="col">Sells</th>
-              <th scope="col">Gets</th>
-              <th scope="col">Book price</th>
-              <th scope="col">Spread in the quote</th>
-              <th scope="col">State</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.data.map((q) => (
-              <tr key={q.quoteId} data-quote={q.quoteId}>
-                <th scope="row" className="if-num">
-                  {shownTime(q.createdAt)}
-                </th>
-                <td className="if-num">{q.userId}</td>
-                <td className="if-num">
-                  {q.inAmount} {q.inAsset}
-                </td>
-                <td className="if-num">
-                  {q.outAmount} {q.outAsset}
-                </td>
-                <td className="if-num">{q.avgPrice}</td>
-                <td className="if-num">
-                  {q.spreadAmount} {q.spreadAsset} ({q.spreadBps} bps)
-                </td>
-                <td>{q.lifecycle}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
-  );
-}
-
 const venueFigure = (f: VenueFigure) => (f.known ? `${f.amount} ${f.asset}` : 'not known');
 
 function VenueSellQuotes({ view }: { view: FeesDeskView['venueSellQuotes'] }) {
@@ -858,11 +762,7 @@ export function FeesRoom({ initial, builderCaps = null }: { initial: FeesDeskVie
       <PageSection title="Fee-change notice">
         <Notice key={scheduled.map((r) => r.version).join(',')} scheduled={scheduled} />
       </PageSection>
-      <PageSection title="Convert maintenance and limits">
-        <ConvertLimits view={view.convert} />
-      </PageSection>
       <PageSection title="Sell quotes">
-        <SellQuotes view={view.sellQuotes} />
         <VenueSellQuotes view={view.venueSellQuotes} />
       </PageSection>
       <PageSection title="Partner buy fees">

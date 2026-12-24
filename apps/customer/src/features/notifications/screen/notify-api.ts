@@ -35,7 +35,7 @@ import {
   watchRuleSchema,
   webhookAttemptSchema,
 } from '@intafaced/contracts/notify-room';
-import { WAIT_ANSWERED } from '@intafaced/contracts/alert-wait';
+import { WAIT_ANSWERED, WAIT_MOVED } from '@intafaced/contracts/alert-wait';
 import { z } from 'zod';
 import { parsesAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import {
@@ -389,7 +389,7 @@ const announced = <T>(result: ApiResult<T>, answered: string | null = null): Api
  * Takes an order that waited, to send it. Our service gives it to one try only, and `by` is that try's name. Unread: nobody can say who has
  * it, so nothing may go out.
  */
-export async function takeWait(api: ApiClient, id: string, by: string): Promise<'taken' | 'answered' | 'unread'> {
+export async function takeWait(api: ApiClient, id: string, by: string): Promise<'taken' | 'answered' | 'moved' | 'unread'> {
   const input = { id, answer: 'opened', by } as const;
   const taken = announced(
     await api.call(NOTIFY_ANSWER_WAIT, input, { accept: ({ alert }) => alert.wait?.answer === 'opened' && alert.wait.by === by }),
@@ -397,6 +397,7 @@ export async function takeWait(api: ApiClient, id: string, by: string): Promise<
   );
   if (taken.ok) return 'taken';
   const said = `${taken.code ?? ''} ${taken.message}`;
+  if (said.includes(WAIT_MOVED)) return 'moved';
   return said.includes(WAIT_ANSWERED) || said.includes('alert.not_found') ? 'answered' : 'unread';
 }
 /** That try sent nothing, so the order asks again. One that our service keeps no more isn't that try's either. */
@@ -410,13 +411,43 @@ export const giveBackWait = async (api: ApiClient, id: string, by: string): Prom
 export const waitReviewOpens = (id: string): void => void window.dispatchEvent(new CustomEvent(WAITS_CHANGED, { detail: id }));
 
 export type NewWait = ProcedureInput<typeof NOTIFY_CREATE_WAIT>;
-/** An order that waits: a price alert that carries what to prepare. */
-export const createWait = async (api: ApiClient, wait: NewWait, userId: string): Promise<ApiResult<{ alert: PriceAlert }>> =>
-  announced(
-    await api.call(NOTIFY_CREATE_WAIT, wait, {
-      accept: ({ alert }) => alert.userId === userId && alert.status === 'active' && alert.wait?.sentence === wait.wait.sentence,
-    }),
-  );
+const sortedPlan = (plan: NewWait['wait']['plan']) => JSON.stringify(Object.entries(plan).sort(([a], [b]) => a.localeCompare(b)));
+/** The same order, agreed for the same position, that still waits. */
+const waitsAs =
+  ({ symbol, direction, targetPrice, wait }: NewWait) =>
+  (row: PriceAlert): boolean =>
+    row.status === 'active' &&
+    (!row.expiresAt || Date.parse(row.expiresAt) > Date.now()) &&
+    row.marketId === symbol &&
+    row.direction === direction &&
+    canonicalPrice(row.targetPrice) === canonicalPrice(targetPrice) &&
+    !!row.wait &&
+    !row.wait.fired &&
+    !row.wait.answer &&
+    row.wait.frame === wait.frame &&
+    row.wait.owner === wait.owner &&
+    row.wait.held === wait.held &&
+    sortedPlan(row.wait.plan) === sortedPlan(wait.plan);
+
+/**
+ * An order that waits: a price alert that carries what to prepare. The answer to writing it can get lost while it was written, so it is
+ * looked for on our service's list first and once more when no answer came: the next press finds it there and writes no second one.
+ */
+export async function createWait(api: ApiClient, wait: NewWait, userId: string): Promise<ApiResult<{ alert: PriceAlert }>> {
+  const there = async (): Promise<ApiResult<{ alert: PriceAlert | null }>> => {
+    const rows = await listAlerts(api);
+    return rows.ok ? { ok: true, data: { alert: rows.data.items.find(waitsAs(wait)) ?? null } } : rows;
+  };
+  const before = await there();
+  if (!before.ok) return before;
+  if (before.data.alert) return announced({ ok: true, data: { alert: before.data.alert } });
+  const made = await api.call(NOTIFY_CREATE_WAIT, wait, {
+    accept: ({ alert }) => alert.userId === userId && alert.status === 'active' && alert.wait?.sentence === wait.wait.sentence,
+  });
+  if (made.ok || !['uncertain', 'invalid_response', 'unreachable'].includes(made.reason)) return announced(made);
+  const after = await there();
+  return after.ok && after.data.alert ? announced({ ok: true, data: { alert: after.data.alert } }) : made;
+}
 
 export const answerWait = async (api: ApiClient, id: string, answer: 'opened' | 'passed'): Promise<ApiResult<{ alert: PriceAlert }>> =>
   announced(await api.call(NOTIFY_ANSWER_WAIT, { id, answer }), id);

@@ -6,7 +6,7 @@ use crate::controls::ScheduleFailed;
 use crate::db::{Store, StoreError};
 use crate::freeze::{self, Command, FREEZE_ATTRIBUTED, FreezeRelay};
 use crate::reconcile::{
-    self, CustodyLayer, LastVerified, Phase, RECONCILE_FREEZE_FAILED, RECONCILE_IN_PROGRESS,
+    self, LastVerified, Phase, RECONCILE_FREEZE_FAILED, RECONCILE_IN_PROGRESS,
     RECONCILE_INCOMPLETE, RECONCILE_MISMATCH_REASON, Report, SnapshotOptions, SnapshotRun,
 };
 use crate::status::{self, RECONCILE_ACTOR, RECONCILE_UNPROVEN_REASON};
@@ -19,7 +19,6 @@ pub const DEFAULT_MAX_CONSECUTIVE_INCOMPLETE: i64 = 3;
 pub struct Reconciler<'a> {
     pub store: &'a Store,
     pub relay: FreezeRelay<'a>,
-    pub custody: CustodyLayer,
     pub statement_timeout_ms: i64,
     pub now_ms: fn() -> i64,
     pub controls: Option<&'a dyn crate::controls::sources::Sources>,
@@ -56,7 +55,6 @@ impl Reconciler<'_> {
     fn options(&self) -> SnapshotOptions<'static> {
         SnapshotOptions {
             statement_timeout_ms: self.statement_timeout_ms,
-            custody: self.custody,
             now_ms: self.now_ms,
             prove: None,
             reserve_failure: None,

@@ -64,7 +64,6 @@ async function build(withHolds: boolean) {
       openOrders: async () => all,
       orderHistory: async () => all,
       getOrder: async (_p: Principal, id: string) => all.find((o) => o.id === id)!,
-      cancelOrder: async (_p: Principal, id: string) => all.find((o) => o.id === id)!,
     }),
   );
   await app.ready();

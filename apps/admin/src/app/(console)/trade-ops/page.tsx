@@ -9,8 +9,6 @@ import { countMarkets, clockUtc, oldestAsOf, sumTallies } from '@/lib/trade-ops/
 import { loadMarkets, ORDER_READ_LIMIT } from '@/lib/trade-ops/markets-load';
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { readKillSwitchSnapshot } from '@/lib/trade-ops/reads';
-import { readReconcileStatus } from '@/lib/trade-ops/desk-reads';
-import { sweepLeftOpen, sweepLine } from '@/lib/trade-ops/order-read';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,10 +23,10 @@ export default async function HealthPage() {
   requireModulePage('tradeops');
   const { session, config } = await requireFounderPage();
   const ctx = { session, config };
-  const [kill, bundle, recon] = await Promise.all([readKillSwitchSnapshot(), loadMarkets(ctx), readReconcileStatus(ctx)]);
+  const [kill, bundle] = await Promise.all([readKillSwitchSnapshot(), loadMarkets(ctx)]);
   const { markets, orders, views } = bundle;
 
-  const reads: Outcome<unknown>[] = [kill, markets, orders, recon];
+  const reads: Outcome<unknown>[] = [kill, markets, orders];
   const asOf = oldestAsOf(reads.map((r) => (r.kind === 'ok' ? r.asOf : null)));
   const anyRefused = reads.some((r) => r.kind === 'refused');
   const anyUnknown = reads.some((r) => r.kind === 'unknown');
@@ -146,49 +144,6 @@ export default async function HealthPage() {
             />
           )}
 
-          {recon.kind === 'ok' ? (
-            <HealthTile
-              title="Reconcile"
-              state="live"
-              asOf={recon.asOf}
-              value={recon.data.kind === 'swept' ? clockUtc(recon.data.at) : 'No sweep run'}
-              lines={
-                recon.data.kind === 'swept'
-                  ? [
-                      <span
-                        key="last"
-                        data-last-sweep=""
-                        data-checked={recon.data.result.checked}
-                        data-released={recon.data.result.released}
-                      >
-                        Last sweep: {sweepLine(recon.data.result)}
-                      </span>,
-                      ...(sweepLeftOpen(recon.data.result).length
-                        ? sweepLeftOpen(recon.data.result).map((line) => (
-                            <span key={line} data-sweep-open="" className="text-warn">
-                              {line}
-                            </span>
-                          ))
-                        : ['Every order it looked at was settled.']),
-                    ]
-                  : ['svc-trade has no record of any reconcile sweep. Start one from Orders.']
-              }
-              href="/trade-ops/orders"
-              linkLabel="Open orders"
-            />
-          ) : (
-            <HealthTile
-              title="Reconcile"
-              state={stateOf(recon)}
-              value={null}
-              reason={why(recon)}
-              code={codeOf(recon)}
-              lines={['The last reconcile sweep could not be read.']}
-              href="/trade-ops/orders"
-              linkLabel="Open orders"
-            />
-          )}
-
           <HealthTile
             title="Data freshness"
             state={asOf ? 'live' : 'unknown'}
@@ -196,8 +151,8 @@ export default async function HealthPage() {
             value={asOf ? clockUtc(asOf) : null}
             reason={asOf ? undefined : 'No read came back, so there is no time to show.'}
             lines={[
-              'This is the oldest of the reads above (kill switch, markets, open orders, reconcile).',
-              `Kill switch ${at(kill)} · Markets ${at(markets)} · Orders ${at(orders)} · Reconcile ${at(recon)}`,
+              'This is the oldest of the reads above (kill switch, markets, open orders).',
+              `Kill switch ${at(kill)} · Markets ${at(markets)} · Orders ${at(orders)}`,
             ]}
             href="/trade-ops"
             linkLabel="Reload this page"

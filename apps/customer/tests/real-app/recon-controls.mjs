@@ -95,6 +95,22 @@ export async function openLedger(page) {
   return section;
 }
 
+/** The console's control list, as { status, body }; a refusal keeps its code in the body. */
+const readControls = (page) =>
+  page.evaluate(async () => {
+    const res = await fetch('/api/ledger-reconciliation', { cache: 'no-store' });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  });
+
+/** The control list, or a failure naming the console's status and code when it refuses. */
+export async function controlsOf(page) {
+  const read = await readControls(page);
+  const code = read.body?.upstream ?? read.body?.code ?? null;
+  expect(read.status, `the console's control list refused: ${read.status} ${code}`).toBe(200);
+  expect(Array.isArray(read.body?.controls), `the control list answered no controls array (${code})`).toBe(true);
+  return read.body.controls;
+}
+
 /** Stops the journey with the console's own words when its treasury doors are parked. */
 export async function requireTreasury(section) {
   const parked = section.getByTestId('rc-treasury-parked');
@@ -275,7 +291,7 @@ export async function awaitAlerts(page, controlId, want, message) {
         }
         return want(rows);
       },
-      { message, timeout: 150_000, intervals: [5_000] },
+      { message, timeout: 150_000, intervals: [1_000] },
     )
     .toBe(true);
   await poll.catch((error) => {
