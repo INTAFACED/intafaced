@@ -26,6 +26,7 @@ import {
   yearsOf,
   type Row,
 } from './activity';
+import { copyStands } from './copied';
 import { gaps, mayLeave, places } from './index';
 import { listed, type Listed } from './lists';
 import { movesOf, peopleOf } from './moves';
@@ -72,10 +73,11 @@ const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => 
   const { ended, untold } = walked(fills, funding);
   return { ended, trades: ended.map((one) => one.trade), untold };
 });
-type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[] };
-const lined = kept(({ moved, price, trades, fills }: Lined) =>
-  rowsOf(moved, price, trades, new Map(fills.flatMap((one) => (one.venueClientOrderId ? [[one.fillId, one.venueClientOrderId]] : [])))),
-);
+type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[]; copied: boolean };
+const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
+  const orders = new Map(fills.flatMap((one) => (one.venueClientOrderId ? [[one.fillId, one.venueClientOrderId]] : [])));
+  return rowsOf(moved, price, trades, orders, copied ? ['trading'] : undefined);
+});
 const told = derive((get): Answer<Told> => {
   const lists = get(listed);
   if (!has(lists)) return lists;
@@ -86,10 +88,12 @@ const told = derive((get): Answer<Told> => {
   const late = !get(settled);
   // while nothing is there yet, "nothing has happened" would be wrong
   if (late && moved.length === 0) return LOADING;
+  const copied = copyStands(get);
+  if (!has(copied)) return copied;
   return {
     ...lists,
     value: {
-      rows: lined({ moved, price, trades, fills }),
+      rows: lined({ moved, price, trades, fills, copied: copied.value }),
       trades,
       ended,
       untold,
