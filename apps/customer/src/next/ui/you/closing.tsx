@@ -31,7 +31,8 @@ export function Closing({ phone = false, back, go }: { phone?: boolean; back(): 
   });
   const settle = (to: Found['inTheWay'][number]['to']): (() => void) | undefined =>
     to === 'wallet' ? p?.picking && (() => p.picking!.set(true)) : to && leave ? () => leave({ room: to }) : undefined;
-  if (st) came.current ??= !!closing;
+  // Whether it closes is read after the rest: until then nobody knows whether it did.
+  if (st && closing !== undefined) came.current ??= !!closing;
   if (closing && came.current)
     return (
       <div className="y-form">
