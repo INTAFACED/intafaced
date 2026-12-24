@@ -54,6 +54,19 @@ async function trade(x: Exchange, held = '4000'): Promise<Orders> {
 }
 
 describe('margin of one trade', () => {
+  // Catches: a wallet that is asked to sign a change which the exchange always refuses, and nobody who says what has to come first.
+  it('is chosen between trades: with one open it says so before the wallet is asked, and the leverage alone can change', async () => {
+    const x = exchange();
+    const as = (marginMode: 'cross' | 'isolated', leverage = '5'): Draft => ({ do: 'leverage', market: BTC, leverage, marginMode });
+    expect((await no(x.tab(), as('isolated'))).refused, 'nothing is open yet').toBe('reviewed');
+    const tab = await trade(x);
+    expect(await no(tab, as('cross'))).toMatchObject({
+      refused: 'next.margin_mode_open',
+      words: 'Isolated or cross can only be changed while you have nothing open in BTC.',
+    });
+    expect((await no(tab, as('isolated', '7'))).refused).toBe('reviewed');
+  });
+
   it('goes in and comes out exactly as it was reviewed, with the price at which the exchange would close it', async () => {
     const x = exchange();
     const tab = await trade(x);

@@ -165,5 +165,9 @@ export function nextOnHyperliquid(name, open) {
     if (exchange.live) await venueMinutePassed(Date.now());
   };
 
-  return { run, venue, exchange, pace, trader, around, quiet };
+  /** TEST setup: the leverage and the margin of the next trade in a market. The exchange takes it only while nothing is open there. */
+  const margined = async (privateKey, symbol, leverageBps, marginMode) =>
+    signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), { kind: 'update_leverage', symbol, leverageBps, marginMode });
+
+  return { run, venue, exchange, pace, trader, around, quiet, margined };
 }
