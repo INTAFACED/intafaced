@@ -1,0 +1,52 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/account-reader, @intafaced/auth, @intafaced/config, @intafaced/contracts, @intafaced/exchange-contract, @intafaced/i18n, @intafaced/ledger-client, @intafaced/money-math, @intafaced/safe-regex, @intafaced/ui, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 13 packages
+   • Remote caching disabled
+
+
+ Tasks:    13 successful, 13 total
+Cached:    0 cached, 13 total
+  Time:    4.311s 
+
+Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored. The following esbuild options were set: `{ jsx: 'automatic' }`
+
+ RUN  v4.1.12 /home/user/intafaced/apps/customer
+
+ ❯ src/next/live/store.test.ts (3 tests | 1 failed) 9ms
+     × still tells its own watchers 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/next/live/store.test.ts > a figure that something else reads first > still tells its own watchers
+AssertionError: expected { is: 'known', …(2) } to deeply equal { is: 'known', value: [], at: 1 }
+
+- Expected
++ Received
+
+  {
+    "at": 1,
+    "is": "known",
+-   "value": [],
++   "value": [
++     "long 0.1 ETH",
++   ],
+  }
+
+ ❯ src/next/live/store.test.ts:43:24
+     41|     const list = screen(positions);
+     42|     held.set([]);
+     43|     expect(list.shows).toEqual({ is: 'known', value: [], at: 1 });
+       |                        ^
+     44|     expect(list.told).toBe(1);
+     45|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  02:56:06
+   Duration  144ms (transform 25ms, setup 15ms, import 21ms, tests 9ms, environment 0ms)
+
+hidden tests exit 1
