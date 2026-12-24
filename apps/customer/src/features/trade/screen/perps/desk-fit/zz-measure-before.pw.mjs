@@ -87,7 +87,11 @@ test.describe('on a phone', () => {
       await leaves('BTC');
       const [x, y] = await middle(close('ETH'));
       await touch('touchStart', [{ x, y }]);
-      await page.waitForTimeout(400);
+      const answer = page
+        .getByTestId('list-press-refused')
+        .or(page.getByTestId('venue-close-reading'))
+        .or(page.getByTestId('venue-close-holding'));
+      await expect(answer.first()).toBeVisible();
       const [gap, stood, said] = await page.evaluate(() => [
         Math.round(window.pressed - window.wentAt),
         Math.round(window.wentAt - window.scrolledAt),

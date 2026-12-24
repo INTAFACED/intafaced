@@ -92,12 +92,16 @@ test.describe('on a phone', () => {
       await row('ETH').getByTestId('venue-close').locator('input').fill('100');
       await page.evaluate(() => document.activeElement.blur());
       await close('BTC').evaluate((key) => key.scrollIntoView({ block: 'center' }));
-      // The list looks four times a second where its rows stand: it has to see them here before one goes.
-      await page.waitForTimeout(500);
+      // The list looks four times a second where its rows stand, and has to see them here before one goes: after an answer the next is 2 s away.
+      await page.waitForResponse(/\/api\/v1\/venue\/positions(\?|$)/);
       await leaves('BTC');
       const [x, y] = await middle(close('ETH'));
       await touch('touchStart', [{ x, y }]);
-      await page.waitForTimeout(400);
+      const answer = page
+        .getByTestId('list-press-refused')
+        .or(page.getByTestId('venue-close-reading'))
+        .or(page.getByTestId('venue-close-holding'));
+      await expect(answer.first()).toBeVisible();
       const [gap, stood, said] = await page.evaluate(() => [
         Math.round(window.pressed - window.wentAt),
         Math.round(window.wentAt - window.scrolledAt),
