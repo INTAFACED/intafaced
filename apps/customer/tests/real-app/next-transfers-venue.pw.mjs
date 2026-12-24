@@ -4,7 +4,8 @@ import { test, expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, TOKEN_USDC, chainBalance, fundOnTestChain, testChain } from './dex.mjs';
 import { chainTransfers, chainUsd, mineBlocks } from './chain-node.mjs';
-import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { enrolOnAccount } from './next-authenticator.mjs';
+import { nextCode } from './identity-factors.mjs';
 import { totp } from './person-door.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueRecord } from './venue.mjs';
@@ -23,7 +24,7 @@ test('move dollars to trading and back once, matching the review to the chain an
   fundOnTestChain(owner, 'venue');
   const browserWallet = await installTestWallet(page, { privateKey, chainId: CHAIN_ID, rpcUrl: testChain().gateUrl });
   await signIn(page, run.read().listed, '/verification');
-  const auth = await addAuthenticator(page, totp);
+  const auth = await enrolOnAccount(page, totp);
   const before = await chainUsd(owner);
   const read = async (path) => (await venueRecord(owner, path)).value;
   const dollars = async () => (await read('/balances')).find((b) => b.asset === 'USDC').free;
