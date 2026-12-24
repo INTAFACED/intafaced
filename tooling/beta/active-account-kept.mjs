@@ -37,6 +37,10 @@ export function remember(state, wallet, { user, usd, spending }) {
   write(keptFile(state), all);
 }
 
+/** Those whose Spending was looked at as a whole: all of it comes back from here, and a grant on top would grow with every start. */
+export const keptWhole = (state) =>
+  new Set(Object.values(readJson(keptFile(state), {})).flatMap((kept) => (kept.whole ? [kept.user] : [])));
+
 async function testChain(state) {
   const { rpcUrl, tokens } = readJson(chainFile(state), {});
   if (!rpcUrl) return null;
@@ -138,7 +142,7 @@ async function lookAt(chain, wallet, kept, door) {
       if (after[0] !== usd || after[1] !== paid) continue;
       // the chain may be a block ahead of what the bank has read
       const read = await chain.holds(payIn, Math.min(bank.head, await chain.head()));
-      Object.assign(kept, { spending: String(bank.has + paid - read), sent: String(bank.sent) });
+      Object.assign(kept, { spending: String(bank.has + paid - read), sent: String(bank.sent), whole: true });
     } else if (kept.paid !== undefined) kept.spending = String(BigInt(kept.spending) + paid - BigInt(kept.paid));
     kept.usd = String(usd);
     if (kept.paid !== undefined || (bank && bank !== 'old')) kept.paid = String(paid);

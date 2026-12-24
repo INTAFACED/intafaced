@@ -5,6 +5,7 @@
  * no address stands in here.
  */
 import { createHash } from 'node:crypto';
+export { spendingOf } from './active-account-kept.mjs';
 
 const HOUR = 3_600_000,
   DAY = 24 * HOUR;

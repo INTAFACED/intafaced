@@ -6,7 +6,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { keepFilled, remember, spendingOf } from './active-account-kept.mjs';
+import { keepFilled, keptWhole, remember, spendingOf } from './active-account-kept.mjs';
+import { planPartner } from './beta-invited.mjs';
 
 const WALLET = `0x${'ab'.repeat(20)}`,
   TOKEN = `0x${'aa'.repeat(20)}`,
@@ -56,7 +57,7 @@ class Chain {
 /** The TEST partner as `/standing`, `/fund` and `/set` show it: its book is forgotten with every start, its list of moves out is not. */
 class Bank {
   free = 0n;
-  funded = null;
+  funded = new Map();
   asked = false;
   credited = new Set();
   constructor(chain, moves, user) {
@@ -99,9 +100,10 @@ class Bank {
     const ok = (json = {}) => ({ status: 200, json });
     if (route === '/set') return ok();
     if (route === '/fund') {
-      if (this.funded !== null && this.funded !== body.amount) return { status: 409, json: { error: 'bank.partner_move_conflict' } };
-      if (this.funded === null) this.free += BigInt(body.amount.replace('.', ''));
-      this.funded = body.amount;
+      const before = this.funded.get(body.fundId);
+      if (before !== undefined && before !== body.amount) return { status: 409, json: { error: 'bank.partner_move_conflict' } };
+      if (before === undefined) this.free += BigInt(body.amount.replace('.', ''));
+      this.funded.set(body.fundId, body.amount);
       return ok();
     }
     assert.equal(route, '/standing');
@@ -142,7 +144,17 @@ async function world(t) {
   );
   w.startBank = () => (w.bank = new Bank(w.chain, w.moves, user));
   w.startBank();
-  w.pass = (more = {}) => keepFilled({ state, bank: w.bank.id, partner: async () => w.bank.door, log: () => {}, pause: () => {}, ...more });
+  /** One round of the beta's loop: what is kept, and then the grant that an invited person gets at every new bank. */
+  w.pass = async (more = {}) => {
+    const whole = keptWhole(state);
+    await keepFilled({ state, bank: w.bank.id, partner: async () => w.bank.door, log: () => {}, pause: () => {}, ...more });
+    if (!w.grant) return;
+    const granted = { [user]: { token: 'one', partnerAt: 'before', partnerInstance: w.grantedAt } };
+    for (const { userId } of planPartner({ granted, tokens: new Set(['one']), bankInstance: w.bank.id, whole })) {
+      await w.bank.door('/fund', { owner: userId, fundId: 'beta-invite:v2', assetId: 'USDC', amount: w.grant });
+      w.grantedAt = w.bank.id;
+    }
+  };
   w.kept = () => JSON.parse(fs.readFileSync(path.join(state, 'active-account-kept.json'), 'utf8'))[WALLET];
   /** What the person has in both places, once the bank has read the chain. */
   w.all = async () => {
@@ -225,4 +237,19 @@ test('while the bank is away nothing is given and nothing is forgotten, and an e
   assert.equal(await w.all(), 1_500_000_000n);
   w.chain.pay(WALLET, spendingOf(w.user), 1n);
   assert.equal(await w.all(), 1_500_000_000n);
+});
+
+test('the grant that an invited person has as well is given once, and not on top of itself with every start', async (t) => {
+  const w = await world(t);
+  w.grant = '1000.000000';
+  remember(w.state, WALLET, { user: w.user, usd: 1_000_000_000n, spending: 500_000_000n });
+  await w.pass();
+  assert.equal(await w.all(), 2_500_000_000n);
+  await w.pass();
+  for (let i = 0; i < 3; i++) {
+    w.startBank();
+    await w.pass();
+    await w.pass();
+    assert.equal(await w.all(), 2_500_000_000n);
+  }
 });
