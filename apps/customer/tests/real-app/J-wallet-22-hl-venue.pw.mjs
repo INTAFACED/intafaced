@@ -27,8 +27,6 @@ import {
 // signature: SIGNATURES is what one run costs. In a pull request it runs on the TEST wallet provider and the TEST venue
 // simulator, as J-wallet-01-hl-venue does. Like that file it keeps no recording. Every figure is TEST.
 const J = 'J-wallet-22';
-/** Opening the account keeps 1 of it. The rest covers an order at a new account's 20x and keeps the liquidation price below the stop. */
-const SENT = '3';
 const WITHDRAWN = '1.1';
 /** The wallet joins the account, approves the session's key, approves our fee and signs the withdrawal: nothing else is signed. */
 const SIGNATURES = 4;
@@ -40,6 +38,11 @@ test.use({ baseURL: PASSKEY_ORIGIN, actionTimeout: 60_000 });
 const venue = hyperliquidForThisFile(test, 'J-wallet-22-hl-venue');
 const exchange = exchangeReads(venue.kind);
 const simulator = onSimulator(test, venue);
+/**
+ * Opening the account keeps 1 of it. The rest covers an order and keeps the liquidation price below the stop: at the 20x cross
+ * Hyperliquid opens an account with, and at 5x on the simulator, which has isolated margin only.
+ */
+const SENT = simulator ? '6' : '3';
 /** Whose wallet it is, and where the page asks it for a signature. */
 const provider = simulator
   ? { id: 'test', test: true, signs: /\/__test-wallet-provider\/client\/sign(typed)?$/, settings: {} }
@@ -66,7 +69,7 @@ test.afterAll(async () => {
   await restartService('identity');
 });
 
-/** TEST setup on the simulator, which asks for a leverage before any order: 20x cross, as Hyperliquid opens an account, signed with the key the TEST provider exports. */
+/** TEST setup on the simulator, which asks for a leverage before any order: 5x isolated, signed with the key the TEST provider exports. */
 async function setLeverage(page, who, owner) {
   await page.goto('/wallet');
   await walletSection(page, 'My wallet');
@@ -74,8 +77,8 @@ async function setLeverage(page, who, owner) {
   const shown = page.locator('[data-exported-key]');
   await expect(shown).toHaveText(/^0x[0-9a-f]{64}$/, { timeout: 20_000 });
   await walletDoorAct(await api(who), privateKeyToAccount(await shown.textContent()), {
-    intent: { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 200_000, marginMode: 'cross' },
-    actionKey: `leverage:${owner}:${SYMBOL.toLowerCase()}:20x`,
+    intent: { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' },
+    actionKey: `leverage:${owner}:${SYMBOL.toLowerCase()}:5x`,
   });
 }
 
