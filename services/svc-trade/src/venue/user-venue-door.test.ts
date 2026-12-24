@@ -405,7 +405,7 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
           symbol: 'BTC-USDC',
           side: 'buy' as const,
           type: 'limit' as const,
-          timeInForce: 'gtc' as const,
+          timeInForce: 'GTC' as const,
           price: 100000_00000000n,
           amount: 1_00000000n,
           filled: 0n,
