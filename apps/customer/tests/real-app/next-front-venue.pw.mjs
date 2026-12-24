@@ -27,6 +27,7 @@ import {
   ordersShown,
   positionsShown,
   review,
+  readyToTrade,
   secondDesk,
   send,
   signOutThere,
@@ -449,6 +450,8 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
     await second.close();
   }
   await page.unroute(submitted);
+  // Reload discarded this document’s signing key. The wallet must authorise its replacement.
+  await readyToTrade(page);
 
   for (const [stop, target] of [
     ['61000', '58000'],

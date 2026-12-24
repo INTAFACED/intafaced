@@ -73,7 +73,7 @@ export async function secondDesk(page, privateKey) {
   await connect.click({ timeout: 30_000 });
 }
 
-async function readyToTrade(page) {
+export async function readyToTrade(page) {
   const granted = new Set();
   // Where the review will stand, the ticket puts the one step that is missing. A review that can be pressed is the yes:
   // "Waiting for account" and "Still checking that you can trade" leave it asleep.
