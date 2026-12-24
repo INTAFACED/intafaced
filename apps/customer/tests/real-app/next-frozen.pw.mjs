@@ -2,14 +2,13 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, restartWithSetting, signUpInBrowser } from './stack.mjs';
+import { signIn, verify } from './desk.mjs';
 import { expectFront } from './next-front.mjs';
 import { partnerMainBalance } from './partner.mjs';
 
 const wait = { timeout: 30_000 };
 const front = 'LOCAL_STACK_NEXT_FRONT';
-test.beforeAll(() => {
-  restartWithSetting('identity', front, 'everyone');
-});
+
 test.afterAll(() => {
   restartWithSetting('identity', front, null);
 });
@@ -29,6 +28,11 @@ test('J-identity-13 #5 report missing money on the same case once and leave ever
   const handle = 'tr' + randomBytes(7).toString('hex');
   const who = { handle, email: handle + '@local-test.invalid', password: 'TEST-' + randomBytes(12).toString('hex') + '-9a' };
   await signUpInBrowser(page, who);
+  // The TEST partner only holds funds for verified accounts.
+  await verify(page, who);
+  restartWithSetting('identity', front, 'everyone');
+  await signIn(page, who, '/uc/account');
+  await expectFront(page, 'next');
   const other = await api(who);
   const setup = await other.post('/api/bank/trpc/testPartner.set', { custody: 'off' });
   expect(setup.status).toBe(200);
