@@ -157,7 +157,9 @@ function OrderTicket({ m }: { m: Market }) {
     v?.value != null &&
     cmp(round(t.draft.size.amount, 2, 'half-up'), round(v.value, 2, 'half-up')) > 0;
   const depth = v?.problems.find((issue) => issue.field === 'size' && issue.weight === 'warns');
-  const reason = depth ? 'Book depth' : smaller ? 'Size step' : null;
+  // A coin at the price of now is sized at the worst price the order may get, so that it never costs more than was typed.
+  const roomy = m.kind === 'spot' && t.draft?.do === 'open' && t.draft.kind === 'market';
+  const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; these are the parts of it the chart is told.
   const { draft, issue: wrong, stopTo: moveStop, enableTarget, targetTo, kindTo, limitTo } = t;
   useEffect(() => {
@@ -499,7 +501,16 @@ function OrderTicket({ m }: { m: Market }) {
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>
               {reason && (
-                <small title={depth?.words ?? 'Trades in steps of ' + m.sizeStep + ' ' + m.base + '. Size rounds down.'}>{reason}　</small>
+                <small
+                  title={
+                    depth?.words ??
+                    (roomy
+                      ? 'Sized at the worst price this order may get, so it never costs more than you typed.'
+                      : 'Trades in steps of ' + m.sizeStep + ' ' + m.base + '. Size rounds down.')
+                  }
+                >
+                  {reason}　
+                </small>
               )}
               {cash(v.value)}
             </Pair>

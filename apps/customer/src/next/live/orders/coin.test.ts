@@ -103,7 +103,10 @@ describe('a coin at a price of one’s own', () => {
     expect(rests(x)).toEqual(['buy 11.11 at 85']);
     const next = x.resting(SOL)[0]!.venueClientOrderId!;
     const out: Draft = { do: 'cancel', orders: [next], market: SOL };
-    expect((await reviewed(tab, out)).preview).toMatchObject({ before: { free: '55.65' }, after: { free: '1000' } });
+    expect((await reviewed(tab, out)).preview).toMatchObject({
+      before: { free: '55.65', marginUsed: '20944.35' },
+      after: { free: '1000', marginUsed: '20000' },
+    });
     expect(await press(tab, out)).toMatchObject({ result: 'accepted' });
     expect([rests(x), x.has('USDC').free]).toEqual([[], '1000']);
   });
