@@ -534,7 +534,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           {l ? (
             <>
               {paid ? null : (
-                <Tell name={swap && !swap.bought ? 'Made since you bought it' : 'Changed what you have by'}>
+                <Tell name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
                   <Did of={l.effect} />
                 </Tell>
               )}
