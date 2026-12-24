@@ -18,6 +18,7 @@ import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
 import { isRecent } from './panel-names';
 import { lazyPart } from '../../../../../shared/lazy-room';
+import { PaperOptionPositions } from '../PaperOptionPositions';
 
 const DeskScanner = lazyPart(() => import('../DeskScanner').then((m) => ({ default: m.DeskScanner })));
 const DeskAsset = lazyPart(() => import('../DeskAsset').then((m) => ({ default: m.DeskAsset })));
@@ -27,7 +28,6 @@ const AccountPnl = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m
 const ClosedTrades = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades })));
 const VenueOrdersPanel = lazyPart(() => import('../../../orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })));
 const SocialPanel = lazyPart(() => import('../DeskSocial').then((m) => ({ default: m.SocialPanel })));
-const PaperOptionPositions = lazyPart(() => import('../PaperOptionPositions').then((m) => ({ default: m.PaperOptionPositions })));
 const DepthTape = lazyPart(() => import('../../summit/DepthTape').then((m) => ({ default: m.DepthTape })));
 export const ContractChart = lazyPart(() => import('../ContractChart').then((m) => ({ default: m.ContractChart })));
 
@@ -42,7 +42,6 @@ export const preloadPanelBodies = () =>
       ClosedTrades,
       VenueOrdersPanel,
       SocialPanel,
-      PaperOptionPositions,
       DepthTape,
       ContractChart,
     ].map((part) => part.preload()),
@@ -114,11 +113,7 @@ export function PanelBody({
   ) : panel.type === 'positions' ? (
     <PanelKeysProvider value={keys}>
       {parts.blotter}
-      {parts.kind === 'spot' ? null : (
-        <Suspense fallback={null}>
-          <PaperOptionPositions />
-        </Suspense>
-      )}
+      {parts.kind === 'spot' ? null : <PaperOptionPositions />}
       {totalsHere}
       {parts.header}
       {parts.specs}
