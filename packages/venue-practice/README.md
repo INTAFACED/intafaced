@@ -26,7 +26,7 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   - Taking the copy back puts the account from before in its place again, as it was. Orders sent before go with the person from one to the
     other, so none of them is filled twice.
   - The reading is the copy's key. One reading makes one copy, also when the call comes twice or the server stops in the middle.
-  - **What happened there before stands beside the copy** (`src/past.ts`), about a second later and once. Its fills and its funding begin with
+  - **What happened there before stands beside the copy** (`src/past.ts`), some seconds later and once. Its fills and its funding begin with
     `copied:` and only `fills` and `fundingPayments` with `past` tell them: they moved no dollar here, so no fee tier, daily limit or notice counts
     them. `past` says from when on nothing is missing. A stop in the middle leaves the copy without it, and the next start reads it.
   - The address lies only in this file, and no log line holds it.

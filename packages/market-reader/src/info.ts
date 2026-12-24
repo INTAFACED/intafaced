@@ -5,9 +5,9 @@ import { MarketReaderError, type ReadTurn } from './types.js';
 
 /**
  * External: one address may spend a weight of 1,200 a minute on reads. What money and the list of markets need always fits; a
- * person's chart comes next, and what nobody waits for uses only what they leave.
+ * person's chart comes next, then the past of a copied account, and what nobody waits for uses only what they leave.
  */
-const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, later: 600 };
+const MOST_WEIGHT: Readonly<Record<ReadTurn, number>> = { first: 1_000, person: 900, past: 600, later: 600 };
 /** While people open charts, what nobody waits for leaves them this much more. */
 const LATER_BESIDE_PEOPLE = 300;
 const PEOPLE_LEFT_MS = 120_000;
@@ -15,11 +15,13 @@ const PEOPLE_LEFT_MS = 120_000;
 const AT_ONCE_WEIGHT = 600;
 const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
-/** What the reader of public accounts may ask of it in a minute, a third at most. It waits here like every other read. */
-const BESIDE_WEIGHT = 400;
+/** What the reader of public accounts may ask of it in a minute, less than half. It waits here like every other read. */
+const BESIDE_WEIGHT = 500;
+/** The past of one account leaves room for the next person, who waits for the account itself. */
+const BESIDE_PAST_WEIGHT = 340;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
-const TURNS: readonly ReadTurn[] = ['first', 'person', 'later'];
+const TURNS: readonly ReadTurn[] = ['first', 'person', 'past', 'later'];
 
 /** External: the exchange answers at most this many rows to one read. */
 export const CANDLES_PER_READ = 5_000;
@@ -72,7 +74,8 @@ export class InfoLine {
 
   /** The other reader at this internet address asks something of this weight: first its own share has to have room, then the line. */
   async room(weight: number, turn: ReadTurn): Promise<void> {
-    for (let waitMs = this.beside.waitMs(weight, BESIDE_WEIGHT); waitMs > 0; waitMs = this.beside.waitMs(weight, BESIDE_WEIGHT)) {
+    const most = turn === 'past' ? BESIDE_PAST_WEIGHT : BESIDE_WEIGHT;
+    for (let waitMs = this.beside.waitMs(weight, most); waitMs > 0; waitMs = this.beside.waitMs(weight, most)) {
       await new Promise((ready) => setTimeout(ready, waitMs).unref?.());
       if (this.closed) break;
     }
@@ -130,7 +133,7 @@ export class InfoLine {
     const before = (a: Waiting, b: Waiting): boolean => {
       const turns = TURNS.indexOf(a.turn) - TURNS.indexOf(b.turn);
       if (turns !== 0) return turns < 0;
-      return a.turn === 'later' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
+      return a.turn === 'later' || a.turn === 'past' ? a.wantedMs < b.wantedMs : a.wantedMs > b.wantedMs;
     };
     let best: Waiting | undefined;
     for (const one of this.waiting) if (!best || before(one, best)) best = one;

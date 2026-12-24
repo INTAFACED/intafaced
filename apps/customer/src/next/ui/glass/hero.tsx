@@ -8,7 +8,7 @@ import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Event, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { SOME, Why, useGap, useHad, useLeftOut, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, Why, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -131,6 +131,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     ink = useRef<HTMLCanvasElement>(null),
     worth = plug.worth(rangeOf(span), 'everything'),
     out = useLeftOut(),
+    noLine = useNoLine('Your line begins today'),
     said = known(usePart(plug.change(rangeOf(span), 'everything'), (c) => c.note ?? '')),
     // what couldn't be read stands under the sum already
     note = out
@@ -333,7 +334,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       <canvas ref={ink} />
       {w && total !== null && past.length < 2 ? (
         <div className="line-why" style={{ left: gut, width: then - gut - 20 }}>
-          <Why what="What it was worth" of={[worth]} none="Your line begins today." />
+          <Why what="What it was worth" of={[worth]} none={`${noLine}.`} />
         </div>
       ) : null}
       {w && total !== null ? (
