@@ -493,7 +493,17 @@ jobs:
       - name: Install WebKit for the phone walk
         if: steps.shard.outputs.phone == 'true'
         timeout-minutes: 8
-        run: node_modules/.bin/playwright install --with-deps webkit
+        # Normally under a minute. The mirror nearest to the machine was so slow at times that its packages took longer than this step has, and
+        # none of the walks began (#17594, #17608). Then the rest comes from the next one on the machine's list; what is here already stays.
+        run: |
+          packages() { sudo env "PATH=$PATH" timeout --kill-after=10 "$1" node_modules/.bin/playwright install-deps webkit; }
+          if ! packages 150; then
+            echo "::warning::the nearest package mirror was too slow or failed; going on from the next one"
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt || true
+            sudo dpkg --configure -a
+            packages 270
+          fi
+          node_modules/.bin/playwright install webkit
 
       - name: Download the run's build
         id: build-download
