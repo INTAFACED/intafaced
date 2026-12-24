@@ -32,7 +32,10 @@ export function movedPast(folder, { now = Date.now() } = {}) {
 export function replayedMarket(folder) {
   const recorded = JSON.parse(fs.readFileSync(path.join(folder, 'recorded.json'), 'utf8'));
   const { past } = movedPast(folder);
-  const known = [...past.keys()];
+  // One that was new when it was recorded has hardly a past: every read of it, and of whoever borrowed its past, failed after four seconds.
+  const full = (coin) => (past.get(coin)?.candles['1h']?.length ?? 0) > 200;
+  const known = [...past.keys()].filter(full);
+  console.log('recorded without a past:', [...past.keys()].filter((coin) => !full(coin)).join(' ') || 'none');
   const sockets = new Set();
   const books = new Map();
   const ctxOf = new Map();
@@ -52,7 +55,7 @@ export function replayedMarket(folder) {
 
   /** A market whose past was not recorded gets another's, at its own price: it costs the same to read and to draw. */
   const pastOf = (coin) => {
-    if (past.has(coin)) return { of: past.get(coin), times: 1 };
+    if (full(coin)) return { of: past.get(coin), times: 1 };
     const sum = [...coin].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) >>> 0;
     const of = past.get(known[sum % known.length]);
     return { of, times: (priceOf.get(coin) ?? 1) / Number(of.candles['1h'].at(-1)[4]) };

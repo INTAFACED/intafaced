@@ -551,7 +551,7 @@ const BUSY_PARTS = ['edge', 'trade', 'test-venue', 'test-venue-b'];
  * service in that loop a turn is long: people arrived faster than the page let them in, and it stopped answering anyone.
  * The TEST chain holds people's test coins, and in the shared process it ended with the services at every new version (#17396).
  */
-const runsInHost = (name) => useSingleHost() && name !== 'customer' && !([...BUSY_PARTS, 'chain'].includes(name) && publicOrigin());
+const runsInHost = (name) => useSingleHost() && name !== 'customer' && !([...BUSY_PARTS, 'chain'].includes(name) && (publicOrigin() || process.env.GITHUB_ACTIONS)); // RULER: as on the beta
 const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
 
 let cachedHostMark;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueWireError, decodeVenueWire, encodeVenueWire, isLastingWire, readVenueAnswer, venueWireText } from './user-venue-wire.js';
+import { pastPricesOf } from './past-prices.js';
 import type { AccountCopyMade, AccountFound, BorrowedBook, UserVenueAccountCopy } from './account-copy.js';
 import type { UserVenueBalanceGlance, UserVenueMarket } from './user-venue.js';
 
@@ -24,6 +25,13 @@ describe('user-venue wire', () => {
       };
       expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(glance))))).toEqual(glance);
     }
+  });
+
+  // Catches: the past of several markets arriving with its time as text, so that every such answer was an error (#17872).
+  it('carries what several markets cost in the past', () => {
+    const bar = { openMs: Date.parse('2026-12-10T00:00:00Z'), open: '1.5', high: '2', low: '1', close: '1.25' };
+    const told = [pastPricesOf('ETH-PERP', '1d', [bar])];
+    expect(decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(told))))).toEqual(told);
   });
 
   // Catches: a copied account whose times and amounts arrive as text, so nobody can copy one: "at.toISOString is not a function" (#17555).
