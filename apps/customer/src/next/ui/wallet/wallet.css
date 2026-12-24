@@ -63,9 +63,6 @@
     width: 100%;
     margin-top: 14px;
     flex: none;
-    &[aria-busy='true'] {
-      background: color-mix(in srgb, rgb(var(--t1)) 62%, rgb(var(--g1)));
-    }
   }
   & .wl-small {
     margin-top: 9px;

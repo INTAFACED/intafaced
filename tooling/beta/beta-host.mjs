@@ -646,16 +646,19 @@ export function decide({ screening, head, target, refused = null }) {
 const [WALKS, CI] = ['real-app-journeys.yml', 'ci.yml'];
 const JUDGES = [WALKS, CI];
 
-// Until the launch it waits for less (tooling/ci/phase.mjs, project-state decision PR #5549): both short walks on the very
+// Until the launch it waits for less (tooling/ci/phase.mjs, project-state decision PR #5549): the short walks on the very
 // build it takes, and CI but for the checks that only ran after the merge. A red one of the rest opens its own repair.
-export const SHORT_WALKS = ['Short walk (the new front)', 'Short walk (the desk)'];
+// The new front's always, and every other one the run has: the beta judges a version by the script of the one it serves, so
+// a list of names here would wait for ever for a walk that left.
+export const SHORT_WALK = 'Short walk (the new front)';
+const isShortWalk = (j) => j.name.startsWith('Short walk (');
 export const CI_FIRST = 'Affected tests'; // CI's other jobs exist once this one ended
 export const CI_BUILD = 'Typecheck & build';
 const PASSED = new Set(['success', 'skipped']);
 const passedJob = (jobs, name) => jobs.some((j) => j.name === name && j.conclusion === 'success');
 const FAILED = new Set(['failure', 'timed_out']);
 const ENOUGH = {
-  [WALKS]: (jobs) => SHORT_WALKS.every((name) => passedJob(jobs, name)),
+  [WALKS]: (jobs) => passedJob(jobs, SHORT_WALK) && jobs.filter(isShortWalk).every((j) => j.conclusion === 'success'),
   [CI]: (jobs) =>
     [CI_FIRST, CI_BUILD].every((name) => passedJob(jobs, name)) && jobs.every((j) => betaMayPass(j.name) || PASSED.has(j.conclusion)),
 };
@@ -677,7 +680,7 @@ export async function passedAll(sha, runs, { jobsOf = async () => null, early = 
       // The short walks move money, so one that failed stays failed on this version, however often it runs again.
       const tries = await Promise.all(on.map((r) => jobsOf(r, { every: true })));
       if (tries.includes(null)) return { ok: false, why: `whether a short walk failed on ${short} is unread` };
-      const lost = tries.flat().find((j) => SHORT_WALKS.includes(j.name) && FAILED.has(j.conclusion));
+      const lost = tries.flat().find((j) => isShortWalk(j) && FAILED.has(j.conclusion));
       if (lost) return { ok: false, why: `${lost.name} failed on ${short}, and a later pass doesn't clear it` };
     }
     if (run.conclusion === 'success') continue;

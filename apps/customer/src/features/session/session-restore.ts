@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createApiClient, type ApiResult, callAs } from '../../shared/api';
 import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
+import { REFRESH_LOCK, REFRESH_TIMEOUT_MS, SESSION_CHANNEL, type takeEarlyAnswer } from '../../shared/early-question';
 import {
   IDENTITY_AUTH_SUB_ACCOUNT_SESSION,
   IDENTITY_AUTH_REFRESH,
@@ -12,10 +13,7 @@ export { sessionSchema } from '@intafaced/contracts/customer-session-session-res
 
 export type Session = z.infer<typeof sessionSchema>;
 
-const REFRESH_LOCK = 'ifc-session-refresh';
-const SESSION_CHANNEL = 'ifc-session';
-
-export const REFRESH_TIMEOUT_MS = 5_000;
+export { REFRESH_TIMEOUT_MS };
 export const REFRESH_RETRY_MS = 1_500;
 const BACKOFF_FIRST_MS = 5_000;
 const BACKOFF_MAX_MS = 60_000;
@@ -77,12 +75,24 @@ function browserLocks(): LockManagerLike | undefined {
 }
 
 export function createSessionRefresher(
-  options: { fetch?: typeof fetch; locks?: LockManagerLike | null; timeoutMs?: number; retryDelayMs?: number } = {},
+  options: {
+    fetch?: typeof fetch;
+    locks?: LockManagerLike | null;
+    timeoutMs?: number;
+    retryDelayMs?: number;
+    early?: typeof takeEarlyAnswer;
+  } = {},
 ) {
+  const fetcher = options.fetch ?? globalThis.fetch.bind(globalThis);
+  let answered: Promise<Response> | null = null;
   const api = createApiClient({
     credentials: 'include',
     timeoutMs: options.timeoutMs ?? REFRESH_TIMEOUT_MS,
-    ...(options.fetch ? { fetch: options.fetch } : {}),
+    fetch: (...asked) => {
+      const answer = answered ?? fetcher(...asked);
+      answered = null;
+      return answer;
+    },
   });
   const retryDelayMs = options.retryDelayMs ?? REFRESH_RETRY_MS;
   let flight: Promise<RefreshOutcome> | null = null;
@@ -95,6 +105,15 @@ export function createSessionRefresher(
     return attempt(idle);
   }
   async function locked(turn: () => Promise<RefreshOutcome>): Promise<RefreshOutcome> {
+    // the page's head asked already and holds this tab's turn
+    const early = options.early?.();
+    if (early) {
+      answered = early.answer;
+      return turn().finally(() => {
+        answered = null;
+        early.free();
+      });
+    }
     const locks = options.locks === undefined ? browserLocks() : (options.locks ?? undefined);
     if (!locks) return turn();
     let started = false;

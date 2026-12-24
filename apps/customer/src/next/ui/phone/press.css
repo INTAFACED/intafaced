@@ -1,6 +1,7 @@
 /*
  * Everything that is pressed, on the Mac and on the phone, in one language. A press is flat: one hairline, a breath of light, no depth of its own.
- * The line is the hand: it lights up under the pointer. Light is the choice: a chosen plate stays lit. Solid white is the one thing to do.
+ * The line is the hand: it lights up under the pointer. Light is the choice: a chosen plate stays lit. The one thing to do is the darkest plate with
+ * the clearest letters and the brightest line: no pale slab lies on the glass, not even while a hold fills up.
  * Long, Short and loss carry their colour in their letters and their line. It answers in the first frame: nothing fades in under a finger, only out.
  * Heights are 24, 28, 32 and 40, under a thumb 32, 36, 44 and 48; one corner, --r. What needs another height, width, size or ink says so where it stands:
  * --bh, --bp, --bf, --bi. These rules weigh little, so that such a word always wins. Read after glass.css and phone.css.
@@ -11,8 +12,23 @@
   --hl: 0.7px;
   --r: calc(5px * var(--k));
   --quick: 0.12s cubic-bezier(0.2, 0, 0, 1);
-  --plate: rgba(var(--t1), 0.17);
-  --main: color-mix(in srgb, rgb(var(--t1)) 90%, rgb(var(--g1)));
+  /* What is chosen: a breath of light on the same glass and a thin line, never a grey slab. */
+  --plate: rgba(var(--t3), 0.1);
+  --plate-line: rgba(var(--t1), 0.36);
+  /* The one thing to do, all of it in these lines: the plate, the light that comes over it under the pointer, the plate while it is pressed, what a hold
+     fills up with, and the line, brightest at its top like the edge of every glass. */
+  --main: rgb(8, 27, 23);
+  --main-lit: rgba(var(--u), 0.09);
+  --main-down: rgb(34, 72, 61);
+  --main-full: rgb(33, 79, 66);
+  --line-top: 1;
+  --line-foot: 0.66;
+}
+/* How far the line has woken up, from the side the pointer came from (wake.ts). */
+@property --wake {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
 }
 /* A line on the phone is two points of its screen: that is exact at 3 to a px, where .7 px would have a soft side. */
 .ph {
@@ -116,6 +132,7 @@
   }
   &:is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true']) {
     background: var(--plate);
+    border-color: var(--plate-line);
     color: var(--w1);
     &.up,
     &.down {
@@ -175,7 +192,7 @@
     .press:not(.quiet, em),
     .main-do,
     .m-go,
-    .go:not(.quiet, .red),
+    .go:not(.quiet),
     .ans-go,
     .m-act,
     .bright,
@@ -185,25 +202,58 @@
     .c-bar .main,
     .top > *
   ) {
-  border-color: transparent;
-  background: var(--main);
-  color: rgb(var(--g1));
+  --lead: 1;
+  --bi: var(--t1);
+  --ground: var(--main);
+  /* What takes something away has the rose of loss in the same place. */
+  &.red {
+    --bi: var(--d);
+    --main: rgb(33, 11, 18);
+    --main-lit: rgba(var(--d), 0.1);
+    --main-down: rgb(84, 33, 46);
+    color: #fff;
+  }
+  border: 1px solid transparent;
+  color: #fff;
   font-weight: 620;
+  transition: --wake 0.24s cubic-bezier(0.3, 0, 0.2, 1);
+  &,
+  &:hover,
+  &:active,
+  button:active & {
+    background:
+      radial-gradient(circle farthest-side at var(--x, 50%) var(--y, 50%), var(--main-lit) calc(var(--wake) - 70%), transparent var(--wake))
+        padding-box,
+      linear-gradient(var(--ground), var(--ground)) padding-box,
+      radial-gradient(circle farthest-side at var(--x, 50%) var(--y, 50%), rgb(var(--bi)) calc(var(--wake) - 50%), transparent var(--wake))
+        border-box,
+      linear-gradient(rgba(var(--bi), var(--line-top)), rgba(var(--bi), var(--line-foot))) border-box,
+      linear-gradient(var(--ground), var(--ground)) border-box;
+  }
   @media (hover: hover) {
     &:hover,
     button:hover & {
+      --wake: 270%;
       border-color: transparent;
-      background: rgb(var(--t1));
     }
   }
   &:active,
   button:active & {
+    --ground: var(--main-down);
+    --line-foot: 1;
     border-color: transparent;
-    background: color-mix(in srgb, rgb(var(--t1)) 76%, rgb(var(--g1)));
+    transition: none;
+  }
+  /* It is being asked: the light steps back, the words say what is happening. */
+  &[aria-busy='true'] {
+    --wake: 0%;
+    --line-top: 0.4;
+    --line-foot: 0.26;
+    color: var(--w2);
   }
   & kbd {
     background: none;
-    color: rgba(var(--g1), 0.62);
+    color: var(--w2);
   }
 }
 /* Not now: its own letters say why. */
@@ -232,7 +282,7 @@
   outline: 1.5px solid rgba(var(--t1), 0.82);
   outline-offset: 1.5px;
 }
-/* Press and hold: an outline that fills to solid white at one even pace. The letters turn at its edge, and it goes out when the edge has reached the end. */
+/* Press and hold: the same plate, and light of its own tone fills it at one even pace behind one bright edge. The letters stay as they are, and it goes out when the edge has reached the end. */
 :is(.glass, .ph) button:where(.hold, .hold-it) {
   position: relative;
   display: block;
@@ -240,21 +290,25 @@
   width: 100%;
   height: var(--bh, 40px);
   overflow: hidden;
-  border: var(--hl) solid rgba(var(--bi), 0.62);
+  border: 1px solid transparent;
   border-radius: var(--r);
-  background: rgba(var(--bi), 0.06);
-  color: rgb(var(--bi));
+  background:
+    linear-gradient(var(--main), var(--main)) padding-box,
+    linear-gradient(rgba(var(--bi), var(--line-top)), rgba(var(--bi), var(--line-foot))) border-box,
+    linear-gradient(var(--main), var(--main)) border-box;
+  color: #fff;
   font-size: 13px;
   font-weight: 620;
   text-align: center;
   touch-action: none;
-  transition: border-color 0.08s linear;
   &.red {
     --bi: var(--d);
+    --main: rgb(33, 11, 18);
+    --main-full: rgb(98, 38, 54);
   }
   &:hover,
   &.held {
-    border-color: rgb(var(--bi));
+    --line-foot: 1;
   }
   & > * {
     position: absolute;
@@ -265,8 +319,9 @@
   }
   & > i {
     overflow: hidden;
-    background: rgb(var(--bi));
-    color: rgb(var(--g0));
+    background: var(--main-full);
+    box-shadow: inset -1.5px 0 0 rgb(var(--bi));
+    color: inherit;
     &,
     & > b {
       transition: transform linear 0.14s;
@@ -295,8 +350,9 @@
   &.out {
     &,
     &:hover {
-      border-color: transparent;
-      background: var(--plate);
+      --main: var(--main-full);
+      --line-top: 0.4;
+      --line-foot: 0.26;
       color: var(--w1);
     }
     & > i {
@@ -319,6 +375,7 @@
     top: 0;
     border-radius: calc(var(--r) - 2px);
     background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
     transition:
       transform 0.2s cubic-bezier(0.3, 0, 0, 1),
       width 0.2s cubic-bezier(0.3, 0, 0, 1);
@@ -434,6 +491,7 @@
     transition: none;
   }
   &.on:not(.v-group) {
-    background: rgba(var(--t2), 0.13);
+    background: var(--plate);
+    box-shadow: inset 0 0 0 var(--hl) var(--plate-line);
   }
 }
