@@ -177,6 +177,7 @@ export class SqlVenueAlgoStore implements VenueAlgoStore {
         ${this.sql.json(p.plan.map((q) => formatAmount(q)))}, ${p.nextSlice}, ${fmt(p.limitPrice)}, ${fmt(p.triggerPrice)},
         ${p.triggerAbove}, ${p.triggeredAt}, ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.updatedAt})
       ON CONFLICT DO NOTHING`;
+    this.liveEmptyUntil = 0;
     const rows = rowsOf(
       await this
         .sql`SELECT * FROM trade.user_venue_algo_orders WHERE user_id = ${p.userId} AND owner = ${p.owner} AND client_key = ${p.clientKey}`,

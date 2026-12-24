@@ -129,6 +129,7 @@ export class SqlEntryExitStore implements EntryExitStore {
       VALUES (${e.id}, ${e.userId}, ${e.venueId}, ${e.owner}, ${e.clientKey}, ${e.entryKey}, ${e.symbol}, ${e.kind}, ${e.side},
         ${formatAmount(e.triggerPrice)}, ${e.triggerSource}, ${e.region}, ${e.status}, ${e.createdAt}, ${e.createdAt})
       ON CONFLICT (user_id, client_key) DO NOTHING`;
+    this.waitingEmptyUntil = 0;
     const [stored] = Rows.parse(
       await this.sql`SELECT * FROM trade.user_venue_entry_exits WHERE user_id = ${e.userId} AND client_key = ${e.clientKey}`,
     );

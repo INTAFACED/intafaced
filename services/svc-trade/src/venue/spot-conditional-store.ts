@@ -177,6 +177,7 @@ export class SqlSpotConditionalStore implements SpotConditionalStore {
         ${p.entryTif}, ${fmt(p.closePrice)}, ${fmt(p.exitQuantity)}, ${p.expireAt}, ${p.agentAddress}, ${p.region}, ${p.status},
         ${p.createdAt}, ${p.createdAt})
       ON CONFLICT (user_id, owner, client_key) DO NOTHING`;
+    this.liveEmptyUntil = 0;
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_spot_conditionals
       WHERE user_id = ${p.userId} AND owner = ${p.owner} AND client_key = ${p.clientKey}`;

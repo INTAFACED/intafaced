@@ -163,6 +163,7 @@ export class SqlEngineProtectionStore implements EngineProtectionStore {
         ${formatAmount(p.quantity)}, ${p.triggerSource}, ${fmt(p.triggerPrice)}, ${fmt(p.trailingDistance)}, ${fmt(p.bestPrice)},
         ${p.agentAddress}, ${p.region}, ${p.status}, ${p.createdAt}, ${p.createdAt})
       ON CONFLICT (user_id, client_key) DO NOTHING`;
+    this.liveEmptyUntil = 0;
     const rows = await this.sql<Row[]>`
       SELECT * FROM trade.user_venue_engine_protections WHERE user_id = ${p.userId} AND client_key = ${p.clientKey}`;
     return fromRow(rows[0]!);
