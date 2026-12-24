@@ -142,7 +142,7 @@ export function judgeJourneys({ picked, claimed, run, report, red, mainRed = new
 }
 
 // 4. Main since it was tested. A finished change is checked once, and again only when main changed a product file it changes
-// too (Nino, 22 Dec 2026, project-state#5338). For money, sign-in and permissions, also when main moved in the same service,
+// too (the owner, 22 Dec 2026, project-state#5338). For money, sign-in and permissions, also when main moved in the same service,
 // crate, package or room.
 
 const NOT_RUN = /\.md$|\/(?:tests?|__tests__|fixtures|stories)\/|\.(?:test|spec|compare)\.[cm]?[jt]sx?$/;

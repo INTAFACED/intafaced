@@ -11,8 +11,10 @@ import {
   keysOf,
   passName,
   promptOf,
+  relevantDecisions,
   showBinaries,
   splitDiff,
+  standingDecisions,
   tierOf,
   withoutPrivateWords,
 } from './ci-review.mjs';
@@ -162,8 +164,20 @@ test('a used-up key hands over to the next, no key sees another, and no answer i
   assert.equal((await run(spent, spent)).verdict, undefined);
 });
 
-test('the brief keeps the slot for the decisions, and each decision on main has a pattern that reads', () => {
+// Catches: a review that goes on without the owner's standing decisions, or one that a pattern with a typo stops for everybody.
+test('the brief keeps the slot for the standing decisions, and no review runs without them', async () => {
   const read = (name) => readFileSync(new URL(`./ci-review/${name}`, import.meta.url), 'utf8');
   for (const brief of [briefFor(true), briefFor(false)]) assert.match(read(brief), /<!-- RELEVANT_OWNER_DECISIONS -->/);
-  for (const e of JSON.parse(read('owner-decisions.json')).entries) assert.doesNotThrow(() => new RegExp(e.match, 'im'), e.id);
+  const entries = [
+    { match: 'svc-bank', text: 'bank' },
+    { match: 'svc-tax', text: 'tax' },
+    { match: '(', text: 'typo' },
+  ];
+  const answer = (status, body) => async (path) => (assert.match(path, /project-state/), new Response(JSON.stringify(body), { status }));
+  assert.deepEqual(relevantDecisions(diffOf('services/svc-bank/a.ts'), await standingDecisions(answer(200, { entries }))), [
+    'bank',
+    'typo',
+  ]);
+  await assert.rejects(standingDecisions(answer(404, {})), /could not be read \(HTTP 404\)/);
+  await assert.rejects(standingDecisions(answer(200, { entries: [] })), /could not be read/);
 });

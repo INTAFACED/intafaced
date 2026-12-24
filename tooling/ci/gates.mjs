@@ -79,7 +79,7 @@ export const GATES = [
     script: 'tooling/ci/screening-content-scan.mjs',
     doctrine: '§24 Lane A / Class X',
     why:
-      'sanctions list CONTENT is counsel + Nitro human (Class X). The screening mechanism ships empty; a populated ' +
+      'sanctions list CONTENT comes from counsel and the owner (Class X). The screening mechanism ships empty; a populated ' +
       'default in source, env examples, or compose would invent a legal control nobody signed. Unit tests already say ' +
       '"ships empty" — this gate re-derives it on every verify so list content cannot land as a helpful default.',
   },

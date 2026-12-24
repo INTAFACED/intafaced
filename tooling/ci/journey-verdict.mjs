@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The verdict on one run of the launch walks, against the launch list (docs/roadmap/journeys.json).
 //   On main (judgeMain): every walk that was planned ran and passed, and every step on the list has one. A money walk that
-//   passed only when it was run again has not passed. From the launch the beta takes no version this turned red (Nino, 22 Dec 2026, project-state#5207; phase.mjs).
+//   passed only when it was run again has not passed. From the launch the beta takes no version this turned red (the owner, 22 Dec 2026, project-state#5207; phase.mjs).
 //   On a pull request (judgeOwn): no walk it ran failed, and every step of the journeys it ran was tried; the merge seal
 //   judges with the same function.
 // A step that `waits` on someone outside isn't judged: the list says what it waits for.

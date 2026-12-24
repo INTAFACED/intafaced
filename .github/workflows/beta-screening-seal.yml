@@ -1,7 +1,7 @@
 name: Beta screening seal
 
-# Puts the TEST screening fixture and the owner's four vendor keys on the beta link's box (docs/runbooks/beta-link.md,
-# "When it is not up" and "The owner's vendor keys") without anyone seeing them: the run encrypts the repository secrets
+# Puts the TEST screening fixture and the owner's four vendor keys on the beta link's box (project-state's
+# product/BETA.md, "When it is not up") without anyone seeing them: the run encrypts the repository secrets
 # INTAFACED_SANCTIONS_REGIONS and INTAFACED_SANCTIONS_LIST_SOURCE, and TURNKEY_ORGANIZATION_ID, TURNKEY_API_PUBLIC_KEY,
 # TURNKEY_API_PRIVATE_KEY and OPENSANCTIONS_API_KEY, to the box's RSA public key committed at tooling/beta/seal.pub.pem
 # (its private key never leaves the box), and uploads only the ciphertext, kept one day. It takes no input, so only a key
@@ -9,8 +9,7 @@ name: Beta screening seal
 # ~/.intafaced/beta/state/screening.local.json and vendors.local.json (mode 600). No value reaches a log, the artifact in
 # clear, or a chat. intafaced has no self-hosted runner, so nothing here can write to the box itself. (Failure it
 # prevents: the beta link read "blocked" from 21 Nov 2026 because the fixture lived only in these secrets. The owner's
-# decisions: 2026-11-22-beta-sanctions-fixture in tooling/ci/ci-review/owner-decisions.json for the fixture, and project-state decision PR #4050
-# for the vendor keys, his words of 25 Nov 2026: "Yes, CI and the beta may use my Turnkey and OpenSanctions keys".)
+# decisions: project-state decision PR #3650 for the fixture, and project-state decision PR #4050 for the vendor keys.)
 #
 # Ends: with one dispatch on main: one run, seconds long.
 on:
