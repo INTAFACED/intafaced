@@ -1,8 +1,10 @@
 /** Getting back in: which way is lost, and one card for each. What a stranger may not learn, no card says. */
 import { useId, useState, type JSX, type ReactNode } from 'react';
-import type { Door } from '../../plug/person.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Door, Person } from '../../plug/person.ts';
 import { hour, when } from '../columns/kit.tsx';
-import type { DoorPart } from './index.tsx';
+import { known } from '../columns/trail.ts';
+import type { AtDoor, DoorPart } from './index.tsx';
 import { Digits } from './digits.tsx';
 import { Again, Head, Icon, Main, Refusal, Secret, submit, SAFE, useOrder, type Enter } from './parts.tsx';
 
@@ -105,10 +107,10 @@ const ToSignIn = ({ turn }: { turn: Turn }): JSX.Element => (
 );
 
 const WAYS: readonly { to: DoorPart; icon: 'password' | 'person' | 'phone' | 'frozen' | 'mail'; name: string; says: string }[] = [
-  { to: 'password', icon: 'password', name: 'My password', says: 'A mail, then a new one' },
+  { to: 'password', icon: 'password', name: 'My password', says: 'We mail you a reset link' },
   { to: 'handle', icon: 'person', name: 'My handle', says: 'We mail it to you' },
-  { to: 'second step', icon: 'phone', name: 'My second step', says: 'Phone and codes are gone' },
-  { to: 'frozen', icon: 'frozen', name: 'My account is frozen', says: 'Ask us to look again' },
+  { to: 'second step', icon: 'phone', name: 'My authenticator', says: 'And its recovery codes' },
+  { to: 'frozen', icon: 'frozen', name: 'My account is frozen', says: 'Ask for a review' },
   { to: 'write', icon: 'mail', name: 'Something else', says: 'A person answers by mail' },
 ];
 function Help({ turn }: Card): JSX.Element {
@@ -250,7 +252,9 @@ function Proof({ busy, passkey, children }: { busy: boolean; passkey(): void; ch
     </>
   );
 }
-function LostSecond({ enter, turn }: Card): JSX.Element {
+function LostSecond({ enter, turn, removal }: Card & { removal: Person['removal'] }): JSX.Element {
+  const wait = useLive(removal),
+    takes = known(wait);
   const [name, setName] = useState(''),
     [password, setPassword] = useState(''),
     { no, waits, give, clear } = useOrder(enter),
@@ -261,9 +265,25 @@ function LostSecond({ enter, turn }: Card): JSX.Element {
   };
   return (
     <form className="dr-tall" noValidate onSubmit={submit(() => void (busy || give({ do: 'lost my second step', name, password })))}>
-      <Head title="Your second step" back={() => turn('help')}>
-        Show that it’s you, then a mailed code. After a wait it falls away. Everyone on your account hears of it and can stop it.
+      <Head title="Lost your authenticator?" back={() => turn('help')}>
+        And its recovery codes too? Prove that it’s you, and we remove both. Then you get in without them.
       </Head>
+      <dl className="dr-what">
+        <dt>Stays</dt>
+        <dd>Your password, your passkeys and your money</dd>
+        <dt>When</dt>
+        <dd>
+          {takes
+            ? `After ${takes}, counted from a code we mail you`
+            : wait.is === 'known'
+              ? 'We haven’t set how long the wait is, so write to us instead'
+              : 'After a wait. You see how long before it begins'}
+        </dd>
+        <dt>Hears of it</dt>
+        <dd>Every mail address you confirmed here</dd>
+        <dt>Can stop it</dt>
+        <dd>Any device that is signed in, until it is done</dd>
+      </dl>
       <Text
         label="Email or handle"
         first
@@ -297,7 +317,8 @@ function ResetCode({ at, enter }: { at: At<'second step reset'>; enter: Enter })
   return (
     <form onSubmit={submit(() => void (code.length === 6 && !busy && send(code)))}>
       <Head title="Is it you?" back={() => void enter({ do: 'step back' })}>
-        We sent 6 digits to <b>{at.sentTo}</b>.{at.waits ? ` With them the wait begins: ${at.waits}.` : ' With them the wait begins.'}
+        We sent 6 digits to <b>{at.sentTo}</b>. With them the wait begins, and your authenticator is removed{' '}
+        {at.waits ? `after ${at.waits}` : 'when it is over'}.
       </Head>
       <Digits
         label="The 6 digits"
@@ -332,11 +353,11 @@ function Waits({ at, enter, turn }: Card & { at: At<'second step waits'> }): JSX
   return (
     <form onSubmit={submit(back)}>
       <Head title="The wait has begun">
-        Your second step falls away on <b>{`${when(at.until)}, ${hour(at.until)}`}</b>. Then sign in with your password or a passkey, and
-        set up a new one.
+        Your authenticator and its recovery codes are removed on <b>{`${when(at.until)}, ${hour(at.until)}`}</b>. Every device is signed out
+        then. Sign in with your password or a passkey, and set up a new one.
       </Head>
       <p className="dr-said" role="status">
-        We told {at.told.join(', ')}. {at.words}
+        We mailed {at.told.join(', ')}. {at.words}
       </p>
       <Main>Back to signing in</Main>
     </form>
@@ -353,11 +374,11 @@ function Frozen({ enter, turn }: Card): JSX.Element {
     clear();
     set(v);
   };
-  if (said) return <Went title="We look at it again" words={said} turn={turn} />;
+  if (said) return <Went title="We review it" words={said} turn={turn} />;
   return (
     <form className="dr-tall" noValidate onSubmit={submit(() => void (busy || give({ do: 'appeal', name, password, words })))}>
       <Head title="Your account is frozen" back={() => turn('help')}>
-        Did we freeze it, and is that wrong? Say why. Your password shows that it’s you and doesn’t sign you in.
+        If we froze it and that is wrong, say why, and we review it. Your password shows that it’s you and doesn’t sign you in.
       </Head>
       <Text
         label="Email or handle"
@@ -372,7 +393,7 @@ function Frozen({ enter, turn }: Card): JSX.Element {
       <Words label="Why it should be opened" value={words} set={type(setWords)} wrong={no?.field === 'reason'} busy={busy} most={2000} />
       <Refusal no={no} />
       <Proof busy={busy} passkey={() => void give({ do: 'appeal', name, words })}>
-        {busy ? 'Sending…' : 'Ask us to look again'}
+        {busy ? 'Sending…' : 'Ask for a review'}
       </Proof>
       <footer>
         <button type="button" className="dr-text" onClick={() => turn('write')}>
@@ -474,7 +495,7 @@ function FromMail({ at, enter, turn }: Card & { at: At<'link'> }): JSX.Element {
 }
 
 /** The card of a page that helps somebody back in, or null: then the page is one of the ordinary ways in. */
-export function backIn(at: Door, part: DoorPart | undefined, enter: Enter, turn: Turn): JSX.Element | null {
+export function backIn(at: Door, part: DoorPart | undefined, { enter, removal }: AtDoor, turn: Turn): JSX.Element | null {
   switch (at.at) {
     case 'link':
       return <FromMail at={at} enter={enter} turn={turn} />;
@@ -498,7 +519,7 @@ export function backIn(at: Door, part: DoorPart | undefined, enter: Enter, turn:
     case 'handle':
       return <Handle {...card} />;
     case 'second step':
-      return <LostSecond {...card} />;
+      return <LostSecond {...card} removal={removal} />;
     case 'frozen':
       return <Frozen {...card} />;
     case 'write':

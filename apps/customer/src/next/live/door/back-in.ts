@@ -1,5 +1,5 @@
 /**
- * Getting back in: a new password, a forgotten handle, a lost second step, a frozen account, and a person who reads what somebody writes. The same calls
+ * Getting back in: a new password, a forgotten handle, a lost authenticator, a frozen account, and a person who reads what somebody writes. The same calls
  * and the same waits as the pages it follows. What our service says about an address that has no account is never passed on: it reads like any other.
  */
 import {
@@ -142,9 +142,9 @@ export function createBackIn(deps: BackInDeps) {
       at: 'second step waits',
       until: Date.parse(view.completesAt),
       told: [email, ...also],
-      words: `${sms ? 'We didn’t text your phone: texts are switched off here. ' : ''}If this wasn’t you, stop it in Your account on a device where you are signed in.`,
+      words: `${sms ? 'We didn’t text your phone: texts are switched off here. ' : ''}Until then you can stop it in Your account, on any device where you are signed in. Signing in with a code from the authenticator stops it too.`,
     });
-    return done(`Your second step falls away ${when(Date.parse(view.completesAt))}.`);
+    return done(`Your authenticator is removed ${when(Date.parse(view.completesAt))}.`);
   }
   async function resetCode(typed: string): Promise<Answer> {
     const was = reset,
@@ -227,6 +227,11 @@ export function createBackIn(deps: BackInDeps) {
   }
 
   return {
+    /** How long the wait is. Undefined: it couldn't be read. */
+    async removal(): Promise<string | null | undefined> {
+      const how = await limits();
+      return how ? (how.secondStepWaitSeconds === null ? null : long(how.secondStepWaitSeconds)) : undefined;
+    },
     forgot,
     again: () => (asked ? forgot(asked.email) : Promise.resolve(GONE)),
     newPassword,
