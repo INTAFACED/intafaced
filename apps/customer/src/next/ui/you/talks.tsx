@@ -134,7 +134,7 @@ export function Talks({ go }: { go: Go }): JSX.Element {
       {all?.length ? (
         <section>
           <h3>Written before</h3>
-          <div className="y-rows">
+          <div className="y-rows y-told">
             {all.map((t) => (
               <Row
                 key={t.id}
@@ -213,10 +213,10 @@ export function Conversation({
       <ol className="y-talk" aria-label="The conversation" aria-live="polite">
         {lines.map((l) => (
           <li key={l.id} className={l.by === 'us' ? 'us' : ''}>
-            <header>
+            <div className="who">
               <b>{l.by === 'us' ? 'INTAFACED' : 'You'}</b>
               <time dateTime={new Date(l.at).toISOString()}>{when(l.at) === hour(l.at) ? hour(l.at) : `${when(l.at)}, ${hour(l.at)}`}</time>
-            </header>
+            </div>
             <p dir="auto">{l.words}</p>
           </li>
         ))}

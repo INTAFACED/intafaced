@@ -848,6 +848,10 @@
   & ::placeholder {
     color: var(--w4);
   }
+  /* The field around it shows where they are. */
+  & textarea:focus-visible {
+    outline: 0;
+  }
   &.long {
     flex-direction: column;
     align-items: stretch;
@@ -885,15 +889,12 @@
     font-weight: 540;
     color: var(--w3);
   }
-  & .y-rows {
-    margin-inline: calc(-1 * var(--y-pad));
-  }
 }
 .you .y-talk {
   display: grid;
   gap: 12px;
   list-style: none;
-  & header {
+  & .who {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
