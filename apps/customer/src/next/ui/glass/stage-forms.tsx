@@ -1,5 +1,5 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
-import { useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { did } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
@@ -31,6 +31,7 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
+import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
 import { baseOf, known } from '../columns/trail.ts';
 import { Lens } from './parts.tsx';
@@ -100,7 +101,7 @@ function End({
         {away && brings ? <small>{away}</small> : null}
       </span>
       <strong className={none ? (what === 'Stop' ? 'warn' : '') : brings ? tone(brings) : ''}>
-        {none ? 'None' : brings ? cash(brings, true) : (away ?? '–')}
+        {none ? 'None' : brings ? makes(brings) : (away ?? '–')}
       </strong>
       <label>
         <i>at</i>
@@ -167,6 +168,20 @@ export function TradeForm({
       takeAll(false);
       write(v);
     };
+  // The market's rules and its book are read while the form opens, so that the first digit is answered at once. Looking ahead never acts.
+  useEffect(() => {
+    plug.preview({
+      do: 'open',
+      market,
+      side: 'long',
+      size: { in: 'quote', amount: '100' },
+      kind: 'market',
+      leverage: '1',
+      stop: 'none',
+      target: 'none',
+    });
+    return plug.book(market).watch(() => {});
+  }, [plug, market]);
   // Added to a trade he has already, its own leverage, stop and target stay unless he changes them. Against one, the order first makes that one smaller: up to its worth nothing else is asked.
   const mine = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     same = mine?.side === side ? mine : null,
@@ -261,7 +276,7 @@ export function TradeForm({
             {
               id: 'new:stop',
               price: stopAt,
-              word: brings ? `Stop ${cash(brings, true)}` : 'Stop',
+              word: brings ? `Stop ${makes(brings)}` : 'Stop',
               kind: 'stop' as const,
               bright: true,
               drag: spot ? put : undefined,
@@ -273,7 +288,7 @@ export function TradeForm({
             {
               id: 'new:target',
               price: targetAt,
-              word: wins ? `Target ${cash(wins, true)}` : 'Target',
+              word: wins ? `Target ${makes(wins)}` : 'Target',
               kind: 'target' as const,
               bright: true,
               drag: spot ? aim : undefined,
@@ -566,7 +581,8 @@ function Exchange({
     };
   const gives = !!ask && 'give' in ask,
     other = gives ? s?.gets : s?.gives,
-    sum = (x: { asset: string; amount: Dec }): string => (x.asset === 'USDC' ? cash(x.amount) : `${many(x.amount, 8)} ${x.asset}`),
+    sum = (x: { asset: string; amount: Dec }): string =>
+      x.asset === 'USDC' ? (gives ? gets : costs)(x.amount) : `${many(x.amount, 8)} ${x.asset}`,
     stepped = (p: Dec): Dec => (m ? toStep(p, m.priceStep(p), 'half-up') : p);
   const start = (k: When): void => {
     turn(k);
@@ -768,7 +784,7 @@ function Sell({ id, amount, ask: review }: { id: string; amount?: string; ask(s:
             <span>
               {ask && s.gets ? (
                 <>
-                  You get about <b>{cash(s.gets)}</b>
+                  You get about <b>{gets(s.gets)}</b>
                 </>
               ) : (
                 ' '
@@ -802,7 +818,7 @@ function Sell({ id, amount, ask: review }: { id: string; amount?: string; ask(s:
       {ask && s.gets ? (
         <div className="tells">
           <Tell name="Worth now">{cash(s.value)}</Tell>
-          <Tell name="Fee">{cash(s.fee)}</Tell>
+          <Tell name="Fee">{costs(s.fee)}</Tell>
           {s.left ? <Tell name="You keep">{Number(s.left) ? `${many(s.left)} ${sym}` : 'nothing of it'}</Tell> : null}
         </div>
       ) : null}
@@ -887,7 +903,7 @@ function One({
             {
               id: 'new:one',
               price,
-              word: `${stops ? 'Stop' : 'Target'}${brings ? ` ${cash(brings, true)}` : ''}`,
+              word: `${stops ? 'Stop' : 'Target'}${brings ? ` ${makes(brings)}` : ''}`,
               kind: what,
               bright: true,
               drag: still ? undefined : set,
@@ -948,7 +964,7 @@ function One({
       />
       <div className="f-if">
         <span>{stops ? 'If it fires, this trade makes' : 'If it gets there, this trade makes'}</span>
-        <strong className={tone(brings)}>{brings ? cash(brings, true) : '–'}</strong>
+        <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
         {brings && price && mark ? (
           <>
             <small>

@@ -1,7 +1,7 @@
 /** Home. The first column answers: what you have, whether you can leave it alone, what happened, what comes next. */
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
-import { add, cmp, toPixel } from '../../base/dec.ts';
+import { add, cmp, mul, toPixel } from '../../base/dec.ts';
 import { atExit } from '../../base/exits.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Order, Plug, Position } from '../../plug.ts';
@@ -22,6 +22,7 @@ import {
   many,
   marketsBy,
   pct,
+  seenOf,
   tone,
   useCol,
   useKnown,
@@ -65,6 +66,7 @@ export interface Soon {
   page: Page;
   at?: Dec;
   until?: number;
+  /** It should have been there by now. */ late?: true;
   brings: Dec | null;
 }
 /** Everything that will happen without anybody touching it: first what has a time, then the prices, the nearest first. */
@@ -84,7 +86,7 @@ export function soon(plug: Plug): Soon[] {
         face: <Sign of="in" />,
         name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Money arrives' : 'Money lands',
         page: { k: 'move', id: m.id },
-        ...(m.expected ? { until: m.expected } : {}),
+        ...(m.late ? { late: true as const } : m.expected ? { until: m.expected } : {}),
         brings: m.to.where === 'somebody' ? null : m.arrives,
       });
   const paid = positions.filter((p) => p.carry);
@@ -158,7 +160,7 @@ export function SoonRow({ x }: { x: Soon }): JSX.Element {
       name={x.name}
       {...(x.at && x.market ? { a: <Money market={x.market} at={x.at} /> } : {})}
       b={x.brings ? <span className={tone(x.brings)}>{cash(x.brings, true)}</span> : ''}
-      c={x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
+      c={x.late ? 'late' : x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}
     />
   );
 }
@@ -458,7 +460,7 @@ function Held({ else: words }: { else: string }): JSX.Element {
 /** For drawing only: what everything is made of, the largest first. */
 export function sharesOf(plug: Plug): { id: string; v: number; name: string }[] {
   const by = new Map<string, { id: string; v: number; name: string }>();
-  for (const h of known(plug.holdings.read()) ?? [])
+  for (const h of known(seenOf(plug).holdings.read()) ?? [])
     if (h.value) {
       const x = by.get(h.asset);
       if (x) x.v += Number(h.value);
@@ -769,14 +771,18 @@ export const SinceMoved = memo(function SinceMoved({
  */
 export function swapped(
   plug: Plug,
-  x: { what: string; market: MarketId | null; amount: Dec | null; more?: string | null; did?: { size: Dec } },
+  x: { what: string; words: string; market: MarketId | null; amount: Dec | null; more?: string | null; did?: { size: Dec } },
 ): string | null {
-  if (x.what !== 'trade' || !x.market || !x.amount || marketsBy(plug).get(x.market)?.kind !== 'spot') return null;
+  if (x.what !== 'trade' || !x.market || marketsBy(plug).get(x.market)?.kind !== 'spot') return null;
+  // The exchange says no amount for a coin: size and price say it.
+  const told = /^([\d.]+) at ([\d.]+)$/.exec(x.more ?? ''),
+    dollars = x.amount ?? (told ? mul(told[1]!, told[2]!, 'half-up') : null);
+  if (!dollars) return null;
   const b = baseOf(plug, x.market),
     size = x.did?.size ?? /^([\d.]+) at /.exec(x.more ?? '')?.[1],
     coin = size ? `${many(size)} ${b}` : b,
-    usd = cash(x.amount.replace(/^-/, ''));
-  return x.amount.startsWith('-') ? `${usd} → ${coin}` : `${coin} → ${usd}`;
+    usd = cash(dollars.replace(/^-/, ''));
+  return (x.amount ? x.amount.startsWith('-') : x.words.endsWith(' bought')) ? `${usd} → ${coin}` : `${coin} → ${usd}`;
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
 export function Made({ what, words, amount }: { what: string; words: string; amount: Dec | null }): JSX.Element {

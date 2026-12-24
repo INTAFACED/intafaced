@@ -36,7 +36,8 @@
   & .window.ink:has(.commandAsk){height:fit-content}
   & .commandAsk{display:grid;gap:15px;padding:22px}
   & .commandAsk .grave{font-size:var(--heading);font-weight:520;line-height:1.55}
-  & .commandAsk ol{color:var(--soft);padding-left:16px;line-height:1.6}
+  & .commandAsk :is(ol,ul){color:var(--soft);padding-left:16px;line-height:1.6}
+  & .commandAsk ul{padding-left:0;list-style:none}
   & .commandAsk .spread>span{flex:1;text-align:right;color:var(--soft);font-size:var(--sm);padding-inline:9px}
   & .effect{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px;font-size:var(--body);border-top:1px solid var(--line)}
   & .effect>.warn{width:100%}

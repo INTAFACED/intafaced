@@ -286,7 +286,8 @@ export interface Trade {
   closedAt: Time;
   /** What it earned, fees and funding included. The only answer to that question anywhere in the product. */
   result: Dec;
-  ended: 'by hand' | 'stop' | 'target' | 'liquidation';
+  /** `unknown`: the exchange no longer lists the order that ended it, so nobody can say whether that was a stop. */
+  ended: 'by hand' | 'stop' | 'target' | 'liquidation' | 'unknown';
   /** What its own stop said it could cost. Null: it ended without a stop. Absent: not known, as on a public account. */
   said?: SaidAndWas | null;
 }
@@ -374,6 +375,10 @@ export interface Danger {
   words: string;
   /** The most it would cost, when that can be worked out. `words` say this same figure, so a screen shows one of the two. */
   cost: Dec | null;
+  /** `near liquidation`: how far the price still has to go, "0.091" is 9.1 %. There is a stop before it: without one the danger is `no stop`. */
+  far?: Dec;
+  /** `weekend`: when its price from outside comes back. Left out: nobody says. */
+  until?: Time;
   fix: Draft | null;
   /** Not there yet: the trade in the ticket would bring it. */
   draft?: true;
@@ -637,6 +642,8 @@ export interface Reviewed {
 export interface Refused {
   readonly refused: string; // a stable code
   readonly words: string;
+  /** What the person can allow right here. Afterwards the same draft can be reviewed again. */
+  readonly next?: NonNullable<Problem['next']>;
 }
 export type Outcome =
   | {
@@ -754,6 +761,12 @@ export interface Plug {
    * recorded near that moment, so nobody knows. */
   since?(from: Time): Live<Dec | null>;
   holdings: Live<readonly Holding[]>;
+  /**
+   * What stood here at the last visit, as `old`, until the newest answers are there, and then those: so that a page has its figures at once.
+   * Only for drawing. What an order, a close or a payment holds is always worked out from `account` and `holdings`, which also say why
+   * something can't be read.
+   */
+  seen?: { readonly account: Live<Account>; readonly holdings: Live<readonly Holding[]> };
   positions: Live<readonly Position[]>;
   orders: Live<readonly Order[]>;
   fills: Live<readonly Fill[]>;

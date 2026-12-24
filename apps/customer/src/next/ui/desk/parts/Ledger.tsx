@@ -11,6 +11,7 @@ import { asRead, coverage, urgency, useNearLiquidation } from '../protection';
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
+import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import {
   base,
@@ -32,7 +33,17 @@ import {
   useWaking,
   val,
 } from '../core';
-function PositionRow({ row: r, old, stopKeys }: { row: Position; old?: boolean; stopKeys: ReturnType<typeof useStopKeys> }) {
+function PositionRow({
+  row: r,
+  old,
+  stopKeys,
+  coming,
+}: {
+  row: Position;
+  old?: boolean;
+  /** Its stop is on the way. */ coming: boolean;
+  stopKeys: ReturnType<typeof useStopKeys>;
+}) {
   const { market, go, popup, review } = useShell(),
     m = useMarket(r.market),
     watching = usePlug().mode === 'watching';
@@ -41,90 +52,123 @@ function PositionRow({ row: r, old, stopKeys }: { row: Position; old?: boolean; 
     target = old ? asRead(r, 'target') : coverage(r, 'target');
   const near = useNearLiquidation(r);
   const result = stopKeys.result(r, m);
+  const p = usePlug(),
+    bare = !old && !watching && m?.kind === 'perp' && stop.status === 'No stop' && !coming,
+    habit = useUsual(bare),
+    [tabbed, tab] = useState(false);
+  const usual =
+    bare && !result
+      ? usualFor(p, m, habit, r.side, r.entry, (at) => ({ do: 'protect', market: r.market, stop: at, target: 'keep' }))
+      : null;
   return (
-    <tr
-      data-market={r.market}
-      tabIndex={-1}
-      aria-keyshortcuts={stopKeys.ready ? 'S' : undefined}
-      data-moving={result ? true : undefined}
-      onKeyDown={(e) => stopKeys.keys(e, r, m)}
-      onBlur={(e) => {
-        if (result && !e.currentTarget.contains(e.relatedTarget)) stopKeys.clear();
-      }}
-      onClickCapture={(e) => {
-        if (!(e.target as Element).closest('button,input')) e.currentTarget.focus({ preventScroll: true });
-      }}
-      data-near={near || undefined}
-      className={market === r.market ? 'selected' : ''}
-    >
-      <td>
-        <button className="marketLink" onClick={() => go('desk', r.market)}>
-          <b>{base(r.market)}</b>
-          <small className={r.side === 'long' ? 'pos' : 'neg'}>
-            {r.side === 'long' ? '▲ Long' : '▼ Short'} {r.leverage}×
-          </small>
-        </button>
-      </td>
-      <SizeCell row={r} />
-      <td className="extra">{cash(r.value)}</td>
-      <td className="entryPrice">
-        <data value={r.entry}>{price(r.entry, m)}</data>
-      </td>
-      <td>{price(r.mark, m)}</td>
-      <td className={tone(r.profit)}>
-        {cash(r.profit, true)} <span>{pct(r.share, 1)}</span>
-      </td>
-      <td className={near ? 'warn' : ''}>
-        {r.liquidation == null
-          ? r.noLiquidation && !r.unread?.includes('liquidation')
-            ? 'None at size'
-            : 'Unknown'
-          : price(r.liquidation, m)}{' '}
-        {r.room != null && (
-          <small className="room">
-            {near ? '⚠ ' : ''}
-            {pct(r.room, 1, false)}
-          </small>
-        )}
-      </td>
-      <td className="extra">{cash(r.margin)}</td>
-      <td>
-        <button
-          disabled={watching}
-          className={old ? 'past' : !stop.full && !stop.all ? 'warn' : ''}
-          title={
-            old
-              ? 'Not checked'
-              : !stop.full && stop.status === 'After liquidation'
-                ? 'Liquidation comes before this stop'
-                : 'Edit exits · S to move stop'
-          }
-          aria-label={'Edit ' + base(r.market) + ' exits'}
-          onClick={() => popup({ edit: r })}
-        >
-          {stop.full ? price(stop.trigger, m) : stop.status === 'After liquidation' ? 'Late ' + price(stop.trigger, m) : stop.status} /{' '}
-          {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
-          {!watching && <Icon name="edit" size={11} />}
-        </button>
-      </td>
-      <td>
-        {result}
-        {!watching && (
-          <div className="rowActions">
-            <button
-              className="reverse"
-              title="Reverse position"
-              aria-label={'Reverse ' + m?.base}
-              onClick={() => review({ do: 'flip', market: r.market })}
-            >
-              <Icon name="move" size={12} />
-            </button>
-            <RowExit position={r} share="0.5" />
-            <RowExit position={r} share="1" />
-          </div>
-        )}
-      </td>
-    </tr>
+    <>
+      <tr
+        data-market={r.market}
+        tabIndex={-1}
+        aria-keyshortcuts={stopKeys.ready ? 'S' : undefined}
+        data-moving={result ? true : undefined}
+        onKeyDown={(e) => {
+          if (usual && !tabbed && e.target === e.currentTarget && !e.defaultPrevented && takes(e)) {
+            e.preventDefault();
+            tab(true);
+            review(usual.draft);
+          } else stopKeys.keys(e, r, m);
+        }}
+        onBlur={(e) => {
+          if (result && !e.currentTarget.contains(e.relatedTarget)) stopKeys.clear();
+        }}
+        onClickCapture={(e) => {
+          if (!(e.target as Element).closest('button,input')) e.currentTarget.focus({ preventScroll: true });
+        }}
+        data-near={near || undefined}
+        className={market === r.market ? 'selected' : ''}
+      >
+        <td>
+          <button className="marketLink" onClick={() => go('desk', r.market)}>
+            <b>{base(r.market)}</b>
+            <small className={r.side === 'long' ? 'pos' : 'neg'}>
+              {r.side === 'long' ? '▲ Long' : '▼ Short'} {r.leverage}×
+            </small>
+          </button>
+        </td>
+        <SizeCell row={r} />
+        <td className="extra">{cash(r.value)}</td>
+        <td className="entryPrice">
+          <data value={r.entry}>{price(r.entry, m)}</data>
+        </td>
+        <td>{price(r.mark, m)}</td>
+        <td className={tone(r.profit)}>
+          {cash(r.profit, true)} <span>{pct(r.share, 1)}</span>
+        </td>
+        <td className={near ? 'warn' : ''}>
+          {r.liquidation == null
+            ? r.noLiquidation && !r.unread?.includes('liquidation')
+              ? 'None at size'
+              : 'Unknown'
+            : price(r.liquidation, m)}{' '}
+          {r.room != null && (
+            <small className="room">
+              {near ? '⚠ ' : ''}
+              {pct(r.room, 1, false)}
+            </small>
+          )}
+        </td>
+        <td className="extra">{cash(r.margin)}</td>
+        <td>
+          <button
+            disabled={watching}
+            className={old ? 'past' : !stop.full && !stop.all ? 'warn' : ''}
+            title={
+              old
+                ? 'Not checked'
+                : !stop.full && stop.status === 'After liquidation'
+                  ? 'Liquidation comes before this stop'
+                  : 'Edit exits · S to move stop'
+            }
+            aria-label={'Edit ' + base(r.market) + ' exits'}
+            onClick={() => popup({ edit: r })}
+          >
+            {stop.full ? price(stop.trigger, m) : stop.status === 'After liquidation' ? 'Late ' + price(stop.trigger, m) : stop.status} /{' '}
+            {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            {!watching && <Icon name="edit" size={11} />}
+          </button>
+        </td>
+        <td>
+          {result}
+          {!watching && (
+            <div className="rowActions">
+              <button
+                className="reverse"
+                title="Reverse position"
+                aria-label={'Reverse ' + m?.base}
+                onClick={() => review({ do: 'flip', market: r.market })}
+              >
+                <Icon name="move" size={12} />
+              </button>
+              <RowExit position={r} share="0.5" />
+              <RowExit position={r} share="1" />
+            </div>
+          )}
+        </td>
+      </tr>
+      {usual && (
+        <tr className="offerRow">
+          {/* The same columns as the row above it, so it stands under the stop at every width. */}
+          <td />
+          <td />
+          <td className="extra" />
+          <td className="entryPrice" />
+          <td />
+          <td />
+          <td />
+          <td className="extra" />
+          <td>
+            <UsualLine of={usual} m={m} tab={!tabbed} take={() => review(usual.draft)} />
+          </td>
+          <td />
+        </tr>
+      )}
+    </>
   );
 }
 function OrderRow({ row: r, selected, toggle }: { row: Order; selected?: boolean; toggle: () => void }) {
@@ -360,6 +404,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <PositionRow
                           stopKeys={stopKeys}
                           key={r.market}
+                          coming={onItsWay(os, r.market)}
                           row={visible.is === 'known' || quiet ? r : { ...r, guardsRead: 'old' }}
                           old={visible.is === 'old' && !quiet}
                         />

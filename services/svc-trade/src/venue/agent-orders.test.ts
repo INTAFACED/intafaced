@@ -4,7 +4,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, afterEach, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { type Principal } from '@intafaced/auth';
-import { StepUpCheckError, type AgentKeyRead, type StepUpCheck, type StepUpCheckRequest } from '@intafaced/contracts';
+import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
+import type { AgentKeyRead, StepUpCheck, StepUpCheckRequest } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type PreparedVenueAction, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';

@@ -87,7 +87,7 @@ registerProcessHooks(
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
-  idle_timeout: 15,
+  idle_timeout: 30,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'notify,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
@@ -524,6 +524,82 @@ await app.register(fastifyTRPCPlugin, {
   } satisfies FastifyTRPCPluginOptions<NotifyRouter>['trpcOptions'],
 });
 
+function startAdaptiveTimer(opts: { baseMs: number; maxIdleMs: number; run: () => Promise<boolean>; onError: (err: unknown) => void }): {
+  wake(): void;
+  stop(): void;
+} {
+  const { baseMs, maxIdleMs, run, onError } = opts;
+  let stopped = false;
+  let running = false;
+  let timer: NodeJS.Timeout | null = null;
+  let currentMs = baseMs;
+  let idleStreak = 0;
+  let wakeQueued = false;
+
+  const schedule = (delayMs: number) => {
+    if (stopped) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tick, delayMs);
+    timer.unref();
+  };
+
+  const tick = () => {
+    timer = null;
+    if (stopped || running) return;
+    running = true;
+    wakeQueued = false;
+    void run()
+      .then(
+        (busy) => {
+          if (busy || wakeQueued) {
+            idleStreak = 0;
+            currentMs = baseMs;
+          } else {
+            idleStreak += 1;
+            currentMs = idleStreak >= 2 ? Math.min(currentMs * 2, maxIdleMs) : baseMs;
+          }
+        },
+        (err: unknown) => {
+          onError(err);
+          idleStreak = 0;
+          currentMs = baseMs;
+        },
+      )
+      .finally(() => {
+        running = false;
+        if (!stopped) schedule(wakeQueued ? 0 : currentMs);
+      });
+  };
+
+  schedule(baseMs);
+  return {
+    wake() {
+      if (stopped) return;
+      idleStreak = 0;
+      const wasBackedOff = currentMs > baseMs;
+      currentMs = baseMs;
+      if (running) {
+        wakeQueued = true;
+      } else if (wasBackedOff) {
+        schedule(0);
+      }
+    },
+    stop() {
+      stopped = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+  };
+}
+
+let wakeNotifyTimers: () => void = () => undefined;
+app.addHook('onResponse', (req, _reply, done) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') wakeNotifyTimers();
+  done();
+});
+
 const reaper = setInterval(() => {
   void deliveries
     .reapExhausted(maxAttempts)
@@ -543,11 +619,20 @@ const reaper = setInterval(() => {
 }, DELIVERY_REAP_INTERVAL_MS);
 reaper.unref();
 
+const postWebhook = httpPostWebhook(webhookPolicy);
+const alertWebhookWorker = startAdaptiveTimer({
+  baseMs: ALERT_WEBHOOK_TICK_MS,
+  maxIdleMs: 90_000,
+  run: async () => (await runWebhookTick(alertWebhooks, postWebhook, webhookPolicy)) > 0,
+  onError: (err) => app.log.error({ err }, 'svc-notify alert webhook tick failed — due webhooks wait for the next tick'),
+});
+
 const alertSweepRecorder = {
   onComplete(report: AlertSweepReport) {
     lastAlertSweep = report;
     lastAlertSweepAt = new Date().toISOString();
     if (report.fired > 0) {
+      alertWebhookWorker.wake();
       app.log.info({ ...report }, 'svc-notify alert sweep fired price watches into the notification fan-out');
     }
   },
@@ -559,47 +644,44 @@ const alertSweepRecorder = {
 const alertSweepOnce = serialSweep(() => runAlertSweepPass(alerts, alertSweepRecorder, watchRules));
 void alertSweepOnce();
 
-const alertSweep = setInterval(() => {
-  void alertSweepOnce();
-}, ALERT_SWEEP_INTERVAL_MS);
-alertSweep.unref();
+const alertSweep = startAdaptiveTimer({
+  baseMs: ALERT_SWEEP_INTERVAL_MS,
+  maxIdleMs: 90_000,
+  run: async () => (await alertSweepOnce()) ?? false,
+  onError: (err) => app.log.error({ err }, 'svc-notify alert sweep failed — active price watches were not evaluated on this tick'),
+});
 
-const postWebhook = httpPostWebhook(webhookPolicy);
-let webhookTickRunning = false;
-const alertWebhookWorker = setInterval(() => {
-  if (webhookTickRunning) return;
-  webhookTickRunning = true;
-  void runWebhookTick(alertWebhooks, postWebhook, webhookPolicy)
-    .catch((err) => app.log.error({ err }, 'svc-notify alert webhook tick failed — due webhooks wait for the next tick'))
-    .finally(() => {
-      webhookTickRunning = false;
-    });
-}, ALERT_WEBHOOK_TICK_MS);
-alertWebhookWorker.unref();
-
-const maintenanceSweep = setInterval(() => {
-  void maintenance.sweep().catch((err) => {
+const maintenanceSweep = startAdaptiveTimer({
+  baseMs: MAINTENANCE_SWEEP_INTERVAL_MS,
+  maxIdleMs: 60_000,
+  run: async () => {
+    const out = await maintenance.sweep();
+    return out.sent > 0 || out.skipped > 0 || out.retrying > 0;
+  },
+  onError: (err) => {
     app.log.error({ err }, 'svc-notify maintenance reminder sweep failed — due reminders wait for the next tick');
-  });
-}, MAINTENANCE_SWEEP_INTERVAL_MS);
-maintenanceSweep.unref();
+  },
+});
 
-let telegramSweepRunning = false;
-const telegramSweep = setInterval(() => {
-  if (telegramSweepRunning || !telegramDesk.on) return;
-  telegramSweepRunning = true;
-  void telegramDesk
-    .sweep()
-    .then(() => {
-      telegramSweepPasses += 1;
-      lastTelegramSweepAt = new Date().toISOString();
-    })
-    .catch((err) => app.log.error({ err }, 'svc-notify telegram desk sweep failed — alerts wait for the next tick'))
-    .finally(() => {
-      telegramSweepRunning = false;
-    });
-}, TELEGRAM_SWEEP_INTERVAL_MS);
-telegramSweep.unref();
+const telegramSweep = startAdaptiveTimer({
+  baseMs: TELEGRAM_SWEEP_INTERVAL_MS,
+  maxIdleMs: 60_000,
+  run: async () => {
+    if (!telegramDesk.on) return false;
+    const report = await telegramDesk.sweep();
+    telegramSweepPasses += 1;
+    lastTelegramSweepAt = new Date().toISOString();
+    return report.linked > 0 || report.raised > 0 || report.sent > 0;
+  },
+  onError: (err) => app.log.error({ err }, 'svc-notify telegram desk sweep failed — alerts wait for the next tick'),
+});
+
+wakeNotifyTimers = () => {
+  alertSweep.wake();
+  alertWebhookWorker.wake();
+  maintenanceSweep.wake();
+  telegramSweep.wake();
+};
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 
@@ -648,8 +730,10 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       clearInterval(reaper);
-      clearInterval(alertSweep);
-      clearInterval(alertWebhookWorker);
+      alertSweep.stop();
+      alertWebhookWorker.stop();
+      maintenanceSweep.stop();
+      telegramSweep.stop();
       for (const sub of subscriptions) await sub.unsubscribe().catch(() => undefined);
       await app.close();
       await bus.close();

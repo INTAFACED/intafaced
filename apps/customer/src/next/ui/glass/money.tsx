@@ -2,16 +2,18 @@
  * Money: where it lies and how it flows. The picture stays all the time; the form beside it is always ready, and what is typed there is poured in
  * the picture at once. Money that waits for the person stands above the form and is answered there.
  */
-import { useContext, useMemo, useRef, useSyncExternalStore, type JSX } from 'react';
-import type { Where } from '../../plug/money.ts';
+import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
+import { toPixel } from '../../base/dec.ts';
+import type { Dec } from '../../plug.ts';
+import type { Place, Where } from '../../plug/money.ts';
 import { Guard } from '../columns/guard.tsx';
-import { useGap, useWhy } from '../columns/state.tsx';
-import { ColIs, HouseIs, Sign, cash, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
+import { useGap, useHad, useWhy } from '../columns/state.tsx';
+import { ColIs, HouseIs, Sign, cash, pct, seenOf, useKnown, useOpen, usePlug, type Col, type House } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, type Page } from '../columns/trail.ts';
-import { Form, MoveCard, Review, Waits, draftOf, planOf, useTill } from './money-form.tsx';
+import { Form, MoveCard, NAME, Review, Waits, draftOf, planOf, useTill } from './money-form.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
-import { Picture, Scale } from './money-picture.tsx';
+import { Picture } from './money-picture.tsx';
 import { Pane } from './pool.tsx';
 import { Stage, type RoomProps } from './stage.tsx';
 import { useWould } from './would.ts';
@@ -33,7 +35,17 @@ const BESIDE: ReadonlySet<string> = new Set([
     'done',
   ]),
   FILLS: ReadonlySet<string> = new Set(['add', 'people', 'send', 'shift']);
-const WIDE = matchMedia('(min-width:2500px) and (min-height:1150px)');
+const WIDE = matchMedia('(min-width:2500px) and (min-height:1150px)'),
+  VAST = matchMedia('(min-width:4200px) and (min-height:1150px)');
+function useMedia(m: MediaQueryList): boolean {
+  return useSyncExternalStore(
+    (f) => {
+      m.addEventListener('change', f);
+      return () => m.removeEventListener('change', f);
+    },
+    () => m.matches,
+  );
+}
 const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
 
 export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
@@ -58,13 +70,12 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
       .filter((m) => m.needs && !m.endedAt)
       .sort((a, b) => Number(side?.k === 'move' && side.id === b.id) - Number(side?.k === 'move' && side.id === a.id));
   // Somebody whose wallet is empty can't move anything out of it, so the form begins with bringing money in.
-  const wide = useSyncExternalStore(
-      (f) => {
-        WIDE.addEventListener('change', f);
-        return () => WIDE.removeEventListener('change', f);
-      },
-      () => WIDE.matches,
-    ),
+  const wide = useMedia(WIDE),
+    vast = useMedia(VAST),
+    /** Three months side by side fill the widest screen. With fewer, the years stand beside them. */
+    months = useKnown(plug.money?.statements)?.length ?? 0,
+    /** Nothing of theirs has moved yet. */
+    quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0,
     places = useKnown(plug.money?.places),
     begun = useRef(false);
   useOn([places], () => {
@@ -84,15 +95,23 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
     };
   return (
     <HouseIs.Provider value={inner}>
-      <div className="money">
-        <Scale>
-          <Picture plan={plan} pour={pour} to={t.who?.address ?? null}>
-            <Total />
-          </Picture>
-        </Scale>
-        <Lately />
-        <Months />
-        {wide ? <Years /> : null}
+      <div className={`money${quiet ? ' quiet' : ''}`}>
+        <Picture plan={plan} pour={pour} to={t.who?.address ?? null}>
+          <Total />
+        </Picture>
+        {vast && quiet ? null : <Lately />}
+        {vast ? (
+          <div className="m-under">
+            {quiet ? <Lately /> : null}
+            <Months each />
+            {months < 3 ? <Years /> : null}
+          </div>
+        ) : (
+          <>
+            <Months />
+            {wide ? <Years /> : null}
+          </>
+        )}
         <div className="hand">
           {waits.length ? (
             <Pane className="m-waits" needs label="Waits for you">
@@ -119,6 +138,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
             </div>
           </Pane>
           {(form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? <Costs /> : null}
+          {vast && months > 2 ? <Years tall /> : null}
         </div>
       </div>
       {over ? <Stage trail={trail} back={back} shut={shut} /> : null}
@@ -168,27 +188,115 @@ function Beside({ page, col }: { page: Page; col: Col }): JSX.Element {
     </ColIs.Provider>
   );
 }
+/** One piece of all the money: where it lies, and whether it can leave. Every amount is the account's own, and together they are the sum. */
+interface Slice {
+  id: string;
+  name: string;
+  amount: Dec;
+  is: 'free' | 'held' | 'way';
+  /** The whole sentence, where the name is shorter. */ words?: string;
+  to: Page;
+}
+const FREE: Record<Where, string> = { trading: 'Dollars in trading', wallet: 'Your wallet', spending: 'Spending' },
+  STUCK: Partial<Record<Place['stuck'][number]['why'], string>> = {
+    coins: 'Coins in trading',
+    positions: 'Behind your trades',
+    orders: 'Behind your orders',
+    check: 'Not known if it can',
+  };
+function useSlices(): readonly Slice[] {
+  const plug = usePlug(),
+    places = useKnown(plug.money?.places) ?? [],
+    holdings = useKnown(plug.holdings) ?? [],
+    moves = useKnown(plug.money?.moves) ?? [],
+    all: Slice[] = [];
+  for (const p of places)
+    all.push({
+      id: p.where,
+      name: FREE[p.where],
+      amount: p.mayLeave,
+      is: 'free',
+      to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'place', where: p.where },
+    });
+  for (const p of places)
+    for (const x of p.stuck)
+      all.push({
+        id: `${p.where}-${x.why}-${x.words}`,
+        name: STUCK[x.why] ?? 'Kept back',
+        amount: x.amount,
+        is: 'held',
+        words: x.words,
+        to: { k: 'place', where: p.where },
+      });
+  holdings
+    .filter((h) => h.onItsWay && h.value)
+    .forEach((h, i) => {
+      const m = moves.find((x) => !x.endedAt && x.asset === h.asset && x.to.where === h.where);
+      all.push({
+        id: `way-${h.where}-${h.asset}-${i}`,
+        name: 'On its way',
+        amount: h.value!,
+        is: 'way',
+        words: `On its way to ${NAME[h.where].toLowerCase()}`,
+        to: m ? { k: 'move', id: m.id } : { k: 'activity' },
+      });
+    });
+  return all.filter((x) => toPixel(x.amount) > 0);
+}
+const SAYS: Record<Slice['is'], string> = { free: 'can leave', held: 'held', way: 'coming' };
+/** The sum, and one bar of all of it: first what can leave now, then what is held and by what. */
 function Total(): JSX.Element {
   const plug = usePlug(),
-    a = useKnown(plug.account),
+    open = useOpen(),
+    a = useKnown(seenOf(plug).account),
     may = useKnown(plug.money?.mayLeave),
     gaps = useKnown(plug.money?.gaps) ?? [],
-    why = useWhy('Your account', plug.account),
+    why = useWhy('Your account', plug.account, plug.holdings),
+    had = useHad(),
     gap = useGap(plug.account),
+    slices = useSlices(),
+    sum = slices.reduce((n, x) => n + toPixel(x.amount), 0) || 1,
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (
-    <Pane className="m-total" label="All your money">
-      <h2>All your money</h2>
-      <strong>
-        {whole}
-        {cents ? <i>.{cents}</i> : null}
-      </strong>
-      <p>{why ?? (may ? `${cash(may)} of it can leave now` : a && !a.everything ? 'The sum can’t be shown here yet.' : ' ')}</p>
-      {gaps.map((g) => (
-        <p key={g.id} className="warn">
-          {g.words}
+    <Pane className="m-total" edge={20} label="All your money">
+      <div className="m-all">
+        <h2>{had ?? 'All your money'}</h2>
+        <strong>
+          {whole}
+          {cents ? <i>.{cents}</i> : null}
+        </strong>
+        <p>
+          {why ?? (had ? ' ' : may ? `${cash(may)} of it can leave now` : a && !a.everything ? 'The sum can’t be shown here yet.' : ' ')}
         </p>
-      ))}
+        {gaps.map((g) => (
+          <p key={g.id} className="warn">
+            {g.words}
+          </p>
+        ))}
+      </div>
+      {slices.length ? (
+        <div className="m-lies">
+          <div className="m-tube" aria-hidden>
+            {slices.map((x, i) => (
+              <i key={x.id} className={x.is} style={{ flexGrow: toPixel(x.amount) / sum, '--i': i } as CSSProperties} />
+            ))}
+          </div>
+          <div className="m-keys">
+            {slices.map((x, i) => (
+              <button key={x.id} type="button" title={x.words} onClick={() => open('', x.to)}>
+                <span>
+                  <i className={x.is} style={{ '--i': i } as CSSProperties} />
+                  {x.name}
+                </span>
+                <b>{cash(x.amount)}</b>
+                <small>
+                  {pct(String(toPixel(x.amount) / sum), 1, false)}, {SAYS[x.is]}
+                </small>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </Pane>
   );
 }

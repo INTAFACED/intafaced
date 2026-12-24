@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Address, Hex } from 'viem';
-import { createEdgeContext } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
 import { createProtocolRouter } from './router.js';
 import { ProtocolChain } from './chain/client.js';
 import { accountFactoryAbi, smartAccountAbi } from './chain/abi.js';

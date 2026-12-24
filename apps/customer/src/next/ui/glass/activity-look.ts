@@ -60,5 +60,6 @@ export const ENDED: Record<Trade['ended'], string> = {
   stop: 'its stop',
   'by hand': 'by hand',
   liquidation: 'liquidated',
+  unknown: 'ending not known',
 };
 export const together = (all: readonly Trade[]): Dec => add('0', ...all.map((t) => t.result));

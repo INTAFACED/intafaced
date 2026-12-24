@@ -4,6 +4,15 @@ import { connectWhenAsked } from './dex.mjs';
 export const activityList = (page) => page.getByTestId('money-card');
 export const activityRows = (page) => activityList(page).locator('tbody tr[data-testid="money-act"]');
 
+/**
+ * Loads Activity for somebody whose wallet is connected, and waits until every account is read. At that moment the note
+ * above the list goes and everything under it moves up, so a press on "More" that is still down misses it (#17351).
+ */
+export async function openActivity(page, href = '/money/activity') {
+  await page.goto(href);
+  await expect(activityList(page)).toHaveAttribute('data-read', 'all', { timeout: 30_000 });
+}
+
 export async function openActivityFilters(page) {
   await page
     .getByRole('button', { name: /^(More|Filters)$/ })
@@ -23,7 +32,7 @@ export async function showActivity(page) {
 }
 
 export async function openAccountLines(page, { connect = true } = {}) {
-  await page.goto('/money/activity');
+  await openActivity(page);
   const more = page.getByRole('button', { name: /^(More|Filters)$/ }).filter({ visible: true });
   const nothingYet = page.getByRole('link', { name: /^Trading account/ });
   await expect(more.or(nothingYet).first()).toBeVisible({ timeout: 30_000 });
@@ -40,7 +49,7 @@ export async function openAccountLines(page, { connect = true } = {}) {
 }
 
 export async function openTradeLines(page, href) {
-  await page.goto(href);
+  await openActivity(page, href);
   const sheet = await openActivityFilters(page);
   await sheet.getByRole('link', { name: /^Trade history/ }).click();
   await expect(page).toHaveURL(/[?&]view=trades/);

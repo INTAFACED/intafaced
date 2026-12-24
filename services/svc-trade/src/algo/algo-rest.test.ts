@@ -6,7 +6,7 @@ import { DeskError } from '../desk/errors.js';
 import { TradeError } from '../spot/types.js';
 import { attachAlgoRestRoutes } from './algo-rest.js';
 import { partial } from '@intafaced/service-kit/testing';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { installAgentKeyConfinement } from '../venue/agent-key-confinement.js';
 import type { VenueAlgoOrders } from '../venue/venue-algo.js';
 

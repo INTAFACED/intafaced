@@ -25,7 +25,7 @@ export function dayLinesPace(env) {
 
 /** The venue markets the seed lists. One that leaves this list is delisted: a position in it can then only be closed. */
 export function venueListings(env) {
-  // Practice trades what the real market trades: every perpetual its reader follows.
+  // Practice trades what the real market trades: every perpetual its reader follows, and the coins a person can own there.
   if (listsEveryMarket(env)) return ['*'];
   if (listsTradedMarkets(env)) return [...TRADED_COINS.split(' ').map((coin) => `${coin}-PERP`), 'PURR-USDC'];
   return [

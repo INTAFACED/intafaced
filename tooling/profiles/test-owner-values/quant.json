@@ -103,8 +103,8 @@
     },
     "QUANT_LAKE_CAPTURE_SECONDS": {
       "service": "quant",
-      "value": "2",
-      "note": "TEST seconds between lake capture passes, short so a journey sees a paused capture read as a gap within seconds (J-algo-dev-16 #2)."
+      "value": "60",
+      "note": "TEST seconds between lake capture passes (beta uses 300 s)."
     },
     "QUANT_LAKE_RETENTION_DAYS": {
       "service": "quant",

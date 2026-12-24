@@ -73,10 +73,14 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     hides: [] as number[],
     limit: true,
     practice: false,
+    /** Where the exchange says it takes dollars in, beside what kind it is. */
+    takesIn: false,
     margin: '0',
     submits: 0,
     prompts: 0,
     proofs: 0,
+    /** Whether the service wants to hear once more who they are before money leaves. */
+    asksWho: true,
     connects: 0,
     submit: 'open' as 'open' | 'cut before' | 'cut after' | 'dearer',
     summary: true,
@@ -131,7 +135,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       const { withdrawalKey: key, amount, destination, route = null } = intent;
       const before = prepared.get(key);
       if (before && (before.amount !== amount || before.destination !== destination)) return says('idempotency.conflict', 'other terms');
-      if (!before?.signed && (!stepUpApprovalId || !state.approvalGood)) return says('identity.step_up_required', 'confirm it again');
+      if (state.asksWho && !before?.signed && (!stepUpApprovalId || !state.approvalGood))
+        return says('identity.step_up_required', 'confirm it again');
       const row = before ?? { nonce: String(100 + prepared.size), amount, destination, route, signed: false, withdrawn: false };
       prepared.set(key, row);
       return ok({
@@ -304,7 +309,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
   type Proof = { passkey: true } | { totpCode: string };
   const confirm: Mock<(api: unknown, request: (typeof proofs)[number], by: Proof) => Promise<unknown>> = vi.fn(
     async (_api, request, by) => {
-      if (state.proof === 'none') return says('auth.mfa_required', 'no factor');
+      if (state.proof === 'none') return says('auth.mfa_not_enrolled', 'You do not have access to this.');
       if ('passkey' in by && state.proof === 'code')
         return { ok: false as const, reason: 'not_supported' as const, message: 'x', code: 'stepUp.no_passkey' };
       if ('totpCode' in by && by.totpCode !== '123456') return says('auth.mfa_invalid', 'wrong');
@@ -398,7 +403,11 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
         session: () => null,
         say: (words: string) => words,
       }),
-      status: () => ({ venue: { id: 'sim', displayName: 'The Exchange', practice: state.practice }, chainId: 84_532 }),
+      status: () => ({
+        venue: { id: 'sim', displayName: 'The Exchange', practice: state.practice },
+        chainId: 84_532,
+        ...(state.takesIn ? { deposit: route() } : {}),
+      }),
       summary: async () => (state.summary ? as(summaryNow()) : lost),
       account: () => ({
         status: async () => (state.node ? ok({ enabled: true, available: true, test: true, chainId: 84_532, deposit: route() }) : lost),

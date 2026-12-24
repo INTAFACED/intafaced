@@ -323,6 +323,23 @@
     display: none;
   }
 }
+@container main (max-width:440px) {
+  .glass .c-head {
+    gap: 9px;
+    padding-inline: 16px 10px;
+  }
+  .glass .c-head .c-price {
+    margin-left: 0;
+  }
+  .glass .c-head .lens {
+    --bp: 6px;
+  }
+  .glass .c-desk,
+  .glass .c-name,
+  .glass .c-facts > :nth-child(n + 5) {
+    display: none;
+  }
+}
 
 /* ---- the column at the right */
 .glass .s-page {

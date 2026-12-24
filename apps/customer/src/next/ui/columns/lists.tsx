@@ -27,6 +27,7 @@ import {
   biggest,
   cash,
   day,
+  everyTrade,
   good,
   hour,
   long,
@@ -136,7 +137,15 @@ export function Markets({ buy }: { buy?: true }): JSX.Element {
         ))}
         {all.length && !shown.length ? (
           <p className="empty">
-            {sort === 'down' ? 'None of these fell today.' : sort === 'up' ? 'None of these rose today.' : 'Your list is empty.'}
+            {sort === 'down'
+              ? 'None of these fell today.'
+              : sort === 'up'
+                ? 'None of these rose today.'
+                : sort === 'yours'
+                  ? 'Your list is empty.'
+                  : buy
+                    ? 'No coin can be bought here right now. You can still trade its price: open it in Markets.'
+                    : 'Nothing of this kind is traded here right now.'}
           </p>
         ) : null}
       </div>
@@ -284,7 +293,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id) ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
-    t = (useKnown(plug.trades) ?? []).find((y) => l?.trade === y.id),
+    t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
   if (!x)

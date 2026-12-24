@@ -12,6 +12,7 @@ import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/pers
 import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
 import { price } from '../format.ts';
+import { moment } from '../reviews.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -142,7 +143,8 @@ function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
     },
   };
 }
-function rest(s: Seen, o: RestOrder, title: string, grave = false): Do {
+/** What it does is read first: the sentence, and under it what goes with it. A `go` makes it a thing plain Enter confirms, once it was there to be read. */
+export function rest(s: Seen, o: RestOrder, title: string, go?: string, grave = false): Do {
   const { before, do: run } = s.plug.rest ?? {};
   // `others` offers none of these where they can't be done.
   if (!before || !run) return told('That can’t be done here.', false);
@@ -150,8 +152,10 @@ function rest(s: Seen, o: RestOrder, title: string, grave = false): Do {
     to: 'late',
     make: () => {
       const b = before(o),
-        go = work(async () => after(s, await run(o)));
-      return b.refused ? told(b.refused, false) : b.takes.length || grave ? sure(title, b.takes.join(' '), go) : go;
+        then = work(async () => after(s, await run(o)));
+      if (b.refused) return told(b.refused, false);
+      if (go) return { to: 'ask', ask: { title, note: b.takes.join('\n'), fields: [], go, done: () => then } };
+      return b.takes.length || grave ? sure(title, b.takes.join(' '), then) : then;
     },
   };
 }
@@ -872,7 +876,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     const r = plug.rest;
     if (!r) return;
     const o = (id: string, title: string, also: string, order: RestOrder, note = '', grave = false): void =>
-      one(id, title, also, rest(s, order, title, grave), note);
+      one(id, title, also, rest(s, order, title, undefined, grave), note);
     // Help can be there before the rest is: what can't be done isn't offered.
     const can: Partial<Rest> = r.before && r.do ? r : {};
     const rules = can.rules && val(can.rules.read()),
@@ -898,12 +902,12 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
               [field('n', label, first), hard],
               (v) => {
                 const n = number(v['n']!, 'n');
-                return 'n' in n ? rest(s, order(n.n, isHard(v)), title) : n;
+                return 'n' in n ? rest(s, order(n.n, isHard(v)), title, 'Set it') : n;
               },
               { note: 'Tighter counts at once. Looser counts a day later.' },
             ),
           ),
-          ...(now === 'off' ? [] : [act('off', 'Turn it off', rest(s, off, `Turn off: ${title}`), { danger: true })]),
+          ...(now === 'off' ? [] : [act('off', 'Turn it off', rest(s, off, `Turn off: ${title}`, 'Turn it off'), { danger: true })]),
         ]);
       const { dayLoss: a, pause: b, count: c } = rules;
       rule(
@@ -937,6 +941,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         { do: 'rule', count: null },
       );
     }
+    if (rules)
+      one(
+        'done',
+        'Done, no new trades',
+        'stop trading lock out break cool down no more finish today tilt',
+        { to: 'line', text: 'done' },
+        rules.done ? `until ${moment(rules.done, s.now())}` : 'done, or done 1h',
+      );
     if (!visitor && can.agents) one('agent', 'Make an agent', 'bot grid automatic regular buy assistant ai', room(s, 'agents', 'new'));
     const agents = list(can.agents);
     if (agents.some((a) => a.state === 'runs'))
@@ -957,13 +969,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
               act(
                 'stop close',
                 'Stop it and close its positions',
-                rest(s, { do: 'stop agent', agent: a.id, positions: 'close' }, `Stop ${a.name} and close`, true),
+                rest(s, { do: 'stop agent', agent: a.id, positions: 'close' }, `Stop ${a.name} and close`, undefined, true),
                 { danger: true },
               ),
             ]
           : []),
         ...(a.state === 'stopped'
-          ? [act('start', 'Start it again', rest(s, { do: 'start agent', agent: a.id }, `Start ${a.name}`, true))]
+          ? [act('start', 'Start it again', rest(s, { do: 'start agent', agent: a.id }, `Start ${a.name}`, undefined, true))]
           : []),
         act(
           'limits',
@@ -976,7 +988,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         ...(a.state === 'ended'
           ? []
           : [
-              act('end', 'End it and bring the money back', rest(s, { do: 'end agent', agent: a.id }, `End ${a.name}`, true), {
+              act('end', 'End it and bring the money back', rest(s, { do: 'end agent', agent: a.id }, `End ${a.name}`, undefined, true), {
                 danger: true,
               }),
             ]),
@@ -988,7 +1000,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           'agent wish answer allow',
           w.why,
           [
-            act('yes', 'Say yes', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: true }, w.words, true)),
+            act('yes', 'Say yes', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: true }, w.words, undefined, true)),
             act('no', 'Say no', rest(s, { do: 'answer agent', agent: a.id, wish: w.id, yes: false }, w.words)),
           ],
           { first: true },
@@ -1023,7 +1035,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             : act(
                 'look',
                 'Let them look at my account for a day',
-                rest(s, { do: 'let them look', talk: t.id, hours: 24 }, 'Let them look', true),
+                rest(s, { do: 'let them look', talk: t.id, hours: 24 }, 'Let them look', undefined, true),
               ),
           ...(open ? [act('close', 'It’s solved', rest(s, { do: 'close talk', talk: t.id }, 'Close it'))] : []),
           ...(t.rate === 'open'

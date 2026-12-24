@@ -37,7 +37,7 @@ export function resolveQuantDb(
   return { ok: true, url, pool };
 }
 
-export const QUANT_PG_IDLE_TIMEOUT_SECONDS = 15;
+export const QUANT_PG_IDLE_TIMEOUT_SECONDS = 30;
 
 export function openSharedQuantSql(env: QuantDbEnv): Sql | undefined {
   const db = resolveQuantDb(env);

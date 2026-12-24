@@ -29,11 +29,13 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
+import { sentTo } from '../columns/called.tsx';
 import { baseOf, coinOf, idOf, known, marketOf, needs, whereOf, type Page } from '../columns/trail.ts';
-import { endsHere } from './asked.tsx';
+import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
 import { Dot } from './money-form.tsx';
-import { Track, Way } from './parts.tsx';
+import { Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
+import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
 import { WouldIs, wouldOf } from './would.ts';
@@ -281,8 +283,10 @@ function found(
     seen = new Set<string>(),
     q = text.trim().toLowerCase(),
     /** These words mean what was done last, and never a coin that sounds like them. */ last = /^(undo|again|repeat)$/.test(q);
+  // A question gets its answer from his own account, before anything that only shares a word with it.
   const clear = groups.some((g) => g.rows.some((r) => !r.off && (r.typed || r.thing.is === 'line'))),
-    forms = clear ? [] : formsOf(plug, text),
+    told = asked(plug, text, clear),
+    forms = told || clear ? [] : formsOf(plug, text),
     opens = new Set(forms.map((f) => JSON.stringify(f.page))),
     /** What the line itself found wrong with a number that was said. */ why =
       forms.length && /\d/.test(text)
@@ -295,7 +299,21 @@ function found(
                 (r.typed || r.thing.is === 'step' || r.thing.is === 'line') &&
                 /\b(least|smallest|most|too|more than|already|same|minimum)\b/i.test(r.off),
             )?.off
-        : undefined;
+        : undefined,
+    to = told ? leadsTo(told) : null;
+  if (told)
+    out.push({
+      key: 'told',
+      group: 'Answer',
+      face: null,
+      title: titleOf(told),
+      page: to?.[1] ?? null,
+      verb: to?.[0] ?? null,
+      foot: footOf(told),
+      look: null,
+      sum: <ToldSum x={told} />,
+      more: [],
+    });
   // Somebody he knows by that name stands before a company that only sounds like it.
   if (q.length > 1 && !last)
     for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
@@ -304,13 +322,13 @@ function found(
         group: 'People',
         face: <Dot name={p.name!} />,
         title: p.name!,
-        note: p.times === 1 ? 'sent once' : `sent ${p.times} times`,
+        note: sentTo(p),
         page: { k: 'send', to: p.address, name: p.name },
         look: (
           <Plain
             sign="person"
             title={`Send to ${p.name}`}
-            words={`You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}. Say how much, or type “send 200 to ${p.name!.toLowerCase()}”.`}
+            words={`${p.times ? `You ${sentTo(p).replace('sent', `sent ${p.name} money`)}. ` : ''}Say how much, or type “send 200 to ${p.name!.toLowerCase()}”.`}
           />
         ),
         more: [],
@@ -936,7 +954,7 @@ function CoinLook({
       <p>
         <Moved live id={market} /> today
       </p>
-      <Way path={path} w={280} h={74} fill />
+      <SmallOf id={a.main} path={path} kind="tile" />
       <dl>
         <Pair name="Week" t={tone(f?.week)}>
           {pct(f?.week)}

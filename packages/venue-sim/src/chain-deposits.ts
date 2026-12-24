@@ -10,12 +10,43 @@ import {
   type PublicClient,
 } from 'viem';
 import { SCALE, compare, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { venueDepositRef, type UserVenueAccount, type UserVenueDepositRoute } from '@intafaced/venue-contracts';
-import type { TestVenueSimulator } from './simulator.js';
+import {
+  venueDepositRef,
+  type UserVenueAccount,
+  type UserVenueDeposit,
+  type UserVenueDepositRoute,
+  type UserVenueWithdrawal,
+} from '@intafaced/venue-contracts';
 
 const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
 const TRANSFER_FN = parseAbiItem('function transfer(address to, uint256 value) returns (bool)');
+const MINT_FN = parseAbiItem('function mint(address to, uint256 amount)');
 const BALANCE_OF_FN = parseAbiItem('function balanceOf(address owner) view returns (uint256)');
+
+/** How a withdrawal ended, and the payment that shows it. */
+export interface WithdrawalEnd {
+  readonly outcome: 'done' | 'failed';
+  readonly txHash?: string;
+}
+
+/** What the watcher needs of an exchange that takes TEST dollars in from a wallet and pays them out to one. */
+export interface ChainAccounts {
+  readonly venue: { readonly id: string };
+  readonly switches?: { readonly withdrawalsHeld: boolean };
+  /** False: this transfer was credited before. */
+  credit(account: UserVenueAccount, paid: { readonly asset: string; readonly amount: Amount; readonly ref: string }): boolean;
+  trackChainDeposit(account: UserVenueAccount, seen: Omit<UserVenueDeposit, 'seenAt' | 'explorerUrl'>): void;
+  pendingWithdrawals(): readonly {
+    readonly account: UserVenueAccount;
+    readonly nonce: string;
+    readonly withdrawal: UserVenueWithdrawal;
+    readonly arrives: Amount;
+    readonly submittedAt: Date;
+  }[];
+  settleWithdrawal(account: UserVenueAccount, nonce: string, end: WithdrawalEnd): boolean;
+}
+
+const NOBODY = `0x${'0'.repeat(40)}`;
 
 export interface DepositLog {
   readonly transactionHash: string;
@@ -48,7 +79,7 @@ export function amountToTokenUnits(amount: Amount, decimals: number): bigint {
 }
 
 export function creditDepositLogs(
-  sim: TestVenueSimulator,
+  sim: ChainAccounts,
   route: UserVenueDepositRoute,
   logs: readonly DepositLog[],
   head: bigint | null = null,
@@ -63,6 +94,8 @@ export function creditDepositLogs(
     if (log.removed) continue;
     if (log.to.toLowerCase() !== route.address.toLowerCase() || log.value <= 0n) continue;
     if (log.from.toLowerCase() === route.address.toLowerCase()) continue;
+    // New TEST dollars made for the exchange itself are nobody's deposit.
+    if (log.from.toLowerCase() === NOBODY) continue;
     const ref = venueDepositRef(route.chainId, log.transactionHash, log.logIndex);
     const account: UserVenueAccount = { venueId: sim.venue.id, owner: log.from.toLowerCase(), subAccount: null };
     const amount = tokenUnitsToAmount(log.value, route.tokenDecimals);
@@ -79,7 +112,7 @@ export function creditDepositLogs(
       confirming.push(ref);
       continue;
     }
-    if (sim.deposit(account, route.asset, amount, ref)) credited.push(ref);
+    if (sim.credit(account, { asset: route.asset, amount, ref })) credited.push(ref);
     else replayed.push(ref);
     sim.trackChainDeposit(account, { ...seen, status: 'credited', reason: null });
   }
@@ -113,6 +146,8 @@ export function completeLogs<L extends RawLog>(
 export interface WithdrawalPayer {
   head(): Promise<bigint>;
   holds(): Promise<bigint>;
+  /** Makes that many new TEST dollars for the exchange, where it stands for them itself. */
+  make?(units: bigint): Promise<void>;
   send(to: string, units: bigint): Promise<string>;
   receipt(hash: string): Promise<boolean | null>;
   find(to: string, units: bigint, fromBlock: bigint): Promise<readonly string[]>;
@@ -128,18 +163,25 @@ export interface WithdrawalPayment {
   hash: string | null;
 }
 
+/** Where the payments are written down. One that outlives a restart keeps a withdrawal from being paid twice. */
+export interface PaymentBook {
+  get(key: string): WithdrawalPayment | undefined;
+  set(key: string, payment: WithdrawalPayment): unknown;
+  values(): Iterable<WithdrawalPayment>;
+}
+
 export async function payPendingWithdrawals(
-  sim: TestVenueSimulator,
+  sim: ChainAccounts,
   route: UserVenueDepositRoute,
   payer: WithdrawalPayer,
-  paid: Map<string, WithdrawalPayment>,
+  paid: PaymentBook,
   now: Date,
   settleAfterMs: number,
   onError: (nonce: string, err: unknown) => void = () => undefined,
 ): Promise<{ done: string[]; failed: string[] }> {
   const done: string[] = [];
   const failed: string[] = [];
-  if (sim.switches.withdrawalsHeld) return { done, failed };
+  if (sim.switches?.withdrawalsHeld) return { done, failed };
   for (const pending of sim.pendingWithdrawals()) {
     if (pending.withdrawal.asset !== route.asset) continue;
     if (now.getTime() - pending.submittedAt.getTime() < settleAfterMs) continue;
@@ -150,27 +192,31 @@ export async function payPendingWithdrawals(
         const units = amountToTokenUnits(pending.arrives, route.tokenDecimals);
         const destination = pending.withdrawal.destination;
         if (!destination || units <= 0n) {
-          if (sim.settleWithdrawal(pending.account, pending.nonce, 'failed')) failed.push(pending.nonce);
+          if (sim.settleWithdrawal(pending.account, pending.nonce, { outcome: 'failed' })) failed.push(pending.nonce);
           continue;
         }
-        if ((await payer.holds()) < units) continue;
+        const holds = await payer.holds();
+        if (holds < units) await payer.make?.(units - holds);
+        if (holds < units && (await payer.holds()) < units) continue;
         payment = { to: destination, units, fromBlock: await payer.head(), sentAt: now, hash: null };
         paid.set(key, payment);
         payment.hash = await payer.send(destination, units);
+        paid.set(key, payment);
       }
       if (payment.hash === null) {
         const claimed = new Set([...paid.values()].map((p) => p.hash).filter((h): h is string => h !== null));
         const found = (await payer.find(payment.to, payment.units, payment.fromBlock)).find((h) => !claimed.has(h));
         if (found === undefined) {
           if (now.getTime() - payment.sentAt.getTime() < LOST_PAYMENT_AFTER_MS) continue;
-          if (sim.settleWithdrawal(pending.account, pending.nonce, 'failed')) failed.push(pending.nonce);
+          if (sim.settleWithdrawal(pending.account, pending.nonce, { outcome: 'failed' })) failed.push(pending.nonce);
           continue;
         }
         payment.hash = found;
+        paid.set(key, payment);
       }
       const ok = await payer.receipt(payment.hash);
       if (ok === null) continue;
-      if (!sim.settleWithdrawal(pending.account, pending.nonce, ok ? 'done' : 'failed', payment.hash)) continue;
+      if (!sim.settleWithdrawal(pending.account, pending.nonce, { outcome: ok ? 'done' : 'failed', txHash: payment.hash })) continue;
       (ok ? done : failed).push(pending.nonce);
     } catch (err) {
       onError(pending.nonce, err);
@@ -180,12 +226,16 @@ export async function payPendingWithdrawals(
 }
 
 export interface ChainDepositsOptions {
-  readonly sim: TestVenueSimulator;
+  readonly sim: ChainAccounts;
   readonly route: UserVenueDepositRoute;
   readonly rpcUrl: string;
   readonly intervalMs?: number;
   readonly maxIdleMs?: number;
   readonly settleAfterMs?: number;
+  /** Left out: a restart forgets them. */
+  readonly paid?: PaymentBook;
+  /** Whether the exchange makes the TEST dollars it pays out and doesn't hold: play money begins with an amount nobody paid in. */
+  readonly makesDollars?: boolean;
   readonly clock?: () => Date;
   readonly log?: (line: Record<string, unknown>) => void;
 }
@@ -198,6 +248,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
   const transport = http(opts.rpcUrl);
   const client = createPublicClient({ transport }) as PublicClient;
   const depositAddress = opts.route.address as Address;
+  const token = opts.route.token as Address;
   const prepareChain = async () => {
     const chainId = await client.getChainId();
     if (chainId !== opts.route.chainId) throw new Error(`the TEST chain at ${opts.rpcUrl} is chain ${chainId}, not ${opts.route.chainId}`);
@@ -212,14 +263,14 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
     head: () => client.getBlockNumber(),
     holds: () =>
       client.readContract({
-        address: opts.route.token as Address,
+        address: token,
         abi: [BALANCE_OF_FN],
         functionName: 'balanceOf',
         args: [depositAddress],
       }),
     async find(to, units, from) {
       const logs = await client.getLogs({
-        address: opts.route.token as Address,
+        address: token,
         event: TRANSFER,
         args: { from: depositAddress, to: to as Address },
         fromBlock: from,
@@ -229,10 +280,22 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
     async send(to, units) {
       return wallet.sendTransaction({
         chain: null,
-        to: opts.route.token as Address,
+        to: token,
         data: encodeFunctionData({ abi: [TRANSFER_FN], functionName: 'transfer', args: [to as Address, units] }),
       });
     },
+    ...(opts.makesDollars
+      ? {
+          async make(units: bigint) {
+            const hash = await wallet.sendTransaction({
+              chain: null,
+              to: token,
+              data: encodeFunctionData({ abi: [MINT_FN], functionName: 'mint', args: [depositAddress, units] }),
+            });
+            await client.waitForTransactionReceipt({ hash, pollingInterval: 100, timeout: 20_000 });
+          },
+        }
+      : {}),
     async receipt(hash) {
       try {
         const r = await client.getTransactionReceipt({ hash: hash as Hex });
@@ -249,7 +312,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
   let delayMs = baseMs;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const paid = new Map<string, WithdrawalPayment>();
+  const paid: PaymentBook = opts.paid ?? new Map<string, WithdrawalPayment>();
   let fromBlock = 0n;
   const waiting = new Map<string, DepositLog>();
   let running = false;
@@ -273,7 +336,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
       const head = await client.getBlockNumber();
       if (head >= fromBlock) {
         const logs = await client.getLogs({
-          address: opts.route.token as Address,
+          address: token,
           event: TRANSFER,
           args: { to: depositAddress },
           fromBlock,

@@ -5,10 +5,17 @@
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
 import type { WithdrawWay } from '../../../../features/money/move/move-flow';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing';
-import { canonicalAmount, type VenueDepositRoute } from '../../../../features/protocol/plain';
+import { canonicalAmount, networkLabel, type VenueDepositRoute } from '../../../../features/protocol/plain';
 import type { Dec } from '../../../plug';
 import type { MoneyDraft, MoneyPreview, MoneyProblem, Place, Way, Where } from '../../../plug/money';
 import { shown } from '../../orders/words';
+
+/**
+ * Play money that nothing takes to a wallet or back. A practice exchange with a TEST network behind it names the door where it takes
+ * dollars in: from there they go in and out like any others.
+ */
+export const stays = (up: { readonly venue: { readonly practice?: boolean }; readonly deposit?: unknown } | null | undefined): boolean =>
+  up?.venue.practice === true && !up.deposit;
 
 /** The exchange and the networks know dollars to a millionth. */
 const PLACES = 6;
@@ -21,6 +28,11 @@ export const cut = (value: Scaled, places: number = PLACES): Scaled =>
 export const about = (seconds: number | null): string => {
   if (seconds === null) return '';
   return seconds < 90 ? ` in about ${seconds} seconds` : ` in about ${Math.round(seconds / 60)} minutes`;
+};
+/** One network, one name, on the way in as on the way out: ours where we know the network, or else what the exchange calls it. */
+export const nameOf = (chainId: number | null, said: string | null): string | null => {
+  const { known, name } = networkLabel(chainId);
+  return known ? name : said;
 };
 /** What loses money that goes to somebody. */
 export const dangersThere = (coin: string, network: string | null): string[] => [
@@ -81,6 +93,7 @@ export const wayToSomebody = (coin: string): string => `trading-somebody-${coin}
 export function wayOut({ coin, exchange, may, way, first, hidden }: OutFacts, somebody = false): Way {
   const cost = costOf(way);
   const fee = cost && str(add(cost.networkFee, cost.beside));
+  const network = nameOf(way.chainId, way.network);
   return {
     id: `${somebody ? wayToSomebody(coin) : wayId('trading', coin)}${first ? '' : `-${way.id}`}`,
     from: 'trading',
@@ -94,11 +107,11 @@ export function wayOut({ coin, exchange, may, way, first, hidden }: OutFacts, so
     needs: ['code', 'signature'],
     legs: 1,
     off: fee === null ? { words: `${exchange} doesn’t say what it costs right now, so nothing can leave.`, until: null } : null,
-    ...(way.network ? { network: way.network } : {}),
+    ...(network ? { network } : {}),
     dangers: somebody
-      ? dangersThere(coin, way.network)
-      : hidden && way.network
-        ? [`Your wallet app doesn’t show ${way.network}. The money is yours there, but the app won’t list it.`]
+      ? dangersThere(coin, network)
+      : hidden && network
+        ? [`Your wallet app doesn’t show ${network}. The money is yours there, but the app won’t list it.`]
         : [],
   };
 }

@@ -61,7 +61,7 @@ const poolMax = Number(process.env.OPS_DATABASE_POOL_MAX);
 if (process.env.DATABASE_URL && Number.isInteger(poolMax) && poolMax > 0) {
   const candidate = postgres(process.env.DATABASE_URL, {
     max: poolMax,
-    idle_timeout: 15,
+    idle_timeout: 30,
     onnotice: () => undefined,
     connection: { application_name: 'ops', statement_timeout: 15000 },
   });
@@ -207,38 +207,102 @@ await app.register(fastifyTRPCPlugin, {
   } satisfies FastifyTRPCPluginOptions<OpsRouter>['trpcOptions'],
 });
 
+let wakeOpsTimers: () => void = () => undefined;
+app.addHook('onResponse', (req, _reply, done) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') wakeOpsTimers();
+  done();
+});
+
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info({ port: env.HTTP_PORT }, 'svc-ops ready');
 
-let notificationRun: Promise<void> | null = null;
-const notificationTimer = setInterval(() => {
-  if (!notificationWorker || notificationRun) return;
-  notificationRun = (async () => {
-    for (let count = 0; count < 5; count++) if (!(await notificationWorker.runOnce())) break;
-  })()
-    .catch(() => {
-      app.log.warn({ code: 'ops.crm.notification_worker_unavailable' }, 'Outreach queue remains pending');
-    })
-    .finally(() => {
-      notificationRun = null;
-    });
-}, 1000);
-notificationTimer.unref();
+interface AdaptiveTimerOptions {
+  readonly baseMs: number;
+  readonly maxIdleMs: number;
+  readonly run: () => Promise<boolean>;
+  readonly onError: (err: unknown) => void;
+}
 
-let reconciliationRun: Promise<void> | null = null;
-const reconciliationTimer = setInterval(() => {
-  if (!reconciliationAlerts || reconciliationRun) return;
-  reconciliationRun = ingestReconciliationEvaluations(reconciliationAlerts, evaluationFeed)
-    .then(() => undefined)
-    .catch(() => {
-      app.log.warn({ code: 'ops.reconciliation_feed_unavailable' }, 'Reconciliation alerts will read again on the next tick');
-    })
-    .finally(() => {
-      reconciliationRun = null;
-      if (!evaluationFeed.configured) clearInterval(reconciliationTimer);
-    });
-}, 5000);
-reconciliationTimer.unref();
+function startAdaptiveTimer(opts: AdaptiveTimerOptions): { wake: () => void; stop: () => void; pending: () => Promise<void> | null } {
+  const { baseMs, maxIdleMs, run, onError } = opts;
+  let stopped = false;
+  let timer: NodeJS.Timeout | null = null;
+  let inFlight: Promise<void> | null = null;
+  let currentMs = baseMs;
+  let idleStreak = 0;
+  let wakeQueued = false;
+
+  const schedule = (delayMs: number) => {
+    if (stopped) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tick, delayMs);
+    timer.unref();
+  };
+
+  const tick = () => {
+    timer = null;
+    if (stopped || inFlight) return;
+    wakeQueued = false;
+    inFlight = run()
+      .then(
+        (didWork) => {
+          if (didWork || wakeQueued) {
+            idleStreak = 0;
+            currentMs = baseMs;
+          } else {
+            idleStreak += 1;
+            currentMs = idleStreak >= 2 ? Math.min(currentMs * 2, maxIdleMs) : baseMs;
+          }
+        },
+        (err: unknown) => {
+          onError(err);
+          idleStreak = 0;
+          currentMs = baseMs;
+        },
+      )
+      .finally(() => {
+        inFlight = null;
+        if (!stopped) schedule(wakeQueued ? 0 : currentMs);
+      });
+  };
+
+  schedule(baseMs);
+  return {
+    wake() {
+      if (stopped || maxIdleMs <= baseMs) return;
+      idleStreak = 0;
+      const wasBackedOff = currentMs > baseMs;
+      currentMs = baseMs;
+      if (inFlight) wakeQueued = true;
+      else if (wasBackedOff) schedule(0);
+    },
+    stop() {
+      stopped = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+    pending: () => inFlight,
+  };
+}
+
+const notificationTimer = startAdaptiveTimer({
+  baseMs: 1000,
+  maxIdleMs: 90_000,
+  run: async () => {
+    if (!notificationWorker) return false;
+    let processed = 0;
+    for (let count = 0; count < 5; count++) {
+      if (!(await notificationWorker.runOnce())) break;
+      processed += 1;
+    }
+    return processed > 0;
+  },
+  onError: () => {
+    app.log.warn({ code: 'ops.crm.notification_worker_unavailable' }, 'Outreach queue remains pending');
+  },
+});
 
 const BUS_RETRY_MS = 15_000;
 async function attachReconciliationBus(): Promise<void> {
@@ -260,21 +324,37 @@ async function attachReconciliationBus(): Promise<void> {
   }
 }
 await attachReconciliationBus();
-let relayRun: Promise<void> | null = null;
-const relayTimer = setInterval(() => {
-  const bus = reconciliationBus;
-  if (!crmSql || !bus || relayRun) return;
-  const sql = crmSql;
-  relayRun = relayAlertEvents({ sql, bus, now: () => new Date() })
-    .then(() => undefined)
-    .catch(() => {
-      app.log.warn({ code: 'ops.reconciliation_relay_unavailable' }, 'Reconciliation alert events stay queued for the next tick');
-    })
-    .finally(() => {
-      relayRun = null;
-    });
-}, 3000);
-relayTimer.unref();
+
+const relayTimer = startAdaptiveTimer({
+  baseMs: 3000,
+  maxIdleMs: 90_000,
+  run: async () => {
+    const bus = reconciliationBus;
+    if (!crmSql || !bus) return false;
+    return (await relayAlertEvents({ sql: crmSql, bus, now: () => new Date() })) > 0;
+  },
+  onError: () => {
+    app.log.warn({ code: 'ops.reconciliation_relay_unavailable' }, 'Reconciliation alert events stay queued for the next tick');
+  },
+});
+
+const reconciliationTimer = startAdaptiveTimer({
+  baseMs: 5000,
+  maxIdleMs: 75_000,
+  run: async () => {
+    if (!reconciliationAlerts) return false;
+    try {
+      const taken = await ingestReconciliationEvaluations(reconciliationAlerts, evaluationFeed);
+      if (taken > 0) relayTimer.wake();
+      return taken > 0;
+    } finally {
+      if (!evaluationFeed.configured) reconciliationTimer.stop();
+    }
+  },
+  onError: () => {
+    app.log.warn({ code: 'ops.reconciliation_feed_unavailable' }, 'Reconciliation alerts will read again on the next tick');
+  },
+});
 
 let retentionRun: Promise<void> | null = null;
 const retentionTimer = setInterval(() => {
@@ -292,36 +372,40 @@ const retentionTimer = setInterval(() => {
 }, 60000);
 retentionTimer.unref();
 
-let reversalRun: Promise<void> | null = null;
-const reversalTimer = setInterval(() => {
-  if (!ledgerReversals.active || reversalRun) return;
-  reversalRun = ledgerReversals
-    .resolve()
-    .then(() => undefined)
-    .catch((error: unknown) => {
-      const code = error instanceof OpsError ? error.code : 'ops.reversal_worker_unavailable';
-      app.log.warn({ code }, 'Ledger reversal worker will retry on the next tick');
-    })
-    .finally(() => {
-      reversalRun = null;
-    });
-}, 5000);
-reversalTimer.unref();
+const reversalTimer = startAdaptiveTimer({
+  baseMs: 5000,
+  maxIdleMs: 90_000,
+  run: async () => {
+    if (!ledgerReversals.active) return false;
+    return (await ledgerReversals.resolve()) > 0;
+  },
+  onError: (error: unknown) => {
+    const code = error instanceof OpsError ? error.code : 'ops.reversal_worker_unavailable';
+    app.log.warn({ code }, 'Ledger reversal worker will retry on the next tick');
+  },
+});
+
+wakeOpsTimers = () => {
+  notificationTimer.wake();
+  relayTimer.wake();
+  reconciliationTimer.wake();
+  reversalTimer.wake();
+};
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
-      clearInterval(notificationTimer);
+      notificationTimer.stop();
       clearInterval(retentionTimer);
-      clearInterval(reconciliationTimer);
-      clearInterval(reversalTimer);
-      clearInterval(relayTimer);
+      reconciliationTimer.stop();
+      reversalTimer.stop();
+      relayTimer.stop();
       await app.close();
-      await notificationRun;
+      await notificationTimer.pending();
       await retentionRun;
-      await reconciliationRun;
-      await reversalRun;
-      await relayRun;
+      await reconciliationTimer.pending();
+      await reversalTimer.pending();
+      await relayTimer.pending();
       await reconciliationBus?.close().catch(() => undefined);
       await crmSql?.end({ timeout: 5 });
       process.exit(0);

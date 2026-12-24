@@ -159,7 +159,7 @@ function fromRow(r: Row): SpotConditional {
   };
 }
 
-const EMPTY_CACHE_MS = 10_000;
+const EMPTY_CACHE_MS = 30_000;
 
 export class SqlSpotConditionalStore implements SpotConditionalStore {
   private liveEmptyUntil = 0;

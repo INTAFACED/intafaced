@@ -1,8 +1,9 @@
 /** What this browser wrote down of a move, as the screens tell it: how far it is, where the money is this moment, and what it needs. */
-import { withdrawalLate, type VenueDeposit, type VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
+import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
 import { dec, str, sub, ZERO } from '../../../../data/decimal';
 import type { Time } from '../../../plug';
 import type { Move, MoveStep } from '../../../plug/money';
+import { isLate, lands, LATE } from '../../money/moves';
 import type { Entry } from './book';
 import { UNANSWERED } from './send';
 import { short } from './person';
@@ -52,22 +53,27 @@ const stepsOf = (all: readonly (readonly [string, Time | null])[], done: number,
     at: i < done ? at : null,
   }));
 
-export function rowOf(one: Entry, seen: Seen, now: Time): Row {
+export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null = null): Row {
   const out = one.kind === 'withdraw';
   const state = stateOf(one, seen);
   const { to } = one;
   const [here, there] = out ? (['trading', 'wallet'] as const) : (['wallet', 'trading'] as const);
   const name = { trading: 'trading', wallet: 'your wallet' };
-  const goal = to === null ? `in ${name[there]}` : `at ${short(to)}`;
+  const them = to === null ? '' : (called ?? short(to));
+  const goal = to === null ? `in ${name[there]}` : `at ${called === null ? short(to) : `${called}’s address`}`;
   const what = many(one.amount, one.coin);
   const since = one.sentAt ?? one.at;
   const [tx, arrived] = [one.tx ?? seen.out?.txHash ?? null, seen.out?.arrivedAt ? Date.parse(seen.out.arrivedAt) : null];
   const mined = one.endedAt !== null || seen.in !== undefined;
-  const late = state === 'moving' && one.is === 'left' && withdrawalLate(one.takes, new Date(since).toISOString(), now);
+  const due = seen.in?.arrivesAt ? Date.parse(seen.in.arrivesAt) : null;
+  const late = state === 'moving' && one.is === 'left' && isLate(due, one.takes, since, now);
 
+  // not everybody is asked who they are: it is a step only for those who were
+  const asked = one.is === 'confirm' || one.confirmedAt !== null;
+  const proof = [one.confirmedAt === null ? 'You confirm that it’s you' : 'You confirmed it', one.confirmedAt] as const;
   const steps: (readonly [string, Time | null])[] = out
     ? [
-        [one.confirmedAt === null ? 'You confirm that it’s you' : 'You confirmed it', one.confirmedAt],
+        ...(asked ? [proof] : []),
         [one.sentAt === null ? 'Your wallet signs it' : 'Your wallet signed it', one.sentAt],
         [one.is === 'left' ? 'It left trading' : 'It leaves trading', one.sentAt],
         [`It ${state === 'arrived' ? 'arrived' : 'arrives'} ${goal}${one.network ? ` on ${one.network}` : ''}`, arrived],
@@ -85,18 +91,16 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
             seen.in ? Date.parse(seen.in.seenAt) : null,
           ],
         ];
-  const left = out ? 3 : mined && one.kind === 'deposit' ? 2 : 1;
+  const left = out ? (asked ? 3 : 2) : mined && one.kind === 'deposit' ? 2 : 1;
   const behind =
     state === 'arrived'
       ? steps.length
       : one.is === 'left' || one.back
         ? left
         : out
-          ? one.is === 'confirm' || one.confirmedAt === null
+          ? one.is === 'confirm'
             ? 0
-            : one.sentAt === null
-              ? 1
-              : 2
+            : (asked ? 1 : 0) + (one.sentAt === null ? 0 : 1)
           : 0;
   const stands = `${what} is in ${name[here]}.`;
   const told: Record<State, Move['now']> = {
@@ -106,39 +110,56 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
         ? { where: here, words: out ? 'The exchange is being asked to send it.' : 'Your wallet is sending it.' }
         : {
             where: 'on its way',
-            words: `On its way to ${to === null ? name[there] : short(to)}.${late ? ' It takes longer than usual. Don’t send it again.' : ''}`,
+            words: late ? LATE : due === null ? `On its way to ${to === null ? name[there] : them}.` : lands(due, now),
           },
     asking: { where: 'not known', words: UNANSWERED },
     arrived:
       to === null
         ? { where: there, words: `It is in ${name[there]}.` }
-        : { where: 'somebody', words: 'It arrived at the address you sent it to.' },
+        : { where: 'somebody', words: `It arrived at ${called === null ? 'the address you sent it to' : `${called}’s address`}.` },
     'came back': { where: here, words: stands },
     stopped: { where: here, words: stands },
     'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
   };
   const over = state === 'arrived' || state === 'came back' || state === 'stopped' || state === 'not credited';
   const amount = dec(one.amount) ?? ZERO;
+  // a list says it in one line, so that line never says "moving" of what is over or still waits for them, or that something went where it didn't
+  const verb =
+    state === 'not credited'
+      ? 'Not credited:'
+      : state === 'stopped' || state === 'came back'
+        ? `Not ${to === null ? 'moved' : 'sent'}:`
+        : state === 'arrived'
+          ? to === null
+            ? 'Moved'
+            : 'Sent'
+          : state === 'needs you'
+            ? `Not ${to === null ? 'moved' : 'sent'} yet:`
+            : to === null
+              ? 'Moving'
+              : 'Sending';
+  const costs = dec(one.fee) === ZERO || state === 'stopped' || state === 'came back' ? '' : ` · ${many(one.fee, one.coin)} fee`;
+  const words = `${verb} ${what} to ${to === null ? name[there] : them}${costs}`;
   return {
     listed: out ? one.nonce && `withdrawal:${one.nonce}` : one.kind === 'deposit' ? one.tx && `deposit:${one.tx}` : null,
     tx: one.tx,
     move: {
       id: one.id,
       kind: to === null ? one.kind : 'send',
-      words: `${to === null ? `Moving ${what} to ${name[there]}` : `${state === 'arrived' ? 'Sent' : 'Sending'} ${what} to ${short(to)}`}${dec(one.fee) === ZERO ? '' : ` · ${many(one.fee, one.coin)} fee`}`,
+      words,
       asset: one.coin,
       amount: one.amount,
       fee: one.fee,
       arrives: state === 'not credited' ? '0' : str(sub(amount, dec(one.fee) ?? ZERO)),
       from: { where: here },
-      to: to === null ? { where: there } : { where: 'somebody', address: to, name: null },
+      to: to === null ? { where: there } : { where: 'somebody', address: to, name: called },
       startedAt: one.at,
       endedAt: over ? (arrived ?? one.endedAt ?? since) : null,
       state,
       late,
       now: told[state],
       steps: stepsOf(steps, behind, over),
-      expected: state === 'moving' && one.is === 'left' && one.takes !== null ? since + one.takes * 1000 : null,
+      expected: state !== 'moving' || one.is !== 'left' ? null : (due ?? (one.takes === null ? null : since + one.takes * 1000)),
       needs: needsOf(one),
       problem: over || state === 'asking' ? one.why : null,
       canStop: state === 'needs you',

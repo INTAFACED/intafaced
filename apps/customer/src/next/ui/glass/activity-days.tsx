@@ -44,7 +44,7 @@ const Blocks = memo(function Blocks({
   base(m: string): string;
 }): JSX.Element {
   return (
-    <span className={`a-blocks${lit ? ' lit' : ''}`}>
+    <span className={`a-blocks${lit ? ' lit' : ''}`} style={of.length > 16 ? { gap: 1 } : undefined}>
       {of.map((t) => {
         const v = Number(t.result),
           s = block(v, k);
@@ -132,8 +132,10 @@ export interface Shown {
 export function Days({
   s,
   turn,
+  why,
 }: {
   s: Shown;
+  /** Why no day has a figure, when that is so. */ why: JSX.Element | null;
   /** To earlier and later weeks, when there are any. */ turn: JSX.Element | null;
 }): JSX.Element {
   const plug = usePlug(),
@@ -285,6 +287,7 @@ export function Days({
       >
         {cells}
       </div>
+      {why ? <div className="a-why">{why}</div> : null}
     </section>
   );
 }

@@ -66,6 +66,13 @@ export interface AccountState {
   /** Every entry ever written on this account, added up. It must always equal the cash and the margins together. */
   booked: Amount;
   granted: Amount;
+  /**
+   * Dollars that came in from outside, less those that went out, with what coins cost and brought. No futures trade made them, so they
+   * are no profit and no loss (`madeOf`).
+   */
+  putIn: Amount;
+  /** The coins the person owns here, beside the dollars. No order stands behind them, and none of them is margin. */
+  readonly coins: Map<string, Amount>;
   seq: number;
   readonly positions: Map<string, Position>;
   readonly orders: Map<string, PlacedOrder>;
@@ -88,6 +95,8 @@ export function newAccount(no: number, owner: string, createdAt: Date): AccountS
     cash: ZERO,
     booked: ZERO,
     granted: ZERO,
+    putIn: ZERO,
+    coins: new Map(),
     seq: 0,
     positions: new Map(),
     orders: new Map(),
@@ -105,6 +114,9 @@ export function newAccount(no: number, owner: string, createdAt: Date): AccountS
 
 export const settingOf = (s: AccountState, m: PracticeMarket): { x: number; mode: VenueMarginMode } =>
   s.settings.get(m.symbol) ?? firstSetting(m);
+
+/** What futures have made on this account, with everything the open ones would bring now. */
+export const madeOf = (s: AccountState, equity: Amount): Amount => sub(sub(equity, s.granted), s.putIn);
 
 export const isWaiting = (o: PlacedOrder): boolean => o.order.trigger?.state === 'waiting';
 

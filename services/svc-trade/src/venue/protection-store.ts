@@ -146,7 +146,7 @@ function fromRow(r: Row): EngineProtection {
 
 const fmt = (v: Amount | null) => (v === null ? null : formatAmount(v));
 
-const EMPTY_CACHE_MS = 10_000;
+const EMPTY_CACHE_MS = 30_000;
 
 export class SqlEngineProtectionStore implements EngineProtectionStore {
   private liveEmptyUntil = 0;

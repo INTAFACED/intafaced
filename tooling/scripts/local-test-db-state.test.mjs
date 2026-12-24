@@ -67,6 +67,14 @@ test('pgTuningFlags sizes shared_buffers and workers while keeping beta durable'
   assert.match(pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }), /shared_buffers=32MB/);
   assert.doesNotMatch(pgTuningFlags({ LOCAL_STACK_PG_DURABLE: '1' }), /fsync=off/);
   assert.match(pgServerFlags({}), /fsync=off/);
-  assert.match(pgTuningFlags({}), /shared_buffers=16MB/);
+  assert.match(pgTuningFlags({}), /shared_buffers=8MB/);
   assert.match(pgTuningFlags({}), /max_connections=40/);
+});
+
+test('every schema can be built at the same time without running out of locks (#17391)', () => {
+  const locksOfAllStartingSchemas = 18_651;
+  for (const env of [{}, { LOCAL_STACK_PG_DURABLE: '1' }]) {
+    const setting = (name) => Number(new RegExp(`${name}=(\\d+)`).exec(pgTuningFlags(env))?.[1] ?? 0);
+    assert.ok(setting('max_connections') * setting('max_locks_per_transaction') >= locksOfAllStartingSchemas);
+  }
 });

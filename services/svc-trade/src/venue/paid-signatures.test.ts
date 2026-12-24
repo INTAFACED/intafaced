@@ -3,7 +3,8 @@ import { afterAll, beforeAll, describe, expect, it, afterEach, beforeEach, vi } 
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import { verifyServiceHeaders, type StepUpCheck } from '@intafaced/contracts';
+import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
+import type { StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';

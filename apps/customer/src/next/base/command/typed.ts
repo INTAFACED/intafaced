@@ -8,6 +8,7 @@ import type { MoneyDraft, Where } from '../../plug/money.ts';
 import { abs, add, cmp, div, isDec, isZero, mul, neg, plain as clean, sign, sub, toStep } from '../dec.ts';
 import { age, countdown, percent, price, size } from '../format.ts';
 import { sendMoney } from './deeds.ts';
+import { doneLine, limitLine, moveLine } from './limits.ts';
 import type { Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
@@ -693,16 +694,18 @@ export function moneyLine(s: Seen, text: string): Row | null {
   let draft: MoneyDraft, where: string;
   if (who && !to) {
     const people = val(money.people.read()) ?? [],
-      known = people.filter((p) => p.name && plain(p.name).startsWith(plain(who))),
+      alike = plain(who) ? people.filter((p) => p.name && plain(p.name).startsWith(plain(who))) : [],
+      same = alike.filter((p) => plain(p.name!) === plain(who)),
+      known = same.length ? same : alike,
       address = /^0x[0-9a-f]{40}$/i.test(who) ? who : known.length === 1 ? known[0]!.address : null;
     if (!address)
       return made(
         `Send ${shown}`,
         '',
-        known.length > 1 ? `${known.length} people are called that.` : 'Paste an address, or type the name of somebody you sent to before.',
+        known.length > 1 ? `${known.length} people are called that.` : 'Paste an address, or type a name you gave somebody.',
       );
     draft = { do: 'send', asset: coin, amount, from: from?.[1] ?? 'wallet', to: address };
-    where = `to ${known[0]?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
+    where = `to ${people.find((p) => p.address.toLowerCase() === address.toLowerCase())?.name ?? `${address.slice(0, 6)}…${address.slice(-4)}`}`;
   } else {
     if (verb === 'send' || verb === 'pay') return made(`Send ${shown}`, '', 'To whom?');
     const target = to?.[1] ?? (verb === 'withdraw' || verb === 'take out' ? 'wallet' : 'trading'),
@@ -927,6 +930,9 @@ export function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 }
 /** The one row that belongs to exactly this text, when it isn't an order for the market. */
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
+  doneLine(s, names, text) ??
+  limitLine(s, text) ??
+  moveLine(s, names, text) ??
   waitLine(s, names, text) ??
   alertLine(s, names, text) ??
   saleLine(s, names, text) ??

@@ -9,7 +9,9 @@ export class Guard extends Component<{ close?: (() => void) | undefined; childre
     return { broken: true };
   }
   /** The first time it starts again by itself. When that doesn't last a minute, the person decides. */
-  override componentDidCatch(): void {
+  override componentDidCatch(error: unknown): void {
+    // Without this nobody but the person in front of it would know that a page stopped.
+    reportError(error);
     const now = Date.now();
     if (now - this.last > 60_000) this.again = window.setTimeout(() => this.setState({ broken: false }), 700);
     this.last = now;
@@ -22,11 +24,11 @@ export class Guard extends Component<{ close?: (() => void) | undefined; childre
     return (
       <div className="broken" role="alert">
         <p>This page stopped. The rest goes on.</p>
-        <button type="button" onClick={() => this.setState({ broken: false })}>
+        <button type="button" className="press" onClick={() => this.setState({ broken: false })}>
           Open it again
         </button>
         {this.props.close ? (
-          <button type="button" onClick={this.props.close}>
+          <button type="button" className="press" onClick={this.props.close}>
             Close
           </button>
         ) : null}

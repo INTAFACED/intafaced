@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import type { AuthorityEvidence, MarketAdmissionDossier } from '@intafaced/exchange-contract';
 import { describe, expect, it } from 'vitest';
 import { fakeMarket } from './public-rest.js';

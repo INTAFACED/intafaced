@@ -1,3 +1,7 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
 use crate::db::{Store, StoreError, with_client};
 use crate::freeze::{self, Command, FreezeRelay};
 use crate::status::{FreezeState, read_freeze};
@@ -8,7 +12,76 @@ pub const CUSTODY_LAYER_OPEN_BALANCES: &str = "ledger.custody_layer_open_balance
 pub const STARTUP_FREEZE_REASON: &str = "LEDGER_POSTING_ENABLED=false at startup";
 pub const STARTUP_FREEZE_ACTOR: &str = "env:LEDGER_POSTING_ENABLED";
 pub const OUTBOX_RECOVER_MS: u64 = 5_000;
+pub const OUTBOX_IDLE_MAX_MS: u64 = 90_000;
 pub const OUTBOX_ROUNDS: usize = 20;
+
+static OUTBOX_WAKE: OnceLock<(Mutex<u64>, Condvar)> = OnceLock::new();
+
+fn outbox_signal() -> &'static (Mutex<u64>, Condvar) {
+    OUTBOX_WAKE.get_or_init(|| (Mutex::new(0), Condvar::new()))
+}
+
+pub fn outbox_epoch() -> u64 {
+    *outbox_signal()
+        .0
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+pub fn wake_outbox() {
+    let (lock, cv) = outbox_signal();
+    let mut epoch = lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *epoch = epoch.wrapping_add(1);
+    cv.notify_all();
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OutboxWait {
+    Stopped,
+    Elapsed,
+    Woken,
+}
+
+pub fn wait_outbox(
+    every: Duration,
+    stop: &AtomicBool,
+    wakeable: bool,
+    seen: &mut u64,
+) -> OutboxWait {
+    let step = Duration::from_millis(500);
+    let started = Instant::now();
+    let (lock, cv) = outbox_signal();
+    loop {
+        if stop.load(Ordering::SeqCst) {
+            return OutboxWait::Stopped;
+        }
+        let elapsed = started.elapsed();
+        if elapsed >= every {
+            return OutboxWait::Elapsed;
+        }
+        let chunk = step.min(every.saturating_sub(elapsed));
+        if wakeable {
+            let guard = lock
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *guard != *seen {
+                *seen = *guard;
+                return OutboxWait::Woken;
+            }
+            let (guard, _) = cv
+                .wait_timeout(guard, chunk)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *guard != *seen {
+                *seen = *guard;
+                return OutboxWait::Woken;
+            }
+        } else {
+            std::thread::sleep(chunk);
+        }
+    }
+}
 
 pub fn chain_tip(store: &Store) -> Result<String, StoreError> {
     let rows = with_client(store.pool()?, |c| {

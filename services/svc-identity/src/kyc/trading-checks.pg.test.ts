@@ -176,6 +176,47 @@ if (!available) {
       expect(await authority()).toMatchObject({ status: 'eligible', account: { kycTier: 'basic' } });
     });
 
+    it('the beta lets an account in at the open level, at sign-in and on every request, and what is on record stays', async () => {
+      const userId = await person();
+      const told = async (openLevel: 'full' | null, who = userId) => {
+        const [session] = await db.sql<Array<{ id: string }>>`SELECT id FROM sessions WHERE user_id = ${who} LIMIT 1`;
+        auth.useOpenLevel(openLevel);
+        const controls = new FounderControls(db.sql, null, { openLevel });
+        const request = await controls.currentAuthority({ userId: who, credential: { kind: 'session', sessionId: session!.id } });
+        return [(await auth.sessionTier(who)).tier, request.status === 'eligible' && request.account.kycTier];
+      };
+      expect(await told('full')).toEqual(['full', 'full']);
+      expect(await auth.kycTier(userId)).toBe('none');
+      expect(await records(userId)).toEqual([]);
+      expect(await told(null)).toEqual(['none', 'none']);
+
+      const listed = await person('1970-01-01');
+      expect((await desk().run(listed, { legalName: 'TEST Listed Person', country: 'DE', confirmed: true })).outcome).toBe('held');
+      expect(await told('full', listed)).toEqual(['none', 'none']);
+      auth.useOpenLevel(null);
+    });
+
+    it('a freeze stops a person at sign-in and on every request, also where the beta lets everybody in at the open level', async () => {
+      const handle = `tc${process.pid}x${++n}`;
+      const signIn = { identifier: `${handle}@example.com`, password: 'correct horse battery staple' };
+      const session = await auth.register({ handle, email: signIn.identifier, password: signIn.password, region: 'DE' });
+      const request = () =>
+        new FounderControls(db.sql, null, { openLevel: 'full' }).currentAuthority({
+          userId: session.userId,
+          credential: { kind: 'session', sessionId: session.sessionId },
+        });
+      auth.useOpenLevel('full');
+      try {
+        expect(await request()).toMatchObject({ status: 'eligible', account: { kycTier: 'full' } });
+        await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${session.userId}`;
+        expect(await request()).toMatchObject({ status: 'denied' });
+        await expect(auth.login(signIn)).rejects.toMatchObject({ code: 'auth.account_frozen' });
+        await expect(auth.refresh(session.refreshToken)).rejects.toMatchObject({ code: 'auth.account_frozen' });
+      } finally {
+        auth.useOpenLevel(null);
+      }
+    });
+
     it('a request submitted before a sanctions hit, or after the held record is rejected, still cannot be approved while held', async () => {
       const userId = await person('1970-01-01');
       const op = '00000000-0000-4000-8000-0000000000aa';

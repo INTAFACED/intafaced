@@ -5,9 +5,9 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
-import { StepUpCheckError } from '@intafaced/contracts';
+import { StepUpCheckError, createStepUpCheck } from '@intafaced/contracts/step-up-check';
 import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
-import { VenueRefusalError, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
+import { VenueRefusalError, withdrawalAssetOf, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -122,6 +122,29 @@ describe('/api/v1/venue/*', () => {
     }
     const allowed = await withdraw({ stepUpApprovalId: 'approval-1' });
     expect(allowed.statusCode, allowed.body).toBe(200);
+  });
+
+  // Catches: the beta's skipped confirmation letting an API key withdraw, which the confirmation used to stop as well.
+  it('where no confirmation is asked, the person withdraws without one, and an API key or a sub-account still cannot', async () => {
+    const beta = new UserVenueDoor({ ...doorDeps(), stepUp: createStepUpCheck({ service: 'svc-trade', approvals: null, skip: true }) });
+    const withdraw = (who: object) =>
+      beta.prepare(
+        { ...USER, ...who },
+        {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: {
+            kind: 'withdraw',
+            asset: withdrawalAssetOf({}, 'USDC'),
+            amount: parseAmount('2.5'),
+            destination: owner,
+            withdrawalKey: `withdraw:${USER.userId}:beta:1`,
+          },
+        },
+      );
+    for (const notThePerson of [{ kid: 'k-1' }, { sub_account: 'sub-1' }])
+      await expect(withdraw(notThePerson)).rejects.toMatchObject({ code: 'scope.interactive_only' });
+    await expect(withdraw({})).resolves.toMatchObject({ prepared: expect.anything() });
   });
 
   // Catches: a venue that lists a withdrawal only once it has paid it (Hyperliquid, minutes later) made an accepted withdrawal vanish from the list until then.

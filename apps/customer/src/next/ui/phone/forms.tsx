@@ -22,6 +22,7 @@ import {
   cash,
   many,
   pct,
+  plain,
   priced,
   stepOf,
   tone,
@@ -33,10 +34,12 @@ import {
   useStep,
   type Step,
 } from '../columns/kit.tsx';
+import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
 import { PhoneCandles } from './candles.tsx';
+import { costs, gets, makes } from './cents.ts';
 import { Finger } from './finger.tsx';
 import { useOpens, useTyping } from './opens.ts';
 import { placeOf } from './place.ts';
@@ -234,7 +237,7 @@ const Fact = ({ name, children, warn }: { name: ReactNode; children: ReactNode; 
   </div>
 );
 const Say = ({ of }: { of: { words: string; weight: string } | undefined }): JSX.Element | null =>
-  of ? <p className={`f-say${of.weight === 'stops' ? ' warn' : ''}`}>{of.words}</p> : null;
+  of ? <p className={`f-say${of.weight === 'stops' ? ' warn' : ''}`}>{plain(of.words)}</p> : null;
 /** The button to the review, at the bottom of the sheet: the sheet ends above the keyboard, so it is always in sight. The keyboard goes away with it, and the review has the whole screen. */
 function GoBar({
   off,
@@ -504,7 +507,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
               }
             : {})}
           means={v?.value ? cash(v.value) : null}
-          wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? trouble.words : null}
+          wrong={trouble?.field === 'size' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
         <Whens
           on={kind}
@@ -566,7 +569,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                   ) : edit === 'stop' ? (
                     s ? (
                       <>
-                        if it fires <b className={tone(s)}>{cash(s, true)}</b>
+                        if it fires <b className={tone(s)}>{makes(s)}</b>
                       </>
                     ) : (
                       <>
@@ -575,7 +578,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                     )
                   ) : t ? (
                     <>
-                      at the target <b className={tone(t)}>{cash(t, true)}</b>
+                      at the target <b className={tone(t)}>{makes(t)}</b>
                     </>
                   ) : (
                     <>
@@ -620,7 +623,7 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
         <div className="facts">
           {less ? (
             <Fact name="It brings, fees included">
-              {v?.earns ? <span className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</span> : '–'}
+              {v?.earns ? <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span> : '–'}
             </Fact>
           ) : (
             <>
@@ -635,13 +638,13 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                     'all of it can go'
                   )
                 ) : s ? (
-                  <span className={tone(s)}>{cash(s, true)}</span>
+                  <span className={tone(s)}>{makes(s)}</span>
                 ) : (
                   '–'
                 )}
               </Fact>
               <Fact name={targetAt ? `At the target, ${far(targetAt, from)}` : 'Target'}>
-                {targetAt ? t ? <span className={tone(t)}>{cash(t, true)}</span> : '–' : <span className="old">none</span>}
+                {targetAt ? t ? <span className={tone(t)}>{makes(t)}</span> : '–' : <span className="old">none</span>}
               </Fact>
             </>
           )}
@@ -669,11 +672,11 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
         note={<>You can use {cash(account?.free)}</>}
         answer={
           trouble?.weight === 'stops' ? (
-            trouble.words
+            plain(trouble.words)
           ) : !v ? null : less ? (
             v.earns ? (
               <>
-                It brings <i className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</i>
+                It brings <i className={tone(v.earns.amount)}>{makes(v.earns.amount)}</i>
               </>
             ) : null
           ) : (
@@ -684,12 +687,12 @@ export function TradeForm({ id, market, side, at }: { id: string; market: Market
                 ) : null
               ) : s ? (
                 <>
-                  If the stop fires <i className={tone(s)}>{cash(s, true)}</i>
+                  If the stop fires <i className={tone(s)}>{makes(s)}</i>
                 </>
               ) : null}
               {t ? (
                 <>
-                  {stopAt === 'none' || s ? ', at' : 'At'} the target <i className={tone(t)}>{cash(t, true)}</i>
+                  {stopAt === 'none' || s ? ', at' : 'At'} the target <i className={tone(t)}>{makes(t)}</i>
                 </>
               ) : null}
             </>
@@ -770,7 +773,7 @@ export function SwapForm({
                 ]
           }
           means={s?.gives ? sum(s.gives) : null}
-          wrong={trouble?.weight === 'stops' ? trouble.words : null}
+          wrong={trouble?.weight === 'stops' ? plain(trouble.words) : null}
           have={buys ? null : here}
         />
         {coinWaits(plug) ? (
@@ -794,8 +797,8 @@ export function SwapForm({
             <b>{sum(s?.gets)}</b>
           </Fact>
           <Fact name="Price of one, on average">{s?.price ? cash(s.price) : '–'}</Fact>
-          <Fact name={buys ? 'You pay at most' : 'You get at least'}>{s?.worst ? cash(s.worst) : '–'}</Fact>
-          <Fact name="All it costs, fees included">{s?.cost ? cash(s.cost) : '–'}</Fact>
+          <Fact name={buys ? 'You pay at most' : 'You get at least'}>{s?.worst ? (buys ? costs(s.worst) : gets(s.worst)) : '–'}</Fact>
+          <Fact name="All it costs, fees included">{s?.cost ? costs(s.cost) : '–'}</Fact>
         </div>
         <Say of={trouble} />
         {limit && !trouble ? <p className="f-say">{WAITS}</p> : null}
@@ -814,7 +817,7 @@ export function SwapForm({
             </>
           )
         }
-        answer={trouble?.weight === 'stops' ? trouble.words : s?.gets ? <>You get about {sum(s.gets)}</> : null}
+        answer={trouble?.weight === 'stops' ? plain(trouble.words) : s?.gets ? <>You get about {sum(s.gets)}</> : null}
       >
         Review
       </GoBar>
@@ -894,16 +897,16 @@ function WalletSale({ id, at, pick }: { id: string; at: number; pick: ReactNode 
             ['All', '1'],
           ]}
           means={s?.amount ? many(s.amount, 8) : null}
-          wrong={s?.problem ?? null}
+          wrong={s?.problem ? plain(s.problem) : null}
           have={all.have}
         />
         <div className="facts">
-          <Fact name="You get about">{s?.gets ? <b>{cash(s.gets)}</b> : '–'}</Fact>
+          <Fact name="You get about">{s?.gets ? <b>{gets(s.gets)}</b> : '–'}</Fact>
           <Fact name="You keep">
             {s?.left ? (Number(s.left) ? `${many(s.left, 8)} ${sym}` : 'nothing of it') : `${many(all.have, 8)} ${sym}`}
           </Fact>
           <Fact name="Price of one">{s?.price ? priced(m, s.price) : all.price ? priced(m, all.price) : '–'}</Fact>
-          <Fact name="Fee">{s?.fee ? cash(s.fee) : '–'}</Fact>
+          <Fact name="Fee">{s?.fee ? costs(s.fee) : '–'}</Fact>
           <Fact name="Dollars in your wallet">{s?.dollars ? `${cash(s.dollars.before)} → ${cash(s.dollars.after)}` : '–'}</Fact>
         </div>
         <Say of={s?.problem ? { words: s.problem, weight: 'stops' } : undefined} />
@@ -917,7 +920,7 @@ function WalletSale({ id, at, pick }: { id: string; at: number; pick: ReactNode 
             You have {many(all.have, 8)} {sym} in your wallet
           </>
         }
-        answer={s?.problem ?? (s?.gets ? <>You get about {cash(s.gets)}</> : null)}
+        answer={s?.problem ? plain(s.problem) : s?.gets ? <>You get about {gets(s.gets)}</> : null}
       >
         Review
       </GoBar>
@@ -1029,7 +1032,7 @@ export function ExitForm({
             says={
               brings ? (
                 <>
-                  {stops ? 'if it fires' : 'at the target'} <b className={tone(brings)}>{cash(brings, true)}</b>
+                  {stops ? 'if it fires' : 'at the target'} <b className={tone(brings)}>{makes(brings)}</b>
                 </>
               ) : (
                 <>{far(price, mark)} from now</>
@@ -1041,7 +1044,7 @@ export function ExitForm({
         </div>
         <div className="facts">
           <Fact name={stops ? 'If it fires, this trade makes' : 'If it gets there, you make'}>
-            {brings ? <span className={tone(brings)}>{cash(brings, true)}</span> : '–'}
+            {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
           </Fact>
           <Fact name="From the price of now">{far(price, mark)}</Fact>
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
@@ -1062,10 +1065,10 @@ export function ExitForm({
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         answer={
           trouble?.weight === 'stops' ? (
-            trouble.words
+            plain(trouble.words)
           ) : brings ? (
             <>
-              {stops ? 'If it fires, this trade makes' : 'If it gets there, you make'} <i className={tone(brings)}>{cash(brings, true)}</i>
+              {stops ? 'If it fires, this trade makes' : 'If it gets there, you make'} <i className={tone(brings)}>{makes(brings)}</i>
             </>
           ) : null
         }
@@ -1130,8 +1133,10 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
               do: {
                 to: 'work',
                 run: async () => {
-                  await bells!.remove(r.id);
-                  return { to: 'told', words: 'The alert is gone.', good: true };
+                  const x = await bells!.remove(r.id);
+                  return 'refused' in x
+                    ? { to: 'told', words: x.words, good: false }
+                    : { to: 'told', words: 'The alert is gone.', good: true };
                 },
               },
             },
@@ -1311,7 +1316,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
             ['All', '1'],
           ]}
           means={v?.size ? many(v.size) : null}
-          wrong={trouble?.weight === 'stops' ? trouble.words : null}
+          wrong={trouble?.weight === 'stops' ? plain(trouble.words) : null}
           have={p.size}
         />
         <div className="facts">
@@ -1323,13 +1328,13 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
               : '–'}
           </Fact>
           <Fact name="It brings, fees included">
-            {v?.earns ? <span className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</span> : '–'}
+            {v?.earns ? <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span> : '–'}
           </Fact>
           <Fact name="Price you get">{v?.price ? priced(m, v.price) : '–'}</Fact>
           <Fact name="Worth">{v?.value ? cash(v.value) : '–'}</Fact>
           {v?.exits?.stop ? (
             <Fact name={`What is left, at its stop ${priced(m, v.exits.stop)}`}>
-              {atStop(v) ? <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span> : '–'}
+              {atStop(v) ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : '–'}
             </Fact>
           ) : null}
           <Fact name="Free to use after">{v ? cash(v.after.free) : '–'}</Fact>
@@ -1343,10 +1348,10 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
         press={() => draft && ready && open({ k: 'sure', draft }, at)}
         answer={
           trouble?.weight === 'stops' ? (
-            trouble.words
+            plain(trouble.words)
           ) : v?.earns ? (
             <>
-              It brings <i className={tone(v.earns.amount)}>{cash(v.earns.amount, true)}</i>
+              It brings <i className={tone(v.earns.amount)}>{makes(v.earns.amount)}</i>
             </>
           ) : null
         }
@@ -1435,7 +1440,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
             ['All', '1'],
           ]}
           means={v?.amount ? cash(v.amount) : null}
-          wrong={bad?.weight === 'stops' ? bad.words : null}
+          wrong={bad?.weight === 'stops' ? plain(bad.words) : null}
         />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
@@ -1460,7 +1465,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
         note={way?.most ? <>{cash(way.most)} can go</> : undefined}
         answer={
           bad?.weight === 'stops' ? (
-            bad.words
+            plain(bad.words)
           ) : v?.arrives ? (
             <>
               {exact(v.arrives)} arrives in {PLACE[to]}
@@ -1476,7 +1481,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
 /** To somebody. It can't be undone, so the review asks for the last four of the address when it is new. */
 export function SendForm({
   to,
-  name,
+  name: was,
   asset: first,
   amount,
   at,
@@ -1491,6 +1496,7 @@ export function SendForm({
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
+    name = nameAt(useKnown(money.people), to, was),
     ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null),
@@ -1524,6 +1530,7 @@ export function SendForm({
     <>
       <div className="sh-body">
         <Top face={<Sign of="person" />} name={`Send to ${name ?? 'this address'}`} sub={`${to.slice(0, 10)}…${to.slice(-6)}`} />
+        <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />
         {coins.length > 1 ? (
           <Chips
             row={coins.length > 5}
@@ -1550,7 +1557,7 @@ export function SendForm({
             ['All', '1'],
           ]}
           means={v?.amount ? (usd ? cash(v.amount) : many(v.amount)) : null}
-          wrong={bad?.weight === 'stops' ? bad.words : null}
+          wrong={bad?.weight === 'stops' ? plain(bad.words) : null}
           have={usd ? null : (way?.most ?? null)}
         />
         <label className="f-amount note">
@@ -1587,7 +1594,11 @@ export function SendForm({
           ) : undefined
         }
         answer={
-          bad?.weight === 'stops' ? bad.words : v?.arrives ? <>{usd ? exact(v.arrives) : `${many(v.arrives, 8)} ${asset}`} arrives</> : null
+          bad?.weight === 'stops' ? (
+            plain(bad.words)
+          ) : v?.arrives ? (
+            <>{usd ? exact(v.arrives) : `${many(v.arrives, 8)} ${asset}`} arrives</>
+          ) : null
         }
       >
         Review

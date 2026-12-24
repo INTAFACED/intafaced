@@ -1,7 +1,8 @@
 import { randomInt } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
-import { getAddress, recoverMessageAddress, type Hex } from 'viem';
+import type { Hex } from 'viem';
+import { getAddress, recoverMessageAddress } from 'viem/utils';
 import { createSiweMessage, generateSiweNonce, parseSiweMessage } from 'viem/siwe';
 import {
   assertPasswordNotBreached,

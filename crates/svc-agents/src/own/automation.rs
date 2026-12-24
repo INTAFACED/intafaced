@@ -270,7 +270,9 @@ impl Automation<'_> {
             )?
             .try_get(0)?)
         })?;
-        self.schedule(owner_id, &agent.id, &id)
+        let out = self.schedule(owner_id, &agent.id, &id)?;
+        crate::timers::wake();
+        Ok(out)
     }
 
     pub fn schedule(&self, owner_id: &str, agent_id: &str, id: &str) -> Result<Json, OwnError> {

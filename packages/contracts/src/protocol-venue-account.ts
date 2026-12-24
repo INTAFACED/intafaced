@@ -127,6 +127,8 @@ export const venueDepositSchema = z.object({
   required: z.number().int().positive(),
   reason: z.enum(['below_minimum']).nullable(),
   seenAt: z.string(),
+  /** When it is credited, from an exchange that knows. */
+  arrivesAt: z.string().optional(),
   explorerUrl: z
     .string()
     .regex(/^(https:\/\/|\/(?:[^/]|$))/)

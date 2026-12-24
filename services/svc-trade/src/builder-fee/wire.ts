@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from 'fastify';
 import type { Sql } from 'postgres';
 import { env } from '../env.js';
-import type { JobHost } from '../futures/job-host.js';
+import { noteJobIdle, wakeJob, type JobHost } from '../futures/job-host.js';
 import { AccountPace, AccountReadPace, accountPaceSetting } from '../venue/account-pace.js';
 import { SqlPreparedActionStore, signedActionsEpoch } from '../venue/prepared-action-store.js';
 import { parseBuilderFee, type UserVenueDoor } from '../venue/user-venue-door.js';
@@ -82,6 +82,7 @@ export function wireBuilderFees(deps: {
         to,
       ),
     accountMode: async () => {
+      wakeJob('venue.builder_mode');
       const check = await checkBuilderModes(builderMode);
       return { ...check, asOf: new Date(), alerts: await builderModeAlerts.recent(BUILDER_MODE_ALERTS_LISTED) };
     },
@@ -92,11 +93,15 @@ export function wireBuilderFees(deps: {
 
   function scheduleJobs(host: JobHost): void {
     if (userVenueDoors.length > 0 && builderMode.builder !== null) {
+      let lastModeSig = '';
       host.every('venue.builder_mode', env.TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, async () => {
         const activeDoors = userVenueDoors.filter(
           (door) => door.connectedVenueId === null || !unsupportedCapabilities.isAbsent(door.connectedVenueId, 'builderAccountMode'),
         );
-        if (activeDoors.length === 0) return;
+        if (activeDoors.length === 0) {
+          noteJobIdle(30_000);
+          return;
+        }
         const check = await checkBuilderModes({ ...builderMode, doors: activeDoors });
         for (const v of check.venues) {
           if (v.mode.status === 'unknown' && v.mode.code === 'not_offered') {
@@ -107,6 +112,12 @@ export function wireBuilderFees(deps: {
               );
             }
           }
+        }
+        const sig = check.venues.map((v) => `${v.venueId}:${v.verdict}:${v.mode.status === 'read' ? v.mode.mode : v.mode.code}`).join('|');
+        if (sig === lastModeSig) {
+          noteJobIdle(30_000);
+        } else {
+          lastModeSig = sig;
         }
         if (check.alerting.status === 'refused' && check.venues.some((v) => v.verdict === 'not_collected')) {
           log.warn(
@@ -126,12 +137,15 @@ export function wireBuilderFees(deps: {
         'TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE',
       );
       const paces = new Map(userVenueDoors.map((door) => [door, perMinute === null ? null : new AccountPace(perMinute, () => new Date())]));
-      const IDLE_BUILDER_POSTER_MS = 15_000;
+      const IDLE_BUILDER_POSTER_MS = 30_000;
       let posterIdleUntil = 0;
       let posterIdleEpoch = -1;
       host.every('venue.builder_fees', env.TRADE_BUILDER_FEE_POSTER_INTERVAL_MS, async () => {
         const epoch = signedActionsEpoch(sql);
-        if (epoch === posterIdleEpoch && Date.now() < posterIdleUntil) return;
+        if (epoch === posterIdleEpoch && Date.now() < posterIdleUntil) {
+          noteJobIdle(IDLE_BUILDER_POSTER_MS);
+          return;
+        }
         const stopped: unknown[] = [];
         let allEmpty = true;
         for (const door of userVenueDoors) {
@@ -169,18 +183,22 @@ export function wireBuilderFees(deps: {
         if (allEmpty && stopped.length === 0) {
           posterIdleEpoch = epoch;
           posterIdleUntil = Date.now() + IDLE_BUILDER_POSTER_MS;
+          noteJobIdle(IDLE_BUILDER_POSTER_MS);
         }
         if (stopped.length > 0) throw stopped[0];
       });
     }
     const builder = parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? '';
     if (userVenueDoors.length > 0 && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
-      const IDLE_BUILDER_COLLECT_MS = 15_000;
+      const IDLE_BUILDER_COLLECT_MS = 30_000;
       let collectIdleUntil = 0;
       let collectIdleEpoch = -1;
       host.every('venue.builder_fee_collect', env.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, async () => {
         const epoch = signedActionsEpoch(sql);
-        if (epoch === collectIdleEpoch && Date.now() < collectIdleUntil) return;
+        if (epoch === collectIdleEpoch && Date.now() < collectIdleUntil) {
+          noteJobIdle(IDLE_BUILDER_COLLECT_MS);
+          return;
+        }
         const stopped: unknown[] = [];
         let allIdle = true;
         for (const door of userVenueDoors) {
@@ -217,6 +235,7 @@ export function wireBuilderFees(deps: {
         if (allIdle && stopped.length === 0) {
           collectIdleEpoch = epoch;
           collectIdleUntil = Date.now() + IDLE_BUILDER_COLLECT_MS;
+          noteJobIdle(IDLE_BUILDER_COLLECT_MS);
         }
         if (stopped.length > 0) throw stopped[0];
       });
@@ -224,12 +243,15 @@ export function wireBuilderFees(deps: {
     const sweep = ownFundsSweepSettings(env);
     if (userVenueDoors.length > 0 && sweep.intervalMs !== null) {
       const store = new SqlOwnFundsSweepStore(sql);
-      const IDLE_OWN_FUNDS_MS = 10_000;
+      const IDLE_OWN_FUNDS_MS = 30_000;
       let sweepIdleUntil = 0;
       let sweepIdleEpoch = -1;
       host.every('venue.own_funds_sweep', sweep.intervalMs, async () => {
         const epoch = signedActionsEpoch(sql);
-        if (epoch === sweepIdleEpoch && Date.now() < sweepIdleUntil) return;
+        if (epoch === sweepIdleEpoch && Date.now() < sweepIdleUntil) {
+          noteJobIdle(IDLE_OWN_FUNDS_MS);
+          return;
+        }
         const stopped: unknown[] = [];
         let allZero = true;
         for (const door of userVenueDoors) {
@@ -259,6 +281,7 @@ export function wireBuilderFees(deps: {
         if (allZero && stopped.length === 0) {
           sweepIdleEpoch = epoch;
           sweepIdleUntil = Date.now() + IDLE_OWN_FUNDS_MS;
+          noteJobIdle(IDLE_OWN_FUNDS_MS);
         }
         if (stopped.length > 0) throw stopped[0];
       });

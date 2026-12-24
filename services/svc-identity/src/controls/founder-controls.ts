@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { Sql } from 'postgres';
-import { transaction, type Queryable } from '@intafaced/db';
+import type { Sql, TransactionSql } from 'postgres';
+import { transaction, type Queryable, type TransactionOptions } from '@intafaced/db';
 import { founderChangeHash } from '@intafaced/contracts/founder-change-hash';
 import {
   IDENTITY_ARCHIVE_ACTION_TYPE,
@@ -19,6 +19,7 @@ import { lockFounderControls } from './founder-control-lock.js';
 import { recordStaffAccountFreeze } from './staff-account-freeze.js';
 import type { KycRejectReasons } from '../kyc/cases.js';
 import { blankTierTerms } from './account-tiers.js';
+import { openedLevel } from '../kyc/open-level.js';
 import { TRADING_CHECKS_REVIEWER } from '../kyc/trading-checks.js';
 import type {
   AccountArchiveInput,
@@ -216,6 +217,15 @@ function fingerprint(actorId: string | null, input: unknown): string;
 function fingerprint(actorId: string | null, input: unknown): string {
   return createHash('sha256').update(JSON.stringify({ actorId, input })).digest('hex');
 }
+/** Runs in the caller's transaction when it holds one; that caller then commits, retries and shapes the failure. */
+async function transactionOr<T>(
+  on: { readonly held: TransactionSql | undefined; readonly sql: Sql },
+  fn: (tx: TransactionSql) => Promise<T>,
+  options: TransactionOptions,
+): Promise<T> {
+  return on.held ? fn(on.held) : transaction(on.sql, fn, options);
+}
+
 function storageError(error: unknown): FounderControlError {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
   return code === '42P01' || code === '42703'
@@ -307,6 +317,7 @@ export class FounderControls {
     private readonly options: {
       readonly tradingRestrictRequiresApproval?: boolean;
       readonly tradingRestrictionReasons?: KycRejectReasons;
+      readonly openLevel?: 'full' | null;
     } = {},
   ) {}
 
@@ -478,7 +489,8 @@ export class FounderControls {
     return row ? { conflict: row.fingerprint !== hash, result: row.result } : null;
   }
 
-  async change(context: Context, raw: IdentityAccountControlInput): Promise<AccountControlResult> {
+  /** Inside a transaction pass it as `held`: a second connection from the pool, asked for while holding one, hangs the service. */
+  async change(context: Context, raw: IdentityAccountControlInput, held?: TransactionSql): Promise<AccountControlResult> {
     const input = identityAccountControlInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
     if (input.target.area !== 'merchant') input.target.userId = input.target.userId.toLowerCase();
@@ -486,7 +498,7 @@ export class FounderControls {
       if (this.options.tradingRestrictRequiresApproval !== true) {
         throw new FounderControlError('operator.denied', 'Identity controls cannot alter another module');
       }
-      return this.changeTrading(context, input);
+      return this.changeTrading(context, input, held);
     }
     if (input.target.area !== 'identity') throw new FounderControlError('operator.denied', 'Identity controls cannot alter another module');
     if (input.reasonCode !== undefined) throw new FounderControlError('operator.denied', 'A reason code is only for a trading restriction');
@@ -494,8 +506,8 @@ export class FounderControls {
     const actorId = context.principal?.userId ?? null;
     const hash = fingerprint(actorId, input);
     try {
-      return await transaction(
-        this.sql,
+      return await transactionOr(
+        { held, sql: this.sql },
         async (tx) => {
           await this.lock(tx);
           const actor = await this.actor(tx, context, targetId);
@@ -594,12 +606,16 @@ export class FounderControls {
         { isolation: 'read committed' },
       );
     } catch (error) {
-      if (error instanceof FounderControlError) throw error;
+      if (held || error instanceof FounderControlError) throw error;
       throw storageError(error);
     }
   }
 
-  private async changeTrading(context: Context, input: IdentityAccountControlInput): Promise<AccountControlResult> {
+  private async changeTrading(
+    context: Context,
+    input: IdentityAccountControlInput,
+    held: TransactionSql | undefined,
+  ): Promise<AccountControlResult> {
     if (input.target.area !== 'trading') throw new FounderControlError('operator.denied', 'Identity controls cannot alter another module');
     const principal = context.principal;
     const actorId = principal?.userId.toLowerCase() ?? null;
@@ -607,8 +623,8 @@ export class FounderControls {
     const hash = fingerprint(actorId, input);
     const door = this.tradeOpsRefusal(context);
     try {
-      return await transaction(
-        this.sql,
+      return await transactionOr(
+        { held, sql: this.sql },
         async (tx) => {
           await this.lock(tx);
           const [clock] = await tx<Array<{ at: Date }>>`SELECT clock_timestamp() AS at`;
@@ -758,7 +774,7 @@ export class FounderControls {
         { isolation: 'read committed' },
       );
     } catch (error) {
-      if (error instanceof FounderControlError) throw error;
+      if (held || error instanceof FounderControlError) throw error;
       throw storageError(error);
     }
   }
@@ -1964,7 +1980,16 @@ export class FounderControls {
         subject: input,
         checkedAt: checkedAtIso,
         status: 'eligible',
-        account: { userId: input.userId, status: 'active', kycTier: row.kyc_tier ?? 'none', archived: Boolean(row.user_archived) },
+        account: {
+          userId: input.userId,
+          status: 'active',
+          kycTier: await openedLevel(this.sql, {
+            userId: input.userId,
+            recorded: row.kyc_tier ?? 'none',
+            openLevel: this.options.openLevel ?? null,
+          }),
+          archived: Boolean(row.user_archived),
+        },
         credential: { kind: ref.kind, ownership: { id: row.cred_id, userId: row.cred_user_id, revoked: false } },
         subAccount,
         version: row.control_version,

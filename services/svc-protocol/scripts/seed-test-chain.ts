@@ -79,7 +79,7 @@ function clients() {
     rpcUrls: { default: { http: [rpcUrl] } },
   });
   const account = mnemonicToAccount(PUBLIC_ANVIL_DEV_MNEMONIC);
-  const publicClient = createPublicClient({ chain, transport: http(rpcUrl), pollingInterval: 50 });
+  const publicClient = createPublicClient({ chain, transport: http(rpcUrl), pollingInterval: 5 });
   const walletClient = createWalletClient({ chain, account, transport: http(rpcUrl) });
   return { publicClient, walletClient, account };
 }
@@ -92,9 +92,16 @@ async function assertStandIn(publicClient: ReturnType<typeof clients>['publicCli
   return version;
 }
 
+const DEFAULT_CHAIN_BLOCK_SECONDS = 5;
+
+function chainBlockSeconds(): number {
+  const parsed = Number(process.env.LOCAL_STACK_CHAIN_BLOCK_SECONDS ?? DEFAULT_CHAIN_BLOCK_SECONDS);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : DEFAULT_CHAIN_BLOCK_SECONDS;
+}
+
 async function mineOnInterval(publicClient: ReturnType<typeof clients>['publicClient']) {
   await publicClient.request({ method: 'evm_setAutomine', params: [false] } as never);
-  await publicClient.request({ method: 'evm_setIntervalMining', params: [1] } as never);
+  await publicClient.request({ method: 'evm_setIntervalMining', params: [chainBlockSeconds()] } as never);
 }
 
 type Clients = ReturnType<typeof clients>;

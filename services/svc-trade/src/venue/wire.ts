@@ -1,6 +1,7 @@
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { betaShortcuts, isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
+import { OwnWallets } from './own-wallets.js';
 import { createUnconfiguredWalletConnectionGate, createVenueWalletConnectionGate } from './wallet-connection.js';
 import { createCashLegClient } from '../convert/cash-leg-client.js';
 import type { FastifyInstance } from 'fastify';
@@ -194,7 +195,6 @@ export function wireUserVenue(deps: {
         eligibility: { level: eligibilityLevel },
         builderFeesAt: async (at) => (await builderFeesAt(sql, at)).book,
         now: () => new Date(),
-        readCacheMs: { markets: 2_000, tickers: 1_000, candles: 2_000 },
         ...(signerRecovery ? { recoverSigner: signerRecovery.recover } : {}),
         feeDiscounts: {
           rankBps: async (userId) => {
@@ -289,6 +289,13 @@ export function wireUserVenue(deps: {
 
   return {
     userVenueDoors,
+    ownWallets: new OwnWallets({
+      doors: userVenueDoors,
+      signed: userVenueStore,
+      connection: walletConnection,
+      appEnv: process.env.APP_ENV,
+      now: () => new Date(),
+    }),
     userVenue,
     userVenueRouter,
     userVenueStore,

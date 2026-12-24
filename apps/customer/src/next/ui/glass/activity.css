@@ -147,10 +147,18 @@
 
 /* ---- the days */
 .activity .a-cal {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+.activity .a-why {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  text-align: center;
+  pointer-events: none;
 }
 .activity .a-names,
 .activity .a-days {
@@ -271,7 +279,9 @@
   }
   & i {
     position: relative;
-    flex: none;
+    /* a day of twenty trades still fits: they all get a little thinner */
+    flex: 0 1 auto;
+    min-width: 1px;
     height: 100%;
     transition: opacity 0.2s;
   }

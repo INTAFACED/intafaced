@@ -60,7 +60,7 @@ registerProcessHooks(
 const testAgeDoor = testAgeDoorOpen(process.env);
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
-  idle_timeout: 15,
+  idle_timeout: 30,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'support,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
@@ -286,6 +286,8 @@ const edgeContext = createEdgeContext({
   serviceName: env.SERVICE_NAME,
 });
 
+let wakeSupportTimers: () => void = () => undefined;
+
 const app = await createSupportHttpApp({
   router: appRouter,
   edgeContext,
@@ -293,6 +295,7 @@ const app = await createSupportHttpApp({
   identitySecret: env.INTERNAL_SERVICE_SECRET,
   loop,
   logLevel: env.LOG_LEVEL,
+  onMutationResponse: () => wakeSupportTimers(),
   testAge: {
     open: testAgeDoor,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -304,6 +307,77 @@ const app = await createSupportHttpApp({
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info({ port: env.HTTP_PORT }, 'svc-support ready');
 
+interface SupportAdaptiveTimerOptions {
+  readonly baseMs: number;
+  readonly maxIdleMs: number;
+  readonly run: () => Promise<boolean>;
+  readonly onError: (err: unknown) => void;
+}
+
+function startSupportAdaptiveTimer(opts: SupportAdaptiveTimerOptions): { wake: () => void; stop: () => void } {
+  const { baseMs, maxIdleMs, run, onError } = opts;
+  let stopped = false;
+  let running = false;
+  let timer: NodeJS.Timeout | null = null;
+  let currentMs = baseMs;
+  let idleStreak = 0;
+  let wakeQueued = false;
+
+  const schedule = (delayMs: number) => {
+    if (stopped) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tick, delayMs);
+    timer.unref();
+  };
+
+  const tick = () => {
+    timer = null;
+    if (stopped || running) return;
+    running = true;
+    wakeQueued = false;
+    run()
+      .then(
+        (didWork) => {
+          if (didWork || wakeQueued) {
+            idleStreak = 0;
+            currentMs = baseMs;
+          } else {
+            idleStreak += 1;
+            currentMs = idleStreak >= 2 ? Math.min(currentMs * 2, maxIdleMs) : baseMs;
+          }
+        },
+        (err: unknown) => {
+          onError(err);
+          idleStreak = 0;
+          currentMs = baseMs;
+        },
+      )
+      .finally(() => {
+        running = false;
+        if (!stopped) schedule(wakeQueued ? 0 : currentMs);
+      });
+  };
+
+  schedule(baseMs);
+  return {
+    wake() {
+      if (stopped || maxIdleMs <= baseMs) return;
+      idleStreak = 0;
+      const wasBackedOff = currentMs > baseMs;
+      currentMs = baseMs;
+      if (running) wakeQueued = true;
+      else if (wasBackedOff) schedule(0);
+    },
+    stop() {
+      stopped = true;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    },
+  };
+}
+
 const sweep = (): void => void ratingRequests.flush().catch((err: unknown) => app.log.warn({ err }, 'rating request sweep failed'));
 sweep();
 const sweepTimer = setInterval(sweep, 60_000);
@@ -314,36 +388,44 @@ eraseGuests();
 const guestTimer = setInterval(eraseGuests, 3_600_000);
 guestTimer.unref();
 sweepTimer.unref();
-if (env.SUPPORT_ROUTING_SWEEP_SECONDS) {
-  let sweeping = false;
-  const routingTimer = setInterval(() => {
-    if (sweeping) return;
-    sweeping = true;
-    routing
-      .routeGroup()
-      .catch((err: unknown) => app.log.error({ err }, 'routing sweep failed'))
-      .finally(() => {
-        sweeping = false;
-      });
-  }, env.SUPPORT_ROUTING_SWEEP_SECONDS * 1000);
-  routingTimer.unref();
-}
 
-let rescanTimer: NodeJS.Timeout | null = null;
-if (env.SUPPORT_ATTACHMENT_RESCAN_SECONDS && env.SUPPORT_ATTACHMENT_RESCAN_BATCH) {
-  const batch = env.SUPPORT_ATTACHMENT_RESCAN_BATCH;
-  const rescan = (): void =>
-    void support.rescanHeldAttachments(batch).catch((err: unknown) => app.log.warn({ err }, 'attachment rescan failed'));
-  rescanTimer = setInterval(rescan, env.SUPPORT_ATTACHMENT_RESCAN_SECONDS * 1000);
-  rescanTimer.unref();
-}
+const routingTimer = env.SUPPORT_ROUTING_SWEEP_SECONDS
+  ? startSupportAdaptiveTimer({
+      baseMs: env.SUPPORT_ROUTING_SWEEP_SECONDS * 1000,
+      maxIdleMs: Math.max(env.SUPPORT_ROUTING_SWEEP_SECONDS * 1000, 90_000),
+      run: async () => (await routing.routeGroup()).length > 0,
+      onError: (err) => app.log.error({ err }, 'routing sweep failed'),
+    })
+  : null;
+
+const rescanTimer =
+  env.SUPPORT_ATTACHMENT_RESCAN_SECONDS && env.SUPPORT_ATTACHMENT_RESCAN_BATCH
+    ? (() => {
+        const batch = env.SUPPORT_ATTACHMENT_RESCAN_BATCH;
+        return startSupportAdaptiveTimer({
+          baseMs: env.SUPPORT_ATTACHMENT_RESCAN_SECONDS * 1000,
+          maxIdleMs: Math.max(env.SUPPORT_ATTACHMENT_RESCAN_SECONDS * 1000, 60_000),
+          run: async () => {
+            const res = await support.rescanHeldAttachments(batch);
+            return res.clean + res.blocked + res.held > 0;
+          },
+          onError: (err) => app.log.warn({ err }, 'attachment rescan failed'),
+        });
+      })()
+    : null;
+
+wakeSupportTimers = () => {
+  routingTimer?.wake();
+  rescanTimer?.wake();
+};
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
       clearInterval(sweepTimer);
       clearInterval(guestTimer);
-      if (rescanTimer) clearInterval(rescanTimer);
+      routingTimer?.stop();
+      rescanTimer?.stop();
       await app.close();
       await bus?.close();
       await sql.end({ timeout: 5 });

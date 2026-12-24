@@ -636,12 +636,6 @@ export class PostgresProjectionStore implements ProjectionStore {
         }
       }
       if (block.height > 0) {
-        const [parentRow] = await tx<Array<{ hash: string }>>`
-          SELECT hash FROM blocks
-          WHERE chain_id = ${this.chainId} AND hash = ${block.parentHash}
-          LIMIT 1
-        `;
-        const parentPresent = Boolean(parentRow);
         if (head && head.height === block.height - 1 && head.hash !== block.parentHash) {
           throw new Error(
             `indexer.parent_mismatch: block ${block.height} claims parent ${block.parentHash} but canonical head is ${head.hash}`,
@@ -652,8 +646,16 @@ export class PostgresProjectionStore implements ProjectionStore {
             `indexer.height_gap: cannot apply height ${block.height} when canonical head is ${head.height} — fill or re-index, do not jump`,
           );
         }
-        if (head && block.height === head.height + 1 && !parentPresent) {
-          throw new Error(`indexer.parent_missing: block ${block.height} parents ${block.parentHash} which is not in the store`);
+        const linkedToHead = head !== null && head.height === block.height - 1 && head.hash === block.parentHash;
+        if (!linkedToHead && head && block.height === head.height + 1) {
+          const [parentRow] = await tx<Array<{ hash: string }>>`
+            SELECT hash FROM blocks
+            WHERE chain_id = ${this.chainId} AND hash = ${block.parentHash}
+            LIMIT 1
+          `;
+          if (!parentRow) {
+            throw new Error(`indexer.parent_missing: block ${block.height} parents ${block.parentHash} which is not in the store`);
+          }
         }
       }
 

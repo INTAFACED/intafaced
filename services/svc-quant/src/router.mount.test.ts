@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { QUANT_SANDBOX_ESCAPE, QUANT_VENUE_VAULT_UNSET } from './errors.js';
 import type { BacktestLake } from './backtest/lake.js';
 import { createQuantRouter, type QuantRouter } from './router.js';

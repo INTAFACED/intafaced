@@ -9,6 +9,7 @@ import { safeReturnTo } from '../../../app/navigation';
 import { closeWayIn, DESK_PATH, type SignUpTicket, type WayIn } from '../../../app/way-in';
 import { useVenueMarketStatesIf } from '../../../data/venue-market-states';
 import { callAs } from '../../../shared/api';
+import { unheard, useAskAgain } from '../../../shared/ask-again';
 import { useMounted, useWhenSet } from '../../../shared/outside';
 import { usePractice } from '../../../shared/practice';
 import { practiceCopy } from '../../../shared/practice-copy';
@@ -74,9 +75,10 @@ export default function WayInSheet({ way }: { way: WayIn }) {
   };
 
   /** Whoever passed the login in front of the beta is in with one press. Everybody else gets the ordinary card. */
-  useWhenSet(step === 'outer' && !restoring ? api : null, async (from) => {
-    const answer = await from.call(IDENTITY_AUTH_OUTER_LOGIN, {}).catch(() => null);
-    if (!mounted.current) return;
+  const outer = useAskAgain();
+  useWhenSet(step === 'outer' && !restoring && !outer.waits ? outer.turn + 1 : null, async () => {
+    const answer = await api.call(IDENTITY_AUTH_OUTER_LOGIN, {}).catch(() => null);
+    if (!mounted.current || (unheard(answer) && outer.missed())) return;
     if (!answer?.ok || 'next' in answer.data) return setStep('start');
     const { opened, ...session } = answer.data;
     if (!validAuthSession(session)) return setStep('start');

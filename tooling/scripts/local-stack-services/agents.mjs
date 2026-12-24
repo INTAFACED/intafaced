@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { loadProfile } from '../owner-settings.mjs';
 import { NAVIGATOR_SIGNER_URL, TEST_CHAIN_ID } from '../local-test-chain.mjs';
+import { NOT_ASKED_AGAIN, shortWayIn } from '../short-way-in.mjs';
 
 export const AGENTS_EMPTY_CATALOGUE_DB = 'intafaced_local_test_agents_empty';
 export const agentsCatalogueOff = (env = process.env) => env.LOCAL_STACK_AGENTS_CATALOGUE === 'off';
@@ -64,11 +65,12 @@ function navigatorTrading(chain) {
   };
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, PUBLIC_ORIGIN, testChain }) => ({
   name: 'agents',
   rust: true,
   env: () => ({
     ...c('svc-agents', PORTS.agents),
+    ...(shortWayIn(PUBLIC_ORIGIN) ? NOT_ASKED_AGAIN : {}),
     DATABASE_URL: agentsCatalogueOff() ? onEmptyAgentsDb(dbUrl('svc_agents', secrets)) : dbUrl('svc_agents', secrets),
     LEDGER_URL: urlOf('ledger'),
     IDENTITY_URL: urlOf('identity'),

@@ -14,6 +14,17 @@ import { currentPreferences } from '../shared/preferences';
 import { loadCopyLanguage } from '../shared/i18n';
 import { watchSharedTrades } from '../shared/shared-trade';
 
+/**
+ * An iPhone enlarges the page when a field with letters under 16 px is touched, such as the ones to sign in, and leaves it enlarged afterwards, also on
+ * the pages that follow. With this limit it doesn't; two fingers still enlarge the page there, because Safari keeps the limit out of their way. Browsers
+ * where the limit would hold back two fingers never get it.
+ */
+function keepSizeOnIphone(): void {
+  if (typeof CSS === 'undefined' || !CSS.supports('-webkit-touch-callout', 'none')) return;
+  const page = document.querySelector<HTMLMetaElement>('meta[name=viewport]');
+  if (page && !page.content.includes('maximum-scale')) page.content += ', maximum-scale=1';
+}
+
 function listenSessionKeyAsks(): void {
   try {
     if (typeof BroadcastChannel === 'undefined') return;
@@ -63,6 +74,7 @@ function SignedInWalletAnnouncer() {
   );
 }
 
+keepSizeOnIphone();
 watchSharedTrades();
 applyLookSurfaces();
 listenSessionKeyAsks();

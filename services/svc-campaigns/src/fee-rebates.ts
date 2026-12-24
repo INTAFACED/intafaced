@@ -69,8 +69,8 @@ export class FeeRebateService {
     return this.unit === null || rest <= 0n ? 0n : (rest / this.unit) * this.unit;
   }
 
-  async tick(): Promise<void> {
-    if (!this.fills || !this.saga || this.unit === null) return;
+  async tick(): Promise<number> {
+    if (!this.fills || !this.saga || this.unit === null) return 0;
     const holders = HolderRow.array().parse(
       await this.sql`
       SELECT v.claimed_by AS account_id, min(v.claimed_at) AS since
@@ -89,6 +89,7 @@ export class FeeRebateService {
         });
       }
     }
+    return holders.length;
   }
 
   async accrueFor(accountId: string, since: Date): Promise<string[]> {

@@ -17,9 +17,10 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   const exit = p[kind];
   const orders = p.guards?.filter((g) => g.kind === kind);
   const active = orders?.filter((g) => g.state === 'armed');
-  // Several resting stops may cover the same units. Only a single stop for
-  // the entire size establishes full coverage without an allocation record.
-  const whole = active?.find((g) => cmp(g.covers, p.size) >= 0);
+  // Several resting stops may cover the same units. Only one price for the
+  // entire size establishes full coverage without an allocation record: an
+  // order that takes the old stop along leaves two at that price.
+  const whole = active?.find((g) => cmp(add(...active.filter((x) => cmp(x.trigger, g.trigger) === 0).map((x) => x.covers)), p.size) >= 0);
   const trigger = orders ? whole?.trigger : exit?.trigger;
   if (p.guardsRead === 'unknown' || p.guardsRead === 'old')
     return { status: p.guardsRead === 'old' ? 'Check exits' : 'Unknown', full: false };
@@ -36,17 +37,24 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
     const working = kind === 'stop' ? active.filter((g) => !tooLate(p, g.trigger)) : active;
     if (!working.length) return { status: 'After liquidation', full: false, trigger: active[0]!.trigger };
     const covers = add(...working.map((g) => g.covers));
-    if (working.length > 1 && cmp(covers, p.size) >= 0) return { status: working.length + ' ' + kind + 's', full: false, all: true };
-    return { status: 'Partial · ' + covers, full: false, trigger: working.length === 1 ? working[0]!.trigger : undefined };
+    if (working.length > 1 && cmp(covers, p.size) >= 0) return { status: several(p, kind) + ' ' + kind + 's', full: false, all: true };
+    return {
+      status: 'Partial · ' + covers,
+      full: false,
+      trigger: working.every((g) => cmp(g.trigger, working[0]!.trigger) === 0) ? working[0]!.trigger : undefined,
+    };
   }
   if (orders?.some((g) => g.state === 'asked')) return { status: 'Unconfirmed', full: false };
   if (orders?.some((g) => g.state === 'waiting')) return { status: 'Waiting', full: false };
   return { status: 'No ' + kind, full: false };
 }
 const resting = (p: Position, kind: Guard['kind'] = 'stop') => p.guards?.filter((g) => g.kind === kind && g.state === 'armed') ?? [];
-/** Several exits stand on this position, each for its own part. */
-export const several = (p: Position | null | undefined, kind: Guard['kind'] = 'stop') =>
-  p && resting(p, kind).length > 1 ? resting(p, kind).length : 0;
+/** Exits stand at several prices on this position, each for its own part. */
+export const several = (p: Position | null | undefined, kind: Guard['kind'] = 'stop') => {
+  const at = p ? resting(p, kind).map((g) => g.trigger) : [],
+    prices = at.filter((x, i) => !at.slice(0, i).some((y) => cmp(x, y) === 0)).length;
+  return prices > 1 ? prices : 0;
+};
 /** Where a moved stop starts: at the one there is, or at the one the price meets first. Wherever it goes, it stands for the whole position
  * then, and takes the place of every other. Null: none stands, or nobody can say so. */
 export function movable(p: Position): string | null {

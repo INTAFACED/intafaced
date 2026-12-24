@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Span } from '../columns/chart.tsx';
-import { day, hour, usePlug } from '../columns/kit.tsx';
+import { day as dayOf, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import type { Band, Line } from './stage-lines.ts';
 import { DOWN, UP, round, tint, useLook } from './tone.ts';
@@ -21,6 +21,16 @@ const color = (k: Line['kind']): string =>
           : k === 'was'
             ? tint('t3', 0.5)
             : '#ffffff';
+/** A day in words, said once: the picture is painted with every price, and its days stay the same. */
+const days = new Map<number, string>(),
+  day = (at: number): string => {
+    let w = days.get(at);
+    if (w === undefined) {
+      if (days.size > 900) days.clear();
+      days.set(at, (w = dayOf(at)));
+    }
+    return w;
+  };
 const calm = (): boolean => matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 /** How long one candle may be, in words, and the stretches in which candles of that length can still be read, the best first. */
@@ -126,9 +136,18 @@ export const Candles = memo(function Candles({
     }
     const by = Math.max(1, Math.ceil((want * (length || span === '1Y' ? 2.6 : 4)) / plot)),
       count = Math.ceil(Math.min(want, all.length) / by),
-      bars = together(all, ms * by, by).slice(-count),
-      pitch = plot / Math.max(count, Math.ceil(want / by)),
-      body = Math.max(2, Math.min(11, snap(pitch * 0.62)));
+      has = together(all, ms * by, by),
+      wide = plot / Math.max(count, Math.ceil(want / by)),
+      whole = Math.floor(wide * k) / k,
+      fits = whole * k >= 3 && has.length * whole > plot - whole,
+      pitch = fits ? whole : wide,
+      bars = has.slice(-(fits ? Math.floor(plot / whole) : count));
+    // every candle is as wide as the next and as far from it, and its wick lies in its very middle: all of it counted in the screen's own dots
+    const dot = Math.round(px * k),
+      full = Math.max(2, Math.min(Math.round(11 * k), Math.round(pitch * k * 0.62))),
+      odd = (full - dot) % 2 !== 0,
+      body = (odd ? (full + 2 <= pitch * k ? full + 1 : Math.max(dot, full - 1)) : full) / k,
+      wick = (body * k - dot) / 2 / k;
     // the scale never jumps: it flows to where everything of yours fits in, and it stands still while a line lies in the hand
     let toLo = Math.min(now, ...bars.map((b) => b.l)),
       toHi = Math.max(now, ...bars.map((b) => b.h));
@@ -167,25 +186,56 @@ export const Candles = memo(function Candles({
       g.fillStyle = s;
       g.fillRect(0, Math.min(a, z), plot, Math.abs(z - a));
     }
-    // the days
-    g.textAlign = 'left';
+    // the hand, and the candle it is on
+    const p = spot.current,
+      on = p && p.x < plot && p.y < bottom && !held.current ? p : null,
+      at = on ? Math.max(0, Math.min(bars.length - 1, Math.floor((on.x - (plot - bars.length * pitch)) / pitch))) : bars.length - 1,
+      b = bars[at]!,
+      mid = (i: number): number => x(i) + wick,
+      spotOn = at;
+    // the hours, the days or the months, and the finer ones between them without a word
+    g.textAlign = 'center';
     let lastX = -1e9;
-    for (let i = 2; i < bars.length; i++) {
+    for (let i = 1; i < bars.length; i++) {
       const at = bars[i]!.t,
         d = new Date(at),
-        wasAt = new Date(bars[i - 1]!.t),
-        turn =
+        was = new Date(bars[i - 1]!.t),
+        night = d.getDate() !== was.getDate(),
+        month = d.getMonth() !== was.getMonth(),
+        hours = Math.floor(d.getHours() / 3) !== Math.floor(was.getHours() / 3),
+        turn = span === '1D' ? hours || night : span === '1Y' ? month : night,
+        fine =
           span === '1D'
-            ? Math.floor(d.getHours() / 3) !== Math.floor(wasAt.getHours() / 3)
+            ? d.getHours() !== was.getHours()
+            : span === '1W'
+              ? Math.floor(d.getHours() / 6) !== Math.floor(was.getHours() / 6) || night
+              : span === '1Y'
+                ? d.getDate() < was.getDate() || (d.getDate() > 15 && was.getDate() <= 15)
+                : night,
+        X = mid(i);
+      if (fine || turn) {
+        g.fillStyle = tint('t3', 0.24);
+        g.fillRect(X, bottom + 1, px, 3);
+      }
+      if (!turn || X - lastX < 66) continue;
+      const word =
+          span === '1D' && !night
+            ? hour(at)
             : span === '1Y'
-              ? d.getMonth() !== wasAt.getMonth()
-              : d.getDate() !== wasAt.getDate();
-      if (!turn || x(i) - lastX < 66 || x(i) > plot - 46) continue;
-      lastX = x(i);
+              ? d.getMonth()
+                ? dateWords(d, { month: 'short' })
+                : String(d.getFullYear())
+              : day(at),
+        half = g.measureText(word).width / 2;
+      if (X < half || X + half > W - 4) continue;
+      lastX = X;
+      const under = on && Math.abs(X - mid(spotOn)) < half + 50;
       g.fillStyle = LINE;
-      g.fillRect(snap(x(i) + body / 2), 24, px, bottom - 24);
-      g.fillStyle = DIM;
-      g.fillText(span === '1D' ? hour(at) : span === '1Y' ? dateWords(d, { month: 'short' }) : day(at), x(i) + body / 2, bottom + 14);
+      g.fillRect(X, 24, px, bottom - 24);
+      g.fillStyle = tint('t3', 0.4);
+      g.fillRect(X, bottom + 1, px, 5);
+      g.fillStyle = span === '1D' && night ? tint('t2', 0.7) : DIM;
+      if (!under) g.fillText(word, X, bottom + 15);
     }
     // what is written at the right, each line with room for itself
     const tags = [
@@ -220,8 +270,18 @@ export const Candles = memo(function Candles({
       }
     for (let i = 0; i < place.length; i++) place[i] = Math.max(i ? place[i - 1]! + tall : 10, place[i]!);
     for (let i = place.length - 1; i >= 0; i--) place[i] = Math.min(i === place.length - 1 ? bottom - 10 : place[i + 1]! - tall, place[i]!);
+    const marks = steps(lo, hi, Math.max(3, Math.round(H / 62))),
+      each = (marks[1] ?? 0) - (marks[0] ?? 0),
+      parts = each > 0 ? ([10, 5, 2].find((n) => ((low - top) * each) / (hi - lo) / n >= 6) ?? 1) : 1;
+    if (parts > 1) {
+      g.fillStyle = tint('t3', 0.24);
+      g.beginPath();
+      for (let v = Math.ceil(lo / (each / parts)) * (each / parts), n = 0; v <= hi && n < 200; v += each / parts, n++)
+        g.rect(snap(plot) + 2, y(v), 3, px);
+      g.fill();
+    }
     g.textAlign = 'right';
-    for (const v of steps(lo, hi, Math.max(3, Math.round(H / 74)))) {
+    for (const v of marks) {
       const Y = y(v);
       if (Y < 8 || Y > bottom - 6) continue;
       g.fillStyle = LINE;
@@ -231,27 +291,68 @@ export const Candles = memo(function Candles({
       g.fillText(words(v, m), W - 10, Y);
     }
     // what was traded, then the prices
-    const most = Math.max(...bars.map((b) => b.v), 1e-9);
-    for (let i = 0; i < bars.length; i++) {
-      const b = bars[i]!,
-        X = x(i),
-        up = b.c >= b.o,
-        col = up ? UP : DOWN;
-      if (X < -body) continue;
-      g.fillStyle = col;
-      g.globalAlpha = 0.13;
-      const v = (b.v / most) * Math.min(64, H * 0.16);
-      g.fillRect(X, bottom - v, body, v);
-      g.globalAlpha = 0.6;
-      g.fillRect(snap(X + body / 2 - px / 2), y(b.h), px, Math.max(px, y(b.l) - y(b.h)));
-      g.globalAlpha = up ? 0.95 : 0.9;
-      const a = y(Math.max(b.o, b.c)),
-        z = Math.max(px * 1.5, y(Math.min(b.o, b.c)) - a);
-      g.beginPath();
-      g.roundRect(X, a, body, z, Math.min(1.5, z / 2, body / 2));
-      g.fill();
+    const most = Math.max(...bars.map((b) => b.v), 1e-9),
+      high = Math.min(64, H * 0.16);
+    for (const up of [true, false]) {
+      const mine = bars.flatMap((b, i) => (b.c >= b.o === up && x(i) >= -body ? [{ b, X: x(i), i }] : [])),
+        all = (alpha: number, put: (q: (typeof mine)[number]) => void): void => {
+          g.globalAlpha = alpha;
+          g.beginPath();
+          mine.forEach(put);
+          g.fill();
+        };
+      g.fillStyle = up ? UP : DOWN;
+      all(0.13, ({ b, X }) => {
+        const v = snap((b.v / most) * high);
+        g.rect(X, bottom - v, body, v);
+      });
+      all(0.6, ({ b, X }) => {
+        const a = y(b.h);
+        g.rect(X + wick, a, px, Math.max(px, y(b.l) - a));
+      });
+      all(up ? 0.95 : 0.9, ({ b, X }) => {
+        const a = y(Math.max(b.o, b.c)),
+          z = Math.max(px, y(Math.min(b.o, b.c)) - a);
+        g.roundRect(X, a, body, z, Math.min(1.5, z / 2, body / 2));
+      });
+      if (on && b.c >= b.o === up) {
+        const v = snap((b.v / most) * high);
+        g.globalAlpha = 0.34;
+        g.fillRect(x(at), bottom - v, body, v);
+      }
     }
     g.globalAlpha = 1;
+    // the highest and the lowest price of the picture, at the wick that reached them
+    let top1 = 0,
+      low1 = 0;
+    bars.forEach((q, i) => {
+      if (q.h > bars[top1]!.h) top1 = i;
+      if (q.l < bars[low1]!.l) low1 = i;
+    });
+    g.font = '500 10.5px Glass, sans-serif';
+    if (bars.length > 8)
+      for (const [i, up] of [
+        [top1, true],
+        [low1, false],
+      ] as const) {
+        const word = words(up ? bars[i]!.h : bars[i]!.l, m),
+          half = g.measureText(word).width / 2,
+          X = Math.max(half + 1, Math.min(plot - half - 1, mid(i))),
+          Y = raw(up ? bars[i]!.h : bars[i]!.l) + (up ? -9 : 10),
+          near =
+            tags.some((q, n) => Math.abs(place[n]! - Y) < 16 && !!q.word && X + half > plot - 92) ||
+            tags.some((q) => !q.out && Math.abs(q.at - Y) < 7);
+        if (near || Y < 22) continue;
+        g.textAlign = 'center';
+        if (!up) {
+          g.fillStyle = tint('g1', 0.62);
+          g.beginPath();
+          g.roundRect(X - half - 3, Y - 7, half * 2 + 6, 14, round(3));
+          g.fill();
+        }
+        g.fillStyle = tint('t2', 0.62);
+        g.fillText(word, X, Y);
+      }
     tags.forEach((q, i) => {
       const Y = place[i]!,
         last = q.kind === 'last',
@@ -329,38 +430,51 @@ export const Candles = memo(function Candles({
         g.stroke();
       }
     });
-    // under the hand: the price at its height, and the candle it is on
-    const p = spot.current,
-      on = p && p.x < plot && p.y < bottom && !held.current ? p : null,
-      at = on ? Math.max(0, Math.min(bars.length - 1, Math.floor((on.x - (plot - bars.length * pitch)) / pitch))) : bars.length - 1,
-      b = bars[at]!;
+    // under the hand: the price at its height and how far that is from now, and the moment of its candle
     if (on) {
+      const X = mid(at),
+        pill = (word: string, cx: number, Y: number, right: boolean): void => {
+          g.font = '600 11px Glass, sans-serif';
+          const w = snap(g.measureText(word).width + 14),
+            L = snap(right ? W - 3 - w : Math.max(0, Math.min(W - w, cx - w / 2)));
+          g.beginPath();
+          g.roundRect(L + px / 2, Y - 9 + px / 2, w - px, 18 - px, round(4));
+          g.fillStyle = tint('g2');
+          g.fill();
+          g.lineWidth = px;
+          g.strokeStyle = tint('t2', 0.6);
+          g.stroke();
+          g.fillStyle = tint('t1');
+          g.textAlign = right ? 'right' : 'center';
+          g.fillText(word, right ? W - 10 : L + w / 2, Y + 0.5);
+        };
       g.fillStyle = 'rgba(255,255,255,.2)';
-      g.fillRect(snap(x(at) + body / 2), 26, px, bottom - 26);
+      g.fillRect(X, 26, px, bottom - 26);
       const v = lo + ((low - on.y) / (low - top)) * (hi - lo);
       if (v > 0 && on.y > 24) {
         const Y = snap(on.y);
-        g.strokeStyle = tint('t2', 0.5);
-        g.lineWidth = px;
-        g.setLineDash([2, 3]);
+        g.fillStyle = tint('t2', 0.5);
         g.beginPath();
-        g.moveTo(0, Y + px / 2);
-        g.lineTo(plot + 8, Y + px / 2);
-        g.stroke();
-        g.setLineDash([]);
-        const s = words(v, m);
-        g.font = '600 11px Glass, sans-serif';
-        const w = g.measureText(s).width + 14;
-        g.beginPath();
-        g.roundRect(W - 3 - w, Y - 9, w, 18, round(4));
-        g.fillStyle = tint('g2');
+        for (let x = 0; x < plot + 8; x += 5) g.rect(snap(x), Y, 2, px);
         g.fill();
-        g.strokeStyle = tint('t2', 0.6);
-        g.stroke();
-        g.fillStyle = tint('t1');
-        g.textAlign = 'right';
-        g.fillText(s, W - 10, Y + 0.5);
+        const far = (v / now - 1) * 100,
+          said = `${far < 0 ? '−' : '+'}${Math.abs(far).toFixed(2)}%`;
+        g.font = '540 11px Glass, sans-serif';
+        const w = g.measureText(said).width;
+        if (now && !tags.some((q, n) => Math.abs(place[n]! - Y) < 18 && !!q.word)) {
+          g.fillStyle = tint('g1');
+          g.globalAlpha = 0.82;
+          g.beginPath();
+          g.roundRect(plot - w - 18, Y - 9, w + 12, 18, round(4));
+          g.fill();
+          g.globalAlpha = 1;
+          g.fillStyle = tint('t2', 0.9);
+          g.textAlign = 'right';
+          g.fillText(said, plot - 12, Y + 0.5);
+        }
+        pill(words(v, m), 0, Y, true);
       }
+      pill(ms * by < 86_400_000 ? `${day(b.t)}, ${hour(b.t)}` : day(b.t), X + px / 2, bottom + 14, false);
     }
     // one candle in words, above the highest price, so that it never lies on a line: the one under the hand, and otherwise the last
     const c = at === bars.length - 1 && priced === market ? now : b.c,

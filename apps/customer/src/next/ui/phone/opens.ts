@@ -48,64 +48,80 @@ export function afterLift(f: () => void): void {
   else f();
 }
 
-/** How much of the screen the keyboard takes from below, in pixels. Safari keeps the page under it; this lifts what must stay in sight. */
-let kb = 0;
+/**
+ * The keyboard while somebody types. An iPhone lays it over the page and leaves the page as tall as it was, and moves what is seen up by `pan`
+ * when the field would lie under it; an Android phone makes the page shorter by it. `lift` is what of the page's foot is covered then, and `see`
+ * how much of the page can be seen. All three are 0 when nobody types: after the keyboard an iPhone may go on telling a rest of some 24 px.
+ */
+export interface Keyboard {
+  types: boolean;
+  lift: number;
+  pan: number;
+  see: number;
+}
+/** Less than this is a bar of the browser that came or went, never a keyboard. */
+const LEAST = 120;
+const NONE: Keyboard = { types: false, lift: 0, pan: 0, see: 0 };
+/** `full`: the page's own height, `tallest` the most it had; `seen` and `pan`: how tall the part is that can be seen, and how far down it begins. */
+export function keyboardAt(field: boolean, full: number, tallest: number, seen: number, pan: number): Keyboard {
+  const over = full - seen;
+  if (!field || (over <= LEAST && tallest - full <= LEAST)) return NONE;
+  if (over <= LEAST) return { types: true, lift: 0, pan: 0, see: full };
+  const by = Math.max(0, Math.min(over, Math.round(pan)));
+  return { types: true, lift: Math.round(over - by), pan: by, see: Math.round(seen) };
+}
+let keys = NONE,
+  tallest = 0;
 const hear = new Set<() => void>();
-if (typeof window !== 'undefined' && window.visualViewport) {
+if (typeof window !== 'undefined') {
   const v = window.visualViewport,
     look = (): void => {
-      const next = Math.max(0, Math.round(innerHeight - v.height - v.offsetTop));
-      if (next !== kb) {
-        kb = next;
-        for (const f of hear) f();
-      }
-    };
-  v.addEventListener('resize', look);
-  v.addEventListener('scroll', look);
-}
-/** Whether somebody types with the keyboard up. An iPhone lays the keyboard over the page, an Android phone makes the page shorter by it: both count. */
-let typing = false,
-  tallest = 0;
-if (typeof window !== 'undefined') {
-  const look = (): void => {
       tallest = Math.max(tallest, innerHeight);
-      const next = !!document.activeElement?.matches('input:not([type=checkbox]),textarea') && (kb > 0 || tallest - innerHeight > 120);
-      if (next !== typing) {
-        typing = next;
-        for (const f of hear) f();
-      }
-    },
-    soon = (): void => {
-      setTimeout(look, 0);
+      const next = keyboardAt(
+        !!document.activeElement?.matches('input:not([type=checkbox]),textarea'),
+        innerHeight,
+        tallest,
+        v?.height ?? innerHeight,
+        v?.offsetTop ?? 0,
+      );
+      if (next.types === keys.types && next.lift === keys.lift && next.pan === keys.pan && next.see === keys.see) return;
+      keys = next;
+      for (const f of hear) f();
     };
+  let after: ReturnType<typeof setTimeout> | undefined;
+  const soon = (): void => {
+    setTimeout(look, 0);
+    // What an iPhone moved up for the keyboard it doesn't always move back.
+    clearTimeout(after);
+    after = setTimeout(() => {
+      if (!keys.types && (v?.offsetTop || scrollY)) scrollTo(0, 0);
+    }, 360);
+  };
   tallest = innerHeight;
   addEventListener('focusin', soon);
   addEventListener('focusout', soon);
   addEventListener('resize', look);
-  window.visualViewport?.addEventListener('resize', soon);
+  v?.addEventListener('resize', look);
+  v?.addEventListener('scroll', look);
   addEventListener('orientationchange', () => {
     tallest = 0;
   });
 }
+const watch = (f: () => void): (() => void) => {
+  hear.add(f);
+  return () => {
+    hear.delete(f);
+  };
+};
+export const useKeyboard = (): Keyboard =>
+  useSyncExternalStore(
+    watch,
+    () => keys,
+    () => NONE,
+  );
 export const useTyping = (): boolean =>
   useSyncExternalStore(
-    (f) => {
-      hear.add(f);
-      return () => {
-        hear.delete(f);
-      };
-    },
-    () => typing,
+    watch,
+    () => keys.types,
     () => false,
-  );
-export const useKeyboard = (): number =>
-  useSyncExternalStore(
-    (f) => {
-      hear.add(f);
-      return () => {
-        hear.delete(f);
-      };
-    },
-    () => kb,
-    () => 0,
   );

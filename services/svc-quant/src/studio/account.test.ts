@@ -9,8 +9,8 @@ import {
   EDGE_SIGNATURE_HEADER,
   encodePrincipal,
   signPrincipalHeader,
-  type Context,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/edge';
+import type { Context } from '@intafaced/contracts';
 import { createQuantRouter } from '../router.js';
 import { STUDIO_SERVICE_ALLOWLIST } from './scope.js';
 import { createMemoryStrategyRepository } from './memory-repository.js';

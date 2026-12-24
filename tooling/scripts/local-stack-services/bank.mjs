@@ -1,6 +1,7 @@
 import { publicName } from '../public-words.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { userVenueKind } from '../local-test-venue.mjs';
+import { NOT_ASKED_AGAIN, shortWayIn } from '../short-way-in.mjs';
 
 import { CHAIN_HOST, CHAIN_PORTS, LOCAL_TEST_SANCTIONED_ADDRESS, TEST_CHAIN_ID } from '../local-test-facts.mjs';
 
@@ -70,6 +71,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
   rust: true,
   env: () => ({
     ...c('svc-bank', PORTS.bank),
+    ...(shortWayIn(PUBLIC_ORIGIN) ? NOT_ASKED_AGAIN : {}),
     DATABASE_URL: dbUrl('svc_bank', secrets),
     TEST_AGE_DOOR: 'on',
     LEDGER_URL: urlOf('ledger'),

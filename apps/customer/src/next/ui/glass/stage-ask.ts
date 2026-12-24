@@ -4,7 +4,7 @@
  */
 import { numberWords } from '../columns/locale.ts';
 import { cmp, toPixel } from '../../base/dec.ts';
-import { NEAR, fits, plain as bare, typedOf } from '../../base/command/match.ts';
+import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import { marketsOf } from '../../base/command/rows.ts';
 import type { Market, Plug, Position } from '../../plug.ts';
@@ -196,8 +196,10 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
           : [];
   const holds = new Set((known(plug.holdings.read()) ?? []).map((h) => h.asset)),
     open = new Set((known(plug.positions.read()) ?? []).map((p) => idOf(plug, p.market))),
-    his = /^(sell|close|stop|target)$/.test(deed) ? all.filter((x) => open.has(x.id) || (deed === 'sell' && holds.has(x.symbol))) : [],
-    could = his.length ? his : all;
+    ends = /^(sell|close|stop|target)$/.test(deed),
+    his = ends ? all.filter((x) => open.has(x.id) || (deed === 'sell' && holds.has(x.symbol))) : [],
+    // With nothing of it there is nothing to choose between: one line says so, however many markets carry the name.
+    could = his.length ? his : ends && first ? [first] : all;
   return could.length > 1
     ? could
         .slice(0, 5)
@@ -317,8 +319,9 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         return x ? [make(p, x)] : [];
       })
       .map((o) => ({ ...o, deed: d }));
+  /** Said of the coin and not of one exchange: `formsOf` looked at every market that carries the name. */
   const none = (x: Asset, note: string): Opens[] => [
-    of(deed, x, `You have no open trade in ${nameOf(x)}`, note, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`),
+    of(deed, x, `You have no open trade in ${x.name ?? x.symbol}`, note, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`),
   ];
   switch (deed) {
     case 'buy': {
@@ -408,7 +411,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               : of(
                   deed,
                   a,
-                  `You have no ${nameOf(a)} to sell`,
+                  `You have no ${a.name ?? a.symbol} to sell`,
                   'If you think it falls: a short earns when it does.',
                   { k: 'coin', id: a.id },
                   `Open ${nameOf(a)}`,
@@ -524,9 +527,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         ),
       ];
     case 'send': {
-      const who = (known(plug.money?.people.read()) ?? []).find(
-          (p) => p.name && new RegExp(`\\b${p.name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '')}\\b`, 'u').test(rest),
-        ),
+      const meant = whoIn(known(plug.money?.people.read()) ?? [], /\bto\s+(.+)$/.exec(rest)?.[1] ?? rest),
+        who = meant.length === 1 ? meant[0] : undefined,
         asset = a && Number(has(a)) && mayGo.includes(a.symbol) ? a.symbol : undefined,
         stays = a && !asset && Number(has(a)) ? staysHome(plug) : null,
         amount = goes(asset);
@@ -546,7 +548,11 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               deed,
               null,
               `Send ${asset ?? 'money'} to somebody`,
-              /\bto [a-z]/.test(rest) ? 'I don’t know that name yet. Choose who, or type the address.' : 'Choose who, then say how much.',
+              meant.length > 1
+                ? `${meant.length} people are called that. Choose who.`
+                : /\bto [a-z]/.test(rest)
+                  ? 'I don’t know that name yet. Choose who, or type the address.'
+                  : 'Choose who, then say how much.',
               { k: 'people', ...(asset ? { asset } : {}) },
               'Choose who',
               'person',

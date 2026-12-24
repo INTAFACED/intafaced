@@ -14,6 +14,10 @@ export const BETA_SHORTCUT_PREFIX = 'INTAFACED_BETA_SHORTCUT_';
 export const BETA_REMEMBER_DAYS_ENV = `${BETA_SHORTCUT_PREFIX}REMEMBER_DAYS` as const;
 /** `trusted`: a sign-in from a new browser needs no mailed code. */
 export const BETA_NEW_DEVICE_ENV = `${BETA_SHORTCUT_PREFIX}NEW_DEVICE` as const;
+/** `full`: every account may do what a fully verified one may. What is on record about a person stays as it is. */
+export const BETA_LEVEL_ENV = `${BETA_SHORTCUT_PREFIX}LEVEL` as const;
+/** `skip`: a signed-in person isn't asked a second time who they are. The Rust services read it in `crates/service-kit/src/env.rs`. */
+export const BETA_CONFIRM_ENV = `${BETA_SHORTCUT_PREFIX}CONFIRM` as const;
 /** The key of the front behind the outer login. A ticket signed with it says who passed that login, and is the sign-in. */
 export const BETA_OUTER_LOGIN_KEY_ENV = `${BETA_SHORTCUT_PREFIX}OUTER_LOGIN_KEY` as const;
 /** The TEST person whose answers stand for the sign-up questions the beta doesn't ask, as JSON. */
@@ -34,6 +38,8 @@ const KNOWN: ReadonlySet<string> = new Set([
   BETA_OUTER_LOGIN_KEY_ENV,
   BETA_TEST_PERSON_ENV,
   BETA_TEST_WALLET_ENV,
+  BETA_LEVEL_ENV,
+  BETA_CONFIRM_ENV,
 ]);
 
 const testPersonSchema = z
@@ -87,16 +93,19 @@ export function betaShortcutIssues(env: Env = process.env): string[] {
   const issues = set.filter((key) => !KNOWN.has(key)).map((key) => `${key} is not a shortcut this build knows`);
   if (isSet(env[BETA_REMEMBER_DAYS_ENV]) && rememberDays(env) === null)
     issues.push(`${BETA_REMEMBER_DAYS_ENV} must be whole days from 1 to ${BETA_REMEMBER_DAYS_MAX}`);
-  if (isSet(env[BETA_NEW_DEVICE_ENV]) && env[BETA_NEW_DEVICE_ENV] !== 'trusted')
-    issues.push(`${BETA_NEW_DEVICE_ENV} must be exactly trusted`);
+  for (const [key, word] of [
+    [BETA_NEW_DEVICE_ENV, 'trusted'],
+    [BETA_LEVEL_ENV, 'full'],
+    [BETA_CONFIRM_ENV, 'skip'],
+    [BETA_TEST_WALLET_ENV, 'no-passkey'],
+  ] as const)
+    if (isSet(env[key]) && env[key] !== word) issues.push(`${key} must be exactly ${word}`);
   const key = env[BETA_OUTER_LOGIN_KEY_ENV];
   if (isSet(key) && key.trim().length < MIN_KEY_LENGTH)
     issues.push(`${BETA_OUTER_LOGIN_KEY_ENV} must be at least ${MIN_KEY_LENGTH} characters`);
   if (isSet(env[BETA_TEST_PERSON_ENV]) && testPerson(env) === null)
     issues.push(`${BETA_TEST_PERSON_ENV} must be a person labelled TEST with a legalName, a country and a dateOfBirth`);
   if (isSet(key) !== isSet(env[BETA_TEST_PERSON_ENV])) issues.push(`${BETA_OUTER_LOGIN_KEY_ENV} and ${BETA_TEST_PERSON_ENV} go together`);
-  if (isSet(env[BETA_TEST_WALLET_ENV]) && env[BETA_TEST_WALLET_ENV] !== 'no-passkey')
-    issues.push(`${BETA_TEST_WALLET_ENV} must be exactly no-passkey`);
   return issues;
 }
 
@@ -109,6 +118,9 @@ export interface BetaShortcuts {
   /** Seconds a browser is remembered, or null where the ordinary limits hold. */
   readonly rememberSeconds: number | null;
   readonly trustNewDevice: boolean;
+  /** The level every account is let in at, or null where it needs its own. */
+  readonly openLevel: 'full' | null;
+  readonly skipConfirm: boolean;
   /** Who passed the outer login is signed in by it, and a new account takes the TEST person's answers. */
   readonly outerLogin: { readonly key: string; readonly person: BetaTestPerson } | null;
   readonly testWalletWithoutPasskey: boolean;
@@ -124,6 +136,8 @@ export function betaShortcuts(env: Env = process.env): BetaShortcuts {
     rememberSeconds: days === null ? null : days * 86_400,
     trustNewDevice: env[BETA_NEW_DEVICE_ENV] === 'trusted',
     outerLogin: isSet(key) && person ? { key: key.trim(), person } : null,
+    openLevel: env[BETA_LEVEL_ENV] === 'full' ? 'full' : null,
+    skipConfirm: env[BETA_CONFIRM_ENV] === 'skip',
     testWalletWithoutPasskey: env[BETA_TEST_WALLET_ENV] === 'no-passkey',
   };
 }

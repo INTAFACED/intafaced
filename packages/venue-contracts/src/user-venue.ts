@@ -1022,6 +1022,8 @@ export interface UserVenueDeposit {
   readonly required: number;
   readonly reason: 'below_minimum' | null;
   readonly seenAt: Date;
+  /** When it is credited. Absent: the venue doesn't know. */
+  readonly arrivesAt?: Date;
   readonly explorerUrl: string | null;
 }
 
@@ -1508,6 +1510,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
   readonly proofLevel: 'simulator' | 'partner-sandbox' | 'live';
   /** Play money at the real market's prices: every balance and order here is practice, never money a person can lose or take out. */
   readonly practice?: true;
+  /**
+   * External: This venue itself shows every account to anybody who knows its wallet address (Hyperliquid's `info` endpoint takes any
+   * `user`). On a venue that doesn't say so, an account is shown only to the person whose wallet it is.
+   */
+  readonly publicAccounts?: true;
   readonly figureStaleAfterMs?: number;
   readonly agentValidityMaxMs?: number;
   readonly namedAgentsOnMain?: number;
@@ -1732,7 +1739,7 @@ export interface UserVenue {
   builderClaims?(builder: string): Promise<AsOf<readonly UserVenueBuilderClaim[]>>;
   builderAccountMode?(builder: string): Promise<AsOf<VenueBuilderAccountMode>>;
   agents(account: UserVenueAccount): Promise<AsOf<readonly UserVenueAgent[]>>;
-  leverage(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueLeverage | null>>;
+  leverage(account: UserVenueAccount, symbol: string, opts?: { readonly fresh?: boolean }): Promise<AsOf<UserVenueLeverage | null>>;
 
   leverageChange?(
     account: UserVenueAccount,

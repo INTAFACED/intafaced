@@ -16,7 +16,10 @@ import { otherTraderRun, testDeposit, otherTraderKey, venueRecord } from './venu
 // door, each signed by a TEST key derived from a public name. Every figure the TEST venue reports is TEST.
 const J = 'J-derivatives-17';
 const TEST_VENUE = stackUrl('test-venue');
-const key = privateKeyToAccount(keccak256(toHex(`intafaced TEST venue journey trader ${J} ${process.env.JOURNEY_RUN_ID ?? 'local'}`)));
+// Each try has a wallet, a buyer and order keys of its own. With the first try's keys the TEST venue answers a second try's
+// orders with the first one's, so it found no new fill and could never pass, whatever had stopped the first (#17383).
+const RUN = `${process.env.JOURNEY_RUN_ID ?? 'local'}-${process.env.TEST_WORKER_INDEX ?? '0'}`;
+const key = privateKeyToAccount(keccak256(toHex(`intafaced TEST venue journey trader ${J} ${RUN}`)));
 const owner = key.address.toLowerCase();
 const signer = { role: 'owner', address: owner };
 
@@ -110,7 +113,7 @@ const sell = async () => {
     price: '59990',
     timeInForce: 'GTC',
     reduceOnly: false,
-    clientOrderKey: `order:${J}:${process.env.JOURNEY_RUN_ID ?? 'local'}:${(orders += 1)}`,
+    clientOrderKey: `order:${J}:${RUN}:${(orders += 1)}`,
     builderFee: null,
   });
   expect(sent.prepared.builderFee, 'the door signs our builder fee into the order').not.toBeNull();
@@ -246,7 +249,7 @@ test(`${J} #1 opens recon for a period: the venue's builder fees against the led
   // and #3 one each) and #4's direct one, 0.01 BTC each. The seeded ladder is shared by the whole shard, and
   // J-cex-spot-01-venue #8 sells into every bid, so this file after it on one stack found no bid and its sells rested
   // unfilled (run 42991377597, shard 28, twice).
-  const buyer = `${J}-buyer-${process.env.JOURNEY_RUN_ID ?? 'local'}`;
+  const buyer = `${J}-buyer-${RUN}`;
   await testDeposit(otherTraderKey(buyer).address, 'USDC', '10000', `seed:${buyer}:USDC`);
   const bid = await otherTraderRun(buyer, {
     kind: 'place_order',
@@ -488,7 +491,7 @@ test(`${J} #4 opens the routed-volume recon: volume by venue against the builder
     price: '59990',
     timeInForce: 'GTC',
     reduceOnly: false,
-    clientOrderKey: `direct:${J}:${process.env.JOURNEY_RUN_ID ?? 'local'}`,
+    clientOrderKey: `direct:${J}:${RUN}`,
     builderFee: { builder: status.builder.address, feeBps },
   };
   const prep = await testVenue('/prepare', { account: await account(), signer, intent });

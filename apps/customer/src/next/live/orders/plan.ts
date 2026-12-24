@@ -126,7 +126,7 @@ export const newDraft = () => draftId(Date.now(), counter++);
 
 export const first = (problems: readonly Found[]): Refusal | null => {
   const worst = problems.find((one) => one.weight === 'stops');
-  return worst ? { refused: worst.code, words: worst.words } : null;
+  return worst ? { refused: worst.code, words: worst.words, ...(worst.allow ? { allow: worst.allow } : {}) } : null;
 };
 
 export const MOVED: Refusal = {

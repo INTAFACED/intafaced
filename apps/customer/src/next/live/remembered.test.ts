@@ -1,0 +1,94 @@
+// @vitest-environment happy-dom
+/** What stands on the page from the last visit. */
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { forgetDeviceSessionKeys } from '../../shared/device-session-key';
+import type { Known, Live } from '../plug';
+import { cell } from './cell';
+import { createRemembered } from './remembered';
+import type { Store } from './store';
+
+const here = <T>(first: T): Store<T> & { set(next: T): void } => {
+  let now = first;
+  const all = new Set<() => void>();
+  return {
+    read: () => now,
+    watch: (f) => {
+      all.add(f);
+      return () => void all.delete(f);
+    },
+    set(next) {
+      now = next;
+      for (const f of all) f();
+    },
+  };
+};
+const NOW = Date.now();
+const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: NOW });
+/** One visit: who is signed in, with which wallet, at which exchange, and what the services have said so far. */
+function visit(user: string | null, wallet: string | null = '0xann', venue: string | null = 'one') {
+  const [userId, walletNow, venueNow, sum] = [here(user), here(wallet), here(venue), cell<string>()];
+  const { remembered, start } = createRemembered({ userId, wallet: (get) => get(walletNow), venue: (get) => get(venueNow) });
+  const shown: Live<string> = remembered('sum', sum, { stays: true });
+  const plain: Live<string> = remembered('plain', sum);
+  return { userId, walletNow, venueNow, sum, shown, plain, leave: start() };
+}
+beforeEach(() => {
+  const first = visit('ann');
+  first.sum.set(known('100'));
+  first.leave();
+});
+afterEach(() => localStorage.clear());
+
+it('stands at once as an old figure with its time, and goes as soon as the new one is there', () => {
+  const back = visit('ann', null, null);
+  expect(back.shown.read()).toEqual({ is: 'old', value: '100', at: NOW });
+  back.sum.set(known('90'));
+  expect(back.shown.read()).toMatchObject({ is: 'known', value: '90' });
+  back.leave();
+});
+
+it('stays where the newest answer can’t be read only if it was asked to', () => {
+  const back = visit('ann');
+  back.sum.set({ is: 'unknown', why: 'It could not be read.' });
+  expect(back.shown.read()).toMatchObject({ is: 'old', value: '100' });
+  expect(back.plain.read()).toEqual({ is: 'unknown', why: 'It could not be read.' });
+  back.leave();
+});
+
+// Catches: the money of the last person who used this browser on the page of the next one, for as long as theirs is being read.
+it('shows nothing to a visitor, to somebody else, for another wallet, for none, or for another exchange', () => {
+  for (const one of [visit(null), visit('ben'), visit('ann', '0xother'), visit('ann', ''), visit('ann', '0xann', 'two')]) {
+    expect(one.shown.read()).toEqual({ is: 'loading' });
+    one.leave();
+  }
+});
+
+it('leaves nothing behind for the next person who signs in here, nor after signing out', () => {
+  visit('ben').leave();
+  expect(visit('ann').shown.read()).toEqual({ is: 'loading' });
+
+  const again = visit('ann');
+  again.sum.set(known('100'));
+  forgetDeviceSessionKeys();
+  again.userId.set(null);
+  again.leave();
+  expect(Object.keys(localStorage).filter((name) => name.includes('last-seen'))).toEqual([]);
+});
+
+// Catches: $11,000 falling to $17 and coming back while trading had answered and the wallet hadn't.
+it('keeps the last whole sum while the newest answer still lacks a part', () => {
+  const now = cell<{ free: string; all?: string }>();
+  const make = () =>
+    createRemembered({ userId: here<string | null>('ann'), wallet: () => '0xann', venue: () => 'one' }).remembered('whole', now, {
+      fill: (_get, one, last) => (one.all === undefined && last.all !== undefined ? { ...one, all: last.all } : null),
+    });
+  localStorage.setItem(
+    'intafaced.next.ann.last-seen',
+    JSON.stringify({ wallet: '0xann', venue: 'one', all: { whole: { value: { free: '5', all: '11000' }, at: NOW - 1 } } }),
+  );
+  const shown = make();
+  now.set(known({ free: '17' }));
+  expect(shown.read()).toEqual({ is: 'old', value: { free: '17', all: '11000' }, at: NOW - 1 });
+  now.set(known({ free: '17', all: '11017' }));
+  expect(shown.read()).toMatchObject({ is: 'known', value: { all: '11017' } });
+});

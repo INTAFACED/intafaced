@@ -6,6 +6,8 @@ import type { Dec, Draft, Market, Plug, Side, Size } from '../../../plug';
 import { cmp, div, isDec, min, max, mul, round, toStep } from '../../../base/dec';
 import { useFeed, useOnline, usePlug, usePosition, useQuote, useShell, val } from '../core';
 
+/** Every order that opens asks about the part it adds to a trade that has a stop: that part gets it too, unless somebody says no. */
+export const asMeant = (d: Draft): Draft => (d.do === 'open' && !d.closesOnly && !d.cover ? { ...d, cover: 'as meant' } : d);
 export const valid = (v: string) => isDec(v) && cmp(v, '0') > 0;
 export const times = (a: Dec, b: Dec) => mul(a, b, 'half-up');
 export const shifted = (m: Market, mark: Dec, factor: Dec) => {
@@ -91,7 +93,7 @@ export function usePlan(m: Market) {
   const [lasts, lastsFor] = useState<'rests' | 'maker only' | 'now or never' | 'time'>('rests');
   const [expiry, expires] = useState('');
   const until = Date.parse(expiry);
-  const [protect, protectTo] = useState(m.kind === 'perp'),
+  const [protected0, protectTo] = useState<boolean | null>(null),
     [reduce, reduceTo] = useState(false);
   const takeOver = useEffectEvent(() => {
     if (shell.limit?.market === m.id) {
@@ -137,9 +139,11 @@ export function usePlan(m: Market) {
   const reference = when ?? ref;
   // A stop that comes after the liquidation is none to follow: the ticket starts with one that works.
   const theirStop = pos?.side === side ? coverage(pos) : null;
+  // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
+  const protect = protected0 ?? (m.kind === 'perp' && !theirStop?.status.startsWith('Partial'));
   const stopValue =
     stop ??
-    (theirStop?.status === 'After liquidation' ? null : theirStop?.trigger) ??
+    (theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null))) ??
     (reference && valid(reference) ? stopPrice(m, reference, side) : '');
   const targetValue = targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
   // The position took its target with it: the ticket doesn't go on asking for one.
@@ -221,7 +225,7 @@ export function usePlan(m: Market) {
       enableTarget(false);
       kindTo(options.kind);
       unitTo('quote');
-      protectTo(m.kind === 'perp');
+      protectTo(null);
       processed.current = d;
     }
   }, [shell.accepted, m.id, m.kind, options.kind]);
@@ -270,6 +274,7 @@ export function usePlan(m: Market) {
     ...(when != null ? { when } : kind === 'limit' ? { lasts: lasts === 'time' ? { until } : lasts } : {}),
     stop: protect ? stopValue : 'none',
     target: targetValue || 'none',
+    ...(protected0 === false && m.kind === 'perp' ? { cover: 'no' } : {}),
   });
   const draft: Draft | null = invalid
     ? null

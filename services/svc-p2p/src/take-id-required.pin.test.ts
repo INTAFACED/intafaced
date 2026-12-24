@@ -1,5 +1,5 @@
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { P2P_TRADES_TAKE } from '@intafaced/contracts/p2p-procedures';
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { P2pError, P2pService } from './p2p-service.js';

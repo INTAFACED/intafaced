@@ -1,8 +1,8 @@
 /** The whole market as one picture. Every market is a small drop: the further to the side, the further it went today; the higher, the more unusual that is for it. */
 import { memo, useMemo, useState, type JSX } from 'react';
-import type { Asset } from '../../plug/markets.ts';
+import type { Asset, PathPoint, Paths } from '../../plug/markets.ts';
 import { Face, Moved, Price, pct, useSize } from '../columns/kit.tsx';
-import { Way } from './parts.tsx';
+import { SmallOf } from './small.tsx';
 import { brief } from './stage.tsx';
 
 export interface Dot {
@@ -135,7 +135,7 @@ export const Field = memo(function Field({
   over: string | null;
   hover(id: string | null): void;
   pick(id: string): void;
-  paths: Readonly<Record<string, readonly { t: number; v: number }[]>> | null;
+  paths: Paths | null;
 }): JSX.Element {
   const [box, { w, h }] = useSize<HTMLDivElement>(),
     all = useMemo(() => (w > 60 && h > 60 && dots.length ? lay(dots, w, h, on) : null), [dots, w, h, on]),
@@ -206,7 +206,7 @@ export const Field = memo(function Field({
   );
 });
 /** What the hand lies on: its day as a line, and how that compares. */
-function Card({ l, w, h, path }: { l: Laid; w: number; h: number; path: readonly { v: number }[] | undefined }): JSX.Element {
+function Card({ l, w, h, path }: { l: Laid; w: number; h: number; path: readonly PathPoint[] | undefined }): JSX.Element {
   const { a, day, times, volume, usual } = l.d,
     left = l.x + l.r + 12 + 226 > w ? l.x - l.r - 12 - 226 : l.x + l.r + 12,
     top = Math.max(4, Math.min(h - 146, l.y - 62));
@@ -217,7 +217,7 @@ function Card({ l, w, h, path }: { l: Laid; w: number; h: number; path: readonly
         <b>{a.name ?? a.symbol}</b>
         <Moved id={a.main} />
       </p>
-      <Way path={path} w={206} h={44} fill tone={day < 0 ? 'down' : 'up'} />
+      <SmallOf id={a.main} path={path} kind="tile" tone={day < 0 ? 'down' : 'up'} />
       <p>
         <b>
           <Price id={a.main} />

@@ -1114,6 +1114,8 @@ export async function round(paths = betaPaths(), io = {}) {
   log(paths, chain.line);
   const settingsNew = settingsChanged(paths, paidCeiling);
   const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
+  // Noted as this round starts: a venue chosen while the stack is being launched isn't what it runs on, and the next round has to see that.
+  const startsOn = settingsLine(paths, paidCeiling);
   const whole = chain.fresh || settingsNew;
   const halfBuilt = readJson(path.join(paths.state, 'build-stamp.json'), {})?.head === null;
   const moves = step === 'update' || resumed || (prev.state === 'up' && (prev.sha !== head || halfBuilt));
@@ -1223,7 +1225,7 @@ export async function round(paths = betaPaths(), io = {}) {
       await sleep(DOWN_RETRY_MS);
       launched = await launch();
     }
-    if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
+    if (launched === 0) fs.writeFileSync(paths.settings, `${startsOn}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
     for (const l of check.lines) log(paths, `check: ${l}`);
     if (!check.ok) {

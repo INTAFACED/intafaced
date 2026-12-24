@@ -53,6 +53,8 @@ export interface House {
 export const HouseIs = createContext<House>(null as never);
 export const ColIs = createContext<Col>({ lane: 'home', at: 0, pick: null, span: 1, rows: 40, next: null, from: null });
 export const usePlug = (): Plug => useContext(HouseIs).plug;
+/** For drawing only: the sum and what is owned, from the last visit until the newest are there. A form, a review or a sentence takes them from the plug. */
+export const seenOf = (plug: Plug): Pick<Plug, 'account' | 'holdings'> => plug.seen ?? plug;
 export const useCol = (): Col => useContext(ColIs);
 /** Opens a page beside this one. */
 export function useOpen(): (id: string, page: Page | null, walk?: boolean) => void {
@@ -62,6 +64,8 @@ export function useOpen(): (id: string, page: Page | null, walk?: boolean) => vo
 }
 const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 export const useKnown = <T,>(live: Live<T> | undefined): T | null => known(useLive<T>(live ?? NEVER));
+/** For whatever says something of a longer time than a week. An account that is only watched has no more than that week. */
+export const everyTrade = (plug: Plug): Plug['trades'] => plug.money?.trades ?? plug.trades;
 let shelfOf: { from: readonly Market[]; by: Map<string, Market> } | null = null;
 export function marketsBy(plug: Plug): Map<string, Market> {
   const list = known(plug.markets.read()) ?? [];

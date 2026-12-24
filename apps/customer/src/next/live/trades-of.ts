@@ -32,23 +32,34 @@ export function untoldOf(fills: readonly VenueFill[]): Untold[] {
   return ends;
 }
 
+function byMarket<T extends { readonly symbol: string }>(rows: readonly T[]): Map<string, T[]> {
+  const by = new Map<string, T[]>();
+  for (const one of rows) {
+    const known = by.get(one.symbol);
+    if (known) known.push(one);
+    else by.set(one.symbol, [one]);
+  }
+  return by;
+}
+/** What the order was that ended it. The exchange itself closing one for other reasons than its loss has no word here. */
+const ENDS: Record<NonNullable<VenueFill['origin']>, Trade['ended']> = {
+  user: 'by hand',
+  stop: 'stop',
+  take_profit: 'target',
+  liquidation: 'liquidation',
+  adl: 'unknown',
+};
 /**
  * One trade is everything between flat and flat. Only one whose first fill the venue showed from flat is told: what
  * began before the fills we read has an entry nobody here knows. What it earned counts its fees and the funding of its own time.
  */
-export function tradesOf(
-  fills: readonly VenueFill[],
-  payments: readonly VenueFundingPayment[],
-  ended: ReadonlyMap<string, 'stop' | 'target'>,
-): Trade[] {
+export function tradesOf(fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): Trade[] {
+  // months of both are thousands of rows, so each is read once and lies with its market
+  const paid = byMarket(payments.map((one) => ({ symbol: one.symbol, at: Date.parse(one.periodAt), amount: dec(one.amount) ?? ZERO })));
   const fundingIn = (market: string, from: number, to: number) =>
-    payments
-      .filter((one) => one.symbol === market && Date.parse(one.periodAt) >= from && Date.parse(one.periodAt) <= to)
-      .reduce((sum, one) => add(sum, dec(one.amount) ?? ZERO), ZERO);
+    (paid.get(market) ?? []).reduce((sum, one) => (one.at >= from && one.at <= to ? add(sum, one.amount) : sum), ZERO);
   const done: Trade[] = [];
-  const by = new Map<string, VenueFill[]>();
-  for (const one of fills) by.set(one.symbol, [...(by.get(one.symbol) ?? []), one]);
-  for (const [market, rows] of by) {
+  for (const [market, rows] of byMarket(fills)) {
     rows.sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt));
     let open: {
       first: VenueFill;
@@ -106,7 +117,7 @@ export function tradesOf(
           openedAt,
           closedAt,
           result: str(add(open.result, fundingIn(market, openedAt, closedAt))),
-          ended: (one.venueClientOrderId && ended.get(one.venueClientOrderId)) || 'by hand',
+          ended: one.origin ? ENDS[one.origin] : 'unknown',
         });
       }
       // the rest of a fill that turned opened another trade, whose own fee the venue doesn't tell apart

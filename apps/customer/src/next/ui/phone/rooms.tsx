@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } 
 import { add, cmp, isZero, min, round, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Market } from '../../plug.ts';
+import type { Dec, Market, Trade } from '../../plug.ts';
 import type { Asset, Back, Board, Figures } from '../../plug/markets.ts';
 import type { ActivityAsk, Line as Told, Where } from '../../plug/money.ts';
 import { Made, sharesOf, swapped } from '../columns/home.tsx';
@@ -17,6 +17,7 @@ import {
   biggest,
   cash,
   day,
+  everyTrade,
   hour,
   many,
   pct,
@@ -26,7 +27,8 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
-import { Why, summed, useGap, useWhy } from '../columns/state.tsx';
+import { Did, Why, summed, useGap, useWhy } from '../columns/state.tsx';
+import { lastOf, madeBy, onlyFee, partOf } from '../columns/trade-line.ts';
 import { baseOf, known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { Lens, Way } from '../glass/parts.tsx';
@@ -254,7 +256,11 @@ export function MarketsList({
               ? `None of these rose ${WHEN[back]}.`
               : sort === 'far'
                 ? 'What is usual here isn’t known yet.'
-                : 'Your list is empty.'}
+                : sort === 'yours'
+                  ? 'Your list is empty.'
+                  : buy
+                    ? 'No coin can be bought here right now. You can still trade its price: open it in Markets.'
+                    : 'Nothing of this kind is traded here right now.'}
         </p>
       ) : !all.length ? (
         <Why what="The markets" of={[plug.daily?.assets]} />
@@ -546,7 +552,7 @@ export function MoneyRoom(): JSX.Element {
         <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
           {people.slice(0, 4).map((p) => (
             <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
-              <i>{(p.name ?? '0x').slice(0, p.name ? 1 : 2).toUpperCase()}</i>
+              {p.name ? <i>{[...p.name][0]!.toUpperCase()}</i> : <Sign of="person" />}
               <b>{p.name ?? `${p.address.slice(0, 6)}…`}</b>
               <small>{p.lastSent ? when(p.lastSent) : ''}</small>
             </button>
@@ -631,7 +637,10 @@ export function ActivityRoom(): JSX.Element {
     [many, more] = useState(40),
     a = useKnown(plug.money?.activity({ what })),
     days = useKnown(plug.money?.days?.('1M', 'day')),
+    trades = useKnown(everyTrade(plug)),
     [on, pick] = useState<number | null>(null);
+  const byId = useMemo(() => new Map((trades ?? []).map((t) => [t.id, t])), [trades]),
+    last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
   const lines = a?.lines ?? [],
     shown = lines.slice(0, many),
     cut = lines.length > shown.length || !!a?.more,
@@ -683,7 +692,7 @@ export function ActivityRoom(): JSX.Element {
       </div>
       {by.map((d, i) => {
         const date = new Date(d.lines[0]!.at).toDateString(),
-          booked = what === 'all' ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
+          booked = what === 'all' || what === 'trades' ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
           whole = !!booked || !(cut && i === by.length - 1),
           sum = booked ?? (what === 'money' ? '0' : summed(d.lines.filter((l) => !MOVED.has(l.what))));
         return (
@@ -700,7 +709,7 @@ export function ActivityRoom(): JSX.Element {
                   }}
                 />
               ) : (
-                <OneLine key={r[0]!.id} l={r[0]!} />
+                <OneLine key={r[0]!.id} l={r[0]!} trade={r[0]!.trade ? byId.get(r[0]!.trade) : undefined} last={last.has(r[0]!.id)} />
               ),
             )}
           </Pane>
@@ -744,11 +753,19 @@ function rowsOf(lines: readonly Told[], alone: boolean): (readonly Told[])[] {
   return out;
 }
 /** What happened, how large and at which price under it; at the right what it brought, and when. An order that only opened cost its fee and lost nothing, so it says that. */
-const OneLine = memo(function OneLine({ l }: { l: Told }): JSX.Element {
+const OneLine = memo(function OneLine({
+  l,
+  trade,
+  last,
+}: {
+  l: Told;
+  trade: Trade | undefined;
+  /** It stands for the whole trade. */ last: boolean;
+}): JSX.Element {
   const plug = usePlug(),
     b = l.market ? baseOf(plug, l.market) : null,
     x = swapped(plug, l),
-    opens = /opened|increased/.test(l.words),
+    part = partOf(l, trade, last),
     at = /^([\d.,]+) at ([\d.,]+)$/.exec(plain(l.more ?? ''));
   const sub = at ? `${many(at[1]!.replace(/,/g, ''), 5)}${b ? ` ${b}` : ''} at ${plainPrice(at[2]!)}` : plain(l.more ?? '');
   return (
@@ -761,8 +778,10 @@ const OneLine = memo(function OneLine({ l }: { l: Told }): JSX.Element {
       b={
         x ? (
           ''
-        ) : opens ? (
+        ) : onlyFee(l, trade, part) ? (
           <span className="dim">{l.fee && !isZero(l.fee) ? `${cash(l.fee)} fee` : ''}</span>
+        ) : l.what === 'trade' ? (
+          <Did of={madeBy(l, trade, part)} />
         ) : (
           <Made what={l.what} words={l.words} amount={l.amount} />
         )

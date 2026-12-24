@@ -10,7 +10,7 @@ import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import type { Known, Live, MarketId, Plug, Preview, Refused, Who } from '../plug';
+import type { Known, Live, MarketId, Plug, Preview, Range, Refused, Who } from '../plug';
 import { createAccess, type Allow } from './access';
 import { createAlerts } from './alerts';
 import { cell } from './cell';
@@ -30,6 +30,7 @@ import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
 import { coinOf } from './orders/words';
 import { createRest } from './rest';
+import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
@@ -57,6 +58,10 @@ const orders = createOrders({
   whole: account.whole,
   depth: market.depth,
   offer: (what) => offer(what),
+  tradingFirst() {
+    const now = access.now.read();
+    return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === 'trading');
+  },
   soFar: (one) => {
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
@@ -283,6 +288,28 @@ const ownRules = createRules({
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
+/** What stands on the page from the last visit until the newest answers are there. */
+const { remembered, start: remember } = createRemembered({
+  userId,
+  wallet(get) {
+    const { address, unknown } = get(owner);
+    return address ?? (unknown ? null : '');
+  },
+  venue: (get) => get(venueStatus).up?.venue.id ?? null,
+});
+const seenAccount = remembered('account', money.ownAccount, {
+  stays: true,
+  // trading answers first: until the other places did, the sum is still the last one that was whole
+  fill: (get, now, last) =>
+    now.everything === undefined && last.everything !== undefined && get(money.have).is === 'loading'
+      ? { ...now, everything: last.everything }
+      : null,
+  // what it did "today" is only true today
+  keep: (now) => (now.everything === undefined ? null : { ...now, today: null }),
+});
+const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', money.holdings, { stays: true }) };
+const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -300,10 +327,11 @@ const plug: Plug = {
   candles: market.candles,
   lately: market.lately,
   account: money.ownAccount,
-  worth: then.worth,
+  worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,
   changeUntil: then.changeUntil,
   holdings: money.holdings,
+  seen,
   money: withMoves(moneyWith(sending.money), sending),
   positions: account.positions,
   orders: account.orders,
@@ -352,7 +380,7 @@ const plug: Plug = {
 export function openPlug(): { plug: Plug; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
-  const stops = [startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
+  const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
   return {
     plug,
     stop() {

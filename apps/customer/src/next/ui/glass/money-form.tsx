@@ -28,6 +28,7 @@ import {
   when,
   type Step,
 } from '../columns/kit.tsx';
+import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { useReview } from '../columns/sure.tsx';
@@ -470,7 +471,8 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
     </>
   );
 }
-const ASKS: Record<string, string> = { code: 'a code', signature: 'your signature' };
+/** Whether a code is needed is known only once our service answers, so it is said as what may come. */
+const asksFor = (needs: readonly string[]): string => `your signature${needs.includes('code') ? ', and a code if you’re asked' : ''}`;
 function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JSX.Element | null {
   if (!way) return null;
   const fee = v?.fee ?? way.fee;
@@ -487,7 +489,7 @@ function Costs({ way, v }: { way: Way | undefined; v: MoneyPreview | null }): JS
       <Fact name="Takes about">
         {way.takes === null ? 'Not known' : way.takes < 90 ? `${way.takes} seconds` : `${Math.round(way.takes / 60)} minutes`}
       </Fact>
-      {way.needs.length ? <Fact name="Asks you for">{way.needs.map((x) => ASKS[x]).join(' and ')}</Fact> : null}
+      {way.needs.length ? <Fact name="Asks you for">{asksFor(way.needs)}</Fact> : null}
     </>
   );
 }
@@ -506,7 +508,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
     bad = v?.problems.find((p) => p.weight === 'stops') ?? v?.problems[0],
     ok = !!d && bad?.weight !== 'stops',
     [to, type] = useState(''),
-    stranger = !!t.who && !people.some((p) => p.address === t.who!.address),
+    stranger = !!t.who && !personAt(people.slice(0, 5), t.who.address),
     [fresh, show] = useState(false),
     name = !looksUpNames(plug) && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
     stays = staysHome(plug);
@@ -534,7 +536,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
           >
             <Dot name={p.name ?? p.address} />
             <b>{p.name ?? short(p.address)}</b>
-            <small>{p.times === 1 ? 'once' : `${p.times} times`}</small>
+            <small>{p.times === 0 ? 'new' : p.times === 1 ? 'once' : `${p.times} times`}</small>
           </button>
         ))}
         <button
@@ -551,7 +553,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
               <path d="M8 3.500v9M3.500 8h9" />
             </svg>
           </i>
-          <b>{stranger ? short(t.who!.address) : 'New'}</b>
+          <b>{stranger ? (nameAt(people, t.who!.address) ?? short(t.who!.address)) : 'New'}</b>
           <small>{stranger ? 'new' : 'address'}</small>
         </button>
       </div>
@@ -573,6 +575,9 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
         </label>
       ) : null}
       {name && !t.who ? <Trouble>{PASTE}</Trouble> : null}
+      {t.who ? (
+        <Called key={t.who.address} address={t.who.address} className="m-line" wrong={(words) => <Trouble>{words}</Trouble>} />
+      ) : null}
       <Amount
         text={t.text}
         set={(text) => set({ text })}
@@ -658,7 +663,7 @@ function SendForm({ t, set, go }: Forms): JSX.Element {
       ))}
       {t.who ? (
         <div className="columns m-past">
-          <Between to={t.who.address} name={t.who.name} />
+          <Between to={t.who.address} name={nameAt(people, t.who.address, t.who.name)} />
         </div>
       ) : null}
     </>
@@ -781,7 +786,7 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
     must = useMust(draft, r),
     asked = !!must.asks,
     ready = awake && must.all;
-  const who = draft.do === 'send' ? known(money.people.read())?.find((x) => x.address === draft.to) : null,
+  const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     m = useMarket(v?.risk?.market),
     ask = useRef<HTMLInputElement>(null),
     box = useRef<HTMLDivElement>(null),
@@ -927,10 +932,8 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
       },
     },
   },
-  why:
-    d.do === 'send'
-      ? 'The money has left, and nobody can take it back. Only the person who got it can send it back to you.'
-      : `The money has left ${AT[d.from]}. You can move it back from ${AT[d.to]}.`,
+  // Also when no answer came, or when it was called back somewhere else.
+  why: 'It can’t be called back from here right now. Activity says where the money is.',
 });
 type Reply = Parameters<Money['reply']>[1];
 function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Reply): Promise<boolean> } {

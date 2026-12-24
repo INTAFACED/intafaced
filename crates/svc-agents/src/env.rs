@@ -389,6 +389,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<AgentsEnv, EnvError> {
     o.blank_string("AGENTS_POLICY_BASELINE", false, None);
     o.blank_int("AGENTS_OWN_TOKEN_LIFETIME_MINUTES", 1, 525_600);
     o.blank_string("AGENTS_OWN_ASSISTANT_MODEL", false, Some(200));
+    o.opt_string("INTAFACED_BETA_SHORTCUT_CONFIRM");
     o.blank_string("AGENTS_REVIEWER_MODEL", false, Some(200));
     o.blank_int("AGENTS_APPROVAL_TTL_SECONDS", 1, 604_800);
     for k in [

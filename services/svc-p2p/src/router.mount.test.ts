@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
-import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
 import { parseAmount } from '@intafaced/ledger-client';
 import { ActionApprovalConsumeError, p2pActionPayloadHash, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { createP2pRouter } from './router.js';

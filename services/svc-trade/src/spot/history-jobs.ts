@@ -1,4 +1,5 @@
-import { createJobHost, type JobHost } from '../futures/job-host.js';
+import { formatAmount } from '@intafaced/ledger-client';
+import { createJobHost, noteJobIdle, wakeJob, type JobHost } from '../futures/job-host.js';
 import type { SqlHistoryDatasets } from './history-datasets.js';
 import type { SqlVenueHistory, VenueTapeLevel, VenueTapePrint } from './venue-history.js';
 
@@ -25,18 +26,33 @@ export interface HistoryJobsHandle {
 }
 
 const IDLE_BUILD_RECHECK_MS = 60_000;
+const IDLE_BOOK_HEARTBEAT_MS = 30_000;
+const IDLE_HISTORY_POLL_MS = 30_000;
+
+function bookSignature(book: { readonly bids: readonly VenueTapeLevel[]; readonly asks: readonly VenueTapeLevel[] }): string {
+  const b = book.bids.map((l) => `${formatAmount(l.price)}:${formatAmount(l.amount)}`).join(',');
+  const a = book.asks.map((l) => `${formatAmount(l.price)}:${formatAmount(l.amount)}`).join(',');
+  return `${b}|${a}`;
+}
 
 async function runVenueHistoryPass(
   deps: Pick<HistoryJobsDeps, 'venue' | 'history' | 'depthLevels' | 'now' | 'onError' | 'venuePrintsPerRead'>,
-  opts: { readonly prints: boolean; readonly book: boolean; readonly build: boolean; readonly skipIdleBuild?: boolean },
-): Promise<{ built: number; kept: number; captured: number; at: Date }> {
+  opts: {
+    readonly prints: boolean;
+    readonly book: boolean;
+    readonly build: boolean;
+    readonly skipIdleBuild?: boolean;
+    readonly lastBooks?: Map<string, { sig: string; writtenAt: number }>;
+  },
+): Promise<{ built: number; kept: number; captured: number; bookChanged: boolean; at: Date }> {
   const venue = deps.venue;
   const at = deps.now ? deps.now() : new Date();
-  if (!venue) return { built: 0, kept: 0, captured: 0, at };
+  if (!venue) return { built: 0, kept: 0, captured: 0, bookChanged: false, at };
   const { venueId, symbols } = await venue.source.listed();
   let built = 0;
   let kept = 0;
   let captured = 0;
+  let bookChanged = false;
   for (const symbol of symbols) {
     const market = { venueId, symbol };
     try {
@@ -50,7 +66,19 @@ async function runVenueHistoryPass(
         kept += marketKept;
       }
       if (opts.book && deps.history.bookIntervalMs !== null) {
-        if (await venue.store.captureBook(market, { ...(await venue.source.book(symbol, deps.depthLevels ?? 20)), at })) captured += 1;
+        const book = await venue.source.book(symbol, deps.depthLevels ?? 20);
+        const key = `${venueId}\u0000${symbol}`;
+        const prev = opts.lastBooks?.get(key);
+        const sig = opts.lastBooks ? bookSignature(book) : '';
+        const changed = !prev || prev.sig !== sig;
+        const stale = !prev || at.getTime() - prev.writtenAt >= IDLE_BOOK_HEARTBEAT_MS;
+        if (!opts.lastBooks || changed || stale) {
+          if (await venue.store.captureBook(market, { ...book, at })) {
+            captured += 1;
+            if (changed) bookChanged = true;
+            opts.lastBooks?.set(key, { sig, writtenAt: at.getTime() });
+          }
+        }
       }
       if (!opts.build || (opts.skipIdleBuild && marketKept === 0)) continue;
       const includeBooks = deps.history.bookIntervalMs !== null;
@@ -71,7 +99,7 @@ async function runVenueHistoryPass(
       deps.onError?.(`spot.history.venue:${symbol}`, err);
     }
   }
-  return { built, kept, captured, at };
+  return { built, kept, captured, bookChanged, at };
 }
 
 export async function runVenueHistoryOnce(
@@ -86,10 +114,15 @@ export function startHistoryJobs(deps: HistoryJobsDeps): HistoryJobsHandle {
   let buildDirty = true;
   let lastBuildDay = '';
   let lastBuildCheckAt = 0;
+  const lastBooks = new Map<string, { sig: string; writtenAt: number }>();
   if (deps.bookIntervalMs !== null) {
     host.every('spot.history.book_capture', deps.bookIntervalMs, async () => {
-      const res = await runVenueHistoryPass(deps, { prints: false, book: true, build: false });
-      if (res.captured > 0) buildDirty = true;
+      const res = await runVenueHistoryPass(deps, { prints: false, book: true, build: false, lastBooks });
+      if (res.captured > 0) {
+        buildDirty = true;
+        if (res.bookChanged) wakeJob('spot.history.datasets');
+      }
+      if (!res.bookChanged) noteJobIdle(IDLE_HISTORY_POLL_MS);
     });
   }
   if (deps.buildIntervalMs !== null) {
@@ -103,6 +136,7 @@ export function startHistoryJobs(deps: HistoryJobsDeps): HistoryJobsHandle {
         lastBuildDay = day;
         lastBuildCheckAt = res.at.getTime();
       }
+      if (res.kept === 0 && res.built === 0 && !buildDirty) noteJobIdle(IDLE_HISTORY_POLL_MS);
     });
   }
   return { host, stop: () => host.stopAll() };

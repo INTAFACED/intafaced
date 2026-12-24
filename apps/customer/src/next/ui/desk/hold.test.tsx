@@ -23,17 +23,21 @@ let answers: (reviewed: Reviewed, underway?: Underway) => Promise<Outcome>;
 /** The exchange says nothing about an order until this is called. */
 let speaks = () => {};
 let silent = false;
+/** What the person hasn't allowed yet. */
+let missing: { words: string; start(): Promise<void> } | null = null;
 /** Read again, and with less known: that is what a slow exchange does to the page. */
 let now: Live<readonly Position[]>;
 const plug = partial<Plug>({
   mode: 'test',
   account: live({}) as never,
   orders: live([]),
+  markets: live([]),
   holds: live([]),
   who: live({ as: 'person', name: null, blocked: null }) as never,
   quote: () => ({ read: () => ({ is: 'loading' }), watch: () => () => {} }),
   async review(draft) {
     if (silent) await new Promise<void>((go) => (speaks = go));
+    if (missing) return { refused: 'next.fee_not_allowed', words: 'Agree to the INTAFACED fee first.', next: missing };
     const all = draft.do === 'close' && draft.share === '1';
     const free = { equity: '1000', free: '900', marginUsed: '100' };
     return {
@@ -92,6 +96,7 @@ beforeEach(async () => {
   localStorage.clear();
   sent.length = 0;
   silent = false;
+  missing = null;
   tell.mockClear();
   now = live([{ ...position, openedAt: null }], 'old');
   answers = async () => ({ result: 'accepted', filled: '0.25', price: '3000', orders: ['a'], protected: false });
@@ -177,4 +182,22 @@ test('a send says where it is, and Escape is always answered', async () => {
   await escape();
   expect(said()).toContain('Already on its way, so it can’t be stopped');
   expect(sent).toHaveLength(2);
+});
+
+// Catches: a first trade that ends at a sentence, with nothing to press but the way back.
+test('what is still to be allowed is one press in the review, and then the same order stands there', async () => {
+  let signs = () => {};
+  const start = vi.fn(() => new Promise<void>((go) => (signs = go)));
+  missing = { words: 'Agree to the fee', start };
+  await act(async () => button('Half').click());
+  await pass(1_000);
+  expect(said()).toContain('Agree to the INTAFACED fee first.');
+  await act(async () => button('Agree to the fee').click());
+  await act(async () => button('Waiting for your wallet').click());
+  expect(start).toHaveBeenCalledTimes(1);
+  missing = null;
+  await act(async () => signs());
+  await pass(1_000);
+  expect(said()).toContain('Confirm close half');
+  expect(sent).toEqual([]);
 });

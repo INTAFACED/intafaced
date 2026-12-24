@@ -57,7 +57,12 @@ const refuseFailed = (why: string): never => {
 
 type UseRow = { user_id: string; session_id: string; trade_id: string; payload_hash: string; live: boolean };
 
-export function createTakeStepUp(deps: { readonly sql: Sql; readonly approvals: ActionApprovalConsumer }): TakeStepUp {
+export function createTakeStepUp(deps: {
+  readonly sql: Sql;
+  readonly approvals: ActionApprovalConsumer;
+  /** The beta with TEST money (`betaShortcuts().skipConfirm`): no confirmation is asked. One that was sent is checked as anywhere. */
+  readonly skip?: boolean;
+}): TakeStepUp {
   const { sql, approvals } = deps;
 
   function sessionOf(caller: TakeStepUpCaller): string {
@@ -140,6 +145,7 @@ export function createTakeStepUp(deps: { readonly sql: Sql; readonly approvals: 
     async assertConfirmed(caller, take, approvalId) {
       const sessionId = sessionOf(caller);
       const id = approvalId?.trim() ?? '';
+      if (!id && deps.skip === true) return;
       if (id) return consume(caller, sessionId, take, id);
       const last = await latest(caller.userId, sessionId);
       if (last === null) return refuseRequired('confirm this order with your authenticator code or passkey');
@@ -152,6 +158,7 @@ export function createTakeStepUp(deps: { readonly sql: Sql; readonly approvals: 
     },
     async window(caller) {
       const sessionId = sessionOf(caller);
+      if (deps.skip === true) return { confirmedUntil: new Date(Date.now() + TAKE_STEP_UP_WINDOW_SECONDS * 1000) };
       const last = await latest(caller.userId, sessionId);
       return { confirmedUntil: last?.live ? last.until : null };
     },

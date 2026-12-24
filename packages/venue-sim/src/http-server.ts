@@ -1135,7 +1135,7 @@ async function route(
       return { claims: sim.claimBuilderFees(str(body, 'builder')), label: 'TEST' };
     case '/test/settle-withdrawals':
       if (body.nonce !== undefined)
-        return { settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), 'done') ? 1 : 0, label: 'TEST' };
+        return { settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), { outcome: 'done' }) ? 1 : 0, label: 'TEST' };
       return { settled: sim.settleWithdrawals(), label: 'TEST' };
     case '/test/set-mark': {
       const price = body.price;

@@ -3,7 +3,9 @@ import { useMemo } from 'react';
 import type { Point } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import { add } from '../../base/dec.ts';
+import { useLive } from '../../base/use-live.ts';
 import type { Dec } from '../../plug.ts';
+import { forPeople } from '../columns/state.tsx';
 import { rangeOf, spanOf, type Span } from '../sheet/moment.ts';
 
 export const fits = (points: readonly Point[] | null, ms: number): number => {
@@ -17,15 +19,25 @@ export function useSpans(all: readonly (readonly [Span, string])[]): readonly (r
     first = useKnown(plug.worth('1Y', 'everything'))?.find((p) => p.v > 0)?.t;
   return useMemo(() => all.filter((_, i) => i < 2 || !first || spanOf(all[i - 1]![0]).ms < Date.now() - first), [first, all]);
 }
+/** That a figure can't be known now, and why, where the reason is one for people. */
+export const notYet = (why: string, what = 'This'): string =>
+  forPeople(why) ? `${what} isn’t known: ${why[0]!.toLowerCase()}${why.slice(1, -1)}` : `${what} can’t be read right now`;
 /** What the span on the line brought. Money that was added or taken out is no gain and no loss, so it is never in it; the share counts it as money that was there. */
 const SAYS: Record<Span, string> = { day: 'today', week: 'in a week', month: 'in a month', quarter: 'in 3 months', year: 'in a year' };
-export function useGain(span: Span): { did: Dec | null; share: Dec | null; word: string } {
+/** `why`: it can't be known now, and this is the reason, in words. */
+export function useGain(span: Span): { did: Dec | null; share: Dec | null; word: string; why: string | null } {
   const plug = usePlug(),
-    c = useKnown(plug.change(rangeOf(span), 'everything')),
+    k = useLive(plug.change(rangeOf(span), 'everything')),
+    c = 'value' in k ? k.value : null,
     points = useKnown(plug.worth(rangeOf(span), 'everything')),
     ms = spanOf(span).ms,
     young = span !== 'day' && fits(points, ms) < ms;
   const did = c ? [c.trading, c.coins, c.funding, c.fees].reduce((x, y) => add(x, y), '0') : null,
     had = c ? Number(c.from) + Math.max(0, Number(c.deposits)) : 0;
-  return { did, share: did && had > 0 ? (Number(did) / had).toFixed(6) : null, word: young ? 'since you began' : SAYS[span] };
+  return {
+    did,
+    share: did && had > 0 ? (Number(did) / had).toFixed(6) : null,
+    word: young ? 'since you began' : SAYS[span],
+    why: k.is === 'unknown' ? k.why : null,
+  };
 }
