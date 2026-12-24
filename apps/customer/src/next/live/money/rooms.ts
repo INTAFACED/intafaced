@@ -40,6 +40,8 @@ interface Told {
   readonly gaps: readonly string[];
   /** The list of the exchange that didn't answer: without it nobody knows what was booked. */
   readonly silent: string | null;
+  /** The same without the lists of what was paid in, which no day's result needs. */
+  readonly unbooked: string | null;
   readonly fills: number;
 }
 /** What no list here tells, by name: a list that didn't answer, a network nobody reads, and what lies before the first line. */
@@ -67,6 +69,7 @@ const told = derive((get): Answer<Told> => {
       trades,
       gaps: missing(get, lists.value),
       silent: lists.value.gaps.find((one) => one.of === 'trading')?.words ?? null,
+      unbooked: lists.value.gaps.find((one) => one.of === 'trading' && !one.came)?.words ?? null,
       fills: lists.value.fills.length,
     },
   };
@@ -120,7 +123,7 @@ const daysFor = perKey((key) => {
     const [now, past] = [get(told), answer(get(everything(range)))];
     if (!has(now)) return now;
     if (!has(past) && past.missing === 'loading') return LOADING;
-    if (now.value.silent !== null) return { missing: 'unread', why: `${now.value.silent}.` };
+    if (now.value.unbooked !== null) return { missing: 'unread', why: `${now.value.unbooked}.` };
     const time = Date.now();
     // what was booked stands in the lists also when nobody knows what everything was worth then
     const first = Math.min(time, ...now.value.rows.map((one) => one.at)) - 1;

@@ -369,7 +369,11 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
           </div>
           {!parts.length && p ? (
             <div className="v-none">
-              <p>Nothing lies here yet. Only you hold the key to this place: coins you buy to own and dollars you add come here.</p>
+              <p>
+                {p.read === 'unknown'
+                  ? 'What lies here can’t be read right now. It is still yours: only you hold the key to this place.'
+                  : 'Nothing lies here yet. Only you hold the key to this place: coins you buy to own and dollars you add come here.'}
+              </p>
               <Offers has={[]} />
             </div>
           ) : null}

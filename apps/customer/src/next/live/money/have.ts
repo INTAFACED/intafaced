@@ -206,7 +206,8 @@ export function haveOf(seen: Seen, now: number): Have {
   const read = seen.wallet.filter((one) => has(one.coins));
   for (const one of seen.wallet) {
     if (!has(one.coins)) gap(`wallet-${one.name}`, 'wallet', `Your wallet on ${one.name} couldn’t be read`);
-    for (const coin of one.unread) gap(`wallet-${one.name}-${coin}`, 'wallet', `${coin} on ${one.name} couldn’t be read`, coin);
+    if (one.unread.length > 2) gap(`wallet-${one.name}-coins`, 'wallet', `${one.unread.length} coins on ${one.name} couldn’t be read`);
+    else for (const coin of one.unread) gap(`wallet-${one.name}-${coin}`, 'wallet', `${coin} on ${one.name} couldn’t be read`, coin);
   }
   const lying = read.flatMap((one) => (has(one.coins) ? one.coins.value : []));
   const inWallet = total(lies('wallet', lying));
