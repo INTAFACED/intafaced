@@ -1,6 +1,7 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
-import { abs, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
+import { abs, add, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
+import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
@@ -206,7 +207,8 @@ export function TradeForm({
     lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5);
   const at = (part: number): Dec =>
       from && m ? toStep(mul(from, String(1 + (up ? -part : part)), 'half-up'), m.priceStep(from), 'half-up') : '',
-    offer = useKept([text, side, limit, m?.id, !!mark], () => (from && m ? at(0.03) : null)),
+    weighs = { value: amount && same ? add(same.value, amount) : amount, equity: account?.equity },
+    offer = useKept([text, side, limit, m?.id, !!mark, !!account], () => (from && m ? at(Number(stopAway('0.03', weighs))) : null)),
     typedStop = typedNumber(stop),
     typedTarget = typedNumber(target),
     /** Something stands there that is no price: nothing else is put in its place. */ unread = less
@@ -439,10 +441,7 @@ export function TradeForm({
             go={go}
             wrong={unread === 'stop' || (trouble?.field === 'stop' && trouble.weight === 'stops')}
             picks={[
-              ['2%', at(0.02)],
-              ['3%', at(0.03)],
-              ['5%', at(0.05)],
-              ['8%', at(0.08)],
+              ...stopsAway(weighs, 4).map((x) => [percent(x), at(Number(x))] as const),
               ...(same?.stop ? [] : [['None', 'none'] as const]),
             ]}
           />
@@ -884,6 +883,7 @@ function One({
     a = useAsset(id),
     m = useMarket(market),
     p = useHeld(market),
+    account = useKnown(plug.account),
     mark = known(useLive(plug.quote(market)))?.mark,
     all = useMarks(a);
   const stops = what === 'stop',
@@ -892,9 +892,9 @@ function One({
     down = stops === up;
   const by = (share: number): Dec =>
       mark && m ? toStep(mul(mark, String(1 + (down ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '',
-    offer = useRef('');
-  if (!offer.current && mark && m) offer.current = by(stops ? 0.05 : 0.1);
-  const from = at ?? now ?? offer.current,
+    weighs = { value: p?.coin ? null : p?.value, equity: account?.equity, room: p?.room },
+    offer = useKept([stops, m?.id, !!mark, !!p, !!account], () => (mark && m ? by(stops ? Number(stopAway('0.05', weighs)) : 0.1) : ''));
+  const from = at ?? now ?? offer,
     [text, set] = useState<string | null>(null),
     value = text ?? from,
     price = good(value);
@@ -912,7 +912,6 @@ function One({
     spot = m?.kind === 'spot',
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     dangers = useKnown(plug.dangers),
-    account = useKnown(plug.account),
     held = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
     usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
     days = share && usual && Number(usual) ? Number(share) / Number(usual) : null;
@@ -991,7 +990,7 @@ function One({
         label="How far away"
         near
         on={value}
-        of={(stops ? [0.02, 0.03, 0.05, 0.08, 0.12] : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [`${Math.round(x * 100)}%`, by(x)] as const)}
+        of={(stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [percent(x), by(Number(x))] as const)}
         set={set}
       />
       <div className="f-if">

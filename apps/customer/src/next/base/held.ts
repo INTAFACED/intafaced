@@ -13,6 +13,8 @@ export interface Held {
   /** Where they got in, or what one of the coin cost. */
   readonly entry: Dec | null;
   readonly leverage: Dec | null;
+  /** How far the price is from liquidation, as a share. */
+  readonly room?: Dec | null;
   readonly stop: Exit | null;
   readonly target: Exit | null;
   /** Its stop fired and still has a part to go. */
@@ -34,6 +36,7 @@ export function heldIn(
       value: p.value,
       entry: p.entry,
       leverage: p.leverage,
+      room: p.room,
       stop: p.stop,
       target: p.target,
       ...(p.fired ? { fired: p.fired } : {}),

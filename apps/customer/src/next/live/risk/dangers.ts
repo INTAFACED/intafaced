@@ -21,6 +21,7 @@ import { exitWrongSide, nearestStep, priceStepOf, stopPastLiquidation } from '..
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
 import { firedWay } from '../../base/fired';
+import { isLarge, stopAway } from '../../base/offer';
 import type { Danger, Draft, Fired, MarketId, Quote, Time } from '../../plug';
 import type { Leaving } from '../../plug/waits';
 import { firedOf } from '../orders/guards';
@@ -78,10 +79,14 @@ function leftUntil(account: HurtAccount, one: VenuePosition): Scaled | null {
   return at === null || mark === null ? null : ratio(one.side === 'long' ? sub(mark, at) : sub(at, mark), mark);
 }
 
-/** The nearest stop that would help, on the market's step. Null: none can be offered. */
-export function shield({ account }: Pick<Around, 'account'>, one: VenuePosition): Draft | null {
+/** 3% away, or closer where that would be a large loss or past half the way to liquidation. On the market's step. Null: none can be offered. */
+export function shield({ account, equity }: Pick<Around, 'account' | 'equity'>, one: VenuePosition): Draft | null {
   const market = account.markets?.find((x) => x.symbol === one.symbol);
-  const wanted = stopToOffer(one);
+  const usual = stopToOffer(one);
+  const mark = dec(one.markPrice) ?? ZERO;
+  const least = dec(stopAway('0.03', { value: str(worth(one)), equity: equity === null ? null : str(equity) })) ?? ZERO;
+  const near = add(mark, times(mark, against(one, least)));
+  const wanted = usual === null ? null : str((dec(usual) ?? ZERO) > near === (one.side === 'long') ? (dec(usual) ?? ZERO) : near);
   if (!market || wanted === null) return null;
   const at = nearestStep(wanted, priceStepOf(market, wanted), 'down');
   const side = one.side === 'long' ? 'buy' : 'sell';
@@ -231,15 +236,15 @@ function ranked(around: Around): Ranked[] {
       const lost = ahead !== null && ahead < ZERO ? -ahead : ZERO;
       // Until the fee is read the way there alone tells whether it is much, so that nobody hears first that it can be left alone.
       const least = ahead ?? toStops(around, one, ZERO);
-      const much = equity !== null && least !== null && -least * 10n > equity;
+      const much = equity !== null && least !== null && isLarge(str(-least), str(equity));
       // what is lost from now on is what somebody asks; that the trade as a whole may still have made something is said beside it, by its name
       const since = whole === null ? '' : ` From its entry it then ${whole < ZERO ? `lost ≈${cash(whole)}` : `made ≈${cash(whole)}`}.`;
-      put(ahead === null || much || whole === null || whole < ZERO ? 1 : 2, lost, {
+      put(ahead === null || much ? 1 : 2, lost, {
         kind: 'stop',
         market,
         words: `${name} ${pct(away)} ${way}: ${ahead === null ? 'what its stop costs isn’t known right now' : `${loss(lost)} from now if it fills at the stop`}.${since}`,
         cost: lost > ZERO ? str(lost) : null,
-        title: `${name}: a large loss at its stop`,
+        title: much ? `${name}: a large loss at its stop` : `${name}: what its stop costs`,
         when: `from now, ${goes(away)}`,
         fix: much ? half(market) : null,
       });
@@ -367,7 +372,7 @@ const joined = (parts: readonly string[]): string =>
   parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
 
 /** What stands at the exchange when the last page closes, and what doesn't. A stop that can't be counted on is no stop here. */
-export function leavingOf(around: Pick<Around, 'account' | 'fills' | 'closed' | 'silent'>): Leaving {
+export function leavingOf(around: Pick<Around, 'account' | 'equity' | 'fills' | 'closed' | 'silent'>): Leaving {
   const { account, fills } = around;
   const exits = account.positions.flatMap((one) => exitsOf(one, account)).filter((one) => one.worth !== 'server');
   const stops = exits.filter((one) => one.by === 'stop').length;
