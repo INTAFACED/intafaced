@@ -5,10 +5,8 @@ import { readOpenOrders } from '@/lib/trade-ops/reads';
 import { BLOCKERS } from '@/lib/trade-ops/blockers';
 import { explainHold, findOrder, statusWord } from '@/lib/trade-ops/orders-model';
 import { DeskPage } from '@/components/trade-ops/desk-page';
-import { BlockerPanel, ReadProblem } from '@/components/trade-ops/blocker-panel';
-import { OrderDetailPanels } from '@/components/trade-ops/orders-detail-panels';
+import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { OrderReadView } from '@/components/trade-ops/order-read-view';
-import { OrderBust } from '@/components/trade-ops/order-bust';
 import { readOrder, readVenueOrder } from '@/lib/trade-ops/desk-reads';
 import { VENUE_ORDER_ID } from '@/lib/trade-ops/order-read';
 import { VenueOrderReadView } from '@/components/trade-ops/venue-order-read-view';
@@ -43,11 +41,7 @@ export default async function OrderPage({
           </a>
         }
       >
-        <div className="flex flex-col gap-4">
-          <OrderReadView read={read.data} />
-          <OrderBust orderId={read.data.id} fillCount={read.data.fills.length} />
-          <OrderDetailPanels orderId={read.data.id} cancellable={false} reads={false} />
-        </div>
+        <OrderReadView read={read.data} />
       </DeskPage>
     );
   const orders = await readOpenOrders(ctx, 500);
@@ -71,16 +65,13 @@ export default async function OrderPage({
       {orders.kind !== 'ok' ? (
         <ReadProblem outcome={orders} title="Open orders could not be read" />
       ) : !order ? (
-        <div className="flex flex-col gap-3">
-          <EmptyState
-            variant="refused"
-            size="panel"
-            title="This order is not in the open projection"
-            reason="Operators can read open orders only (the newest 500). A closed, filled or cancelled order cannot be looked up by id, so this id may be closed or may not exist. That is a blocker, not a missing page."
-            code={`${BLOCKERS.orders_by_id_cross_user_missing.owner} · ${BLOCKERS.orders_by_id_cross_user_missing.need}`}
-          />
-          <OrderDetailPanels orderId={id} cancellable={false} />
-        </div>
+        <EmptyState
+          variant="refused"
+          size="panel"
+          title="This order is not in the open projection"
+          reason="Operators can read open orders only (the newest 500). A closed, filled or cancelled order cannot be looked up by id, so this id may be closed or may not exist. That is a blocker, not a missing page."
+          code={`${BLOCKERS.orders_by_id_cross_user_missing.owner} · ${BLOCKERS.orders_by_id_cross_user_missing.need}`}
+        />
       ) : (
         <Detail order={order} />
       )}
@@ -131,7 +122,6 @@ function Detail({ order }: { order: NonNullable<ReturnType<typeof findOrder>> })
               { label: 'Reconciliation key', value: order.reconciliationKey, mono: true },
             ]}
           />
-          <BlockerPanel blocker={BLOCKERS.reconcile_route_missing} title="Reconcile cannot be started or read from here" size="inline" />
         </section>
       ) : null}
       <section aria-label="Order fields" className="max-w-2xl border border-line p-3">
@@ -139,7 +129,6 @@ function Detail({ order }: { order: NonNullable<ReturnType<typeof findOrder>> })
         <KeyValue density="dense" items={items} />
         <p className="mt-2 text-xs text-fg-3">These are the fields on the open-orders row. Nothing is added or estimated.</p>
       </section>
-      <OrderDetailPanels orderId={order.id} cancellable={order.status === 'open' && !order.held} />
     </div>
   );
 }

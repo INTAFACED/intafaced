@@ -1,22 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  MemoryLedger,
-  parseAmount,
-  recipes,
-  userAvailable,
-  formatAmount,
-  type PostRequest,
-  provesPostNotCommitted,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, userAvailable, formatAmount, type PostRequest, provesPostNotCommitted } from '@intafaced/ledger-client';
+import { rawFund } from '@intafaced/ledger-client/testing/raw-posts';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
-import { acceptConvertQuote, buildFirmConvertQuote, estimateConvert } from './convert/quote.js';
-import { planConvertSettle, postConvertSettle } from './convert/settle.js';
-import { convertSettleIdsFor } from './convert/ids.js';
 import { createLedgerClient, LEDGER_CALL_DEADLINE_MS } from './ledger-client.js';
 
 const USER = '00000000-0000-4000-8000-000000000001';
-const NOW = new Date('2026-08-26T12:00:00.000Z');
-const ACCEPT_AT = new Date('2026-08-26T12:00:01.000Z');
 const SECRET = 'test-only-internal-service-secret-0123456789';
 
 function ledgerDoorOver(ledger: MemoryLedger, calls: string[]) {
@@ -97,32 +85,6 @@ function ledgerDoorOver(ledger: MemoryLedger, calls: string[]) {
   });
 }
 
-function boundBuy() {
-  const estimate = estimateConvert({
-    side: 'buy',
-    qty: parseAmount('1'),
-    levels: [['100', '5']],
-    convertSpreadBps: 100,
-    tickSize: parseAmount('0.01'),
-  });
-  const quote = buildFirmConvertQuote({
-    quoteId: 'q-http-ledger',
-    userId: USER,
-    symbol: 'BTC/USDT',
-    marketId: 'm1',
-    side: 'buy',
-    baseAsset: 'BTC',
-    quoteAsset: 'USDT',
-    requestedQty: parseAmount('1'),
-    estimate,
-    convertSpreadBps: 100,
-    source: { kind: 'book', symbol: 'BTC/USDT', asOf: NOW.toISOString() },
-    now: NOW,
-    quoteTtlMs: 15_000,
-  });
-  return acceptConvertQuote({ quote, now: ACCEPT_AT });
-}
-
 afterEach(() => vi.unstubAllGlobals());
 
 describe('createLedgerClient.getTxByKey', () => {
@@ -136,7 +98,7 @@ describe('createLedgerClient.getTxByKey', () => {
 
   it('answers the booked transaction for a key it has', async () => {
     const ledger = new MemoryLedger();
-    const deposit = recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10'), rail: 'test', railRef: 'k1' });
+    const deposit = rawFund({ userId: USER, assetId: 'USDT', amount: parseAmount('10'), ref: 'k1' });
     const posted = await ledger.post(deposit);
     vi.stubGlobal('fetch', ledgerDoorOver(ledger, []));
     const client = createLedgerClient('http://ledger.test', SECRET, undefined);
@@ -173,7 +135,7 @@ describe('createLedgerClient timeout', () => {
     );
     const client = createLedgerClient('http://ledger.test', SECRET, undefined);
     const postErr = await client
-      .postRecipe({ recipe: 'deposit', input: { userId: USER, assetId: 'USDT', amount: '1', rail: 'test', railRef: 'timeout' } })
+      .postRecipe({ recipe: 'sweepFeesToRewards', input: { windowId: 'timeout', sourceModule: 'trade', assetId: 'USDT', amount: '1' } })
       .then(() => {
         throw new Error('post resolved');
       })
@@ -186,22 +148,5 @@ describe('createLedgerClient timeout', () => {
     await expect(client.getTxByKey('order.hold:timeout')).rejects.toMatchObject({ name: 'TimeoutError' });
     expect(signals).toHaveLength(9);
     expect(signals.every((signal) => signal.aborted === false)).toBe(true);
-  });
-});
-
-describe('Convert settle over the HTTP ledger client', () => {
-  it('settles instead of throwing "getTxByKey is not exposed" (the convert.accept 500)', async () => {
-    const ledger = new MemoryLedger();
-    await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'cvt-btc' }));
-    await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'cvt-u' }));
-    vi.stubGlobal('fetch', ledgerDoorOver(ledger, []));
-    const client = createLedgerClient('http://ledger.test', SECRET, undefined);
-
-    const bound = boundBuy();
-    const plan = planConvertSettle({ bound, ...convertSettleIdsFor(bound.quote.quoteId), now: ACCEPT_AT });
-    await postConvertSettle(client, plan);
-
-    expect(formatAmount((await ledger.balance(userAvailable(USER, 'BTC'))).amount)).toBe('1');
-    expect(ledger.reconcile()).toEqual({ ok: true });
   });
 });

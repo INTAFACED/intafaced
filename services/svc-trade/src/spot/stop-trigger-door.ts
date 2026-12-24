@@ -1,11 +1,9 @@
 import type { Sql } from 'postgres';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { TradeError } from './types.js';
 import type { StopKind } from './stop-market.js';
 
 export const TRADE_STOP_TRIGGER_INVALID = 'trade.stop_trigger_invalid' as const;
-
-export const SPOT_ORDER_TYPES = ['market', 'limit', 'stop_limit'] as const;
 
 export interface FiredTrigger {
   readonly at: string;
@@ -21,12 +19,6 @@ export interface StopTriggerStore {
   readStopMarkets(orderIds: readonly string[]): Promise<ReadonlySet<string>>;
   recordFired(orderId: string, fired: FiredTrigger): Promise<boolean>;
   readFired(orderIds: readonly string[]): Promise<ReadonlyMap<string, FiredTrigger>>;
-}
-
-export function assertStopTrigger(stopPrice: Amount, tickSize: Amount): void {
-  if (stopPrice <= 0n || tickSize <= 0n || stopPrice % tickSize !== 0n) {
-    throw new TradeError('stopPrice must be a positive multiple of the tick size', TRADE_STOP_TRIGGER_INVALID);
-  }
 }
 
 const ORDER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

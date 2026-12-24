@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
-import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
-import { ALICE, MARKET_ID, openTradeDatabase } from '../spot/__tests__/saga-trade-fixture.js';
+import { ALICE, MARKET_ID, openTradeDatabase, truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
 import { principalFor } from '../spot/testing.js';
 import { PlatformPauseDesk, mirrorPausedReason, newBotPausedReason, type PauseOp, type PauseScopeInput } from './platform-pauses.js';
 

@@ -1,8 +1,5 @@
-import type { Sql } from 'postgres';
-
 export const ELIGIBILITY_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
 export type EligibilityTier = (typeof ELIGIBILITY_TIERS)[number];
-const TIER_RANK: Record<EligibilityTier, number> = { none: 0, basic: 1, full: 2, institutional: 3 };
 
 const IDENTITY_LEVEL_INSUFFICIENT = 'trade.identity_level_insufficient' as const;
 const IDENTITY_LEVEL_UNAVAILABLE = 'trade.identity_level_unavailable' as const;
@@ -23,25 +20,6 @@ export interface EligibilityRules {
   readonly passMark: number;
   readonly minKycTier: EligibilityTier;
   readonly createdAt: Date;
-}
-
-export interface EligibilityStore {
-  currentRules(): Promise<EligibilityRules | null>;
-}
-
-export class EligibilityError extends Error {
-  readonly status: number;
-
-  constructor(
-    readonly code: EligibilityRefusalCode,
-    message: string,
-    readonly detail: Readonly<Record<string, unknown>> = {},
-    status?: number,
-  ) {
-    super(message);
-    this.name = 'EligibilityError';
-    this.status = status ?? 403;
-  }
 }
 
 export function validateEligibilityRules(input: {
@@ -71,65 +49,4 @@ export function validateEligibilityRules(input: {
     return { ok: false, reason: `minKycTier must be one of ${ELIGIBILITY_TIERS.join(', ')}` };
   }
   return { ok: true };
-}
-
-function tierMeets(tier: string, required: EligibilityTier): boolean {
-  if (required === 'none') return true;
-  if (!(tier in TIER_RANK)) return false;
-  return TIER_RANK[tier as EligibilityTier] >= TIER_RANK[required];
-}
-
-export async function assertIdentityLevel(store: EligibilityStore, input: { userId: string; tier: string | null }): Promise<void> {
-  const rules = await store.currentRules();
-  if (!rules) {
-    throw new EligibilityError(
-      IDENTITY_LEVEL_UNSET,
-      'The verification level for derivatives is not published, so positions cannot be opened.',
-      {
-        requiredTier: null,
-      },
-    );
-  }
-  const required = rules.minKycTier;
-  if (required === 'none') return;
-  if (input.tier == null) {
-    throw new EligibilityError(IDENTITY_LEVEL_UNAVAILABLE, 'Your verification level could not be read, so positions cannot be opened.', {
-      requiredTier: required,
-    });
-  }
-  if (!tierMeets(input.tier, required)) {
-    throw new EligibilityError(IDENTITY_LEVEL_INSUFFICIENT, 'Your verification level is below what derivatives need.', {
-      requiredTier: required,
-      currentTier: input.tier,
-    });
-  }
-}
-
-interface RulesRow {
-  version: number;
-  questions: EligibilityQuestion[];
-  pass_mark: number;
-  min_kyc_tier: EligibilityTier;
-  created_at: Date;
-}
-
-export function sqlEligibilityStore(sql: Sql): EligibilityStore {
-  return {
-    async currentRules() {
-      const [row] = await sql<RulesRow[]>`
-        SELECT version::int AS version, questions, pass_mark, min_kyc_tier, created_at
-          FROM trade.derivatives_eligibility_rules
-         ORDER BY version DESC
-         LIMIT 1`;
-      return row
-        ? {
-            version: row.version,
-            questions: row.questions,
-            passMark: row.pass_mark,
-            minKycTier: row.min_kyc_tier,
-            createdAt: row.created_at,
-          }
-        : null;
-    },
-  };
 }

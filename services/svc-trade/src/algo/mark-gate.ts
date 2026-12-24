@@ -1,4 +1,4 @@
-import { formatAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount } from '@intafaced/ledger-client';
 import type { AlgoQuotedMark } from './types.js';
 
 export interface AlgoMarkPolicy {
@@ -55,18 +55,4 @@ export function acceptableForAlgo(mark: AlgoQuotedMark, now: Date, policy: AlgoM
     };
   }
   return OK;
-}
-
-export function algoMarkMissing(marketId: string): AlgoMarkCheck {
-  return {
-    ok: false,
-    code: ALGO_MARK_MISSING,
-    reason: `${marketId}: no mark available — refusing algo slice rather than inventing a price`,
-  };
-}
-
-export function withinPriceBand(side: 'buy' | 'sell', reference: Amount, limit: Amount | null): boolean {
-  if (limit === null) return true;
-  if (side === 'buy') return reference <= limit;
-  return reference >= limit;
 }

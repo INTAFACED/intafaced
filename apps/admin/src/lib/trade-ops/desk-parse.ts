@@ -81,79 +81,7 @@ export function parseRiskHistory(raw: unknown): readonly RiskVersionRow[] | null
   return rows;
 }
 
-type PriceBandReason = 'within_trigger' | 'widened' | 'capped' | 'inputs_missing';
-const BAND_REASONS: readonly string[] = ['within_trigger', 'widened', 'capped', 'inputs_missing'];
-
-export interface PriceBandChangeRow {
-  readonly band: string;
-  readonly previousBand: string | null;
-  readonly staticBand: string;
-  readonly premium: string | null;
-  readonly reason: PriceBandReason;
-  readonly riskVersion: string;
-  readonly changedAt: string;
-}
-
-export interface PriceBandView {
-  readonly marketId: string;
-  readonly current: {
-    readonly band: string;
-    readonly staticBand: string;
-    readonly premium: string | null;
-    readonly mark: string | null;
-    readonly bookMid: string | null;
-    readonly reason: PriceBandReason;
-    readonly riskVersion: string;
-    readonly checkedAt: string;
-    readonly changedAt: string;
-  } | null;
-  readonly changes: readonly PriceBandChangeRow[];
-}
-
 export interface RiskRead {
   readonly current: RiskCurrent;
   readonly history: readonly RiskVersionRow[];
-  readonly band: PriceBandView | null;
-  readonly bandRefusal: string | null;
-}
-
-const bandReason = (v: unknown): v is PriceBandReason => typeof v === 'string' && BAND_REASONS.includes(v);
-
-function parseBandChange(v: unknown): PriceBandChangeRow | null {
-  if (!rec(v) || !dec(v.band) || !decOrNull(v.previousBand) || !dec(v.staticBand) || !decOrNull(v.premium)) return null;
-  if (!bandReason(v.reason) || !uint(v.riskVersion) || !str(v.changedAt)) return null;
-  return {
-    band: v.band,
-    previousBand: v.previousBand,
-    staticBand: v.staticBand,
-    premium: v.premium,
-    reason: v.reason,
-    riskVersion: v.riskVersion,
-    changedAt: v.changedAt,
-  };
-}
-
-export function parsePriceBandView(raw: unknown): PriceBandView | null {
-  if (!rec(raw) || !str(raw.marketId) || !Array.isArray(raw.changes)) return null;
-  const changes = raw.changes.map(parseBandChange);
-  if (!changes.every((c): c is PriceBandChangeRow => c !== null)) return null;
-  if (raw.current === null) return { marketId: raw.marketId, current: null, changes };
-  const c = raw.current;
-  if (!rec(c) || !dec(c.band) || !dec(c.staticBand) || !decOrNull(c.premium) || !decOrNull(c.mark) || !decOrNull(c.bookMid)) return null;
-  if (!bandReason(c.reason) || !uint(c.riskVersion) || !str(c.checkedAt) || !str(c.changedAt)) return null;
-  return {
-    marketId: raw.marketId,
-    current: {
-      band: c.band,
-      staticBand: c.staticBand,
-      premium: c.premium,
-      mark: c.mark,
-      bookMid: c.bookMid,
-      reason: c.reason,
-      riskVersion: c.riskVersion,
-      checkedAt: c.checkedAt,
-      changedAt: c.changedAt,
-    },
-    changes,
-  };
 }

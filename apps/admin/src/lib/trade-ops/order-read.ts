@@ -127,68 +127,6 @@ export function orderIdsIn(...texts: ReadonlyArray<string | null | undefined>): 
   return [...seen];
 }
 
-export interface SweepResult {
-  readonly checked: number;
-  readonly released: number;
-  readonly releasedOrderIds: readonly string[];
-  readonly firstSightedOrderIds: readonly string[];
-  readonly waitingOrderIds: readonly string[];
-  readonly failedClosedOrderIds: readonly string[];
-  readonly terminalizedNoHoldOrderIds: readonly string[];
-  readonly otherActionOrderIds: readonly string[];
-  readonly unreadableOrderIds: readonly string[];
-  readonly erroredAfterActingOrderIds: readonly string[];
-  readonly ranAt: string;
-}
-
-const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
-const ids = (v: unknown): v is string[] => Array.isArray(v) && v.every(str);
-
-export function parseSweepResult(v: unknown): SweepResult | null {
-  if (!rec(v) || !count(v.checked) || !count(v.released) || !ids(v.releasedOrderIds) || !str(v.ranAt)) return null;
-  if (v.releasedOrderIds.length !== v.released) return null;
-  const lists = {
-    firstSightedOrderIds: v.firstSightedOrderIds,
-    waitingOrderIds: v.waitingOrderIds,
-    failedClosedOrderIds: v.failedClosedOrderIds,
-    terminalizedNoHoldOrderIds: v.terminalizedNoHoldOrderIds,
-    otherActionOrderIds: v.otherActionOrderIds,
-    unreadableOrderIds: v.unreadableOrderIds,
-    erroredAfterActingOrderIds: v.erroredAfterActingOrderIds,
-  };
-  if (!Object.values(lists).every(ids)) return null;
-  return {
-    checked: v.checked,
-    released: v.released,
-    releasedOrderIds: v.releasedOrderIds,
-    ...(lists as Record<keyof typeof lists, string[]>),
-    ranAt: v.ranAt,
-  };
-}
-
-export type ReconcileStatus = { readonly kind: 'none' } | { readonly kind: 'swept'; readonly at: string; readonly result: SweepResult };
-
-export function parseReconcileStatus(v: unknown): ReconcileStatus | null {
-  if (!rec(v)) return null;
-  if (v.lastSweepAt === null && v.result === null) return { kind: 'none' };
-  if (!str(v.lastSweepAt)) return null;
-  const result = parseSweepResult(v.result);
-  return result ? { kind: 'swept', at: v.lastSweepAt, result } : null;
-}
-
-export function sweepLine(r: SweepResult): string {
-  return `${r.checked} orders checked · ${r.released} holds released`;
-}
-
-export function sweepLeftOpen(r: SweepResult): string[] {
-  const out: string[] = [];
-  if (r.erroredAfterActingOrderIds.length) out.push(`${r.erroredAfterActingOrderIds.length} failed after acting (read these first)`);
-  if (r.failedClosedOrderIds.length) out.push(`${r.failedClosedOrderIds.length} kept their hold: fills could not prove no fill`);
-  if (r.unreadableOrderIds.length) out.push(`${r.unreadableOrderIds.length} could not be read`);
-  if (r.waitingOrderIds.length) out.push(`${r.waitingOrderIds.length} waiting for a second look`);
-  return out;
-}
-
 export interface TradeAuditRow {
   readonly id: string;
   readonly kind: string;

@@ -111,7 +111,6 @@ function RouteInspector({ route, head }: { route: RestRoute; head?: ReactNode })
         </p>
         <p className="dev-route__about">
           <code>{route.name}</code> · {route.summary}
-          {route.onlyWithFuturesMatching ? <> · {t('onlyWithMatching')}</> : null}
         </p>
         <Pairs items={pairs} />
         <Code code={curl} label={t('requestCode', { route: routeLine(route) })} />

@@ -45,9 +45,9 @@ import { z } from 'zod';
 import { gridRouter } from './grid/router.js';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { venueReviewRouter, type VenueDoors } from './venue/venue-review-router.js';
+import { ownBookDoors } from './own-book-doors.js';
 import { tradeRefusal } from './record-refusal.js';
 import { COPY_MY_COPY_FEES } from '@intafaced/contracts/trade-copy-procedures';
-import type { GridService } from './grid/grid-service.js';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import {
   JurisdictionError,
@@ -59,11 +59,10 @@ import {
   TRPCError,
 } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
-import { formatAmount, parseAmount, LedgerError } from '@intafaced/ledger-client';
+import { formatAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
 import { orderSideSchema } from '@intafaced/contracts/order-enums';
 import { TradeError, type Market } from './spot/types.js';
-import { MatchingNoBookError } from './spot/matching-client.js';
 import { assertProductionUnsettledAssetClassListing, forexSettlementStatus } from './spot/forex-settlement.js';
 import { fxNamedDegrade } from './spot/fx-product.js';
 import {
@@ -73,17 +72,10 @@ import {
   OrderHistoryLimitUnsetError,
   type TradeService,
 } from './spot/trade-service.js';
-import { otcDeskLawStatusLine, UNPUBLISHED_OTC_DESK_LAW } from './otc/desk-law.js';
-import { OTC_DESK_LAW_RESIDUAL, OtcError } from './otc/errors.js';
-import { otcMakerRoutingStatus, OTC_MAKER_ROUTING_RESIDUAL } from './otc/maker-routing.js';
-import { listOtcMakers, selectOtcMakers, UNPUBLISHED_OTC_MAKER_DIRECTORY } from './otc/maker-directory.js';
-import { otcMidFeedStatus, OTC_MID_FEED_RESIDUAL } from './otc/mid-feed.js';
-import type { OtcDeskService } from './otc/otc-service.js';
 import { copyOpsStatusOutput, presentCopyOpsStatus, presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
 import { COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
 import type { LeadDesk } from './copy/lead-applications.js';
 import './desk/answers.js';
-import './otc/answers.js';
 import { signalsRouter } from './signals/router.js';
 import type { SignalDesk } from './signals/signal-desk.js';
 import type { PlatformPauseDesk } from './copy/platform-pauses.js';
@@ -94,13 +86,10 @@ import { publishedCopyPageLimit, refuseLeaderDirectoryRanking } from './copy/lea
 import { refusePnlLinkedCopyFee } from './copy/fee-share.js';
 import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
-import { convertHistoryProcedures } from './convert/convert-history-router.js';
-import { convertHistoryTrpcError } from './convert/convert-history.js';
 import { deskTrpcError } from './desk/errors.js';
 import { copyCloseTrpcError } from './copy/copy-close-errors.js';
 import { VenueCopyRefusal } from './copy/venue-copy.js';
-import { algoDeskProcedures, optionsDeskProcedures, rfqHistoryProcedures } from './desk/procedures.js';
-import { presentAlgo, presentAlgoDesk, presentScheduleHonesty } from './algo/present.js';
+import { optionsDeskProcedures } from './desk/procedures.js';
 import { tradingControlsRouter } from './controls/router.js';
 import { TradingControlError, type TradingControls } from './controls/trading-controls.js';
 import { tradeOpsAdminRouter } from './admin/router.js';
@@ -140,35 +129,6 @@ import {
   TRADE_COPY_SET_PROFIT_SHARE,
   TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
-import {
-  TRADE_CONVERT_PAIRS,
-  TRADE_CONVERT_LIMITS,
-  TRADE_CONVERT_LIMIT_PLACE,
-  TRADE_CONVERT_LIMIT_CANCEL,
-  TRADE_CONVERT_ROUTE,
-  TRADE_CONVERT_QUOTE,
-  TRADE_CONVERT_ACCEPT,
-} from '@intafaced/contracts/trade-convert-procedures';
-import {
-  TRADE_ALGO_PROGRESS,
-  TRADE_ALGO_PREVIEW_TWAP_SIZES,
-  TRADE_ALGO_RESULT,
-  TRADE_ALGO_GET,
-  TRADE_ALGO_PAUSE,
-  TRADE_ALGO_RESUME,
-  TRADE_ALGO_CANCEL,
-  TRADE_ALGO_POLICY,
-  TRADE_ALGO_CREATE_TWAP,
-} from '@intafaced/contracts/trade-algo-procedures';
-import {
-  TRADE_OTC_MAKERS_LIST,
-  TRADE_OTC_ACCEPT,
-  TRADE_OTC_SETTLE,
-  TRADE_OTC_CONVERT_BOUNDS,
-  TRADE_OTC_CONVERT_QUOTE,
-  TRADE_OTC_DESK_STATUS,
-} from '@intafaced/contracts/trade-otc-procedures';
-import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE } from '@intafaced/contracts/trade-rfq-procedures';
 import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
 import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 
@@ -240,6 +200,11 @@ function requireBankCaller(service: string | null): void {
   }
 }
 
+// svc-bank's auto-invest still asks. Our own book is gone, so nothing converts and nothing is held.
+function refuseStandingConvert(instructionId: string): never {
+  throw new TradeError(`standing instruction ${instructionId} cannot convert: we run no order book`, 'trade.standing_instruction_disabled');
+}
+
 const marketOutput = z.object({
   id: z.string().guid(),
   symbol: z.string(),
@@ -291,8 +256,6 @@ function presentMarket(market: Market) {
 }
 
 function toTrpcError(err: unknown): TRPCError {
-  const historyError = convertHistoryTrpcError(err);
-  if (historyError) return historyError;
   const desk = deskTrpcError(err);
   if (desk) return desk;
   const copyClose = copyCloseTrpcError(err);
@@ -322,34 +285,6 @@ function toTrpcError(err: unknown): TRPCError {
     err instanceof ListMyFollowsLimitUnsetError
   ) {
     return new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [${err.code}]`, cause: err });
-  }
-
-  if (err instanceof OtcError) {
-    switch (err.code) {
-      case 'trade.otc_quote_missing':
-        return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
-      case 'trade.otc_not_owner':
-      case 'trade.otc_stake_gate':
-      case 'trade.otc_level_insufficient':
-        return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
-      case 'trade.otc_desk_law_blank':
-      case 'trade.otc_settle_refused':
-      case 'trade.otc_stake_unavailable':
-      case 'trade.otc_no_reference_price':
-      case 'trade.otc_bad_spread':
-      case 'trade.convert_bounds_not_set':
-      case 'trade.rfq_allocation_refused':
-      case 'trade.rfq_give_up_refused':
-      case 'trade.rfq_missing_price':
-      case 'trade.otc_makers_unset':
-      case 'trade.otc_assets_unset':
-      case 'trade.otc_level_unset':
-      case 'trade.rfq_size_not_set':
-      case 'feed.market':
-        return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
-      default:
-        return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-    }
   }
 
   if (err instanceof CopyError) {
@@ -446,10 +381,6 @@ function toTrpcError(err: unknown): TRPCError {
     return new TRPCError({ code: published === SETTLEMENT_PENDING ? 'SERVICE_UNAVAILABLE' : 'BAD_REQUEST', message, cause });
   }
 
-  if (err instanceof MatchingNoBookError) {
-    return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
-  }
-
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Request failed', cause: err });
 }
 
@@ -472,24 +403,6 @@ const inlineSchema1 = z.object({ kind: z.enum(['lead', 'bot_type', 'symbol']), v
 const inlineSchema2 = z.object({ ok: z.boolean(), service: z.literal('svc-trade') });
 const inlineSchema3 = z.object({ limit: z.number().int().min(1).max(500) });
 const inlineSchema4 = z.array(marketOutput);
-const inlineSchema22 = z.object({ makerIds: z.array(z.string().max(120)).max(50) }).strict();
-const inlineSchema23 = z
-  .object({
-    side: orderSideSchema,
-    baseAsset: z.string().min(1).max(32),
-    quoteAsset: z.string().min(1).max(32),
-    qty: decimal,
-    makerId: z.string().min(1).max(120).optional(),
-    makerIds: z.array(z.string().max(120)).max(50).optional(),
-  })
-  .strict();
-const inlineSchema24 = z.object({ quoteId: z.string().guid(), allocations: z.array(z.unknown()).min(1) }).strict();
-const inlineSchema25 = z
-  .object({
-    quoteId: z.string().guid(),
-    carryingAccount: z.string().min(1).max(120).optional(),
-  })
-  .strict();
 const inlineSchema26 = z.object({
   assetClass: z.enum(['crypto', 'commodity', 'forex']),
   status: z.enum(['active', 'pending', 'halted', 'delisted']),
@@ -577,12 +490,10 @@ const inlineSchema44 = z.object({
 
 export function createTradeRouter(
   trade: TradeService,
-  otc?: OtcDeskService,
   copy?: CopyService,
   controls?: TradingControls,
   admin?: TradeOpsAdmin,
   leadDesk?: LeadDesk,
-  grid?: GridService,
   platformPauses?: PlatformPauseDesk,
   builderFees?: BuilderFeeReconReader,
   venueActivity?: OwnVenueActivityDeps,
@@ -672,7 +583,7 @@ export function createTradeRouter(
     }),
     venue: ownVenueActivityRouter(venueActivity),
     signals: signalsRouter(signals),
-    bots: router({ grid: gridRouter(grid, venueGrid), recurring: recurringRouter(recurring) }),
+    bots: router({ grid: gridRouter(venueGrid), recurring: recurringRouter(recurring) }),
     autoTopUp: autoTopUpRouter(autoTopUp),
     riskAlerts: riskAlertsRouter(riskAlerts),
     profitLock: profitLockRouter(profitLocks),
@@ -709,14 +620,7 @@ export function createTradeRouter(
         .output(convertQuoteOutput)
         .mutation(({ ctx, input }) => {
           requireBankCaller(ctx.service);
-          return guard(async () => {
-            return trade.standingConvertQuote(input.userId, input.instructionId, {
-              symbol: input.symbol,
-              side: input.side,
-              qty: input.qty === undefined ? undefined : parseAmount(input.qty),
-              quoteQty: input.quoteQty === undefined ? undefined : parseAmount(input.quoteQty),
-            });
-          });
+          return guard(async () => refuseStandingConvert(input.instructionId));
         }),
 
       execute: serviceProcedure
@@ -724,348 +628,8 @@ export function createTradeRouter(
         .output(convertTradeOutput)
         .mutation(({ ctx, input }) => {
           requireBankCaller(ctx.service);
-          return guard(async () => {
-            return trade.standingConvertExecute(input.userId, input.instructionId, {
-              quoteId: input.quoteId,
-              clientConvertId: input.clientConvertId,
-              symbol: input.symbol,
-              side: input.side,
-              qty: input.qty === undefined ? undefined : parseAmount(input.qty),
-              maxAvgPrice: input.maxAvgPrice === undefined ? null : parseAmount(input.maxAvgPrice),
-            });
-          });
+          return guard(async () => refuseStandingConvert(input.instructionId));
         }),
-    }),
-
-    convert: router({
-      pairs: mountRecord(TRADE_CONVERT_PAIRS, ({ ctx }) => guard(async () => trade.convertPairs(ctx.principal)), tradeRefusal),
-
-      limitPlace: mountRecord(
-        TRADE_CONVERT_LIMIT_PLACE,
-        ({ ctx, input }) =>
-          guard(async () =>
-            trade.placeLimitConvert(ctx.principal, {
-              symbol: input.symbol,
-              side: input.side,
-              amount: parseAmount(input.amount),
-              targetRate: parseAmount(input.targetRate),
-              clientLimitId: input.clientLimitId,
-            }),
-          ),
-        tradeRefusal,
-      ),
-
-      limits: mountRecord(TRADE_CONVERT_LIMITS, ({ ctx }) => guard(async () => trade.limitConverts(ctx.principal)), tradeRefusal),
-
-      limitCancel: mountRecord(
-        TRADE_CONVERT_LIMIT_CANCEL,
-        ({ ctx, input }) => guard(async () => trade.cancelLimitConvert(ctx.principal, input.id)),
-        tradeRefusal,
-      ),
-
-      route: mountRecord(
-        TRADE_CONVERT_ROUTE,
-        ({ ctx, input }) => guard(async () => trade.convertRoute(ctx.principal, input)),
-        tradeRefusal,
-      ),
-
-      quote: mountRecord(
-        TRADE_CONVERT_QUOTE,
-        ({ ctx, input }) =>
-          guard(async () =>
-            trade.convertQuote(ctx.principal, {
-              symbol: input.symbol,
-              side: input.side,
-              qty: input.qty === undefined ? undefined : parseAmount(input.qty),
-              quoteQty: input.quoteQty === undefined ? undefined : parseAmount(input.quoteQty),
-            }),
-          ),
-        tradeRefusal,
-      ),
-
-      accept: mountRecord(
-        TRADE_CONVERT_ACCEPT,
-        ({ ctx, input }) =>
-          guard(async () =>
-            trade.convertAccept(ctx.principal, {
-              quoteId: input.quoteId,
-              clientConvertId: input.clientConvertId,
-              symbol: input.symbol,
-              side: input.side,
-              qty: input.qty === undefined ? undefined : parseAmount(input.qty),
-              maxAvgPrice: input.maxAvgPrice === undefined ? null : parseAmount(input.maxAvgPrice),
-            }),
-          ),
-        tradeRefusal,
-      ),
-
-      ...convertHistoryProcedures(trade),
-    }),
-
-    otc: router({
-      deskStatus: mountRecord(
-        TRADE_OTC_DESK_STATUS,
-        () => {
-          if (!otc) {
-            const deskLaw = OTC_DESK_LAW_RESIDUAL;
-            return {
-              published: false,
-              statusLine: otcDeskLawStatusLine(UNPUBLISHED_OTC_DESK_LAW),
-              residual: deskLaw,
-              assets: null,
-              minTier: null,
-              makerRouting: otcMakerRoutingStatus(),
-              midFeed: otcMidFeedStatus(),
-              residuals: {
-                deskLaw,
-                assets: deskLaw,
-                minTier: deskLaw,
-                makerRouting: OTC_MAKER_ROUTING_RESIDUAL,
-                midFeed: OTC_MID_FEED_RESIDUAL,
-              },
-            };
-          }
-          return otc.deskStatus();
-        },
-        tradeRefusal,
-      ),
-
-      makers: router({
-        list: mountRecord(
-          TRADE_OTC_MAKERS_LIST,
-          () => (otc ? otc.listMakers() : listOtcMakers(UNPUBLISHED_OTC_MAKER_DIRECTORY)),
-          tradeRefusal,
-        ),
-        select: scopedProcedure('trade:read', { module: 'trade' })
-          .input(inlineSchema22)
-          .query(({ input }) =>
-            guard(async () => {
-              if (!otc) {
-                return { makers: selectOtcMakers(UNPUBLISHED_OTC_MAKER_DIRECTORY, input.makerIds), selectCap: null };
-              }
-              return otc.selectMakers(input.makerIds);
-            }),
-          ),
-      }),
-
-      quote: scopedProcedure('trade:read', { module: 'trade' })
-        .input(inlineSchema23)
-        .mutation(({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.quote(ctx.principal, {
-              side: input.side,
-              baseAsset: input.baseAsset,
-              quoteAsset: input.quoteAsset,
-              qty: input.qty,
-              makerId: input.makerId,
-              makerIds: input.makerIds,
-            });
-          }),
-        ),
-
-      accept: mountRecord(
-        TRADE_OTC_ACCEPT,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.accept(ctx.principal, {
-              quoteId: input.quoteId,
-              assertedPrice: input.assertedPrice,
-            });
-          }),
-        tradeRefusal,
-      ),
-
-      settle: mountRecord(
-        TRADE_OTC_SETTLE,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.settle(ctx.principal, { quoteId: input.quoteId });
-          }),
-        tradeRefusal,
-      ),
-
-      convertBounds: mountRecord(
-        TRADE_OTC_CONVERT_BOUNDS,
-        () => (otc ? otc.convertBoundsStatus() : { convert: null, oneClickBuy: null }),
-        tradeRefusal,
-      ),
-
-      convertQuote: mountRecord(
-        TRADE_OTC_CONVERT_QUOTE,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.convertQuote(ctx.principal, input);
-          }),
-        tradeRefusal,
-      ),
-    }),
-
-    rfq: router({
-      ...rfqHistoryProcedures(trade),
-      quote: mountRecord(
-        TRADE_RFQ_QUOTE,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.rfqQuote(ctx.principal, {
-              side: input.side,
-              baseAsset: input.baseAsset,
-              quoteAsset: input.quoteAsset,
-              qty: input.qty,
-              makerId: input.makerId,
-              makerIds: input.makerIds,
-            });
-          }),
-        tradeRefusal,
-      ),
-
-      accept: mountRecord(
-        TRADE_RFQ_ACCEPT,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.rfqAccept(ctx.principal, {
-              quoteId: input.quoteId,
-              assertedPrice: input.assertedPrice,
-            });
-          }),
-        tradeRefusal,
-      ),
-
-      expire: mountRecord(
-        TRADE_RFQ_EXPIRE,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.rfqExpire(ctx.principal, { quoteId: input.quoteId });
-          }),
-        tradeRefusal,
-      ),
-
-      get: mountRecord(
-        TRADE_RFQ_GET,
-        ({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.rfqGet(ctx.principal, input.quoteId);
-          }),
-        tradeRefusal,
-      ),
-
-      allocate: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema24)
-        .mutation(({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.rfqAllocate(ctx.principal, { quoteId: input.quoteId });
-          }),
-        ),
-
-      giveUp: scopedProcedure('trade:write', { module: 'trade' })
-        .input(inlineSchema25)
-        .mutation(({ ctx, input }) =>
-          guard(async () => {
-            if (!otc) throw new OtcError('OTC desk not mounted', 'trade.otc_desk_law_blank');
-            return otc.rfqGiveUp(ctx.principal, { quoteId: input.quoteId });
-          }),
-        ),
-    }),
-
-    algo: router({
-      policy: mountRecord(TRADE_ALGO_POLICY, () => trade.algoPolicy(), tradeRefusal),
-      ...algoDeskProcedures(trade),
-
-      createTwap: mountRecord(
-        TRADE_ALGO_CREATE_TWAP,
-        ({ ctx, input }) =>
-          guard(async () => {
-            const parent = await trade.createTwap(ctx.principal, {
-              symbol: input.symbol,
-              side: input.side,
-              totalQty: parseAmount(input.totalQty),
-              durationMs: input.durationMs,
-              sliceIntervalMs: input.sliceIntervalMs,
-              limitPrice: input.limitPrice === undefined ? null : parseAmount(input.limitPrice),
-              clientAlgoId: input.clientAlgoId,
-              subAccountId: input.subAccountId,
-              kind: input.kind ?? 'twap',
-              participationBps: input.participationBps,
-              povBasis: input.povBasis,
-              randomSeed: input.randomSeed,
-              triggerPrice: input.triggerPrice === undefined ? undefined : parseAmount(input.triggerPrice),
-              chaseDistanceBps: input.chaseDistanceBps,
-            });
-            return presentAlgo(parent);
-          }),
-        tradeRefusal,
-      ),
-
-      get: mountRecord(
-        TRADE_ALGO_GET,
-        ({ ctx, input }) =>
-          guard(async () => {
-            const parent = await trade.getAlgo(ctx.principal, input.algoId);
-            const progress = await trade.algoProgress(ctx.principal, input.algoId);
-            const plan = await trade.algoPlan(ctx.principal, input.algoId);
-            return {
-              ...presentAlgo(parent),
-              plannedSliceQtys: plan.map(formatAmount),
-              ...presentAlgoDesk(parent, progress.filledQty),
-              ...presentScheduleHonesty(parent, progress.scheduler),
-            };
-          }),
-        tradeRefusal,
-      ),
-
-      previewTwapSizes: mountRecord(
-        TRADE_ALGO_PREVIEW_TWAP_SIZES,
-        ({ ctx, input }) =>
-          guard(async () => {
-            const slices = await trade.previewTwapSizes(ctx.principal, {
-              symbol: input.symbol,
-              totalQty: parseAmount(input.totalQty),
-              durationMs: input.durationMs,
-              sliceIntervalMs: input.sliceIntervalMs,
-              randomSeed: input.randomSeed,
-            });
-            return { sliceQtys: slices.map(formatAmount) };
-          }),
-        tradeRefusal,
-      ),
-
-      result: mountRecord(
-        TRADE_ALGO_RESULT,
-        ({ ctx, input }) => guard(async () => trade.algoResult(ctx.principal, input.algoId)),
-        tradeRefusal,
-      ),
-
-      progress: mountRecord(
-        TRADE_ALGO_PROGRESS,
-        ({ ctx, input }) => guard(async () => trade.algoProgress(ctx.principal, input.algoId)),
-        tradeRefusal,
-      ),
-
-      pause: mountRecord(
-        TRADE_ALGO_PAUSE,
-        ({ ctx, input }) => guard(async () => presentAlgo(await trade.pauseAlgo(ctx.principal, input.algoId))),
-        tradeRefusal,
-      ),
-
-      resume: mountRecord(
-        TRADE_ALGO_RESUME,
-        ({ ctx, input }) => guard(async () => presentAlgo(await trade.resumeAlgo(ctx.principal, input.algoId))),
-        tradeRefusal,
-      ),
-
-      cancel: mountRecord(
-        TRADE_ALGO_CANCEL,
-        ({ ctx, input }) => guard(async () => presentAlgo(await trade.cancelAlgo(ctx.principal, input.algoId))),
-        tradeRefusal,
-      ),
     }),
 
     forex: router({
@@ -1101,6 +665,8 @@ export function createTradeRouter(
       ),
       dayLines: mountRecord(TRADE_DAY_LINES, () => (facts?.dayLines ?? NO_DAY_LINES).answer(), tradeRefusal),
     }),
+
+    ...ownBookDoors,
 
     options: router({
       policy: mountRecord(TRADE_OPTIONS_POLICY, () => describeOptionsPolicy(), tradeRefusal),

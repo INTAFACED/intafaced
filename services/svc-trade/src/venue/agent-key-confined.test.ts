@@ -113,7 +113,7 @@ async function mount(confined: (p: Principal) => Promise<boolean>) {
     recorder('recurring', calls, { ruleId: 'rule-1', clientRequestId: 'c-1', status: 'active', slots: [] }) as never,
     { ...deps, regionOf: () => 'DE' },
   );
-  attachAlgoRestRoutes(app, recorder('algo', calls) as never, {
+  attachAlgoRestRoutes(app, {
     ...deps,
     regionOf: () => 'DE',
     venueAlgo: {
@@ -143,7 +143,7 @@ async function mount(confined: (p: Principal) => Promise<boolean>) {
   const trpcRouter = router({
     bots: router({
       recurring: recurringRouter(recorder('trpc.recurring', calls) as never),
-      grid: gridRouter(recorder('trpc.grid', calls) as never, recorder('trpc.venueGrid', calls) as never),
+      grid: gridRouter(recorder('trpc.venueGrid', calls) as never),
     }),
     autoTopUp: autoTopUpRouter(recorder('trpc.autoTopUp', calls) as never),
     dailyLoss: dailyLossRouter(recorder('trpc.dailyLoss', calls) as never),
