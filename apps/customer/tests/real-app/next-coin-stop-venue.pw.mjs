@@ -107,13 +107,17 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
   if (await changedChoice.isVisible()) {
     await expect(choice).toBeVisible(wait);
     expect((await stops())[0].id).toBe(first.id);
-    await box.getByRole('combobox').press('Enter');
+    // The command guard ignores new presses for 600 ms after the terms change.
+    await box.getByRole('button', { name: 'Review', exact: true }).click({ delay: 750 });
   }
   const confirm = button(/^Remove BTC stop/);
   await expect(confirm).toBeEnabled(wait);
   expect((await stops())[0].id).toBe(first.id);
   await expect(page.getByRole('dialog', { name: 'Review · Remove BTC stop' })).toContainText('Take the stop at 55,000 away');
   await confirm.dblclick();
+  const receipt = page.getByRole('dialog', { name: 'Receipt' });
+  await expect(receipt.getByRole('heading', { name: 'Stop removal accepted' })).toBeVisible(wait);
+  await expect(receipt).not.toContainText('Unconfirmed');
   await expect.poll(async () => (await stops()).map((o) => o.status), wait).toEqual(['cancelled']);
   expect(await read('/balances')).toEqual(initial);
   expect(await read('/order-history')).toEqual([]);
