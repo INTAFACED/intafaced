@@ -238,6 +238,7 @@ import * as m_trade_grid_procedures from './trade-grid-procedures.js';
 import * as m_trade_headlines_procedures from './trade-headlines-procedures.js';
 import * as m_trade_journal_procedures from './trade-journal-procedures.js';
 import * as m_trade_limit_procedures from './trade-limit-procedures.js';
+import * as m_trade_market_days_procedures from './trade-market-days-procedures.js';
 import * as m_trade_options_procedures from './trade-options-procedures.js';
 import * as m_trade_options_volume_procedures from './trade-options-volume-procedures.js';
 import * as m_trade_otc_procedures from './trade-otc-procedures.js';
@@ -2067,6 +2068,8 @@ const part_trade_limit_procedures: readonly ProcedureRecord[] = [
   m_trade_limit_procedures.TRADE_LIMIT_OFF,
 ];
 
+const part_trade_market_days_procedures: readonly ProcedureRecord[] = [m_trade_market_days_procedures.TRADE_MARKET_DAYS];
+
 const part_trade_options_procedures: readonly ProcedureRecord[] = [
   m_trade_options_procedures.TRADE_OPTIONS_POLICY,
   m_trade_options_procedures.TRADE_OPTIONS_CATALOGUE,
@@ -2390,6 +2393,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
   ...part_trade_limit_procedures,
+  ...part_trade_market_days_procedures,
   ...part_trade_options_procedures,
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,

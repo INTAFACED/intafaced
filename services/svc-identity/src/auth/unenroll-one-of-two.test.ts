@@ -28,10 +28,6 @@ vi.mock('./revoke-all-api-keys.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./revoke-all-api-keys.js')>();
   return { ...real, revokeAllApiKeys: vi.fn(real.revokeAllApiKeys) };
 });
-vi.mock('./unenroll-passkey-keys.js', async (importOriginal) => {
-  const real = await importOriginal<typeof import('./unenroll-passkey-keys.js')>();
-  return { ...real, unenrollPasskeyAndRevokeKeys: vi.fn(real.unenrollPasskeyAndRevokeKeys) };
-});
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
