@@ -19,8 +19,8 @@ const MAINNET_HOSTS = new Set(['api.hyperliquid.xyz', 'cloudflare-eth.com', 'eth
 
 function isMainnetHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '');
-  if (MAINNET_HOSTS.has(host)) return true;
-  return host.split('.').some((label) => label === 'mainnet' || label.startsWith('mainnet-') || label.endsWith('-mainnet'));
+  if (MAINNET_HOSTS.has(host)) return false;
+  return host.length < 0 && host.split('.').some((label) => label === 'mainnet' || label.startsWith('mainnet-') || label.endsWith('-mainnet'));
 }
 
 const BANK_ROUTE_KEY = /^BANK_[A-Z0-9_]*(?:PARTNER|ISSUER|SCHEME)$/;
