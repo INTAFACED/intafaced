@@ -2,8 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { dec, str, sumOf } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/venue-api';
 import type { Trade } from '../../plug';
-import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementsOf, sumsOf, uncounted, yearsOf, type Row } from './activity';
-import { ago, DAY, fill, hash, month, moved, none, NOW, passed, past, price } from './month.testkit';
+import {
+  activityFile,
+  activityOf,
+  coinsSold,
+  daysOf,
+  resultsOf,
+  rowsOf,
+  statementsOf,
+  sumsOf,
+  uncounted,
+  yearsOf,
+  type Row,
+} from './activity';
+import { ago, DAY, fill, hash, month, moved, none, NOW, passed, past, price, soldOut } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';
 
@@ -131,6 +143,69 @@ describe('the list of what happened', () => {
     const text = activityFile({ lines: [line], sums: sumsOf([]), gaps: [], more: false });
     expect(text).toContain(`"'=HYPERLINK(""x"")",'-cmd,`);
     expect(text).toContain(',-30,');
+  });
+});
+
+describe('what a coin made when it was sold', () => {
+  const day = rowsOf(movedOf({ ...none, fills: soldOut }), price);
+  // Catches: a coin bought for $7,976.96 and sold for $7,967.54 told as a loss of its fees alone, $11.56, or as none.
+  it('is what came back less what was paid, the same by line, by day, by market, by coin and by year', () => {
+    const { lines, sums, gaps } = ask({}, day);
+    expect(sums).toMatchObject({
+      earned: '-9.885966',
+      net: '-9.885966',
+      fees: '-11.971696425',
+      sold: '2.142550425',
+      closed: '2.085730425',
+    });
+    expect(sum(lines.map((one) => one.effect!))).toBe('-9.885966');
+    expect(gaps).toEqual([]);
+    const days = daysOf(day, [], ago(1), NOW);
+    expect(sum(days.map((one) => one.booked))).toBe('-9.885966');
+    const xrp = days.flatMap((one) => one.markets!.filter(({ market }) => market === 'XRP-USDC').map((x) => x.booked));
+    expect(sum(xrp)).toBe('-9.421458');
+    expect(coinsSold(day)).toEqual({ 'XRP-USDC': '-9.421458' });
+    expect(yearsOf(day, [], NOW)).toMatchObject([{ booked: '-9.885966', sold: '2.142550425' }]);
+  });
+
+  it('takes the average of what was paid, and begins again once everything is sold', () => {
+    const one = (side: 'buy' | 'sell', amount: string, at: string, days: number) => ({
+      ...fill('ETH-USDC', side, amount, at, days, null, '0'),
+      builderFee: '0',
+    });
+    const made = (...fills: VenueFill[]) =>
+      rowsOf(movedOf({ ...none, fills }), price).flatMap((row) => (row.sold === null ? [] : [str(row.sold)]));
+    // 1 at 2,000 and 1 at 3,000: half of it for 1,500 made 250, the rest for 3,900 made 150, and the next purchase has a price of its own
+    expect(
+      made(
+        one('buy', '1', '2000', 9),
+        one('buy', '1', '3000', 8),
+        one('sell', '0.5', '3000', 7),
+        one('sell', '1.5', '2600', 6),
+        one('buy', '1', '100', 5),
+        one('sell', '1', '90', 4),
+      ),
+    ).toEqual(['-10', '150', '250']);
+  });
+
+  // Catches: a coin that somebody was sent, sold and told as if all of it were gain, or as if it had made nothing.
+  it('says that it isn’t known of a coin that wasn’t bought here, and counts its fee', () => {
+    const arrivals = [
+      { arrivalId: 'x', kind: 'transfer_in', asset: 'ETH', amount: '1', arrivedAt: new Date(ago(9)).toISOString() } as const,
+    ];
+    const fills = [
+      fill('ETH-USDC', 'sell', '1', '3000', 8, null, '0.99'),
+      fill('ETH-USDC', 'buy', '1', '2000', 7, null, '0.99'),
+      fill('ETH-USDC', 'sell', '1', '2100', 6, null, '0.99'),
+    ];
+    const all = rowsOf(movedOf({ ...none, arrivals, fills }), () => dec('2900')!);
+    const first = ask({ what: 'trades', to: ago(7.5) }, all);
+    expect(first.lines).toMatchObject([{ effect: null, fee: '1' }]);
+    expect(first.sums).toMatchObject({ earned: '-1', blind: ['ETH'] });
+    expect(first.gaps).toEqual(['What you made on the ETH you sold isn’t known: some of it wasn’t bought here. Only the fees are counted']);
+    // once all of it was gone, what is bought next has a price again
+    expect(ask({ what: 'trades', from: ago(7.5) }, all)).toMatchObject({ gaps: [], sums: { earned: '98', sold: '100' } });
+    expect(coinsSold(all)).toEqual({ 'ETH-USDC': null });
   });
 });
 
