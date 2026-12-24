@@ -194,6 +194,12 @@
     letter-spacing: -0.02em;
     color: var(--w1);
     display: block;
+    &.up {
+      color: var(--up);
+    }
+    &.down {
+      color: var(--down);
+    }
   }
 }
 .glass .c-len {

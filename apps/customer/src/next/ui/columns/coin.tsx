@@ -285,6 +285,9 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               c=""
             />
           ) : null}
+          {plug.deal ? (
+            <Row id="deal" to={{ k: 'deal', market: p.market, id: null }} face={<Sign of="line" />} name="Everything that happened to it" />
+          ) : null}
         </>
       ) : null}
       {orders.length ? (

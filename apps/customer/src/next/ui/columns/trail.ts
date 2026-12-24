@@ -55,6 +55,8 @@ export type Page =
   | { k: 'told'; words: string; good: boolean }
   /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
   | { k: 'lost'; market: MarketId; since: number; words: string }
+  /** One trade from its first order until it is flat. `id` null: the one that is open there, else the last one. */
+  | { k: 'deal'; market: MarketId; id: string | null }
   | { k: 'account'; act?: Act }
   | { k: 'add' }
   | { k: 'people'; asset?: string }
@@ -158,6 +160,7 @@ const ACTS: Readonly<Record<string, Act>> = {
 export function pageAt(at: Visit | undefined): Page | null {
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
+  if (at?.room === 'deal' && at.market) return { k: 'deal', market: at.market, id: at.part ?? null };
   if (at?.room !== 'money') return null;
   return at.part === 'add'
     ? { k: 'add' }

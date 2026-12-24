@@ -44,6 +44,7 @@ import { told, useSince } from './since.ts';
 import { gainOf, useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
 import { OrderSlip, Slip } from './stage-sure.tsx';
+import { trades } from '../columns/landed.ts';
 import { useRecordOf } from '../columns/made.ts';
 import { useKept } from '../columns/kept.ts';
 
@@ -355,7 +356,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
           {done.slice(0, 14).map((t) => (
             <Line
               key={t.id}
-              to={coinOf(plug, t.market)}
+              to={plug.deal ? { k: 'deal', market: t.market, id: t.id } : coinOf(plug, t.market)}
               face={<Coin m={t.market} plug={plug} />}
               name={baseOf(plug, t.market)}
               more={`${t.side}${t.ended === 'by hand' || t.ended === 'unknown' ? '' : t.ended === 'stop' ? ', by its stop' : t.ended === 'target' ? ', at its target' : ', liquidated'}`}
@@ -548,6 +549,13 @@ export function LineIs({ id }: { id: string }): JSX.Element {
         </Group>
       ) : null}
       <div className="from-here">
+        {plug.deal && made && trades(x.market) ? (
+          <Line
+            to={{ k: 'deal', market: x.market, id: made.record!.id }}
+            face={<Sign of="chart" />}
+            name="This trade, from its first order on"
+          />
+        ) : null}
         {x.market ? (
           <Line to={coinOf(plug, x.market)} face={<Face of={b!} share={m?.group === 'stock'} />} name={`Look at ${m?.name ?? b}`} />
         ) : (
