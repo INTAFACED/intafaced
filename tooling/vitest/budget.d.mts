@@ -5,6 +5,7 @@ export declare const TEST_BUDGET: Readonly<{
   maxWorkers?: number;
   execArgv?: string[];
   reporters?: string[];
+  globalSetup: string[];
   server: { deps: { external: RegExp[] } };
 }>;
 export declare function nodeStorageOff(version?: string): { execArgv?: string[] };
