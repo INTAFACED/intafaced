@@ -15,6 +15,7 @@ let owner = '';
 let nth = 0;
 let held = '10';
 let starts: unknown[] = [];
+let reads: (string | undefined)[] = [];
 let current: unknown = null;
 let host: HTMLDivElement;
 let root: Root;
@@ -23,6 +24,7 @@ const balance = () => ({ asset: 'USDC', free: held, locked: '0', total: held });
 const api = {
   rest(path: string, _schema: unknown, options: { body?: unknown } = {}) {
     const at = path.split('?')[0];
+    reads.push(at);
     if (at === '/venue/session') return ok({ venueId: 'test-hl', owner, current, asOf });
     if (at === '/venue/balances') return ok({ venueId: 'test-hl', asOf, value: [balance()] });
     if (at === '/venue/session/start') starts.push(options.body);
@@ -56,10 +58,23 @@ async function desk({ byItself }: { byItself: boolean }) {
       </TestSessionProvider>,
     ),
   );
-  await settled();
 }
 const settled = async () => {
   for (let i = 0; i < 20; i += 1) await act(async () => {});
+};
+/** Making a key takes real time, so what must happen is waited for. What must not is looked at once the desk has read `path`. */
+const until = (check: () => void) =>
+  vi.waitFor(
+    async () => {
+      await act(async () => {});
+      check();
+    },
+    { timeout: 4_000 },
+  );
+const started = (times: number) => until(() => expect(starts).toHaveLength(times));
+const hasRead = async (path: string) => {
+  await until(() => expect(reads).toContain(path));
+  await settled();
 };
 const comeBack = async () => {
   await act(async () => window.dispatchEvent(new Event('focus')));
@@ -71,6 +86,7 @@ beforeEach(() => {
   owner = `0x${String((nth += 1)).padStart(40, '1')}`;
   held = '10';
   starts = [];
+  reads = [];
   current = null;
   host = document.createElement('div');
   document.body.append(host);
@@ -85,16 +101,17 @@ afterEach(async () => {
 describe('the trading key of a TEST wallet that asks no passkey', () => {
   it('starts by itself, once for each time the person comes to the page', async () => {
     await desk({ byItself: true });
-    expect(starts).toHaveLength(1);
+    await started(1);
     await settled();
     expect(starts, 'a refusal is not tried again by itself').toHaveLength(1);
     await comeBack();
-    expect(starts).toHaveLength(2);
+    await started(2);
   });
 
   it('waits for the test money, which the exchange wants to see first', async () => {
     held = '0';
     await desk({ byItself: true });
+    await hasRead('/venue/balances');
     expect(starts).toEqual([]);
   });
 
@@ -111,6 +128,7 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
     });
     current = was('ended');
     await desk({ byItself: true });
+    await hasRead('/venue/session');
     await comeBack();
     expect(starts).toEqual([]);
 
@@ -118,11 +136,12 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
     owner = `0x${String((nth += 1)).padStart(40, '1')}`;
     await comeBack();
     await desk({ byItself: true });
-    expect(starts).toHaveLength(1);
+    await started(1);
   });
 
   it('is never started for a wallet that asks its owner', async () => {
     await desk({ byItself: false });
+    await hasRead('/venue/session');
     await comeBack();
     expect(starts).toEqual([]);
   });
