@@ -141,34 +141,6 @@ export const setKbAudienceInputSchema = z.object({
 });
 export type SetKbAudienceInput = z.infer<typeof setKbAudienceInputSchema>;
 
-export const kbAudienceChangesInputSchema = z.object({ id: z.string().min(1).max(200) }).strict();
-export type KbAudienceChangesInput = z.infer<typeof kbAudienceChangesInputSchema>;
-
-export const supportKbAudienceChangeSchema = z
-  .object({
-    articleId: z.string().min(1),
-    fromAudience: supportKbAudienceSchema,
-    toAudience: supportKbAudienceSchema,
-    fromRevision: z.number().int().positive(),
-    toRevision: z.number().int().positive(),
-    actorId: z.string().min(1),
-    createdAt: z.string().datetime(),
-  })
-  .strict();
-export type SupportKbAudienceChange = z.infer<typeof supportKbAudienceChangeSchema>;
-export const supportKbAudienceChangeListSchema = z.array(supportKbAudienceChangeSchema);
-
-export const SUPPORT_KB_SEGMENT_CAP_UNSET = 'support.kb_segment_cap_unset';
-export const SUPPORT_KB_SEGMENT_MEMBERSHIP_UNWIRED = 'support.kb_segment_membership_unwired';
-
-export const setKbSegmentInputSchema = z
-  .object({
-    id: z.string().min(1).max(200),
-    segment: z.string().trim().min(1).max(80),
-  })
-  .strict();
-export type SetKbSegmentInput = z.infer<typeof setKbSegmentInputSchema>;
-
 export function publicKbArticleOrNull(article: SupportKbArticle | null | undefined): SupportKbArticle | null {
   if (article == null) return null;
   if (article.published === false) return null;
