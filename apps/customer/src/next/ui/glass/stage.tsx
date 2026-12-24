@@ -270,7 +270,7 @@ function At({ page, at }: { page: Page; at: number }): JSX.Element {
 }
 
 /** Each range in its whole word and in two letters: beside a narrow chart the switch grows shorter before anything else goes. */
-const BRIEF: Partial<Record<Span, string>> = { '1D': '1D', '1W': '1W', '1M': '1M', '3M': '3M', '1Y': '1Y' };
+const BRIEF: Partial<Record<Span, string>> = { '1D': '1D', '1W': '1W', '1M': '1M', '1Y': '1Y' };
 const BOTH = spans.map(
   ([k, w]) =>
     [
