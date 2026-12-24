@@ -191,7 +191,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [home desk mac, money activity mac, coin markets mac, home desk phone]
+        part:
+          [
+            home desk mac,
+            money activity mac,
+            coin markets mac,
+            home desk phone,
+            money activity phone,
+            coin markets phone,
+          ]
     env:
       LOCAL_STACK_PROFILE: launch-desk
       LOCAL_STACK_TEST_MARKETS: 'off'
@@ -260,12 +268,23 @@ jobs:
           PART: ${{ matrix.part }}
         run: |
           read -r first second device <<<"$PART"
-          for front in "$HOME"/ruler-fronts/*/; do
+          # there and back again, so what the machine does meanwhile hits each version alike
+          fronts=("$HOME"/ruler-fronts/*/)
+          back=()
+          for front in "${fronts[@]}"; do back=("$front" ${back[@]+"${back[@]}"}); done
+          for turn in 1 2 3 4; do
+            if [ $((turn % 2)) = 1 ]; then now=("${fronts[@]}"); else now=("${back[@]}"); fi
+            for front in "${now[@]}"; do
+              name=$(basename "$front")
+              node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
+              echo "== $name, turn $turn"
+              node tooling/ruler/full-account.mjs measure --only "$first/$device,$second/$device" --times 1 --rest 15 --open 8 \
+                --out "ruler-out/$name-$first-$device-$turn.json" --pictures "ruler-out/$name" | tee -a "ruler-out/$name.txt"
+            done
+          done
+          for front in "${fronts[@]}"; do
             name=$(basename "$front")
             node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
-            node tooling/ruler/full-account.mjs measure --only "$first/$device,$second/$device" --times 1 --rest 20 --open 8 \
-              --out "ruler-out/$name-$first-$device-1.json" --pictures "ruler-out/$name" | tee -a "ruler-out/$name.txt"
-            node tooling/ruler/full-account.mjs trace "$first/$device,$second/$device" --out "ruler-out/trace/$name" > /dev/null
             node tooling/ruler/full-account.mjs press --only "$first/$device,$second/$device" --out "ruler-out/$name-$first-$device-press.json" | tee -a "ruler-out/$name-press.txt"
           done
       - name: A name for what it made
