@@ -1,3 +1,4 @@
+import { coverageOf, coverage } from './census.mjs';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { world, signed, person, market, order } from '../../packages/venue-practice/src/practice.testkit.ts';
@@ -68,6 +69,7 @@ async function run(seed, calibrate = false) {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return Math.floor((s / 4294967296) * n);
   };
+  const seen = coverageOf();
   const style = seed % 8;
   const start = (style === 5 ? 100000000n : 100000n) * U;
   const w = world({ start: fmt(start) });
@@ -107,6 +109,7 @@ async function run(seed, calibrate = false) {
       b = tally(raw, marks),
       view = await shown(w, people[i]);
     if (calibrate) return { raw, b, view };
+    if (i === 0) seen.during(view);
     for (const e of compare(raw, b, view)) {
       if (config.trace && !examples.has(e)) {
         examples.add(e);
@@ -243,7 +246,10 @@ async function run(seed, calibrate = false) {
       const before = marks.get(c);
       const shift = BigInt(roll(2) ? 1 : -1) * (gap ? before / 15n : tick * BigInt(1 + roll(23)));
       marks.set(c, ((before + shift) / tick) * tick);
-      if (gap) count.gaps++;
+      if (gap) {
+        count.gaps++;
+        seen.cross(c, before, marks.get(c), data());
+      }
       show(c);
       latest = (await inspect()).view;
       const m = marks.get(base);
@@ -298,12 +304,17 @@ async function run(seed, calibrate = false) {
       const replay = roll(100);
       const yes = await send(0, intent, replay < 6 ? 1 : replay < 9 ? 2 : 0);
       if (intent.kind.startsWith('place_')) count.orders++;
-      if (yes && intent.kind.startsWith('place_')) count.accepted++;
+      if (yes && intent.kind.startsWith('place_')) {
+        count.accepted++;
+        if (replay < 6) seen.saw('sameSignature');
+        else if (replay < 9) seen.saw('postCommit');
+      }
       latest = (await inspect()).view;
       if (step % 15 === 4) await inspect(1);
     }
     await inspect(1);
     const r = data();
+    await seen.finish(w, people[0].account, r);
     count.fills += r.fills.length;
     count.payments += r.funding.length;
     count.spots += r.fills.filter((x) => x.symbol.endsWith('-USDC')).length;
@@ -314,6 +325,7 @@ async function run(seed, calibrate = false) {
   }
 }
 const first = config.first + Number(process.argv[2]) * config.days;
+if (config.census && first === 1211) config.days = 200;
 await run(0, true);
 for (const seed of [...(config.trace ?? []), ...Array.from({ length: config.days }, (_, i) => first + i)]) {
   try {
@@ -324,6 +336,7 @@ for (const seed of [...(config.trace ?? []), ...Array.from({ length: config.days
   }
   if (seed % 10 === 0) console.log('progress', seed, count.accepted);
 }
+console.log('audit', JSON.stringify(coverage));
 console.log('total', JSON.stringify({ first, ...count, found: [...found] }));
 assert.ok(count.payments > 0 && count.fills > 0);
 assert.equal(found.size, 0);
