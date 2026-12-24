@@ -171,13 +171,17 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
     await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
   };
   const orders = async () => (await venueRecord(owner, '/open-orders')).value;
-  const calls = doorCalls(page);
+  const start = doorCalls(page);
   await go();
   await tab(page, 'At a price').click();
   await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
   const amount = page.getByRole('textbox', { name: /^You pay/ });
   await amount.fill('200');
   const review = await approvals(page);
+  // Opening a fresh browser can sign the trading permission. Start counting trade requests with Review.
+  expect(start.of('prepare').filter((x) => x.body.intent.kind === 'place_order').length).toBe(0);
+  const calls = doorCalls(page);
+  expect(await orders()).toEqual([]);
   await review.click();
   const hold = button(page, /^Hold to buy .*BTC/i);
   await expect(hold).toBeEnabled(wait);
@@ -220,7 +224,7 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   await expect(waiting).toBeVisible(wait);
   await expect(page.getByRole('button', { name: /^Review\b/, disabled: false })).toHaveCount(0);
   await expect.poll(() => lookups.slice(first).some((q) => q.id === id), wait).toBe(true);
-  expect(calls.of('submit')).toHaveLength(1);
+  expect(calls.of('submit').length).toBe(1);
   release = true;
   await expect.poll(() => lookups.some((q) => q.id === id && q.release), wait).toBe(true);
   await expect(waiting).toBeHidden(wait);
@@ -229,8 +233,9 @@ test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload unt
   const row = button(page, /^Buy 0\.\d+.*54,000/);
   await expect(row).toHaveCount(1, wait);
   expect(accepted).toBe(1);
-  expect(calls.of('prepare')).toHaveLength(1);
-  expect(calls.of('submit')).toHaveLength(1);
+  expect(calls.of('prepare').length).toBe(1);
+  expect(calls.of('prepare')[0].body.intent.kind).toBe('place_order');
+  expect(calls.of('submit').length).toBe(1);
   expect(await orders()).toEqual([order]);
   expect((await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: id })).value).toEqual(order);
 });
