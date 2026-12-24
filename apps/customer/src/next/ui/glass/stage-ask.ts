@@ -315,6 +315,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       : deed === 'sell' && !known(plug.holdings.read())
         ? 'coins'
         : null;
+  // Signed out there is nothing to wait for: the line itself offers the way in.
+  if (blind && known(plug.who.read())?.as === 'visitor') return [];
   if (blind)
     return [
       {

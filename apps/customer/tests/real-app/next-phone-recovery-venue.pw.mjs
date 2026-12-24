@@ -237,7 +237,7 @@ test('one phone long survives a lost reply, a reconnect and a second tab, then b
   await show(page, '58000', '64000', size / 2n);
   await closeSheets();
   const remove = async (what) => {
-    const search = page.getByRole('textbox', { name: 'Search or say what to do' });
+    const search = page.getByRole('combobox', { name: 'Search or say what to do' });
     await search.fill('BTC no ' + what);
     await button(page, 'Review').tap(wait);
     const { hold, dialog } = await confirm('take the ' + what + ' away', edited);
