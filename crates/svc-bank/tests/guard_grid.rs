@@ -9,6 +9,7 @@
 use service_kit::edge::Principal;
 use std::collections::BTreeMap;
 use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
+use svc_bank::transfers::{Settings, Wiring};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const SUB: &str = "44444444-4444-4444-8444-444444444444";
@@ -375,7 +376,16 @@ fn every_guarded_call_admits_or_refuses_each_caller() {
 fn the_beta_sends_money_out_without_a_second_confirmation_and_only_from_a_persons_own_session() {
     let every_scope: Vec<String> = SCOPES.split(' ').map(str::to_owned).collect();
     let grid = build_grid(&every_scope);
-    let (asks, beta) = (door(), door().with_skip_confirmation(true));
+    let (asks, beta) = (
+        door(),
+        door().with_transfers(Wiring {
+            settings: Settings {
+                skip_confirmation: true,
+                ..Settings::default()
+            },
+            ..Wiring::none()
+        }),
+    );
     let refusal = |door: &BankDoor, path: &str, p: &Principal, region: &str| {
         door.admit(door::call(path).unwrap(), Some(p), None, region)
             .err()

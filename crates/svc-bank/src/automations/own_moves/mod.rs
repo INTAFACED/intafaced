@@ -14,7 +14,7 @@ use crate::partner::custody::Held;
 use crate::partner::{AccountRef, MoveRequest, refuse};
 use crate::spaces::space::{pg, with};
 use crate::transfers::ports::assert_security_lock_open;
-use crate::transfers::step_up::{Binding, Gate, Request, SqlUses};
+use crate::transfers::step_up::{Binding, Gate, Request, SqlUses, not_asked};
 use delivery::{Delivery, DepositReader};
 
 #[derive(Default)]
@@ -493,8 +493,10 @@ fn require_step_up(d: &Deps<'_>, ctx: &Ctx<'_>, input: &Value) -> Result<(), Ref
         fields,
         operation_key: text(input, "moveId").to_owned(),
     };
+    let approval_id = input.get("stepUpApprovalId").as_str();
+    let sent = approval_id.is_some_and(|id| !service_kit::money::js_trim(id).is_empty());
     Gate {
-        required: true,
+        required: sent || !not_asked(&d.t.w.settings, p),
         approvals: d.t.w.approvals.as_ref(),
         store: &SqlUses(d.store()),
         now: d.now(),
@@ -503,7 +505,7 @@ fn require_step_up(d: &Deps<'_>, ctx: &Ctx<'_>, input: &Value) -> Result<(), Ref
         user_id: &p.user_id,
         session_id: &p.sid,
         binding: &binding,
-        approval_id: input.get("stepUpApprovalId").as_str(),
+        approval_id,
         replay: true,
     })
 }
