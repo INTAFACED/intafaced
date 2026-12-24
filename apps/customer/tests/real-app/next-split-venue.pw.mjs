@@ -56,19 +56,25 @@ test('J-portfolio-18 #5 Activity divides one sale between the long it closed and
   const long = toUnits(flip.realisedPnl) - fee(entered) - part;
   const turned = toUnits(closed.realisedPnl) - fee(closed) - (fee(flip) - part);
   expect(cash(long)).not.toBe(cash(turned));
-  // J-portfolio-18 #8. Both closes are single fills. Put each fill on its own exchange page, including the one shared by the trades.
+  // J-portfolio-18 #8. Three closes across five fills. The flip is the last fill on the first page.
+  const bought = await fill('buy', '0.2');
+  const soldAll = await fill('sell', '0.2', true);
+  expect(await read('/positions')).toEqual([]);
+  const third = toUnits(soldAll.realisedPnl) - fee(bought) - fee(soldAll);
+  expect(new Set([cash(long), cash(turned), cash(third)]).size).toBe(3);
   const pageSize = async (fillsPage) => {
     const response = await testVenue('/test/account-switches', { owner: owner.toLowerCase(), fillsPage });
     expect(response.status).toBe(200);
     expect(response.body.fillsPage).toBe(fillsPage);
   };
   const original = await fills();
-  expect(original).toHaveLength(3);
+  expect(original).toHaveLength(5);
   try {
-    await pageSize(1);
+    await pageSize(2);
     const first = await venueRecord(owner, '/fills', { since: new Date(0).toISOString() });
     expect(first.more).toBe(true);
-    expect(first.value).toHaveLength(1);
+    expect(first.value).toHaveLength(2);
+    expect(first.value[1].fillId === flip.fillId).toBe(true);
     expect(first.value[0].fillId === entered.fillId).toBe(true);
     await openToTrade(page, run.read().listed, privateKey);
     await page.goto('/money/activity');
@@ -94,7 +100,8 @@ test('J-portfolio-18 #5 Activity divides one sale between the long it closed and
     const start = await sold(turned, '0.3', -(fee(flip) - part));
     expect(end).toMatch(/\d+:\d\d/);
     expect(start).toBe(end);
-    await expect(results).toHaveCount(2, wait);
+    await sold(third, '0.2', toUnits(soldAll.realisedPnl) - fee(soldAll));
+    await expect(results).toHaveCount(3, wait);
   } finally {
     await pageSize(null);
   }
