@@ -312,13 +312,14 @@ const venueEntryExits = userVenue
       now: () => new Date(),
     })
   : null;
-const venueProtections =
+const venueProtections: VenueProtections | null =
   userVenue && venueEntryExits
     ? new VenueProtections({
         door: userVenue,
         entryExits: venueEntryExits,
         store: new SqlEngineProtectionStore(sql),
         keys: serverAgentKeys,
+        sharedWith: () => [venueSpotConditionals],
         keySeed: env.TRADE_AGENT_KEY_SEED,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         liveTier: (userId) => protectionTier.tierOf(userId),
@@ -327,11 +328,12 @@ const venueProtections =
       })
     : null;
 let venueAlgoRef: VenueAlgoOrders | null = null;
-const venueSpotConditionals = userVenue
+const venueSpotConditionals: VenueSpotConditionals | null = userVenue
   ? new VenueSpotConditionals({
       door: userVenue,
       store: new SqlSpotConditionalStore(sql),
       keys: serverAgentKeys,
+      sharedWith: () => [venueProtections],
       activeAlgoCount: (userId, owner) => venueAlgoRef?.activeCountForOwner(userId, owner) ?? Promise.resolve(0),
       cancelAlgosForOwner: (userId, owner, reason) => venueAlgoRef?.cancelForOwner(userId, owner, reason) ?? Promise.resolve(),
       keySeed: env.TRADE_AGENT_KEY_SEED,

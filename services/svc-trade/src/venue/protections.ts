@@ -31,7 +31,7 @@ import type { PartsCover, VenueEntryExits } from './entry-exits.js';
 import type { EngineProtection, EngineProtectionStore } from './protection-store.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
-import { VenueBotRuntime } from './venue-bot-runtime.js';
+import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
 import {
   assertTradingLevel,
@@ -198,6 +198,7 @@ export interface ProtectionsDeps {
   readonly store: EngineProtectionStore;
   readonly entryExits: Pick<VenueEntryExits, 'save' | 'coverParts'>;
   readonly keys?: ServerAgentKeyStore;
+  readonly sharedWith?: () => readonly (AgentUse | null)[];
   readonly keySeed: string;
   readonly closeSlippageBps: number | null;
   readonly liveTier: ((userId: string) => Promise<Principal['tier']>) | null;
@@ -323,7 +324,7 @@ export async function signForEngine(signer: PrivateKeyAccount, prepared: Prepare
   return { digest: prepared.digest, signature, signedBy: signer.address.toLowerCase() };
 }
 
-export class VenueProtections {
+export class VenueProtections implements AgentUse {
   private readonly rt: VenueBotRuntime;
 
   constructor(private readonly deps: ProtectionsDeps) {
@@ -331,6 +332,7 @@ export class VenueProtections {
       kind: 'protections',
       door: deps.door,
       ...(deps.keys ? { keys: deps.keys } : {}),
+      ...(deps.sharedWith ? { sharedWith: deps.sharedWith } : {}),
       keySeed: deps.keySeed,
       freeze: deps.freeze,
       now: deps.now,
@@ -363,10 +365,20 @@ export class VenueProtections {
     return this.rt.agentSummary({
       principal,
       owner,
-      activeUses: async (account) =>
-        (await this.deps.store.listForOwner(principal.userId, account.owner)).filter((r) => r.status === 'armed' || r.status === 'firing')
-          .length,
+      activeUses: (account) => this.uses(principal.userId, account.owner),
     });
+  }
+
+  async uses(userId: string, owner: string): Promise<number> {
+    return (await this.deps.store.listForOwner(userId, owner)).filter((r) => r.status === 'armed' || r.status === 'firing').length;
+  }
+
+  async stopUses(userId: string, owner: string, reason: string): Promise<void> {
+    const at = this.deps.now();
+    for (const row of await this.deps.store.listForOwner(userId, owner)) {
+      if (row.status === 'armed' || row.status === 'firing')
+        await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: reason });
+    }
   }
 
   prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
@@ -386,14 +398,7 @@ export class VenueProtections {
     return this.rt.revokeAgent({
       principal,
       owner,
-      beforeStop: async (account) => {
-        const at = this.deps.now();
-        for (const row of await this.deps.store.listForOwner(principal.userId, account.owner)) {
-          if (row.status === 'armed' || row.status === 'firing') {
-            await this.deps.store.move(row.id, row.status, 'cancelled', at, { cancelReason: 'agent_revoked' });
-          }
-        }
-      },
+      beforeStop: (account) => this.stopUses(principal.userId, account.owner, 'agent_revoked'),
     });
   }
 

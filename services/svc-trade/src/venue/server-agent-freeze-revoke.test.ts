@@ -17,7 +17,7 @@ import { InMemoryEngineProtectionStore } from './protection-store.js';
 import { VenueProtections } from './protections.js';
 import { InMemorySpotConditionalStore } from './spot-conditional-store.js';
 import { VenueSpotConditionals } from './spot-conditionals.js';
-import { InMemoryServerAgentKeyStore, SERVER_AGENT_RENEW_BEFORE_MS, SERVER_AGENT_TTL_MS } from './server-agent-keys.js';
+import { InMemoryServerAgentKeyStore, SERVER_AGENT_RENEW_BEFORE_MS, SERVER_AGENT_TTL_MS, ServerAgentKeys } from './server-agent-keys.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
@@ -408,7 +408,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     clock = new Date(clock.getTime() + SERVER_AGENT_TTL_MS - SERVER_AGENT_RENEW_BEFORE_MS + 60_000);
     const before = await agents();
     await spot.prepareAgent(person, owner);
-    expect((await keys.list({ userId: USER, venueId, owner, kind: 'spot-orders' })).map((k) => k.status)).toEqual([
+    expect((await keys.list({ userId: USER, venueId, owner, kind: 'protections' })).map((k) => k.status)).toEqual([
       'active',
       'pending_renewal',
     ]);
@@ -417,5 +417,97 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     freeze.frozenUsers.add(USER);
     await spot.applySelfFreeze(USER);
     expect(await resting()).toEqual([]);
+  });
+
+  describe('the stops on trades and on coins sign with one agent', () => {
+    const both = () => {
+      const base = { door, keys, keySeed: SEED, liveTier: async () => 'full' as const, freeze, now: () => clock };
+      const protections: VenueProtections = new VenueProtections({
+        ...base,
+        entryExits: {
+          save: () => Promise.reject(new Error('no entry exit is saved here')),
+          coverParts: () => ({ save: async () => {}, settle: async () => {} }),
+        },
+        store: new InMemoryEngineProtectionStore(),
+        sharedWith: () => [spot],
+        closeSlippageBps: 500,
+      });
+      const spot: VenueSpotConditionals = new VenueSpotConditionals({
+        ...base,
+        store: new InMemorySpotConditionalStore(),
+        sharedWith: () => [protections],
+      });
+      return { protections, spot };
+    };
+    const device = async (agentName: string) =>
+      signAndSend(
+        await door.prepare(
+          person,
+          {
+            owner,
+            signer: { role: 'owner', address: owner },
+            intent: { kind: 'approve_agent', agentAddress: key(id('device')).address.toLowerCase(), agentName, validUntil: null },
+            actionKey: `session:${owner}:${id('s')}`,
+          },
+          { sessionKey: true },
+        ),
+      );
+    const coinStop = { side: 'sell', quantity: '1', kind: 'stop_market', triggerPrice: '9' };
+    const trail = { symbol: ETH, kind: 'trailing_stop', side: 'sell', quantity: '0.1', trailingDistance: '100', triggerSource: 'mark' };
+
+    // Catches: a person who trades on a Mac and a phone and allowed stops has used the exchange's three places, so a stop on a coin could never be allowed.
+    it.each(['protections', 'spot'] as const)(
+      'beside two devices one permission covers both, and taken back at the %s side it ends both',
+      async (side) => {
+        await openIsolatedEthLong();
+        const { protections, spot } = both();
+        await device('trade-session');
+        await device('trade-session2');
+        await signAndSend(await protections.prepareAgent(person, owner));
+        expect((await agents()).map((one) => one.name).sort()).toEqual(['protections', 'trade-session', 'trade-session2']);
+        expect(await spot.agent(person, owner)).toMatchObject({ approved: true, agentName: 'protections' });
+
+        await spot.create(person, { owner, symbol: sym, ...coinStop, clientOrderId: id('coin') }, REGION);
+        await protections.create(person, { owner, ...trail, clientOrderId: id('trail') }, REGION);
+        expect([(await spot.agent(person, owner)).activeUses, (await protections.agent(person, owner)).activeUses]).toEqual([2, 2]);
+
+        const taken = await { protections, spot }[side].revokeAgent(person, owner);
+        const left = [...(await spot.list(person, owner)), ...(await protections.list(person, owner))];
+        expect(left.map((one) => [one.status, one.cancelReason])).toEqual([
+          ['cancelled', 'agent_revoked'],
+          ['cancelled', 'agent_revoked'],
+        ]);
+        await signAndSend(taken.revoke!);
+        expect((await agents()).map((one) => one.name).sort()).toEqual(['trade-session', 'trade-session2']);
+      },
+    );
+
+    it('one approved under its old name still sells, and a freeze ends it too', async () => {
+      const { spot } = both();
+      const own = new ServerAgentKeys({ store: keys, keySeed: SEED, now: () => clock });
+      await signAndSend((await own.prepareApproval({ door, principal: person, kind: 'spot-orders', owner })).answer);
+      const sell = () =>
+        spot.sendAsAgent(
+          { userId: USER, owner, region: REGION },
+          {
+            kind: 'place_order',
+            symbol: sym,
+            side: 'sell',
+            type: 'market',
+            amount: a('1'),
+            price: a('9.8'),
+            timeInForce: 'IOC',
+            reduceOnly: false,
+            clientOrderKey: `spot-cond:${owner}:${id('old')}`,
+            builderFee: null,
+          },
+        );
+      const had = await free(baseAsset);
+      expect(await sell()).toMatchObject({ kind: 'done' });
+      expect(await free(baseAsset)).toBe(sub(had, a('1')));
+      await spot.applySelfFreeze(USER);
+      expect(await sell()).toMatchObject({ kind: 'refused' });
+      expect(await free(baseAsset)).toBe(sub(had, a('1')));
+    });
   });
 });

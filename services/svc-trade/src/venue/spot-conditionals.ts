@@ -19,7 +19,7 @@ import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import { engineActor } from './protections.js';
 import { freezePrincipal } from './self-freeze.js';
 import type { ServerAgentKeyStore } from './server-agent-keys.js';
-import { VenueBotRuntime } from './venue-bot-runtime.js';
+import { VenueBotRuntime, type AgentUse } from './venue-bot-runtime.js';
 import { inOrderLane } from './venue-lane.js';
 import type { SpotConditional, SpotConditionalKind, SpotConditionalStatus, SpotConditionalStore } from './spot-conditional-store.js';
 import {
@@ -190,6 +190,7 @@ export interface SpotConditionalsDeps {
   readonly door: UserVenueDoor;
   readonly store: SpotConditionalStore;
   readonly keys?: ServerAgentKeyStore;
+  readonly sharedWith?: () => readonly (AgentUse | null)[];
   readonly activeAlgoCount?: (userId: string, owner: string) => Promise<number>;
   readonly cancelAlgosForOwner?: (userId: string, owner: string, reason: string) => Promise<void>;
   readonly keySeed: string;
@@ -390,16 +391,21 @@ const sameTerms = (row: SpotConditional, p: Parsed, symbol: string) =>
   row.entryTif === p.entryTif &&
   (row.expireAt?.getTime() ?? null) === (p.expireAt?.getTime() ?? null);
 
-export class VenueSpotConditionals {
+const AGENT = 'protections';
+/** Until December 2026 a stop on a coin had an agent of its own. One that was approved then still sells, cancels and freezes. */
+const AGENT_BEFORE = 'spot-orders';
+
+export class VenueSpotConditionals implements AgentUse {
   private readonly rt: VenueBotRuntime;
   /** When each armed stop was last held against its coin, and whether nothing was left of it then. */
   private readonly looked = new Map<string, { readonly at: number; readonly empty: boolean }>();
 
   constructor(private readonly deps: SpotConditionalsDeps) {
     this.rt = new VenueBotRuntime({
-      kind: 'spot-orders',
+      kind: AGENT,
       door: deps.door,
       ...(deps.keys ? { keys: deps.keys } : {}),
+      ...(deps.sharedWith ? { sharedWith: deps.sharedWith } : {}),
       keySeed: deps.keySeed,
       freeze: deps.freeze,
       now: deps.now,
@@ -428,14 +434,18 @@ export class VenueSpotConditionals {
     return this.rt.agentSummary({
       principal,
       owner,
-      activeUses: async (account) => {
-        const liveCond = (await this.deps.store.listForOwner(principal.userId, account.owner)).filter((r) =>
-          LIVE.includes(r.status),
-        ).length;
-        const liveAlgo = this.deps.activeAlgoCount ? await this.deps.activeAlgoCount(principal.userId, account.owner) : 0;
-        return liveCond + liveAlgo;
-      },
+      activeUses: (account) => this.uses(principal.userId, account.owner),
     });
+  }
+
+  async uses(userId: string, owner: string): Promise<number> {
+    const liveCond = (await this.deps.store.listForOwner(userId, owner)).filter((r) => LIVE.includes(r.status)).length;
+    return liveCond + (this.deps.activeAlgoCount ? await this.deps.activeAlgoCount(userId, owner) : 0);
+  }
+
+  async stopUses(userId: string, owner: string, reason: string): Promise<void> {
+    if (this.deps.cancelAlgosForOwner) await this.deps.cancelAlgosForOwner(userId, owner, reason);
+    await this.cancelRowsForStop(await this.deps.store.listForOwner(userId, owner), reason);
   }
 
   prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
@@ -456,23 +466,17 @@ export class VenueSpotConditionals {
       principal,
       owner,
       afterStop: async (account) => {
-        if (this.deps.cancelAlgosForOwner) {
-          await this.deps.cancelAlgosForOwner(principal.userId, account.owner, 'agent_revoked');
-        }
-        await this.cancelRowsForStop(await this.deps.store.listForOwner(principal.userId, account.owner), 'agent_revoked');
+        const before = { userId: principal.userId, venueId: account.venueId, owner: account.owner, kind: AGENT_BEFORE } as const;
+        await this.keys.stopKey(before, 'user_revoke');
+        await this.stopUses(principal.userId, account.owner, 'agent_revoked');
       },
     });
   }
 
   async freezeOwners(userId: string, extraOwners: readonly { readonly venueId: string; readonly owner: string }[]): Promise<void> {
     if (this.deps.keySeed.trim() === '') return;
-    await this.keys.freezeUser({
-      door: this.deps.door,
-      principal: freezePrincipal(userId, 'none'),
-      userId,
-      kind: 'spot-orders',
-      extraOwners,
-    });
+    for (const kind of [AGENT, AGENT_BEFORE] as const)
+      await this.keys.freezeUser({ door: this.deps.door, principal: freezePrincipal(userId, 'none'), userId, kind, extraOwners });
   }
 
   async applySelfFreeze(userId: string): Promise<void> {
@@ -483,7 +487,8 @@ export class VenueSpotConditionals {
         const k = `${r.venueId}\u0000${r.owner.toLowerCase()}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        await this.keys.stopKey({ userId, venueId: r.venueId, owner: r.owner, kind: 'spot-orders' }, 'account_frozen');
+        for (const kind of [AGENT, AGENT_BEFORE] as const)
+          await this.keys.stopKey({ userId, venueId: r.venueId, owner: r.owner, kind }, 'account_frozen');
       }
     }
     const pending = await this.cancelRowsForStop(rows, 'account_frozen');
@@ -1252,13 +1257,11 @@ export class VenueSpotConditionals {
     const actor = engineActor(row.userId, tier);
     this.requireSeed();
     const venue = await this.deps.door.venue();
-    const signing = await this.keys.signingKeyFor(
-      { userId: row.userId, venueId: venue.venue.id, owner: row.owner, kind: 'spot-orders' },
-      {
-        venue,
-        allowStoppedForCancel: intent.kind !== 'place_order',
-      },
-    );
+    const scope = { userId: row.userId, venueId: venue.venue.id, owner: row.owner };
+    const how = { venue, allowStoppedForCancel: intent.kind !== 'place_order' };
+    const signing =
+      (await this.keys.signingKeyFor({ ...scope, kind: AGENT }, how)) ??
+      (await this.keys.signingKeyFor({ ...scope, kind: AGENT_BEFORE }, how));
     if (!signing) {
       return {
         kind: 'refused',

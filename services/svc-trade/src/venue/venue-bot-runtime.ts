@@ -48,8 +48,16 @@ export function sha256UuidV5(namespace: string, userId: string, clientRequestId:
 export const isTypedData = (v: unknown): v is TypedDataDefinition =>
   typeof v === 'object' && v !== null && 'domain' in v && 'types' in v && 'primaryType' in v && 'message' in v;
 
+/** What signs with the same agent. The exchange gives an account three places for named agents, and each device that trades takes one, so what guards a person's trades and coins shares one. */
+export interface AgentUse {
+  uses(userId: string, owner: string): Promise<number>;
+  /** The agent is taken back: nothing that needs it goes on. */
+  stopUses(userId: string, owner: string, reason: string): Promise<void>;
+}
+
 export interface VenueBotRuntimeDeps {
   readonly kind: ServerAgentKeyKind;
+  readonly sharedWith?: () => readonly (AgentUse | null)[];
   readonly door: UserVenueDoor;
   readonly keys?: ServerAgentKeyStore;
   readonly keySeed: string;
@@ -69,6 +77,10 @@ export class VenueBotRuntime {
       keySeed: deps.keySeed,
       now: deps.now,
     });
+  }
+
+  private sharers(): readonly AgentUse[] {
+    return (this.deps.sharedWith?.() ?? []).filter((one) => one !== null);
   }
 
   requireSeed(): void {
@@ -370,7 +382,8 @@ export class VenueBotRuntime {
     this.requireSeed();
     const { venue, account } = await this.venueOf(spec.owner);
     const status = await this.keys.statusOnVenue({ userId: spec.principal.userId, kind: this.deps.kind, venue, account });
-    const activeUses = await spec.activeUses(account);
+    const others = this.sharers().map((one) => one.uses(spec.principal.userId, account.owner));
+    const activeUses = (await Promise.all([spec.activeUses(account), ...others])).reduce((all, one) => all + one, 0);
     const nextGen = status.active
       ? status.active.generation
       : await this.keys.nextGeneration({
@@ -420,6 +433,7 @@ export class VenueBotRuntime {
       'user_revoke',
     );
     if (spec.afterStop) await spec.afterStop(account);
+    for (const one of this.sharers()) await one.stopUses(spec.principal.userId, account.owner, 'agent_revoked');
     const rev = await this.keys.prepareRevokeIfListed({
       door: this.deps.door,
       principal: spec.principal,
