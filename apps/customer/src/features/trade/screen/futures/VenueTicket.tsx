@@ -22,7 +22,7 @@ import { amountAtStep, moneyUnit, priceAtTick } from '../../venue/own-step';
 import { useMounted, useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
 import { UNKNOWN, fmtPrice } from '../../../../data/format';
-import { answerIsYoungerThan, useAccountPollMs, useVenueRead } from '../../venue/shared-read';
+import { answerIsYoungerThan, freshAsOfNow, useAccountPollMs, useVenueRead } from '../../venue/shared-read';
 import { useVenueBest } from '../../venue/live-reads';
 import {
   canonicalDecimal,
@@ -1424,7 +1424,7 @@ export function Ticket({
     const automaticBound = fillsNow && (follows || !price.trim());
     if (automaticBound && !now?.ok) return noPrice();
     const receivedAt = Date.now();
-    const expiresAt = fillsNow ? marketDeadline(receivedAt + STALE_AFTER_MS.strip, now?.ok ? now.data.asOf : null) : null;
+    const expiresAt = fillsNow ? marketDeadline(receivedAt + STALE_AFTER_MS.strip, now?.ok ? freshAsOfNow(now.data) : null) : null;
     if (expiresAt !== null && !(expiresAt > receivedAt)) return noPrice();
     const freshBound =
       now?.ok && now.data.slippageCapBps.known ? slippageLimit(side, now.data.value, now.data.slippageCapBps.value, market.tickSize) : null;

@@ -105,7 +105,7 @@ export { useNow } from './screen/desk/hooks';
 export { zoneName } from './screen/desk/time';
 export { useVenueTape } from './venue/live-reads';
 export { readFreshAnswer } from './venue/shared-read';
-export { watchAccountMoves } from './venue/account-moves';
+export { watchAccountMoves, watchOrderSettled } from './venue/account-moves';
 export { TAPE_ROWS } from './screen/desk/VenueMarketData';
 export { PortfolioTicket } from './PortfolioTicket';
 export { VisitorCoinFacts, VisitorCoinPanes, VisitorTicket } from './VisitorCoin';

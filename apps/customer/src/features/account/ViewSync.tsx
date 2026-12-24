@@ -5,7 +5,14 @@ import { useTimeout } from '../../shared/outside';
 import { useSession } from '../session';
 import { accountFields, createViewSync, type ViewSync, type ViewSyncStatus } from '../../shared/view-sync';
 import { createLanguageSync, type LanguageSync } from '../../shared/language-sync';
-import { clearPreferenceEdit, currentPreferences, preferenceEditSeq, savePreferences, usePreferences } from '../../shared/preferences';
+import {
+  clearAllPreferenceEdits,
+  clearPreferenceEdit,
+  currentPreferences,
+  preferenceEditSeq,
+  savePreferences,
+  usePreferences,
+} from '../../shared/preferences';
 
 let status: ViewSyncStatus = 'idle';
 const listeners = new Set<() => void>();
@@ -40,6 +47,11 @@ export function AccountViewSync() {
   const preferences = usePreferences();
   const apiRef = useRef(api);
   apiRef.current = api;
+  const previousUser = useRef<string | null>(null);
+  if (previousUser.current !== null && previousUser.current !== userId) {
+    clearAllPreferenceEdits();
+  }
+  previousUser.current = userId;
   const pulled = useResource(async (signal): Promise<ApiResult<Sync | null>> => {
     if (!userId) {
       setStatus('idle');

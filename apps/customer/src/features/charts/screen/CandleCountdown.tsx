@@ -117,14 +117,15 @@ function Countdown({
   const last = useRef<{ el: HTMLSpanElement; hidden: boolean; top: string; width: string; sized: boolean } | null>(null);
   const clockNow = () => Math.floor((Date.now() + offsetMs) / 1000) * 1000;
   const formatTime = () => textOf(secondsToClose(openMs, stepMs, clockNow()));
-  const clockRef = useRef({ formatTime, t });
-  clockRef.current = { formatTime, t };
+  const clockRef = useRef({ textOf, t });
+  clockRef.current = { textOf, t };
   const clockRunner = useMemo(() => {
     let stop: (() => void) | null = null;
     const sync = () => {
       const el = element.current;
       if (!el) return;
-      const next = clockRef.current.formatTime();
+      const now = Math.floor((Date.now() + offsetMs) / 1000) * 1000;
+      const next = clockRef.current.textOf(secondsToClose(openMs, stepMs, now));
       const first = el.firstChild;
       if (first && first.nodeType === 3 && el.childNodes.length === 1) {
         if (first.nodeValue === next) return;
@@ -145,7 +146,7 @@ function Countdown({
         stop = null;
       },
     };
-  }, [offsetMs]);
+  }, [openMs, stepMs, offsetMs]);
   useRunning(clockRunner);
   const place = () => {
     const el = element.current;
