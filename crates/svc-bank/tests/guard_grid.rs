@@ -12,7 +12,7 @@ use svc_bank::door::{self, BankDoor, DoorConfig, ServiceAuth};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const SUB: &str = "44444444-4444-4444-8444-444444444444";
-const SCOPES: &str = "identity:read identity:write ledger:read trade:read trade:write trade:withdraw copy:lead copy:follow pay:read pay:write pay:refund pay:payout pay:onboard p2p:read p2p:write token:read token:stake blueprint:read blueprint:write bank:read bank:write bank:card launch:read launch:write market:read market:write market:ops academy:read academy:write agents:read agents:execute notify:read notify:write support:read support:write support:ops support:lookup tax:read tax:write campaigns:read campaigns:write campaigns:ops ops:read ops:write protocol:read quant:read quant:run admin:read admin:write admin:treasury admin:compliance";
+const SCOPES: &str = "identity:read identity:write ledger:read trade:read trade:write trade:withdraw pay:read pay:write pay:refund pay:payout pay:onboard p2p:read p2p:write token:read token:stake bank:read bank:write bank:card market:ops agents:read agents:execute notify:read notify:write support:read support:write support:ops support:lookup tax:read tax:write campaigns:read campaigns:write campaigns:ops ops:read ops:write protocol:read quant:read quant:run admin:read admin:write admin:treasury admin:compliance";
 
 fn door() -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]

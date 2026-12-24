@@ -1,3 +1,4 @@
+import { isScope } from '@intafaced/auth';
 import type { Queryable } from '@intafaced/db';
 import { bindApiKeyAccount } from './bind-api-key-account.js';
 import { bindApiKeyIpAllowlist } from './auth-service-ip.js';
@@ -65,7 +66,7 @@ export async function rotateApiKey(
   const minted = await minter.createApiKey({
     userId: input.userId,
     name: old.name,
-    scopes: old.scopes,
+    scopes: old.scopes.filter(isScope),
     grantorScopes: input.grantorScopes,
     grantorKid: input.grantorKid,
     domainWhitelist: old.domain_whitelist ?? [],

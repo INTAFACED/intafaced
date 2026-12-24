@@ -92,14 +92,10 @@ const messages = {
   scopeArea_identity: 'Your profile and security',
   scopeArea_ledger: 'Your balances and history',
   scopeArea_trade: 'Trading',
-  scopeArea_copy: 'Copy trading',
   scopeArea_pay: 'Payments',
   scopeArea_token: 'Token',
-  scopeArea_blueprint: 'Blueprint',
   scopeArea_bank: 'Bank',
-  scopeArea_launch: 'Launchpad',
   scopeArea_market: 'Market',
-  scopeArea_academy: 'Academy',
   scopeArea_agents: 'Agents',
   scopeArea_notify: 'Notifications',
   scopeArea_support: 'Support',
@@ -174,8 +170,6 @@ const messages = {
   'refused.identity.rate_limits_unset': 'No rate budget is set for API keys yet, so a key could make no call. No key was issued.',
   'refused.identity.key_signing_unset':
     'Keys that place orders sign every request, and request signing is not set up, so this key is refused. Nothing was created.',
-  'refused.identity.key_lead_not_approved':
-    'A lead trading key is only for an approved lead. Apply to lead first, and make this key once you are listed. Nothing was created.',
   'refused.identity.key_cap_reached': 'This account holds as many keys as it may. Revoke one to make another. Nothing was created.',
   'refused.identity.key_request_conflict': 'This request was already used for a different key. Reload the page and try again.',
   'refused.auth.passkey_missing': 'Add a passkey on Security first. Only an account with a passkey can hold API keys. Nothing was created.',

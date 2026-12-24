@@ -1,3 +1,4 @@
+import { isScope } from '@intafaced/auth';
 import type { Queryable } from '@intafaced/db';
 import type { ApiKeyRotateInput, ApiKeyRotateOutput } from '@intafaced/contracts/api-keys';
 import type { Sql } from 'postgres';
@@ -53,11 +54,11 @@ export async function rotateDeveloperKey(
     if (input.overlapSeconds > max)
       throw new DeveloperKeyError('That overlap is longer than the longest allowed', 'identity.key_rotate_overlap_too_long');
   }
-  const [own] = await deps.sql<Array<{ revoked: boolean; expires_at: Date | null }>>`
-    SELECT revoked, expires_at FROM api_keys WHERE id = ${input.keyId} AND user_id = ${caller.userId}
+  const [own] = await deps.sql<Array<{ revoked: boolean; expires_at: Date | null; scopes: string[] }>>`
+    SELECT revoked, expires_at, scopes FROM api_keys WHERE id = ${input.keyId} AND user_id = ${caller.userId}
   `;
   if (!own) throw notFound();
-  if (own.revoked || (own.expires_at && own.expires_at.getTime() <= now.getTime())) {
+  if (own.revoked || (own.expires_at && own.expires_at.getTime() <= now.getTime()) || !own.scopes.some(isScope)) {
     throw new DeveloperKeyError('This key is revoked or has ended; make a new key instead', 'identity.key_not_live');
   }
   try {

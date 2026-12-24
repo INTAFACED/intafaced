@@ -47,7 +47,6 @@ export type DeveloperKeyRefusal =
   | 'identity.key_cap_reached'
   | 'identity.key_request_conflict'
   | 'identity.key_signing_unset'
-  | 'identity.key_lead_not_approved'
   | 'identity.key_not_found'
   | 'identity.key_not_live'
   | 'identity.key_revoke_reason_invalid'
@@ -336,9 +335,6 @@ export async function createDeveloperKey(
     const twin = await replayOf(deps.sql, caller.userId, input.requestId, checked.fingerprint);
     if (twin) return twin;
     throw err;
-  }
-  if (checked.scopes.includes('copy:lead')) {
-    throw new DeveloperKeyError('A lead trading key is only for an approved lead', 'identity.key_lead_not_approved');
   }
   const signs = signsByDefault(checked.scopes);
   if (signs && (!deps.signingEncKey || deps.signingWindowSeconds == null)) {
