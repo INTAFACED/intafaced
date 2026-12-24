@@ -1,15 +1,16 @@
 /**
- * Press and hold until it fills, with a finger, the mouse or Enter. Letting go early sends nothing, also when the page stalls: only pictures drawn
- * while it was held count, so a page that stood still for a moment never takes a short touch for a long one. A busy machine also tells the page late
- * that the hand has left, up to a second late. So where the page stood still or heard late during the hold, a full button waits for the hand to leave,
- * which says how long it truly was there, or for LATE without such news. Everywhere else it goes out the moment it is full. Sliding off it is letting
- * go; the whole window is listened to for that, because the browser may stop sending the moves to the button. What is sent is what stood there when
- * the press began: a review that is read again meanwhile ends the hold, and is never the one that goes out.
+ * Press and hold until it fills, with a finger, the mouse or Enter. Letting go early sends nothing, also when the page stalls. What counts is the time the
+ * hand was truly there, as the browser stamps its coming and its leaving, and not how many pictures the page could draw meanwhile. A busy machine tells the
+ * page late that the hand has left, up to a second late. So where the page stood still or heard late during the hold, a full button waits for the hand to
+ * leave, which says how long it truly was there, or for LATE without such news, counted anew when the page stands still again meanwhile: it never goes out
+ * by itself after a short touch. Everywhere else it goes out the moment it is full. Sliding off it is letting go; the whole window is listened to for that,
+ * because the browser may stop sending the moves to the button. What is sent is what stood there when the press began: a review that is read again meanwhile
+ * ends the hold, and is never the one that goes out.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 export const HOLD = 650;
-/** The most one picture can count for. A stall of a second is one picture. */
+/** Pictures further apart than this: the page stood still between them. */
 const STEP = 50;
 /** How far a hand may slip over the edge, in px, before it has left. */
 const SLIP = 14;
@@ -71,7 +72,8 @@ export function useHold(off: boolean, go: () => void): Holding {
     const send = run.current,
       first = performance.now();
     let was = first,
-      sum = 0,
+      /** How long the page stood still so far. */
+      still = 0,
       late = Math.max(0, was - began),
       frame = 0,
       wait: ReturnType<typeof setTimeout> | undefined;
@@ -88,9 +90,8 @@ export function useHold(off: boolean, go: () => void): Holding {
       const b = hand!.on.getBoundingClientRect();
       if (e.clientX < b.left - SLIP || e.clientX > b.right + SLIP || e.clientY < b.top - SLIP || e.clientY > b.bottom + SLIP) stop();
     };
-    // It was full and the hand left while it waited: it counts when the hand truly held that long.
     const left = (at: number): void => {
-      if (sum >= HOLD && at - began >= HOLD && !shut.current) done();
+      if (at - began >= HOLD && !shut.current) done();
       else stop();
     };
     const up = (e: globalThis.PointerEvent): void => {
@@ -104,20 +105,20 @@ export function useHold(off: boolean, go: () => void): Holding {
         return;
       }
       const t = performance.now();
-      sum += Math.min(STEP, t - was);
+      still += Math.max(0, t - was - STEP);
       was = t;
-      if (sum < HOLD) {
-        frame = requestAnimationFrame(tick);
-        return;
-      }
+      if (t - first < HOLD) frame = requestAnimationFrame(tick);
       // Also when all is well it lets what already waits in line be told first.
-      wait = setTimeout(
-        () => {
-          if (shut.current) stop();
-          else done();
-        },
-        late > LOST || t - first - sum > LOST ? LATE : 0,
-      );
+      else full(late > LOST || still > LOST ? LATE : 0);
+    };
+    const full = (ms: number): void => {
+      const from = performance.now();
+      wait = setTimeout(() => {
+        if (shut.current) stop();
+        // The page stood still once more, and the hand may have left meanwhile.
+        else if (performance.now() - from - ms > LOST) full(LATE);
+        else done();
+      }, ms);
     };
     if (hand) {
       addEventListener('pointermove', move, true);
