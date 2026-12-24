@@ -50,24 +50,6 @@ async function allow(sheet, until, asked) {
   }
   throw new Error('trading permission did not settle');
 }
-// Hold until the app takes the review. Only frames that were actually painted count toward its timer.
-async function confirmOnce(page, control) {
-  await expect(control).toBeEnabled({ timeout: 30_000 });
-  await control.scrollIntoViewIfNeeded();
-  await control.focus();
-  await expect(control).toBeFocused();
-  await expect(control).toBeEnabled();
-  const sent = page.waitForRequest((r) => r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/venue/submit', {
-    timeout: 15_000,
-  });
-  await page.keyboard.down('Enter');
-  try {
-    await sent;
-  } finally {
-    await page.keyboard.up('Enter');
-  }
-}
-
 // Catches: the phone authorising the wrong side, losing protection or charging again on a hold. The desk never opens the phone sheets.
 test('on the phone a short keeps its stop and target until closed and the three totals agree', async ({ page }) => {
   test.setTimeout(300_000);
@@ -103,7 +85,11 @@ test('on the phone a short keeps its stop and target until closed and the three 
   const record = async (path) => (await venueRecord(owner, path)).value;
   const entries = async () => (await record('/order-history')).filter(({ order }) => !order.reduceOnly && !order.trigger).length;
   expect(await entries()).toBe(0);
-  await confirmOnce(page, hold);
+  // A tap is not consent. Only a sustained press may start the submission.
+  await hold.tap();
+  await expect(hold).toBeEnabled();
+  expect(await entries()).toBe(0);
+  await hold.click({ delay: 1200 });
   await expect
     .poll(async () => (await record('/positions')).map((p) => [p.symbol, p.side, toUnits(p.size)]), { timeout: 30_000 })
     .toEqual([['BTC-PERP', 'short', toUnits(size)]]);
@@ -122,7 +108,7 @@ test('on the phone a short keeps its stop and target until closed and the three 
   const close = button(page, /^Hold to close BTC$/i);
   await allow(page.getByRole('dialog', { name: 'Close BTC', exact: true }), close, new Set());
   await expect(close).toBeEnabled();
-  await confirmOnce(page, close);
+  await close.click({ delay: 1200 });
   await expect.poll(() => record('/positions'), { timeout: 30_000 }).toEqual([]);
   await expect.poll(() => record('/open-orders'), { timeout: 30_000 }).toEqual([]);
   await afterClosing(page, owner, START, true);
