@@ -1218,9 +1218,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const span = Object.hasOwn(RANGE_MS, range) ? RANGE_MS[range] : RANGE_MS.day;
     const since = Math.max(0, now.getTime() - span);
     // The last point before the range is where it starts, or the range would miss what the first trade in it cost.
-    const all = this.store.points(s.no, since).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
-    const step = Math.max(1, Math.ceil(all.length / HISTORY_POINTS));
-    const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
+    const kept = this.store.line(s.no, since, HISTORY_POINTS).map((p) => (p.at.getTime() < since ? { ...p, at: new Date(since) } : p));
     const live = this.riskIn(s);
     const ends = live ? [...kept, { at: now, value: live.equity, pnl: madeOf(s, live.equity) }] : kept;
     const line = (of: (p: (typeof ends)[number]) => Amount): readonly UserVenueHistoryPoint[] =>

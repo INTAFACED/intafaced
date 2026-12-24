@@ -28,6 +28,7 @@ import {
   type Person,
   type World,
 } from './practice.testkit.js';
+import { PracticeStore } from './store.js';
 
 const ann = person('ann');
 const ben = person('ben');
@@ -952,4 +953,21 @@ describe('as Hyperliquid answered the same', () => {
       '0.0114 at 1741.5, filled 0',
     ]);
   });
+});
+
+// Catches: a line of what an account was worth that leaves out what it is worth now, starts after what the first trade cost, or moves a point.
+it('draws the worth of an account from points evenly apart, from the last one before the range to the newest', () => {
+  const store = new PracticeStore(':memory:');
+  const at = (i: number) => 1_000 + i * 300_000 + (i % 7);
+  const all = Array.from({ length: 1_003 }, (_, i) => ({ at: new Date(at(i)), value: a(`${25_000 - i}.5`), pnl: a(`-${i}.25`) }));
+  for (const { at: when, ...point } of all) store.point(1, when.getTime(), point);
+  store.point(2, at(1_100), { value: a('1'), pnl: a('1') });
+  for (const since of [0, at(3), at(3) + 1, at(700), at(1_001) + 1, at(1_002) + 1]) {
+    const from = all.findLastIndex((p) => p.at.getTime() < since);
+    const range = from === -1 ? all : all.slice(from);
+    const step = Math.max(1, Math.ceil(range.length / 400));
+    expect(store.line(1, since, 400)).toEqual(range.filter((_, i) => i % step === 0 || i === range.length - 1));
+  }
+  expect([store.firstPoint(1), store.firstPoint(3), store.line(3, 0, 400)]).toEqual([all[0], null, []]);
+  store.close();
 });
