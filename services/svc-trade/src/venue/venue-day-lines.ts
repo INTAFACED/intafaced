@@ -96,33 +96,55 @@ export const NO_DAY_LINES: DayLinesReader = {
 type Door = Pick<UserVenueDoor, 'markets' | 'publicTickers' | 'marketCandles'>;
 type Candle = Awaited<ReturnType<Door['marketCandles']>>['value'][number];
 
+type Slice = { -readonly [K in keyof Candle]: K extends 'openAt' ? number : Candle[K] };
+
+/** What a line was made of. A place that isn't in every list holds no candle. */
+const slicesOf = (line: DayLine): Slice[] =>
+  line.openAt.flatMap((openAt, i) => {
+    const [open, high, low, close, volume] = [line.open[i], line.high[i], line.low[i], line.close[i], line.volume[i]];
+    if (open === undefined || high === undefined || low === undefined || close === undefined || volume === undefined) return [];
+    return {
+      openAt: Date.parse(openAt),
+      openPrice: parseAmount(open),
+      highPrice: parseAmount(high),
+      lowPrice: parseAmount(low),
+      closePrice: parseAmount(close),
+      baseVolume: parseAmount(volume),
+    };
+  });
+
+function lineOf(readAt: string, slices: readonly Slice[]): DayLine {
+  return {
+    readAt,
+    openAt: slices.map((c) => new Date(c.openAt).toISOString()),
+    open: slices.map((c) => formatAmount(c.openPrice)),
+    high: slices.map((c) => formatAmount(c.highPrice)),
+    low: slices.map((c) => formatAmount(c.lowPrice)),
+    close: slices.map((c) => formatAmount(c.closePrice)),
+    volume: slices.map((c) => formatAmount(c.baseVolume)),
+  };
+}
+
 const hours = new WeakMap<DayLine, DayLine>();
 /** The same line by the hour, for the screens that count on 24 candles a day. An hour that began before the line did is left out. */
 function hourly(line: DayLine): DayLine {
   const made = hours.get(line);
   if (made) return made;
   const oldest = Date.parse(line.readAt) - HOURS * HOUR_MS;
-  const out = { readAt: line.readAt, openAt: [], open: [], high: [], low: [], close: [], volume: [] } as DayLine;
-  line.openAt.forEach((openAt, i) => {
-    const hour = Math.floor(Date.parse(openAt) / HOUR_MS) * HOUR_MS;
-    if (hour <= oldest) return;
-    const [open, high, low, close, volume] = [line.open[i]!, line.high[i]!, line.low[i]!, line.close[i]!, line.volume[i]!];
-    const at = new Date(hour).toISOString();
-    const k = out.openAt.length - 1;
-    if (out.openAt[k] !== at) {
-      out.openAt.push(at);
-      out.open.push(open);
-      out.high.push(high);
-      out.low.push(low);
-      out.close.push(close);
-      out.volume.push(volume);
-      return;
+  const all: Slice[] = [];
+  for (const slice of slicesOf(line)) {
+    const openAt = Math.floor(slice.openAt / HOUR_MS) * HOUR_MS;
+    const last = all.at(-1);
+    if (last?.openAt !== openAt) {
+      if (openAt > oldest) all.push({ ...slice, openAt });
+      continue;
     }
-    if (parseAmount(high) > parseAmount(out.high[k]!)) out.high[k] = high;
-    if (parseAmount(low) < parseAmount(out.low[k]!)) out.low[k] = low;
-    out.close[k] = close;
-    out.volume[k] = formatAmount(parseAmount(out.volume[k]!) + parseAmount(volume));
-  });
+    if (slice.highPrice > last.highPrice) last.highPrice = slice.highPrice;
+    if (slice.lowPrice < last.lowPrice) last.lowPrice = slice.lowPrice;
+    last.closePrice = slice.closePrice;
+    last.baseVolume += slice.baseVolume;
+  }
+  const out = lineOf(line.readAt, all);
   hours.set(line, out);
   return out;
 }
@@ -260,16 +282,10 @@ export class VenueDayLines implements DayLinesReader {
     if (read.value.length === 0) return;
     const last = toRead && read.value.findLast((c) => c.openAt.getTime() + SLICE_MS <= toRead.getTime());
     const atClose = toRead ? { at: toRead.toISOString(), price: last ? formatAmount(last.closePrice) : null } : closed && known;
-    const value = read.value.filter((c) => c.openAt.getTime() > at - HOURS * HOUR_MS);
+    const value = read.value.map((c) => ({ ...c, openAt: c.openAt.getTime() })).filter((c) => c.openAt > at - HOURS * HOUR_MS);
     const here = this.lines.get(next)?.here;
     const line: KeptLine = {
-      readAt: new Date(at).toISOString(),
-      openAt: value.map((c) => c.openAt.toISOString()),
-      open: value.map((c) => formatAmount(c.openPrice)),
-      high: value.map((c) => formatAmount(c.highPrice)),
-      low: value.map((c) => formatAmount(c.lowPrice)),
-      close: value.map((c) => formatAmount(c.closePrice)),
-      volume: value.map((c) => formatAmount(c.baseVolume)),
+      ...lineOf(new Date(at).toISOString(), value),
       ...(atClose ? { atClose } : {}),
       weekAgo: weekAgoOf(read.value, at),
       ...(here ? { here } : {}),
