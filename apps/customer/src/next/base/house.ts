@@ -47,6 +47,8 @@ export interface ProductProps {
   href?(at: Visit): string;
   /** The house has this place in another product, and `leave` goes there. */
   elsewhere?(at: Visit): boolean;
+  /** Somebody stands at the door, which lies over this page: until they are through, it takes no press, no key and no step of the browser's history. */
+  under?: boolean;
   /** Leads to where somebody signs in, in the way of whoever opened the product. Absent where nobody signs in. */
   enter?(): void;
 }

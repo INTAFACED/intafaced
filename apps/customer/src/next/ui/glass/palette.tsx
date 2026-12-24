@@ -63,7 +63,7 @@ export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
 interface Props {
   plug: Plug;
   go(p: Page): void;
-  room(r: Room | 'desk'): void;
+  room(r: Room | 'desk' | 'door'): void;
   here(): MarketId | null;
 }
 
@@ -126,6 +126,7 @@ export function useCommand({ plug, go, room, here }: Props) {
         else if (v.room === 'desk') now.current.room('desk');
         else if (v.room === 'money' || v.room === 'activity' || v.room === 'markets' || v.room === 'home') now.current.room(v.room);
         else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
+        else if (v.room === 'door') now.current.room('door');
         else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
       },
     });
@@ -712,7 +713,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
   };
   useEffect(() => {
     const press = (e: KeyboardEvent): void => {
-      if (e.isComposing) return;
+      // The door lies over this page: what is typed there is no word for this line.
+      if (e.isComposing || field.current?.closest('[inert]')) return;
       const el = document.activeElement,
         mine = el === field.current,
         inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;

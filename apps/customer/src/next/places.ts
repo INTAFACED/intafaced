@@ -197,6 +197,16 @@ export function backFrom({ search, origin }: Pick<Location, 'search' | 'origin'>
 const DRAWN: ReadonlySet<Room> = new Set<Room>(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'deal']);
 /** Where a room really is: one that nothing here draws opens what its address opens. */
 export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));
+/** Rooms that hold something for somebody nobody knows yet. */
+const OPEN: ReadonlySet<Room> = new Set(['home', 'markets', 'coin']);
+/**
+ * The room behind the door, for somebody on their way to `back`. Where they press "Sign in" in a room, that room `stands`, and stays. Whoever comes to
+ * the door by its own address gets a room behind it that isn't empty without an account.
+ */
+export function behind(back: string | null, stands: boolean): Visit {
+  const to = back !== null && drawnAt(back) ? visitAt(new URL(back, 'https://here.invalid')) : null;
+  return to && to.room !== 'desk' && (stands || OPEN.has(to.room)) ? to : { room: 'home' };
+}
 /** Whether the new front draws it. */
 export const drawnAt = (href: string): boolean => inNext(href.split(/[?#]/)[0]!);
 export const drawn = (to: Visit): boolean => drawnAt(hrefOf(to));

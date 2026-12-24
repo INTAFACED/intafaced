@@ -239,11 +239,13 @@ function Mode() {
 function Top() {
   const { go, popup } = useShell();
   const p = usePlug(),
-    who = val(useFeed(p.who));
+    who = val(useFeed(p.who)),
+    own = p.person ? 'Account' : 'Home';
   return (
     <header className="topbar">
-      <button className="brand" aria-label="Home" onClick={() => go('home')}>
+      <button className="brand tip" aria-label="Home" onClick={() => go('home')}>
         <img src={mark} alt="" />
+        <span role="tooltip">Home</span>
       </button>
       <nav>
         <DeskBar />
@@ -269,8 +271,9 @@ function Top() {
         {p.mode === 'watching' ? null : who?.as === 'visitor' ? (
           <button onClick={() => go('door')}>Sign in</button>
         ) : (
-          <button className="avatar" aria-label="Account" onClick={() => go('home')}>
+          <button className="avatar tip" aria-label={own} onClick={() => go(p.person ? 'account' : 'home')}>
             {who?.name?.slice(0, 2).toUpperCase() ?? 'Me'}
+            <span role="tooltip">{own}</span>
           </button>
         )}
       </div>

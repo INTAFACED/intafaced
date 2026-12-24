@@ -43,7 +43,7 @@ const NAMES: readonly (readonly [Exclude<Room, 'account'>, string])[] = [
   ['activity', 'Activity'],
 ];
 
-export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: ProductProps): JSX.Element {
+export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false }: ProductProps): JSX.Element {
   const [begun] = useState(() => standAt(at)),
     [trail, set] = useState<readonly Page[]>(begun.trail),
     [room, go] = useState<Room>(begun.room);
@@ -59,6 +59,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
       set(s.trail);
     },
     href && ((s) => href(visitOf(s))),
+    under,
   );
   // What has a room of its own opens as that room, never as a sheet over another one.
   const open = useCallback(
@@ -93,7 +94,9 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
     },
   );
   const visit = useCallback(
-    (r: Room | 'desk'): void => {
+    (r: Room | 'desk' | 'door'): void => {
+      // The door lies over the room they are in, which stays as it is.
+      if (r === 'door') return leave?.({ room: 'door' });
       set([]);
       if (r === 'desk') leave?.({ room: 'desk' });
       else if (r !== 'account' && leave && elsewhere?.({ room: r })) leave({ room: r });
@@ -125,8 +128,8 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
   );
   // The strip of colours lies over everything, so Escape takes it away first.
   const [tuner, tune] = useTuner();
-  useStageKeys(tuner || trail.length > 0, () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
-  useStageKeys(!tuner && !trail.length, () => times.line.now());
+  useStageKeys(!under && (tuner || trail.length > 0), () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
+  useStageKeys(!under && !tuner && !trail.length, () => times.line.now());
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.amount).join());
   const some = sharesOf(plug).length > 2;
   const [wide, stretch] = useState(innerWidth >= 2600);
@@ -140,7 +143,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
     <HouseIs.Provider value={house}>
       <WouldIs.Provider value={would}>
         <Pool calm={some ? 0 : 0.8}>
-          <div className={`glass${room !== 'home' ? '' : wide ? ' wide' : trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}>
+          <div
+            className={`glass${under ? ' staged' : room !== 'home' ? '' : wide ? ' wide' : trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
+            inert={under}
+          >
             <header className="bar">
               <span className="brand">
                 <Mark />
@@ -228,6 +234,7 @@ function Who({
       {who?.as === 'visitor' ? (
         <button
           type="button"
+          className="to-door"
           onClick={() =>
             who.next
               ? void who.next.start()

@@ -29,11 +29,18 @@ export function optedInFiles(dir = REAL_APP, read = (f) => fs.readFileSync(path.
     .filter((f) => optIn(f, read(f)) !== null);
 }
 
+/** The files a run by hand names, out of those that opt in: any other name is refused, never left out. None named: all of them. */
+export function chosenFiles(asked, optedIn) {
+  const names = asked.split(/[\s,]+/).filter(Boolean);
+  for (const name of names) if (!optedIn.includes(name)) throw new Error(`${name} is no venue file that opts in: ${optedIn.join(', ')}`);
+  return names.length === 0 ? optedIn : optedIn.filter((name) => names.includes(name));
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [cmd] = process.argv.slice(2);
+  const [cmd, asked = ''] = process.argv.slice(2);
   if (cmd !== 'files') {
-    console.error('usage: node tooling/ci/hl-venue-daily.mjs files');
+    console.error("usage: node tooling/ci/hl-venue-daily.mjs files ['<file> <file>']");
     process.exit(2);
   }
-  process.stdout.write(optedInFiles().join(' '));
+  process.stdout.write(chosenFiles(asked, optedInFiles()).join(' '));
 }

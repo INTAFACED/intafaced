@@ -1,38 +1,20 @@
 /*
- * The door. Two panes in the same liquid as every room: what the person does at the left, the market of now beside it. On a phone the market
- * lies under it. Everything stands on the measures of the rooms, so that going in changes the page and not the place.
+ * The door: every way into an account, on the sheet of over.css. Here stands only what lies on it.
  */
 .glass.dr {
   --field: 40px;
   --gap: 14px;
-  --in: 22px;
-  & .bar {
-    justify-content: flex-start;
-  }
-  & .bar .brand {
-    height: 40px;
-    border-radius: var(--r);
-  }
-  & main {
-    inset: 64px 14px 14px;
-    display: grid;
-    grid-template: min(404px, 100%) / 384px 452px;
-    gap: 11px;
-    place-content: center;
-    padding-bottom: 50px;
-  }
-  & .dr-market {
-    animation-delay: 0.06s;
-  }
 }
 
-/* ---- the left: one step at a time */
-.dr-form form {
-  flex: 1;
+/* ---- one step at a time */
+.dr form {
+  flex: 0 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
   padding: var(--in);
+  overflow: hidden auto;
+  scrollbar-width: none;
   animation: dr-step 0.16s linear;
 }
 @keyframes dr-step {
@@ -42,6 +24,7 @@
 }
 .dr .dr-head {
   margin-bottom: 18px;
+  padding-inline-end: 30px;
   & h1 {
     display: flex;
     align-items: center;
@@ -73,7 +56,7 @@
   margin-left: -7px;
   border-color: transparent;
 }
-.dr svg:not(.brand svg) {
+.dr svg:not(.brand svg, .ov-x svg) {
   width: 16px;
   height: 16px;
   flex: none;
@@ -136,6 +119,10 @@
   color: var(--down);
   text-wrap: pretty;
   user-select: text;
+  &:empty {
+    min-height: 0;
+    margin: 0 0 4px;
+  }
 }
 .dr .dr-main {
   --bh: var(--field);
@@ -219,13 +206,6 @@
     font-weight: 540;
     color: var(--w2);
   }
-}
-.dr main:has(.dr-tall) {
-  grid-template-rows: min(516px, 100%);
-}
-.dr-tall {
-  overflow: hidden auto;
-  scrollbar-width: none;
 }
 .dr .dr-two {
   display: grid;
@@ -422,178 +402,90 @@
   }
 }
 
-/* ---- the right: the market of now */
-.dr .dr-day {
-  padding: var(--in) var(--in) 10px;
-  & h2 {
-    font-size: 11.5px;
-    line-height: 16px;
-    font-weight: 460;
-    color: var(--w3);
+/* ---- the phone: from below, near the thumb */
+[data-phone] .glass.dr {
+  --field: 48px;
+  --gap: 16px;
+  font-size: 13px;
+  & .bar {
+    top: env(safe-area-inset-top, 0px);
+    height: 44px;
   }
-  & p {
-    margin-top: 1px;
-    font-size: 20px;
-    line-height: 28px;
-    font-weight: 600;
-    letter-spacing: -0.012em;
-    color: var(--w1);
+  & .bar .brand {
+    left: 20px;
+    width: 24px;
   }
-  & p i {
-    font-style: normal;
-    color: var(--w3);
+  & .bar .brand svg {
+    width: 24px;
+    height: 24px;
   }
-}
-.dr .dr-breadth {
-  display: flex;
-  gap: 2px;
-  height: 5px;
-  margin-top: 10px;
-  border-radius: 2px;
-  overflow: hidden;
-  & i {
-    background: currentColor;
-    opacity: 0.72;
-    transition: flex-grow 0.5s var(--ease);
+  & .dr-head {
+    padding-inline-end: 34px;
   }
-}
-.dr .dr-rows {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  padding-bottom: 10px;
-}
-.dr .dr-row {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 92px 74px 58px;
-  align-items: center;
-  gap: 12px;
-  height: 36px;
-  padding: 0 var(--in);
-  & .small {
-    width: 92px;
-    height: 20px;
+  & .dr-head h1 {
+    font-size: 22px;
   }
-  & .n {
-    color: var(--w1);
+  & .dr-field input {
+    font-size: 16px;
+    padding-top: 15px;
   }
-}
-.dr .dr-why {
-  margin: auto;
-  padding: var(--in);
-  color: var(--w3);
-  text-align: center;
-}
-
-/* ---- a phone, or a window as narrow as one */
-@media (max-width: 899px) {
-  .glass.dr {
-    --field: 48px;
-    --gap: 16px;
-    --in: 18px;
-    font-size: 13px;
-    & .bar {
-      height: 56px;
-      top: env(safe-area-inset-top, 0px);
+  & .dr-field > button {
+    height: 44px;
+  }
+  & .dr-field:is(:focus-within, :has(input:not(:placeholder-shown))) > :is(span, label) {
+    transform: translateY(-12px) scale(0.84);
+  }
+  & .dr-field:has(select) {
+    &:is(:focus-within, :has(select:valid)) > label {
+      transform: translateY(-12px) scale(0.84);
     }
-    & .bar .brand {
-      left: 6px;
-      width: 48px;
-      height: 48px;
-    }
-    & main {
-      inset: calc(56px + env(safe-area-inset-top, 0px)) 0 0;
-      grid-template: max-content minmax(214px, 1fr) / minmax(0, 480px);
-      gap: 10px;
-      place-content: stretch center;
-      padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px));
-      overflow: hidden auto;
-      overscroll-behavior: contain;
-      scrollbar-width: none;
-    }
-    & .dr-form {
-      min-height: 348px;
-    }
-    & .dr-head h1 {
-      font-size: 22px;
-    }
-    & .dr-field input {
+    & select {
       font-size: 16px;
       padding-top: 15px;
     }
-    & .dr-field > button {
-      height: 44px;
+  }
+  & .dr-words {
+    height: 124px;
+    & textarea {
+      font-size: 16px;
+      line-height: 21px;
     }
-    & .dr-field:is(:focus-within, :has(input:not(:placeholder-shown))) > :is(span, label) {
-      transform: translateY(-12px) scale(0.84);
-    }
-    & main:has(.dr-tall) {
-      grid-template-rows: max-content minmax(214px, 1fr);
-    }
-    & .dr-tall {
-      overflow: visible;
-    }
-    & .dr-field:has(select) {
-      &:is(:focus-within, :has(select:valid)) > label {
-        transform: translateY(-12px) scale(0.84);
-      }
-      & select {
-        font-size: 16px;
-        padding-top: 15px;
-      }
-    }
-    & .dr-words {
-      height: 124px;
-      & textarea {
-        font-size: 16px;
-        line-height: 21px;
-      }
-    }
-    & .dr-lost button {
-      height: 52px;
-    }
-    & form .dr-main:has(+ footer) {
-      margin-bottom: 14px;
-    }
-    & .dr-pick label {
-      width: 56px;
-      height: 44px;
-    }
-    & .dr-main {
-      --bf: 14px;
-    }
-    & .dr-ways button {
-      --bh: 44px;
-      --bf: 12.5px;
-    }
-    & .dr-digits i {
-      height: 52px;
-      font-size: 22px;
-    }
-    & form footer {
-      padding-top: 4px;
-      margin-bottom: -10px;
-      font-size: 12.5px;
-      & :is(a, .dr-text) {
-        display: flex;
-        align-items: center;
-        min-height: 44px;
-      }
-    }
-    & .dr-day {
-      padding-top: 14px;
-    }
-    & .dr-row {
-      grid-template-columns: 18px minmax(0, 1fr) 72px 70px 56px;
-      gap: 10px;
-      & .small {
-        width: 72px;
-      }
+  }
+  & .dr-lost button {
+    height: 52px;
+  }
+  & form .dr-main:has(+ footer) {
+    margin-bottom: 14px;
+  }
+  & .dr-pick label {
+    width: 56px;
+    height: 44px;
+  }
+  & .dr-main {
+    --bf: 14px;
+  }
+  & .dr-ways button {
+    --bh: 44px;
+    --bf: 12.5px;
+  }
+  & .dr-digits i {
+    height: 52px;
+    font-size: 22px;
+  }
+  & form footer {
+    padding-top: 4px;
+    margin-bottom: -10px;
+    font-size: 12.5px;
+    & :is(a, .dr-text) {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
     }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dr-form form {
-    animation: none;
+  .dr form {
+    animation: none !important;
+    transition: none !important;
   }
 }

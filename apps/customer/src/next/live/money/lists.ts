@@ -258,6 +258,10 @@ const inWallet = kept((all: readonly (readonly Passed[])[]) => all.flat());
 const everyMove = kept(movedOf);
 const named = kept(({ moved, called }: { moved: readonly Moved[]; called: Names }) => namedIn(moved, called));
 
+/** The exchange's own lists, each as it was read last. */
+export const tradingReads = (get: Get): readonly Answer<unknown>[] =>
+  [allFills, allFunding, arrived, departed, apart].map((one) => one(get));
+
 /** Everything that happened, from every list that answers. While one is still being read, the whole is. */
 export const listed: Store<Answer<Listed>> = derive((get) => {
   const { address } = get(owner);

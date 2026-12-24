@@ -1,7 +1,7 @@
 /** The other three rooms. Each begins with one figure that lies on the liquid, as Home does, and has quiet glass under it. */
 import { dateWords, numberWords } from '../columns/locale.ts';
 import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { cmp, isZero, round, toPixel } from '../../base/dec.ts';
+import { cmp, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Market, Trade } from '../../plug.ts';
@@ -881,9 +881,9 @@ function Bars({
                 <small
                   key={c}
                   className={c as string}
-                  style={{ left: `clamp(24px,${((Number(i) + 0.5) / days.length) * 100}%,100% - 24px)` }}
+                  style={{ left: `clamp(30px,${((Number(i) + 0.5) / days.length) * 100}%,100% - 30px)` }}
                 >
-                  {cash(round(days[Number(i)]!.booked, 0, 'half-up'), true).split('.')[0]}
+                  {cash(days[Number(i)]!.booked, true)}
                 </small>
               ),
             )
