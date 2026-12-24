@@ -89,7 +89,10 @@ function marketOf(state: VenueMarketState, own: VenueMarket | undefined): Market
     closed: open ? null : mode === null ? 'We do not know whether this market is open.' : CLOSED[mode],
     maxLeverage: leverage,
     sizeStep: state.lotSize,
-    priceStep: priceStep(state.symbol, { tickSize: state.tickSize, priceSignificantFigures: own?.priceSignificantFigures ?? null }),
+    priceStep: priceStep(state.symbol, {
+      tickSize: state.tickSize,
+      priceSignificantFigures: own?.priceSignificantFigures ?? state.priceSignificantFigures ?? null,
+    }),
     minValue: own?.minOrderNotional ?? '0',
     ...(own?.marginModes.length === 1 && own.marginModes[0] === 'isolated' ? { isolatedOnly: true } : {}),
     ...(unread.length > 0 ? { unread } : {}),

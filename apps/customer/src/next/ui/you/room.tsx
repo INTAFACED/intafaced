@@ -12,6 +12,7 @@ import { Stage, type RoomProps } from '../glass/stage.tsx';
 import { Mark } from './bits.tsx';
 import { Closing } from './closing.tsx';
 import { AccountForm } from './form.tsx';
+import { Letter, Letters } from './letters.tsx';
 import { News } from './news.tsx';
 import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
@@ -101,6 +102,10 @@ export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
                     <Keys go={go} />
                   ) : act.do === 'telling' ? (
                     <Telling />
+                  ) : act.do === 'letters' ? (
+                    <Letters go={go} />
+                  ) : act.do === 'letter' ? (
+                    <Letter id={act.id ?? ''} go={go} />
                   ) : act.do === 'close account' ? (
                     <Closing back={shut} go={go} />
                   ) : (

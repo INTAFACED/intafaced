@@ -637,12 +637,20 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
         />
       ) : null}
       {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
+      {p?.letters ? (
+        <Row face="mail" name="Write to us" more="somebody here reads it" end={<Answered />} press={() => go({ do: 'letters' })} />
+      ) : null}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
       {p?.can('close account') ? <Leaving go={go} /> : null}
     </div>
   );
+}
+/** How many of their letters wait for them. */
+function Answered(): JSX.Element {
+  const n = useKnown(usePlug().person?.letters?.list)?.filter((x) => x.is === 'answered').length ?? 0;
+  return <>{n ? (n === 1 ? 'we answered' : `${n} answers`) : 'Open'}</>;
 }
 /** The way to close it, or the way back while it closes. */
 function Leaving({ go }: { go: Go }): JSX.Element {
