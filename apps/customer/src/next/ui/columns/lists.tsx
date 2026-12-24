@@ -3,6 +3,7 @@ import { isZero, toPixel } from '../../base/dec.ts';
 import { Why, Did } from './state.tsx';
 import { memo, useContext, useRef, useState, type JSX } from 'react';
 import { short } from '../../base/format.ts';
+import { isOld } from '../../base/old.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Draft, Market } from '../../plug.ts';
 import type { Asset, Figures } from '../../plug/markets.ts';
@@ -490,7 +491,11 @@ export function Next(): JSX.Element {
             ))}
           </>
         ) : (
-          <p className="empty">No stop, target, order or alert waits for a price.</p>
+          <p className="empty">
+            {isOld(plug.positions) || isOld(plug.orders)
+              ? 'Your trades and orders are being checked.'
+              : 'No stop, target, order or alert waits for a price.'}
+          </p>
         )}
       </div>
     </>

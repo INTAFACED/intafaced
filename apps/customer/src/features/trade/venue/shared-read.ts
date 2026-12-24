@@ -157,7 +157,12 @@ const lookers = new Set<() => void>();
  * Whether what was read about an account at this moment, by this computer's clock, still says what is there. It doesn't once it is old, nor when nobody
  * looked in between: the page was out of sight, the computer slept or the line was gone. Whoever says that something isn't there asks this first.
  */
-export const speaksForNow = (readAt: number): boolean => readAt >= lookedSince && Date.now() - readAt < SURE_MS;
+export function speaksForNow(readAt: number): boolean {
+  const now = Date.now();
+  // this computer's clock was put back
+  if (lookedSince > now) lookedSince = 0;
+  return readAt >= lookedSince && now - readAt < SURE_MS;
+}
 /** Hears when nothing that was read before speaks for now any more. The account is being asked for at that moment. */
 export function onLookAgain(hear: () => void): () => void {
   lookers.add(hear);
@@ -670,7 +675,7 @@ function doubt(entry: Entry) {
 /** The page is seen again, or its line is back: nobody knows what happened to the account meanwhile, so all of it is asked for at once. */
 function lookAgain() {
   const now = Date.now();
-  if (now - lookedSince < VENUE_POLL_MS) return;
+  if (lookedSince <= now && now - lookedSince < VENUE_POLL_MS) return;
   lookedSince = now;
   const all = [...entries.values()].filter(({ key }) => isAccountKey(key));
   for (const entry of all) {

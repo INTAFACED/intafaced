@@ -85,6 +85,7 @@ import {
 const REVIEW_MS = 30_000;
 const LOOK_MS = 4_000;
 const LOOKED_AT_MS = 12_000;
+const AT_ONCE = 3;
 /** What was read about a market speaks for now this long, where nobody says it better. */
 const SPEAKS_MS = 10_000;
 /** After this long without an answer the account counts as unread, and no longer as being checked. */
@@ -517,7 +518,9 @@ export function createOrders(deps: OrdersDeps) {
   const glanceAt = (market: string): Facts | null => {
     const asked = glanced.get(market);
     looked.set(market, Date.now());
-    if (asked === undefined || !speaks(asked) || Date.now() - asked >= LOOK_MS) void read(market, true);
+    // A list of many markets asks for the first few at once, and for the others in their turn (`start`).
+    const free = () => [...underway.values()].reduce((sum, one) => sum + one, 0) < AT_ONCE;
+    if (asked === undefined || (!speaks(asked) && free())) void read(market, true);
     return lastOf(market);
   };
   /**
@@ -529,7 +532,8 @@ export function createOrders(deps: OrdersDeps) {
     const newer = now?.at != null && now.at > facts.saidAt && now.positions && now.orders;
     return {
       facts: newer ? { ...facts, positions: now.positions!, orders: now.orders! } : facts,
-      sure: !!newer || speaks(began.get(market) ?? 0),
+      // what is owned of a coin stands in neither list
+      sure: (!!newer && !tradesCoins(market)) || speaks(began.get(market) ?? 0),
     };
   };
   /** The markets whose newest read failed, and since when each has nothing that speaks for now ('' is all of them together). */

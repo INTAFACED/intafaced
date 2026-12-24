@@ -43,6 +43,18 @@ it('asks which one is meant only where there is something to choose between', ()
   expect(formsOf(plug([trade('BTC-PERP'), trade('other:BTC-PERP')]), 'close half of btc').every((one) => one.which)).toBe(true);
 });
 
+// Catches: "You have no open trade" from a look at the account that is older than a trade opened in another tab.
+it('never denies a trade or a coin while the account is being asked again', () => {
+  const old = <T>(value: T): Live<T> => ({ read: () => ({ is: 'old', value, at: 0 }), watch: () => () => undefined });
+  const back: Plug = { ...plug([]), positions: old<readonly Position[]>([]), holdings: old<readonly Holding[]>([]) };
+  expect(['close btc', 'close half of btc', 'stop btc 40000', 'sell btc'].map((line) => formsOf(back, line)[0]?.title)).toEqual([
+    'Checking what is open in Bitcoin',
+    'Checking what is open in Bitcoin',
+    'Checking what is open in Bitcoin',
+    'Checking how much Bitcoin you have',
+  ]);
+});
+
 // Catches: "send 50 to anna k" offered to Anna, whose name stands in it too, and one of two people picked for whoever types.
 it('sends to whom the whole name says, and to nobody when two are called that', () => {
   const people = ['Anna', 'Anna K.', 'Ben', 'ben', '❤️'].map((name, i) =>

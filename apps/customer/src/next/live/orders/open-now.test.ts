@@ -31,6 +31,7 @@ function page(over: Partial<OrdersDeps> = {}) {
             if (name === 'positions') asks.positions += 1;
             const answer = await all[name]!(...asked);
             // What our service adds to a review comes much later than what is open.
+            // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the clock is a pretend one here, and this is the exchange's late answer
             await new Promise((go) => setTimeout(go, name === 'entryExits' ? asks.late * 5 : asks.late));
             return asks.silent ? { ok: false, reason: 'unreachable', message: 'no answer' } : answer;
           },
@@ -159,12 +160,22 @@ it('an exchange that does not answer denies nothing, and does not stand in the w
   stop();
 });
 
-it('asks no more often than before while somebody keeps typing', async () => {
-  const { asks, tab, stop } = page();
+it('asks no more often than before while somebody keeps typing, or for a whole list of markets', async () => {
+  const { asks, tab, stop, comesBack } = page();
   for (let i = 0; i < 30; i += 1) {
     tab.preview(close);
     await settle(100);
   }
   expect(asks.positions).toBe(1);
+
+  const all = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP', 'SOL-USDC'].map((market): Draft => ({ ...close, market }) as Draft);
+  for (const one of all) tab.preview(one);
+  await settle(60_000);
+  asks.late = 1_000;
+  comesBack();
+  const before = asks.positions;
+  for (let i = 0; i < 5; i += 1) for (const one of all) tab.preview(one);
+  // they share one question about the account
+  expect(asks.positions).toBe(before + 1);
   stop();
 });

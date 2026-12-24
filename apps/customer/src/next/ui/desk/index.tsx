@@ -43,7 +43,6 @@ import {
   useQuote,
   useShell,
   useStored,
-  useWaking,
   val,
   type DeskOptions,
   type Intent,
@@ -309,7 +308,6 @@ function Footer() {
     q = useQuote(market),
     s = useFeed(p.holds);
   const waits = val(s),
-    quiet = useWaking(),
     told = usePrices(q, useUnsure(p)),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null);
