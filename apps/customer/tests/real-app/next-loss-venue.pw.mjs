@@ -149,10 +149,11 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
   await fillTicket(page, { market, side: 'long', size: '0.4', stop: '2550' });
   await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   await trade(theTrade(page), ['0.4', '2550']);
-  await fillTicket(page, { market, side: 'long', size: '0.05', price: '2650', stop: '2550' });
-  await trade(theTrade(page), ['0.05', '2650']);
+  await fillTicket(page, { market: 'BTC-PERP', side: 'long', size: '0.002', price: '58500', stop: '57000' });
+  await trade(theTrade(page), ['0.002', '58500']);
   const bid = (await orders()).find((o) => !o.trigger);
-  expect(toUnits(bid.remaining)).toBe(toUnits('0.05'));
+  expect(bid.symbol).toBe('BTC-PERP');
+  expect(toUnits(bid.remaining)).toBe(toUnits('0.002'));
   const stopped = page.getByRole('button', { name: 'Day limit reached · opens tomorrow 00:00' });
   try {
     await mark('2700');
@@ -167,6 +168,7 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
       expect(open[0].side).toBe('long');
     };
     await remaining();
+    expect((await orders()).some((o) => o.venueOrderId === bid.venueOrderId)).toBe(true);
     const changes = doorCalls(page);
     const action = async (a, amount) => {
       if (!a.inWindow) await expect(stopped).toBeVisible(wait);
@@ -187,7 +189,7 @@ test('J-derivatives-35 #4 a stopped trader can still cancel, move the stop and c
       expect(sent.length).toBeGreaterThan(0);
       expect(new Set(sent).size).toBe(sent.length);
     };
-    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel ETH limit', exact: true }) }, '2650');
+    await action({ page, list: 'Open orders', button: page.getByRole('button', { name: 'Cancel BTC limit', exact: true }) }, '58500');
     await expect.poll(orders, wait).toHaveLength(1);
     const removed = (await trades()).find((o) => o.venueOrderId === bid.venueOrderId);
     expect(removed.status).toBe('canceled');
