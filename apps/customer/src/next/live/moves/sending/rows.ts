@@ -57,8 +57,8 @@ function stateOf(one: Entry, seen: Seen, busy: boolean): State {
   if (one.is === 'asking') return 'asking';
   if (one.is === 'going') return 'moving';
   if (one.kind === 'withdraw' && seen.out?.status === 'failed') return 'came back';
+  if (one.kind === 'withdraw' && one.into === null && seen.out?.status === 'done') return 'arrived';
   // Spending takes a while to let it be spent, and only then is it there
-  if (one.kind === 'withdraw' && one.into === null) return seen.out?.status === 'done' ? 'arrived' : 'moving';
   if (one.kind !== 'deposit') return one.endedAt === null ? 'moving' : 'arrived';
   return seen.in?.status === 'credited' ? 'arrived' : seen.in?.status === 'not_credited' ? 'not credited' : 'moving';
 }

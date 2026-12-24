@@ -363,22 +363,36 @@ const yes = (page) =>
   reviewOf(page)
     .locator('.confirmFoot')
     .getByRole('button', { name: /^(Confirm|Set|Remove) / });
+/**
+ * Gives the permission for stops where the ticket asks for it instead of Review. A walk that watches what a review sends calls it first, because the wallet's
+ * yes is sent too: that one signature, and no order with it.
+ */
+export async function allowStops({ page, button, stops }) {
+  if (!stops) return;
+  await windowsAway(page);
+  await expect(button.and(page.locator(':enabled')).or(stops))
+    .toBeVisible({ timeout: 15_000 })
+    .catch(() => {});
+  if (!(await stops.isVisible())) return;
+  const sent = [];
+  const watch = (request) => {
+    const path = new URL(request.url()).pathname;
+    if (request.method() === 'POST' && /^\/api\/v1\/venue\/(prepare|submit)$/.test(path)) sent.push(path.split('/').at(-1));
+  };
+  page.on('request', watch);
+  await stops.click();
+  await expect.poll(() => sent.length, { timeout: 30_000, message: 'the wallet’s yes is sent' }).toBeGreaterThan(0);
+  // Its words change to "Waiting for your wallet" while it is under way.
+  const step = ticket(page).getByRole('button', { name: /^(Waiting for your wallet|Allow stops)/ });
+  await expect(step, 'the stops are allowed').toHaveCount(0, { timeout: 30_000 });
+  page.off('request', watch);
+  expect(sent, 'the permission for stops sends itself and no order').toEqual(['submit']);
+}
 /** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. */
 export async function review({ page, button, list, refusal, stops, inWindow }) {
   if (!inWindow) await windowsAway(page);
   if (list) await listOf(page, list);
-  if (stops) {
-    const asked = await expect(button.and(page.locator(':enabled')).or(stops))
-      .toBeVisible({ timeout: 15_000 })
-      .then(
-        () => stops.isVisible(),
-        () => false,
-      );
-    if (asked) {
-      await stops.click();
-      await expect(stops, 'the stops are allowed').toHaveCount(0, { timeout: 30_000 });
-    }
-  }
+  if (stops) await allowStops({ page, button, stops });
   // The ticket says why under a button that can't be pressed. The other buttons are pressed and answer in the window.
   if (
     refusal &&

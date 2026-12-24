@@ -54,8 +54,12 @@ export function Lately(): JSX.Element {
         more={
           a ? (
             <span className="dim">
-              {Number(a.sums.in) ? `${cash(a.sums.in)} came in` : ''}
-              {Number(a.sums.out) ? `, ${cash(a.sums.out.replace('-', ''))} went out` : ''}
+              {[
+                Number(a.sums.in) ? `${cash(a.sums.in)} came in` : '',
+                Number(a.sums.out) ? `${cash(a.sums.out.replace('-', ''))} went out` : '',
+              ]
+                .filter(Boolean)
+                .join(', ')}
             </span>
           ) : null
         }
