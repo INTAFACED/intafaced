@@ -326,7 +326,7 @@ export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, o
   }
 
   async function onConfirm() {
-    if (!review || busy === 'place' || sending.current) return;
+    if (!review) return;
     sending.current = true;
     try {
       await confirmReviewed(review);
