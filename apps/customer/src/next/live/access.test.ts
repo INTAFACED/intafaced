@@ -1,46 +1,48 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import type { ApiClient } from '../../shared/api';
+import { createApiClient, type ApiClient } from '../../shared/api';
 import { createAccess } from './access';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
-const settle = () => new Promise((go) => setTimeout(go, 20));
 
 /** An exchange that answers everything at once, except what the test holds back: whether this tab may trade. */
 function stand() {
   const waiting: { answer: (allowed: boolean) => void }[] = [];
   let agent = '';
-  const rest = vi.fn((path: string, _schema: unknown, opts: { body?: { agentAddress?: string } } = {}) => {
-    const ok = (data: unknown) => Promise.resolve({ ok: true, data });
+  const said = (path: string, body: unknown): unknown => {
     if (path === '/venue/status')
-      return ok({ enabled: true, available: true, chainId: 1, tradesSignedBy: 'session_key', venue: { id: 'TEST' }, builder: null });
+      return { enabled: true, available: true, chainId: 1, tradesSignedBy: 'session_key', venue: { id: 'TEST' }, builder: null };
     if (path === '/venue/session')
       return new Promise((go) => {
         const answer = (allowed: boolean) => {
           const current = { sessionId: 's1', actionKey: 'k1', agentAddress: agent, validUntil: null, state: 'live' };
-          go({ ok: true, data: { venueId: 'TEST', owner: OWNER, current: allowed ? current : null, asOf: '' } });
+          go({ venueId: 'TEST', owner: OWNER, current: allowed ? current : null, asOf: '' });
         };
         waiting.push({ answer });
       });
     if (path === '/venue/session/start') {
       agent =
-        JSON.stringify(opts.body)
+        JSON.stringify(body)
           .match(/0x[0-9a-f]{40}/gi)
           ?.find((one) => one !== OWNER) ?? '';
       const typedData = { domain: {}, types: {}, primaryType: 'Agent', message: {} };
       const signer = { role: 'owner', address: OWNER };
       const prepared = { venueId: 'TEST', signer, nonce: '1', venueClientOrderId: null, typedData, digest: `0x${'1'.repeat(64)}` };
-      return ok({ actionKey: 'k1', reused: false, signed: false, lastOutcome: null, sessionId: 's1', prepared });
+      return { actionKey: 'k1', reused: false, signed: false, lastOutcome: null, sessionId: 's1', prepared };
     }
-    if (path.includes('submit')) return ok({ outcome: { definite: true, accepted: true, order: null } });
-    return ok({ approved: true });
-  });
+    if (path.includes('submit')) return { outcome: { definite: true, accepted: true, order: null } };
+    return { approved: true };
+  };
+  const api: ApiClient = {
+    ...createApiClient(),
+    rest: async <T>(path: string, _schema: unknown, opts: { body?: unknown } = {}) => ({
+      ok: true,
+      data: (await said(path, opts.body)) as T,
+    }),
+  };
   const sign = vi.fn(async () => ({ status: 'signed' as const, signature: '0x1' as const }));
   const watch = () => () => {};
-  const access = createAccess(
-    { userId: () => 'TEST person', api: () => ({ rest }) as unknown as ApiClient, watch },
-    { address: () => OWNER, sign, watch },
-  );
+  const access = createAccess({ userId: () => 'TEST person', api: () => api, watch }, { address: () => OWNER, sign, watch });
   const missing = () => {
     const now = access.now.read();
     return 'value' in now ? now.value.missing.map((one) => one.what) : null;
@@ -73,7 +75,6 @@ describe('a permission that was just given', () => {
     if (late === null) return;
     waiting[2]!.answer(late);
     await look;
-    await settle();
     expect(missing()).toEqual([]);
     expect(access.acting().session()?.live).toBeTruthy();
     expect(sign).toHaveBeenCalledTimes(1);
