@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { TEST_CHAIN_ID } from './local-test-chain.mjs';
 import { STACK_PORTS, localStackState } from './local-test-facts.mjs';
+import { testRealMarket } from './local-test-real-market.mjs';
 import { loadProfile } from './owner-settings.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -20,7 +21,7 @@ const VENUE_PRACTICE_DIST = path.join(REPO, 'packages', 'venue-practice', 'dist'
 
 /** The packages above that a TEST venue of this kind loads. The simulator reads from Hyperliquid's what that exchange doesn't offer. */
 export function venuePackages(kind) {
-  if (kind === 'practice') return ['packages/venue-practice'];
+  if (kind === 'practice' || kind === PRACTICE_TEST) return ['packages/venue-practice'];
   const hyperliquid = 'packages/venue-hyperliquid';
   return kind === 'hl-recorded' || kind === 'hl-testnet' ? [hyperliquid] : ['packages/venue-sim', hyperliquid];
 }
@@ -42,7 +43,9 @@ export function testVenueId(raw) {
   return text;
 }
 
-const ONE_VENUE_KINDS = new Set(['hl-recorded', 'hl-testnet', 'practice']);
+/** The play-money exchange on TEST prices made up here. To every service it is `practice`; only its venue starts differently. */
+const PRACTICE_TEST = 'practice-test';
+const ONE_VENUE_KINDS = new Set(['hl-recorded', 'hl-testnet', 'practice', PRACTICE_TEST]);
 
 export function userVenueSwitchOn(raw) {
   return userVenueCount(raw) > 0;
@@ -53,7 +56,9 @@ export function userVenueCount(raw) {
   if (text === '' || text === 'off') return 0;
   if (text === 'on' || ONE_VENUE_KINDS.has(text)) return 1;
   if (text === 'two') return 2;
-  throw new Error(`LOCAL_STACK_USER_VENUE must be unset, off, on, two, hl-recorded, hl-testnet or practice (got ${JSON.stringify(raw)})`);
+  throw new Error(
+    `LOCAL_STACK_USER_VENUE must be unset, off, on, two, hl-recorded, hl-testnet, practice or practice-test (got ${JSON.stringify(raw)})`,
+  );
 }
 
 export function venueSimStrictOn(raw, defaultOn = false) {
@@ -66,6 +71,12 @@ export function venueSimStrictOn(raw, defaultOn = false) {
 
 export function userVenueKind(raw) {
   if (userVenueCount(raw) === 0) return null;
+  const kind = startedVenueKind(raw);
+  return kind === PRACTICE_TEST ? 'practice' : kind;
+}
+
+/** The kind the TEST venue itself is started with. */
+export function startedVenueKind(raw) {
   const text = (raw ?? '').trim();
   return ONE_VENUE_KINDS.has(text) ? text : 'sim';
 }
@@ -122,7 +133,15 @@ export async function serveTestVenue({
 }) {
   const refused = liveTestNetworkRefusal(kind, env);
   if (refused) throw new Error(refused);
-  if (!second && kind === 'practice') return servePracticeVenue({ host, port, appEnv, betaPosture, file: practiceFile });
+  if (!second && (kind === 'practice' || kind === PRACTICE_TEST))
+    return servePracticeVenue({
+      host,
+      port,
+      appEnv,
+      betaPosture,
+      file: practiceFile,
+      market: kind === PRACTICE_TEST ? testRealMarket() : null,
+    });
   if (!second && (kind === 'hl-recorded' || kind === 'hl-testnet'))
     return serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, ...hl });
   if (!fs.existsSync(VENUE_SIM_DIST)) {
@@ -219,7 +238,7 @@ export function testVenueKind(raw) {
   const text = (raw ?? '').trim();
   if (text === '' || text === 'sim') return 'sim';
   if (ONE_VENUE_KINDS.has(text)) return text;
-  throw new Error(`TEST_VENUE_KIND must be sim, hl-recorded, hl-testnet or practice (got ${JSON.stringify(raw)})`);
+  throw new Error(`TEST_VENUE_KIND must be sim, hl-recorded, hl-testnet, practice or practice-test (got ${JSON.stringify(raw)})`);
 }
 
 async function hyperliquidNotOffered() {
@@ -301,7 +320,7 @@ export const practiceAccountsFile = (state) => path.join(state, 'practice-accoun
 /** Written whole every hour by the venue itself; the beta's backup takes this one, never the file in use. */
 export const PRACTICE_ACCOUNTS_COPY = 'practice-accounts.copy.sqlite';
 
-async function servePracticeVenue({ host, port, appEnv, betaPosture, file }) {
+async function servePracticeVenue({ host, port, appEnv, betaPosture, file, market }) {
   if (!file) throw new Error('practice trading needs the file that holds its accounts');
   if (!fs.existsSync(VENUE_PRACTICE_DIST)) {
     throw new Error(`${path.relative(REPO, VENUE_PRACTICE_DIST)} is not built: pnpm --filter @intafaced/venue-practice... build`);
@@ -320,12 +339,31 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file }) {
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,
     noStart: practiceNoStart(),
+    ...(market ? { reader: market.reader } : {}),
   });
+  if (market) movePricesAt(started.server, market);
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => void started.close().finally(() => process.exit(0)));
   process.stdout.write(
     `${JSON.stringify({ msg: 'test-venue.listening', url: started.url, venue: started.venue.venue.id, kind: 'practice' })}\n`,
   );
   return started;
+}
+
+/** `POST /test/set-mark` moves a TEST price, as it does on the simulator. Every other request is the exchange's own. */
+function movePricesAt(server, market) {
+  const [exchange] = server.listeners('request');
+  server.removeAllListeners('request');
+  server.on('request', async (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/test/set-mark') return exchange(req, res);
+    let moved = false;
+    try {
+      const { symbol, price } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString());
+      moved = market.setPrice(symbol, price);
+    } catch {
+      moved = false;
+    }
+    res.writeHead(moved ? 200 : 400, { 'content-type': 'application/json' }).end(JSON.stringify({ moved }));
+  });
 }
 
 /** Our own addresses, which the stack's jobs read, never get a person's practice money. A wallet's setting names it as `<wallet>=<address>`. */

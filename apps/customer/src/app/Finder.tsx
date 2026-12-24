@@ -475,6 +475,19 @@ export default function Finder({
   return typeof document === 'undefined' ? overlay : createPortal(overlay, document.body);
 }
 
+let lastMarketIndex: {
+  source: unknown;
+  perpsData: unknown;
+  tickersData: unknown;
+  pricesAt: number | 'reading' | null;
+  venueData: unknown;
+  favorites: unknown;
+  futuresHidden: boolean;
+  fromVenue: boolean;
+  language: string;
+  value: ReturnType<typeof indexMarkets>;
+} | null = null;
+
 function SearchData({
   helpCap,
   ...props
@@ -486,17 +499,16 @@ function SearchData({
 }) {
   const catalogue = useMarketCatalogue();
   const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
-  const perps = useMemo(
-    () => new Set(catalogue.perpetuals.status === 'ready' ? catalogue.perpetuals.data.map((m) => m.symbol) : []),
-    [catalogue.perpetuals],
-  );
+  const perpsData = catalogue.perpetuals.status === 'ready' ? catalogue.perpetuals.data : null;
+  const perps = useMemo(() => new Set(perpsData ? perpsData.map((m) => m.symbol) : []), [perpsData]);
   const venue = useVenueMarketStates();
+  const venueData = venue.status === 'ready' ? venue.data : null;
   const facts = useMemo(() => {
     const out: Record<string, { funding: Decimal | null; interest: Decimal | null }> = {};
-    if (venue.status === 'ready')
-      for (const m of venue.data.value.markets) out[m.symbol] = { funding: m.funding1h ?? null, interest: m.openInterest ?? null };
+    if (venueData)
+      for (const m of venueData.value.markets) out[m.symbol] = { funding: m.funding1h ?? null, interest: m.openInterest ?? null };
     return out;
-  }, [venue]);
+  }, [venueData]);
   const desktop = useAppProduct() === 'desktop';
   const { session, userId, mode } = useSession();
   const signedIn = Boolean(session);
@@ -504,23 +516,53 @@ function SearchData({
   const { language } = usePreferences();
   const fromVenue = catalogue.source === 'venue';
   const marksOldSince = useMarksOldSince();
+  const tickersData = catalogue.tickers.status === 'ready' ? catalogue.tickers.data : undefined;
+  const pricesAt = readAt(catalogue.tickers, marksOldSince);
+  const futuresHidden = isHiddenPath(DESK_PATH);
   const index = useMemo(() => {
     if (markets.status !== 'ready') return null;
+    if (
+      lastMarketIndex &&
+      lastMarketIndex.source === markets.data &&
+      lastMarketIndex.perpsData === perpsData &&
+      lastMarketIndex.tickersData === tickersData &&
+      lastMarketIndex.pricesAt === pricesAt &&
+      lastMarketIndex.venueData === venueData &&
+      lastMarketIndex.favorites === favorites &&
+      lastMarketIndex.futuresHidden === futuresHidden &&
+      lastMarketIndex.fromVenue === fromVenue &&
+      lastMarketIndex.language === language
+    ) {
+      return lastMarketIndex.value;
+    }
     const names = homeCopy.forLocale(language);
-    return indexMarkets({
+    const built = indexMarkets({
       source: markets.data,
       perps,
-      tickers: catalogue.tickers.status === 'ready' ? catalogue.tickers.data : undefined,
-      pricesAt: readAt(catalogue.tickers, marksOldSince),
+      tickers: tickersData,
+      pricesAt,
       facts,
       favorites,
-      futuresHidden: isHiddenPath(DESK_PATH),
+      futuresHidden,
       dollar: fromVenue ? VENUE_DOLLAR : null,
       nameOf: (coin) => assetName(coin, names),
       deskOf: (symbol, perp) => (perp ? `${DESK_PATH}/${encodeURIComponent(symbol)}` : `/trade/spot/${symbol.replace('/', '-')}`),
       pageOf: coinHref,
     });
-  }, [markets, perps, catalogue.tickers, marksOldSince, facts, favorites, fromVenue, language]);
+    lastMarketIndex = {
+      source: markets.data,
+      perpsData,
+      tickersData,
+      pricesAt,
+      venueData,
+      favorites,
+      futuresHidden,
+      fromVenue,
+      language,
+      value: built,
+    };
+    return built;
+  }, [markets, perpsData, perps, tickersData, pricesAt, venueData, facts, favorites, futuresHidden, fromVenue, language]);
   const saved = useSavedLines();
   const ask = useMemo(() => {
     const opens = (word: string) =>

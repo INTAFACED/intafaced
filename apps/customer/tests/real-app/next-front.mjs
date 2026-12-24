@@ -93,6 +93,31 @@ export async function accountShown(page) {
   };
 }
 
+const onPlain = (page) => new URL(page.url()).searchParams.has('plain');
+/**
+ * The parts of what changed in the trading account and the sums of the activity, as shown; null for one that isn't shown. The desk
+ * has no place for them: until the Money room stands, they are read on this front's plain page, in the same tab.
+ */
+export async function moneyShown(page) {
+  if (!onPlain(page)) {
+    await page.goto('/home?plain');
+    await expectFront(page, 'next');
+  }
+  const parts = page.getByRole('region', { name: 'What changed in trading', exact: true });
+  await expect(parts, 'what changed is read').not.toContainText('reading…', { timeout: 45_000 });
+  await expect(parts).toBeVisible();
+  const all = await page
+    .locator('[data-bare^="trading-"], [data-bare^="sum-"]')
+    .evaluateAll((found) => found.map((one) => [one.dataset.bare, one.innerText]));
+  return Object.fromEntries(all.map(([name, text]) => [name, numberIn(text)]));
+}
+/** Back at the desk, for whoever looked at the money in between. */
+async function atTheDesk(page) {
+  if (!onPlain(page)) return;
+  await page.goto('/trade/futures');
+  await expectFront(page, 'next');
+}
+
 /** One list of the desk. Where several share a place, its tab is pressed first, as a person does. */
 async function listOf(page, name) {
   const called = new RegExp(`^${name}`);
@@ -146,6 +171,7 @@ export async function ordersShown(page) {
 const field = (place, name) => place.locator(`.field[data-label="${name}"] input`);
 /** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
 export async function fillTicket(page, { market, side, size, price = null, stop }) {
+  await atTheDesk(page);
   await windowsAway(page);
   // The group's own button stands before it, and on a narrower screen its words are hidden.
   const shown = page.locator('section.strip button b:visible').first();

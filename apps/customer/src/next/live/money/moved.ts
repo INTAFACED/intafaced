@@ -1,0 +1,429 @@
+/**
+ * Every move of a person's money, once: a transfer between two of their own places stands in the list of each, and is one move here.
+ * What a move did is written in amounts, so that going back from today's balance through these moves gives the balance of an earlier day.
+ */
+import { coinName } from '@intafaced/contracts/coin-name';
+import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import type { Dec, Event, MarketId, Time } from '../../plug';
+import type { Move, Where } from '../../plug/money';
+import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import { isDollar } from './past';
+
+export interface Leg {
+  readonly where: Where;
+  readonly asset: string;
+  readonly amount: Scaled;
+}
+export interface Moved {
+  /** The same id as in `plug.events`. */
+  readonly id: string;
+  readonly at: Time;
+  /** `own`: between the person's own places. `perp`: a futures trade or funding, whose result the exchange counts itself. */
+  readonly kind: 'in' | 'out' | 'own' | 'swap' | 'spot' | 'perp' | 'funding';
+  readonly what: Event['what'];
+  readonly state: Event['state'];
+  readonly words: string;
+  readonly more: string | null;
+  readonly market: MarketId | null;
+  readonly asset: string;
+  readonly amount: Dec | null;
+  readonly where: Where | null;
+  /** What it added to and took from each place, its fee included. Empty for `perp` and `funding`, and for what never happened. */
+  readonly legs: readonly Leg[];
+  /** What it cost, above zero, and where that was taken. Below zero was given back. */
+  readonly fee: Leg | null;
+  /** What it cost isn't told. `never answered`: nobody knows either whether it left, and the exchange books nothing until it did. */
+  readonly unsaid?: 'cost' | 'never answered';
+  /** What a coin was traded for, in dollars: its worth at that moment, better than any candle knows it. */
+  readonly each?: { readonly asset: string; readonly price: Scaled };
+  /** What closing made before fees, and the funding. In dollars. */
+  readonly closed: Scaled;
+  readonly funding: Scaled;
+  /** Where a move between their own places ends. */
+  readonly to: Where | null;
+  /** The other end when that is somebody else, or nobody knows who: their address. */
+  readonly other: string | null;
+  /** The row of the service that knows how far it is. */
+  readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
+  readonly proof?: NonNullable<Move['proof']>;
+}
+
+type Known = { known: true; value: string } | { known: false };
+export interface Arrived {
+  readonly arrivalId: string;
+  readonly kind: 'deposit' | 'transfer_in';
+  readonly asset: string;
+  readonly amount: string;
+  readonly arrivedAt: string;
+}
+export interface Landing {
+  readonly txHash: string;
+  readonly asset: string;
+  readonly amount: string;
+  readonly status: 'confirming' | 'credited' | 'not_credited';
+  readonly seenAt: string;
+  readonly confirmations?: number;
+  readonly required?: number;
+}
+export interface Left {
+  readonly nonce: string;
+  readonly asset: string;
+  readonly amount: string;
+  readonly destination: string | null;
+  readonly status: 'pending' | 'done' | 'failed';
+  readonly fee: Known;
+  readonly networkFee: Known;
+  readonly txHash?: string | undefined;
+  readonly unanswered?: true | undefined;
+  readonly askedAt: string;
+  readonly arrivalSeconds?: number | null | undefined;
+  readonly arrivedAt?: string | undefined;
+}
+export interface Departed {
+  readonly departureId: string;
+  readonly kind: 'withdrawal' | 'transfer_out';
+  readonly asset: string;
+  readonly amount: string;
+  readonly destination: string | null;
+  readonly leftAt: string;
+  readonly accountFee?: string | undefined;
+  readonly accountFeeAsset?: string | undefined;
+  readonly nonce?: string | undefined;
+}
+/** One coin that moved in or out of the wallet. `sure`: known by its contract, so it counts in the total. */
+export interface Passed {
+  readonly id: string;
+  readonly hash: string;
+  readonly at: Time;
+  readonly network: string;
+  readonly asset: string;
+  readonly amount: Dec;
+  readonly way: 'in' | 'out';
+  readonly with: string;
+  readonly sure: boolean;
+  readonly failed: boolean;
+  readonly link: string | null;
+}
+/** Between the wallet and Spending, as the bank wrote it down. */
+export interface Own {
+  readonly id: string;
+  readonly direction: 'in' | 'out';
+  readonly status: 'opening' | 'sent';
+  readonly assetId: string;
+  readonly amount: string;
+  readonly partnerFee: string | null;
+  readonly deliveryTx: string | null;
+  readonly depositTx: string | null;
+  readonly createdAt: string;
+  readonly sentAt: string | null;
+}
+export interface Lists {
+  readonly address: string;
+  readonly fills: readonly VenueFill[];
+  readonly funding: readonly VenueFundingPayment[];
+  readonly arrivals: readonly Arrived[];
+  readonly landings: readonly Landing[];
+  readonly left: readonly Left[];
+  readonly departed: readonly Departed[];
+  readonly passed: readonly Passed[];
+  readonly own: readonly Own[];
+  /** Where a deposit into trading is sent, and where a payment into Spending is. */
+  readonly door: string | null;
+  readonly till?: string | null;
+}
+
+const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
+const known = (one: Known): Scaled => (one.known ? of(one.value) : ZERO);
+const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
+const short = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
+const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
+const HOUR = 3_600_000;
+const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;
+/** A leg for each amount that isn't zero. */
+const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
+
+function trades(fills: readonly VenueFill[], paid: readonly VenueFundingPayment[]): Moved[] {
+  return [
+    ...fills.map((one): Moved => {
+      const [size, price, cost] = [of(one.amount), of(one.price), add(of(one.venueFee), of(one.builderFee))];
+      const fee: Leg | null = cost === ZERO ? null : { where: 'trading', asset: coinName(one.feeAsset), amount: cost };
+      const perp = isPerp(one.symbol);
+      const [base = one.symbol, quote = 'USDC'] = one.symbol.split('-');
+      const [got, gave] = one.side === 'buy' ? [size, -times(size, price)] : [-size, times(size, price)];
+      return {
+        id: one.fillId,
+        at: Date.parse(one.filledAt),
+        kind: perp ? 'perp' : 'spot',
+        what: 'trade',
+        state: 'done',
+        words: `${one.symbol} ${one.side === 'buy' ? 'bought' : 'sold'}`,
+        more: `${one.amount} at ${one.price}`,
+        market: one.symbol,
+        asset: perp ? 'USDC' : coinName(base),
+        amount: one.realisedPnl,
+        where: 'trading',
+        legs: perp
+          ? []
+          : legs(
+              { where: 'trading', asset: coinName(base), amount: got },
+              { where: 'trading', asset: coinName(quote), amount: gave },
+              ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
+            ),
+        fee,
+        ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
+        // what a coin made by its price is told by the coins, not a second time by the trade
+        closed: perp ? of(one.realisedPnl) : ZERO,
+        funding: ZERO,
+        other: null,
+        to: null,
+      };
+    }),
+    ...paid.map((one): Moved => ({
+      ...plain,
+      id: one.paymentId,
+      at: Date.parse(one.periodAt),
+      kind: 'funding',
+      what: 'funding',
+      state: 'done',
+      words: `${one.symbol} funding`,
+      more: null,
+      market: one.symbol,
+      asset: coinName(one.asset),
+      amount: one.amount,
+      where: 'trading',
+      legs: [],
+      funding: of(one.amount),
+    })),
+  ];
+}
+
+export function movedOf(all: Lists): Moved[] {
+  const out: Moved[] = trades(all.fills, all.funding);
+  const used = new Set<string>();
+  const wallet = all.passed.filter((one) => !one.failed);
+  const byHash = (hash: string, way: Passed['way']) =>
+    wallet.find((one) => !used.has(one.id) && one.sure && one.way === way && one.hash === low(hash));
+  const proof = (one: Passed | undefined, value?: string) =>
+    one
+      ? { proof: { words: `On ${one.network}`, value: one.hash, link: one.link } }
+      : value
+        ? { proof: { words: 'Reference', value, link: null } }
+        : {};
+
+  // ---- into the trading account
+  const landed = new Set<string>();
+  for (const one of all.arrivals) {
+    const hash = low(
+      one.arrivalId
+        .replace(/\/\d+$/, '')
+        .split(':')
+        .at(-1),
+    );
+    const [asset, amount] = [coinName(one.asset), of(one.amount)];
+    const from = one.kind === 'deposit' ? byHash(hash, 'out') : undefined;
+    if (one.kind === 'deposit') landed.add(hash);
+    if (from) used.add(from.id);
+    out.push({
+      ...plain,
+      id: one.arrivalId,
+      at: from ? Math.min(from.at, Date.parse(one.arrivedAt)) : Date.parse(one.arrivedAt),
+      kind: from ? 'own' : 'in',
+      to: from ? 'trading' : null,
+      what: from ? 'transfer' : 'deposit',
+      state: 'done',
+      words: `${asset} ${one.kind === 'deposit' ? 'deposited' : 'received'}`,
+      more: from ? 'From your wallet to trading' : null,
+      asset,
+      amount: one.amount,
+      where: 'trading',
+      legs: legs(
+        { where: 'trading', asset, amount },
+        ...(from ? [{ where: 'wallet' as const, asset: from.asset, amount: -of(from.amount) }] : []),
+      ),
+      ...proof(from, one.kind === 'deposit' ? hash : undefined),
+    });
+  }
+  for (const one of all.landings) {
+    if (landed.has(low(one.txHash)) || one.status === 'credited') continue;
+    landed.add(low(one.txHash));
+    const from = byHash(one.txHash, 'out');
+    if (from) used.add(from.id);
+    const [asset, amount, lost] = [coinName(one.asset), of(one.amount), one.status === 'not_credited'];
+    out.push({
+      ...plain,
+      id: `deposit:${low(one.txHash)}`,
+      at: from ? Math.min(from.at, Date.parse(one.seenAt)) : Date.parse(one.seenAt),
+      kind: from ? (lost ? 'out' : 'own') : 'in',
+      to: from && !lost ? 'trading' : null,
+      what: from && !lost ? 'transfer' : 'deposit',
+      state: lost ? 'failed' : 'on its way',
+      words: lost ? `${asset} not credited` : `${asset} on its way to trading`,
+      more: lost ? 'It was under the smallest amount and doesn’t come back' : null,
+      asset,
+      amount: one.amount,
+      where: 'trading',
+      // what isn't credited is gone from the wallet; what comes from outside counts when it is here
+      legs: legs(
+        ...(from ? [{ where: 'wallet' as const, asset: from.asset, amount: -of(from.amount) }] : []),
+        ...(from && !lost ? [{ where: 'trading' as const, asset, amount }] : []),
+      ),
+      row: { landing: one },
+      ...proof(from, low(one.txHash)),
+    });
+  }
+
+  // ---- out of the trading account. One signed here stands in both lists once the exchange has it.
+  const signed = new Map(all.left.map((one) => [one.nonce, one]));
+  const both = [
+    ...all.left.map((one) => ({
+      id: `withdrawal:${one.nonce}`,
+      asset: coinName(one.asset),
+      gross: of(one.amount),
+      lands: one.networkFee.known ? sub(of(one.amount), of(one.networkFee.value)) : null,
+      fee: { asset: coinName(one.asset), inside: known(one.networkFee), beside: known(one.fee) },
+      to: one.destination,
+      at: Date.parse(one.askedAt),
+      state: one.status,
+      asking: one.unanswered === true && one.status === 'pending',
+      ref: one.txHash ?? null,
+      row: { row: { left: one } },
+    })),
+    ...all.departed
+      .filter((one) => one.nonce === undefined || !signed.has(one.nonce))
+      .map((one) => ({
+        id: one.departureId,
+        asset: coinName(one.asset),
+        gross: of(one.amount),
+        lands: of(one.amount),
+        fee: { asset: coinName(one.accountFeeAsset ?? one.asset), inside: ZERO, beside: of(one.accountFee) },
+        to: one.destination,
+        at: Date.parse(one.leftAt),
+        state: 'done' as const,
+        asking: false,
+        ref: null,
+        row: {},
+      })),
+  ];
+  for (const one of both.sort((a, b) => a.at - b.at)) {
+    // the network's own list says the same move again, with what arrived
+    const came = wallet.find(
+      (line) =>
+        !used.has(line.id) &&
+        line.sure &&
+        line.way === 'in' &&
+        line.asset === one.asset &&
+        of(line.amount) === one.lands &&
+        line.at >= one.at - HOUR / 12 &&
+        line.at <= one.at + 48 * HOUR &&
+        (one.to === null || low(one.to) === all.address),
+    );
+    if (came) used.add(came.id);
+    const spent = !!all.till && low(one.to) === low(all.till);
+    const own = spent || came !== undefined || low(one.to) === all.address;
+    const end: Where = spent ? 'spending' : 'wallet';
+    const never = one.state === 'failed' || one.asking;
+    const paid = add(one.fee.inside, one.fee.beside);
+    const lands = came ? of(came.amount) : (one.lands ?? one.gross);
+    out.push({
+      ...plain,
+      id: one.id,
+      at: one.at,
+      kind: own ? 'own' : 'out',
+      to: own ? end : null,
+      what: own ? 'transfer' : 'withdrawal',
+      state: one.state === 'failed' ? 'failed' : one.state === 'pending' ? 'on its way' : 'done',
+      words: `${one.asset} withdrawn`,
+      more: own ? `From trading to ${spent ? 'Spending' : 'your wallet'}` : one.to ? `To ${short(one.to)}` : null,
+      asset: one.asset,
+      amount: str(own ? lands : -one.gross),
+      where: 'trading',
+      legs: never
+        ? []
+        : legs(
+            { where: 'trading', asset: one.asset, amount: -one.gross },
+            { where: 'trading', asset: one.fee.asset, amount: -one.fee.beside },
+            ...(own ? [{ where: end, asset: one.asset, amount: lands }] : []),
+          ),
+      ...(one.lands === null && one.state !== 'failed' ? { unsaid: one.asking ? 'never answered' : 'cost' } : {}),
+      fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
+      other: own ? null : one.to,
+      ...one.row,
+      ...proof(came, one.ref ?? undefined),
+    });
+  }
+
+  // ---- between the wallet and Spending
+  for (const one of all.own) {
+    const tx = one.direction === 'in' ? one.depositTx : one.deliveryTx;
+    const line = tx ? byHash(tx, one.direction === 'in' ? 'out' : 'in') : undefined;
+    if (line) used.add(line.id);
+    const amount = of(one.amount);
+    // what reached the wallet says best what the partner kept
+    const kept = line && one.direction === 'out' ? sub(amount, of(line.amount)) : dec(one.partnerFee);
+    const paid = kept ?? ZERO;
+    const sent = one.sentAt !== null || line !== undefined;
+    const [from, to] = one.direction === 'in' ? (['wallet', 'spending'] as const) : (['spending', 'wallet'] as const);
+    out.push({
+      ...plain,
+      id: `spending:${one.id}`,
+      at: line ? line.at : Date.parse(one.sentAt ?? one.createdAt),
+      kind: 'own',
+      to,
+      what: 'transfer',
+      state: line ? 'done' : 'on its way',
+      words: `${one.assetId} moved ${to === 'spending' ? 'to Spending' : 'to your wallet'}`,
+      more: from === 'wallet' ? 'From your wallet' : 'From Spending',
+      asset: one.assetId,
+      amount: str(sub(amount, paid)),
+      where: from,
+      legs: sent
+        ? legs({ where: from, asset: one.assetId, amount: -amount }, { where: to, asset: one.assetId, amount: sub(amount, paid) })
+        : [],
+      ...(sent && kept === null ? { unsaid: 'cost' as const } : {}),
+      fee: sent && paid !== ZERO ? { where: from, asset: one.assetId, amount: paid } : null,
+      row: { spending: one },
+      ...proof(line, tx ?? undefined),
+    });
+  }
+
+  // ---- what is left happened in the wallet alone
+  const alone = new Map<string, Passed[]>();
+  for (const one of all.passed) if (!used.has(one.id)) alone.set(one.hash, [...(alone.get(one.hash) ?? []), one]);
+  for (const rows of alone.values()) {
+    // one coin went and another came in the same transaction: an exchange of one for the other
+    const swap = rows.every((one) => one.sure && !one.failed) && new Set(rows.map((one) => one.way)).size === 2;
+    for (const one of rows) {
+      const amount = one.way === 'in' ? of(one.amount) : -of(one.amount);
+      const door = one.way === 'out' && all.door !== null && low(one.with) === low(all.door);
+      out.push({
+        ...plain,
+        id: one.id,
+        at: one.at,
+        kind: swap ? 'swap' : door ? 'own' : one.way,
+        to: door ? 'trading' : null,
+        what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
+        state: one.failed ? 'failed' : door ? 'on its way' : 'done',
+        words: `${one.asset} ${door ? 'on its way to trading' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
+        more: !one.sure
+          ? 'It has no price, so it isn’t in your total'
+          : swap
+            ? 'Exchanged in your wallet'
+            : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
+        asset: one.asset,
+        amount: str(amount),
+        where: 'wallet',
+        other: door || swap ? null : one.with,
+        // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
+        legs:
+          one.failed || !one.sure
+            ? []
+            : legs(
+                { where: 'wallet', asset: one.asset, amount },
+                ...(door ? [{ where: 'trading' as const, asset: one.asset, amount: -amount }] : []),
+              ),
+        ...proof(one),
+      });
+    }
+  }
+  return out.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : -1));
+}

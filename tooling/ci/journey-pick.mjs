@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Which browser walks a pull request runs before it merges: those of the critical flows it touches (critical-flows.mjs),
-// the ones it changes, and those of the steps its title says it makes work; every launch walk when it is very wide. Everything
-// else runs on main after the merge (project-state#5091). The repository variable PR_JOURNEYS=all brings every walk back
-// on pull requests.
+// Which browser walks a pull request runs before it merges. Until the launch: none, main runs them all after it (phase.mjs).
+// At the launch: those of the critical flows it touches (critical-flows.mjs), the ones it changes, and those of the steps its
+// title says it makes work; every launch walk when it is very wide. Everything else runs on main after the merge
+// (project-state#5091). The repository variable PR_JOURNEYS=all brings every walk back on pull requests.
 import { readdirSync, readFileSync } from 'node:fs';
 import { CRITICAL, flowsOf } from './critical-flows.mjs';
+import { building } from './phase.mjs';
 import { isEntry } from '../scripts/is-entry.mjs';
 import { launchFiles } from '../scripts/journey-shards.mjs';
 
@@ -37,20 +38,22 @@ export function stepsIn(text) {
   return [...out];
 }
 
-// The steps a title says it makes work, less the ones a `Left-or-replaced:` line of the body leaves.
-export function claimedSteps({ title, body }) {
-  if (String(title ?? '').startsWith('Revert "')) return [];
+// The steps a title says it makes work, less the ones a `Left-or-replaced:` line of the body leaves. A pull request proves them
+// only where it runs walks.
+export function claimedSteps({ title, body }, { early = building } = {}) {
+  if (early || String(title ?? '').startsWith('Revert "')) return [];
   const left = new Set([...String(body ?? '').matchAll(/^Left-or-replaced:(.*)$/gm)].flatMap((m) => stepsIn(m[1])));
   return stepsIn(title).filter((step) => !left.has(step));
 }
 
 // The walk files to run, of the ones `here`. A change whose files could not be listed whole touches every critical flow.
-export function pickWalks({ files, title = '', body = '', here, every = everyWalk() }) {
+export function pickWalks({ files, title = '', body = '', here, every = everyWalk(), early = building }) {
   const whole = files?.length > 0 && files.length < FILES_MAX;
   if (every && !(whole && files.every((f) => NEVER_RUNS.test(f)))) return here;
+  if (early) return [];
   const launch = new Set(isWide(files ?? []) ? launchFiles(here) : []);
   const journeys = new Set((whole ? flowsOf(files) : CRITICAL).flatMap((flow) => flow.journeys));
-  for (const step of claimedSteps({ title, body })) journeys.add(journeyOf(step));
+  for (const step of claimedSteps({ title, body }, { early })) journeys.add(journeyOf(step));
   for (const f of files ?? []) journeys.add((JOURNEY_TEST.exec(f) ?? RECORDING.exec(f))?.[1]);
   return here.filter((name) => launch.has(name) || journeys.has(standsFor(name)) || files?.includes(JOURNEY_DIR + name));
 }

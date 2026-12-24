@@ -55,13 +55,22 @@ export function useOpenBar(host: ChartOrderHost | null): OpenBar | null {
         syncBarResize();
         const stage = host.element.parentElement;
         let observer: MutationObserver | null = null;
+        const touchesBar = (nodes: NodeList): boolean => {
+          for (const node of nodes) {
+            if (node instanceof Element && (node.classList.contains('db-bar') || node.querySelector('.db-bar') !== null)) return true;
+          }
+          return false;
+        };
         if (stage && typeof MutationObserver !== 'undefined') {
           observer = new MutationObserver((changes) => {
             for (const change of changes) {
               if (change.type === 'childList') {
-                syncBarResize();
-                read();
-                return;
+                if (touchesBar(change.addedNodes) || touchesBar(change.removedNodes)) {
+                  syncBarResize();
+                  read();
+                  return;
+                }
+                continue;
               }
               if (change.target instanceof Element && change.target.classList.contains('db-bar')) {
                 read();

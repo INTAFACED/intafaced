@@ -14,6 +14,7 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
 import { AuthService } from './auth-service.js';
+import { PlaceDoor } from './place-door.js';
 import { registerLiveSignInsRoute } from './live-sign-ins-door.js';
 
 function testDatabaseUrl(): string {
@@ -55,6 +56,7 @@ if (!available) {
   const bus = new MemoryEventBus('svc-identity');
   const rank = new RankService(db.sql, bus);
   const auth = new AuthService(db.sql, bus, rank, tokenConfig, undefined, randomBytes(32).toString('base64'), undefined, undefined, 25);
+  const door = new PlaceDoor(db.sql);
   const appRouter = createIdentityRouter(auth, rank, { registrationOpen: true });
   const navigatorStore = createNavigatorSessionStore(db.sql);
 
@@ -128,7 +130,7 @@ if (!available) {
         code: 'UNAUTHORIZED',
         cause: { code: 'auth.session_invalid' },
       });
-      await expect(auth.assertSessionLive(s2.sessionId)).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      await expect(door.getSessionOwnership(s2.sessionId)).resolves.toMatchObject({ revoked: true });
       await expect(auth.refresh(s2.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
       await expect(navigatorStore.readSession(s2.sessionId)).resolves.toMatchObject({ status: 'closed' });
 
@@ -136,7 +138,7 @@ if (!available) {
       const t1 = await auth.refresh(t0.refreshToken);
       const tipWithBogus = await callerFor(t1.accessToken);
       await expect(tipWithBogus.auth.logout({ refreshToken: 'not-a-real-refresh-token' })).resolves.toEqual({ ok: true });
-      await expect(auth.assertSessionLive(t1.sessionId)).rejects.toMatchObject({ code: 'auth.session_revoked' });
+      await expect(door.getSessionOwnership(t1.sessionId)).resolves.toMatchObject({ revoked: true });
       await expect(auth.refresh(t1.refreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
       await expect(auth.refresh(t0.refreshToken)).rejects.toMatchObject({ code: 'auth.session_reused' });
     });
@@ -183,9 +185,10 @@ if (!available) {
       await expect(subCaller.auth.logout({ refreshToken: 'not-a-real-refresh-token' })).resolves.toEqual({ ok: true });
       await expect(keyOwnerSidCaller.auth.logout({ refreshToken: 'not-a-real-refresh-token' })).resolves.toEqual({ ok: true });
 
-      await expect(auth.assertSessionLive(owner.sessionId)).resolves.toEqual({
+      await expect(door.getSessionOwnership(owner.sessionId)).resolves.toEqual({
         id: owner.sessionId,
         userId: owner.userId,
+        revoked: false,
       });
       await expect(ownerCaller.auth.subAccountSession({ subAccountId })).resolves.toMatchObject({
         userId: owner.userId,

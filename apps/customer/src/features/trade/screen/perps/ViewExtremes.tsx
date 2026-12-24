@@ -125,12 +125,22 @@ export function ViewExtremes({ host, bars }: { host: ChartHost | null; bars: rea
       const stopResize = observeResize(element, invalidate);
       const body = element.closest('.chart-body');
       let bodyWatch: MutationObserver | null = null;
+      const touchesTag = (nodes: NodeList): boolean => {
+        for (const node of nodes) {
+          if (node instanceof Element && (node.matches(TAGS_OVER_THE_WORDS) || node.querySelector(TAGS_OVER_THE_WORDS) !== null))
+            return true;
+        }
+        return false;
+      };
       if (body && typeof MutationObserver !== 'undefined') {
         bodyWatch = new MutationObserver((changes) => {
           for (const c of changes) {
             if (c.type === 'childList') {
-              invalidate();
-              return;
+              if (touchesTag(c.addedNodes) || touchesTag(c.removedNodes)) {
+                invalidate();
+                return;
+              }
+              continue;
             }
             if (c.target instanceof Element && c.target.matches(TAGS_OVER_THE_WORDS)) {
               invalidate();

@@ -9,7 +9,7 @@ import type { Live, MarketId, Plug } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
 import type { MoneyDraft, MoneyReviewed, Move } from '../../plug/money.ts';
 import type { Answer, Ask as Proving, PersonOrder, Proof } from '../../plug/person.ts';
-import type { RestOrder } from '../../plug/rest.ts';
+import type { Rest, RestOrder } from '../../plug/rest.ts';
 import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { type Shelf, label } from './markets.ts';
@@ -143,12 +143,14 @@ function person(s: Seen, o: PersonOrder, title: string, grave = false): Do {
   };
 }
 function rest(s: Seen, o: RestOrder, title: string, grave = false): Do {
-  const p = s.plug.rest!;
+  const { before, do: run } = s.plug.rest ?? {};
+  // `others` offers none of these where they can't be done.
+  if (!before || !run) return told('That can’t be done here.', false);
   return {
     to: 'late',
     make: () => {
-      const b = p.before(o),
-        go = work(async () => after(s, await p.do(o)));
+      const b = before(o),
+        go = work(async () => after(s, await run(o)));
       return b.refused ? told(b.refused, false) : b.takes.length || grave ? sure(title, b.takes.join(' '), go) : go;
     },
   };
@@ -871,7 +873,9 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     if (!r) return;
     const o = (id: string, title: string, also: string, order: RestOrder, note = '', grave = false): void =>
       one(id, title, also, rest(s, order, title, grave), note);
-    const rules = val(r.rules.read()),
+    // Help can be there before the rest is: what can't be done isn't offered.
+    const can: Partial<Rest> = r.before && r.do ? r : {};
+    const rules = can.rules && val(can.rules.read()),
       hard = { ...field('hard', 'Hold my orders, or only warn?', 'hold'), hint: 'hold or warn' },
       isHard = (v: Record<string, string>): boolean => !/^w/i.test(v['hard']!);
     if (rules) {
@@ -933,8 +937,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         { do: 'rule', count: null },
       );
     }
-    if (!visitor) one('agent', 'Make an agent', 'bot grid automatic regular buy assistant ai', room(s, 'agents', 'new'));
-    const agents = list(r.agents);
+    if (!visitor && can.agents) one('agent', 'Make an agent', 'bot grid automatic regular buy assistant ai', room(s, 'agents', 'new'));
+    const agents = list(can.agents);
     if (agents.some((a) => a.state === 'runs'))
       o(
         'stop agents',
@@ -990,15 +994,16 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           { first: true },
         );
     }
-    one(
-      'person',
-      'Ask a person',
-      'help support contact question problem report bug broken',
-      ask('Ask a person', [field('words', 'Your question')], (v) =>
-        rest(s, { do: 'ask a person', words: v['words']!, about: { kind: 'something else', id: null } }, 'Ask a person'),
-      ),
-    );
-    for (const t of list(r.talks)) {
+    if (can.talks)
+      one(
+        'person',
+        'Ask a person',
+        'help support contact question problem report bug broken',
+        ask('Ask a person', [field('words', 'Your question')], (v) =>
+          rest(s, { do: 'ask a person', words: v['words']!, about: { kind: 'something else', id: null } }, 'Ask a person'),
+        ),
+      );
+    for (const t of list(can.talks)) {
       const state = t.state,
         open = state !== 'closed' && state !== 'solved';
       row(
@@ -1031,14 +1036,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         state === 'waits for you' ? { first: true } : {},
       );
     }
-    const st = val(r.status.read());
-    one(
-      'status',
-      'Is everything working?',
-      'status down broken outage trouble',
-      room(s, 'help', 'status'),
-      st?.words ?? 'Not known right now',
-    );
+    if (r.status)
+      one(
+        'status',
+        'Is everything working?',
+        'status down broken outage trouble',
+        room(s, 'help', 'status'),
+        val(r.status.read())?.words ?? 'Not known right now',
+      );
   }
 
   function promise(): void {
@@ -1114,7 +1119,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
 
 /** Answers from Help for the words typed. */
 export function topics(s: Seen, text: string): Row[] {
-  if (!s.plug.rest || text.trim().length < 3) return [];
+  // Without a Help room there is nowhere to read them.
+  if (!s.plug.rest || text.trim().length < 3 || !s.places().some((p) => p.id === 'help')) return [];
   return s.plug.rest
     .find(text)
     .slice(0, 3)

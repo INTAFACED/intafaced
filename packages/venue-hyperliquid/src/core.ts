@@ -63,6 +63,7 @@ export const BPS_PER_X = 10_000;
 const MARKETS_TTL_MS = 5 * 60_000;
 const MARKETS_REFRESH_GRACE_MS = 60_000;
 const MARKETS_MISS_REFRESH_MS = 10_000;
+const MARKETS_FAILED_HOLD_MS = 15_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);
 const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
 const HISTORY_READS = new Set(['historicalOrders', 'portfolio', 'predictedFundings']);
@@ -274,6 +275,7 @@ export abstract class HyperliquidCore {
   private marketsCache: { index: MarketIndex; loadedAtMs: number } | null = null;
   private readsHeldUntilMs = 0;
   private marketsInFlight: Promise<MarketIndex> | null = null;
+  private marketsFailed: { error: VenueRefusalError; untilMs: number } | null = null;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
   private readonly weightBudget: WeightBudget | null;
@@ -705,9 +707,16 @@ export abstract class HyperliquidCore {
       if (now - this.lastMissRefreshMs < MARKETS_MISS_REFRESH_MS) return cached.index;
       this.lastMissRefreshMs = now;
     }
+    const usable = cached !== null && !onMiss && ageMs < MARKETS_TTL_MS + MARKETS_REFRESH_GRACE_MS;
+    const failed = this.marketsFailed;
+    // An order never waits out a failure that another caller met: it asks again itself.
+    if (failed && now < failed.untilMs && this.marketsInFlight === null && (usable || this.laneOf() !== 'order')) {
+      if (usable) return cached.index;
+      throw failed.error;
+    }
     const refreshing = this.marketsInFlight !== null;
     const fresh = this.refreshMarkets();
-    if (!cached || onMiss || ageMs >= MARKETS_TTL_MS + MARKETS_REFRESH_GRACE_MS) return fresh;
+    if (!usable) return fresh;
     if (!refreshing) fresh.catch((error: unknown) => this.warn(`venue listing: kept as last read: ${messageOf(error)}`));
     return cached.index;
   }
@@ -716,6 +725,7 @@ export abstract class HyperliquidCore {
     this.marketsInFlight ??= this.readMarkets()
       .then((index) => {
         this.marketsCache = { index, loadedAtMs: this.clock().getTime() };
+        this.marketsFailed = null;
         return index;
       })
       .finally(() => {
@@ -728,8 +738,21 @@ export abstract class HyperliquidCore {
     return (await this.loadMarkets()).byCoin.get(coin) ?? (await this.loadMarkets(true)).byCoin.get(coin);
   }
 
+  /** A read the venue was asked and failed is remembered. One held back here (it says for how long) cost nothing, so the next caller may ask. */
+  private async listingRead(type: 'meta' | 'spotMeta'): Promise<Json> {
+    try {
+      return await this.info({ type });
+    } catch (error) {
+      const now = this.clock().getTime();
+      const stands = this.marketsFailed !== null && now < this.marketsFailed.untilMs;
+      if (!stands && error instanceof VenueRefusalError && error.refusal.retryAfterSeconds === undefined)
+        this.marketsFailed = { error, untilMs: now + MARKETS_FAILED_HOLD_MS };
+      throw error;
+    }
+  }
+
   private async readMarkets(): Promise<MarketIndex> {
-    const [meta, spotMeta] = await Promise.all([this.info({ type: 'meta' }), this.info({ type: 'spotMeta' })]);
+    const [meta, spotMeta] = await Promise.all([this.listingRead('meta'), this.listingRead('spotMeta')]);
     const list: (HlMarket & { canonical: boolean })[] = [];
     const tables = marginTablesOf(obj(meta, 'meta').marginTables);
     arr(obj(meta, 'meta').universe, 'meta.universe').forEach((entry, index) => {

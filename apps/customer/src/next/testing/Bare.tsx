@@ -3,6 +3,7 @@ import { signOut } from '../../features/session/page-session';
 import { clockTime } from '../../shared/time';
 import type { Dec, Draft, Exit, Known, Lasts, Live, Order, Outcome, Plug, Position, Preview, Reviewed, Side, Size } from '../plug';
 import type { MarketsPart } from '../plug/markets';
+import type { Money } from '../plug/money';
 import type { Shared } from '../plug/shared';
 import './bare.css';
 
@@ -59,6 +60,9 @@ export function Bare({ plug }: { plug: Plug }) {
       <Waiting plug={plug} market={market} />
       {plug.daily ? <Around daily={plug.daily} market={market} /> : null}
       <Fills plug={plug} />
+      <What plug={plug} of="trading" name="What changed in trading" />
+      <What plug={plug} of="everything" name="What changed in everything" />
+      {plug.money ? <MoneyRooms money={plug.money} /> : null}
     </main>
   );
 }
@@ -833,5 +837,91 @@ function Fills({ plug }: { plug: Plug }) {
         </tr>
       )}
     />
+  );
+}
+
+/** What a person's money did since the first day, in parts that add up. */
+function What({ plug, of, name }: { plug: Plug; of: 'trading' | 'everything'; name: string }) {
+  const change = useLive(plug.change('ALL', of));
+  return (
+    <section aria-label={name}>
+      <h2>{name}</h2>
+      <Shown of={change} name={name}>
+        {(one) => (
+          <p>
+            {(['from', 'to', 'deposits', 'withdrawals', 'trading', 'coins', 'funding', 'fees'] as const).map((part) => (
+              <span key={part}>
+                {part} <b data-bare={`${of}-${part}`}>{one[part]}</b>{' '}
+              </span>
+            ))}
+          </p>
+        )}
+      </Shown>
+    </section>
+  );
+}
+
+function MoneyRooms({ money }: { money: Money }) {
+  const all = useLive(money.activity());
+  return (
+    <>
+      <Table
+        of={money.places}
+        name="Places"
+        none="No place."
+        heads={['Where', 'Worth', 'Can leave', 'Read']}
+        row={(one) => (
+          <tr key={one.where}>
+            <td>{one.name}</td>
+            <td>{one.read === 'unknown' ? 'not known' : one.value}</td>
+            <td>{one.read === 'unknown' ? 'not known' : one.mayLeave}</td>
+            <td>{one.read}</td>
+          </tr>
+        )}
+      />
+      <Table
+        of={money.ways}
+        name="Ways"
+        none="No way."
+        heads={['Way', 'Most', 'Fee', 'Takes', 'Why not']}
+        row={(one) => (
+          <tr key={one.id}>
+            <td>{one.id}</td>
+            <td>{orUnknown(one.most)}</td>
+            <td>
+              {orUnknown(one.fee)} ({one.feeWords})
+            </td>
+            <td>{one.takes ?? 'not known'}</td>
+            <td>{one.off?.words ?? ''}</td>
+          </tr>
+        )}
+      />
+      <section aria-label="Activity">
+        <h2>Activity</h2>
+        <Shown of={all} name="Activity">
+          {({ lines, sums, gaps }) => (
+            <>
+              <p>
+                {(['in', 'out', 'closed', 'funding', 'fees', 'net'] as const).map((part) => (
+                  <span key={part}>
+                    {part} <b data-bare={`sum-${part}`}>{sums[part]}</b>{' '}
+                  </span>
+                ))}
+              </p>
+              {gaps.map((gap) => (
+                <p key={gap}>{gap}.</p>
+              ))}
+              <ul>
+                {lines.map((one) => (
+                  <li key={one.id}>
+                    {one.words} {one.more ?? ''}: {orUnknown(one.effect)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Shown>
+      </section>
+    </>
   );
 }

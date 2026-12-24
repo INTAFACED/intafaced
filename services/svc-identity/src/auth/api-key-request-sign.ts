@@ -5,7 +5,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { AuthError, type AuthService } from './auth-service.js';
 import { REQUEST_SIGN_VERSION, type RequestSigningPolicy } from '@intafaced/contracts/api-keys';
-import { signsByDefault } from './api-key-signs-by-default.js';
 import { hashToken } from './passwords.js';
 import { decryptAtRest, encryptAtRest, TOTP_SECRET_ENC_PREFIX } from './totp-crypto.js';
 
@@ -46,13 +45,7 @@ export const requestSignAls = new AsyncLocalStorage<RequestSignMaterial | undefi
 export class ApiKeyRequestSignError extends Error {
   constructor(
     message: string,
-    readonly reason:
-      | RequestSignReason
-      | 'auth.not_found'
-      | 'auth.not_configured'
-      | 'auth.signature_not_required'
-      | 'auth.signing_change_unset'
-      | 'auth.signing_required',
+    readonly reason: 'auth.not_configured',
   ) {
     super(message);
     this.name = 'ApiKeyRequestSignError';
@@ -223,105 +216,6 @@ export function assertEdgeSignedRequest(service: string | null, request: unknown
 export async function inTransaction<T>(sql: Queryable, fn: (tx: Queryable) => Promise<T>): Promise<T> {
   if ('begin' in sql) return (await sql.begin(fn)) as T;
   return fn(sql);
-}
-
-export async function setApiKeyRequestSigning(
-  sql: Queryable,
-  userId: string,
-  keyId: string,
-  input: { requireSignature?: boolean; requireNonEmptyIpAllowlist?: boolean },
-  encKey: Buffer | null,
-  signingOptional = false,
-): Promise<{
-  id: string;
-  requireSignature: boolean;
-  requireNonEmptyIpAllowlist: boolean;
-  signingSecret: string | null;
-}> {
-  if (input.requireSignature === undefined && input.requireNonEmptyIpAllowlist === undefined) {
-    throw new ApiKeyRequestSignError('API key signing change is unset', 'auth.signing_change_unset');
-  }
-  return inTransaction(sql, async (tx) => {
-    const current = await tx<
-      Array<{
-        id: string;
-        request_signing_secret: string | null;
-        require_signature: boolean;
-        require_non_empty_ip_allowlist: boolean;
-        scopes: string[];
-      }>
-    >`
-      SELECT id, request_signing_secret, require_signature, require_non_empty_ip_allowlist, scopes FROM api_keys
-      WHERE id = ${keyId} AND user_id = ${userId} AND revoked = false
-      FOR UPDATE
-    `;
-    const row = current[0];
-    if (!row) throw new ApiKeyRequestSignError('API key not found', 'auth.not_found');
-    if (input.requireSignature === false && !signingOptional && signsByDefault(row.scopes)) {
-      throw new ApiKeyRequestSignError('A key that places orders signs every request', 'auth.signing_required');
-    }
-    const requireSignature = input.requireSignature ?? row.require_signature;
-    const requireNonEmptyIpAllowlist = input.requireNonEmptyIpAllowlist ?? row.require_non_empty_ip_allowlist;
-    let secret = row.request_signing_secret;
-    let issued: string | null = null;
-    if (input.requireSignature === undefined) {
-    } else if (requireSignature) {
-      if (!openSigningSecret(encKey, secret)) {
-        issued = issueSigningSecret();
-        secret = sealSigningSecret(encKey, issued);
-      }
-    } else {
-      secret = null;
-    }
-    const updated = await tx<Array<{ id: string; require_signature: boolean; require_non_empty_ip_allowlist: boolean }>>`
-      UPDATE api_keys
-      SET require_signature = ${requireSignature},
-          require_non_empty_ip_allowlist = ${requireNonEmptyIpAllowlist},
-          request_signing_secret = ${secret}
-      WHERE id = ${keyId} AND user_id = ${userId} AND revoked = false
-      RETURNING id, require_signature, require_non_empty_ip_allowlist
-    `;
-    const out = updated[0];
-    if (!out) throw new ApiKeyRequestSignError('API key not found', 'auth.not_found');
-    return {
-      id: out.id,
-      requireSignature: out.require_signature,
-      requireNonEmptyIpAllowlist: out.require_non_empty_ip_allowlist,
-      signingSecret: issued,
-    };
-  });
-}
-
-export async function rotateSigningSecret(
-  sql: Queryable,
-  userId: string,
-  keyId: string,
-  encKey: Buffer | null,
-): Promise<{ id: string; signingSecret: string }> {
-  return inTransaction(sql, async (tx) => {
-    const current = await tx<Array<{ id: string; require_signature: boolean }>>`
-      SELECT id, require_signature FROM api_keys
-      WHERE id = ${keyId} AND user_id = ${userId} AND revoked = false
-      FOR UPDATE
-    `;
-    const row = current[0];
-    if (!row) throw new ApiKeyRequestSignError('API key not found', 'auth.not_found');
-    if (!row.require_signature) {
-      throw new ApiKeyRequestSignError('API key does not require a signature', 'auth.signature_not_required');
-    }
-    const issued = issueSigningSecret();
-    const stored = sealSigningSecret(encKey, issued);
-    const updated = await tx<Array<{ id: string }>>`
-      UPDATE api_keys
-      SET request_signing_secret = ${stored},
-          require_signature = true
-      WHERE id = ${keyId} AND user_id = ${userId} AND revoked = false AND require_signature = true
-      RETURNING id
-    `;
-    const out = updated[0];
-    if (!out) throw new ApiKeyRequestSignError('API key not found', 'auth.not_found');
-    return { id: out.id, signingSecret: issued };
-  });
 }
 
 async function loadKey(sql: Sql, key: string): Promise<KeySignRow | null> {

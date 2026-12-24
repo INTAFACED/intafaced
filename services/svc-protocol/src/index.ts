@@ -4,7 +4,7 @@ import { createDb } from '@intafaced/db';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
-import { checkAccess, edgeTrustFromEnv, isBetaPostureEnv, isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, checkAccess, edgeTrustFromEnv, isBetaPostureEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { getAddress, type Address } from 'viem';
 import { env } from './env.js';
 import { protocolGasPosture, venueVaultFromKek } from './chain/policy-surface.js';
@@ -110,7 +110,8 @@ const walletSessionSetting = walletSessionFromSetting(
   env.PROTOCOL_WALLET_SESSION_ORIGINS,
   process.env.APP_ENV,
 );
-const venueConnectionTtl = venueConnectionTtlFromSetting(env.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, process.env.APP_ENV);
+const venueConnectionTtl =
+  betaShortcuts().rememberSeconds ?? venueConnectionTtlFromSetting(env.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, process.env.APP_ENV);
 const walletSanctions = walletSanctionsFromSetting(env.PROTOCOL_WALLET_SANCTIONS, process.env.APP_ENV);
 const s2s = s2sFromEnv(env, 'svc-protocol');
 const embeddedWalletSetting = embeddedWalletFromSetting(

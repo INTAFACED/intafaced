@@ -10,7 +10,6 @@ export function withTestCommentCap(store?: SupportStore, accounts?: AccountState
     accounts,
     undefined,
     undefined,
-    undefined,
     null,
     undefined,
     undefined,

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ButtonLink } from '@intafaced/ui/lit';
 import { DecimalInput, KeyValue, Sheet, Skeleton, type KeyValueRow } from '@intafaced/ui/lit/templates';
@@ -7,6 +7,7 @@ import { ZERO, dec, fractionDigits, ratio, str, sub } from '../../../data/decima
 import { askedNow } from '../../../shared/asked-now';
 import { askDesk } from '../../../shared/desk-ask';
 import { displayAmount, displayCents } from '../../../shared/money';
+import { practiceCopy } from '../../../shared/practice-copy';
 import { dropSharedTrade } from '../../../shared/shared-trade';
 import { uiCopy } from '../../../shared/ui-copy';
 import type { DeskParts } from '../screen/futures/desk-parts';
@@ -25,31 +26,29 @@ import { VENUE_POLL_MS, useEventTime, useVenueAccount, useVenueApi, word } from 
 import { venueCopy } from '../venue/venue-copy';
 import { moneyUnit } from '../venue/venue-fill-result';
 import { onStep, sumDecimals, type VenueMarket } from '../venue-api';
-import { unpack, type Claim } from './code';
+import { foundOf, isLink, isMine, type Found } from './found';
 import { samePlace, termsOf, type BestRead } from './plan';
-import { lookUp, type SharedTrade } from './record';
+import type { SharedTrade } from './record';
 import { takeCopy } from './take-copy';
 
 type Parts = Pick<DeskParts, 'perps' | 'owner' | 'status' | 'nextStep'>;
 
-const openingOf = (claim: Claim) => new Date(claim.openedAt - 1).toISOString();
 const CENT = 2;
 
 export function TakenTrade({ code, parts }: { code: string; parts: Parts }) {
   const { t } = takeCopy.useCopy();
   const ui = uiCopy.useCopy();
-  const claim = useMemo(() => unpack(code), [code]);
+  const p = practiceCopy.useCopy();
   const step = usePublicStep();
   // The mark the desk's own order review carries: with it both windows take the review's look.
   const summit = useSummit() || undefined;
   // The one thing to press stays in view under a long trade on a phone.
   const [foot, setFoot] = useState<HTMLElement | null>(null);
-  const market = claim && parts.perps.find((one) => one.symbol === claim.market);
   return (
     <Sheet
       open
       title={t('Shared title')}
-      description={parts.status.test ? t('Network') : undefined}
+      description={parts.status.venue.practice ? p.t('means') : parts.status.test ? t('Network') : undefined}
       onClose={dropSharedTrade}
       closeLabel={ui.t('closeDialog')}
       closeLang={ui.languageFor('closeDialog')}
@@ -57,7 +56,7 @@ export function TakenTrade({ code, parts }: { code: string; parts: Parts }) {
       footer={<div className="lt-stack" data-order-first={summit} ref={setFoot} />}
     >
       <div className="lt-stack" data-order-first={summit}>
-        {claim === null ? (
+        {!isLink(code) ? (
           <Said title={t('Not on record')} why={t('Not on record why')} />
         ) : step === 'sign-in' ? (
           <div className="lt-stack">
@@ -68,10 +67,8 @@ export function TakenTrade({ code, parts }: { code: string; parts: Parts }) {
           </div>
         ) : step !== null ? (
           parts.nextStep
-        ) : !market || claim.venue !== parts.status.venue.id ? (
-          <Said title={t('Not read')} why={t('Elsewhere')} />
         ) : (
-          <Checked key={code} claim={claim} market={market} parts={parts} foot={foot} />
+          <Checked key={code} code={code} parts={parts} foot={foot} />
         )}
       </div>
     </Sheet>
@@ -87,14 +84,20 @@ function Said({ title, why }: { title: string; why: string }) {
   );
 }
 
-function Checked({ claim, market, parts, foot }: { claim: Claim; market: VenueMarket; parts: Parts; foot: HTMLElement | null }) {
+const WHY = {
+  too_far_back: 'Too far back',
+  unread: 'Unread',
+  elsewhere: 'Elsewhere',
+  old_network: 'Old network',
+} as const;
+
+function Checked({ code, parts, foot }: { code: string; parts: Parts; foot: HTMLElement | null }) {
   const { t } = takeCopy.useCopy();
   const venue = useVenueApi();
-  const key = `taken:${claim.owner}:${claim.market}:${claim.openedAt}`;
-  const record = useVenueRead((signal) => venue.recordOf(claim.owner, openingOf(claim), false, signal), key, VENUE_POLL_MS);
-  const best = useVenueBest(claim.market);
-  const looked = useMemo(() => record.data && lookUp(claim, record.data), [claim, record.data]);
-  if (looked === null)
+  const here = parts.status.venue.id;
+  const record = useVenueRead((signal) => foundOf(venue, code, { here, fresh: false, signal }), `taken:${here}:${code}`, VENUE_POLL_MS);
+  const found = record.data;
+  if (found === null)
     return record.failure ? (
       <Said title={t('Not read')} why={t('Failed')} />
     ) : (
@@ -102,27 +105,50 @@ function Checked({ claim, market, parts, foot }: { claim: Claim; market: VenueMa
         <Skeleton shape="rows" />
       </div>
     );
-  if (looked.is === 'not_on_record') return <Said title={t('Not on record')} why={t('Not on record why')} />;
-  if (looked.is === 'too_far_back') return <Said title={t('Not read')} why={t('Too far back')} />;
-  if (looked.is === 'unread') return <Said title={t('Not read')} why={t('Unread')} />;
-  const { trade } = looked;
+  if (found.is === 'not_on_record') return <Said title={t('Not on record')} why={t('Not on record why')} />;
+  if (found.is !== 'trade') return <Said title={t('Not read')} why={t(WHY[found.is])} />;
+  const market = parts.perps.find((one) => one.symbol === found.trade.market);
+  if (!market) return <Said title={t('Not read')} why={t('Elsewhere')} />;
+  return <Shown code={code} found={found} market={market} parts={parts} foot={foot} reread={record.reload} />;
+}
+
+type FoundTrade = Extract<Found, { is: 'trade' }>;
+
+function Shown({
+  code,
+  found,
+  market,
+  parts,
+  foot,
+  reread,
+}: {
+  code: string;
+  found: FoundTrade;
+  market: VenueMarket;
+  parts: Parts;
+  foot: HTMLElement | null;
+  reread: () => void;
+}) {
+  const { t } = takeCopy.useCopy();
+  const best = useVenueBest(market.symbol);
+  const { trade } = found;
   return (
     <>
-      <Theirs claim={claim} trade={trade} market={market} best={best.data} />
-      {trade.closedAt !== null ? null : parts.owner === null ? (
-        parts.nextStep
-      ) : parts.owner.toLowerCase() === claim.owner ? (
+      <Theirs found={found} market={market} best={best.data} />
+      {trade.closedAt !== null ? null : isMine(found, parts.owner) ? (
         <p className="lt-hint">{t('Own')}</p>
+      ) : parts.owner === null ? (
+        parts.nextStep
       ) : (
         <Mine
-          claim={claim}
+          code={code}
           trade={trade}
           market={market}
           best={best.data}
           bestFailed={best.failure !== null}
           owner={parts.owner}
-          builderBps={parts.status.builder?.feeBps ?? null}
-          reread={record.reload}
+          status={parts.status}
+          reread={reread}
           foot={foot}
         />
       )}
@@ -130,7 +156,8 @@ function Checked({ claim, market, parts, foot }: { claim: Claim; market: VenueMa
   );
 }
 
-function Theirs({ claim, trade, market, best }: { claim: Claim; trade: SharedTrade; market: VenueMarket; best: BestRead | null }) {
+function Theirs({ found, market, best }: { found: FoundTrade; market: VenueMarket; best: BestRead | null }) {
+  const { trade } = found;
   const { t } = takeCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const time = useEventTime();
@@ -173,7 +200,7 @@ function Theirs({ claim, trade, market, best }: { claim: Claim; trade: SharedTra
       ) : null}
       {trade.since?.added ? <p className="lt-note">{t('Since added', { size: amount(trade.since.added) })}</p> : null}
       {trade.since?.closed && open ? <p className="lt-note">{t('Since closed', { size: amount(trade.since.closed) })}</p> : null}
-      {!open && claim.exit === null ? <p className="lt-note">{t('Got out')}</p> : null}
+      {found.gotOut ? <p className="lt-note">{t('Got out')}</p> : null}
     </section>
   );
 }
@@ -203,29 +230,30 @@ function planOf(trade: SharedTrade, { risk, ownStop }: Terms, market: VenueMarke
 }
 
 function Mine({
-  claim,
+  code,
   trade,
   market,
   best,
   bestFailed,
   owner,
-  builderBps,
+  status,
   reread,
   foot,
 }: {
-  claim: Claim;
+  code: string;
   trade: SharedTrade;
   market: VenueMarket;
   best: BestRead | null;
   bestFailed: boolean;
   owner: string;
-  builderBps: string | null;
+  status: Parts['status'];
   reread: () => void;
   foot: HTMLElement | null;
 }) {
   const { t } = takeCopy.useCopy();
   const f = futuresVenueCopy.useCopy().t;
   const venue = useVenueApi();
+  const builderBps = status.builder?.feeBps ?? null;
   const account = useVenueAccount(owner, { positions: true });
   const [terms, setTerms] = useState<Terms>({ risk: '', ownStop: '' });
   const [checking, setChecking] = useState(false);
@@ -240,10 +268,10 @@ function Mine({
   const plan = planOf(trade, terms, market, best, builderBps);
   const mine = account.positions.data?.value ?? null;
   const holds = (list: NonNullable<typeof mine>) => list.some((one) => one.symbol === market.symbol && dec(one.size) !== ZERO);
-  if (plan.offer?.is === 'too_late')
+  if (plan.offer?.is === 'too_late' || plan.offer?.is === 'stop_at_entry')
     return (
       <div role="status" data-testid="taken-trade-late">
-        <Said title={t('Too late')} why={t('Too late why')} />
+        <Said title={t('Too late')} why={t(plan.offer.is === 'too_late' ? 'Too late why' : 'Stop at entry why')} />
       </div>
     );
   if (plan.offer?.is === 'no_price' || best === null)
@@ -267,12 +295,12 @@ function Mine({
     setNotice(null);
     try {
       const [record, price, positions] = await Promise.all([
-        venue.recordOf(claim.owner, openingOf(claim), true),
+        foundOf(venue, code, { here: status.venue.id, fresh: true }),
         venue.bestPrices(market.symbol),
         venue.positions(owner),
       ]);
       if (!record.ok || !price.ok || !positions.ok) return setNotice('Not read again');
-      const looked = lookUp(claim, record.data);
+      const looked = record.data;
       if (looked.is === 'unread') return setNotice('Not read again');
       const now = looked.is === 'trade' ? planOf(looked.trade, pressed, market, price.data, builderBps) : null;
       if (

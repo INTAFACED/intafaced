@@ -4,6 +4,34 @@ import type { Trade } from '../plug';
 
 const size = (value: Scaled) => (value < ZERO ? -value : value);
 
+/** A trade that ended and that `tradesOf` can't tell, because it began before the fills we read. A sum over that time leaves it out. */
+export interface Untold {
+  market: string;
+  at: number;
+}
+export function untoldOf(fills: readonly VenueFill[]): Untold[] {
+  /** The markets whose open trade was seen from its first fill. */
+  const seen = new Set<string>();
+  const ends: Untold[] = [];
+  for (const one of [...fills].sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt))) {
+    // Buying and selling a coin opens and closes nothing. The exchange says a position before a fill only for futures.
+    if (one.positionBefore === undefined && !/-PERP$/i.test(one.symbol)) continue;
+    const before = one.positionBefore === undefined ? null : dec(one.positionBefore);
+    const [amount, price] = [dec(one.amount), dec(one.price)];
+    const readable = before !== null && amount !== null && price !== null;
+    if (readable && before === ZERO) {
+      seen.add(one.symbol);
+      continue;
+    }
+    const after = readable ? (one.side === 'buy' ? add(before, amount) : sub(before, amount)) : null;
+    if (before !== null && after !== null && after !== ZERO && before > ZERO === after > ZERO) continue;
+    // One that can't be read may have ended it. The rest of a fill that turned opened a trade `tradesOf` doesn't tell either.
+    if (!seen.has(one.symbol) || !readable) ends.push({ market: one.symbol, at: Date.parse(one.filledAt) });
+    seen.delete(one.symbol);
+  }
+  return ends;
+}
+
 /**
  * One trade is everything between flat and flat. Only one whose first fill the venue showed from flat is told: what
  * began before the fills we read has an entry nobody here knows. What it earned counts its fees and the funding of its own time.

@@ -11,12 +11,7 @@ export type SignInsAfterChange =
   | { readonly endAllBut: string | null }
   | {
       readonly endNone:
-        | 'another_factor_already_guards'
-        | 'owner_proved_the_factor'
-        | 'owner_changed_ways_in'
-        | 'no_way_in_changed'
-        | 'no_sign_in_named'
-        | 'caller_ends_them';
+        'another_factor_already_guards' | 'owner_proved_the_factor' | 'owner_changed_ways_in' | 'no_way_in_changed' | 'no_sign_in_named';
     };
 
 export function endOtherSignIns(actor: { readonly sessionId?: string | undefined }): SignInsAfterChange {

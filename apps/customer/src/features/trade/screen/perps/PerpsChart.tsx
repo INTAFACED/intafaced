@@ -460,7 +460,7 @@ export function PerpsChart({
         .concat(extremeLines),
     [ownLines, hideBalances, optionLines, optionHeld, extremeLines, entryHandle, leftOut.tags, t],
   );
-  const tickerRead = useVenueTickers();
+  const tickerRead = useVenueTickers({ withMarks: false });
   const tickers = useMemo(() => deskPrices(tickerRead), [tickerRead]);
   const drawnBefore = useRef(false);
   if (chart !== null) drawnBefore.current = chart.length > 0;
@@ -902,7 +902,6 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
   const pickLast = (price: string) => pick(price, lastSide());
   const unverified = useUnverified();
   const tape = useVenueTape(symbol, TAPE_ROWS);
-  const bookAt = useFreshAsOf(book.data);
   const levels = BOOK_ZOOM[zoom]!;
   const asks = book.data?.value.asks.slice(0, levels) ?? [];
   const postOnly = layers.limitTif === 'ALO';
@@ -918,7 +917,6 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
     market.lotSize,
   );
   const printTime = (iso: string) => clockTime(iso, timeZone, { seconds: true });
-  const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   const ladder = book.data ? (
     <BookLadder
       {...withDepth(asks, bids)}
@@ -1101,9 +1099,7 @@ function ShownBook({ id, market, venueName, layers, only, spot, choice }: BookCo
       )}
       {only === 'tape' ? null : (
         <div className="pdc-book-foot">
-          <span className="lt-note pdc-book-at" data-testid="perps-book-as-of">
-            {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
-          </span>
+          <BookAsOf data={book.data} timeZone={timeZone} />
           {layers.flatten ? <LadderFlatten market={market} layers={layers} flatten={layers.flatten} /> : null}
           <span className="pdc-zoom" data-lit-keys="joined">
             <Button
@@ -1218,6 +1214,23 @@ function PnlHead({
   );
 }
 
+function BookAsOf({ data, timeZone }: { data: { asOf: string } | null | undefined; timeZone: Parameters<typeof stamp>[1] }) {
+  const { t } = perpsChartCopy.useCopy();
+  const bookAt = useFreshAsOf(data);
+  const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
+  return (
+    <span className="lt-note pdc-book-at" data-testid="perps-book-as-of">
+      {bookAt ? t('As of', { time: asOf(bookAt) }) : null}
+    </span>
+  );
+}
+
+function SpotBookAsOf({ data, timeZone }: { data: { asOf: string } | null | undefined; timeZone: Parameters<typeof stamp>[1] }) {
+  const bookAt = useFreshAsOf(data);
+  const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
+  return <dd data-testid="venue-market-as-of">{bookAt ? asOf(bookAt) : '…'}</dd>;
+}
+
 function SpotFigures({ market }: { market: VenueMarket }) {
   const { t } = spotVenueCopy.useCopy();
   const venue = useVenueApi();
@@ -1226,10 +1239,8 @@ function SpotFigures({ market }: { market: VenueMarket }) {
   const tape = useVenueTape(market.symbol, TAPE_ROWS);
   const last = tape.data?.value[0];
   const noLast = tape.data ? t('No print') : tape.failure ? UNKNOWN : t('Reading the venue');
-  const bookAt = useFreshAsOf(book.data);
   const bid = book.data?.value.bids[0];
   const ask = book.data?.value.asks[0];
-  const asOf = (iso: string) => (Number.isNaN(Date.parse(iso)) ? iso : stamp(iso, timeZone));
   return (
     <dl className="pdc-figures" data-testid="venue-ticker">
       <div>
@@ -1252,7 +1263,7 @@ function SpotFigures({ market }: { market: VenueMarket }) {
       </div>
       <div>
         <dt>{t('Market data as of')}</dt>
-        <dd data-testid="venue-market-as-of">{bookAt ? asOf(bookAt) : '…'}</dd>
+        <SpotBookAsOf data={book.data} timeZone={timeZone} />
       </div>
     </dl>
   );

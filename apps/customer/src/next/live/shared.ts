@@ -2,11 +2,11 @@
  * A trade that somebody shared, and a link to one of your own. What a link means, what the exchange's record says and how far the price
  * may have run is today's desk's own code (`features/trade/take`). Nothing is ordered here: what comes out is a draft for the one review.
  */
-import { unpack, type Claim } from '../../features/trade/take/code';
+import { foundOf, isLink, isMine, type Found as Behind } from '../../features/trade/take/found';
 import { codeOf } from '../../features/trade/take/own';
 import { samePlace, termsOf, type BestRead } from '../../features/trade/take/plan';
-import { lookUp, type SharedTrade as Theirs } from '../../features/trade/take/record';
-import type { AccountRecord, VenueApi, VenueMarket, VenuePosition } from '../../features/trade/venue-api';
+import type { SharedTrade as Theirs } from '../../features/trade/take/record';
+import type { VenueApi, VenueMarket, VenuePosition } from '../../features/trade/venue-api';
 import { VENUE_POLL_MS } from '../../features/trade/venue/poll';
 import { dropSharedTrade, sharedTradeCode, sharedTradePath, subscribeSharedTrade } from '../../shared/shared-trade';
 import { dec, ZERO } from '../../data/decimal';
@@ -40,6 +40,8 @@ const WHY = {
   not_on_record: NOT_ON_RECORD,
   too_far_back: 'The exchange no longer keeps a record that goes back to its opening.',
   unread: 'The exchange’s record of it isn’t complete right now. We keep trying.',
+  elsewhere: 'Its market isn’t traded here.',
+  old_network: 'It was shared on the exchange the beta used before. The beta now trades practice money and no longer reads that exchange.',
 } as const;
 const STEP = {
   'sign-in': 'Sign in to see this trade on the exchange’s record.',
@@ -49,14 +51,13 @@ const no = (refused: string, words: string): Refused => ({ refused, words });
 const NOT_READ = no('next.shared_unread', 'Their record couldn’t be read again, so there is nothing to review. Try again.');
 const CHANGED = no('next.shared_changed', 'Their trade or your account just changed. Look again before you review.');
 
-/** From just before its opening on: the exchange says what was held before each fill, and that proves it. */
-const openingOf = (claim: Claim) => new Date(claim.openedAt - 1).toISOString();
 const holds = (rows: readonly VenuePosition[], market: string) => rows.some((one) => one.symbol === market && dec(one.size) !== ZERO);
 
+type FoundTrade = Extract<Behind, { is: 'trade' }>;
+
 interface Seen {
-  readonly claim: Claim;
+  readonly found: FoundTrade;
   readonly market: VenueMarket;
-  readonly theirs: Theirs;
   readonly best: BestRead | null;
   /** Why this reader can't take it whatever the price does; null when they can. */
   readonly barred: Refused | null;
@@ -64,22 +65,29 @@ interface Seen {
 /** Null: the account isn't read yet, so nobody may say that it is free. */
 type Mine = { readonly address: string | null; readonly held: readonly VenuePosition[] | null };
 
-function barredBy(claim: Claim, theirs: Theirs, { address, held }: Mine): Refused | null {
-  if (theirs.closedAt !== null) return no('next.shared_over', 'This trade is over, so it can’t be taken.');
+function barredBy(found: FoundTrade, { address, held }: Mine): Refused | null {
+  const { market, closedAt } = found.trade;
+  if (closedAt !== null) return no('next.shared_over', 'This trade is over, so it can’t be taken.');
   if (address === null) return no('next.no_wallet', 'Connect the wallet you trade with to take it.');
-  if (address.toLowerCase() === claim.owner) return no('next.shared_own', 'This is your own trade.');
+  if (isMine(found, address)) return no('next.shared_own', 'This is your own trade.');
   if (held === null) return no('next.account_unread', 'Your own positions can’t be read right now. We keep trying.');
-  if (holds(held, claim.market))
-    return no('next.shared_held', `You already have a position in ${coinOf(claim.market)}. Close it first to take this trade.`);
+  if (holds(held, market))
+    return no('next.shared_held', `You already have a position in ${coinOf(market)}. Close it first to take this trade.`);
   return null;
 }
 
 /** The worst price and the stop it goes with, or why it can't be taken like this. */
-function agreed({ market, theirs, best, barred }: Seen, ownStop: string): { worst: string; stop: string } | Refused {
+function agreed({ market, found, best, barred }: Seen, ownStop: string): { worst: string; stop: string } | Refused {
   if (barred) return barred;
+  const theirs = found.trade;
   const { offer, own, limit, stop } = termsOf(theirs, ownStop, market, best);
   if (offer?.is === 'too_late')
     return no('next.shared_too_late', 'Too late: the price has moved more than a quarter of the way to their stop or their target.');
+  if (offer?.is === 'stop_at_entry')
+    return no(
+      'next.shared_stop_at_entry',
+      'Too late: their stop now stands at their entry or past it, so there’s no loss left to size yours by.',
+    );
   if (best === null || offer?.is === 'no_price') return no('next.no_price', 'The price can’t be read right now. We keep trying.');
   if (stop === '')
     return no('next.shared_needs_stop', 'They may have a stop that the exchange doesn’t show. Yours needs one here: set it.');
@@ -96,19 +104,19 @@ const takingOf = (seen: Seen): Taking => {
   const now = agreed(seen, '');
   if (!('refused' in now)) return { is: 'open', worst: now.worst, needsStop: false };
   if (now.refused !== 'next.shared_needs_stop') return { is: 'no', words: now.words };
-  const { offer } = termsOf(seen.theirs, '', seen.market, seen.best);
+  const { offer } = termsOf(seen.found.trade, '', seen.market, seen.best);
   return { is: 'open', worst: offer?.is === 'open' ? offer.limit : null, needsStop: true };
 };
 
 const shownOf = (seen: Seen): SharedTrade => {
-  const { theirs, claim } = seen;
-  const { openedAt, closedAt, since, ...rest } = theirs;
+  const { trade, gotOut } = seen.found;
+  const { openedAt, closedAt, since, ...rest } = trade;
   return {
     ...rest,
     openedAt: Date.parse(openedAt),
     closedAt: closedAt === null ? null : Date.parse(closedAt),
     since: since === null ? null : { ...since, at: Date.parse(since.at) },
-    gotOut: closedAt !== null && claim.exit === null,
+    gotOut,
     taking: takingOf(seen),
   };
 };
@@ -117,7 +125,8 @@ function draftOf(seen: Seen, how: TakeHow): Draft | Refused {
   // Their own stop always counts: a reader's is only for a trade that shows none.
   const now = agreed(seen, how.stop ?? '');
   if ('refused' in now) return now;
-  const { market, theirs } = seen;
+  const { market } = seen;
+  const theirs: Theirs = seen.found.trade;
   return {
     do: 'open',
     market: market.symbol,
@@ -132,52 +141,50 @@ function draftOf(seen: Seen, how: TakeHow): Draft | Refused {
 
 export function createShared(deps: SharedDeps): Shared {
   const { step, venue, venueId, owner, markets, positions, best, read } = deps;
-  const recordRead = (claim: Claim) =>
-    read<{ value: AccountRecord; asOf: string }>(
-      `next-shared:${claim.owner}:${claim.market}:${claim.openedAt}`,
+  const behind = (code: string, here: string) =>
+    read<{ value: Behind; asOf: string }>(
+      `next-shared:${here}:${code}`,
       async (signal) => {
-        const now = await venue().recordOf(claim.owner, openingOf(claim), false, signal);
+        const now = await foundOf(venue(), code, { here, fresh: false, signal });
         return now.ok ? { ok: true, data: { value: now.data, asOf: new Date().toISOString() } } : now;
       },
       VENUE_POLL_MS,
     );
 
-  const seen = perKey((code): Store<Answer<Seen>> => {
-    const claim = unpack(code);
-    return derive((get): Answer<Seen> => {
-      if (claim === null) return unread(NOT_ON_RECORD);
+  const seen = perKey((code): Store<Answer<Seen>> =>
+    derive((get): Answer<Seen> => {
+      if (!isLink(code)) return unread(NOT_ON_RECORD);
       const first = get(step);
       if (first) return unread(STEP[first]);
       const here = get(venueId);
       const listed = markets(get);
       if (!has(listed)) return listed;
       if (here === null) return LOADING;
-      const market = listed.value.find((one) => one.symbol === claim.market);
-      if (!market || claim.venue !== here) return unread('Its market isn’t traded here.');
-      const record = get(recordRead(claim));
+      const record = get(behind(code, here));
       if (!record.data) return record.failure ? unread('The exchange didn’t answer. We keep trying.') : LOADING;
-      const looked = lookUp(claim, record.data.value);
-      if (looked.is !== 'trade') return unread(WHY[looked.is]);
+      const found = record.data.value;
+      if (found.is !== 'trade') return unread(WHY[found.is]);
+      const market = listed.value.find((one) => one.symbol === found.trade.market);
+      if (!market) return unread(WHY.elsewhere);
       const { address, unknown } = get(owner);
       const held = address === null ? null : positions(get);
-      const price = get(best(claim.market));
+      const price = get(best(market.symbol));
       const mine: Mine = { address, held: held && has(held) && !held.late ? held.value : null };
       return {
         at: record.at,
         ...(record.failure ? { late: true } : {}),
         value: {
-          claim,
+          found,
           market,
-          theirs: looked.trade,
           best: price.failure ? null : price.data,
           barred:
-            unknown && looked.trade.closedAt === null
+            unknown && found.trade.closedAt === null
               ? no('next.account_unread', 'Still reading your own positions.')
-              : barredBy(claim, looked.trade, mine),
+              : barredBy(found, mine),
         },
       };
-    });
-  });
+    }),
+  );
   const trades = perKey((code) =>
     live<SharedTrade>(
       (get) => `${get(step) ?? ''}:${code}`,
@@ -227,26 +234,24 @@ export function createShared(deps: SharedDeps): Shared {
       const { risk, stop } = how;
       const before = seen(asked).read();
       if (!has(before)) return NOT_READ;
-      const { claim, theirs, market } = before.value;
+      const { found, market } = before.value;
       const { address } = owner.read();
-      if (address === null) return draftOf(before.value, { risk, stop });
+      const here = venueId.read();
+      if (address === null || here === null) return draftOf(before.value, { risk, stop });
       const from = venue();
       const answers = await Promise.all([
-        from.recordOf(claim.owner, openingOf(claim), true),
-        from.bestPrices(claim.market),
+        foundOf(from, asked, { here, fresh: true }),
+        from.bestPrices(market.symbol),
         from.positions(address),
       ]).catch(() => null);
       if (answers === null) return NOT_READ;
       const [record, price, held] = answers;
       if (!record.ok || !price.ok || !held.ok) return NOT_READ;
-      const looked = lookUp(claim, record.data);
-      if (looked.is === 'unread') return NOT_READ;
-      if (looked.is !== 'trade' || !samePlace(looked.trade, theirs) || owner.read().address !== address) return CHANGED;
+      const now = record.data;
+      if (now.is === 'unread') return NOT_READ;
+      if (now.is !== 'trade' || !samePlace(now.trade, found.trade) || owner.read().address !== address) return CHANGED;
       const mine = { address, held: held.data.value };
-      return draftOf(
-        { claim, market, theirs: looked.trade, best: price.data, barred: barredBy(claim, looked.trade, mine) },
-        { risk, stop },
-      );
+      return draftOf({ found: now, market, best: price.data, barred: barredBy(now, mine) }, { risk, stop });
     },
   };
 }

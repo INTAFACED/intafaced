@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { assertProductionPosture, isProductionPosture } from './production-posture.js';
 import { assertBetaPosture } from './beta-posture.js';
+import { assertBetaShortcuts } from './beta-shortcuts.js';
 import { assertNoLocalTestFixtures } from './local-test-guard.js';
 
 const bool = z
@@ -121,6 +122,7 @@ export class EnvError extends Error {
 export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string, unknown> = process.env): z.infer<T> {
   assertProductionPosture(source);
   assertBetaPosture(source);
+  assertBetaShortcuts(source);
   assertNoLocalTestFixtures(source);
   const result = schema.safeParse(source);
   const shape = 'shape' in schema && typeof schema.shape === 'object' && schema.shape !== null ? schema.shape : undefined;

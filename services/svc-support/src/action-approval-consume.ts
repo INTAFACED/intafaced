@@ -2,7 +2,6 @@ import { TRPCError } from '@trpc/server';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import {
   ActionApprovalConsumeError,
-  actionPayloadHash,
   createIdentityApprovalClient as createSharedIdentityApprovalClient,
   readApprovalIds,
   unwiredApprovalConsumer as sharedUnwiredApprovalConsumer,
@@ -11,8 +10,6 @@ import {
 
 export { ActionApprovalConsumeError };
 export type { ActionApprovalConsumer };
-
-export const supportActionPayloadHash = actionPayloadHash;
 
 export const unwiredApprovalConsumer = (): ActionApprovalConsumer =>
   sharedUnwiredApprovalConsumer('IDENTITY_URL is unpublished; support settings do not invent a second person');

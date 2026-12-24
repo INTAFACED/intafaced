@@ -1,0 +1,183 @@
+/**
+ * What the money rooms read, each through the person's own session and under their own key: nothing here can answer for somebody else.
+ * They are today's reads (`features/money`, `features/protocol`, `features/trade`), without the screens around them.
+ */
+import { BANK_PARTNER_HOLDS } from '@intafaced/contracts/bank-partner-holds-procedures';
+import { BANK_PAY_YOURSELF_SUMMARY } from '@intafaced/contracts/bank-pay-yourself-procedures';
+import { BANK_SPACES_LIST, type BankSpace } from '@intafaced/contracts/bank-spaces-list';
+import type { VenueStatus } from '@intafaced/contracts/protocol-venue-account';
+import { partnerReadOf } from '../../../features/money/screen/partner-read';
+import { readWallet, walletTokens, type WalletRead, type WalletToken } from '../../../features/money/screen/where-it-sits';
+import {
+  APP_CHAIN_ID,
+  createEmbeddedWalletApi,
+  createProtocolApi,
+  createVenueAccountApi,
+  embeddedWalletClient,
+  nativeCurrency,
+  networkLabel,
+  type VenueDepositRoute,
+} from '../../../features/protocol/plain';
+import type { ApiResult } from '../../../shared/api';
+import type { Coin, Network, Spending } from './have';
+import { answered, api, madeWallet, owner, read, userId, venueStatus, walletNow } from '../services';
+import { has, LOADING, perKey, type Answer, type Get } from '../store';
+
+const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
+
+/** One read about the signed-in person, repeated while somebody watches it. The key holds who they are, so nobody gets another's answer. */
+export function mine<T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number): (get: Get) => Answer<T> {
+  const of = perKey((user) =>
+    read(
+      `next-${name}:${user}`,
+      async (signal) => {
+        const now = await load(signal);
+        return now.ok ? { ok: true as const, data: { value: now.data, asOf: new Date().toISOString() } } : now;
+      },
+      everyMs,
+    ),
+  );
+  return (get) => {
+    const user = get(userId);
+    return user === null ? SIGN_IN : answered(get(of(user)));
+  };
+}
+
+const SLOW_MS = 60_000;
+const WALLET_MS = 10_000;
+const OTHER_NETWORK_MS = 20_000;
+
+// ---------------------------------------------------------------- the ways in
+
+/** The exchange with the terms of a deposit: the smallest one, how long it takes and what to look out for. */
+const terms = mine<VenueStatus>('money-venue', (signal) => createVenueAccountApi(api.read()).status(signal), SLOW_MS);
+export function depositRoute(get: Get): Answer<VenueDepositRoute | null> {
+  const now = terms(get);
+  if (!has(now)) return now;
+  return { ...now, value: now.value.enabled && now.value.available ? (now.value.deposit ?? null) : null };
+}
+
+// ---------------------------------------------------------------- the wallet
+
+const NO_POOLS_HERE = 'protocol.amm_factory_unset';
+type Pools = Extract<Awaited<ReturnType<ReturnType<typeof createProtocolApi>['ammPairs']>>, { ok: true }>['data'];
+/** The coins that have a pool on the app's own network. None were set up there: that is an answer. */
+const pools = mine<Pools | null>(
+  'money-pools',
+  async (signal) => {
+    const now = await createProtocolApi(api.read()).ammPairs(signal);
+    return !now.ok && now.code === NO_POOLS_HERE ? { ok: true, data: null } : now;
+  },
+  SLOW_MS,
+);
+
+type Node = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', params: unknown[]) => Promise<unknown>;
+/** Who can read this wallet on this network: the connected one while it is there itself, or the one we made for the person. */
+function nodeOf(get: Get, address: string, chainId: number): { via: string; node: Node } | 'loading' | null {
+  const now = get(walletNow);
+  if (now.connected && now.address?.toLowerCase() === address && now.chainId === chainId) {
+    const { provider } = now.connected;
+    return { via: 'connected', node: (method, params) => provider.request({ method, params }) };
+  }
+  const user = get(userId);
+  if (user === null) return null;
+  const { data, failure } = get(madeWallet(user));
+  if (!data) return failure ? null : 'loading';
+  const { wallet, provider } = data.value;
+  if (!wallet || wallet.address.toLowerCase() !== address || provider?.id !== wallet.provider) return null;
+  const client = embeddedWalletClient(provider, wallet, (...asked) => createEmbeddedWalletApi(api.read()).read(...asked));
+  return client && { via: 'made', node: (method, params) => client.read(method, params, chainId) };
+}
+
+type Seen = Extract<WalletRead, { ok: true }>;
+const kept = new Map<string, ReturnType<typeof read<{ value: Seen; asOf: string }>>>();
+/** The balances of one address on one network. The key says who asked, whose address, where, through what and for which coins. */
+function balancesOn(user: string, address: string, chainId: number, via: string, tokens: WalletToken[], everyMs: number) {
+  const key = `next-wallet:${user}:${address}:${chainId}:${via}:${tokens.map((one) => one.address ?? one.symbol).join(',')}`;
+  const known = kept.get(key);
+  if (known) return known;
+  const made = read<{ value: Seen; asOf: string }>(
+    key,
+    async () => {
+      // whoever can read it now: a wallet that was closed and opened again is another line to the network
+      const by = nodeOf((one) => one.read(), address, chainId);
+      const now = by === null || by === 'loading' ? { ok: false as const } : await readWallet(by.node, chainId, address, tokens);
+      if (now.ok) return { ok: true, data: { value: now, asOf: now.asOf } };
+      return { ok: false, reason: 'unreachable', message: 'The network didn’t answer.' };
+    },
+    everyMs,
+  );
+  kept.set(key, made);
+  return made;
+}
+
+const same = (a: string | null, b: string | null | undefined) => a !== null && a.toLowerCase() === b?.toLowerCase();
+
+/** The person's wallet on the exchange's network, and on the app's own where that is another one. */
+export function wallet(get: Get): Network[] {
+  const [user, { address }, { up }] = [get(userId), get(owner), get(venueStatus)];
+  if (user === null || address === null) return [];
+  const here = up?.chainId ?? APP_CHAIN_ID;
+  const route = up?.deposit ?? null;
+  return [...new Set([here, APP_CHAIN_ID])].map((chainId): Network => {
+    const { name } = networkLabel(chainId);
+    const gas = nativeCurrency(chainId);
+    const none = (coins: Network['coins']): Network => ({ chainId, name, coins, unread: [], gas: gas?.symbol ?? null });
+    const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
+    if (listed && !has(listed) && listed.missing === 'loading') return none(LOADING);
+    const by = nodeOf(get, address, chainId);
+    if (by === 'loading') return none(LOADING);
+    if (by === null) return none({ missing: 'unread', why: 'Nothing here can read your wallet on this network.' });
+    const list = listed && has(listed) && listed.value ? { status: 'ready' as const, data: listed.value } : { status: 'failed' as const };
+    const payouts = up?.withdrawalNetworks;
+    const tokens = walletTokens(gas, list, { chainId, deposit: route, ...(payouts ? { payouts } : {}) }) ?? [];
+    const now = answered(get(balancesOn(user, address, chainId, by.via, tokens, chainId === here ? WALLET_MS : OTHER_NETWORK_MS)));
+    if (!has(now)) return none(now);
+    const sure = (token: string | null) =>
+      token === null ||
+      (route?.chainId === chainId && same(token, route.token)) ||
+      (payouts ?? []).some((to) => to.chainId === chainId && same(token, to.token));
+    const coins = now.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
+    const unlisted = listed !== null && !has(listed) ? ['Some coins'] : [];
+    return { ...none({ ...now, value: coins }), unread: [...now.value.unread, ...unlisted] };
+  });
+}
+
+// ---------------------------------------------------------------- Spending
+
+/** The accounts at the payment partner. Null: this person can't have one before they are verified. */
+const spaces = mine<BankSpace[] | null>(
+  'money-spaces',
+  async (signal) => {
+    const now = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    if (now.ok) return now;
+    const failed = partnerReadOf(null, now);
+    return failed.state === 'unread' && failed.verify ? { ok: true, data: null } : now;
+  },
+  WALLET_MS,
+);
+const holds = mine('money-partner-holds', (signal) => api.read().call(BANK_PARTNER_HOLDS, undefined, { signal }), WALLET_MS);
+export function spending(get: Get): Answer<Spending> | null {
+  const now = spaces(get);
+  if (!has(now)) return now;
+  if (now.value === null) return null;
+  const held = partnerReadOf(now.value, null);
+  if (held.state !== 'read') return null;
+  const sure = (rows: readonly { asset: string; amount: string }[]) => rows.map((one): Coin => ({ ...one, sure: true }));
+  const may = holds(get);
+  if (!has(may) && may.missing === 'loading') return LOADING;
+  const known = has(may) && may.value.held ? may.value.balances : null;
+  const leaves = known?.every((one) => one.withdrawable !== null)
+    ? sure(known.map((one) => ({ asset: one.assetId, amount: one.withdrawable! })))
+    : null;
+  return { ...now, value: { label: held.label, coins: sure(held.rows), leaves } };
+}
+
+const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), SLOW_MS);
+/** Where a payment from trading into Spending arrives, or null while it takes none in. `fee` is what the partner keeps, null when nobody said it. */
+export function intoSpending(get: Get): Answer<{ address: string; chainId: number; fee: string | null } | null> {
+  const now = summary(get);
+  if (!has(now)) return now;
+  const { payIn, partnerFee } = now.value;
+  return { ...now, value: 'unset' in payIn ? null : { address: payIn.address, chainId: payIn.chainId, fee: partnerFee } };
+}

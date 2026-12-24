@@ -1,6 +1,7 @@
 import { TRADE_COIN_FACTS } from '@intafaced/contracts/trade-coin-facts-procedures';
 import { TRADE_HEADLINES } from '@intafaced/contracts/trade-headlines-procedures';
 import { TRADE_DAY_LINES } from '@intafaced/contracts/trade-day-lines-procedures';
+import { TRADE_MARKET_DAYS } from '@intafaced/contracts/trade-market-days-procedures';
 import { TRADE_OPTIONS_DAY_VOLUME } from '@intafaced/contracts/trade-options-volume-procedures';
 import { unsetOptionsVolume, type OptionsVolumeReader } from './spot/options-outside-quotes.js';
 import { unsetHeadlines, type HeadlinesReader } from './market-facts/headlines.js';
@@ -28,6 +29,7 @@ import { coolDownRouter } from './venue/cool-down-router.js';
 import type { VenueTradeLimits } from './venue/trade-limit.js';
 import { tradeLimitRouter } from './venue/trade-limit-router.js';
 import { venueOrderLabelsRouter } from './venue/order-labels-router.js';
+import { sharedTradesRouter, type SharedTrades } from './venue/shared-trades.js';
 import { venueConvertRouter } from './venue/venue-convert-router.js';
 import type { VenueConverts } from './venue/venue-convert.js';
 import { entryExitsRouter } from './venue/entry-exits-router.js';
@@ -495,6 +497,7 @@ export function createTradeRouter(
   ownAgents?: OwnAgentsDoor | null,
   venueConverts?: VenueConverts | null,
   venues?: (VenueDoors & ActionDoors) | null,
+  sharedTrades?: SharedTrades | null,
 ) {
   const lead = async <T>(fn: (desk: LeadDesk) => Promise<T>): Promise<T> => {
     try {
@@ -576,6 +579,7 @@ export function createTradeRouter(
     venueReview: venueReviewRouter(venues),
     venueAction: venueActionRouter(venues),
     entryExits: entryExitsRouter(entryExits),
+    sharedTrades: sharedTradesRouter(sharedTrades),
     health: publicProcedure.output(inlineSchema2).query(() => ({ ok: true, service: 'svc-trade' as const })),
 
     markets: router({
@@ -617,6 +621,7 @@ export function createTradeRouter(
         tradeRefusal,
       ),
       dayLines: mountRecord(TRADE_DAY_LINES, () => (facts?.dayLines ?? NO_DAY_LINES).answer(), tradeRefusal),
+      marketDays: mountRecord(TRADE_MARKET_DAYS, () => (facts?.dayLines ?? NO_DAY_LINES).days(), tradeRefusal),
     }),
 
     ...ownBookDoors,

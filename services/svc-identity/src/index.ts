@@ -69,11 +69,7 @@ import { PgHandleLookupLimiter } from './handle-lookup.js';
 import { createTradeIdentityAuthRouter } from './auth/trade-identity-auth-router.js';
 import { assertStaffSessionLive, createSqlTradeIdentityStore } from './auth/trade-identity-auth.js';
 import { gateFrozenSubAccount } from './auth/sub-account-place-gate.js';
-import { createApiKeyIpRouter } from './api-key-ip-router.js';
-import { createApiKeyOriginRouter } from './api-key-origin-router.js';
 import { createApiKeyAccountRouter } from './api-key-account-router.js';
-import { createApiKeyRotateRouter } from './api-key-rotate-router.js';
-import { createApiKeyExpireRouter } from './api-key-expire-router.js';
 import { createApiKeyRevokeAllRouter } from './api-key-revoke-all-router.js';
 import { createSessionFamiliesRouter } from './session-families-router.js';
 import { createSessionSettingsRouter, parseSessionLimits } from './auth/session-limits.js';
@@ -83,7 +79,6 @@ import { createSessionRevokeRouter } from './session-revoke-router.js';
 import { createListSessionsRouter } from './list-sessions-router.js';
 import { createPanicRevokeRouter } from './panic-revoke-router.js';
 import { createApiKeyProductRouter } from './api-key-product-router.js';
-import { createApiKeyAttributionRouter } from './api-key-attribution-router.js';
 import { createDisableUserRouter } from './disable-user-router.js';
 import { FounderControls, parseFounderPair } from './controls/founder-controls.js';
 import { createFounderControlsRouter } from './controls/founder-controls-router.js';
@@ -99,7 +94,7 @@ import { createPreferencesRouter } from './preferences/preferences-router.js';
 import { createMembershipRouter } from './membership/membership-router.js';
 import { OAuthService } from './oauth/oauth.js';
 import { createOAuthRouter } from './oauth/oauth-router.js';
-import { edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { createIdentityRequestContext, configuredIdentityOperationOwners } from './controls/founder-context.js';
 import { AuthKeyRing, parseAuthKeys } from './auth/auth-key-ring.js';
 import { createAuthKeysRouter } from './auth-keys-router.js';
@@ -117,8 +112,6 @@ import { createPayQrRouter } from './profile/pay-qr-router.js';
 import { PayQrService, payQrKeyFromEnv } from './profile/pay-qr.js';
 import { HandleSettingsService } from './profile/handle-settings.js';
 import { createOrgRouter } from './org-router.js';
-import { createEnrollPasskeyRouter } from './enroll-passkey-router.js';
-import { createVerifyPasskeyRouter } from './verify-passkey-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createSecurityLogRouter } from './security-log-router.js';
@@ -165,7 +158,6 @@ import { TotpLifecycle } from './auth/totp-lifecycle.js';
 import { SqlPendingTotpEnrolmentStore } from './auth/pending-totp-store.js';
 import { requireEnrolledSecondFactor } from './auth/passkey-manage.js';
 import { SecurityStepUp } from './auth/security-step-up.js';
-import { createUnenrollPasskeyRouter } from './unenroll-passkey-router.js';
 import { installDisabledMintRefuse } from './auth/disable-user.js';
 import { installPasskeyMintRefuse } from './auth/mint-api-key-passkey.js';
 import { installApiKeyAttribution } from './auth/four-eyes.js';
@@ -176,7 +168,6 @@ import { installApiKeyIpExchange, requestIpAls } from './auth/auth-service-ip.js
 import { installRefreshCookieHooks } from './auth/refresh-cookie.js';
 import { installApiKeyRequestSignExchange, parseRequestSignWindow } from './auth/api-key-request-sign.js';
 import { createRequestSigningPolicyRouter } from './request-signing-policy-router.js';
-import { createApiKeyRequestSignRouter } from './api-key-request-sign-router.js';
 import { createDeveloperKeysRouter } from './developer-keys-router.js';
 import { httpLeadCheck } from './auth/lead-key-check.js';
 import { parseApiKeyCapByTier, parsePortfolioKeyCap, parseApiKeyIdleExpirySeconds, passkeyMintRule } from './auth/developer-keys.js';
@@ -358,12 +349,14 @@ const authKeyRing = new AuthKeyRing(sql, env.JWT_ACCESS_SECRET, parseAuthKeys(en
 await authKeyRing.refresh();
 authKeyRing.start();
 
+const shortcuts = betaShortcuts();
+const refreshTtlSeconds = shortcuts.rememberSeconds ?? env.JWT_REFRESH_TTL_SECONDS;
 const accessTokenConfig = authKeyRing.tokenConfig({
   secret: env.JWT_ACCESS_SECRET,
   issuer: env.JWT_ISSUER,
   audience: env.JWT_AUDIENCE,
   accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
-  refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
+  refreshTtlSeconds,
 });
 const apiKeyCapByTier = parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER);
 const auth = new AuthService(
@@ -501,7 +494,7 @@ auth.useLoginCodePolicy({
 auth.useMfaResetWait(env.IDENTITY_MFA_RESET_WAIT_SECONDS);
 auth.useSupportRecoveryLinkTtl(env.IDENTITY_SUPPORT_RECOVERY_LINK_TTL_SECONDS);
 auth.useNewDevicePolicy({
-  check: env.IDENTITY_NEW_DEVICE_CHECK === 'on',
+  check: env.IDENTITY_NEW_DEVICE_CHECK === 'on' && !shortcuts.trustNewDevice,
   flowTtlSeconds: env.IDENTITY_NEW_DEVICE_TTL_SECONDS,
   maxAttempts: env.IDENTITY_NEW_DEVICE_MAX_ATTEMPTS,
   trustedTtlSeconds: env.IDENTITY_TRUSTED_DEVICE_TTL_SECONDS,
@@ -777,13 +770,8 @@ export const appRouter = mergeRouters(
     antiPhishing,
   }),
   createClosureOpsRouter(sql),
-  createApiKeyIpRouter(sql, auth, auth),
-  createApiKeyRequestSignRouter(sql, auth, signingEncKey, env.API_KEY_SIGNING_OPTIONAL.trim() === 'true'),
   createRequestSigningPolicyRouter(requestSignWindowSeconds),
-  createApiKeyOriginRouter(sql, auth, auth),
-  createApiKeyAccountRouter(sql, auth, auth, parsePortfolioKeyCap(env.IDENTITY_PORTFOLIO_KEYS_MAX)),
-  createApiKeyRotateRouter(sql, auth, auth, signingEncKey),
-  createApiKeyExpireRouter(sql, auth),
+  createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
   createDeveloperKeysRouter({
     sql,
@@ -811,12 +799,11 @@ export const appRouter = mergeRouters(
   createSessionFamiliesRouter(sql),
   createSessionSettingsRouter(sql, sessionLimits, {
     accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
-    refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
+    refreshTtlSeconds,
   }),
   createListSessionsRouter(sql),
   createPanicRevokeRouter(sql),
-  createApiKeyProductRouter(sql, auth, auth),
-  createApiKeyAttributionRouter(auth),
+  createApiKeyProductRouter(auth),
   createDisableUserRouter(founderControls),
   createFounderControlsRouter(founderControls, customerDetails, accountLimits),
   createOperatorOpsRouter(sql),
@@ -871,23 +858,6 @@ export const appRouter = mergeRouters(
   ),
   createPayQrRouter(new PayQrService(sql, payQrKeyFromEnv(env.IDENTITY_PAY_QR_KEY, process.env.APP_ENV))),
   createOrgRouter(sql, dmaHierarchyLaw),
-  createEnrollPasskeyRouter(
-    sql,
-    {
-      rpId: env.WEBAUTHN_RP_ID,
-      rpName: env.WEBAUTHN_RP_NAME,
-      origin: env.WEBAUTHN_ORIGIN,
-    },
-    founderPair ?? [],
-    { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT },
-    securityStepUp,
-  ),
-  createVerifyPasskeyRouter(sql, {
-    rpId: env.WEBAUTHN_RP_ID,
-    rpName: env.WEBAUTHN_RP_NAME,
-    origin: env.WEBAUTHN_ORIGIN,
-  }),
-  createUnenrollPasskeyRouter(sql, securityStepUp),
   createTotpLifecycleRouter(
     new TotpLifecycle({ sql, key: parseTotpSecretKey(env.IDENTITY_TOTP_SECRET_KEY), pending: new SqlPendingTotpEnrolmentStore(sql) }),
     securityStepUp,

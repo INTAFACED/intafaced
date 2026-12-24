@@ -160,3 +160,53 @@ describe("an order's reads when the page has spent the room", () => {
     expect(pageAnswered).toBe(true);
   });
 });
+
+describe('the market listing while the venue does not answer', () => {
+  // Catches: every caller asking for the listing again right after it failed, which spends the room that orders, positions and fills are read with (#17160); types see a refusal either way, and the budget's tests only count what they are given.
+  it('many callers cost a few reads a minute, an order still asks for itself, and the listing is back soon after the venue is', async () => {
+    let now = Date.parse('2026-12-24T01:26:00.000Z');
+    let up = true;
+    let lane: VenueLane = 'person';
+    let listingReads = 0;
+    const fetch: FetchLike = async (_url, init) => {
+      const { type } = JSON.parse(init.body) as { type: string };
+      if (type === 'meta' || type === 'spotMeta') listingReads += 1;
+      const answer = type === 'meta' ? { universe: [{ name: 'BTC', szDecimals: 5, maxLeverage: 40 }] } : { tokens: [], universe: [] };
+      return {
+        ok: up,
+        status: up ? 200 : 502,
+        text: async () => (up ? JSON.stringify(type === 'allMids' ? { BTC: '1' } : answer) : 'Bad gateway'),
+      };
+    };
+    const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(now), shareReads: true, lane: () => lane, warn: () => {} });
+    const minuteOfCallers = async () => {
+      listingReads = 0;
+      const said = new Set<string>();
+      for (let i = 0; i < 60; i += 1, now += 1_000)
+        await venue.mids().then(
+          () => said.add('answered'),
+          (error: Error) => said.add(error.message),
+        );
+      return { listingReads, said: [...said] };
+    };
+    const listingDown = { listingReads: 8, said: [expect.stringContaining('info meta answered HTTP 502')] };
+
+    up = false;
+    expect(await minuteOfCallers()).toEqual(listingDown);
+    await expect(venue.mids()).rejects.toThrow('HTTP 502');
+    listingReads = 0;
+    lane = 'order';
+    up = true;
+    expect((await venue.mids()).value.size).toBe(1);
+    expect(listingReads).toBe(2);
+
+    lane = 'person';
+    up = false;
+    now += 5 * 60_000;
+    expect(await minuteOfCallers()).toEqual({ listingReads: 8, said: [expect.stringContaining('info allMids answered HTTP 502')] });
+    expect(await minuteOfCallers()).toEqual(listingDown);
+    up = true;
+    now += 15_000;
+    expect((await venue.mids()).value.size).toBe(1);
+  });
+});

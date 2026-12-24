@@ -7,8 +7,9 @@ import { useCrossAvailable } from '../screen/futures/use-cross-available';
 import { evenPrice } from '../screen/futures/row-stop';
 import type { TradeFacts } from '../screen/futures/typed-trade';
 import { liveBest } from './live-updates';
+import { useListingRead } from './live-listing';
 import { VENUE_POLL_MS } from './poll';
-import { useVenueRead } from './shared-read';
+import { useAccountPollMs, useVenueRead } from './shared-read';
 import { useVenueApi } from './venue-words';
 
 const FEE_TIER_POLL_MS = 60_000;
@@ -53,7 +54,7 @@ export function useTradeFacts(
   const venue = useVenueApi();
   const mode = useVenueMode(symbol === null);
   const status = mode.mode === 'on' && mode.status.available ? mode.status : null;
-  const listing = useVenueRead((signal) => venue.markets(signal), symbol === null ? null : 'venue-markets', VENUE_POLL_MS);
+  const listing = useListingRead(symbol !== null);
   const market = listing.data?.value.find((one) => one.symbol === symbol) ?? null;
   const tier = useOwnTier(owner, status, market !== null && !feesKnown(market));
   const best = useVenueRead(
@@ -63,9 +64,12 @@ export function useTradeFacts(
     symbol === null ? undefined : liveBest(symbol),
   );
   const held = positions?.find((one) => one.symbol === symbol);
+  const accountPollMs = useAccountPollMs(owner);
   const setHere = useVenueRead(
     (signal) => venue.leverage(owner ?? '', symbol ?? '', signal),
     symbol === null || owner === null ? null : `lev:${owner}:${symbol}`,
+    accountPollMs,
+    undefined,
     VENUE_POLL_MS,
   );
   const inUse = held ?? setHere.data?.value ?? undefined;
@@ -106,7 +110,14 @@ export interface EntryStopFacts {
 /** The stops and targets we placed ourselves, the only ones that can be cancelled from here. Null until they are read. */
 export function useOwnExits(owner: string | null): readonly ProtectionView[] | null {
   const venue = useVenueApi();
-  const read = useVenueRead((signal) => venue.protections(owner!, signal), owner && `protections:${owner}`, VENUE_POLL_MS);
+  const pollMs = useAccountPollMs(owner);
+  const read = useVenueRead(
+    (signal) => (owner ? venue.protections(owner, signal) : Promise.resolve(null)),
+    owner ? `protections:${owner}` : null,
+    pollMs,
+    undefined,
+    VENUE_POLL_MS,
+  );
   return read.data?.protections ?? null;
 }
 
@@ -114,7 +125,7 @@ export function useEntryStops(owner: string | null): (position: VenuePosition) =
   const venue = useVenueApi();
   const mode = useVenueMode(owner === null);
   const status = mode.mode === 'on' && mode.status.available ? mode.status : null;
-  const listing = useVenueRead((signal) => venue.markets(signal), owner === null ? null : 'venue-markets', VENUE_POLL_MS);
+  const listing = useListingRead(owner !== null);
   const perps = listing.data?.value.filter((one) => one.kind === 'perpetual') ?? null;
   const tier = useOwnTier(owner, status, perps?.some((one) => !feesKnown(one)) === true);
   const since = useRef(new Date(Date.now() - OPENING_FILLS_MS).toISOString()).current;

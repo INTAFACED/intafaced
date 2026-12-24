@@ -1,0 +1,169 @@
+/** Everything a person has, for the screens: `account.everything`, `holdings`, and of `money` its places, what may leave and the gaps. */
+import { coinName } from '@intafaced/contracts/coin-name';
+import { add, dec, str, sub, sumOf, ZERO } from '../../../data/decimal';
+import { PAR_ASSETS } from '../../../features/money/screen/standing';
+import { coinFullName } from '../../../shared/coin-names';
+import type { Account, Dec, Holding, Known, Live } from '../../plug';
+import type { Gap, Place, Where } from '../../plug/money';
+import * as account from '../account';
+import { quotes } from '../market';
+import { owner, venueStatus } from '../services';
+import { all, derive, has, live, LOADING, map, type Answer, type Get } from '../store';
+import { boughtOf, dayOf } from './coins';
+import { haveOf, type Between, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
+import { listed } from './lists';
+import { depositRoute, spending, wallet } from './reads';
+
+const asAnswer = <T>(one: Known<T>): Answer<T> => {
+  if (one.is === 'known' || one.is === 'old') return { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) };
+  return one.is === 'loading' ? LOADING : { missing: 'unread', why: one.why };
+};
+const short = (symbol: string) => symbol.replace(/^[a-z0-9]+:/i, '').replace(/-PERP$/, '');
+const positive = (amount: string) => (dec(amount) ?? ZERO) > ZERO;
+
+function trading(get: Get): Answer<Trading> {
+  const [open, vaults, { up }] = [account.openOrders(get), account.vaults(get), get(venueStatus)];
+  return all([account.summary(get), account.balances(get), account.heldPositions(get)], (now, rows, held): Trading => {
+    const dollars = account.worthNow(now);
+    // the exchange counts the open result in the account's worth, and not always in the balance beside it
+    const coins = rows.map((one): Coin => ({
+      asset: coinName(one.asset),
+      amount: one.asset === now.asset && dollars !== null ? dollars : one.total,
+      sure: true,
+    }));
+    if (dollars !== null && !rows.some((one) => one.asset === now.asset))
+      coins.push({ asset: coinName(now.asset), amount: dollars, sure: true });
+    const [behind, waiting] = [
+      held.filter((one) => positive(one.margin)),
+      has(open) ? open.value.filter((one) => positive(one.locked) && PAR_ASSETS.has(coinName(one.lockedAsset))) : [],
+    ];
+    return {
+      coins,
+      leaves: account.withdrawable(get, now),
+      practice: up?.venue.practice === true,
+      apart: has(vaults) ? vaults.value.filter((one) => positive(one.amount)) : vaults.missing === 'loading' ? [] : null,
+      positions: behind.map((one): Kept => ({
+        id: one.symbol,
+        words: `${short(one.symbol)} ${one.side}`,
+        market: one.symbol,
+        amount: one.margin,
+        free: { words: 'Close it', draft: { do: 'close', market: one.symbol, share: '1', kind: 'market' } },
+      })),
+      orders: waiting.map((one): Kept => {
+        const id = account.orderId(one);
+        return {
+          id,
+          words: `${one.side === 'buy' ? 'Buy' : 'Sell'} ${one.remaining} ${short(one.symbol)}${one.type === 'market' ? '' : ` at ${one.price}`}`,
+          market: one.symbol,
+          amount: one.locked,
+          free: { words: 'Cancel it', draft: { do: 'cancel', orders: [id] } },
+        };
+      }),
+    };
+  });
+}
+
+/** Whether a withdrawal ends in the person's own wallet, or with somebody else. */
+const ownEnd = (address: string | null, to: string | null) => to !== null && to.toLowerCase() === address;
+
+/** What left one of the person's own places and hasn't reached the other. */
+function between(get: Get): Answer<readonly Between[]> {
+  const { address } = get(owner);
+  const coming = account.deposits(get);
+  const waits = has(coming) && coming.value.some((one) => one.status === 'confirming');
+  // only a deposit that is under way needs to know whose money it can be
+  const route: Answer<{ credits?: 'sender' | 'account' } | null> = waits ? depositRoute(get) : { value: null, at: Date.now() };
+  return all([coming, account.withdrawals(get), route], (landing, going, by): Between[] => [
+    ...landing
+      .filter((one) => one.status === 'confirming' && by?.credits !== 'account')
+      .map((one) => ({ id: one.depositRef, to: 'trading' as const, asset: coinName(one.asset), amount: one.amount })),
+    // one without an answer may still lie in the trading account, so counting it here could count it twice
+    ...going
+      .filter((one) => one.status === 'pending' && !one.unanswered && ownEnd(address, one.destination))
+      .map((one) => {
+        const lands = sub(dec(one.amount) ?? ZERO, one.networkFee.known ? (dec(one.networkFee.value) ?? ZERO) : ZERO);
+        return { id: one.nonce, to: 'wallet' as const, asset: coinName(one.asset), amount: str(lands > ZERO ? lands : ZERO) };
+      }),
+  ]);
+}
+
+function seenNow(get: Get): Answer<Seen> {
+  const { address } = get(owner);
+  const [own, coins, bank, moving, prices] = [trading(get), wallet(get), spending(get), between(get), asAnswer(get(quotes))];
+  const parts: readonly Answer<unknown>[] = [own, ...coins.map((one) => one.coins), ...(bank ? [bank] : []), moving, prices];
+  // a total that grows while its parts come in looks like money that arrived
+  if (address === null) return has(own) ? LOADING : own;
+  if (parts.some((one) => !has(one) && one.missing === 'loading')) return LOADING;
+  const priced = has(prices) ? prices.value : {};
+  // A coin in the trading account is the one the exchange trades by that name. In a wallet a future's price will do, as for the fee coin.
+  const marketOf = (asset: string, where: Where) => priced[`${asset}-USDC`] ?? (where === 'trading' ? undefined : priced[`${asset}-PERP`]);
+  const read = parts.flatMap((one) => (has(one) ? [one] : []));
+  return {
+    value: {
+      address,
+      exchange: get(venueStatus).up?.venue.displayName ?? 'The exchange',
+      trading: own,
+      wallet: coins,
+      spending: bank,
+      between: moving,
+      price: (asset, where) => (PAR_ASSETS.has(asset) ? '1' : (marketOf(asset, where)?.mark ?? null)),
+      change: (asset, where) => (PAR_ASSETS.has(asset) ? '0' : (marketOf(asset, where)?.change24h ?? null)),
+      name: (asset) => coinFullName(asset) ?? null,
+    },
+    at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
+    ...(read.some((one) => one.late) ? { late: true } : {}),
+  };
+}
+
+export const have: Live<Have> = live(account.whose, (get) => {
+  const seen = seenNow(get);
+  return map(seen, (now) => haveOf(now, has(seen) ? seen.at : Date.now()));
+});
+const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) => map(asAnswer(get(have)), pick));
+
+/** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */
+export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
+  const [now, lists] = [asAnswer(get(have)), get(listed)];
+  return map(now, ({ holdings: rows }) => {
+    const whole = has(lists) && lists.value.gaps.length === 0 ? lists.value.moved : null;
+    return rows.map((one) => {
+      if (whole === null) return { ...one, day: null };
+      const bought = boughtOf(one, whole);
+      return { ...one, day: dayOf(one, whole, Date.now()), ...(bought ? { bought } : {}) };
+    });
+  });
+});
+export const places: Live<readonly Place[]> = part((now) => now.places);
+export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
+
+/** All that may leave now. Where one place didn't say, nobody knows the sum. */
+export const mayLeave: Live<Dec> = live(account.whose, (get) => {
+  const now = asAnswer(get(have));
+  if (!has(now)) return now;
+  const unsaid = now.value.gaps.some((one) => one.id.startsWith('leaves-') || one.id === 'trading' || one.id === 'spending');
+  if (unsaid) return { missing: 'unread', why: 'What may leave can’t be read right now.' };
+  return { ...now, value: str(sumOf(now.value.places.map((one) => dec(one.mayLeave) ?? ZERO))) };
+});
+
+/** From outside and not here yet, or gone to somebody else and not there yet. What goes between the person's own places is in `everything`. */
+function movingNow(get: Get): Account['moving'] | null {
+  const { address } = get(owner);
+  const [coming, going, route] = [account.deposits(get), account.withdrawals(get), depositRoute(get)];
+  if (!has(coming) || !has(going) || !has(route)) return null;
+  const total = (rows: readonly { asset: string; amount: string }[]) =>
+    str(rows.filter((one) => PAR_ASSETS.has(coinName(one.asset))).reduce((sum, one) => add(sum, dec(one.amount) ?? ZERO), ZERO));
+  return {
+    in: total(coming.value.filter((one) => one.status === 'confirming' && route.value?.credits === 'account')),
+    out: total(going.value.filter((one) => one.status === 'pending' && !ownEnd(address, one.destination))),
+  };
+}
+
+/** The trading account with everything beside it. While the other places are still being read, `everything` isn't there. */
+export const ownAccount: Live<Account> = derive((get): Known<Account> => {
+  const [now, whole] = [get(account.account), get(have)];
+  if (now.is !== 'known' && now.is !== 'old') return now;
+  const { moving: _, ...own } = now.value;
+  const moving = movingNow(get);
+  const everything = whole.is === 'known' || whole.is === 'old' ? whole.value.everything : null;
+  return { ...now, value: { ...own, ...(everything === null ? {} : { everything }), ...(moving ? { moving } : {}) } };
+});

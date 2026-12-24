@@ -141,7 +141,7 @@ function PublicListingDesk({
   refused: React.ReactNode;
 }) {
   const states = useVenueMarketStates();
-  const tickers = useVenueTickers();
+  const tickers = useVenueTickers({ withMarks: false });
   if (states.status === 'loading')
     return (
       <div data-testid="if-futures" className="lt-stack" data-venue="on">
@@ -186,7 +186,7 @@ function UnverifiedDesk({
   refused: React.ReactNode;
 }) {
   const states = useVenueMarketStates();
-  const tickers = useVenueTickers();
+  const tickers = useVenueTickers({ withMarks: false });
   if (states.status === 'loading')
     return (
       <div role="status" aria-busy="true">
@@ -218,7 +218,7 @@ export function SignedOutVenueDesk({
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const status = useMemo(() => publicStatusOf(states), [states]);
-  const tickers = useVenueTickers();
+  const tickers = useVenueTickers({ withMarks: false });
   const listing = publicMarkets(states, tickers.status === 'ready' ? tickers.data : null);
   const perps = listing.filter((m) => m.kind === 'perpetual');
   if (perps.length === 0) return <NoPublicContract />;

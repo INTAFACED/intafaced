@@ -1,5 +1,5 @@
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { isExplicitDevOrTest } from '@intafaced/config';
+import { betaShortcuts, isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
 import { createUnconfiguredWalletConnectionGate, createVenueWalletConnectionGate } from './wallet-connection.js';
 import { createCashLegClient } from '../convert/cash-leg-client.js';
@@ -172,6 +172,7 @@ export function wireUserVenue(deps: {
         tradeLimit,
         tradingRestriction,
         liveSignIns,
+        rememberSeconds: betaShortcuts().rememberSeconds,
         kycGates,
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
         ...(walletConnection ? { walletConnection } : {}),

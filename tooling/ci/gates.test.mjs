@@ -8,21 +8,23 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { GATES, gateAnnotation, gatesToRun, changedSinceMain } from './gates.mjs';
 
 const ids = (gates) => gates.map((g) => g.id);
-const allButTooling = ids(GATES).filter((id) => id !== 'tooling-tests');
+const now = ids(GATES).filter((id) => id !== 'cross-package-reads');
+const allButTooling = now.filter((id) => id !== 'tooling-tests');
 
-test('a full run (no --changed) runs every gate, the tooling tests included', () => {
-  assert.deepEqual(ids(gatesToRun(GATES, null)), ids(GATES));
-  assert.ok(ids(GATES).includes('tooling-tests'));
+test('a full run (no --changed) runs every gate, the tooling tests included; until the launch without its bookkeeping', () => {
+  assert.deepEqual(ids(gatesToRun(GATES, null, false)), ids(GATES));
+  assert.deepEqual(ids(gatesToRun(GATES, null, true)), now);
+  assert.ok(now.includes('tooling-tests'));
 });
 
 test('a product-only diff leaves out the tooling tests and nothing else', () => {
-  const run = ids(gatesToRun(GATES, ['services/svc-ledger/src/index.ts', 'apps/customer/src/main.tsx', 'docs/x.md']));
+  const run = ids(gatesToRun(GATES, ['services/svc-ledger/src/index.ts', 'apps/customer/src/main.tsx', 'docs/x.md'], true));
   assert.deepEqual(run, allButTooling);
 });
 
 test('a diff touching tooling/ or .github/ runs every gate', () => {
-  assert.deepEqual(ids(gatesToRun(GATES, ['services/a.ts', 'tooling/scripts/local-test-stack.mjs'])), ids(GATES));
-  assert.deepEqual(ids(gatesToRun(GATES, ['.github/workflows/ci.yml'])), ids(GATES));
+  assert.deepEqual(ids(gatesToRun(GATES, ['services/a.ts', 'tooling/scripts/local-test-stack.mjs'], false)), ids(GATES));
+  assert.deepEqual(ids(gatesToRun(GATES, ['.github/workflows/ci.yml'], false)), ids(GATES));
 });
 
 function repo() {
@@ -48,7 +50,7 @@ test('an unreadable diff (no origin/main, or not a repo) is null, so every gate 
   try {
     r.git('update-ref', '-d', 'refs/remotes/origin/main');
     assert.equal(changedSinceMain(r.dir), null);
-    assert.deepEqual(ids(gatesToRun(GATES, changedSinceMain(r.dir))), ids(GATES));
+    assert.deepEqual(ids(gatesToRun(GATES, changedSinceMain(r.dir), false)), ids(GATES));
   } finally {
     r.done();
   }
@@ -63,7 +65,8 @@ test('an unreadable diff (no origin/main, or not a repo) is null, so every gate 
 function stubRoot(stub) {
   const dir = mkdtempSync(join(tmpdir(), 'gates-stub-'));
   mkdirSync(join(dir, 'tooling', 'ci'), { recursive: true });
-  copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'gates.mjs'), join(dir, 'tooling', 'ci', 'gates.mjs'));
+  for (const file of ['gates.mjs', 'phase.mjs'])
+    copyFileSync(join(dirname(fileURLToPath(import.meta.url)), file), join(dir, 'tooling', 'ci', file));
   for (const gate of GATES) {
     mkdirSync(dirname(join(dir, gate.script)), { recursive: true });
     writeFileSync(join(dir, gate.script), stub(gate.id));

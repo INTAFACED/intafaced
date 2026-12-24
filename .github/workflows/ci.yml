@@ -199,7 +199,8 @@ jobs:
       shards: ${{ steps.cls.outputs.shards }}
       bare: ${{ steps.cls.outputs.bare }}
       evm: ${{ steps.cls.outputs.evm }}
-      money_screens: ${{ steps.cls.outputs.money_screens }}
+      rooms: ${{ steps.cls.outputs.rooms }}
+      desk: ${{ steps.cls.outputs.desk }}
       models: ${{ steps.models.outputs.run == 'true' && steps.models.outputs.models || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -935,13 +936,13 @@ jobs:
   money-rooms:
     name: Money rooms (${{ matrix.part }}/6)
     needs: [changes]
-    if: needs.changes.outputs.money_screens == 'true'
+    if: needs.changes.outputs.rooms != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6]
+        part: ${{ fromJSON(needs.changes.outputs.rooms) }} # until the launch two of the six on a pull request (tooling/ci/phase.mjs)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -987,7 +988,7 @@ jobs:
   desk:
     name: Perp desk frame (${{ matrix.shard }}/14)
     needs: [changes]
-    if: needs.changes.outputs.money_screens == 'true'
+    if: needs.changes.outputs.desk == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -1024,10 +1025,13 @@ jobs:
       - name: Every part this change needs passed
         env:
           CHANGES: ${{ needs.changes.result }}
-          SCREENS: ${{ needs.changes.outputs.money_screens }}
+          NEEDS_ROOMS: ${{ needs.changes.outputs.rooms }}
+          NEEDS_DESK: ${{ needs.changes.outputs.desk }}
           ROOMS: ${{ needs.money-rooms.result }}
           DESK: ${{ needs.desk.result }}
         run: |
           [ "$CHANGES" = success ] || { echo "::error::the changed paths were not read ($CHANGES)"; exit 1; }
-          if [ "$SCREENS" != true ]; then echo "no file these screens load changed: nothing to check"; exit 0; fi
-          [ "$ROOMS" = success ] && [ "$DESK" = success ] || { echo "::error::money rooms: $ROOMS; perp desk frame: $DESK"; exit 1; }
+          if [ "$NEEDS_ROOMS" = '[]' ]; then echo "no file these screens load changed: nothing to check"; exit 0; fi
+          [ "$ROOMS" = success ] || { echo "::error::money rooms: $ROOMS"; exit 1; }
+          if [ "$NEEDS_DESK" = false ]; then echo "until the launch the desk frame runs on main after the merge"; exit 0; fi
+          [ "$DESK" = success ] || { echo "::error::perp desk frame: $DESK"; exit 1; }

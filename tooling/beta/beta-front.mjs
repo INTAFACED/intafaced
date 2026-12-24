@@ -64,6 +64,11 @@
  * TOUR_CODE_PATH: the mailbox's own `/code` (beta-host.mjs tourCode), so it answers only the viewer's own newest code,
  * behind every gate the mailbox page has. It presses nothing; every check runs as it does for anyone. Without the
  * cookie the front serves exactly what it did before, and the cookie never reaches the stack.
+ *
+ * A change before it is merged (beta-try.mjs; project-state decision PR #5549): whoever opens `/?try=<name>` gets that build of the screens on this same
+ * address, so with their own sign-in and the beta's services, until they press "Back to the beta" or its two days are over.
+ * It lives in their own cookie (TRY_COOKIE), so nobody else meets it. Its files go out under the headers the beta gives its
+ * own, which keep the page from any real exchange, and what fails in it is never logged as a fault of the beta.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -71,7 +76,9 @@ import { createHash } from 'node:crypto';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
+import { createGzip } from 'node:zlib';
 
 export const PUBLIC_ORIGIN = 'https://beta.intafaced.com';
 const MAIL_PUBLIC_HOST = 'beta-mail.intafaced.com';
@@ -240,7 +247,7 @@ function withoutAccessCookie(cookie) {
   const kept = String(cookie)
     .split(';')
     .map((p) => p.trim())
-    .filter((p) => p && !/^CF_Authorization=/i.test(p) && !p.startsWith(`${TOUR_COOKIE}=`));
+    .filter((p) => p && !/^CF_Authorization=/i.test(p) && ![TOUR_COOKIE, TRY_COOKIE].some((own) => p.startsWith(`${own}=`)));
   return kept.length ? kept.join('; ') : null;
 }
 
@@ -620,6 +627,73 @@ if(document.body)start();else addEventListener('DOMContentLoaded',start);
 `;
 }
 
+const TRY_COOKIE = 'intafaced_try';
+export const TRY_DAYS = 2;
+const TRY_FILE = /^(?:\/[\w-][\w.-]*)+\.(\w+)$/;
+const TRY_TYPES = {
+  js: 'text/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  webmanifest: 'application/manifest+json',
+  svg: 'image/svg+xml',
+  txt: 'text/plain; charset=utf-8',
+  md: 'text/markdown; charset=utf-8',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  webp: 'image/webp',
+  woff2: 'font/woff2',
+};
+const TRY_ENDED = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Preview ended</title>
+<body style="font:18px/1.5 system-ui;padding:2rem"><h1>This preview has ended</h1><p><a href="/?try=off">Open the beta</a></p></body></html>`;
+
+/** The preview of this name in the beta's folder, or null when there is none or its days are over. */
+export function readTry(dir, name) {
+  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(name ?? '')) return null;
+  const root = path.join(dir, 'tries', name);
+  try {
+    const made = JSON.parse(fs.readFileSync(path.join(root, 'try.json'), 'utf8'));
+    return Date.now() - Date.parse(made.at) < TRY_DAYS * 86_400_000 ? { ...made, name, site: path.join(root, 'site') } : null;
+  } catch {
+    return null;
+  }
+}
+
+const tryOf = (dir, headers) => readTry(dir, /(?:^|;\s*)intafaced_try=([^;]+)/.exec(String(headers.cookie ?? ''))?.[1]);
+
+/** A narrow tab on the left edge, inside the margin every screen keeps there: along the bottom it covered the phone's own bar. */
+function tryPage({ name, site }) {
+  const cut = 'overflow:hidden;text-overflow:ellipsis';
+  const strip = `<a id="beta-try" href="?try=off" target="_self" style="position:fixed;left:0;top:50%;transform:translateY(-50%);writing-mode:vertical-rl;display:flex;gap:.5rem;max-height:70vh;box-sizing:border-box;padding:.5rem 0;z-index:2147483647;border-radius:0 6px 6px 0;background:#ffd23f;color:#111;font:700 11px/20px system-ui,sans-serif;text-decoration:none;white-space:nowrap"><span>Preview</span><span style="font-weight:400;${cut}">${name.replace(/-[0-9a-f]{8}$/, '')}</span><span style="text-decoration:underline">Back to the beta</span></a>`;
+  try {
+    return fs.readFileSync(path.join(site, 'index.html'), 'utf8').replace(/<body[^>]*>/i, (body) => body + strip);
+  } catch {
+    return null;
+  }
+}
+
+/** The preview's own file for this address; null for a page, a call and whatever only the beta has. */
+function tryFile({ site }, pathname) {
+  const type = TRY_TYPES[TRY_FILE.exec(pathname)?.[1]];
+  const file = path.join(site, pathname);
+  return type && fs.statSync(file, { throwIfNoEntry: false })?.isFile() ? { file, type, named: pathname.startsWith('/assets/') } : null;
+}
+
+function sendTryFile(req, res, { file, type, named }, upstream) {
+  const up = http.request({ host: '127.0.0.1', port: upstream, method: 'HEAD', path: '/', headers: { host: APP.upstreamHost } }, (ur) => {
+    ur.resume();
+    const zip = /\bgzip\b/.test(String(req.headers['accept-encoding'])) && !/^(?:image\/(?!svg)|font)/.test(type);
+    const out = { ...responseHeaders(ur), 'content-type': type, vary: 'Accept-Encoding' };
+    out['cache-control'] = named ? 'private, max-age=31536000, immutable' : 'private, no-store';
+    delete out['content-length'];
+    if (zip) out['content-encoding'] = 'gzip';
+    res.writeHead(200, out);
+    if (req.method === 'HEAD') return res.end();
+    pipeline([fs.createReadStream(file), ...(zip ? [createGzip()] : []), res], () => {});
+  });
+  up.on('error', () => refuse(res, 502, 'beta app unreachable'));
+  up.end();
+}
+
 const wantsPage = (req) => (req.method === 'GET' || req.method === 'HEAD') && /\btext\/html\b/i.test(String(req.headers.accept ?? ''));
 
 function send(res, status, type, body, extra = {}) {
@@ -753,6 +827,21 @@ export function frontApp({
     }
     const pathname = String(req.url ?? '').split('?')[0];
     const who = viewerFromAccess(req.headers);
+    const asked = wantsPage(req) ? new URL(req.url, PUBLIC_ORIGIN) : null;
+    const wanted = asked?.searchParams.get('try');
+    if (wanted) {
+      const found = readTry(dir, wanted);
+      if (!found && wanted !== 'off') return send(res, 404, 'text/html; charset=utf-8', TRY_ENDED);
+      asked.searchParams.delete('try');
+      const cookie = `${TRY_COOKIE}=${found ? wanted : ''}; Path=/; Max-Age=${found ? TRY_DAYS * 86400 : 0}; HttpOnly; SameSite=Lax; Secure`;
+      return send(res, 302, 'text/plain; charset=utf-8', '', { location: asked.pathname + asked.search, 'set-cookie': cookie });
+    }
+    const tried = tryOf(dir, req.headers);
+    if (tried && req.method === 'POST' && [BEACON_PATH, '/__csp-report'].includes(pathname)) {
+      req.resume();
+      res.writeHead(204, { 'cache-control': 'no-store' });
+      return res.end();
+    }
     if (pathname === TOUR_ON_PATH || pathname === TOUR_OFF_PATH) {
       req.resume();
       const on = pathname === TOUR_ON_PATH;
@@ -849,7 +938,9 @@ export function frontApp({
     }
     if (pathname === STATE_PATH) {
       const viewer = who;
-      const changed = (viewer && changes()?.tokens?.[viewer]) || null;
+      const moved = (viewer && changes()?.tokens?.[viewer]) || null;
+      // A preview built again, or over, reloads its open page too: the files that page would ask for next are gone.
+      const changed = tried ? `${moved} ${tried.at}` : moved;
       return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ hold: holdOf(status()), changed }));
     }
     if (pathname === WATCH_PATH) return send(res, 200, 'text/javascript; charset=utf-8', WATCH_SCRIPT);
@@ -858,10 +949,12 @@ export function frontApp({
     const read = status();
     const hold = holdOf(read);
     if (page && hold) return sendHold(req, res, hold, read);
+    const own = tried && ['GET', 'HEAD'].includes(req.method) ? tryFile(tried, pathname) : null;
+    if (own) return sendTryFile(req, res, own, upstream);
     const calls = addressCallsOf(req.method, req.url);
     const viewer = calls.length > 0 ? who : null;
     const identityCall = who ? identityCallOf(req.url) : null;
-    const failed = (status, code) => record({ msg: FRONT_EVENT.identity, viewer: who, call: identityCall, status, code });
+    const failed = (status, code) => !tried && record({ msg: FRONT_EVENT.identity, viewer: who, call: identityCall, status, code });
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
     if (page) delete headers['accept-encoding'];
     const forward = () => {
@@ -890,7 +983,9 @@ export function frontApp({
         const chunks = [];
         ur.on('data', (c) => chunks.push(c));
         ur.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8');
+          // /walk-away reads the real exchange, so it stays the beta's own.
+          const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried) : null;
+          const text = shown ?? Buffer.concat(chunks).toString('utf8');
           const body = Buffer.from(withWatch(text, tour && Boolean(who)) ?? text, 'utf8');
           if (req.method !== 'HEAD') out['content-length'] = String(body.length);
           res.writeHead(200, out);

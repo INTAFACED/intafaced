@@ -7,16 +7,11 @@ import { verifyAccessToken } from '@intafaced/auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { AuthService } from './auth-service.js';
-import { issueAccessToken } from '@intafaced/auth';
 import { mergeRouters } from '@intafaced/contracts';
 import { createIdentityRouter } from '../router.js';
-import { createApiKeyAccountRouter } from '../api-key-account-router.js';
-import { createApiKeyIpRouter } from '../api-key-ip-router.js';
-import { createApiKeyOriginRouter } from '../api-key-origin-router.js';
-import { createApiKeyProductRouter } from '../api-key-product-router.js';
-import { createApiKeyRotateRouter } from '../api-key-rotate-router.js';
-import { createApiKeyRequestSignRouter } from '../api-key-request-sign-router.js';
-import { createApiKeyAttributionRouter } from '../api-key-attribution-router.js';
+import { createDeveloperKeysRouter } from '../developer-keys-router.js';
+import { parseRatePolicy } from './api-rate-limits.js';
+import { parseApiKeyCapByTier } from './developer-keys.js';
 import { totp } from './totp.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
@@ -98,38 +93,26 @@ if (!available) {
     return started;
   }
 
-  const signingKey = randomBytes(32);
+  const rates = [
+    { id: 'base', burst: 60, refillPerMinute: 1200 },
+    { id: 'user', burst: 75, refillPerMinute: 1200 },
+  ];
   const appRouter = mergeRouters(
-    createApiKeyOriginRouter(db.sql, auth, auth),
-    createApiKeyProductRouter(db.sql, auth, auth),
-    createApiKeyAccountRouter(db.sql, auth, auth, 5),
     createIdentityRouter(auth, rank, { registrationOpen: true }),
-    createApiKeyIpRouter(db.sql, auth, auth),
-    createApiKeyRotateRouter(db.sql, auth, auth),
-    createApiKeyRequestSignRouter(db.sql, auth, signingKey),
-    createApiKeyAttributionRouter(auth),
+    createDeveloperKeysRouter({
+      sql: db.sql,
+      gate: auth,
+      kycTier: (userId, executor) => auth.kycTier(userId, executor),
+      capByTier: parseApiKeyCapByTier('none=20'),
+      ratePolicy: parseRatePolicy(JSON.stringify({ tiers: rates })),
+      portfolioKeyCap: 5,
+    }),
   );
 
-  async function caller(session: { userId: string; sessionId: string; accessToken: string }, extra: { apiKeyId?: string } = {}) {
-    const base = await verifyAccessToken(session.accessToken, tokenConfig);
-    const principal = extra.apiKeyId
-      ? await verifyAccessToken(
-          (
-            await issueAccessToken(
-              {
-                userId: session.userId,
-                sessionId: session.sessionId,
-                scopes: [...base.scopes],
-                tier: 'none',
-                mfa: false,
-                apiKeyId: extra.apiKeyId,
-              },
-              tokenConfig,
-            )
-          ).token,
-          tokenConfig,
-        )
-      : base;
+  const ask = (name: string, scopes = ['trade:read']) => ({ requestId: randomUUID(), name, scopes });
+
+  async function caller(session: { accessToken: string }) {
+    const principal = await verifyAccessToken(session.accessToken, tokenConfig);
     return appRouter.createCaller({ principal, service: null, region: 'DE', requestId: 'r' });
   }
 
@@ -158,119 +141,48 @@ if (!available) {
       await enrolTotp(session.userId);
       const c = await caller(session);
       const stale = await freshProof(session, 'create', { ageMs: 6 * 60 * 1000 });
-      await expect(c.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof: stale })).rejects.toMatchObject({
+      await expect(c.developerKeys.create({ ...ask('bot'), factorProof: stale })).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
         message: expect.stringContaining('[auth.step_up_expired]'),
       });
       expect(await keyCount(session.userId)).toBe('0');
     });
 
-    it('widening an allowlist needs a factor; narrowing and revoke do not', async () => {
+    // Catches: a key that lives longer than its owner agreed to, made so without a second confirmation.
+    it('a later end date needs a factor; an earlier one and revoke do not', async () => {
       const session = await register();
       await enrolTotp(session.userId);
       const c = await caller(session);
-      const created = await c.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof: await freshProof(session) });
-      await c.bindApiKeyIpAllowlist({ keyId: created.id, ips: ['203.0.113.1'] });
-      await expect(c.bindApiKeyIpAllowlist({ keyId: created.id, ips: ['203.0.113.1', '203.0.113.2'] })).rejects.toMatchObject({
+      const { record } = await c.developerKeys.create({ ...ask('bot'), factorProof: await freshProof(session) });
+      const [soon, later] = ['2098-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z'];
+      const end = async () => (await db.sql<Array<{ at: Date }>>`SELECT expires_at AS at FROM api_keys WHERE id = ${record.id}`)[0]!.at;
+      await c.developerKeys.setExpiry({ keyId: record.id, expiresAt: soon });
+      await expect(c.developerKeys.setExpiry({ keyId: record.id, expiresAt: later })).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
       });
-      await expect(c.bindApiKeyIpAllowlist({ keyId: created.id, ips: [] })).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
-      await expect(c.unbindApiKeyIpAllowlist({ keyId: created.id, ip: '203.0.113.1' })).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-      });
-      const still = await db.sql<Array<{ ip_allowlist: string[] }>>`SELECT ip_allowlist FROM api_keys WHERE id = ${created.id}`;
-      expect(still[0]!.ip_allowlist).toEqual(['203.0.113.1']);
-      const widened = await c.bindApiKeyIpAllowlist({
-        keyId: created.id,
-        ips: ['203.0.113.1', '203.0.113.2'],
-        factorProof: await freshProof(session, 'ip_allowlist_widen', { keyId: created.id }),
-      });
-      expect(widened.ipAllowlist).toHaveLength(2);
-      const narrowed = await c.unbindApiKeyIpAllowlist({ keyId: created.id, ip: '203.0.113.2' });
-      expect(narrowed.ipAllowlist).toEqual(['203.0.113.1']);
-      await expect(c.apiKeys.revoke({ keyId: created.id })).resolves.toEqual({ revoked: true });
+      expect((await end()).toISOString()).toBe(soon);
+      const factorProof = await freshProof(session, 'expiry_widen', { keyId: record.id });
+      await c.developerKeys.setExpiry({ keyId: record.id, expiresAt: later, factorProof });
+      expect((await end()).toISOString()).toBe(later);
+      await expect(c.developerKeys.revoke({ keyId: record.id })).resolves.toMatchObject({ changed: true });
     });
 
-    it('concurrent narrowing requests cannot add up to an open allowlist without a factor', async () => {
+    it('two earlier end dates sent at once cannot add up to a later one without a factor', async () => {
       const session = await register();
       await enrolTotp(session.userId);
       const c = await caller(session);
-      const rounds = 25;
-      for (let i = 0; i < rounds; i++) {
-        const created = await c.apiKeys.create({ name: `bot-${i}`, scopes: ['trade:read'], factorProof: await freshProof(session) });
-        await c.bindApiKeyIpAllowlist({ keyId: created.id, ips: ['203.0.113.1'] });
-        await c.bindApiKeyIpAllowlist({
-          keyId: created.id,
-          ips: ['203.0.113.1', '203.0.113.2'],
-          factorProof: await freshProof(session, 'ip_allowlist_widen', { keyId: created.id }),
-        });
+      const [soon, later] = ['2098-01-01T00:00:00.000Z', '2099-01-01T00:00:00.000Z'];
+      for (let i = 0; i < 15; i++) {
+        const { record } = await c.developerKeys.create({ ...ask(`bot-${i}`), factorProof: await freshProof(session) });
         const auditBefore = await auditCount(session.userId);
-        const results = await Promise.allSettled([
-          c.unbindApiKeyIpAllowlist({ keyId: created.id, ip: '203.0.113.1' }),
-          c.unbindApiKeyIpAllowlist({ keyId: created.id, ip: '203.0.113.2' }),
+        await Promise.allSettled([
+          c.developerKeys.setExpiry({ keyId: record.id, expiresAt: soon }),
+          c.developerKeys.setExpiry({ keyId: record.id, expiresAt: later }),
         ]);
-        const rows = await db.sql<Array<{ ip_allowlist: string[] }>>`SELECT ip_allowlist FROM api_keys WHERE id = ${created.id}`;
-        expect(rows[0]!.ip_allowlist).toHaveLength(1);
-        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-        expect(results.filter((r) => r.status === 'rejected')).toHaveLength(1);
+        const rows = await db.sql<Array<{ at: Date }>>`SELECT expires_at AS at FROM api_keys WHERE id = ${record.id}`;
+        expect(rows[0]!.at.toISOString()).toBe(soon);
         expect(await auditCount(session.userId)).toBe(auditBefore);
       }
-    });
-
-    it('refuses the other mint, rotate and secret doors without a factor', async () => {
-      const session = await register();
-      await enrolTotp(session.userId);
-      const c = await caller(session);
-      const created = await c.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof: await freshProof(session) });
-      const refused = { code: 'PRECONDITION_FAILED' };
-      await expect(c.attribution.mint({ name: 'a', scopes: ['trade:read'] })).rejects.toMatchObject(refused);
-      await expect(c.mintApiKeyWithIpAllowlist({ name: 'b', scopes: ['trade:read'], ips: ['203.0.113.1'] })).rejects.toMatchObject(refused);
-      await expect(c.rotateApiKey({ keyId: created.id })).rejects.toMatchObject(refused);
-      await expect(c.rotateSigningSecret({ keyId: created.id })).rejects.toMatchObject(refused);
-      await expect(
-        c.setApiKeyRequestSigning({ keyId: created.id, requireSignature: true, requireNonEmptyIpAllowlist: false }),
-      ).rejects.toMatchObject(refused);
-      expect(await keyCount(session.userId)).toBe('1');
-    });
-
-    it('omitting requireSignature never issues or changes a signing secret and cannot enable signing without a factor', async () => {
-      const session = await register();
-      await enrolTotp(session.userId);
-      const c = await caller(session);
-      const created = await c.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof: await freshProof(session) });
-      const state = async () =>
-        (
-          await db.sql<Array<{ s: boolean; i: boolean; secret: string | null }>>`
-            SELECT require_signature AS s, require_non_empty_ip_allowlist AS i, request_signing_secret AS secret
-              FROM api_keys WHERE id = ${created.id}`
-        )[0]!;
-      const audits = await auditCount(session.userId);
-
-      const ipOnly = await c.setApiKeyRequestSigning({ keyId: created.id, requireNonEmptyIpAllowlist: true });
-      expect(ipOnly).toMatchObject({ requireSignature: false, requireNonEmptyIpAllowlist: true, signingSecret: null });
-      expect(await state()).toEqual({ s: false, i: true, secret: null });
-
-      await expect(c.setApiKeyRequestSigning({ keyId: created.id })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-      expect(await state()).toEqual({ s: false, i: true, secret: null });
-
-      await expect(c.setApiKeyRequestSigning({ keyId: created.id, requireSignature: true })).rejects.toMatchObject({
-        code: 'PRECONDITION_FAILED',
-      });
-      expect(await state()).toEqual({ s: false, i: true, secret: null });
-      expect(await auditCount(session.userId)).toBe(audits);
-
-      const on = await c.setApiKeyRequestSigning({
-        keyId: created.id,
-        requireSignature: true,
-        factorProof: await freshProof(session, 'signing_secret', { keyId: created.id }),
-      });
-      expect(on.signingSecret).toBeTruthy();
-      const before = await state();
-      expect(before.s).toBe(true);
-      expect(before.secret).toBeTruthy();
-      const again = await c.setApiKeyRequestSigning({ keyId: created.id, requireNonEmptyIpAllowlist: false });
-      expect(again).toMatchObject({ requireSignature: true, requireNonEmptyIpAllowlist: false, signingSecret: null });
-      expect(await state()).toEqual({ s: true, i: false, secret: before.secret });
     });
 
     it('a proof is single-use: the second create with the same proof is refused and mints nothing', async () => {
@@ -278,8 +190,8 @@ if (!available) {
       await enrolTotp(session.userId);
       const c = await caller(session);
       const proof = await freshProof(session, 'create');
-      await c.apiKeys.create({ name: 'one', scopes: ['trade:read'], factorProof: proof });
-      await expect(c.apiKeys.create({ name: 'two', scopes: ['trade:read'], factorProof: proof })).rejects.toMatchObject({
+      await c.developerKeys.create({ ...ask('one'), factorProof: proof });
+      await expect(c.developerKeys.create({ ...ask('two'), factorProof: proof })).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
         message: expect.stringContaining('[auth.step_up_required]'),
       });
@@ -294,11 +206,11 @@ if (!available) {
       await enrolTotp(other.userId);
       const proof = await freshProof(owner, 'create');
       const c = await caller(other);
-      await expect(c.apiKeys.create({ name: 'x', scopes: ['trade:read'], factorProof: proof })).rejects.toMatchObject({
+      await expect(c.developerKeys.create({ ...ask('x'), factorProof: proof })).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
       });
       const wrongSession = await freshProof({ userId: other.userId, sessionId: owner.sessionId }, 'create', { userId: other.userId });
-      await expect(c.apiKeys.create({ name: 'x', scopes: ['trade:read'], factorProof: wrongSession })).rejects.toMatchObject({
+      await expect(c.developerKeys.create({ ...ask('x'), factorProof: wrongSession })).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
       });
       expect(await keyCount(other.userId)).toBe('0');
@@ -308,20 +220,19 @@ if (!available) {
       const session = await register();
       await enrolTotp(session.userId);
       const c = await caller(session);
-      const first = await c.apiKeys.create({ name: 'a', scopes: ['trade:read'], factorProof: await freshProof(session, 'create') });
-      const second = await c.apiKeys.create({ name: 'b', scopes: ['trade:read'], factorProof: await freshProof(session, 'create') });
+      const make = async (name: string) =>
+        (await c.developerKeys.create({ ...ask(name), factorProof: await freshProof(session, 'create') })).record.id;
+      const [first, second] = [await make('a'), await make('b')];
       const refused = { code: 'PRECONDITION_FAILED' };
-      await expect(c.rotateApiKey({ keyId: first.id, factorProof: await freshProof(session, 'create') })).rejects.toMatchObject(refused);
-      await expect(c.rotateSigningSecret({ keyId: first.id, factorProof: await freshProof(session, 'create') })).rejects.toMatchObject(
-        refused,
-      );
-      await c.bindApiKeyIpAllowlist({ keyId: second.id, ips: ['203.0.113.1'] });
-      const forFirst = await freshProof(session, 'ip_allowlist_widen', { keyId: first.id });
+      const forCreate = await freshProof(session, 'create');
+      await expect(c.developerKeys.rotate({ keyId: first, overlapSeconds: 0, factorProof: forCreate })).rejects.toMatchObject(refused);
+      await c.developerKeys.setExpiry({ keyId: second, expiresAt: '2098-01-01T00:00:00.000Z' });
+      const forFirst = await freshProof(session, 'expiry_widen', { keyId: first });
       await expect(
-        c.bindApiKeyIpAllowlist({ keyId: second.id, ips: ['203.0.113.1', '203.0.113.2'], factorProof: forFirst }),
+        c.developerKeys.setExpiry({ keyId: second, expiresAt: '2099-01-01T00:00:00.000Z', factorProof: forFirst }),
       ).rejects.toMatchObject(refused);
       const payProof = await freshProof(session, null);
-      await expect(c.apiKeys.create({ name: 'c', scopes: ['trade:read'], factorProof: payProof })).rejects.toMatchObject(refused);
+      await expect(c.developerKeys.create({ ...ask('c'), factorProof: payProof })).rejects.toMatchObject(refused);
       expect(await keyCount(session.userId)).toBe('2');
       const keyProof = await freshProof(session, 'create');
       await expect(
@@ -339,69 +250,31 @@ if (!available) {
       const session = await register();
       await enrolTotp(session.userId);
       const c = await caller(session);
-      const proof = await freshProof(session, 'create');
-      await expect(c.apiKeys.create({ name: 'bad', scopes: ['admin:compliance'], factorProof: proof })).rejects.toMatchObject({
-        code: 'BAD_REQUEST',
+      const { record } = await c.developerKeys.create({ ...ask('bot'), factorProof: await freshProof(session) });
+      const rotate = { keyId: record.id, overlapSeconds: 0, factorProof: await freshProof(session, 'rotate', { keyId: record.id }) };
+      await expect(c.developerKeys.rotate(rotate)).rejects.toMatchObject({
+        message: expect.stringContaining('[auth.passkey_missing]'),
       });
-      expect(await auditCount(session.userId)).toBe('0');
-      expect(await keyCount(session.userId)).toBe('0');
-      await c.apiKeys.create({ name: 'good', scopes: ['trade:read'], factorProof: proof });
       expect(await auditCount(session.userId)).toBe('1');
       expect(await keyCount(session.userId)).toBe('1');
+      const passkey = [{ credentialId: 'cred-1', publicKey: 'pk', counter: 0, lastVerifiedAt: '2099-01-01T00:00:00.000Z' }];
+      await db.sql`UPDATE users SET webauthn_creds = ${db.sql.json(passkey)} WHERE id = ${session.userId}`;
+      await c.developerKeys.rotate(rotate);
+      expect(await auditCount(session.userId)).toBe('2');
+      expect(await keyCount(session.userId)).toBe('2');
     });
 
-    // Catches: two keys bound to one sub-account at the same moment, each counted before the other, so it holds one over its cap; types pass.
-    it('two keys bound at once cannot take a sub-account past its key cap', async () => {
+    // Catches: two keys made for one sub-account at the same moment, each counted before the other, so it holds one over its cap; types pass.
+    it('keys made at once cannot take a sub-account past its key cap', async () => {
       const session = await register();
       const sub = await auth.createSubAccount(session.userId, 'desk-sub');
       const c = await caller(session);
-      const mint = async () =>
-        (await c.apiKeys.create({ name: unique(), scopes: ['trade:read'], factorProof: await freshProof(session, 'create') })).id;
-      const keys = [await mint(), await mint(), await mint(), await mint(), await mint(), await mint(), await mint(), await mint()];
-      const bound = await Promise.allSettled(keys.map((keyId) => c.bindApiKeyAccount({ keyId, accountId: sub.id })));
-      expect(bound.filter((b) => b.status === 'fulfilled')).toHaveLength(5);
-    });
-
-    it('every older create door refuses order and copy-trading scopes, points to developerKeys.create, and does not spend the factor', async () => {
-      const session = await register();
-      await enrolTotp(session.userId);
-      const c = await caller(session);
-      const sub = await auth.createSubAccount(session.userId, 'desk-sub');
-      const proof = await freshProof(session, 'create');
-      const refused = {
-        code: 'BAD_REQUEST',
-        message: expect.stringMatching(/developerKeys\.create.*\[identity\.use_developer_keys_create\]/),
-      };
-
-      for (const scopes of [['trade:write'], ['copy:lead'], ['trade:write', 'copy:lead'], ['copy:follow']]) {
-        await expect(c.apiKeys.create({ name: 'bot', scopes, factorProof: proof })).rejects.toMatchObject(refused);
-        await expect(c.mintApiKeyWithIpAllowlist({ name: 'bot', scopes, ips: [], factorProof: proof })).rejects.toMatchObject(refused);
-        await expect(c.mintApiKeyWithOriginAllowlist({ name: 'bot', scopes, origins: [], factorProof: proof })).rejects.toMatchObject(
-          refused,
-        );
-        await expect(c.mintApiKeyWithProductScope({ name: 'bot', scopes, products: [], factorProof: proof })).rejects.toMatchObject(
-          refused,
-        );
-        await expect(c.mintApiKeyBoundToAccount({ name: 'bot', scopes, accountId: sub.id, factorProof: proof })).rejects.toMatchObject(
-          refused,
-        );
-        await expect(c.attribution.mint({ name: 'bot', scopes, factorProof: proof })).rejects.toMatchObject(refused);
-      }
-
-      expect(await keyCount(session.userId)).toBe('0');
-      expect(await auditCount(session.userId)).toBe('0');
-
-      const readKey = await c.apiKeys.create({ name: 'reader', scopes: ['trade:read'], factorProof: proof });
-      expect(readKey.key).toBeTruthy();
-      expect(await keyCount(session.userId)).toBe('1');
-      expect(await auditCount(session.userId)).toBe('1');
-
-      const asKey = await caller(session, { apiKeyId: readKey.id });
-      await expect(asKey.apiKeys.create({ name: 'child', scopes: ['copy:lead'] })).rejects.toMatchObject({
-        code: 'FORBIDDEN',
-        message: 'A delegate cannot grant further',
-      });
-      expect(await keyCount(session.userId)).toBe('1');
+      const proofs = await Promise.all(Array.from({ length: 8 }, () => freshProof(session, 'create')));
+      const made = await Promise.allSettled(
+        proofs.map((factorProof, i) => c.developerKeys.create({ ...ask(`key-${i}`), accountId: sub.id, factorProof })),
+      );
+      expect(made.filter((m) => m.status === 'fulfilled')).toHaveLength(5);
+      for (const m of made) if (m.status === 'rejected') expect(String(m.reason)).toContain('[identity.portfolio_key_cap_reached]');
     });
   });
 }

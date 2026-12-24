@@ -2,6 +2,7 @@ import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-
 import { loadProfile } from '../owner-settings.mjs';
 import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
 import { dayLinesPace, venueListings } from '../local-test-listings.mjs';
+import { REMEMBERED, shortWayIn } from '../short-way-in.mjs';
 
 function liveOutsideSource(name) {
   return process.env.LOCAL_STACK_DESK_OUTSIDE_SOURCES === 'on' ? name : '';
@@ -27,7 +28,7 @@ function developerHosts() {
   return JSON.stringify(hosts);
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
   name: 'trade',
   env: () => ({
     ...c('svc-trade', PORTS.trade),
@@ -185,6 +186,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
     ...(userVenueSwitchOn(process.env.LOCAL_STACK_USER_VENUE)
       ? {
           TRADE_USER_VENUE_URL: urlOf('test-venue'),
+          ...(shortWayIn(PUBLIC_ORIGIN) ? REMEMBERED : {}),
           ...(userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2 ? { TRADE_USER_VENUE_URLS: urlOf('test-venue-b') } : {}),
           TRADE_USER_VENUE_TEST_LISTINGS: venueListings(process.env).join(','),
           ...dayLinesPace(process.env),

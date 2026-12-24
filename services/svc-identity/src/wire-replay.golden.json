@@ -481,11 +481,6 @@
       "caller": "scope"
     },
     {
-      "path": "apiKeys.create",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "apiKeys.exchange",
       "type": "mutation",
       "caller": "public"
@@ -552,26 +547,6 @@
       "path": "assertOrgRisk",
       "type": "mutation",
       "caller": "scope"
-    },
-    {
-      "path": "attribution.assert",
-      "type": "mutation",
-      "caller": "scope-or-service"
-    },
-    {
-      "path": "attribution.exchange",
-      "type": "mutation",
-      "caller": "public"
-    },
-    {
-      "path": "attribution.mint",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "attribution.stamp",
-      "type": "mutation",
-      "caller": "public"
     },
     {
       "path": "auth.challenge",
@@ -767,36 +742,6 @@
       "type": "query"
     },
     {
-      "path": "beginEnrollPasskey",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "beginVerifyPasskey",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "bindApiKeyAccount",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "bindApiKeyIpAllowlist",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "bindApiKeyOriginAllowlist",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "bindApiKeyProductScope",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "changeFeeTier",
       "type": "mutation",
       "caller": "scope"
@@ -954,11 +899,6 @@
       "type": "mutation"
     },
     {
-      "path": "enrollPasskey",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "exchangeApiKeyForAccount",
       "type": "mutation",
       "caller": "public"
@@ -967,11 +907,6 @@
       "path": "exchangeApiKeyForProduct",
       "type": "mutation",
       "caller": "public"
-    },
-    {
-      "path": "expireApiKey",
-      "type": "mutation",
-      "caller": "scope"
     },
     {
       "path": "factorStatus",
@@ -1275,26 +1210,6 @@
       "caller": "scope"
     },
     {
-      "path": "mintApiKeyBoundToAccount",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "mintApiKeyWithIpAllowlist",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "mintApiKeyWithOriginAllowlist",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "mintApiKeyWithProductScope",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "oauth.apps.list",
       "type": "query",
       "caller": "scope"
@@ -1505,16 +1420,6 @@
       "caller": "scope"
     },
     {
-      "path": "rotateApiKey",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "rotateSigningSecret",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "securityLock.read",
       "type": "query",
       "caller": "scope"
@@ -1567,11 +1472,6 @@
     {
       "path": "sessionSettings",
       "type": "query",
-      "caller": "scope"
-    },
-    {
-      "path": "setApiKeyRequestSigning",
-      "type": "mutation",
       "caller": "scope"
     },
     {
@@ -1749,26 +1649,6 @@
       "caller": "scope"
     },
     {
-      "path": "unbindApiKeyIpAllowlist",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "unbindApiKeyOriginAllowlist",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "unbindApiKeyProductScope",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
-      "path": "unenrollPasskey",
-      "type": "mutation",
-      "caller": "scope"
-    },
-    {
       "path": "unlinkSigninMethod",
       "type": "mutation",
       "caller": "scope"
@@ -1791,11 +1671,6 @@
     {
       "path": "users.setPayeeSearchConsent",
       "type": "mutation"
-    },
-    {
-      "path": "verifyPasskey",
-      "type": "mutation",
-      "caller": "scope"
     },
     {
       "path": "waitlist.enroll",

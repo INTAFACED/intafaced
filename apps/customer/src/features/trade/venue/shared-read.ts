@@ -481,7 +481,7 @@ function restart(entry: Entry) {
 }
 
 const SHOWN_BY: Readonly<Record<AccountPart, readonly string[]>> = {
-  state: ['b:', 'p:', 'perps-account-summary:', 'perps-account-history:', 'protections:'],
+  state: ['b:', 'p:', 'lev:', 'room:', 'perps-account-summary:', 'perps-account-history:', 'protections:'],
   orders: ['o:'],
   fills: ['f:'],
 };

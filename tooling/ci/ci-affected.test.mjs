@@ -15,6 +15,7 @@ import {
   readEdges,
   reachesLook,
   runsEverything,
+  screenChecks,
   SHARD_COUNT,
   shardMatrix,
   testedPackages,
@@ -184,6 +185,29 @@ test('base and trigger: merge-base, run-everything events, edges', () => {
     'declared and detected edges merge without duplicates',
   );
   assert(detectedEdges()['apps/customer']?.includes('services/svc-trade'), 'a read the scan finds becomes an edge with no declaration');
+});
+
+// Catches: the one browser test that a double click buys once running only after the merge, and main skipping a check that no
+// pull request ran.
+test("the screens' own checks: until the launch two rooms on a pull request, and everything on main", () => {
+  const files = ['apps/customer/src/shared/api.ts'];
+  const all = { rooms: [1, 2, 3, 4, 5, 6], desk: true };
+  const pull = (early, changed = files) => screenChecks({ files: changed, event: 'pull_request', early });
+  nodeAssert.deepEqual(pull(true), { rooms: [2, 3], desk: false });
+  nodeAssert.deepEqual(pull(false), all);
+  for (const early of [true, false]) {
+    nodeAssert.deepEqual(screenChecks({ files: ['docs/a.md'], event: 'push', early }), all, 'main');
+    nodeAssert.deepEqual(pull(early, ['docs/a.md']), { rooms: [], desk: false });
+  }
+  const ci = readFileSync(join(ROOT_FOR_TEST, '.github/workflows/ci.yml'), 'utf8');
+  for (const [part, config] of [
+    [2, 'features/money/screen/money'],
+    [3, 'features/trade/screen/buy/trade'],
+  ])
+    nodeAssert.match(
+      ci,
+      new RegExp(`matrix\\.part == ${part} \\}\\}\\n\\s+run: pnpm exec playwright test --config apps/customer/src/${config}\\.`),
+    );
 });
 
 test('reachesLook: a change a Customer room or the kit draws (#9325)', () => {

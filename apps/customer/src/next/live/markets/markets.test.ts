@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import type { MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
+import type { Candle, Known, Market, MarketId, Position, Quote, Trade } from '../../plug';
+import { cell } from '../cell';
+import type { Answer } from '../store';
+import type { Untold } from '../trades-of';
+import { createMarkets } from './index';
+import { DAY, HOUR, type Pasts } from './pasts';
+
+const TODAY = Date.UTC(2026, 11, 24);
+const NOW = TODAY + 9 * HOUR;
+const known = <T>(value: T): Known<T> => ({ is: 'known', value, at: NOW });
+const valueOf = <T>(one: Known<T>): T => {
+  if (one.is === 'known' || one.is === 'old') return one.value;
+  throw new Error(`no value: ${one.is === 'unknown' ? one.why : one.is}`);
+};
+
+const market = (id: MarketId, more: Partial<Market> = {}): Market => ({
+  id,
+  base: id.replace(/^[a-z]+:/, '').replace(/-.*$/, ''),
+  quote: 'USDC',
+  name: null,
+  kind: 'perp',
+  group: 'crypto',
+  open: true,
+  closed: null,
+  maxLeverage: 20,
+  sizeStep: '0.001',
+  priceStep: () => '0.1',
+  minValue: '10',
+  ...more,
+});
+const quote = (mark: string, more: Partial<Quote> = {}): Quote => ({
+  mark,
+  last: null,
+  index: mark,
+  bid: null,
+  ask: null,
+  change24h: '0.03',
+  high24h: null,
+  low24h: null,
+  volume24h: '5000000',
+  openInterest: null,
+  funding: null,
+  ...more,
+});
+/** The last `closes.length` days that are over. */
+const days = (closes: readonly (string | null)[]): MarketDays => ({
+  firstDay: new Date(TODAY - closes.length * DAY).toISOString(),
+  close: [...closes],
+  since: '2025-01-01T00:00:00.000Z',
+  top: { at: '2026-10-01T00:00:00.000Z', price: '200' },
+  weekAgo: null,
+});
+
+function shelf(markets: readonly Market[], quotes: Readonly<Record<MarketId, Quote>>, kept: Pasts['days'] = {}) {
+  const reads = {
+    markets: cell<readonly Market[]>(known(markets)),
+    quotes: cell<Readonly<Record<MarketId, Quote>>>(known(quotes)),
+    prices: { read: () => 'real' as const, watch: () => () => undefined },
+    days: { read: (): Answer<Pasts['days']> => ({ value: kept, at: NOW }), watch: () => () => undefined },
+    hours: { read: (): Answer<Pasts['hours']> => ({ value: {}, at: NOW }), watch: () => () => undefined },
+    candles: () => cell<readonly Candle[]>({ is: 'unknown', why: 'No candles.' }),
+    positions: cell<readonly Position[]>(known([])),
+    trades: cell<readonly Trade[]>(known([])),
+    untold: cell<readonly Untold[]>(known([])),
+    now: () => NOW,
+  };
+  return { reads, part: () => createMarkets(reads) };
+}
+const THREE = [market('BTC-PERP'), market('xyz:GOLD-PERP', { group: 'metal' }), market('NEW-PERP')];
+
+describe('the whole market at once', () => {
+  // Catches: a day nobody recorded counted as the day before it or as no move; every figure is still a valid Dec, so types pass.
+  it('works out each figure from the closes that are known, and leaves the others open', () => {
+    const closes = Array.from({ length: 40 }, (_, i) => (i % 2 ? '102' : '100'));
+    const holed = closes.map((close, i) => (i === closes.length - 31 ? null : close));
+    const { part } = shelf(
+      THREE,
+      { 'BTC-PERP': quote('110'), 'xyz:GOLD-PERP': quote('110'), 'NEW-PERP': quote('5', { change24h: null }) },
+      { 'BTC-PERP': days(closes), 'xyz:GOLD-PERP': days(holed) },
+    );
+    const { rows, groups } = valueOf(part().board.read());
+    // 30 days before nine in the morning the day that had just ended closed at 102
+    expect(rows['BTC']).toMatchObject({ day: '0.03', week: '0.1', month: '0.07843', quarter: null, usual: '0.02', times: '1.5' });
+    expect(rows['BTC']).toMatchObject({ top: { price: '200', below: '-0.45' }, range: { low: '100', high: '110' }, like: '1.000' });
+    expect(rows['GOLD']).toMatchObject({ month: null, week: '0.1' });
+    expect(rows['NEW']).toMatchObject({
+      day: null,
+      week: null,
+      month: null,
+      usual: null,
+      times: null,
+      like: null,
+      top: null,
+      listed: null,
+    });
+    expect(rows['NEW']).toMatchObject({ carry: null, counts: false });
+    expect(groups.find((one) => one.group === 'all')).toMatchObject({ count: 3, rose: 2, fell: 0, volume: '15000000' });
+  });
+
+  // Catches: a table that waits for the past or shows an empty market while the exchange is silent; both type-check.
+  it('goes on without the past, keeps the last prices, and says so when there never were any', () => {
+    const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });
+    reads.days.read = () => ({ missing: 'unread', why: 'The past prices could not be read.' });
+    const live = part();
+    expect(valueOf(live.board.read()).rows['BTC']).toMatchObject({ day: '0.03', week: null });
+    expect(live.facts('BTC').read()).toEqual({ is: 'unknown', why: 'No candles.' });
+    reads.quotes.set({ is: 'unknown', why: 'The prices could not be read.' });
+    expect(live.board.read().is).toBe('old');
+
+    const silent = part();
+    for (const one of [silent.assets, silent.asset('BTC'), silent.moved(), silent.board, silent.paths('1D'), silent.facts('BTC')])
+      expect(one.read()).toEqual({ is: 'unknown', why: 'The prices could not be read.' });
+    expect(silent.find('btc')).toEqual([]);
+  });
+
+  // Catches: a line drawn straight through days nobody recorded, which reads as a real move.
+  it('marks the way over a missing day as a gap', () => {
+    const closes = ['100', '101', '102', null, null, '105', '106', '107', '108'];
+    const { part } = shelf(THREE, { 'BTC-PERP': quote('110') }, { 'BTC-PERP': days(closes) });
+    const line = valueOf(part().paths('1W').read())['BTC'] ?? [];
+    expect(line.at(-1)?.v).toBeCloseTo(110 / 101 - 1, 6);
+    expect(line.filter((point) => point.gap)).toHaveLength(1);
+    expect(valueOf(part().paths('1D').read())['BTC']).toEqual([
+      { t: 0, v: 0 },
+      { t: 1, v: expect.closeTo(0.03, 6), gap: true },
+    ]);
+  });
+});
+
+describe('finding a market', () => {
+  const found = (text: string) => {
+    const names = ['BTC-PERP', 'NVDA', 'SP500', 'GOLD', 'STX', 'STX-PERP'];
+    const all = names.map((id) =>
+      id.endsWith('PERP') ? market(id) : market(`xyz:${id}-PERP`, { group: id === 'GOLD' ? 'metal' : 'stock' }),
+    );
+    const { part } = shelf(all, Object.fromEntries(all.map((one) => [one.id, quote(one.id.startsWith('xyz:STX') ? '90' : '2')])));
+    return part()
+      .find(text)
+      .map((one) => one.asset.id);
+  };
+  // Catches: the coin STX and the share STX shown as one thing with one price, so that somebody trades the wrong one.
+  it('finds what people say, and never makes one thing of a coin and a share with the same letters', () => {
+    expect(found('gold')).toEqual(['GOLD']);
+    expect(found('S&P 500')).toEqual(['SP500']);
+    expect(found('AI chips')).toContain('NVDA');
+    expect(found('bitcon')).toEqual(['BTC']);
+    expect(found('stx')).toHaveLength(2);
+    expect(found('  ')).toEqual([]);
+  });
+});
+
+describe('what one asset did for a person', () => {
+  const trade = (result: string) => ({ market: 'BTC-PERP', result }) as Trade;
+  const open = (profit: string, paid: Position['paid']) => ({ market: 'BTC-PERP', profit, paid }) as Position;
+  // Catches: funding that couldn't be read told as "$0", float sums of money, and "you never traded it" while nobody could look.
+  it('adds exactly, names what it could not read, and never says "never traded" without having looked', () => {
+    const { reads, part } = shelf(THREE, { 'BTC-PERP': quote('110') });
+    const did = part().did('BTC');
+    expect(valueOf(did.read())).toBeNull();
+    reads.trades.set(known([trade('0.1'), trade('0.2'), trade('-0.05')]));
+    reads.positions.set(known([open('1.000000000000000001', { fees: '1', funding: '0.3' })]));
+    expect(valueOf(did.read())).toEqual({
+      total: '1.250000000000000001',
+      closed: '0.25',
+      open: '1.000000000000000001',
+      funding: '0.3',
+      trades: 3,
+      won: 2,
+      best: '0.2',
+      worst: '-0.05',
+    });
+    reads.positions.set(known([open('1', null)]));
+    expect(valueOf(did.read())?.unread).toEqual(['funding']);
+    reads.untold.set(known([{ market: 'BTC-PERP', at: NOW }]));
+    expect(valueOf(did.read())?.unread).toEqual(['funding', 'trades']);
+    reads.positions.set({ is: 'unknown', why: 'Sign in to see it.' });
+    expect(part().did('BTC').read()).toEqual({ is: 'unknown', why: 'Sign in to see it.' });
+  });
+});

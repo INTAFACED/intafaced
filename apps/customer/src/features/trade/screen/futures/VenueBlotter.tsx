@@ -18,7 +18,6 @@ import { amountAtStep, amountWithCoin, priceAtTick } from '../../venue/own-step'
 import { lazyPart } from '../../../../shared/lazy-room';
 import { useHeldColumns } from '../../../../shared/held-columns';
 import { useTimeout, useWhenSet } from '../../../../shared/outside';
-import { usePractice } from '../../../../shared/practice';
 import { uiCopy } from '../../../../shared/ui-copy';
 import { usePreferences, type Preferences } from '../../../../shared/preferences';
 import { rowTime, stamp } from '../../../../shared/time';
@@ -509,7 +508,6 @@ function PositionsTable({
   const lostOf = (row: VenuePosition) => lostStop(row, protections, fills, resting);
   const [open, setOpen] = useState<{ kind: 'protect' | 'stop' | 'reverse' | 'share'; position: VenuePosition } | null>(null);
   const share = takeCopy.useCopy().t;
-  const practice = usePractice();
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const marketOf = (symbol: string) => perps.find((m) => m.symbol === symbol) ?? null;
   const dialogMarket = open ? marketOf(open.position.symbol) : null;
@@ -584,19 +582,14 @@ function PositionsTable({
         onClick={() => setOpen({ kind: 'reverse', position: row })}
       >
         {p('Reverse key')}
+      </Button>{' '}
+      <Button
+        tone="secondary"
+        aria-label={share('Share on row', { symbol: deskName(row.symbol) })}
+        onClick={() => setOpen({ kind: 'share', position: row })}
+      >
+        {share('Share')}
       </Button>
-      {practice ? null : (
-        <>
-          {' '}
-          <Button
-            tone="secondary"
-            aria-label={share('Share on row', { symbol: deskName(row.symbol) })}
-            onClick={() => setOpen({ kind: 'share', position: row })}
-          >
-            {share('Share')}
-          </Button>
-        </>
-      )}
     </>
   );
   const tickOf = (symbol: string) => marketOf(symbol)?.tickSize ?? null;

@@ -269,7 +269,8 @@ export class Command {
     for (const l of [
       ...(d ? [d.alerts, d.lists, d.inbox] : []),
       ...(p ? [p.settings, p.standing, p.devices, p.security] : []),
-      ...(r ? [r.agents, r.rules] : []),
+      ...(r?.agents ? [r.agents] : []),
+      ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(plug.waits ? [plug.waits] : []),
       plug.markets,

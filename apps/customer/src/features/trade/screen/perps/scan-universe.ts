@@ -74,7 +74,7 @@ const timeOf = (stamped: string | null | undefined): number | null => {
 };
 
 export function usePerpUniverse(perps: readonly VenueMarket[]): Universe {
-  const read = useVenueTickers();
+  const read = useVenueTickers({ withMarks: false });
   const marks = useVenueMarks();
   const listing = useListingRead();
   const marksAt = useFreshAsOf(listing.data);

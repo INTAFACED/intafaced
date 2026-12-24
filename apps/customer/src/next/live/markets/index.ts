@@ -1,0 +1,139 @@
+/** The market for everybody: what there is, what moved, what is usual, and what one asset did for this person. */
+import type { Candle, Known, Live, Market, MarketId, Position, Quote, Time, Trade } from '../../plug';
+import type { Asset, Back, Board, Facts, MarketsPart, Moved, Paths } from '../../plug/markets';
+import { asKnown } from '../market';
+import { all, has, live, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import type { Untold } from '../trades-of';
+import { assetsOf, find } from './assets';
+import { boardOf, factsOf, pathsOf } from './board';
+import { didOf } from './did';
+import { movedOf, type Prices } from './moved';
+import { NO_PAST, pastOf, type Pasts } from './pasts';
+
+type Quotes = Readonly<Record<MarketId, Quote>>;
+export interface MarketReads {
+  markets: Store<Known<readonly Market[]>>;
+  quotes: Store<Known<Quotes>>;
+  prices: Store<Prices>;
+  days: Store<Answer<Pasts['days']>>;
+  hours: Store<Answer<Pasts['hours']>>;
+  /** One market's own days, by the exchange. Asked only where our service keeps none. */
+  candles(market: MarketId): Store<Known<readonly Candle[]>>;
+  positions: Store<Known<readonly Position[]>>;
+  trades: Store<Known<readonly Trade[]>>;
+  untold: Store<Known<readonly Untold[]>>;
+  now(): Time;
+}
+export type MarketPart = Pick<MarketsPart, 'assets' | 'asset' | 'find' | 'moved'> &
+  Required<Pick<MarketsPart, 'board' | 'paths' | 'facts' | 'did'>>;
+
+const MINUTE = 60_000;
+const MOST = 8;
+const NOT_LISTED = { missing: 'unread', why: 'Not listed.' } as const;
+const everywhere = () => '';
+
+/** Worked out again when what it is about changes, and otherwise at most once in `everyMs`: rows must not jump under a finger. */
+function paced<T>(everyMs: number, now: () => Time) {
+  let made: { about: unknown; at: Time; value: T } | null = null;
+  return (about: unknown, work: (before: T | null) => T): T => {
+    if (made && made.about === about && now() - made.at < everyMs) return made.value;
+    made = { about, at: now(), value: work(made?.value ?? null) };
+    return made.value;
+  };
+}
+
+export function createMarkets(reads: MarketReads): MarketPart {
+  const quoted = (get: Get) => asKnown(get(reads.quotes));
+  // a screen never waits for the past: until it is here, or when nobody can read it, its figures are null
+  const past = (get: Get): Pasts => {
+    const [days, hours] = [get(reads.days), get(reads.hours)];
+    return { days: has(days) ? days.value : NO_PAST.days, hours: has(hours) ? hours.value : NO_PAST.hours };
+  };
+
+  const grouped = paced<Asset[]>(MINUTE, reads.now);
+  const assets: Live<readonly Asset[]> = live(everywhere, (get) =>
+    all([asKnown(get(reads.markets)), quoted(get)], (markets, quotes) =>
+      grouped(markets, (before) => assetsOf(markets, quotes, new Map(before?.map((one) => [one.id, one.main])))),
+    ),
+  );
+  const everything = (get: Get) => asKnown(get(assets));
+
+  const asset = perKey((id): Live<Asset> =>
+    live(
+      () => id,
+      (get) => {
+        const list = everything(get);
+        if (!has(list)) return list;
+        const one = list.value.find((x) => x.id === id) ?? list.value.find((x) => x.markets.includes(id));
+        return one ? { ...list, value: one } : NOT_LISTED;
+      },
+    ),
+  );
+
+  const moved = perKey((group): Live<Moved> => {
+    const ordered = paced<Moved>(MINUTE / 4, reads.now);
+    return live(everywhere, (get) => {
+      const prices = get(reads.prices);
+      return all([everything(get), quoted(get)], (list, quotes) =>
+        ordered(list, () => movedOf(list, quotes, prices, group ? (group as Market['group']) : undefined)),
+      );
+    });
+  });
+
+  const board: Live<Board> = live(everywhere, (get) => {
+    const [pasts, prices, markets] = [past(get), get(reads.prices), asKnown(get(reads.markets))];
+    const by = new Map(has(markets) ? markets.value.map((one) => [one.id, one]) : []);
+    return all([everything(get), quoted(get)], (list, quotes) =>
+      boardOf(list, quotes, { market: (id) => by.get(id), pasts, now: reads.now(), prices }),
+    );
+  });
+
+  const paths = perKey((back): Live<Paths> =>
+    live(everywhere, (get) => {
+      const pasts = past(get);
+      return all([everything(get), quoted(get)], (list, quotes) => pathsOf(list, quotes, back as Back, { pasts, now: reads.now() }));
+    }),
+  );
+
+  const facts = perKey((id): Live<Facts> =>
+    live(
+      () => id,
+      (get) => {
+        const [one, list, quotes, days] = [asKnown(get(asset(id))), everything(get), quoted(get), get(reads.days)];
+        if (!has(one)) return one;
+        const kept = has(days) && pastOf(days.value, one.value) !== null;
+        if (!kept && !has(days) && days.missing === 'loading') return LOADING;
+        const own: Answer<readonly Candle[]> = kept ? { value: [], at: days.at } : asKnown(get(reads.candles(one.value.main)));
+        return all([own, list, quotes], (candles, every, now) =>
+          factsOf(one.value, every, now, { pasts: past(get), now: reads.now(), candles, prices: get(reads.prices) }),
+        );
+      },
+    ),
+  );
+
+  const did = perKey((id) =>
+    live(
+      () => id,
+      (get) => {
+        const one = asKnown(get(asset(id)));
+        const mine = [asKnown(get(reads.positions)), asKnown(get(reads.trades)), asKnown(get(reads.untold))] as const;
+        if (!has(one)) return one;
+        return all(mine, (positions, trades, untold) => didOf(one.value.markets, { positions, trades, untold }));
+      },
+    ),
+  );
+
+  return {
+    assets,
+    asset,
+    find(text, most = MOST) {
+      const list = asKnown(assets.read());
+      return has(list) ? find(list.value, text, most) : [];
+    },
+    moved: (group) => moved(group ?? ''),
+    board,
+    paths,
+    facts,
+    did,
+  };
+}

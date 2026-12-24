@@ -32,7 +32,7 @@ Routes: `src/router.ts`. Every procedure is self-only via `principal.userId`; `n
 
 ### Channel settings and identity message templates
 
-Owner configuration that changes what leaves the platform is appended behind a two-person approval: a missing approval consumer refuses `notify.approval_unavailable`, the same person `notify.approval_same_operator`, a spent id `notify.approval_spent`, and so does an approval made for a different action. `channelSettingProposal`, `templateProposal` and `contactPolicyProposal` return the `actionType` (`notify.config`), hash, target and version the approval must carry. A template resolves once at enqueue and nothing is seeded (`notify.template_unset`). `notify.inboxPolicy` owner values (page size, unread cap, retention) come back `null` when blank.
+Owner configuration that changes what leaves the platform is appended behind a two-person approval: a missing approval consumer refuses `notify.approval_unavailable`, the same person `notify.approval_same_operator`, a spent id `notify.approval_spent`, and so does an approval made for a different action. `channelSettingProposal` returns the `actionType` (`notify.config`), hash, target and version the approval must carry. `notify.inboxPolicy` owner values (page size, unread cap, retention) come back `null` when blank.
 
 ## Events
 

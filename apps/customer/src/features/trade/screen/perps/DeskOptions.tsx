@@ -69,7 +69,7 @@ export function OptionChain({
   const { t } = deskOptionsCopy.useCopy();
   const { t: o } = optionsCopy.useCopy();
   const policy = useOptionsPolicy();
-  const read = useVenueTickers();
+  const read = useVenueTickers({ withMarks: false });
   const tickers = useMemo(() => deskPrices(read), [read]);
   const ticker = useAtVenueMark(tickers.status === 'ready' ? tickers.data[under.symbol] : undefined);
   const change = ticker?.changePct24h ?? null;

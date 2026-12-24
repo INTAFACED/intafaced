@@ -8,6 +8,7 @@ export const takeCopy = defineCopy(
     'Share title': 'Share this trade',
     'Share warning':
       'Whoever opens this link can look up your whole public account: every trade, order and balance of this wallet, now and later.',
+    'Share practice': 'Whoever opens this link sees this one trade and that it is practice money. Nothing else of your account.',
     'Share shows': 'They see this trade as the exchange records it, and how it ends, also when it loses.',
     'Copy link': 'Copy link',
     Copied: 'Link copied',
@@ -25,6 +26,8 @@ export const takeCopy = defineCopy(
     Unread: 'The exchange’s record of it isn’t complete right now. We keep trying.',
     Failed: 'The exchange didn’t answer. We keep trying.',
     Elsewhere: 'Its market isn’t on this desk.',
+    'Old network':
+      'It was shared on the exchange the beta used before. The beta now trades practice money and no longer reads that exchange.',
     'Sign in why': 'Sign in to see this trade on the exchange’s record.',
     'Sign in': 'Sign in',
     Reading: 'Reading this trade from the exchange’s record.',
@@ -48,6 +51,7 @@ export const takeCopy = defineCopy(
     'No stop said': 'They may have a stop that the exchange doesn’t show. Yours needs one here: type it.',
     'Too late': 'Too late',
     'Too late why': 'The price has moved more than a quarter of the way to their stop or their target.',
+    'Stop at entry why': 'Their stop now stands at their entry or past it, so there is no loss left to size yours by.',
     'Price unread': 'The price can’t be read right now. We keep trying.',
     'Account unread': 'Your own positions can’t be read right now. We keep trying.',
     Own: 'This is your own trade.',
@@ -78,6 +82,7 @@ export const takeCopy = defineCopy(
       'Share title': 'Compartir esta operación',
       'Share warning':
         'Quien abra este enlace puede consultar toda tu cuenta pública: cada operación, orden y saldo de esta billetera, ahora y después.',
+      'Share practice': 'Quien abra este enlace ve solo esta operación, y que es dinero de práctica. Nada más de tu cuenta.',
       'Share shows': 'Ve esta operación tal como la registra el mercado, y cómo termina, también si pierde.',
       'Copy link': 'Copiar enlace',
       Copied: 'Enlace copiado',
@@ -95,6 +100,8 @@ export const takeCopy = defineCopy(
       Unread: 'El historial del mercado no está completo ahora mismo. Seguimos intentándolo.',
       Failed: 'El mercado no respondió. Seguimos intentándolo.',
       Elsewhere: 'Su mercado no está aquí.',
+      'Old network':
+        'Se compartió en el exchange que la beta usaba antes. La beta ahora opera con dinero de práctica y ya no lee ese exchange.',
       'Sign in why': 'Inicia sesión para ver esta operación en el historial del mercado.',
       'Sign in': 'Iniciar sesión',
       Reading: 'Leyendo esta operación en el historial del mercado.',
@@ -118,6 +125,7 @@ export const takeCopy = defineCopy(
       'No stop said': 'Puede que tenga un stop que el mercado no muestra. La tuya necesita uno aquí: escríbelo.',
       'Too late': 'Demasiado tarde',
       'Too late why': 'El precio ya recorrió más de un cuarto del camino hasta su stop o su objetivo.',
+      'Stop at entry why': 'Su stop ya está en su entrada o más allá, así que no queda pérdida con la que calcular tu tamaño.',
       'Price unread': 'El precio no se puede leer ahora. Seguimos intentándolo.',
       'Account unread': 'Tus propias posiciones no se pueden leer ahora. Seguimos intentándolo.',
       Own: 'Esta es tu propia operación.',
@@ -147,6 +155,8 @@ export const takeCopy = defineCopy(
       'Share title': 'Partager ce trade',
       'Share warning':
         'Toute personne qui ouvre ce lien peut consulter tout votre compte public : chaque trade, ordre et solde de ce portefeuille, maintenant et plus tard.',
+      'Share practice':
+        'Toute personne qui ouvre ce lien voit ce seul trade, et que c’est de l’argent d’entraînement. Rien d’autre de votre compte.',
       'Share shows': 'Elle voit ce trade tel que le marché l’enregistre, et comment il se termine, même s’il perd.',
       'Copy link': 'Copier le lien',
       Copied: 'Lien copié',
@@ -164,6 +174,8 @@ export const takeCopy = defineCopy(
       Unread: 'L’historique du marché est incomplet pour le moment. Nous continuons d’essayer.',
       Failed: 'Le marché n’a pas répondu. Nous continuons d’essayer.',
       Elsewhere: 'Son marché n’est pas proposé ici.',
+      'Old network':
+        'Il a été partagé sur la plateforme que la bêta utilisait avant. La bêta utilise maintenant de l’argent d’entraînement et ne lit plus cette plateforme.',
       'Sign in why': 'Connectez-vous pour voir ce trade dans l’historique du marché.',
       'Sign in': 'Se connecter',
       Reading: 'Lecture de ce trade dans l’historique du marché.',
@@ -187,6 +199,7 @@ export const takeCopy = defineCopy(
       'No stop said': 'Son trade a peut-être un stop que le marché ne montre pas. Il en faut un au vôtre, ici : saisissez-le.',
       'Too late': 'Trop tard',
       'Too late why': 'Le prix a parcouru plus d’un quart du chemin vers son stop ou son objectif.',
+      'Stop at entry why': 'Son stop est désormais à son entrée ou au-delà : il ne reste aucune perte pour calculer votre taille.',
       'Price unread': 'Le prix est illisible pour le moment. Nous continuons d’essayer.',
       'Account unread': 'Vos propres positions sont illisibles pour le moment. Nous continuons d’essayer.',
       Own: 'C’est votre propre trade.',

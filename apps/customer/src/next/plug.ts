@@ -696,6 +696,8 @@ export interface Plug {
   /** Of the trading account, so that it ends at `equity`. With `of: 'everything'` it ends at `everything`. */
   worth(range: Range, of?: 'trading' | 'everything'): Live<readonly Point[]>;
   change(range: Range, of?: 'trading' | 'everything'): Live<Change>;
+  /** The same from the start of the range until a moment in it, from the nearest moment that was recorded. Null: nothing was recorded yet. */
+  changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** What the trading account made or lost since a moment, fees and funding included and money moved in or out left aside. Null: nothing was
    * recorded near that moment, so nobody knows. */
   since?(from: Time): Live<Dec | null>;
@@ -771,8 +773,8 @@ export interface Plug {
   person?: Person;
   /** What the person has, what may leave and what is on its way: `plug/money.ts`. */
   money?: Money;
-  /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. */
-  rest?: Rest;
+  /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
+  rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
   /** Practice only: forget everything this person did and begin again. */
   again?(): Promise<void>;
 

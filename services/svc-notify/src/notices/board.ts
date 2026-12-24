@@ -155,13 +155,6 @@ export type NoticeStatusRead = {
 
 export type FundingIncident = { readonly root: NoticeWire; readonly latest: NoticeWire };
 
-export type FundingNotices = {
-  readonly asset: string;
-  readonly network: string;
-  readonly incidents: readonly FundingIncident[];
-  readonly maintenance: readonly NoticeWire[];
-};
-
 export function fourEyesRefused(approval: ActionApproval, publisherId: string): boolean {
   return (
     approval.approverId == null ||
@@ -753,26 +746,6 @@ export class NoticeBoard {
         endsAt: row.endsAt?.toISOString() ?? null,
       }));
     return { windows };
-  }
-
-  async fundingNotices(input: { asset: string; network: string }, at: Date = this.now()): Promise<FundingNotices> {
-    if (!NOTICE_ASSET_PATTERN.test(input.asset) || !NOTICE_NETWORK_PATTERN.test(input.network))
-      throw new NoticeError('notify.notice_scope_invalid');
-    const published = await this.publishedForStatus();
-    const onScope = (row: NoticeRow) => row.asset === input.asset && row.network === input.network;
-    const incidents = openIncidentRoots(published, at)
-      .filter(onScope)
-      .map((root) => {
-        const entries = published.filter((row) => row.id === root.id || row.parentId === root.id);
-        const later = (x: NoticeRow, y: NoticeRow) =>
-          x.publishedAt!.getTime() - y.publishedAt!.getTime() ||
-          x.createdAt.getTime() - y.createdAt.getTime() ||
-          (x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
-        const latest = entries.reduce((a, b) => (later(b, a) > 0 ? b : a));
-        return { root: toNoticeWire(root), latest: toNoticeWire(latest) };
-      });
-    const maintenance = published.filter((row) => row.kind === 'maintenance' && onScope(row) && noticeIsOpen(row, at)).map(toNoticeWire);
-    return { asset: input.asset, network: input.network, incidents, maintenance };
   }
 
   async statusFeed(input: { days: number }, at: Date = this.now()): Promise<StatusFeed> {

@@ -41,18 +41,3 @@ export const notifyNoticeEntrySchema = z.object({
   category: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   language: z.string().optional(),
 });
-
-export const NOTIFY_FUNDING_PHASES = ['investigating', 'identified', 'update', 'monitoring', 'resolved'] as const;
-
-export const notifyFundingNoticeSchema = notifyNoticeEntrySchema.extend({
-  asset: z.string().nullable(),
-  network: z.string().nullable(),
-  phase: z.enum(NOTIFY_FUNDING_PHASES).nullable(),
-});
-
-export const notifyFundingNoticesSchema = z.object({
-  asset: z.string(),
-  network: z.string(),
-  incidents: z.array(z.object({ root: notifyFundingNoticeSchema, latest: notifyFundingNoticeSchema })),
-  maintenance: z.array(notifyFundingNoticeSchema),
-});

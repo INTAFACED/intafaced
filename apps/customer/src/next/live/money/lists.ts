@@ -1,0 +1,278 @@
+/** The lists behind a person's money, each from the service that keeps it: the exchange, the networks their wallet uses, and Spending. */
+import { BANK_OWN_MOVES_LIST } from '@intafaced/contracts/bank-own-moves-procedures';
+import type { ExplorerAddressTxsPage } from '@intafaced/contracts/indexer-procedures';
+import { formatUnits } from 'viem';
+import { APP_CHAIN_ID, createExplorerApi, createVenueAccountApi, nativeCurrency, networkLabel } from '../../../features/protocol/plain';
+import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import type { ApiResult } from '../../../shared/api';
+import type { Time } from '../../plug';
+import * as account from '../account';
+import { answered, api, owner, read, userId, venueStatus } from '../services';
+import { all, derive, has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import { movedOf, type Arrived, type Departed, type Moved, type Passed } from './moved';
+import { intoSpending, mine, spending } from './reads';
+
+const BEGINNING = new Date(0).toISOString();
+/** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
+const LONG_MS = 600_000;
+const AGAIN_MS = 15_000;
+
+/** A list the exchange doesn't keep is an empty one: nothing of that kind can have happened there. */
+const orNone = async <T>(
+  asked: Promise<ApiResult<{ value: readonly T[]; asOf: string }>>,
+): Promise<ApiResult<{ value: T[]; asOf: string }>> => {
+  const now = await asked;
+  const none = !now.ok && /not_offered/.test(`${now.code ?? ''} ${now.message}`);
+  if (none) return { ok: true, data: { value: [], asOf: new Date().toISOString() } };
+  return now.ok ? { ok: true, data: { value: [...now.data.value], asOf: now.data.asOf } } : now;
+};
+/** From the first day on. */
+const allFills = account.own<VenueFill[]>(
+  (one) => `next-fills-all:${one}`,
+  (from, one, signal) => orNone(from.fills(one, BEGINNING, signal)),
+  LONG_MS,
+  AGAIN_MS,
+);
+const allFunding = account.own<VenueFundingPayment[]>(
+  (one) => `next-funding-all:${one}`,
+  (from, one, signal) => orNone(from.fundingPayments(one, BEGINNING, signal)),
+  LONG_MS,
+  AGAIN_MS,
+);
+const departed = account.own<Departed[]>(
+  (one) => `next-departures:${one}`,
+  (from, one, signal) => orNone(from.departures(one, signal)),
+  15_000,
+);
+const arrived = account.own<Arrived[]>(
+  (one) => `next-arrived:${one}`,
+  async (from, one, signal) => {
+    const now = await from.arrivals(one, signal);
+    if (now.ok || !/not_offered/.test(`${now.code ?? ''} ${now.message}`)) return now;
+    // an exchange without that list still says which deposits it credited
+    const landed = await orNone(createVenueAccountApi(api.read()).deposits(one, signal));
+    if (!landed.ok) return landed;
+    const value = landed.data.value.flatMap((d): Arrived[] =>
+      d.status === 'credited'
+        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }]
+        : [],
+    );
+    return { ok: true, data: { value, asOf: landed.data.asOf } };
+  },
+  15_000,
+);
+const landings = account.own(
+  (one) => `next-landings:${one}`,
+  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).deposits(one, signal)),
+  15_000,
+);
+const left = account.own(
+  (one) => `next-left:${one}`,
+  (_from, one, signal) => orNone(createVenueAccountApi(api.read()).withdrawals(one, signal)),
+  15_000,
+);
+
+// ---------------------------------------------------------------- the wallet
+
+export interface Passage {
+  readonly network: string;
+  readonly chainId: number;
+  /** From when on everything that moved there is listed. Null: nobody reads this network, so what moved there isn't known. */
+  readonly from: Time | null;
+  /** The coins that are looked for there. Null: all of them. */
+  readonly coins: readonly string[] | null;
+  readonly rows: readonly Passed[];
+}
+const PAGES = 10;
+type Row = ExplorerAddressTxsPage['rows'][number];
+
+const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
+/** One transaction as the coins it moved. `sure`: the contracts whose name is proven. */
+export function passedOf(
+  row: Row,
+  network: string,
+  native: { symbol: string; decimals: number } | null,
+  sure: ReadonlySet<string>,
+): Passed[] {
+  const base = { hash: low(row.hash), at: row.timestamp * 1000, network, failed: row.status !== 'success', link: null };
+  const units = (amount: string, decimals: number) =>
+    formatUnits(BigInt(amount), decimals)
+      .replace(/(\.\d*?)0+$/, '$1')
+      .replace(/\.$/, '');
+  return [
+    ...row.transfers.flatMap((one, k): Passed[] =>
+      one.direction === 'self' || one.token.decimals === null
+        ? []
+        : [
+            {
+              ...base,
+              id: `wallet:${base.hash}:${k}`,
+              asset: one.token.symbol ?? `${one.token.address.slice(0, 6)}…${one.token.address.slice(-4)}`,
+              amount: units(one.amount, one.token.decimals),
+              way: one.direction,
+              with: low(one.direction === 'in' ? one.from : one.to),
+              sure: sure.has(low(one.token.address)),
+            },
+          ],
+    ),
+    ...row.native.flatMap((one, k): Passed[] =>
+      one.direction === 'self' || !native
+        ? []
+        : [
+            {
+              ...base,
+              id: `wallet:${base.hash}:native:${k}`,
+              asset: native.symbol,
+              amount: units(one.amount, native.decimals),
+              way: one.direction,
+              with: low(one.direction === 'in' ? one.from : one.to),
+              sure: true,
+            },
+          ],
+    ),
+  ];
+}
+
+const passageOn = perKey((key) => {
+  const [chain = '', address = '', ...tokens] = key.split(' ');
+  const chainId = Number(chain);
+  return read<{ value: Passage; asOf: string }>(
+    `next-passage:${key}`,
+    async (signal) => {
+      const explorer = createExplorerApi(api.read());
+      const { name } = networkLabel(chainId);
+      const coin = nativeCurrency(chainId);
+      const rows: Row[] = [];
+      let cursor: ExplorerAddressTxsPage['nextCursor'] = null;
+      let last: ExplorerAddressTxsPage | null = null;
+      for (let page = 0; page < PAGES && (page === 0 || cursor); page++) {
+        const now = await explorer.addressTxs(chainId, address, signal, cursor ?? undefined);
+        if (!now.ok) return now;
+        rows.push(...now.data.rows);
+        [cursor, last] = [now.data.nextCursor, now.data];
+      }
+      // a page that is still to come hides everything older than the last row
+      const reach = cursor ? (rows.at(-1)?.timestamp ?? 0) * 1000 : (last?.coverage?.since ?? 0) * 1000;
+      const sure = new Set(tokens);
+      return {
+        ok: true,
+        data: {
+          value: {
+            network: name,
+            chainId,
+            from: last === null || last.asOfHeight === null ? null : reach,
+            coins: last?.coverage?.tokens ?? null,
+            rows: rows.flatMap((row) => passedOf(row, name, coin, sure)),
+          },
+          asOf: last?.asOf ?? new Date().toISOString(),
+        },
+      };
+    },
+    20_000,
+  );
+});
+/** What moved in and out of the person's wallet, on each network it uses. */
+export function passages(get: Get): { name: string; now: Answer<Passage> }[] {
+  const [user, { address }, { up }] = [get(userId), get(owner), get(venueStatus)];
+  if (user === null || address === null) return [];
+  return [...new Set([up?.chainId ?? APP_CHAIN_ID, APP_CHAIN_ID])].map((chainId) => {
+    const sure = [
+      ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),
+      ...(up?.withdrawalNetworks ?? []).filter((one) => one.chainId === chainId).map((one) => one.token),
+    ];
+    const key = [chainId, address, ...new Set(sure.map(low))].join(' ');
+    return { name: networkLabel(chainId).name, now: answered(get(passageOn(key))) };
+  });
+}
+
+// ---------------------------------------------------------------- Spending
+
+const ownMoves = mine('money-own-moves', (signal) => api.read().call(BANK_OWN_MOVES_LIST, { limit: 100 }, { signal }), 15_000);
+
+/** Where money is on its way and what came or left last, without the long lists of trades. Every list has to answer: otherwise "nothing is on its way" isn't known. */
+export const passing: Store<Answer<readonly Moved[]>> = derive((get) => {
+  const { address } = get(owner);
+  const own = spending(get) === null ? { value: [], at: Date.now() } : ownMoves(get);
+  return all([arrived(get), landings(get), left(get), departed(get), own], (came, coming, went, sent, bank) =>
+    movedOf({
+      address: low(address),
+      fills: [],
+      funding: [],
+      arrivals: came,
+      landings: coming,
+      left: went,
+      departed: sent,
+      passed: [],
+      own: bank,
+      door: null,
+    }),
+  );
+});
+
+// ---------------------------------------------------------------- all of them
+
+export interface Listed {
+  readonly moved: readonly Moved[];
+  readonly fills: readonly VenueFill[];
+  readonly funding: readonly VenueFundingPayment[];
+  readonly passages: readonly Passage[];
+  /** The lists that couldn't be read, by name. */
+  readonly gaps: readonly { readonly of: 'trading' | 'wallet' | 'spending'; readonly words: string }[];
+}
+const newest = <T>(all: readonly T[], fresh: Answer<readonly T[]>, id: (one: T) => string): T[] => {
+  const by = new Map(all.map((one) => [id(one), one]));
+  if (has(fresh)) for (const one of fresh.value) by.set(id(one), one);
+  return [...by.values()];
+};
+
+/** Everything that happened, from every list that answers. While one is still being read, the whole is. */
+export const listed: Store<Answer<Listed>> = derive((get) => {
+  const { address } = get(owner);
+  const whole = allFills(get);
+  if (address === null) return has(whole) ? LOADING : whole;
+  const gaps: Listed['gaps'][number][] = [];
+  let [waits, at, late] = [false, Infinity, false];
+  const take = <T>(one: Answer<T>, of: Listed['gaps'][number]['of'], words: string): T | null => {
+    if (has(one)) {
+      [at, late] = [Math.min(at, one.at), late || one.late === true];
+      return one.value;
+    }
+    if (one.missing === 'loading') waits = true;
+    else gaps.push({ of, words });
+    return null;
+  };
+  const trading = 'at the exchange couldn’t be read';
+  const [fills, paid] = [take(whole, 'trading', `Your trades ${trading}`), take(allFunding(get), 'trading', `Your funding ${trading}`)];
+  const came = take(arrived(get), 'trading', `Your deposits ${trading}`);
+  const coming = take(landings(get), 'trading', `Deposits on their way ${trading}`);
+  const went = take(left(get), 'trading', `Your withdrawals ${trading}`);
+  const sent = take(departed(get), 'trading', `What you sent ${trading}`);
+  const passed = passages(get).flatMap(
+    ({ name, now }) => take(now, 'wallet', `What moved in your wallet on ${name} couldn’t be read`) ?? [],
+  );
+  const bank = spending(get) !== null;
+  // without it a payment into Spending would read as money sent to a stranger
+  const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
+  const own = !bank ? [] : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
+  if (waits) return LOADING;
+  const traded = newest(fills ?? [], account.readFills(get), (one) => one.fillId);
+  const funding = newest(paid ?? [], account.funding(get), (one) => one.paymentId);
+  const moved = movedOf({
+    address: address.toLowerCase(),
+    fills: traded,
+    funding,
+    arrivals: came ?? [],
+    landings: coming ?? [],
+    left: went ?? [],
+    departed: sent ?? [],
+    passed: passed.flatMap((one) => one.rows),
+    own: own ?? [],
+    door: get(venueStatus).up?.deposit?.address ?? null,
+    till: into?.address ?? null,
+  });
+  return {
+    value: { moved, fills: traded, funding, passages: passed, gaps },
+    at: Number.isFinite(at) ? at : Date.now(),
+    ...(late ? { late } : {}),
+  };
+});

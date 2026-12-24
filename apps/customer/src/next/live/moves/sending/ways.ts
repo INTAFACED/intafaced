@@ -1,0 +1,169 @@
+/**
+ * What a move between trading and the wallet would do: what may leave, what it costs and what lands. The preview, the review and the
+ * last look before it leaves all use these sums, so they can't disagree. An amount nobody knows stops the move and is never a zero.
+ */
+import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
+import type { WithdrawWay } from '../../../../features/money/move/move-flow';
+import { PAR_ASSETS } from '../../../../features/money/screen/standing';
+import { canonicalAmount, type VenueDepositRoute } from '../../../../features/protocol/plain';
+import type { Dec } from '../../../plug';
+import type { MoneyDraft, MoneyPreview, MoneyProblem, Place, Way, Where } from '../../../plug/money';
+import { shown } from '../../orders/words';
+
+/** The exchange and the networks know dollars to a millionth. */
+const PLACES = 6;
+const CENT = dec('0.01')!;
+export const many = (amount: Dec, coin: string): string => `${shown(amount)} ${coin}`;
+/** Cut off after the sixth digit: never more than there is. */
+export const cut = (value: Scaled): Scaled => (value <= ZERO ? ZERO : value - (value % 10n ** BigInt(18 - PLACES)));
+/** " in about 5 minutes", from seconds. */
+export const about = (seconds: number | null): string => {
+  if (seconds === null) return '';
+  return seconds < 90 ? ` in about ${seconds} seconds` : ` in about ${Math.round(seconds / 60)} minutes`;
+};
+export const PLACE: Readonly<Record<Where, string>> = { trading: 'trading', wallet: 'your wallet', spending: 'Spending' };
+
+/** What a way out costs: what comes off on its way, and what the exchange takes from the account beside it. Null: it doesn't say. */
+export function costOf({ fees }: Pick<WithdrawWay, 'fees'>): { readonly networkFee: Scaled; readonly beside: Scaled } | null {
+  if (!fees.networkFee.known) return null;
+  const [networkFee, beside] = [dec(fees.networkFee.value), fees.fee.known ? dec(fees.fee.value) : ZERO];
+  return networkFee === null || beside === null || networkFee < ZERO || beside < ZERO ? null : { networkFee, beside };
+}
+
+/** What is known about taking money out of trading. */
+export interface OutFacts {
+  readonly coin: string;
+  readonly exchange: string;
+  /** What may leave, less what went out and has no answer yet. */
+  readonly may: Scaled;
+  readonly way: WithdrawWay;
+  /** It is the first of the ways out that the exchange offers: that one carries the plain name. */
+  readonly first: boolean;
+  /** Their wallet shows what lies on that network. */
+  readonly hidden: boolean;
+  /** Some of the money stands behind open positions. */
+  readonly held: boolean;
+}
+/** What is known about putting money in. */
+export interface InFacts {
+  readonly coin: string;
+  readonly exchange: string;
+  readonly route: VenueDepositRoute;
+  readonly network: string;
+  readonly may: Scaled;
+  readonly gas: { readonly coin: string; readonly has: Scaled };
+}
+type Off = NonNullable<Way['off']>;
+
+export const wayId = (from: 'trading' | 'wallet', coin: string): string =>
+  from === 'trading' ? `trading-wallet-${coin}` : `wallet-trading-${coin}`;
+
+export function wayOut({ coin, exchange, may, way, first, hidden }: OutFacts): Way {
+  const cost = costOf(way);
+  const fee = cost && str(add(cost.networkFee, cost.beside));
+  return {
+    id: `${wayId('trading', coin)}${first ? '' : `-${way.id}`}`,
+    from: 'trading',
+    to: 'wallet',
+    asset: coin,
+    most: str(cut(may)),
+    least: cost && str(add(add(cost.networkFee, cost.beside), CENT)),
+    fee,
+    feeWords: fee === null ? `${exchange} doesn’t say what it costs right now` : `${many(fee, coin)} to ${exchange}`,
+    takes: way.arrivalSeconds,
+    needs: ['code', 'signature'],
+    legs: 1,
+    off: fee === null ? { words: `${exchange} doesn’t say what it costs right now, so nothing can leave.`, until: null } : null,
+    ...(way.network ? { network: way.network } : {}),
+    dangers:
+      hidden && way.network ? [`Your wallet app doesn’t show ${way.network}. The money is yours there, but the app won’t list it.`] : [],
+  };
+}
+export function wayIn({ coin, exchange, route, network, may, gas }: InFacts): Way {
+  const least = route.minimum ?? null;
+  return {
+    id: wayId('wallet', coin),
+    from: 'wallet',
+    to: 'trading',
+    asset: coin,
+    most: str(cut(may)),
+    least,
+    fee: '0',
+    feeWords: `The network’s own fee is paid in ${gas.coin}, from your wallet`,
+    takes: route.arrivalSeconds ?? null,
+    needs: ['signature'],
+    legs: 1,
+    off: gas.has <= ZERO ? { words: `Your wallet needs a little ${gas.coin} on ${network} first, to pay the network.`, until: null } : null,
+    network,
+    dangers: [
+      ...(least === null ? [] : [`${exchange} never credits less than ${many(least, coin)}, and it doesn’t come back.`]),
+      ...(route.warning ? [route.warning] : []),
+    ],
+  };
+}
+
+const empty = { amount: null, fee: null, arrives: null, takes: null, from: null, to: null, risk: null } as const;
+export const stopped = (field: MoneyProblem['field'], words: string, way: Way | null = null): MoneyPreview => ({
+  ...empty,
+  way,
+  problems: [{ field, words, weight: 'stops' }],
+});
+
+/** A move this road doesn't take, in one sentence. Null: it is one of the two. */
+export function notHere(draft: MoneyDraft): MoneyPreview | null {
+  if (draft.do === 'send')
+    return draft.from === 'trading'
+      ? stopped('from', 'Money leaves trading only to your own wallet. Take it there first, then send it.')
+      : stopped('to', 'Money can’t be sent to somebody from here.');
+  if (draft.from === draft.to) return stopped('to', 'Choose a different destination.');
+  if (draft.from === 'spending' || draft.to === 'spending')
+    return stopped(draft.from === 'spending' ? 'from' : 'to', 'Spending can’t be filled or emptied from here.');
+  return null;
+}
+
+/** What a draft would do on a way that is known now. */
+export function previewOf(
+  draft: Extract<MoneyDraft, { do: 'move' }>,
+  way: Way,
+  { places, held = false }: { readonly places: readonly Place[] | null; readonly held?: boolean },
+): MoneyPreview {
+  if (draft.asset !== way.asset)
+    return stopped('asset', `Only ${way.asset} goes between ${PLACE[draft.from]} and ${PLACE[draft.to]}.`, way);
+  const off: Off | null = way.off;
+  if (off) return stopped('account', off.words, way);
+  const [most, fee, least] = [dec(way.most), dec(way.fee), dec(way.least)];
+  if (most === null || fee === null) return stopped('account', 'What may leave or what it costs isn’t known right now.', way);
+  const asked = draft.amount === 'all' ? way.most : canonicalAmount(draft.amount);
+  const amount = dec(asked);
+  if (asked === null || amount === null || amount <= ZERO)
+    return stopped('amount', draft.amount === 'all' ? `Nothing in ${PLACE[draft.from]} can leave now.` : 'How much?', way);
+  if ((asked.split('.')[1] ?? '').length > PLACES) return stopped('amount', `Enter up to ${PLACES} decimal places for ${way.asset}.`, way);
+
+  const problems: MoneyProblem[] = [];
+  const say = (words: string, weight: MoneyProblem['weight']) => problems.push({ field: 'amount', words, weight });
+  if (compare(amount, most) > 0) say(`${many(str(most), way.asset)} may leave ${PLACE[draft.from]} now.`, 'stops');
+  else if (draft.from === 'trading' && amount <= fee) say(`It has to be more than the fee of ${many(str(fee), way.asset)}.`, 'stops');
+  else if (draft.from === 'wallet' && least !== null && amount < least)
+    say(`The least is ${many(str(least), way.asset)}. Less than that is never credited and doesn’t come back.`, 'stops');
+  else if (draft.from === 'trading') {
+    if (held) say('Your open positions keep less money behind them, so the exchange may close them sooner.', 'warns');
+    for (const danger of way.dangers) say(danger, 'warns');
+  }
+  const lands = amount > fee ? sub(amount, fee) : ZERO;
+  const worth = (where: Where, by: Scaled) => {
+    const place = places?.find((one) => one.where === where && one.read !== 'unknown');
+    const before = PAR_ASSETS.has(way.asset) ? dec(place?.value) : null;
+    return before === null ? null : { before: str(before), after: str(add(before, by)) };
+  };
+  return {
+    problems,
+    way,
+    amount: str(amount),
+    fee: str(fee),
+    arrives: str(lands),
+    takes: way.takes,
+    from: worth(draft.from, -amount),
+    to: worth(draft.to, lands),
+    risk: null,
+  };
+}

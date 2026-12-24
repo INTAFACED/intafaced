@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DESK_PATHS } from '../app/desk-paths';
 import { signOut } from '../features/session/page-session';
@@ -25,6 +25,13 @@ function follow(market: MarketId): void {
   url.searchParams.set('symbol', market);
   history.replaceState(null, '', url);
 }
+
+/**
+ * Every figure of the plug in plain words, at `/home?plain`: the browser walk reads there what no room shows yet, such as what the
+ * money did. Nothing leads a person to it, and it leaves with the Money room.
+ */
+const Plain = lazy(() => import('./testing/Bare').then(({ Bare }) => ({ default: Bare })));
+const plain = () => new URLSearchParams(location.search).has('plain');
 
 /** The door hears it and takes this front away. */
 const leaveAccount = () => void signOut();
@@ -53,7 +60,15 @@ export function open(): () => void {
   // before the first draw, so that nothing jumps
   const letGo = openSize('desk', FIRST);
   const root = createRoot(element);
-  root.render(<Front plug={plug} />);
+  root.render(
+    plain() ? (
+      <Suspense>
+        <Plain plug={plug} />
+      </Suspense>
+    ) : (
+      <Front plug={plug} />
+    ),
+  );
   return () => {
     root.unmount();
     letGo();

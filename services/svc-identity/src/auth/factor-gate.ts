@@ -49,12 +49,6 @@ function refuseDelegated(actor: FactorActor): void {
   }
 }
 
-export async function readSecondFactor(sql: Queryable, userId: string): Promise<boolean> {
-  const rows = FactorGateRow.array().parse(await sql`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
-  if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
-  return accountHasSecondFactor(rows[0]);
-}
-
 export async function assertMayAddFactor(sql: Queryable, userId: string, actor: FactorActor, lock: boolean): Promise<void> {
   refuseDelegated(actor);
   const rows = lock

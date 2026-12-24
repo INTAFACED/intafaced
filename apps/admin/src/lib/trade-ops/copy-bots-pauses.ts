@@ -4,9 +4,7 @@ export type PauseOp = 'pause' | 'resume';
 export const BOT_TYPES = [
   { value: 'grid', label: 'Grid' },
   { value: 'twap', label: 'TWAP' },
-  { value: 'vwap', label: 'VWAP' },
-  { value: 'pov', label: 'POV' },
-  { value: 'chase', label: 'Chase' },
+  { value: 'dca', label: 'Recurring buy' },
 ] as const;
 
 export const SCOPE_KIND_TEXT: Record<PauseScopeKind, string> = { lead: 'Lead', bot_type: 'Bot type', symbol: 'Symbol' };
