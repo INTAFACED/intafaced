@@ -56,7 +56,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await menu.getByRole('menuitem', { name: 'Buy limit here' }).click();
   await expect.poll(async () => toUnits(await ticket.inputValue()), wait).toBe(toUnits(picked));
   await fillTicket(page, draft);
-  const line = (name) => page.getByRole('button', { name });
+  const line = (name) => chart.locator('..').getByRole('button', { name });
   await expect(line(/^Draft 2,900(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
   expect(writes()).toHaveLength(0);
   expect(await entries()).toEqual([]);
