@@ -3,7 +3,9 @@ import type { VenueEndReason } from '@intafaced/venue-contracts';
 import type { ActionResult } from '../../../features/trade/plain';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
+import { moment } from '../../base/reviews';
 import type { Offered } from '../access';
+import { nextDay } from '../rest/met';
 
 export interface Refusal {
   readonly refused: string;
@@ -54,8 +56,10 @@ export function passedWords(side: 'long' | 'short', entry: string, now: string):
   return `${shown(entry)} is ${side === 'long' ? 'above' : 'below'} the price, so this ${side === 'long' ? 'buys' : 'sells'} at once, at about ${shown(now)}. It doesn’t wait for ${shown(entry)}.`;
 }
 
+/** A moment as a service writes it down. Nobody reads "2026-12-25T00:00:00.000Z". */
+const WRITTEN = /\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z/g;
 export const said = (words: string): string => {
-  const text = words.trim();
+  const text = words.trim().replace(WRITTEN, (at) => clock(at));
   if (!text) return 'Nothing was sent.';
   const first = text[0]!.toUpperCase() + text.slice(1);
   return /[.!?]$/.test(first) ? first : `${first}.`;
@@ -72,14 +76,20 @@ const OWN_WORDS: Readonly<Record<string, string>> = {
     'What rests already closes all of this position, so this order can’t go next to it. Nothing was sent. Review it again.',
   'idempotency.conflict': 'This order was already sent with other terms. Review it again.',
   'trade.trading_done': 'You are done for now, so nothing new opens. Nothing was sent.',
-  'trade.daily_loss_limit_reached': 'You reached your own loss limit for today, so nothing new opens. Nothing was sent.',
   'trade.daily_loss_unreadable': 'Today’s loss can’t be read right now, so your own limit holds. Nothing was sent.',
   'trade.cool_down_active': 'Your own pause after a loss still runs. Nothing was sent.',
 };
 
+/** Our own words for a refusal, by its code. The limit for a day also says when that day is over, on the person's own clock. */
+function ownWords(code: string | null | undefined): string | undefined {
+  if (code !== 'trade.daily_loss_limit_reached') return OWN_WORDS[code ?? ''];
+  const now = Date.now();
+  return `You reached your own loss limit for today. New trades open again ${moment(nextDay(now), now)}. Nothing was sent.`;
+}
+
 /** A refusal of our own services, in the words they gave. What an exchange that didn't answer left behind is for us, never for a person. */
 export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): Refusal {
-  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : (OWN_WORDS[answer.code ?? ''] ?? said(answer.message));
+  const words = answer.code === 'trade.venue.venue_down' ? EXCHANGE_AWAY : (ownWords(answer.code) ?? said(answer.message));
   return { refused: answer.code ?? `next.${answer.reason}`, words };
 }
 
@@ -87,9 +97,11 @@ export function refusedAs(answer: Extract<ApiResult<unknown>, { ok: false }>): R
 export function notSent(result: ActionResult): Refusal | null {
   switch (result.kind) {
     case 'outcome':
-      return result.outcome.accepted ? null : { refused: result.outcome.refusal.code, words: said(result.outcome.refusal.detail) };
+      return result.outcome.accepted
+        ? null
+        : { refused: result.outcome.refusal.code, words: ownWords(result.outcome.refusal.code) ?? said(result.outcome.refusal.detail) };
     case 'refused':
-      return { refused: result.code ?? 'next.refused', words: OWN_WORDS[result.code ?? ''] ?? said(result.message) };
+      return { refused: result.code ?? 'next.refused', words: ownWords(result.code) ?? said(result.message) };
     case 'rejected':
       return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet. Nothing was sent.' };
     case 'waiting':
