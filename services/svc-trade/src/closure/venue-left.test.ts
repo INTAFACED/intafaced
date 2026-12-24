@@ -52,9 +52,9 @@ it('counts every wallet of a person once and to the last digit', async () => {
 it('counts open trades and waiting orders, and what lies in a vault', async () => {
   const asOf = new Date(0);
   const said = await left(null, [OWN], {
-    positions: async () => ({ asOf, value: [{}, {}] as never }),
-    openOrders: async () => ({ asOf, value: [{}] as never }),
-    vaultHoldings: async () => ({ asOf, value: { positions: [{ asset: 'USDC', equity: a('7') }] } as never }),
+    positions: async () => ({ asOf, value: [{}, {}] }) as never,
+    openOrders: async () => ({ asOf, value: [{}] }) as never,
+    vaultHoldings: async () => ({ asOf, value: { positions: [{ asset: 'USDC', equity: a('7') }] } }) as never,
   });
   expect(said).toMatchObject({ positions: 2, orders: 1 });
   expect(said.balances).toContainEqual({ assetId: 'USDC', amount: '7.000001' });
