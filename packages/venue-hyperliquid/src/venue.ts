@@ -50,6 +50,7 @@ import {
   type HyperliquidTestnetOptions,
   type Json,
   type Traded,
+  numberOfOrder,
 } from './core.js';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
@@ -791,22 +792,31 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       }
       case 'cancel_orders': {
         // External: Hyperliquid's own `cancelByCloid`, one entry per order, each named by the client id the venue holds: an order
-        // this page or this stack did not place is cancelled too. The venue answers each in the order sent.
+        // this page or this stack did not place is cancelled too. An order placed on its own site often has no client id, and
+        // `cancel` takes it by the venue's number (`o`). The venue answers each in the order sent.
         const orders = Array.isArray(intent.orders) ? intent.orders : [];
         if (orders.length < 1) throw refusal(venueId, 'venue_rejected', 'a batch cancel names at least one order');
         if (orders.length > HL_CANCELS_PER_ACTION)
           throw refusal(venueId, 'not_offered', `this venue cancels at most ${HL_CANCELS_PER_ACTION} orders in one signed action`);
         const named = orders.map((o) => ({
           symbol: o?.symbol,
-          cloid: typeof o?.venueClientOrderId === 'string' ? o.venueClientOrderId.toLowerCase() : '',
+          id: typeof o?.venueClientOrderId === 'string' ? o.venueClientOrderId.toLowerCase() : '',
         }));
-        const ids = named.map((n) => n.cloid);
-        if (ids.some((id) => !/^0x[0-9a-f]{32}$/.test(id)))
-          throw refusal(venueId, 'venue_rejected', "each order in a batch cancel is named by the venue's client id (0x and 32 hex digits)");
+        const ids = named.map((n) => n.id);
+        const byNumber = ids.every((id) => numberOfOrder(id) !== null);
+        if (!byNumber && ids.some((id) => !/^0x[0-9a-f]{32}$/.test(id)))
+          throw refusal(
+            venueId,
+            'venue_rejected',
+            "the orders in a batch cancel are named all by the venue's client id (0x and 32 hex digits), or all by its own number",
+          );
         if (new Set(ids).size !== ids.length) throw refusal(venueId, 'venue_rejected', 'each order in a batch cancel is named once');
         const cancels: MsgpackValue[] = [];
-        for (const n of named) cancels.push({ asset: (await this.market(n.symbol)).asset, cloid: n.cloid });
-        return l1({ type: 'cancelByCloid', cancels });
+        for (const n of named) {
+          const { asset } = await this.market(n.symbol);
+          cancels.push(byNumber ? { a: asset, o: numberOfOrder(n.id) } : { asset, cloid: n.id });
+        }
+        return l1({ type: byNumber ? 'cancel' : 'cancelByCloid', cancels });
       }
       case 'schedule_cancel': {
         // https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/exchange-endpoint#schedule-cancel-dead-mans-switch
