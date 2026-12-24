@@ -1,0 +1,72 @@
+/** The door: one small page for every way into an account, on the Mac and on the phone. What it says and what may be done next comes from the plug's door. */
+import { useEffect, useMemo, type JSX } from 'react';
+import type { ProductProps } from '../../base/house.ts';
+import { useLive } from '../../base/use-live.ts';
+import type { Door, Person } from '../../plug/person.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { Guard } from '../columns/guard.tsx';
+import { Mark } from '../columns/mark.tsx';
+import { known } from '../columns/trail.ts';
+import { Pane, Pool } from '../glass/pool.tsx';
+import '../glass/glass.css';
+import '../glass/press.css';
+import { MarketToday } from './market.tsx';
+import { Step } from './steps.tsx';
+import './door.css';
+
+export type AtDoor = Pick<Person, 'door' | 'enter'>;
+export type In = Extract<Door, { at: 'in' }>;
+
+export default function DoorPage({
+  plug,
+  door,
+  making,
+  swap,
+  back,
+  invite,
+  goOn,
+  leave,
+}: Pick<ProductProps, 'plug'> & {
+  door: AtDoor;
+  /** They came to make an account. */ making: boolean;
+  /** To the door for the other kind of person. */ swap(): void;
+  /** Where they were: signed in, they land there again. */ back: string | null;
+  /** The invitation they came with. */ invite: string | null;
+  /** They are in, and have read what there was to read. */ goOn(at: In): void;
+  /** Looks around without signing in. */ leave(): void;
+}): JSX.Element {
+  const at = known(useLive(door.door));
+  useEffect(() => void door.enter({ do: 'open', ...(back ? { back } : {}), ...(invite ? { invite } : {}) }), [door, back, invite]);
+  // Whoever has nothing to read is on their way at once.
+  const through = at?.at === 'in' && at.codesLeft === undefined && !at.limits?.length ? at : null;
+  useEffect(() => {
+    if (through) goOn(through);
+  }, [through, goOn]);
+  const house = useMemo<House>(
+    () => ({ plug, open: () => {}, desk: leave, finds: { use: () => null as never, pick: () => {}, say: () => {} } }),
+    [plug, leave],
+  );
+  return (
+    <HouseIs.Provider value={house}>
+      <Pool calm={0.7}>
+        <div className="glass dr">
+          <header className="bar">
+            <button type="button" className="brand" aria-label="Look around without signing in" onClick={leave}>
+              <Mark />
+            </button>
+          </header>
+          <main>
+            <Pane className="dr-form" label="Your account">
+              {at ? <Step at={at} enter={door.enter} making={making} swap={swap} goOn={goOn} /> : null}
+            </Pane>
+            <Pane className="dr-market" label="The market today">
+              <Guard>
+                <MarketToday />
+              </Guard>
+            </Pane>
+          </main>
+        </div>
+      </Pool>
+    </HouseIs.Provider>
+  );
+}

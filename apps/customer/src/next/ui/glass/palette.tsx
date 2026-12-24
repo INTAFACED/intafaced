@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import type { Visit } from '../../base/house.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -39,6 +39,7 @@ import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
 import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
+import { turn } from './tuner.tsx';
 import { WouldIs, wouldOf } from './would.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import './palette.css';
@@ -82,6 +83,16 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         ],
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+    places.push({
+      id: 'colours',
+      title: 'Colours',
+      also: 'colors tones themes look dark light corners',
+      kind: 'setting',
+      go: () => {
+        if (looking) return;
+        turn(true);
+      },
+    });
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -1036,8 +1047,13 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {v.exits?.stop ? (
-          <Pair name={`Stop at ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
+          <Pair name={`Stop at ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`} t={tone(atStop(v))}>
             {cash(atStop(v), true)}
+          </Pair>
+        ) : null}
+        {atStopNear(v) ? (
+          <Pair name={`The same, filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
+            {cash(atStopNear(v), true)}
           </Pair>
         ) : null}
         {v.exits?.target ? (

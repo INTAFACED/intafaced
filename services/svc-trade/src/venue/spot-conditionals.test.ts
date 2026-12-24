@@ -50,7 +50,13 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   let url: string;
   let venueId: string;
   beforeAll(async () => {
-    ({ server, sim, url } = await startTestVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', chainId: 84532 }));
+    ({ server, sim, url } = await startTestVenueServer({
+      host: '127.0.0.1',
+      port: 0,
+      appEnv: 'test',
+      chainId: 84532,
+      cancelsPerAction: 10,
+    }));
     await seedTestVenue(sim);
     venueId = ((await (await fetch(`${url}/venue`)).json()) as { venue: { id: string } }).venue.id;
   });
@@ -71,11 +77,19 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
   let freeze: MemoryFreezeRead;
   let n = 0;
   let doorAhead = 0;
+  let engineAhead = 0;
   const id = (tag: string) => `${tag}-${(n += 1)}`;
   let SYM = '';
   let BASE = '';
   const engine = () =>
-    new VenueSpotConditionals({ door, store, keySeed: SEED, liveTier: async () => 'basic', freeze, now: () => new Date(TEST_NOW_MS) });
+    new VenueSpotConditionals({
+      door,
+      store,
+      keySeed: SEED,
+      liveTier: async () => 'basic',
+      freeze,
+      now: () => new Date(TEST_NOW_MS + engineAhead),
+    });
 
   const account = (who = owner): UserVenueAccount => ({ venueId, owner: who, subAccount: null });
   const balance = async (asset: string, who = owner) =>
@@ -156,6 +170,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       now: () => new Date(TEST_NOW_MS + doorAhead),
     } as never);
     doorAhead = 0;
+    engineAhead = 0;
     freeze = new MemoryFreezeRead();
     store = new InMemorySpotConditionalStore();
     s = engine();
@@ -254,6 +269,147 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       failure: 'your account is frozen, so our engine sent no order',
     });
     expect(await door.stored(person, spotKeys.fire(store.rows.get(frozen.conditional.id)!))).toBeNull();
+  });
+
+  describe('a stop on a coin the person goes on trading', () => {
+    /** A sale of their own, signed by their wallet: at a price above, it waits and holds the coin. */
+    const sale = async (amount: string, price: string, timeInForce: 'GTC' | 'IOC' = 'GTC') => {
+      const key = `order:${owner}:${id('own')}`;
+      await signAndSend(
+        await door.prepare(person, {
+          owner,
+          signer: { role: 'owner', address: owner },
+          intent: {
+            kind: 'place_order',
+            symbol: SYM,
+            side: 'sell',
+            type: 'limit',
+            amount: a(amount),
+            price: a(price),
+            timeInForce,
+            reduceOnly: false,
+            clientOrderKey: key,
+            builderFee: null,
+          },
+        }),
+      );
+      return key;
+    };
+    const buyers = (amount: string, price: string) =>
+      outside(buyer, { symbol: SYM, side: 'buy', type: 'limit', amount: a(amount), price: a(price), timeInForce: 'GTC' });
+    async function stopFor(quantity: string) {
+      await approveAgent();
+      const made = await s.create(person, req({ kind: 'stop_market', triggerPrice: '95', quantity }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      return () => store.rows.get(made.conditional.id)!;
+    }
+
+    // Catches: a stop for the whole holding that the exchange refuses because a part was sold or waits in another sale, so that nothing is sold.
+    it.each([
+      { what: 'all of it is still there', soldBefore: '0', waiting: [], sells: '10' },
+      { what: 'a part was sold', soldBefore: '4', waiting: [], sells: '6' },
+      { what: 'a part waits to be sold higher', soldBefore: '0', waiting: ['3'], sells: '10' },
+      { what: 'all of it waits to be sold higher', soldBefore: '0', waiting: ['10'], sells: '10' },
+      { what: 'a part was sold and the rest waits in two sales', soldBefore: '1', waiting: ['4', '5'], sells: '9' },
+    ])('sells exactly what the person still has, once: $what', async ({ soldBefore, waiting, sells }) => {
+      const row = await stopFor('10');
+      if (soldBefore !== '0') {
+        await buyers(soldBefore, '99');
+        await sale(soldBefore, '99', 'IOC');
+      }
+      const targets = [];
+      for (const [i, amount] of waiting.entries()) targets.push(await sale(amount, String(120 + i)));
+      expect((await balance(BASE)).free).toBe(a('10') - a(soldBefore) - waiting.reduce((sum, x) => sum + a(x), 0n));
+      await buyers('20', '94');
+      await printAt('94');
+      for (const worker of [s, engine(), s]) await worker.tick();
+      expect(row()).toMatchObject({ status: 'fired', failure: null });
+      expect(await order(spotKeys.fire(row()))).toMatchObject({ side: 'sell', status: 'filled', amount: a(sells), filled: a(sells) });
+      for (const key of targets) expect(await order(key)).toMatchObject({ status: 'canceled' });
+      expect(await balance(BASE)).toMatchObject({ free: a('0'), locked: a('0') });
+    });
+
+    it('takes down no more of the waiting sales than it needs, and never the target of another stop', async () => {
+      const row = await stopFor('4');
+      const [near, far] = [await sale('3', '120'), await sale('3', '130')];
+      const pair = await s.create(person, req({ kind: 'oco', takeProfitPrice: '125', triggerPrice: '80', quantity: '3' }), REGION);
+      if (pair.restsOn !== 'engine') throw new Error('expected the engine');
+      // 10 in all, 3 of them in the pair: 7 are there for stops of their own.
+      await expect(s.create(person, req({ kind: 'stop_market', triggerPrice: '95', quantity: '7.1' }), REGION)).rejects.toMatchObject({
+        code: 'trade.spot_conditional_insufficient',
+      });
+      await buyers('20', '94');
+      await printAt('94');
+      await s.tick();
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'fired' });
+      expect((await order(spotKeys.fire(row())))!.filled).toBe(a('4'));
+      expect([(await order(near))!.status, (await order(far))!.status]).toEqual(['open', 'canceled']);
+      expect(store.rows.get(pair.conditional.id)).toMatchObject({ status: 'open' });
+      expect(await order(spotKeys.leg(store.rows.get(pair.conditional.id)!, 'tp'))).toMatchObject({ status: 'open', amount: a('3') });
+    });
+
+    it.each(['routing', 'freeze'] as const)('leaves the waiting sales alone when the stop itself may not sell: %s', async (how) => {
+      const row = await stopFor('10');
+      const target = await sale('10', '120');
+      await buyers('20', '93');
+      if (how === 'routing') await stopRouting();
+      else freeze.frozenUsers.add(USER);
+      await printAt('94');
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'failed', failure: expect.stringContaining('your sales that wait were left as they are') });
+      expect(await order(target)).toMatchObject({ status: 'open', amount: a('10') });
+      expect(await door.stored(person, spotKeys.fire(row()))).toBeNull();
+    });
+
+    it('a stop whose way to the exchange breaks while it takes down a waiting sale goes on where it was, and sells once', async () => {
+      const row = await stopFor('10');
+      const target = await sale('10', '120');
+      await buyers('20', '94');
+      await printAt('94');
+      watched.downOnceAt('submit');
+      await s.tick();
+      expect(row()).toMatchObject({ status: 'firing', failure: null });
+      expect(await door.stored(person, spotKeys.fire(row()))).toBeNull();
+      const realSend = s.sendAsAgent.bind(s);
+      let lost = 0;
+      s.sendAsAgent = (async (one: never, intent: never) => {
+        const answer = await realSend(one, intent);
+        if ((intent as { kind: string }).kind !== 'cancel_orders' || lost > 0) return answer;
+        lost += 1;
+        return { kind: 'pending' };
+      }) as typeof s.sendAsAgent;
+      await s.tick();
+      expect([lost, row().status, (await order(target))!.status]).toEqual([1, 'firing', 'canceled']);
+      await s.tick();
+      await s.tick();
+      expect(row().status).toBe('fired');
+      expect((await order(spotKeys.fire(row())))!.filled).toBe(a('10'));
+      expect(await balance(BASE)).toMatchObject({ free: a('0'), locked: a('0') });
+    });
+
+    it('a stop with nothing left to sell ends after two looks, so it never sells what is bought later; a bigger one than the coin is refused', async () => {
+      await approveAgent();
+      await expect(s.create(person, req({ kind: 'stop_market', triggerPrice: '95', quantity: '10.1' }), REGION)).rejects.toMatchObject({
+        code: 'trade.spot_conditional_insufficient',
+      });
+      const row = await stopFor('10');
+      await buyers('10', '99');
+      await sale('10', '99', 'IOC');
+      for (const [ahead, status] of [
+        [10_000, 'armed'],
+        [31_000, 'armed'],
+        [40_000, 'armed'],
+        [62_000, 'cancelled'],
+      ] as const) {
+        engineAhead = ahead;
+        await s.tick();
+        expect([ahead, row().status]).toEqual([ahead, status]);
+      }
+      expect(row().cancelReason).toBe('nothing_left');
+      const other = await stopFor('0.1').catch((e: unknown) => e);
+      expect(other).toMatchObject({ code: 'trade.spot_conditional_insufficient' });
+    });
   });
 
   async function stopRouting() {

@@ -99,8 +99,8 @@ export type Door =
    * isn't in the history. Nothing happens until the person presses, because mail programs open links by themselves.
    */
   | { at: 'link'; for: 'prove email' | 'freeze' | 'new password' | 'get back in'; words: string; dead: string | null }
-  /** Typing a name. `back` is where they were: they land there again. */
-  | { at: 'name'; invite: Invite | null; back: string | null }
+  /** Typing a name. `back` is where they were: they land there again. `said`: why they are here again, such as a step that ran out. */
+  | { at: 'name'; invite: Invite | null; back: string | null; said?: string }
   /** The same words for a new and a known address: never say which it is. */
   | { at: 'code'; sentTo: string; againAt: Time; until: Time; tip?: string }
   | { at: 'password'; name: string }
@@ -109,14 +109,18 @@ export type Door =
   | { at: 'second step'; good: readonly Proof[]; until: Time; tip?: string }
   /** A device never used before. A code by mail or text, or a yes on a device that is already in. */
   | { at: 'new device'; sentTo: string | null; until: Time; tip?: string }
-  /** A new person. The rules come with the step, so that a screen makes up none of them. */
+  /**
+   * A new person, whose address is proved. The rules come with the step, so that a screen makes up none of them: `password` says what one must
+   * have. `minAge` is null where our service says it only in its answer.
+   */
   | {
       at: 'about you';
       email: string;
       countries: readonly { code: string; name: string; provinces?: readonly { code: string; name: string }[] }[];
       here: string | null;
       password: string;
-      minAge: number;
+      minAge: number | null;
+      invite: Invite | null;
     }
   /** Too many tries. */
   | { at: 'locked'; words: string; until: Time }
@@ -135,7 +139,7 @@ export interface Invite {
 }
 
 export type DoorOrder =
-  | { do: 'open'; back?: string }
+  | { do: 'open'; back?: string; invite?: string }
   /** Gives up, or goes on into the product when they are in. Only closing the sheet needs no order. */
   | { do: 'leave' }
   | { do: 'step back' }
@@ -147,6 +151,7 @@ export type DoorOrder =
   | { do: 'use a passkey'; name: string }
   | { do: 'use a wallet' }
   | { do: 'second step'; with: Proof; code?: string }
+  /** `born` as somebody types it: "24 12 1990". `usPerson` null: they haven't said, and nobody takes that for a no. */
   | {
       do: 'tell about you';
       legalName: string;
@@ -154,7 +159,7 @@ export type DoorOrder =
       country: string;
       province?: string;
       nationality: string;
-      usPerson: boolean;
+      usPerson: boolean | null;
       password: string;
     }
   /** Always the same answer, whether or not the account exists. */

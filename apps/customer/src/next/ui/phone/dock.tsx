@@ -25,6 +25,7 @@ import { baseOf, coinOf, idOf, known, pageAt, repairs, type Page } from '../colu
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
+import { turn } from '../glass/tuner.tsx';
 import { WouldIs, useWould, wouldOf } from '../glass/would.ts';
 import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
@@ -99,6 +100,18 @@ export function Dock({
         ],
       ] as [string, string, string, Page][]
     ).map(([id, title, also, page]) => ({ id, title, also, kind: 'room' as const, go: () => to(page) }));
+    places.push({
+      id: 'colours',
+      title: 'Colours',
+      also: 'colors tones themes look dark light corners',
+      kind: 'setting',
+      go: () => {
+        if (looking) return;
+        field.current?.blur();
+        clear();
+        turn(true);
+      },
+    });
     const c = new Command(plug, {
       tells: true,
       owns: true,

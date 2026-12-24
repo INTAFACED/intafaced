@@ -611,9 +611,10 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !stops.length && !targets.length && !bare.length) return 'No stop and no target is reached';
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !bare.length) return 'No stop and no target is reached';
   return [
     gone.length ? `${list(gone)} closed by force` : '',
+    i.unsure ? 'a forced close can’t be ruled out' : '',
     stops.length ? `${count(stops.length, 'stop')} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
     bare.length ? `${list(bare)} without a stop` : '',

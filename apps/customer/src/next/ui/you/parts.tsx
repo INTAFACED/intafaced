@@ -7,7 +7,7 @@ import { day, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
-import { useTuner } from '../glass/tuner.tsx';
+import { turn } from '../glass/tuner.tsx';
 import { Mark, Press, type MarkOf } from './bits.tsx';
 import { nameOf, safeOf, secondOf, stepOf } from './words.ts';
 
@@ -494,12 +494,11 @@ export function Log({ most = 40 }: { most?: number }): JSX.Element {
 // ---------------------------------------------------------------- how others see them, and how the app looks to them
 
 export function You({ go }: { go: Go }): JSX.Element {
-  const [, tune] = useTuner(false),
-    look = useLook();
+  const look = useLook();
   return (
     <div className="y-rows">
       <Name go={go} />
-      <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => tune(true)} />
+      <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
     </div>
   );

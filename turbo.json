@@ -112,6 +112,7 @@
       "outputs": [],
       "dependsOn": [
         "^build",
+        "@intafaced/address-reader#build",
         "@intafaced/exchange-contract#build",
         "@intafaced/greeks-adapter#build",
         "@intafaced/ledger-client#build",
@@ -127,6 +128,7 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/address-reader/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
@@ -153,6 +155,7 @@
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
       "dependsOn": [
         "^build",
+        "@intafaced/address-reader#build",
         "@intafaced/exchange-contract#build",
         "@intafaced/greeks-adapter#build",
         "@intafaced/ledger-client#build",
@@ -168,6 +171,7 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/address-reader/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
         "$TURBO_ROOT$/packages/ledger-client/**",
@@ -218,6 +222,7 @@
       "outputs": [],
       "dependsOn": [
         "^build",
+        "@intafaced/address-reader#build",
         "@intafaced/db#build",
         "@intafaced/events#build",
         "@intafaced/greeks-adapter#build",
@@ -230,6 +235,7 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/address-reader/**",
         "$TURBO_ROOT$/packages/db/**",
         "$TURBO_ROOT$/packages/events/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
@@ -259,6 +265,7 @@
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
       "dependsOn": [
         "^build",
+        "@intafaced/address-reader#build",
         "@intafaced/db#build",
         "@intafaced/events#build",
         "@intafaced/greeks-adapter#build",
@@ -271,6 +278,7 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/address-reader/**",
         "$TURBO_ROOT$/packages/db/**",
         "$TURBO_ROOT$/packages/events/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
@@ -345,6 +353,7 @@
       "outputs": [],
       "dependsOn": [
         "^build",
+        "@intafaced/address-reader#build",
         "@intafaced/exchange-contract#build",
         "@intafaced/greeks-adapter#build",
         "@intafaced/market-data#build",
@@ -357,6 +366,7 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/address-reader/**",
         "$TURBO_ROOT$/packages/exchange-contract/**",
         "$TURBO_ROOT$/packages/greeks-adapter/**",
         "$TURBO_ROOT$/packages/market-data/**",

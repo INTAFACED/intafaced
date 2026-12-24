@@ -859,12 +859,13 @@ export class Engine {
         p.words,
         [
           gone.length ? `${list(gone)} would be force-closed.` : '',
+          i.unsure ? 'A forced close can’t be ruled out.' : '',
           stops.length ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? 'their stops' : 'its stop'}.` : '',
           targets.length
             ? `${list(targets)} reach${targets.length > 1 ? '' : 'es'} ${targets.length > 1 ? 'their targets' : 'its target'}.`
             : '',
           bare.length ? `${list(bare)} ha${bare.length > 1 ? 've' : 's'} no stop and keep${bare.length > 1 ? '' : 's'} losing.` : '',
-          !gone.length && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
+          !gone.length && !i.unsure && !stops.length && !targets.length && !bare.length ? 'No stop and no target is reached.' : '',
         ]
           .filter(Boolean)
           .join(' '),

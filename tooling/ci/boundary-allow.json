@@ -98,6 +98,11 @@
     },
     {
       "rule": "R-host",
+      "file": "packages/address-reader/src/only-reads.test.ts",
+      "reason": "proves the two addresses the reader asks, with a fake fetch and a fake socket"
+    },
+    {
+      "rule": "R-host",
       "file": "tooling/ci/boundary-scan.mjs",
       "reason": "the rule itself"
     },

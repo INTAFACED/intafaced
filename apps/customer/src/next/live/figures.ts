@@ -153,7 +153,11 @@ const NO_FEES = { ok: true, openingFees: ZERO, closeFeeBps: ZERO, trade: null } 
  * The same where other orders fill on the way: each adds to the position, or closes a part of it, at its own price. `fills`: how many do.
  * Null where none does, or where nobody can say what it would leave behind.
  */
-export function standsWith(position: VenuePosition, orders: readonly VenueOrder[], asked: Dec): (Stands & { fills: number }) | null {
+export function standsWith(
+  position: VenuePosition,
+  orders: readonly VenueOrder[],
+  asked: Dec,
+): (Stands & { fills: number; met: NonNullable<WhatIf['positions'][number]['met']> }) | null {
   const at = dec(asked) ?? ZERO;
   const end = position.liquidationPrice.known ? dec(position.liquidationPrice.value) : null;
   const over = end !== null && (position.side === 'long' ? at <= end : at >= end);
@@ -163,10 +167,14 @@ export function standsWith(position: VenuePosition, orders: readonly VenueOrder[
   const last = path.met.at(-1);
   const profit = dec(path.net);
   if (fills === 0 || !last || profit === null) return null;
+  const met = path.met.map((one) => ({
+    what: isOwnExit(one) ? (one.trigger?.role === 'stop_loss' ? ('stop' as const) : ('target' as const)) : one.side,
+    price: one.trigger?.price ?? one.price,
+  }));
   const open = (dec(path.open) ?? ZERO) > ZERO;
-  if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills };
+  if (open || path.left) return { price, profit, ends: over && open ? 'liquidation' : null, parted: true, fills, met };
   const ends = isOwnExit(last) ? (last.trigger?.role === 'stop_loss' ? 'stop' : 'target') : null;
-  return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills };
+  return { price: last.trigger?.price ?? last.price, profit, ends, parted: true, fills, met };
 }
 
 /** Lets only so many run at once. Who is `first` goes before everybody who waits. */

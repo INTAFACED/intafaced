@@ -2,15 +2,16 @@
 import { numberWords } from '../columns/locale.ts';
 import type { JSX, ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
-import { cash, many, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
+import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
+import { forced } from '../../base/if-moved.ts';
 import { dollars } from '../sheet/figures.ts';
-import { ifAll, readNow } from '../sheet/rows.ts';
+import { ifAll, readNow, type If } from '../sheet/rows.ts';
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
 /** What lies in one place before and after: only the thing that moves, so that nobody reads the coins beside it as dollars. */
@@ -58,8 +59,13 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.exits?.stop ? (
-          <Pair name={`Stop ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
+          <Pair name={`Stop ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`} t={tone(atStop(v))}>
             {cash(atStop(v), true)}
+          </Pair>
+        ) : null}
+        {atStopNear(v) ? (
+          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
+            {cash(atStopNear(v), true)}
           </Pair>
         ) : null}
         {v.exits?.target ? (
@@ -129,14 +135,15 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         .join(', '),
     stops = of('stop'),
     targets = of('target'),
-    gone = of('liquidation'),
+    gone = forced(of('liquidation') ? [of('liquidation')] : [], x.unsure),
+    fills = onTheWay(plug, x.ends),
     // In whole dollars, as the big line says it. The third is what is left between the other two, so that they add up.
     [all, trades] = [Math.round(x.change), Math.round(x.trades)],
     sum = (v: number): string => dollars(v, 0, true);
   useLive(plug.account);
   return (
     <dl className="a-sum">
-      <Pair name="Everything" t={tone(String(all))}>
+      <Pair name="Everything, before fees" t={tone(String(all))}>
         {sum(all)}
       </Pair>
       <Pair name="Your trades" t={tone(String(trades))}>
@@ -147,14 +154,31 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
       </Pair>
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
+      {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}
       {gone ? (
         <Pair name="Closed by force" t="down">
           {gone}
         </Pair>
       ) : null}
+      {x.worst != null ? (
+        <Pair name="At worst" t="down">
+          {sum(Math.round(x.worst))}
+        </Pair>
+      ) : null}
     </dl>
   );
 }
+/** The orders that wait and fill before the prices are there: "BTC buy at 46,860". */
+export const onTheWay = (plug: Plug, ends: If['ends']): string =>
+  ends
+    .flatMap((e) =>
+      (e.met ?? []).flatMap((x) =>
+        x.what === 'buy' || x.what === 'sell'
+          ? [`${baseOf(plug, e.market)} ${x.what} at ${priced(marketsBy(plug).get(e.market) ?? null, x.price)}`]
+          : [],
+      ),
+    )
+    .join(', ');
 /** "what if everything falls 10%": the big line goes there by itself. Null for any other sentence, and beyond what it can show. */
 export function whatIf(text: string): number | null {
   const m =

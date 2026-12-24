@@ -1,0 +1,133 @@
+/**
+ * One order, told line by line from the exchange's own record: what was asked for, what filled of it and when, what it cost and made, and what a
+ * stop covers now. The receipt, a line of what happened and the phone say exactly this; only `as`, how a line is drawn, differs.
+ */
+import type { ComponentType, JSX, ReactNode } from 'react';
+import { cmp, mul, round, sub } from '../../base/dec.ts';
+import type { Dec, Exit, Market, MarketId, OrderRecord, Time } from '../../plug.ts';
+import { cash, many, priced, tone, useKnown, useMarket, usePlug } from './kit.tsx';
+import { costs, gets } from './cents.ts';
+import { timeWords } from './locale.ts';
+import { closed, countsWords, worthOf, type Made } from './made.ts';
+import { baseOf } from './trail.ts';
+
+type As = ComponentType<{ name: ReactNode; children: ReactNode }>;
+
+const askedWords = (a: NonNullable<OrderRecord['asked']>, b: string, m: Market | null): string => {
+  // The exchange writes an exit on the whole trade, whatever its size becomes, with size 0.
+  const much = cmp(a.size, '0') > 0 ? `${many(a.size, 8)} ${b}` : 'all of it';
+  if (a.trigger) return `${much} once it reaches ${priced(m, a.trigger)}`;
+  return a.price ? `${much} at ${priced(m, a.price)} or better` : `${much} at market`;
+};
+const OVER = { cancelled: 'was cancelled', refused: 'was turned down', expired: 'ran out of time', failed: 'didn’t go through' } as const;
+/** The heading of one that filled nothing. Null: something did, or nobody can say. */
+export const idleTitle = (r: OrderRecord | null): string | null =>
+  !r || r.did || !r.state || r.state === 'filled' ? null : r.state === 'waits' ? 'It waits for your price' : `It ${OVER[r.state]}`;
+
+/** The one large figure of an order: what a close made, what a sale brought, else what it was worth. Null: it is still being read. */
+export function figureOf(made: Made): JSX.Element | null {
+  const r = made.record!;
+  if (closed(r)) return made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : null;
+  if (r.arrives?.asset === 'USDC') return <>{gets(r.arrives.amount)}</>;
+  const worth = worthOf(r.size, r.price);
+  return worth ? <>{cash(worth)}</> : null;
+}
+/** When, and what the figure counts. */
+export const underOf = (made: Made, at: string): string => `${at}${made.amount && closed(made.record!) ? ` · ${countsWords(made)}` : ''}`;
+
+/** `got` and `closes`: what the page that sent it knows, which stands until the exchange's list has the order. */
+export function OrderRows({
+  market,
+  made,
+  got,
+  closes = made.record !== null && closed(made.record),
+  as: One,
+}: {
+  market: MarketId;
+  made: Made;
+  got?: { size: Dec; price: Dec | null };
+  closes?: boolean;
+  as: As;
+}): JSX.Element {
+  const plug = usePlug(),
+    m = useMarket(market),
+    b = baseOf(plug, market),
+    r = made.record,
+    size = r?.size ?? got?.size ?? '0',
+    price = r?.price ?? got?.price ?? null,
+    some = cmp(size, '0') > 0,
+    all = r?.asked?.size,
+    part = some && !!all && cmp(all, size) > 0,
+    rests = r?.state === 'waits',
+    worth = worthOf(size, price),
+    reading = <span className="old">being read</span>;
+  return (
+    <>
+      {r?.asked ? (
+        <One name="You asked for">{askedWords(r.asked, b, m)}</One>
+      ) : made.reads ? (
+        <One name="You asked for">{reading}</One>
+      ) : null}
+      <One name="Filled">
+        {some
+          ? `${many(size, 8)} ${part ? `of ${many(all, 8)} ` : ''}${b}${price ? ` at ${priced(m, price)}` : ''}`
+          : rests
+            ? 'nothing yet'
+            : 'nothing'}
+      </One>
+      {r && r.fills.length > 1 && r.at - r.from >= 1000 ? (
+        <One name={`In ${r.fills.length} parts`}>{`${timeWords(r.from)} to ${timeWords(r.at)}`}</One>
+      ) : null}
+      {part && r?.state && r.state !== 'filled' ? (
+        <One name={`The other ${many(sub(all, size), 8)} ${b}`}>{r.state === 'waits' ? 'still waits' : OVER[r.state]}</One>
+      ) : null}
+      {r?.why ? <One name="Why">{r.why}</One> : null}
+      {worth && closes ? <One name="Worth">{cash(worth)}</One> : null}
+      {r?.did ? (
+        <One name="Fee">{r.fee.asset === 'USDC' ? costs(r.fee.amount) : `${many(r.fee.amount, 8)} ${r.fee.asset}`}</One>
+      ) : some && made.reads ? (
+        <One name="Fee">{reading}</One>
+      ) : null}
+      {r?.arrives && r.arrives.asset !== 'USDC' ? <One name="You got">{`${many(r.arrives.amount, 8)} ${r.arrives.asset}`}</One> : null}
+      {made.alone ? <One name="This close alone">{cash(made.alone, true)}</One> : null}
+      {closes && !made.amount ? <One name="What it made">{reading}</One> : null}
+    </>
+  );
+}
+
+/** How much of the trade that is open now a stop closes, and where. `since`: only if it is still the trade of that moment. `over`: what stands above it. */
+export function GuardedNow({
+  market,
+  since,
+  over,
+  as: One,
+}: {
+  market: MarketId;
+  since?: Time;
+  over?: ReactNode;
+  as: As;
+}): JSX.Element | null {
+  const plug = usePlug(),
+    m = useMarket(market),
+    b = baseOf(plug, market),
+    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
+  if (!p || (since !== undefined && (p.openedAt === null || since < p.openedAt))) return null;
+  const several = (what: 'stop' | 'target'): boolean =>
+      new Set(p.guards?.filter((g) => g.kind === what && g.state === 'armed').map((g) => g.trigger)).size > 1,
+    covers = (exit: Exit, what: 'stop' | 'target'): ReactNode => {
+      if (exit.covers !== undefined && cmp(exit.covers, '0') === 0) return <span className="warn">nothing, it closes by force first</span>;
+      const at = `${several(what) ? 'first at' : 'at'} ${priced(m, exit.trigger)}`;
+      if (exit.covers === undefined) return `all of it, ${at}`;
+      const much = `${many(round(mul(exit.covers, p.size, 'half-up'), 8, 'half-up'), 8)} of ${many(p.size, 8)} ${b}, ${at}`;
+      return what === 'stop' ? <span className="warn">{much}</span> : much;
+    };
+  return (
+    <>
+      {over}
+      <One name="Protected now">
+        {p.stop ? covers(p.stop, 'stop') : p.guardsRead === 'known' ? <span className="warn">nothing, it has no stop</span> : 'not read'}
+      </One>
+      {p.target ? <One name="Target">{covers(p.target, 'target')}</One> : null}
+    </>
+  );
+}

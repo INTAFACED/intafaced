@@ -127,3 +127,44 @@ it('opens a pasted public address on the page that shows it, and keeps it out of
   box.run(box.read().rows[0]);
   expect(opened.mock.calls).toEqual([[`/walk-away#${address}`, '_blank', 'noopener,noreferrer']]);
 });
+
+// Catches: somebody who sets "if eth closes the hour below 1400, close it" instead of a stop and leaves, without having read that it only asks.
+it('says before a rule is set that nothing is sent without a yes', () => {
+  const box = new Command(
+    {
+      ...plug,
+      waits: {
+        ...live([]),
+        look: () => ({
+          ask: {
+            line: '',
+            market: 'ETH-PERP',
+            when: { is: 'touch', way: 'down', price: '1400' },
+            draft: { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' },
+          },
+          words: 'ETH reaches 1,400',
+          act: 'close ETH',
+          market: 'ETH-PERP',
+          when: { is: 'touch', way: 'down', price: '1400' },
+          does: null,
+          effect: 'Loses $5.',
+          leaves: false,
+          warns: null,
+          problem: null,
+          next: [],
+          until: Date.UTC(2026, 11, 27, 12),
+          closes: null,
+        }),
+        make: vi.fn(),
+        change: vi.fn(),
+        drop: vi.fn(),
+      },
+    },
+    { here: () => 'ETH-PERP', open: () => undefined },
+  );
+  box.open();
+  box.type('if eth falls to 1400 close it');
+  expect(box.read().rows[0]?.note).toMatch(
+    /^Loses \$5\. We watch until .+, also while this page is closed\. Then we ask you: nothing is sent without your yes\. A stop needs none\.$/,
+  );
+});

@@ -18,6 +18,15 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   loss there.
 - **Its fees aren't ours.** `svc-trade` posts, collects, sweeps and compares no builder fee of an exchange that says it is
   practice (project-state decision PR #5418).
+- **A public account of the real exchange can be copied into it** (`src/copies.ts`, `src/copy.ts`, project-state decision PR #5606). It is
+  read once by `@intafaced/address-reader` and opens as a new account of the same person at its own size. Nothing they do on it can reach
+  the real one. The dollars are what was there without the open results, and each trade keeps its size, its entry and its leverage, so the
+  copy is worth what the account was worth, to a millionth. What isn't here is named, never dropped.
+  - Who has never traded here gets it by itself. Anybody else is asked, and what they had is set aside whole, not deleted.
+  - Taking the copy back puts the account from before in its place again, as it was. Orders sent before go with the person from one to the
+    other, so none of them is filled twice.
+  - The reading is the copy's key. One reading makes one copy, also when the call comes twice or the server stops in the middle.
+  - The address lies only in this file, and no log line holds it.
 - **It is no order book.** A person meets only the real book and the real trades, which `@intafaced/market-reader` reads.
   They never meet another person, and nothing they do shows in the prices anybody sees.
 - **Money adds up.** An account is a chain of entries in one SQLite file. A change is worked out on a copy, written whole, and
