@@ -207,8 +207,8 @@ describe('the machine-readable files', () => {
     }
   });
 
-  it("the grid bot and algo routes answer signed out as svc-trade's requirePrincipal does: 401 auth.required", () => {
-    const routes = REST_REFERENCE.filter((r) => /^\/api\/v1\/(bots\/grid|algo)(\/|$)/.test(r.path));
+  it("the algo routes answer signed out as svc-trade's requirePrincipal does: 401 auth.required", () => {
+    const routes = REST_REFERENCE.filter((r) => /^\/api\/v1\/algo(\/|$)/.test(r.path));
     expect(routes.map((r) => r.name)).toHaveLength(8);
     for (const route of routes) expect(signedOutOf(route), route.name).toEqual(AUTH_REQUIRED);
   });

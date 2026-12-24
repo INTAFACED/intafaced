@@ -134,6 +134,42 @@ describe('whose money it is', () => {
     ]);
   });
 
+  // Catches: one screen that counts only the side for futures beside another that counts both, under one word; and money that lies on the side for
+  // coins told as something the exchange keeps back.
+  it('counts both sides of a standard account as one sum, and says which part buys coins', async () => {
+    account('0xann', 'ann', '11.13');
+    w.answers.set(
+      'perps-account-summary:0xann',
+      ok({ asset: 'USDC-PERP', equity: '11.13', free: '9.13', usedMargin: '2', withdrawable: '9.13' }),
+    );
+    const [futures, coins] = [
+      { asset: 'USDC-PERP', free: '9.13', locked: '2', total: '11.13' },
+      { asset: 'USDC', free: '10.5', locked: '0.5', total: '11' },
+    ];
+    w.answers.set('b:0xann', ok([futures, coins]));
+    const money = await import('./index');
+    expect(money.ownAccount.read()).toMatchObject({
+      value: { equity: '11.13', inTrading: '22.13', forCoins: { all: '11', free: '10.5' } },
+    });
+    const places = money.places.read();
+    const trading = 'value' in places ? places.value.find((one) => one.where === 'trading') : null;
+    expect(trading).toMatchObject({ value: '22.13', mayLeave: '9.13' });
+    expect(trading!.stuck.map(({ words, amount }) => [words, amount])).toEqual([
+      ['On the side for coins: it buys coins, and can’t leave from there', '11'],
+      ['The exchange keeps it back', '2'],
+    ]);
+
+    // the side for coins can be empty, and then the exchange doesn't list it
+    w.answers.set('b:0xben', ok([futures]));
+    w.answers.set(
+      'perps-account-summary:0xben',
+      ok({ asset: 'USDC-PERP', equity: '11.13', free: '9.13', usedMargin: '2', withdrawable: '9.13' }),
+    );
+    w.owner.set({ address: '0xben', unknown: false });
+    w.answers.set('p:0xben:true', ok([]));
+    expect(money.ownAccount.read()).toMatchObject({ value: { inTrading: '11.13', forCoins: { all: '0', free: '0' } } });
+  });
+
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
   it('says that it doesn’t know when the exchange is silent', async () => {
     account('0xann', 'ann', '1');

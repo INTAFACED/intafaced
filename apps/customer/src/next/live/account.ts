@@ -83,15 +83,19 @@ export const summary = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),
 );
+const SLOW_MS = 15_000;
+const TERMS_MS = 60_000;
+/** The exchange answers each of these with the whole record and counts it dear. What an account is worth now comes from other reads. */
+const HISTORY_MS = 60_000;
 const history = perKey((range) =>
   own(
     (one) => `perps-account-history:${one}:${range}`,
     (from, one, signal) => from.accountHistory(one, range as VenueHistoryRange, signal),
+    HISTORY_MS,
+    SLOW_MS,
   ),
 );
 export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
-const SLOW_MS = 15_000;
-const TERMS_MS = 60_000;
 export const funding = own<VenueFundingPayment[]>(
   (one) => `next-funding:${one}`,
   (from, one, signal) => from.fundingPayments(one, since, signal),

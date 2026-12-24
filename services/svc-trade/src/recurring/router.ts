@@ -11,7 +11,7 @@ import {
   RECURRING_UPDATE,
 } from '@intafaced/contracts/trade-recurring-procedures';
 import { TradeError } from '../spot/types.js';
-import { trpcRefusalOf } from '../grid/bot-rest.js';
+import { trpcRefusalOf } from './bot-rest.js';
 import { RecurringError, type RecurringBuys } from './recurring-buys.js';
 
 const VERIFICATION_CODES = new Set(['trade.bots_verification_insufficient', 'trade.bots_verification_level_not_set']);

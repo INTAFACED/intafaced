@@ -7,7 +7,7 @@ import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account
 import type { ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
 import { num, UNKNOWN } from '../../../data';
 import { dec, str, sub } from '../../../data/decimal';
-import type { ApiClient, ApiResult } from '../../../shared/api';
+import { wentNowhere, type ApiClient, type ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { createEmbeddedWalletApi } from '../embedded-wallet/embedded-wallet-api';
 import { clientRefusal } from '../embedded-wallet/use-embedded-wallet';
@@ -99,7 +99,7 @@ export function PqMoneyIn(props: {
       intent: { kind: 'usd_send', destination, asset: ASSET, amount: value, sendKey },
     });
     if (!prepared.ok) {
-      if (!outcomeUnknown(prepared.reason)) forget();
+      if (!outcomeUnknown(prepared.reason) && !wentNowhere(prepared)) forget();
       return refused(prepared);
     }
     let signature = { digest: prepared.data.prepared.digest, signature: '0x', signedBy: owner };
@@ -115,7 +115,7 @@ export function PqMoneyIn(props: {
     }
     const submitted = await venue.submit(prepared.data.actionKey, signature);
     if (!submitted.ok) {
-      if (!outcomeUnknown(submitted.reason)) forget();
+      if (!outcomeUnknown(submitted.reason) && !wentNowhere(submitted)) forget();
       return refused(submitted);
     }
     const outcome = submitted.data.outcome;

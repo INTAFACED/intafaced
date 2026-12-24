@@ -2,7 +2,7 @@ import { expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
-import { venueInfo } from './venue.mjs';
+import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 
 // Where a person presses and reads in the new front (apps/customer/src/next), each thing once. A new screen changes this file and
 // leaves the walks (next-front-venue.pw.mjs) as they are: they say what a person can do and which amounts are true. Nothing in
@@ -38,6 +38,8 @@ export async function expectSignedIn(page, { handle }) {
   await expect(windowOf(page)).toHaveCount(0);
 }
 
+/** Room for a whole step: it opens the desk, looks at the money and comes back. The heaviest one spent 7,900 of the TEST venue's 20,000. */
+const STEP_WEIGHT = 10_000;
 const ticket = (page) => page.getByRole('form', { name: /^Order for / });
 const reviewButton = (page) => ticket(page).locator('button[type="submit"]');
 /**
@@ -48,6 +50,7 @@ export async function openToTrade(page, who, privateKey) {
   const { chainId } = await venueInfo();
   const wallet = await installTestWallet(page, { chainId, privateKey });
   await signIn(page, who, '/verification');
+  await testVenueMinuteHasRoom(STEP_WEIGHT);
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
   // Where the review will stand, the ticket puts the one step that is missing. A review that can be pressed is the yes:

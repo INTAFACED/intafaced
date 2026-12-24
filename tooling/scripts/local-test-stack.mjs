@@ -161,7 +161,7 @@ import {
   localPgOsUser,
   DEFAULT_SERVICES,
 } from './local-test-state.mjs';
-import { lostAccountFiles, pgDurable, pgServerFlags, retireAccountFiles } from './local-test-db-state.mjs';
+import { lostAccountFiles, pgDurable, pgServerFlags, pgTuningFlags, retireAccountFiles } from './local-test-db-state.mjs';
 import { BANNER_HTML, withTestBanner } from '../../apps/customer/deployment/test-banner.mjs';
 import { profileOff, stackProfile } from './local-stack-profile.mjs';
 
@@ -633,7 +633,7 @@ function ensurePostgres(secrets) {
         '-l',
         path.join(P.logs, 'postgres.log'),
         '-o',
-        `-p ${PORTS.postgres} -h ${HOST} -k ${P.run} ${pgServerFlags()}`.trim(),
+        `-p ${PORTS.postgres} -h ${HOST} -k ${P.run} ${pgServerFlags()} ${pgTuningFlags()}`.replace(/\s+/g, ' ').trim(),
         '-w',
         'start',
       ],
@@ -1306,7 +1306,7 @@ function commonEnv(secrets, name, port) {
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     DATABASE_SSL: 'false',
-    DATABASE_POOL_MAX: '4',
+    DATABASE_POOL_MAX: '2',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
     EDGE_PRINCIPAL_PUBLIC_KEY: edgePrincipalPublicKeyFromPrivate(secrets.edgePrincipalPrivateKey),

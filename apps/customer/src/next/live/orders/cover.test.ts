@@ -183,6 +183,19 @@ describe('the stop on the exchange is the truth', () => {
     expect(stops(x)).toEqual(['0.2 at 48000']);
   });
 
+  // Catches: "your position has no stop" while the older one still stands, so that its owner sets a second one over it.
+  it('names only the added part when the exchange turns its stop down and the older one stands', async () => {
+    const x = exchange();
+    const tab = await holding(x);
+    const made = await reviewed(tab, adds('as meant'));
+    x.faults.set(BTC, 'stops');
+    const answer = await sent(tab, made);
+    expect(answer).toMatchObject({ result: 'accepted', filled: '0.2', protected: false });
+    const told = answer.result === 'accepted' ? (answer.parts ?? []).map((one) => one.words) : [];
+    expect(told.at(-1)).toBe('The 0.2 BTC this order added has no stop: No stop today.');
+    expect([x.held(BTC), stops(x)]).toEqual(['0.6', ['0.4 at 48000']]);
+  });
+
   it('never says it when the account can not be read afterwards', async () => {
     const x = exchange();
     const tab = await holding(x);

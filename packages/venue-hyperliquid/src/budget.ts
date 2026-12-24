@@ -44,7 +44,7 @@ interface Spent {
 }
 
 export interface BudgetRefusal {
-  readonly reason: 'background_share_spent' | 'box_limit' | 'account_share_spent';
+  readonly reason: 'background_share_spent' | 'box_limit' | 'account_share_spent' | 'nobody_waits';
   readonly retryInMs: number;
 }
 
@@ -89,7 +89,8 @@ export class WeightBudget {
   async admit(
     lane: VenueLane,
     user: string | null,
-    weight: number,
+    /** `wanted` is asked each time just before room is taken: a read nobody waits for any more takes none. */
+    { weight, wanted = () => true }: { readonly weight: number; readonly wanted?: () => boolean },
   ): Promise<{ ok: true; entry: Spent } | { ok: false; refusal: BudgetRefusal }> {
     const who = user === null ? null : user.toLowerCase();
     const startMs = this.clock().getTime();
@@ -98,6 +99,7 @@ export class WeightBudget {
       const maxAttempts = Math.ceil(this.budget.waitMs / 50) + 2;
       let lastRefusal: BudgetRefusal | null = null;
       for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        if (!wanted()) return { ok: false, refusal: { reason: 'nobody_waits', retryInMs: 0 } };
         const refusal = this.check(lane, who, weight);
         if (refusal === null) {
           const entry: Spent = { atMs: this.clock().getTime(), weight, user: who, lane };

@@ -12,6 +12,7 @@ const DAY_MS = 86_400_000;
 /** The sizes a screen may ask about, in the quote currency. */
 const SIZES = ['1000', '5000', '10000', '25000', '50000', '100000', '250000', '500000', '1000000'] as const;
 const IN_BPS = dec('10000')!;
+const HALF = dec('0.5')!;
 
 /** How much worse than the best price a whole order of `size` fills, in basis points. Null where the book we see ends before it. */
 function costOf(levels: readonly Level[], size: Dec): Dec | null {
@@ -222,4 +223,15 @@ export function exitTold(
     // rounded down: never said to cover more than it does
     ...(bare > ZERO ? { covers: str((sub(size, bare) * SCALE) / size) } : {}),
   };
+}
+
+/**
+ * External: the exchange publishes a mark for futures only. A coin costs what it was last traded at, held between what is bid and asked for it this
+ * moment, because in a quiet market the last trade can be old. Null: nobody can say.
+ */
+export function coinPrice({ last, bid, ask }: { last?: Dec | null; bid?: Dec | null; ask?: Dec | null }): Dec | null {
+  const [was, low, high] = [dec(last), dec(bid), dec(ask)];
+  if (was === null) return low === null || high === null ? null : str(times(add(low, high), HALF));
+  if (low !== null && was < low) return str(low);
+  return str(high !== null && was > high ? high : was);
 }

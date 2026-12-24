@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-import { noopQuantClose, refuseQuantRepository, resolveQuantDb, type QuantDbEnv } from '../db-open.js';
+import { noopQuantClose, QUANT_PG_IDLE_TIMEOUT_SECONDS, refuseQuantRepository, resolveQuantDb, type QuantDbEnv } from '../db-open.js';
 import { createPostgresQuota } from './postgres.js';
 import type { QuotaGate, QuotaRepository, QuotaSeed } from './quota.js';
 
@@ -11,7 +11,7 @@ export function openQuota(
   if (!db.ok) {
     return { repository: refuseQuantRepository<QuotaRepository>(db.code, db.detail), gate: undefined, close: noopQuantClose };
   }
-  const sql = postgres(db.url, { max: db.pool, onnotice: () => undefined });
+  const sql = env.sharedSql ?? postgres(db.url, { max: db.pool, idle_timeout: QUANT_PG_IDLE_TIMEOUT_SECONDS, onnotice: () => undefined });
   const quota = createPostgresQuota(sql, { defaultProfile: options.defaultProfile, seed: options.seed });
-  return { repository: quota.repository, gate: quota.gate, close: () => sql.end({ timeout: 5 }) };
+  return { repository: quota.repository, gate: quota.gate, close: env.sharedSql ? noopQuantClose : () => sql.end({ timeout: 5 }) };
 }

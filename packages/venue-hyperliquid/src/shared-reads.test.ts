@@ -161,6 +161,70 @@ describe("an order's reads when the page has spent the room", () => {
   });
 });
 
+describe('a read whose caller left while it waited for room', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Catches: a read whose page gave up still taking the room the next person waits for (#17297), and one person's leaving
+  // stopping a read or the market listing that somebody else shares; the caller sees the same timeout, so only what is sent shows it.
+  it('is not sent, unless somebody else waits for the same one', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-24T00:00:00.000Z') });
+    let caller: AbortSignal | null = null;
+    const sent: string[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { type, user } = JSON.parse(init.body) as { type: string; user?: string };
+      sent.push(user === undefined ? type : `${type} ${user}`);
+      const listing = type === 'meta' ? { universe: [] } : { tokens: [], universe: [] };
+      return { ok: true, status: 200, text: async () => JSON.stringify(type === 'allMids' ? {} : user === undefined ? listing : []) };
+    };
+    const venue = new Probe({
+      appEnv: 'test',
+      fetch,
+      shareReads: true,
+      lane: () => 'person',
+      caller: () => caller,
+      budget: { limit: 100, background: 20, backgroundFloor: 0, orderFloor: 0, perAccount: 100, waitMs: 8_000 },
+    });
+    const fill = async () => {
+      for (let i = 0; i < 5; i += 1) await venue.read({ type: 'frontendOpenOrders', user: `0xf${i}` });
+      sent.length = 0;
+      await vi.advanceTimersByTimeAsync(55_000);
+    };
+    const readBy = (from: AbortController | null, user: string) => {
+      caller = from?.signal ?? null;
+      return venue.read({ type: 'frontendOpenOrders', user }).then(
+        () => 'answered',
+        (error: Error) => error.message,
+      );
+    };
+
+    await fill();
+    const [first, second] = [new AbortController(), new AbortController()];
+    const reads = [readBy(first, '0xa'), readBy(second, '0xb'), readBy(new AbortController(), '0xb'), readBy(null, '0xc')];
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(sent).toEqual([]);
+    first.abort();
+    second.abort();
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(sent).toEqual(['frontendOpenOrders 0xb', 'frontendOpenOrders 0xc']);
+    expect(await Promise.all(reads)).toEqual([expect.stringContaining('nobody waits for it'), 'answered', 'answered', 'answered']);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await fill();
+    const asked = new AbortController();
+    caller = asked.signal;
+    const left = venue.mids().catch(() => 'left');
+    caller = null;
+    const stays = venue.mids();
+    await vi.advanceTimersByTimeAsync(1_000);
+    asked.abort();
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect((await stays).value.size).toBe(0);
+    await left;
+  });
+});
+
 describe('the market listing while the venue does not answer', () => {
   // Catches: every caller asking for the listing again right after it failed, which spends the room that orders, positions and fills are read with (#17160); types see a refusal either way, and the budget's tests only count what they are given.
   it('many callers cost a few reads a minute, an order still asks for itself, and the listing is back soon after the venue is', async () => {
@@ -208,5 +272,118 @@ describe('the market listing while the venue does not answer', () => {
     up = true;
     now += 15_000;
     expect((await venue.mids()).value.size).toBe(1);
+  });
+});
+
+describe('the withdrawals an account signed', () => {
+  const OWNER = `0x${'a1'.repeat(20)}`;
+  const STRANGER = `0x${'b2'.repeat(20)}`;
+  const VENUE_CUTS_AT = 2_000;
+  const START = Date.parse('2026-12-24T05:00:00.000Z');
+  const hash = (n: number) => `0x${n.toString(16).padStart(64, '0')}`;
+  const deposit = (time: number) => ({ time, hash: hash(time), delta: { type: 'deposit', usdc: '1.0' } });
+  const paid = (nonce: number) => ({
+    time: nonce + 280_000,
+    hash: hash(nonce),
+    delta: { type: 'withdraw', usdc: '9.0', nonce: nonce * 1000, fee: '1.0' },
+  });
+
+  function account(ledgers: Record<string, { time: number }[]>) {
+    let now = START;
+    const starts: number[] = [];
+    const fetch: FetchLike = async (_url, init) => {
+      const { user, startTime } = JSON.parse(init.body) as { user: string; startTime: number };
+      starts.push(startTime);
+      const listed = (ledgers[user] ?? []).filter((e) => e.time >= startTime).sort((x, y) => x.time - y.time);
+      return { ok: true, status: 200, text: async () => JSON.stringify(listed.slice(0, VENUE_CUTS_AT)) };
+    };
+    const venue = new Probe({ appEnv: 'test', fetch, clock: () => new Date(now), shareReads: true });
+    const statuses = (nonces: number[], owner = OWNER) =>
+      Promise.all(
+        nonces.map(async (n) => {
+          const { value } = await venue.withdrawal({ venueId: venue.venue.id, owner, subAccount: null }, String(n));
+          return value === null ? null : `${value.status} ${value.txHash}`;
+        }),
+      );
+    return { venue, starts, statuses, tick: (ms: number) => (now += ms) };
+  }
+
+  // Catches: every withdrawal somebody ever signed costing a read of its own at each look (#17292); each answer is right either way, so only the count shows it.
+  it('are read in one go with the deposits, and one the venue has listed is not asked for again', async () => {
+    const old = Array.from({ length: 10 }, (_, i) => START - (i + 1) * 86_400_000);
+    const open = START - 60_000;
+    const ledger = old.map(paid);
+    const s = account({ [OWNER]: ledger });
+    const done = old.map((n) => `done ${hash(n)}`);
+    expect(await s.statuses([...old, open])).toEqual([...done, null]);
+    await s.venue.deposits({ venueId: s.venue.venue.id, owner: OWNER, subAccount: null });
+    expect(s.starts).toEqual([0]);
+
+    s.tick(READ_FRESH_MS.history);
+    expect(await s.statuses(old)).toEqual(done);
+    expect(s.starts).toEqual([0]);
+
+    ledger.push(paid(open));
+    expect(await s.statuses([open])).toEqual([`done ${hash(open)}`]);
+    expect(s.starts).toEqual([0, 0]);
+    expect(await s.statuses([open], STRANGER)).toEqual([null]);
+  });
+
+  // Catches: a paid withdrawal that stays pending for good, because the venue leaves the newest entries out of a long list.
+  it('one that a long list was cut before is still found, and one not paid yet is never shown as arrived', async () => {
+    const [arrived, open] = [START - 600_000, START - 60_000];
+    const busy = Array.from({ length: VENUE_CUTS_AT + 5 }, (_, i) => deposit(START - 90 * 86_400_000 + i));
+    const s = account({ [OWNER]: [...busy, paid(arrived)] });
+    expect(await s.statuses([arrived, open])).toEqual([`done ${hash(arrived)}`, null]);
+    s.tick(READ_FRESH_MS.history);
+    s.starts.length = 0;
+    expect(await s.statuses([arrived])).toEqual([`done ${hash(arrived)}`]);
+    expect(s.starts).toEqual([]);
+  });
+
+  // Catches: the newest deposits, arrivals and moves out missing without a word once the venue cuts a long list (#17298), and an entry lost or told twice where two pages meet.
+  it('stand in a list read to its end, with the deposits, arrivals and other moves out, each entry once', async () => {
+    const day = START - 90 * 86_400_000;
+    // The cut falls between two equal entries of one millisecond: both are real, and each is told once.
+    const busy = Array.from({ length: 2 * VENUE_CUTS_AT }, (_, i) => deposit(day + Math.max(i, VENUE_CUTS_AT)));
+    busy.splice(0, VENUE_CUTS_AT - 1, ...Array.from({ length: VENUE_CUTS_AT - 1 }, (_, i) => deposit(day + i)));
+    const sent = (time: number, user: string, destination: string) => ({
+      time,
+      hash: hash(time),
+      delta: { type: 'internalTransfer', usdc: '5.0', fee: '0.0', user, destination },
+    });
+    const own = {
+      time: START - 1_000,
+      hash: hash(9),
+      delta: { type: 'subAccountTransfer', usdc: '7.0', user: OWNER, destination: STRANGER },
+    };
+    const newest = [deposit(START - 4_000), sent(START - 3_000, STRANGER, OWNER), sent(START - 2_000, OWNER, STRANGER), own];
+    const ledger = [...busy, ...newest];
+    const s = account({ [OWNER]: ledger });
+    const who = { venueId: s.venue.venue.id, owner: OWNER, subAccount: null };
+
+    const deposits = (await s.venue.deposits(who)).value;
+    expect(deposits[0]?.seenAt).toEqual(new Date(START - 4_000));
+    expect(deposits).toHaveLength(busy.length + 1);
+    expect(new Set(deposits.map((d) => d.depositRef)).size).toBe(busy.length + 1);
+    expect((await s.venue.arrivals(who)).value.at(-1)).toMatchObject({ kind: 'transfer_in', arrivedAt: new Date(START - 3_000) });
+    expect((await s.venue.departures(who)).value.map((d) => d.leftAt)).toEqual([new Date(START - 2_000)]);
+    expect((await s.venue.ownMoves(who)).value.map((m) => m.movedAt)).toEqual([new Date(START - 1_000)]);
+    expect(s.starts).toHaveLength(3);
+
+    // What was read stays, so a list longer than one account's share of the venue's room still gets to its end.
+    s.tick(READ_FRESH_MS.history);
+    ledger.push(deposit(START - 500));
+    const later = (await s.venue.deposits(who)).value;
+    expect(later[0]?.seenAt).toEqual(new Date(START - 500));
+    expect(new Set(later.map((d) => d.depositRef)).size).toBe(busy.length + 2);
+    expect(s.starts).toHaveLength(4);
+  });
+
+  // Catches: a list that can't be read to its end shown as if it were whole, or asked for again and again.
+  it('are refused, not shown short, where one millisecond holds more than the venue lists', async () => {
+    const s = account({ [OWNER]: Array.from({ length: VENUE_CUTS_AT + 1 }, () => deposit(START - 1_000)) });
+    await expect(s.venue.deposits({ venueId: s.venue.venue.id, owner: OWNER, subAccount: null })).rejects.toThrow('cannot page past them');
+    expect(s.starts).toEqual([0, START - 1_000]);
   });
 });

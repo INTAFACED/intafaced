@@ -13,7 +13,6 @@ import {
   sameDecimal,
   testDeposit,
   testVenue,
-  testVenueMinuteHasRoom,
   tradePayloadHash,
   venueBalance,
   venueForThisFile,
@@ -1378,12 +1377,10 @@ test(`${J} #10 a USD-quoted pair and an equity-class market: the quote label rea
   expect((await venueRecord(owner, '/open-orders')).value).toHaveLength(openBefore);
 
   // Each desk names its quote USD.
-  await testVenueMinuteHasRoom();
   await openVenueDesk(page, who, `/trade/spot/${usd.symbol}`, walletKey);
   await expect(page.getByTestId('dk-pair')).toHaveText(`${usd.base}/USD`);
   // A second tab of the same browser, with its own TEST wallet (a page holds one wallet).
   const eqTab = await page.context().newPage();
-  await testVenueMinuteHasRoom();
   await openVenueDesk(eqTab, who, `/trade/spot/${eq.symbol}`, walletKey);
   await expect(eqTab.getByTestId('dk-pair')).toHaveText(`${eq.base}/USD`);
   await eqTab.close();
@@ -1429,7 +1426,6 @@ test(`${J} #11 the retail price improvement layer reads "Not available: priority
   await stepPicture();
 
   // The spot desk itself names nothing the venue never offers: the markets page above is the one place that says it.
-  await testVenueMinuteHasRoom();
   await openVenueDesk(page, who, `/trade/spot/${mine.open.symbol}`, walletKey);
   await expect(page.getByTestId('dk-ticker')).toBeVisible();
   await expect(page.getByRole('main')).not.toContainText('Retail price improvement');

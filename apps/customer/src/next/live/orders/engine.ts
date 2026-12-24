@@ -53,12 +53,12 @@ import {
   UNSENT,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
-import { keepLine, lookAt, owes, type KeepStep } from './keep';
+import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, leftovers, stillOpen, type Moving, type Plan, type Step } from './plan';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
-import { blank, covered, judgeClose, judgeOpen, judgeProtect, PAST_END } from './rules';
+import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, PAST_END } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import { EXCHANGE_AWAY, MOVE_UNFINISHED, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
@@ -1019,7 +1019,9 @@ export function createOrders(deps: OrdersDeps) {
       if (!now.ok) continue;
       engine ||= owes(now.facts, step);
       const seen = lookAt(now.facts, step, filled, engine);
-      if (seen.is === 'closed' || seen.is === 'covered') return say('done', keepLine(step, seen));
+      // A stop that comes too late stands, and still nobody may take it for one that works.
+      if (seen.is === 'closed' || seen.is === 'covered')
+        return say(seen.is === 'covered' && seen.end !== null ? 'refused' : 'done', keepLine(step, seen));
       open = seen.open;
       bare = seen.is === 'bare' ? bare + 1 : 0;
       if (seen.is !== 'bare' || bare < 2) continue;
@@ -1028,8 +1030,8 @@ export function createOrders(deps: OrdersDeps) {
       if (set.is === 'refused')
         return turnedDown({ ...set.refusal, words: keepLine(step, { is: 'refused', open, why: set.refusal.words }) });
       if (set.is === 'unanswered') return set;
-      const words = keepLine(step, { is: 'covered', open, by: step.at });
-      return { ...set, parts: [{ market: symbol, words, state: 'done' }] };
+      const stands = setOn(now.facts, step, open);
+      return { ...set, parts: [{ market: symbol, words: keepLine(step, stands), state: stands.end === null ? 'done' : 'refused' }] };
     }
     return say('refused', keepLine(step, { is: 'unseen', open }));
   }
@@ -1230,12 +1232,16 @@ export function createOrders(deps: OrdersDeps) {
     const size = bare === null ? null : str(least(bare, dec(exits.filled) ?? bare));
     if (size === null) return { ...answered, protected: again !== null, parts: [part(words, 'done'), ...lines] };
     const side = intent.side === 'buy' ? 'sell' : 'buy';
+    const others = again !== null && exitsOn(again.position, again.orders, 'stop_loss').length > 0;
     const set = await placeExit({ do: 'exit', words: '', role: 'stop_loss', side, size, at: stop.trigger, symbol: market }, note);
     if (set.is === 'unanswered') return set;
     const second =
       set.is === 'taken'
         ? part(`The stop at ${shown(stop.trigger)} was set on its own.`, 'done')
-        : part(`Your position has no stop: ${set.refusal.words}`, 'refused');
+        : part(
+            `${others ? `The ${shown(size)} ${coinOf(market)} this order added` : 'Your position'} has no stop: ${set.refusal.words}`,
+            'refused',
+          );
     return { ...answered, protected: set.is === 'taken', parts: [part(words, 'done'), ...lines, second] };
   }
 

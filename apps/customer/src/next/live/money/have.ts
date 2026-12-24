@@ -25,6 +25,8 @@ export interface Trading {
   readonly coins: readonly Coin[];
   /** What may leave today. Null: that couldn't be read. */
   readonly leaves: Dec | null;
+  /** Of the dollars: those on the exchange's side for coins, where it keeps two sides apart. They buy coins, and leave only from the other side. */
+  readonly forCoins?: Dec | undefined;
   /** Play money never leaves. */
   readonly practice: boolean;
   /** What the exchange holds beside the account and we don't count. Null: whether there is any couldn't be read. */
@@ -174,6 +176,9 @@ export function haveOf(seen: Seen, now: number): Have {
       stuck.push({ why, words, amount: str(amount), until: null, ...(list && list.length > 0 ? { parts: list } : {}) });
       left = sub(left, amount);
     };
+    const aside = least(left, dec(own.forCoins ?? '0') ?? ZERO);
+    if (!own.practice && leaves !== null && aside > ZERO)
+      hold('other', 'On the side for coins: it buys coins, and can’t leave from there', aside);
     if (own.practice) hold('other', 'Play money. It can’t leave', left);
     else if (leaves === null) {
       hold('check', UNSAID, left);
