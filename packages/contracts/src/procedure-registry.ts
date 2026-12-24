@@ -1841,6 +1841,7 @@ const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
 
 const part_trade_account_copy_procedures: readonly ProcedureRecord[] = [
   m_trade_account_copy_procedures.ACCOUNT_COPY_GET,
+  m_trade_account_copy_procedures.ACCOUNT_COPY_BOOKS,
   m_trade_account_copy_procedures.ACCOUNT_COPY_READ,
   m_trade_account_copy_procedures.ACCOUNT_COPY_TAKE,
   m_trade_account_copy_procedures.ACCOUNT_COPY_CLEAR,

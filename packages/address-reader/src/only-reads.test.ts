@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { questionBody, readAddress, streamMessage, type Question, type Stream } from './door.js';
+import { marketMessage, questionBody, readAddress, streamMessage, type Question, type Stream } from './door.js';
 import { ADDRESS, FakeExchange } from './fake-exchange.testkit.js';
 import * as gives from './index.js';
 
@@ -59,6 +59,11 @@ it('asks only the closed list, and nothing a caller adds travels with it', () =>
     expect(() => streamMessage('subscribe', { of, address: ADDRESS } as never)).toThrow('does not listen to this');
   }
   expect(() => streamMessage('post' as never, { of: 'coins', address: ADDRESS })).toThrow('does not send this');
+  expect(JSON.parse(marketMessage('subscribe', { of: 'trades', coin: 'BTC', ...extra }))).toEqual({
+    method: 'subscribe',
+    subscription: { type: 'trades', coin: 'BTC' },
+  });
+  expect(() => marketMessage('post' as never, { of: 'trades', coin: 'BTC' })).toThrow('does not send this');
 });
 
 it('takes only an address for an address, and never says in an error what was typed', () => {
