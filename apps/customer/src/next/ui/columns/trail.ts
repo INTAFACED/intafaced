@@ -43,6 +43,8 @@ export type Page =
       at?: Dec;
       stop?: Dec;
       target?: Dec;
+      /** In dollars, instead of an amount: what it may lose at its stop, which gives its size. Empty: as a share of what they trade with. */ risk?:
+        Dec | '';
     }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
