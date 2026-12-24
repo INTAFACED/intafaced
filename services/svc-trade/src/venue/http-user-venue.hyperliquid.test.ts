@@ -57,10 +57,12 @@ describe('the long lists of accounts', () => {
       side: 'buy',
       price: '60000.5',
       amount: '0.1',
+      realisedPnl: '4.9',
+      ...(i === 7 ? { settledPnl: '5' } : {}),
       filledAt: new Date(i * 1_000).toISOString(),
     }));
 
-  // Catches: one person's trades shown to another who asks right after, and a list kept with an old time.
+  // Catches: one person's trades shown to another who asks right after, a list kept with an old time, and a booked result lost on the way.
   it('are read out once for each account, and nobody gets the list of another', async () => {
     let now = 0;
     const said = vi.fn(async (url: URL | RequestInfo, init?: RequestInit) => {
@@ -77,6 +79,7 @@ describe('the long lists of accounts', () => {
     expect(new Set(mine.value.map((f) => f.fillId.split('-')[0]))).toEqual(new Set(['0x01']));
     expect(new Set(theirs.value.map((f) => f.fillId.split('-')[0]))).toEqual(new Set(['0x02']));
     expect(again.value).toBe(mine.value);
+    expect(again.value.slice(6, 8).map((f) => f.realisedPnl && formatAmount(f.realisedPnl))).toEqual(['4.9', '5']);
     expect(again.asOf).toEqual(new Date(3_000));
     expect(venueWireText(theirs)).toBe(JSON.stringify(encodeVenueWire(theirs)));
   });

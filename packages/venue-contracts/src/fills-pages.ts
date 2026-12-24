@@ -1,19 +1,31 @@
+import { isLastingWire, lastingWire } from './user-venue-wire.js';
 import { VenueRefusalError, type AsOf, type UserVenueFill } from './user-venue.js';
 
 export interface UserVenueFillsPage extends AsOf<readonly UserVenueFill[]> {
   readonly more?: boolean;
 }
 
+/** What a single page came to, for a page that can't change any more: open pages ask for the same one again and again. */
+const alone = new WeakMap<UserVenueFillsPage['value'], UserVenueFillsPage['value']>();
+
 export async function readFillPages(
   venueId: string,
   page: (since: Date) => Promise<UserVenueFillsPage>,
   since: Date,
 ): Promise<AsOf<readonly UserVenueFill[]>> {
+  const told = ({ venueId: id, asOf, reportedAt }: UserVenueFillsPage, value: UserVenueFillsPage['value']) => ({
+    venueId: id,
+    asOf,
+    value,
+    ...(reportedAt !== undefined ? { reportedAt } : {}),
+  });
   const seen = new Map<string, UserVenueFill>();
   let from = since;
   let first: UserVenueFillsPage | null = null;
   for (;;) {
     const answer = await page(from);
+    const before = first === null && answer.more !== true ? alone.get(answer.value) : undefined;
+    if (before) return told(answer, before);
     first ??= answer;
     let last = from.getTime();
     let added = 0;
@@ -33,16 +45,7 @@ export async function readFillPages(
       });
     from = new Date(last);
   }
-  // One page that is in order already stays the list it came as.
-  let latest = Number.NEGATIVE_INFINITY;
-  const inOrder =
-    first.more !== true &&
-    seen.size === first.value.length &&
-    first.value.every((f) => {
-      const inTurn = f.filledAt.getTime() >= latest;
-      latest = f.filledAt.getTime();
-      return inTurn;
-    });
-  const value = inOrder ? first.value : [...seen.values()].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
-  return { venueId: first.venueId, asOf: first.asOf, value, ...(first.reportedAt !== undefined ? { reportedAt: first.reportedAt } : {}) };
+  const value = [...seen.values()].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime());
+  if (first.more !== true && isLastingWire(first.value)) alone.set(first.value, lastingWire(value));
+  return told(first, value);
 }
