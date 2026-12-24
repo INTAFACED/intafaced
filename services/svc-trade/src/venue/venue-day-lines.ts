@@ -135,13 +135,17 @@ export function pastOf(known: Past | undefined, days: readonly Candle[], now: nu
  * a pace: those never read first, the most traded of them first, then those whose home exchange has closed since, then the
  * oldest, and nothing while every line is fresh. The price at that close comes from the same read, which reaches back to it.
  *
- * Beside that it reads the days of one market a pace: all of them once, and after that only the day that just ended.
+ * The same pace reads every market's days: all of them once, a page at a time, and after that only the day that just ended. When a
+ * line and a page of days are both due they take turns, so a pace never costs more than one read.
  */
 export class VenueDayLines implements DayLinesReader {
   private venueId: string | null = null;
   private lines = new Map<string, KeptLine>();
   private readonly tried = new Map<string, number>();
   private readonly triedDays = new Map<string, number>();
+  /** The pages of a market's days read so far. What is known of it is kept only once they reach its first day. */
+  private readonly pages = new Map<string, { today: number; days: readonly Candle[] }>();
+  private daysLast = false;
   private listed: { at: number; symbols: readonly string[]; closedAt: ReadonlyMap<string, Date> } | null = null;
 
   constructor(private readonly deps: { door: Door; store: DayLineStore; now: () => Date }) {}
@@ -172,63 +176,72 @@ export class VenueDayLines implements DayLinesReader {
   }
 
   async tick(): Promise<void> {
-    try {
-      await this.readLine();
-    } finally {
-      await this.readDays();
-    }
+    const { symbols, closedAt } = await this.list();
+    const at = this.deps.now().getTime();
+    const line = this.nextOf(symbols, closedAt, at);
+    const days = this.nextDaysOf(symbols, at);
+    this.daysLast = days !== null && (line === null || !this.daysLast);
+    if (this.daysLast && days !== null) await this.readDays(days, at);
+    else if (line !== null) await this.readLine(line, closedAt.get(line), at);
   }
 
-  private async readDays(): Promise<void> {
-    const { symbols } = await this.list();
-    const at = this.deps.now().getTime();
-    const today = Math.floor(at / DAY_MS) * DAY_MS;
-    const endOf = (symbol: string) => {
-      const past = this.lines.get(symbol)?.here;
-      return past ? Date.parse(past.firstDay) + past.close.length * DAY_MS : 0;
-    };
+  private endOfDays(symbol: string): number {
+    const past = this.lines.get(symbol)?.here;
+    return past ? Date.parse(past.firstDay) + past.close.length * DAY_MS : 0;
+  }
+
+  /** Those never read come first, the most traded of them before the others. */
+  private nextDaysOf(symbols: readonly string[], now: number): string | null {
+    const today = Math.floor(now / DAY_MS) * DAY_MS;
     const due = symbols.filter(
-      (symbol) => this.lines.has(symbol) && endOf(symbol) < today && at - (this.triedDays.get(symbol) ?? 0) >= RETRY_DAYS_MS,
+      (symbol) => this.lines.has(symbol) && this.endOfDays(symbol) < today && now - (this.triedDays.get(symbol) ?? 0) >= RETRY_DAYS_MS,
     );
-    // Those never read come first, the most traded of them before the others.
-    const next = due.find((symbol) => endOf(symbol) === 0) ?? due[0];
-    if (next === undefined || this.venueId === null) return;
-    this.triedDays.set(next, at);
-    const known = this.lines.get(next)?.here;
-    const days = known ? await this.lastDays(next, (today - endOf(next)) / DAY_MS + 1) : await this.allDays(next, today);
+    return due.find((symbol) => this.endOfDays(symbol) === 0) ?? due[0] ?? null;
+  }
+
+  private async readDays(symbol: string, at: number): Promise<void> {
+    const today = Math.floor(at / DAY_MS) * DAY_MS;
+    this.triedDays.set(symbol, at);
+    const known = this.lines.get(symbol)?.here;
+    const days = known ? await this.lastDays(symbol, (today - this.endOfDays(symbol)) / DAY_MS + 1) : await this.nextPage(symbol, today);
+    if (days === null) return void this.triedDays.delete(symbol);
     const past = pastOf(known, days, at);
-    const line = this.lines.get(next);
-    if (!past || !line) return;
+    const line = this.lines.get(symbol);
+    if (!past || !line || this.venueId === null) return;
     const kept = { ...line, here: past };
-    this.lines.set(next, kept);
-    await this.deps.store.save(this.venueId, next, kept);
+    this.lines.set(symbol, kept);
+    await this.deps.store.save(this.venueId, symbol, kept);
   }
 
   private async lastDays(symbol: string, limit: number): Promise<readonly Candle[]> {
     return (await this.deps.door.marketCandles({ symbol, interval: '1d', limit })).value;
   }
 
-  private async allDays(symbol: string, today: number): Promise<readonly Candle[]> {
-    let all = await this.lastDays(symbol, FIRST_PAGE_DAYS);
-    let from = today + DAY_MS - FIRST_PAGE_DAYS * DAY_MS;
-    while (all[0] && all[0].baseVolume > 0n && all[0].openAt.getTime() - from < BEFORE_IT_BEGAN_MS) {
-      const openBefore = all[0].openAt;
-      const { value } = await this.deps.door.marketCandles({ symbol, interval: '1d', limit: PAGE_DAYS, openBefore });
-      const older = value.filter((c) => c.openAt < openBefore);
-      if (older.length === 0) break;
-      all = [...older, ...all];
-      from = openBefore.getTime() - PAGE_DAYS * DAY_MS;
+  /** Reads one page further back, and gives every day of the market once a page reaches the first. */
+  private async nextPage(symbol: string, today: number): Promise<readonly Candle[] | null> {
+    // A page read before midnight holds a day that wasn't over yet, so the next day begins again.
+    const read = this.pages.get(symbol);
+    const have = read?.today === today ? read.days : [];
+    const openBefore = have[0]?.openAt;
+    const page = openBefore
+      ? (await this.deps.door.marketCandles({ symbol, interval: '1d', limit: PAGE_DAYS, openBefore })).value.filter(
+          (c) => c.openAt < openBefore,
+        )
+      : await this.lastDays(symbol, FIRST_PAGE_DAYS);
+    const days = [...page, ...have];
+    const from = openBefore ? openBefore.getTime() - PAGE_DAYS * DAY_MS : today + DAY_MS - FIRST_PAGE_DAYS * DAY_MS;
+    const first = page[0];
+    if (first && first.baseVolume > 0n && first.openAt.getTime() - from < BEFORE_IT_BEGAN_MS) {
+      this.pages.set(symbol, { today, days });
+      return null;
     }
-    return all;
+    this.pages.delete(symbol);
+    return days;
   }
 
-  private async readLine(): Promise<void> {
-    const { symbols, closedAt } = await this.list();
-    const at = this.deps.now().getTime();
-    const next = this.nextOf(symbols, closedAt, at);
-    if (next === null || this.venueId === null) return;
+  private async readLine(next: string, closed: Date | undefined, at: number): Promise<void> {
+    if (this.venueId === null) return;
     this.tried.set(next, at);
-    const closed = closedAt.get(next);
     const known = this.lines.get(next)?.atClose;
     const toRead = closed && (known?.at !== closed.toISOString() || known.price === null) ? closed : null;
     const back = toRead ? Math.ceil((at - toRead.getTime()) / HOUR_MS) + QUIET_BEFORE_CLOSE_HOURS : 0;
@@ -280,6 +293,7 @@ export class VenueDayLines implements DayLinesReader {
     const [markets, tickers] = await Promise.all([this.deps.door.markets(), this.deps.door.publicTickers()]);
     if (this.venueId !== markets.venueId) {
       this.lines = new Map(await this.deps.store.all(markets.venueId));
+      this.pages.clear();
       this.venueId = markets.venueId;
     }
     const symbols = markets.value
