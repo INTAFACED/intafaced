@@ -33,4 +33,4 @@ await Promise.all(
     }
   }),
 );
-parentPort.postMessage({ done: true });
+parentPort.close(); // a thread that still listens never ends
