@@ -39,7 +39,7 @@
   & .y-ways,
   & .y-you {
     flex: 0 1 auto;
-    min-height: 200px;
+    min-height: 190px;
     animation-delay: 0.08s;
   }
   & .y-wrong-pane {
