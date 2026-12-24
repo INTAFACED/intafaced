@@ -78,6 +78,10 @@ export function writeCopy(
   const names = new Map<number, string>();
   const has = (token: number, amount: Amount) => held.set(token, add(held.get(token) ?? ZERO, amount));
   for (const { token, name, total } of real.coins) {
+    if (token === null) {
+      left.push({ what: 'coin', name, side: null, size: total, worth: null, why: 'not_here' });
+      continue;
+    }
     names.set(token, name);
     has(token, total);
   }

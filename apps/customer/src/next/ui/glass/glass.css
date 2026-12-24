@@ -859,12 +859,18 @@ body {
   flex: none;
   & .list {
     flex: none;
-    max-height: 204px;
-    padding-bottom: 9px;
+    max-height: calc(5 * var(--need-height));
+    margin-bottom: 9px;
+    padding-bottom: 0;
+    scrollbar-width: thin;
+    scrollbar-color: var(--w4) transparent;
+    scroll-snap-type: y proximity;
     mask: none;
   }
+  --need-height: 46px;
   & .need {
-    min-height: 46px;
+    min-height: var(--need-height);
+    scroll-snap-align: start;
   }
   & .need .name b {
     display: block;

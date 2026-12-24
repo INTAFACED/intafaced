@@ -98,12 +98,12 @@ function endOf({ market, words, after = [] }: Held, found: Exclude<Found, { is: 
     return `The exchange turned down what was sent in ${coin}${found.why ? `: ${found.why}` : ''}. Nothing was bought or sold.`;
   if (found.is === 'never') return `What was sent in ${coin} never reached the exchange, and it can't any more. You can send it again.`;
   const { order } = found;
-  if (!order) return `What was sent in ${coin} did reach the exchange.`;
+  // What was to follow it never goes out by itself. That is said whatever is known of the order: also when only our service can say it arrived.
+  const unsent = after.map((one) => ` ${one}`).join('');
+  if (!order) return `What was sent in ${coin} did reach the exchange.${unsent}`;
   if (didNothing(order)) return `Your order did reach the exchange in ${coin}, and the price had moved: nothing was bought or sold.`;
   if (order.trigger)
-    return `The ${/stop/.test(order.trigger.role) ? 'stop' : 'target'} in ${coin} at ${shown(order.trigger.price)} did reach the exchange.`;
-  // What was to follow it never goes out by itself.
-  const unsent = after.map((one) => ` ${one}`).join('');
+    return `The ${/stop/.test(order.trigger.role) ? 'stop' : 'target'} in ${coin} at ${shown(order.trigger.price)} did reach the exchange.${unsent}`;
   if ((dec(order.filled) ?? ZERO) === ZERO)
     return `Your order did reach the exchange and rests there: ${shown(order.amount)} ${coin} at ${shown(order.price)}.${unsent}`;
   const at = order.averagePrice ? ` at ${shown(order.averagePrice)}` : '';

@@ -2,6 +2,7 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
+import { carried } from '../../base/carried.ts';
 import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
@@ -258,6 +259,12 @@ export const needs = (plug: Plug, spoken?: string | null): Need[] => [...sent(pl
 export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];
   for (const d of known(plug.dangers.read()) ?? []) {
+    if (d.kind === 'stop fired' && d.market && !d.draft) {
+      // nothing one presses makes that sale surer: the trade itself shows how far it is
+      const own = { market: d.market, words: d.title ?? d.words, cost: d.cost, ...(d.cost && d.when ? { when: d.when } : {}) };
+      out.push({ id: `need:${d.kind}:${d.market}`, ...own, act: 'Look at it', page: { k: 'deal', market: d.market, id: null } });
+      continue;
+    }
     if (!d.fix || !d.market || isLeft(d)) continue;
     const b = baseOf(plug, d.market),
       fix = d.fix;
@@ -282,7 +289,7 @@ export function repairs(plug: Plug): Need[] {
   const money = (known(plug.money?.moves.read()) ?? [])
     .filter((m) => m.needs && !m.endedAt)
     .map((m): Need => {
-      const sum = m.asset === 'USDC' ? `$${bare(m.amount)}` : `${bare(m.amount)} ${m.asset}`;
+      const sum = m.asset === 'USDC' ? `$${bare(carried(m))}` : `${bare(carried(m))} ${m.asset}`;
       return {
         id: `need:${m.id}`,
         market: null,

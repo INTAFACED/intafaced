@@ -26,7 +26,11 @@ const source = {
     { coin: 'BTC', amount: '-0.5', dollars: '-50000', why: 'loan' },
   ],
 } satisfies Partial<NonNullable<View['copy']>>;
-const found: Reading['found'] = { ...source, history: null, dollars: '7000', positions: [], orders: [], coins: [] };
+const line = [
+  { at: '2026-12-20T12:00:00.000Z', worth: '5000' },
+  { at: source.at, worth: '7050' },
+];
+const found: Reading['found'] = { ...source, history: line, dollars: '7000', positions: [], orders: [], coins: [] };
 const reading: Reading = { id: '1-1', state: 'reading', ahead: 0, failure: null, byKey: false, others: [], found: null };
 const done: Reading = { ...reading, state: 'done', found };
 const none: View = { reading: null, stands: '1', traded: false, copy: null, refused: null };
@@ -83,6 +87,23 @@ it('one press reads, shows what was found, and the copy comes behind it', async 
   const calls = sent.length;
   await pass();
   expect(sent).toHaveLength(calls);
+});
+
+// Catches: "293 +14881 aren't here", or a prediction called a coin.
+it('calls one side of a prediction market a prediction', async () => {
+  const side = { what: 'coin' as const, name: '+14881', side: null, size: '293', worth: '267.6555', why: 'not_here' as const };
+  const left = [{ ...side, what: 'order' as const, name: '#14881', side: 'buy' as const, size: '10', worth: null }, side];
+  const { part, seen } = page([none, { ...none, reading: done, stands: '2', copy: { ...copy, left, leftInAll: 2, turned: [] } }]);
+  await pass();
+  void part.read({ address: THERE });
+  await pass();
+  const last = seen.at(-1);
+  if (last?.at !== 'copied') throw new Error('nothing was copied');
+  expect([last.made.line, ...last.made.left.map(({ words }) => words)]).toEqual([
+    '1 order and 1 prediction left out',
+    'Your order to buy a prediction isn’t here: we don’t have that market yet.',
+    '293 shares of a prediction aren’t here: we don’t have those markets yet. Worth $267.65.',
+  ]);
 });
 
 // Catches: somebody's own practice trades gone because they pressed once.
@@ -178,13 +199,9 @@ it('the past comes behind the copy, and once it is there everything is read agai
   const coming = { state: 'coming' as const, trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
   const here = { ...coming, state: 'here' as const, trades: 1612, tradesFrom: '2026-10-29T12:00:00.000Z', left: 3 };
   const made = (past: NonNullable<View['copy']>['past']): View => ({ ...none, reading: done, stands: '2', copy: { ...copy, past } });
-  const history = [
-    { at: '2026-12-20T12:00:00.000Z', worth: '5000' },
-    { at: source.at, worth: '7050' },
-  ];
   const { part, sent, seen, changed, waits } = page([
     none,
-    { ...made(coming), reading: { ...done, found: { ...found!, history } } },
+    { ...made(coming), reading: done },
     { ...made(coming), reading: null },
     { ...made(here), reading: null },
   ]);
@@ -193,12 +210,38 @@ it('the past comes behind the copy, and once it is there everything is read agai
   await pass(30_000);
   expect(seen.at(-1)).toMatchObject({
     found: { history: { points: [{ v: 5000 }, { v: 7050 }] } },
-    made: { past: { trades: 1612, words: '1,612 past trades came along, from 29 Oct on. 3 in coins we don’t have yet didn’t.' } },
+    made: { past: { trades: 1612, words: '1,612 past trades came along, from 29 Oct on. 3 in markets we don’t have yet didn’t.' } },
   });
   expect(changed).toHaveBeenCalledTimes(2);
   expect(sent).toHaveLength(4);
   // meanwhile nobody can say what the last 24 hours brought
   expect(waits).toEqual([false, true, false]);
+});
+
+// Catches: an account that waits for a yes without its line, because the exchange gave it a few seconds after the rest and nobody asked again.
+it('the line of an account that waits for a yes may come later, and a borrowed one is asked for none', async () => {
+  const asked = (more: Partial<NonNullable<Reading['found']>>): View => ({
+    ...none,
+    traded: true,
+    refused: 'has_traded',
+    reading: { ...done, found: { ...found!, ...more } },
+  });
+  const { part, sent, seen, changed } = page([none, asked({ history: null }), asked({ history: null }), asked({})]);
+  await pass();
+  void part.read({ address: THERE });
+  await pass(1_000);
+  expect(seen.at(-1)).toMatchObject({ at: 'read', found: { history: null }, asks: expect.any(String) });
+  await pass(4_000);
+  expect(seen.at(-1)).toMatchObject({ at: 'read', found: { history: { points: [{ v: 5000 }, { v: 7050 }] } }, asks: expect.any(String) });
+  const calls = sent.length;
+  await pass(10_000);
+  expect(sent).toHaveLength(calls);
+  expect(changed).not.toHaveBeenCalled();
+  const other = page([none, asked({ address: null, history: null })]);
+  await pass();
+  void other.part.read({ book: '1' });
+  await pass(10_000);
+  expect(other.sent).toHaveLength(2);
 });
 
 // Catches: a line drawn across a time nobody knows, or an account's whole life called its last week.
@@ -256,6 +299,29 @@ it('keeps a known absence of a liquidation price distinct from missing margin da
   expect(move.change).toBe('-20');
   expect(move.unsure).toBeUndefined();
   expect(move.positions[0]?.ends).toBeNull();
+});
+
+// Catches: "Your BTC long is open" on the read and "has no stop" on its copy a second later, because of an order that was left out in another market.
+it('only an order that was left out on the trade’s own coin could be its stop', async () => {
+  const { part, seen } = page([none, { ...none, reading }, { ...none, reading: done, traded: true, refused: 'has_traded' }]);
+  await pass();
+  void part.read({ address: THERE });
+  await pass();
+  const state = seen.find((s) => s.at === 'read');
+  if (!state || state.at !== 'read') throw new Error('no account read');
+  const { found } = state;
+  const about = { side: 'long', entry: '100', size: '10', value: '1000', leverage: '2', isolated: false } as const;
+  const trade = { ...about, margin: '500', result: '0', liquidation: null };
+  const left = (name: string) => [{ what: 'order' as const, name, worth: null, words: '' }];
+  const guards = (more: Partial<typeof found>) => {
+    const trades = ['BTC-PERP', 'SOL-PERP'].map((market) => ({ ...trade, market }));
+    const now = part.view({} as never, { ...found, trades, orders: [], left: [], leftInAll: 0, ...more }).positions.read();
+    return now.is === 'known' ? now.value.map((one) => one.guardsRead) : null;
+  };
+  expect(guards({ left: left('a coin'), leftInAll: 1 })).toEqual(['known', 'known']);
+  expect(guards({ left: left('SOL'), leftInAll: 1 })).toEqual(['known', 'unknown']);
+  // more was left out than is named, so it could be any of them
+  expect(guards({ leftInAll: 1 })).toEqual(['unknown', 'unknown']);
 });
 
 // An account with a sale resting above the mark keeps only the move up to its sale price for the part sold.

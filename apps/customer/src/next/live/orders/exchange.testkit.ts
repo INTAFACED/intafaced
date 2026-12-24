@@ -80,6 +80,8 @@ export function exchange() {
   const state = {
     reads: true,
     settle: true,
+    /** Whether an order can be looked up by its name. Our service still says whether it arrived. */
+    named: true,
     /** Whether a stop can get another price without becoming another order. The real exchange can't. */
     movesInPlace: false,
     cancelsPerAction: 20,
@@ -282,13 +284,13 @@ export function exchange() {
 
   function cancel(id: string, symbol: string): Leg {
     if (faults.get(symbol) === 'cancels') return refusal('bad', 'cancels are down');
-    const o = orders.get(id);
+    const [key = id, o] = [...orders].find(([name, one]) => name === id || one.venueOrderId === id) ?? [];
     if (!o) return refusal('unknown_order', `no order ${id}`);
     if (o.status === 'canceled') return accepted(o);
     if (!live(o)) return refusal('order_final', `the order is already ${o.status}`);
     const gone: VenueOrder = { ...o, status: 'canceled', locked: '0' };
-    orders.set(id, gone);
-    for (const [key, one] of orders) if (one.parentClientOrderId === id && live(one)) orders.set(key, { ...one, status: 'canceled' });
+    orders.set(key, gone);
+    for (const [child, one] of orders) if (one.parentClientOrderId === key && live(one)) orders.set(child, { ...one, status: 'canceled' });
     return accepted(gone);
   }
 
@@ -483,12 +485,12 @@ export function exchange() {
     },
     leverage: async (_owner: string, symbol: string) => as({ symbol, leverageBps: 50_000, marginMode: 'cross' }),
     protectionAgent: async () => ok({ approved: state.stopsAllowed }),
-    builderFeeApproval: async () => as(state.feeAgreed),
+    builderFeeApproval: async () => (state.feeAgreed === 'unread' ? unreadable : as(state.feeAgreed)),
     preview: async (_owner: string, intent: Intent) => {
       const value = typeof state.ends === 'function' ? state.ends(intent) : state.ends;
       return as(value ? { perpetual: { liquidationPrice: { known: true, value } } } : {});
     },
-    orderByClientId: async (_owner: string, id: string) => (state.settle ? as(orders.get(id) ?? null) : lost),
+    orderByClientId: async (_owner: string, id: string) => (state.settle && state.named ? as(orders.get(id) ?? null) : lost),
     prepare: async ({ intent, actionKey, reviewedAt }: { intent: Intent; actionKey: string; reviewedAt?: string }) =>
       ok(keep(intent.actionKey ?? intent.clientOrderKey ?? actionKey, intent, reviewedAt)),
     createProtection: async (one: {
@@ -702,6 +704,14 @@ export function exchange() {
         clientOrderKey: `else:${(made += 1)}`,
         ...intent,
       } as Intent).order!,
+    /** Something placed on the exchange's own site: it has a number and no id of ours. */
+    placeThere(intent: Partial<Intent>): VenueOrder {
+      const made = this.place(intent);
+      const there = { ...made, venueClientOrderId: null };
+      orders.delete(made.venueClientOrderId!);
+      orders.set(made.venueOrderId!, there);
+      return there;
+    },
     tab: (over: Partial<OrdersDeps> = {}) => createOrders({ ...deps(), ...over }),
     /** The same person on another device: nothing is shared but the account. */
     device: () =>

@@ -1,6 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { CHOOSE, chooseWallet, expectFront, openToTrade } from './next-front.mjs';
+import { ASKS, asksFor, CHOOSE, chooseWallet, expectFront, givenBy, openToTrade } from './next-front.mjs';
 import { api, toUnits } from './stack.mjs';
 import { venueRecord } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
@@ -21,15 +21,14 @@ async function approvals(page) {
   const review = button(page, /^Review\b/);
   // One question: "is it enabled" waits for a button that is there, and Review can become "Allow trading" after "is it visible".
   const ready = page.getByRole('button', { name: /^Review\b/, disabled: false });
-  const steps = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   const granted = new Set();
-  for (let i = 0; i <= steps.length; i++) {
+  for (let i = 0; i <= ASKS.length; i++) {
     let found;
     await expect
       .poll(async () => {
         if (await ready.isVisible()) return true;
-        for (const name of steps) {
-          const choice = page.getByRole('button', { name: new RegExp('^' + name + '(?: ↵)?$'), disabled: false });
+        for (const name of ASKS) {
+          const choice = page.getByRole('button', { name: asksFor(name), disabled: false });
           if (await choice.isVisible()) {
             found = { name, choice };
             return true;
@@ -40,11 +39,12 @@ async function approvals(page) {
       .toBe(true);
     if (!found) return review;
     expect(granted.has(found.name), 'permission asked once: ' + found.name).toBe(false);
+    const words = await found.choice.innerText();
     await found.choice.click();
     if (found.name === CHOOSE) await chooseWallet(page);
     // The original button stays on screen until the wallet answers. Wait for that answer before reading the next step.
-    await expect(page.getByRole('button', { name: new RegExp('^' + found.name + '(?: ↵)?$') })).toBeHidden(wait);
-    granted.add(found.name);
+    await expect(page.getByRole('button', { name: asksFor(found.name) })).toBeHidden(wait);
+    for (const one of givenBy(found.name, words)) granted.add(one);
   }
   throw new Error('Review never became available');
 }
@@ -155,4 +155,100 @@ test('J-cex-spot-02 #1 a waiting buy has the reviewed size, price and client id,
   const history = await read('/order-history');
   expect(history).toHaveLength(1);
   expect(history[0].order.venueOrderId).toBe(order.venueOrderId);
+});
+
+// Catches losing the hold on a waiting buy during a reload and letting a second order reach the exchange.
+test('J-cex-spot-02 #3 and #4 a lost answer still holds the market on reload until the exchange finds the client id', async ({ page }) => {
+  test.setTimeout(250_000);
+  page.setDefaultTimeout(30_000);
+  const who = run.read().listed;
+  const { privateKey, owner } = await wallet('BTC-PERP');
+  await openToTrade(page, who, privateKey);
+  const go = async () => {
+    await page.goto('/trade');
+    await expectFront(page, 'next');
+    await markets(page);
+    await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
+  };
+  const orders = async () => (await venueRecord(owner, '/open-orders')).value;
+  const start = doorCalls(page);
+  await go();
+  await tab(page, 'At a price').click();
+  await page.getByRole('textbox', { name: /^At or below/ }).fill('54000');
+  const amount = page.getByRole('textbox', { name: /^You pay/ });
+  await amount.fill('200');
+  const review = await approvals(page);
+  // Opening a fresh browser can sign the trading permission. Start counting trade requests with Review.
+  expect(start.of('prepare').filter((x) => x.body.intent.kind === 'place_order').length).toBe(0);
+  const calls = doorCalls(page);
+  expect(await orders()).toEqual([]);
+  await review.click();
+  const hold = button(page, /^Hold to buy .*BTC/i);
+  await expect(hold).toBeEnabled(wait);
+  let release = false,
+    accepted = 0;
+  // Hold the first reconciliation after reload in flight until the customer has read the block.
+  let reloading = false,
+    answer;
+  const mayAnswer = new Promise((resolve) => {
+    answer = resolve;
+  });
+  const lookups = [];
+  await page.route('**/api/v1/venue/submit', async (route) => {
+    const result = await route.fetch();
+    expect(result.ok()).toBe(true);
+    if ((await result.json()).outcome.accepted) accepted++;
+    await route.abort('connectionreset');
+  });
+  await page.route('**/api/v1/venue/orders/by-client-id**', async (route) => {
+    const id = new URL(route.request().url()).searchParams.get('clientOrderId');
+    const request = { id, release };
+    lookups.push(request);
+    if (reloading && !release) {
+      await mayAnswer;
+      request.release = release;
+    }
+    if (!release) return route.abort('connectionreset');
+    await route.continue();
+  });
+  await page.route('**/venueAction.settle**', (route) => (release ? route.continue() : route.abort('connectionreset')));
+  await hold.click({ delay: 1200 });
+  await expect(page.getByRole('heading', { name: 'No answer yet' })).toBeVisible(wait);
+  await expect(page.getByText('We are finding out', { exact: true })).toBeVisible(wait);
+  await expect(hold).toHaveCount(0);
+  await expect.poll(orders, wait).toHaveLength(1);
+  const [order] = await orders();
+  expect(order).toMatchObject({ symbol: 'BTC-USDC', side: 'buy', status: 'open' });
+  expect(toUnits(order.price)).toBe(toUnits('54000'));
+  const id = order.venueClientOrderId;
+  expect(Boolean(id)).toBe(true);
+  await expect.poll(() => lookups.some((q) => q.id === id && !q.release), wait).toBe(true);
+  const first = lookups.length;
+  reloading = true;
+  await page.reload();
+  await expectFront(page, 'next');
+  await go();
+  await amount.fill('200');
+  const waiting = page.getByText(/Until it answers, nothing else goes out in BTC/).first();
+  const open = button(page, /^Open your wallet/);
+  await expect(open.or(waiting).first()).toBeVisible(wait);
+  if (await open.isVisible()) await open.click();
+  await expect(waiting).toBeVisible(wait);
+  await expect(page.getByRole('button', { name: /^Review\b/, disabled: false })).toHaveCount(0);
+  await expect.poll(() => lookups.slice(first).some((q) => q.id === id), wait).toBe(true);
+  expect(calls.of('submit').length).toBe(1);
+  release = true;
+  answer();
+  await expect.poll(() => lookups.some((q) => q.id === id && q.release), wait).toBe(true);
+  await expect(waiting).toBeHidden(wait);
+  await tab(page, 'Home').click();
+  await markets(page);
+  const row = button(page, /^Buy 0\.\d+.*54,000/);
+  await expect(row).toHaveCount(1, wait);
+  expect(accepted).toBe(1);
+  expect(calls.of('prepare').length).toBe(1);
+  expect(calls.of('prepare')[0].body.intent.kind).toBe('place_order');
+  expect(calls.of('submit').length).toBe(1);
+  expect(await orders()).toEqual([order]);
+  expect((await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: id })).value).toEqual(order);
 });

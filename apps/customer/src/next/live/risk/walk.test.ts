@@ -277,6 +277,28 @@ describe('can I walk away', () => {
     expect(walkOf(waits)).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
   });
 
+  // Catches: "BTC has no stop" with an offer to set another one, while the exchange still sells the rest of the one that fired.
+  it('is no yes while a stop that fired still sells its rest, and says today’s words once that is gone', () => {
+    const own = ownOf(long([stop(95)]));
+    const half = own.orders.map((one) => {
+      const [all, part] = [BigInt(one.amount) * 2n, one.amount];
+      return {
+        ...one,
+        status: 'partially_filled',
+        amount: String(all),
+        filled: part,
+        trigger: { ...one.trigger!, state: 'triggered' },
+      } as const;
+    });
+    expect(walkOf({ ...own, orders: half })).toMatchObject({
+      is: 'not yet',
+      line: expect.stringMatching(/^The stop on BTC fired, and \S+ is still being sold\. Nothing guarantees its price\.$/),
+      fix: null,
+    });
+    const gone = half.map((one) => ({ ...one, status: 'cancelled' }) as const);
+    expect(walkOf({ ...own, orders: gone })).toMatchObject({ is: 'not yet', line: 'BTC has no stop.' });
+  });
+
   it('a stop without a time counts as hanging on the smaller target beside it', () => {
     const own = ownOf(long([stop(95, { whole: false, size: 1, target: { at: 110, size: 0.4 } })]));
     expect(walkOf({ ...own, placedAt: new Map() }).is).toBe('not yet');

@@ -17,7 +17,7 @@ const FAILED: Readonly<Record<NonNullable<Reading['failure']>, { readonly why: C
   nothing_there: { why: 'nothing there', words: 'Hyperliquid says there is nothing on this address.' },
   nothing_to_copy: {
     why: 'nothing to copy',
-    words: 'What this address holds is in vaults, in staking or in coins we don’t have yet. None of it can be copied.',
+    words: 'What this address holds is in vaults, in staking, in predictions or in coins we don’t have yet. None of it can be copied.',
   },
   no_answer: { why: 'no answer', words: 'Hyperliquid didn’t answer. Nothing has changed here. Try again.' },
   unreadable: { why: 'unreadable', words: 'Something in this account can’t be read yet. Nothing has changed here.' },
@@ -42,14 +42,18 @@ export const RESTLESS = 'It was trading while we read it, so something of that s
 export const BY_KEY = 'That is a key that only trades. This is the account it trades for.';
 
 const counted = (many: number, one: string): string => `${shown(String(many))} ${one}${many === 1 ? '' : 's'}`;
+/** One side of a prediction market: the exchange counts it among the coins, with a number for a name. */
+const isPrediction = (name: string): boolean => /^[#+]\d+$/.test(name);
 /** The exchange numbers some of its coin markets instead of naming them. */
-const named = (name: string): string => (name.startsWith('@') ? 'a coin' : coinOf(name));
+const named = (name: string): string => (isPrediction(name) ? 'a prediction' : name.startsWith('@') ? 'a coin' : coinOf(name));
 const worthOf = (worth: string | null): string => (worth === null ? 'Its price isn’t known' : `Worth $${cents(worth)}`);
 
 function leftWords({ what, name, side, size, worth, why }: Left): string {
   const market = named(name);
   if (what === 'position')
     return `Your ${market} ${side} isn’t here: we don’t have that market yet. $${cents(worth ?? '0')} in size. Its result so far is in the dollars.`;
+  if (what === 'coin' && isPrediction(name))
+    return `${shown(size)} ${size === '1' ? 'share' : 'shares'} of a prediction aren’t here: we don’t have those markets yet. ${worthOf(worth)}.`;
   if (what === 'coin') return `${shown(size)} ${market} aren’t here: we don’t have that coin yet. ${worthOf(worth)}.`;
   const order = `Your order to ${side} ${market}`;
   if (why === 'in_slices') return `${order} in many small pieces isn’t here: we don’t have that kind yet.`;
@@ -80,13 +84,9 @@ export const turnedOf = ({ coin, amount, dollars, why }: Turned): NotTheSame => 
 
 /** One quiet line for all of it, or null when everything is here. */
 export function lineOf({ left, leftInAll, turned }: Pick<NonNullable<View['copy']>, 'left' | 'leftInAll' | 'turned'>): string | null {
-  const kinds = [
-    ['position', 'trade'],
-    ['order', 'order'],
-    ['coin', 'coin'],
-  ] as const;
-  const parts = kinds.flatMap(([what, word]) => {
-    const many = left.filter((one) => one.what === what).length;
+  const wordOf = ({ what, name }: Left) => (what === 'position' ? 'trade' : what === 'coin' && isPrediction(name) ? 'prediction' : what);
+  const parts = (['trade', 'order', 'coin', 'prediction'] as const).flatMap((word) => {
+    const many = left.filter((one) => wordOf(one) === word).length;
     return many === 0 ? [] : [counted(many, word)];
   });
   const more = leftInAll - left.length;
@@ -128,7 +128,7 @@ function pastWords({ state, trades, tradesFrom, left }: Past): string {
   if (state === 'coming') return 'Its past trades are still being read.';
   if (state === 'missing') return 'Hyperliquid didn’t give its past trades.';
   const since = tradesFrom === null ? '' : `, from ${day(tradesFrom)} on`;
-  const more = left === 0 ? '' : ` ${shown(String(left))} in coins we don’t have yet didn’t.`;
+  const more = left === 0 ? '' : ` ${shown(String(left))} in markets we don’t have yet didn’t.`;
   return `${trades === 0 ? 'No past trade' : counted(trades, 'past trade')} came along${since}.${more}`;
 }
 export const pastOf = (past: Past): CopiedPast => ({

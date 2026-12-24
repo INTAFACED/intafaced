@@ -54,7 +54,8 @@ export function useFirst() {
   const fills = usePart(plug.fills, (fs) => fs.length);
   const todo = useKnown(plug.daily?.todo);
   const gaps = useKnown(plug.money?.gaps);
-  const saved = useMemo(() => plug.kept?.('first-look-dismissed', false), [plug]);
+  // A boolean dismisses the invitation. Closing a copy dismisses only that particular reading.
+  const saved = useMemo(() => plug.kept?.<boolean | number>('first-look-dismissed', false), [plug]);
   const dismissed = useKnown(saved);
   const copy = plug.copy;
   const now = useKnown(copy?.now);
@@ -85,12 +86,15 @@ export function useFirst() {
     account.is === 'known' &&
     account.value &&
     !gaps?.some((g) => g.id === 'trading');
+  // On the first day a reload or trip to the desk brings the story back. Never close it under somebody's hand.
+  const [arrived] = useState(Date.now);
+  const returning = now?.at === 'copied' && now.made.copied !== dismissed && arrived - now.made.copied < 24 * 3_600_000;
   const visible =
     available &&
     (visitor ||
       page === 'show' ||
       page === 'edit' ||
-      (page === 'begin' && (carried || (!dismissed && newAccount && (!copy || now?.at === 'none')))));
+      (page === 'begin' && (carried || returning || (!dismissed && newAccount && (!copy || now?.at === 'none')))));
   // A fresh read may reach us before the practice exchange has reloaded. The former book cannot stand in for the copy.
   const stamp = now?.at === 'copied' ? now.made.copied : 0;
   const current = usePart(plug.positions, () => {
@@ -123,8 +127,8 @@ export function useFirst() {
     // Nobody keeps what a visitor read. Closing it ends it, and the way to the next one stands there again.
     if (visitor) return void copy?.clear();
     set('no');
-    saved?.set(true);
-  }, [saved, visitor, copy]);
+    saved?.set(now?.at === 'copied' ? now.made.copied : true);
+  }, [saved, visitor, copy, now]);
   const back = useCallback(() => {
     set('edit');
   }, []);

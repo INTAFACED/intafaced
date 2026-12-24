@@ -20,8 +20,10 @@ import {
 import { exitWrongSide, nearestStep, priceStepOf, stopPastLiquidation } from '../../../features/trade/plain';
 import { liquidationDistance } from '../../../features/trade/screen/futures/position-urgency';
 import type { VenueFill, VenuePosition } from '../../../features/trade/venue-api';
-import type { Danger, Draft, MarketId, Quote, Time } from '../../plug';
+import { firedWay } from '../../base/fired';
+import type { Danger, Draft, Fired, MarketId, Quote, Time } from '../../plug';
 import type { Leaving } from '../../plug/waits';
+import { firedOf } from '../orders/guards';
 import { leaves } from '../orders/so-far';
 import { clock, coinOf } from '../orders/words';
 import { bare, cash, num, pct, shareOf, some } from './words';
@@ -128,6 +130,19 @@ const WHY: Record<NonNullable<Cover['not']>['worth'], (name: string, at: string)
   unsure: (name, at) => `Nobody can tell whether your ${name} stop at ${at} comes before the liquidation`,
 };
 
+const sized = (size: string): string => num(dec(size) ?? ZERO);
+/** A stop that fired and still has a part to go: whole, for a list, and for what stays when the page closes. */
+function firedSays(name: string, side: VenuePosition['side'], { trigger, done, left }: Fired): Record<'whole' | 'short' | 'stays', string> {
+  const [did, goes, does] = firedWay(side);
+  const part = (dec(done) ?? ZERO) > ZERO ? `${sized(done)} is ${did}, and ` : '';
+  return {
+    whole: `Your ${name} stop${trigger === null ? '' : ` at ${sized(trigger)}`} fired. ${part}${sized(left)} is still ${goes}, at no guaranteed price`,
+    // Home's list has room for some 40 letters beside its button
+    short: `${name} stop fired, still ${does} ${sized(left)}`,
+    stays: `The stop on ${name} fired, and ${sized(left)} is still ${goes}.`,
+  };
+}
+
 function ranked(around: Around): Ranked[] {
   const { account, equity } = around;
   const out: Ranked[] = [];
@@ -162,8 +177,11 @@ function ranked(around: Around): Ranked[] {
     const toEnd = reach === null || reach > HALF ? null : lossAt(add(reach > ZERO ? reach : ZERO, OVER));
     const stops = cover.kind === 'whole';
     if (!stops) {
-      const why =
-        cover.not !== null
+      const fires = firedOf(one, account.orders ?? []);
+      const fired = fires && firedSays(name, one.side, fires);
+      const why = fired
+        ? fired.whole
+        : cover.not !== null
           ? WHY[cover.not.worth](name, num(dec(cover.not.price) ?? ZERO))
           : cover.kind === 'lost'
             ? `Your ${name} stop is gone`
@@ -172,7 +190,7 @@ function ranked(around: Around): Ranked[] {
               : cover.kind === 'unread'
                 ? `${name} has no stop at the exchange`
                 : `${name} has no stop`;
-      const kind = cover.not?.worth === 'late' ? 'late stop' : 'no stop';
+      const kind = fired ? 'stop fired' : cover.not?.worth === 'late' ? 'late stop' : 'no stop';
       const unread = far === null && !(!one.liquidationPrice.known && one.liquidationPrice.none);
       // An end farther away than half the price is none one can picture, so half of it is said instead.
       const [move, cost] = toEnd !== null ? [reach!, toEnd] : unread ? [TENTH, lossAt(TENTH)] : [HALF, lossAt(HALF)];
@@ -180,19 +198,20 @@ function ranked(around: Around): Ranked[] {
         cost === null
           ? 'What that can cost can’t be worked out right now'
           : `${pct(move > ZERO ? move : ZERO)} ${way}${toEnd === null ? '' : ' · Liquidation'}: ${loss(cost)}${inPart ? ', if that stop fills' : ''}`;
-      put(near ? 0 : 1, cost ?? value, {
+      put(near || fired ? 0 : 1, cost ?? value, {
         kind,
         market,
         words: `${why}. ${then}.${unread ? ' Its liquidation price isn’t known right now.' : ''}`,
         cost: cost === null ? null : str(cost),
-        title:
-          cover.not !== null
+        title: fired
+          ? fired.short
+          : cover.not !== null
             ? SHORT[cover.not.worth](name)
             : covered > ZERO
               ? `${name}: ${num(sub(size, covered))} of ${num(size)} has no stop`
               : `${name} has no stop`,
         when: goes(move),
-        fix,
+        fix: fired ? null : fix,
       });
     } else {
       if (near)
@@ -337,7 +356,7 @@ export const dangersOf = (around: Around): Danger[] => ordered(ranked(around));
 /** The same with the trade that is being drafted, as if it had gone through. Only its own market is counted anew. */
 export function dangersAfter(around: Around, then: HurtAccount, market: MarketId): Danger[] {
   const now = ranked(around);
-  const own = /^(?:no stop|near liquidation|late stop|stop)$/;
+  const own = /^(?:no stop|stop fired|near liquidation|late stop|stop)$/;
   const added = ranked({ ...around, account: then, atStop: (id) => (id === market ? null : around.atStop(id)) })
     .filter((one) => one.market === market && own.test(one.kind))
     .map((one) => ({ ...one, words: `With this trade: ${one.words}`, fix: null, draft: true as const }));
@@ -354,10 +373,11 @@ export function leavingOf(around: Pick<Around, 'account' | 'fills' | 'closed' | 
   const stops = exits.filter((one) => one.by === 'stop').length;
   const targets = exits.length - stops;
   const orders = (account.orders ?? []).filter((one) => isLive(one) && !one.reduceOnly).length;
-  const covers = account.positions.map((one) => ({ one, cover: coverOf(one, account, fills) }));
+  const covers = account.positions.map((one) => ({ one, cover: coverOf(one, account, fills), fired: firedOf(one, account.orders ?? []) }));
   const open = covers.filter(({ cover }) => cover.kind !== 'whole').sort((a, b) => (worth(a.one) > worth(b.one) ? -1 : 1));
-  const part = open.filter(({ cover }) => cover.kind === 'part');
-  const none = open.filter(({ cover }) => cover.kind !== 'part');
+  const fired = open.filter((one) => one.fired);
+  const part = open.filter(({ cover, fired }) => !fired && cover.kind === 'part');
+  const none = open.filter(({ cover, fired }) => !fired && cover.kind !== 'part');
   const there = [stops && some(stops, 'stop'), targets && some(targets, 'target'), orders && some(orders, 'order')].filter(
     (one): one is string => Boolean(one),
   );
@@ -365,12 +385,14 @@ export function leavingOf(around: Pick<Around, 'account' | 'fills' | 'closed' | 
     there.length > 0
       ? `${joined(there)} ${stops + targets + orders === 1 ? 'stays' : 'stay'} at the exchange.`
       : 'Nothing of yours waits at the exchange.',
+    ...fired.flatMap(({ one, fired }) => (fired ? [firedSays(coinOf(one.symbol), one.side, fired).stays] : [])),
     none.length > 0
       ? `${none.length > 2 ? `${none.length} positions` : joined(none.map(({ one }) => coinOf(one.symbol)))} ${none.length === 1 ? 'has' : 'have'} no stop you can count on.`
       : '',
     ...part.map(({ one }) => `The stop on ${coinOf(one.symbol)} covers only a part of it.`),
   ];
-  const first = open[0]?.one;
+  // what is being sold already needs no stop from anybody
+  const first = open.find((one) => !one.fired)?.one;
   return {
     words: words.filter(Boolean).join(' '),
     stays: { stops, targets, orders },

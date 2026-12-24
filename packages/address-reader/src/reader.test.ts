@@ -191,3 +191,87 @@ it('tells what came and left with its fee, and is whole only behind a kind it do
     ['vault', 'USDC', '49', '0', 'USDC', '0'],
   ]);
 });
+
+// Catches: one balance that nobody knows refusing the whole account, with all its trades (a tester, 25 Dec 2026).
+it('reads everything else of an account that holds something without a number, and what a side of a prediction market is worth', async () => {
+  const { exchange, reader } = reading({
+    open: [position()],
+    coins: [usdc('6100.0'), { coin: '+14881', total: '293.0', hold: '0.0' }, { coin: 'WHAT', total: '5.0', hold: '0.0' }],
+    orders: [order({ coin: '#14881', limitPx: '0.4' })],
+  });
+  const side = 100_014_881;
+  const { coins, lists, orders } = await reader.account(ADDRESS);
+  expect(coins.map(({ token, name }) => [token, name])).toEqual([
+    [0, 'USDC'],
+    [side, '+14881'],
+    [null, 'WHAT'],
+  ]);
+  expect([lists[0]?.positions.length, orders.length]).toEqual([1, 1]);
+  const pair = { name: '@107', tokens: [150, 0] };
+  exchange.answers['spotMetaAndAssetCtxs'] = [
+    { tokens: [{ name: 'HYPE', index: 150 }], universe: [pair] },
+    [
+      { coin: '@107', markPx: '60.5' },
+      { coin: '#14881', markPx: '0.9135' },
+    ],
+  ];
+  const { prices, pairs } = await reader.coins();
+  expect([150, side, 151].map((token) => prices.get(token)).map((price) => price && formatAmount(price))).toEqual([
+    '60.5',
+    '0.9135',
+    undefined,
+  ]);
+  expect(pairs.get('#14881')).toEqual({ token: side, paidIn: 0 });
+});
+
+// Catches: every account refused for an hour, because the exchange opened a market list after its lists were asked.
+it('asks for the market lists again when somebody trades on one that is new, and passes over a new one nobody uses', async () => {
+  const [all, empty] = [new FakeExchange([]).answers.allPerpMetas as object[], { universe: [], collateralToken: 0 }];
+  const unused = reading({ open: [position()], coins: [usdc('6100.0')] });
+  unused.exchange.answers.allPerpMetas = [all[0], empty] as never;
+  expect((await unused.reader.account(ADDRESS)).lists.map(({ list }) => list)).toEqual(['']);
+  const used = reading({ elsewhere: [position({ coin: 'xyz:TSLA' })], coins: [usdc('6100.0')] });
+  let asked = 0;
+  Object.defineProperty(used.exchange.answers, 'allPerpMetas', { get: () => (++asked === 1 ? [all[0]] : all) });
+  expect((await used.reader.account(ADDRESS)).lists.map(({ list, positions }) => [list, positions.length])).toEqual([
+    ['', 0],
+    ['xyz', 1],
+  ]);
+  expect(asked).toBe(2);
+});
+
+// Catches: a line that begins thirty days ago for an account that is there since twelve (a tester, 25 Dec 2026).
+it('the record begins on the account’s own first day, and an older one keeps every day it has', async () => {
+  const DAY = 86_400_000;
+  const drawn = (worth: [number, string][]) => ({
+    accountValueHistory: worth.map(([day, value]) => [day * DAY, value]),
+    pnlHistory: worth.map(([day]) => [day * DAY, '0.0']),
+    vlm: '0.0',
+  });
+  const told = async (month: ReturnType<typeof drawn>, all: ReturnType<typeof drawn>) => {
+    const { exchange, reader } = reading();
+    const last = drawn([[100, '7.0']]);
+    exchange.answers['portfolio'] = [
+      ['day', last],
+      ['week', last],
+      ['month', month],
+      ['allTime', all],
+      ...['perpDay', 'perpWeek', 'perpMonth', 'perpAllTime'].map((name) => [name, last]),
+    ] as never;
+    return (await reader.record(ADDRESS)).points.map(({ atMs, worth }) => [atMs / DAY, formatAmount(worth)]);
+  };
+  const [first, now] = [
+    [88, '5.0'],
+    [100, '7.0'],
+  ] as [number, string][];
+  // the exchange's own first point stands an hour before the first money
+  const young = await told(drawn([[70, '0.0'], first!, now!]), drawn([[87.75, '0.0'], first!, now!]));
+  expect(young).toEqual([
+    [87.75, '0'],
+    [88, '5'],
+    [100, '7'],
+  ]);
+  // this one was empty on the day the month begins, and that day is a part of its line
+  const old = await told(drawn([[70, '0.0'], first!, now!]), drawn([[38, '0.0'], [39, '3.0'], [66, '1.0'], first!, now!]));
+  expect(old.map(([day]) => day)).toEqual([38, 39, 66, 70, 88, 100]);
+});

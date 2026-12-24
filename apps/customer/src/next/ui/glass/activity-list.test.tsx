@@ -1,0 +1,91 @@
+// @vitest-environment happy-dom
+/** The list of Activity where it hasn't filled its room. Nothing has a height here, so its end is always near and it has to read to the last line. */
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import type { Known, Live, Plug } from '../../plug.ts';
+import type { Activity, Line, Money } from '../../plug/money.ts';
+import { HouseIs, type House } from '../columns/kit.tsx';
+import { NOTHING, RoomIs, type Kind, type Lamp } from './activity-look.ts';
+import { List } from './activity-list.tsx';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const HOUR = 3_600_000,
+  PAGE = 100;
+const partial = <T,>(some: Partial<T>): T => some as T;
+/** One payment an hour, the newest first. */
+const paid = (n: number): Line[] =>
+  Array.from({ length: n }, (_, i) =>
+    partial<Line>({ id: `paid ${i}`, what: 'funding', words: 'BTC funding', at: (9_000 - i) * HOUR, effect: '-0.01', fee: '0' }),
+  );
+/** What the engine gives: the first hundred lines, and a hundred more for each time it is asked. */
+function reading(lines: readonly Line[], known = true) {
+  let many = PAGE,
+    now: Known<Activity> = { is: 'loading' };
+  const all = new Set<() => void>(),
+    tell = (): void => {
+      now = {
+        is: 'known',
+        at: 0,
+        value: partial<Activity>({
+          lines: lines.slice(0, many),
+          more: lines.length > many,
+          gaps: [],
+          sums: partial<Activity['sums']>({ lines: lines.length, in: '0', out: '0', net: '0', closed: '0', funding: '0', earned: '0' }),
+        }),
+      };
+      all.forEach((f) => f());
+    };
+  if (known) tell();
+  const live: Live<Activity> & { older(): Promise<boolean> } = {
+    read: () => now,
+    watch: (f) => (all.add(f), () => void all.delete(f)),
+    older() {
+      if (now.is !== 'known' || !now.value.more) return Promise.resolve(false);
+      many += PAGE;
+      tell();
+      return Promise.resolve(true);
+    },
+  };
+  return { live, tell };
+}
+const lamp: Lamp = { read: () => null, watch: () => () => {}, light: () => {} };
+let root: Root, box: HTMLElement;
+const choose = (kind: Kind, of: Record<string, ReturnType<typeof reading>>): Promise<void> => {
+  const plug = (plugs[0] ??= partial<Plug>({ money: partial<Money>({ activity: (ask) => of[ask?.what ?? 'all']!.live }) }));
+  return act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <RoomIs.Provider value={{ look: { ...NOTHING, kind }, put: () => {}, lamp }}>
+          <List days={new Map()} trades={[]} />
+        </RoomIs.Provider>
+      </HouseIs.Provider>,
+    ),
+  );
+};
+const plugs: Plug[] = [],
+  lines = (): number => box.querySelectorAll('[data-line]').length;
+beforeEach(() => {
+  plugs.length = 0;
+  box = document.createElement('div');
+  root = createRoot(box);
+});
+afterEach(() => act(() => root.unmount()));
+
+// Catches: a tall screen that stops at "Earlier" less than half-way down, because the next lines came while the last reading still ran (#17933).
+test('a list reads on until its room is full, page after page', async () => {
+  await choose('funding', { funding: reading(paid(350)) });
+  expect(lines()).toBe(350);
+  expect(box.textContent).not.toContain('Earlier');
+});
+
+// Catches: the lines of the filter before, still standing while the next ones are read, counted as if these had been read on already.
+test('another filter reads on too, also when its first lines come late', async () => {
+  const funding = reading(paid(350), false),
+    of = { all: reading(paid(620)), funding };
+  await choose('all', of);
+  await choose('funding', of);
+  await act(async () => funding.tell());
+  expect(lines()).toBe(350);
+  expect(box.textContent).not.toContain('Earlier');
+});

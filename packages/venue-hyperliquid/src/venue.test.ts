@@ -809,6 +809,56 @@ describe('cancelling orders by the client id the venue holds: one signed `cancel
     }
   });
 
+  it("an order without a client id, placed on Hyperliquid's own site, is cancelled by its number, and one that is gone is read back by it", async () => {
+    const fake = fakeVenue();
+    const asked: unknown[] = [];
+    fake.info.orderStatus = (b) => {
+      asked.push(b.oid);
+      return { status: 'unknownOid' };
+    };
+    const venue = venueWith(fake);
+    // Beyond 32 bits, as the numbers on Hyperliquid are today: the hash that is signed holds all of it.
+    const byNumber: VenueIntent = {
+      kind: 'cancel_orders',
+      orders: [
+        { symbol: 'ETH-PERP', venueClientOrderId: '412345678901' },
+        { symbol: 'BTC-PERP', venueClientOrderId: '77' },
+      ],
+    };
+    const prepared = await venue.prepare(account, agentSigner, byNumber);
+    const action = {
+      type: 'cancel',
+      cancels: [
+        { a: 1, o: 412345678901 },
+        { a: 0, o: 77 },
+      ],
+    };
+    expect((prepared.typedData as L1TypedData).message.connectionId).toBe(actionHash(action, null, BigInt(prepared.nonce)));
+    fake.exchange.push(
+      ok({ type: 'cancel', data: { statuses: ['success', { error: 'Order was never placed, already canceled, or filled. asset=0' }] } }),
+    );
+    const outcome = await venue.submit(prepared, await sign(agentKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected the batch taken, got ${JSON.stringify(outcome)}`);
+    expect(outcome.legs!.map((leg) => leg.definite && (leg.accepted ? 'accepted' : leg.refusal.code))).toEqual([
+      'accepted',
+      'unknown_order',
+    ]);
+    expect(asked).toEqual([77]);
+    expect(fake.exchangeBodies).toHaveLength(1);
+  });
+
+  it('one signed cancel names all its orders the same way, and a number is a whole one above zero', async () => {
+    const venue = venueWith(fakeVenue());
+    for (const names of [[A, '77'], ['77', '77'], ['0'], ['077'], ['7.5'], ['-7'], ['9007199254740993'], ['']])
+      await refusedWith(
+        venue.prepare(account, agentSigner, {
+          kind: 'cancel_orders',
+          orders: names.map((venueClientOrderId) => ({ symbol: 'ETH-PERP', venueClientOrderId })),
+        }),
+        'venue_rejected',
+      );
+  });
+
   it('refused before anything is signed: no order, more than 20, one named twice, an id that is not a client id, an unknown market', async () => {
     const venue = venueWith(fakeVenue());
     const id = (i: number) => `0x${i.toString(16).padStart(32, '0')}`;

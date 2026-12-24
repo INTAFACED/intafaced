@@ -37,6 +37,11 @@ export async function expectSignedIn(page, { handle }) {
   await page.keyboard.press('Escape');
   await expect(windowOf(page)).toHaveCount(0);
 }
+/** Empties a field that holds a code, so that no picture of a failed step shows it. Its page may leave in between: then nothing is left to empty. */
+export const emptyIfThere = (field) =>
+  expect(async () => {
+    if (await field.isVisible()) await field.clear({ timeout: 1_000 });
+  }).toPass({ timeout: 30_000 });
 /** Signs out in the account behind the name: its line, and then the press that does it. */
 export async function signOutThere(page) {
   await nameAbove(page).click({ timeout: 30_000 });
@@ -61,6 +66,15 @@ export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', 
 /** The press that opens a wallet. The first time on a device it asks which one, unless we made them one. */
 export const walletPress = (within) => within.getByRole('button', { name: /^(Open|Choose) your wallet/ }).first();
 export const CHOOSE = 'Choose your wallet';
+/** What the new front asks for before an order can go, each by the start of its button. The fee stands there with its number, by itself or in one step with another. */
+export const ASKS = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
+const OF = String.raw` of \d+(?:\.\d+)?%`;
+export const asksFor = (name) =>
+  new RegExp(
+    `^${name}${name === 'Agree to the fee' ? `(?:${OF})?` : name.startsWith('Allow') ? `(?:, agree to the fee${OF})?` : ''}(?: ↵)?$`,
+  );
+/** What a press on it gives: "Allow trading, agree to the fee of 0.05%" is two of them, and none may be asked for again. */
+export const givenBy = (name, words) => [name, ...(/agree to the fee/.test(words) ? ['Agree to the fee'] : [])];
 /** Says on the wallet card that they trade with the wallet in their own browser. */
 export async function chooseWallet(page, how = 'click') {
   const card = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });

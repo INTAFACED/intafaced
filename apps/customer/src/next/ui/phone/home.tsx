@@ -1,3 +1,4 @@
+import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
@@ -349,12 +350,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       <Top plug={reading?.original ?? plug} visitor={stranger} />
       {visits ? (
         <>
-          <Today />
           {first.copy ? (
             <Pane label="Your own account" className="ft-entry">
               <Welcome first={first} phone beside={null} />
             </Pane>
           ) : null}
+          <Today />
         </>
       ) : reading ? (
         <>
@@ -589,6 +590,7 @@ function Needs({ all, trades }: { all: readonly Need[]; trades: boolean }): JSX.
       press={() => void who.next!.start()}
       face={<Sign of="person" />}
       name={who.next.words}
+      {...(who.blocked ? { sub: who.blocked } : {})}
       mid={<em className="press">Go on</em>}
     />
   ) : null;
@@ -842,7 +844,16 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
       l
         .filter((x) => x.market === id)
         .map((x) =>
-          [x.side, x.leverage, x.size, cash(x.value), cash(x.profit), pct(x.share, 1), x.stop?.trigger ?? '', x.guardsRead ?? ''].join('|'),
+          [
+            x.side,
+            x.leverage,
+            x.size,
+            cash(x.value),
+            cash(x.profit),
+            pct(x.share, 1),
+            x.stop?.trigger ?? '',
+            x.fired ? 'fired' : (x.guardsRead ?? ''),
+          ].join('|'),
         )
         .join(),
     )?.find((x) => x.market === id),
@@ -892,11 +903,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   return (
     <Swipe
       acts={[
-        [
-          p.stop ? 'Stop' : 'Set stop',
-          { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
-          p.stop || p.guardsRead === 'unknown' ? '' : 'warn',
-        ],
+        [p.stop ? 'Stop' : 'Set stop', { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' }, isWithout(p) ? 'warn' : ''],
         ['Half', { k: 'sure', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } }],
         ['Close', { k: 'sure', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, 'red'],
       ]}

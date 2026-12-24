@@ -30,3 +30,40 @@ it('waits for a slow answer after a refusal, so that the review comes back', asy
   await vi.advanceTimersByTimeAsync(0);
   expect(shown).toBe('review');
 });
+
+// Catches: whoever agreed to what was missing waits up to four seconds more in front of the same refusal, or is asked again while the wallet still waits.
+it('asks again at once when what was missing was given, and not while the wallet waits', async () => {
+  vi.useFakeTimers();
+  let allowed = false,
+    signed: () => void = () => undefined,
+    asked = 0,
+    shown = '',
+    step: Refused['next'],
+    stop = (): void => undefined;
+  const start = () => new Promise<void>((done) => (signed = () => ((allowed = true), done())));
+  const ask = (): void => {
+    stop();
+    stop = askReview<{ id: string }>(
+      async () => (
+        asked++,
+        allowed ? { id: 'review' } : { refused: 'next.fee', words: 'Our fee is 0.05%', next: { words: 'Agree', start } }
+      ),
+      60,
+      {
+        got: (r) => void (shown = r.id),
+        not: (words, next) => void ((shown = words), (step = next)),
+        again: ask,
+      },
+    );
+  };
+  ask();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(step?.words).toBe('Agree');
+  void step!.start();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect([asked, shown, step?.words]).toEqual([1, 'Our fee is 0.05%', 'Waiting for your wallet']);
+  signed();
+  await vi.advanceTimersByTimeAsync(100);
+  expect([asked, shown]).toEqual([2, 'review']);
+  stop();
+});
