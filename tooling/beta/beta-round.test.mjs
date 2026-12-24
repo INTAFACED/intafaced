@@ -67,9 +67,10 @@ function fakes(
     newer = false,
     pricesMissing = false,
     doorShuts = true,
+    at = '2026-11-23T09:00:00Z',
   } = {},
 ) {
-  let clock = Date.parse('2026-11-23T09:00:00Z');
+  let clock = Date.parse(at);
   let current = head;
   let calls = 0;
   let before = 0;
@@ -737,14 +738,15 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   let runs = runsOf([[30, 'c', 'success']]);
   const jobs = {};
   let status = 200;
-  const look = host.provenLook(async (p, tag) => {
+  const ask = async (p, tag) => {
     const [, id] = /runs\/(\d+)\/jobs/.exec(p) ?? [];
     const body = id
       ? { total_count: jobs[id]?.length ?? 0, jobs: jobsAs(jobs[id] ?? []) }
       : { workflow_runs: Object.entries(runs).find(([judge]) => p.includes(judge))[1] };
     const now = JSON.stringify(body);
     return tag === now ? { status: 304, tag, body: '' } : { status, tag: now, body: status === 200 ? now : '' };
-  });
+  };
+  const look = host.provenLook(ask);
   await look.mark();
   assert.equal(await look.finished(), false);
   const walked = [
@@ -771,6 +773,8 @@ test('a new version wakes the beta when the last of its checks passes, and only 
   assert.equal(await look.finished(), false, 'the news did not come through');
   status = 200;
   assert.equal(await look.finished(), true, 'the rest of both runs goes on behind it');
+  const same = host.provenLook(ask, () => ({ served: 'e', fits: () => true }));
+  assert.equal(await same.finished(), false, 'the version it serves is no news');
 });
 
 // Catches: a beta that restarts its services under whoever is clicking after every merge, one that holds back a change of the
@@ -826,6 +830,41 @@ test('services restart at most once in 15 minutes, a change of the screens alone
   assert.deepEqual(shut.end.rests, { sha: THIRD, until: new Date(until).toISOString() });
   assert.equal(host.nextRoundIn(shut.end, 30, until - 60_000), 60_000, 'the round that takes it starts when the rest ends');
   assert.equal((await recorded(false)).served.restartedAt, undefined, 'files swapped under the services are no restart');
+});
+
+// Catches: the rest of the services taken for main moving on, which ends a hold or a refusal, so the beta goes back to the
+// version that broke testers or never came up, every 15 minutes.
+test('a version testers were taken off, or that never came up, stays away through the rest and after it', async () => {
+  for (const broke of ['held', 'refused']) {
+    const paths = home();
+    const passed = [
+      [20, NEW, 'success'],
+      [10, OLD, 'success'],
+    ];
+    const start = broke === 'held' ? NEW : OLD;
+    fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: start }));
+    fs.writeFileSync(paths.served, JSON.stringify({ good: start }));
+    if (broke === 'held') askBack(paths, { sha: OLD, bad: NEW });
+    const at = async (minute, head, more = {}) => {
+      const { io } = fakes(paths, { head, at: new Date(Date.parse('2026-11-23T09:00:00Z') + minute * 60_000).toISOString(), ...more });
+      const git = (cwd, ...args) =>
+        args[0] === 'diff'
+          ? { status: 0, stdout: 'services/svc-pay/src/a.ts' }
+          : args[0] === 'merge-base'
+            ? { status: 1 }
+            : io.git(cwd, ...args);
+      const proven = (served, { fits }) => provenHead(runsOf(passed), served, { early: false, jobsOf: async () => [], fits });
+      const end = await round(paths, { ...io, git, proven });
+      return [end.state, end.sha, (broke === 'held' ? end.held?.bad : end.refused?.sha) ?? null, end.rests?.sha ?? null];
+    };
+    const fails = { state: 'refused', ok: false, lines: ['FAIL x'] };
+    const away = ['up', OLD, NEW, null];
+    assert.deepEqual(await at(0, start, broke === 'held' ? {} : { checkFor: (sha) => (sha === NEW ? fails : PASS) }), away, broke);
+    assert.deepEqual(await at(5, OLD), away, `${broke}, while the services rest`);
+    assert.deepEqual(await at(30, OLD), away, `${broke}, after it`);
+    passed.unshift([30, THIRD, 'success']);
+    assert.deepEqual(await at(60, OLD), ['up', THIRD, null, null], 'main moved past it');
+  }
 });
 
 test('#14660: `back` to a version that did not pass everything is refused: the ask ends and the beta stays', async () => {

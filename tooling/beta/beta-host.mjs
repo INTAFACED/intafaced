@@ -1000,18 +1000,20 @@ export async function round(paths = betaPaths(), io = {}) {
   const head = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
   const proven = await provenWith(head, { fits: mayTake(paths, head, { gitWith: git, now: now() }) });
   const judged = proven.sha ?? head;
+  // A hold and a refusal end with the newest version that passed, also while that one waits for the services' rest.
+  const newest = proven.waits ?? judged;
   const prev = readJson(paths.status, {});
   const screening = fs.existsSync(paths.screening);
   const served = readJson(paths.served, {}) ?? {};
   let restartedAt = served.restartedAt ?? null;
   let good = served.good ?? (prev.state === 'up' ? prev.sha : null) ?? null;
-  let refused = served.refused?.sha === judged || !proven.sha ? (served.refused ?? null) : null;
+  let refused = served.refused?.sha === newest || !proven.sha ? (served.refused ?? null) : null;
   const resumed = served.handover === head;
   let handover = null;
   const asked = fs.existsSync(paths.moveNow);
   const backAsk = readJson(paths.backTo, null);
   const hold = proven.sha
-    ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: judged, served: prev.sha ?? head })
+    ? holdFor({ held: served.held ?? null, ask: backAsk, asked, main: newest, served: prev.sha ?? head })
     : { held: served.held ?? null, line: null };
   if (hold.line) log(paths, hold.line);
   let held = hold.held;
@@ -1062,7 +1064,10 @@ export async function round(paths = betaPaths(), io = {}) {
     record();
     const wanted = readJson(paths.wanted, null)?.sha;
     if (wanted && good && git(paths.checkout, 'merge-base', '--is-ancestor', wanted, good).status === 0) fs.rmSync(paths.wanted);
-    const until = restartedAt && proven.waits ? new Date(Date.parse(restartedAt) + SERVICES_REST_MS).toISOString() : null;
+    const until =
+      restartedAt && proven.waits && !held && proven.waits !== refused?.sha
+        ? new Date(Date.parse(restartedAt) + SERVICES_REST_MS).toISOString()
+        : null;
     const started = underway ? Date.parse(underway.since) : NaN;
     const took = status.state === 'up' && Number.isFinite(started) ? Math.max(1, Math.round((now() - started) / 1000)) : prev.took;
     return finish(paths, {
@@ -1416,7 +1421,8 @@ function ghConditional(p, tag) {
 }
 
 // External: GitHub answers an unchanged list with 304 when it is asked with If-None-Match, and a 304 spends none of the hourly API budget.
-export function provenLook(ask = ghConditional, fitsNow = () => () => true) {
+/** `at()`: the version the beta serves and which it may take now (`mayTake`); going to the one it serves is no news. */
+export function provenLook(ask = ghConditional, at = () => ({ served: null, fits: () => true })) {
   let kept = new Map();
   let marked = null;
   let refused = false;
@@ -1436,18 +1442,19 @@ export function provenLook(ask = ghConditional, fitsNow = () => () => true) {
     };
     const runs = {};
     for (const judge of JUDGES) runs[judge] = ofMain((await read(mainRuns(judge, 'per_page=30'))) ?? { workflow_runs: [] });
-    const { sha } = await provenHead(runs, null, { fits: fitsNow(), jobsOf: (run, { every = false } = {}) => allJobs(run, every, read) });
+    const { served, fits } = at();
+    const { sha } = await provenHead(runs, null, { fits, jobsOf: (run, { every = false } = {}) => allJobs(run, every, read) });
     kept = now;
-    return sha;
+    return { sha, news: sha !== null && sha !== served };
   };
   return {
     mark: async () => {
       refused = false;
-      marked = await look();
+      marked = (await look()).sha;
     },
     finished: async () => {
-      const sha = await look();
-      return sha !== null && sha !== marked;
+      const { sha, news } = await look();
+      return news && sha !== marked;
     },
   };
 }
@@ -1474,7 +1481,10 @@ async function serve(paths) {
   reportsLoop(paths);
   downLoop(paths);
   // A version that has to wait doesn't wake the beta: the round after the services' rest takes it, or a newer one.
-  const proven = provenLook(ghConditional, () => mayTake(paths, git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim()));
+  const proven = provenLook(ghConditional, () => {
+    const served = git(paths.checkout, 'rev-parse', 'HEAD').stdout.trim();
+    return { served, fits: mayTake(paths, served) };
+  });
   for (;;) {
     await proven.mark();
     try {
