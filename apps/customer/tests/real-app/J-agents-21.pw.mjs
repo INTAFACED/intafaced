@@ -2054,9 +2054,9 @@ test(`${J} #19 Connects the assistant with an expiry longer than the venue allow
     expect(longRes.message).toContain(venueInfo.displayName);
     expect(body200(await session.get(`${BASE}/connections`)).connections.map((c) => c.keyId)).not.toContain(tooLong.keyId);
 
-    // A valid one, ending at a minute a few minutes from now (UTC): the person sets that day and time on a fresh form.
+    // A valid one, ending at a whole minute one to two minutes from now (UTC): the person sets that day and time on a fresh form.
     // Connected, its key and secret shown once, and its expiry date shown on the connection's row.
-    const end = minuteStart(Date.now() + 4 * MINUTE);
+    const end = minuteStart(Date.now() + 2 * MINUTE);
     const endsAt = new Date(end).toISOString();
     const [endDay, endTime] = [utcDay(end), utcMinuteOf(end).slice(11)];
     await page.reload();

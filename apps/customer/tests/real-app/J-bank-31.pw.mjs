@@ -1,11 +1,11 @@
 // World: book, restart
-import path from 'node:path';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { ROOT, api, fromUnits, journeyState, toUnits } from './stack.mjs';
-import { openSpendable, signIn, signUp, verify } from './desk.mjs';
-import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { fromUnits, journeyState, toUnits } from './stack.mjs';
+import { openSpendable, signUp, verify } from './desk.mjs';
+import { addAuthenticator } from './identity-factors.mjs';
+import { personDoor, totp } from './person-door.mjs';
 import { ageRecord } from './test-age.mjs';
 import { CHAIN_ID, TOKEN_USDC, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -48,7 +48,6 @@ const PARTNER_USDC = '50';
 const PARTNER_BANK = 'TEST partner bank';
 const PARTNER_RECORD = `http://127.0.0.1:${STACK_PORTS.bank}/test-partner`;
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
-const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
@@ -57,58 +56,9 @@ test.afterAll(async () => {
   await testVenue('/test/switches', { withdrawalArrivalSeconds: 60, withdrawalsHeld: false }).catch(() => undefined);
 });
 
-function state() {
-  const s = run.read();
-  if (!s.who || !s.walletKey) throw new Error(`${J} #1 made no account and wallet, so this step has no one to act as`);
-  return { ...s, owner: privateKeyToAccount(s.walletKey).address.toLowerCase() };
-}
-
-// ---- the person's sign-in: from #3 on they have an authenticator, so every sign-in takes a fresh code ----
-
-/** The next authenticator code once #3 has set one up, keeping its step so no code is used twice; none before. */
-async function codeFor() {
-  const s = run.read();
-  if (!s.secret) return undefined;
-  const { code, step } = await nextCode(totp, s.secret, s.step);
-  run.write({ step });
-  return code;
-}
-
-/** Signs in in the browser, with the next authenticator code once there is one. */
-async function signInNow(page, who) {
-  if (!run.read().secret) return signIn(page, who);
-  const totpCode = await codeFor();
-  await page.goto('/login');
-  await page.fill('input[name=totp]', totpCode);
-  await page.fill('input[name=identifier]', who.email);
-  await page.fill('input[name=password]', who.password);
-  await page.getByRole('button', { name: /^sign in$/i }).click();
-  await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
-}
-
-let session;
-test.beforeEach(() => {
-  session = undefined;
-});
-/** The person's own API through Edge, one sign-in per step (a code each, once they have an authenticator). */
-const door = () =>
-  (session ??= (async () => {
-    const totpCode = await codeFor();
-    return api(state().who, totpCode ? { totpCode } : {});
-  })());
-
-async function bankGet(procedure, input) {
-  const d = await door();
-  const q = input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`;
-  const res = await d.get(`/api/bank/trpc/${procedure}${q}`);
-  expect(res.status, `${procedure}: ${JSON.stringify(res.body).slice(0, 300)}`).toBe(200);
-  return res.body.result.data;
-}
-async function bankPost(procedure, input) {
-  const res = await (await door()).post(`/api/bank/trpc/${procedure}`, input);
-  expect(res.status, `${procedure}: ${JSON.stringify(res.body).slice(0, 300)}`).toBe(200);
-  return res.body.result.data;
-}
+// From #3 on the person has an authenticator, so every sign-in takes a fresh code: a step takes up the one the step before
+// it left, and the walk's own reads share one session (person-door.mjs).
+const { state, codeFor, signInNow, door, bankGet, bankPost, signAndSend } = personDoor(J, run, test);
 
 let jobCtx;
 /** One signed call to svc-bank's pay yourself job door, as the stack's scheduler makes it. */
@@ -132,28 +82,6 @@ async function runDue() {
 }
 
 // ---- the venue, signed by the person's own key through our door (setup and #7's trade) ----
-
-async function signAndSend(intent, actionKey) {
-  const { owner, walletKey } = state();
-  const d = await door();
-  const key = privateKeyToAccount(walletKey);
-  const prep = await d.post('/api/v1/venue/prepare', {
-    venueId: (await venueInfo()).id,
-    owner,
-    signer: { role: 'owner', address: owner },
-    intent,
-    actionKey,
-  });
-  expect(prep.status, JSON.stringify(prep.body).slice(0, 300)).toBe(200);
-  const t = prep.body.prepared.typedData;
-  const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-  const sent = await d.post('/api/v1/venue/submit', {
-    actionKey: prep.body.actionKey,
-    signature: { digest: prep.body.prepared.digest, signature, signedBy: owner },
-  });
-  expect(sent.body.outcome, JSON.stringify(sent.body).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
-  return sent.body;
-}
 
 const bestAsk = async (symbol) => (await testVenue('/book', { symbol, depth: 1 })).body.value.asks[0];
 const venueWithdrawable = async (owner) => (await venueRecord(owner, '/account-summary')).value.withdrawable;
@@ -458,7 +386,7 @@ test(`${J} #4 watches it arrive: the venue withdrawal pending then done, the par
 }) => {
   test.setTimeout(240_000);
   const { owner, nonce, networkFee, userId, cardId, cardBefore, ledger } = state();
-  // Read before the watch starts: a read signs in with a fresh authenticator code, which can take up to 30 seconds.
+  // Read before the watch starts: a read may sign in with a fresh authenticator code, which can take up to 30 seconds.
   const required = (await bankGet('payYourself.summary')).payIn.confirmations;
   await openHome(page);
   // The venue's withdrawal: taken and pending, with its time; the partner has nothing to report yet.
