@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import { venueGridSchema } from './trade-grid-procedures.js';
-import { orderSideSchema } from './order-enums.js';
 
 export const deskQuarantine = z.object({ operatorId: z.string(), reason: z.string(), at: z.string(), requestId: z.string() });
 

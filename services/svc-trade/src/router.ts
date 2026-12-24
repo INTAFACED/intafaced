@@ -49,19 +49,10 @@ import { ownBookDoors } from './own-book-doors.js';
 import { tradeRefusal } from './record-refusal.js';
 import { COPY_MY_COPY_FEES } from '@intafaced/contracts/trade-copy-procedures';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
-import {
-  JurisdictionError,
-  mergeRouters,
-  router,
-  publicProcedure,
-  scopedProcedure,
-  serviceProcedure,
-  TRPCError,
-} from '@intafaced/contracts/trpc';
+import { JurisdictionError, mergeRouters, router, publicProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError } from '@intafaced/auth';
 import { formatAmount, LedgerError } from '@intafaced/ledger-client';
 import { publicLedgerCode, publicLedgerMessage, SETTLEMENT_PENDING } from './ledger-public-code.js';
-import { orderSideSchema } from '@intafaced/contracts/order-enums';
 import { TradeError, type Market } from './spot/types.js';
 import { assertProductionUnsettledAssetClassListing, forexSettlementStatus } from './spot/forex-settlement.js';
 import { fxNamedDegrade } from './spot/fx-product.js';
