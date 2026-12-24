@@ -55,7 +55,8 @@ const HELD_MS = 10_000;
 const LEVERAGES = 50;
 const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
 
-const FUNDING_ASKED_MOST = 6;
+/** 6,000 lines: one open trade for eight months, or ten of them for 25 days. */
+const FUNDING_ASKED_MOST = 12;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 

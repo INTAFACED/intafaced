@@ -43,6 +43,7 @@ export interface PastsDeps {
 }
 
 const DAY_MS = 86_400_000;
+/** Where the exchange tells of no trade at all. */
 const FUNDING_DAYS = 30;
 const AGAIN_MS = 60_000;
 const TRIES = 5;
@@ -106,13 +107,10 @@ export class AccountPasts {
   }
 
   private async read({ no, address, at, begins }: Unread): Promise<Past> {
-    const since = at.getTime() - FUNDING_DAYS * DAY_MS;
-    const [points, fills, coins, funding] = await Promise.all([
-      this.reads.points(address),
-      this.reads.fills(address),
-      this.reads.coins(),
-      this.reads.funding(address, since),
-    ]);
+    const [points, fills, coins] = await Promise.all([this.reads.points(address), this.reads.fills(address), this.reads.coins()]);
+    // As far back as the trades: what one of them came to is wrong without the funding it paid.
+    const since = fills.fromMs ?? fills.lines[0]?.atMs ?? at.getTime() - FUNDING_DAYS * DAY_MS;
+    const funding = await this.reads.funding(address, since);
     return pastOf({ points, fills, coins, funding }, { at, begins, cloidOf: (id) => this.deps.cloidOf(no, id) });
   }
 }
