@@ -35,6 +35,7 @@ import {
   useMarket,
   usePlug,
   when,
+  rough,
 } from './kit.tsx';
 import { known, type Page } from './trail.ts';
 import { useKept } from './kept.ts';
@@ -333,11 +334,11 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
       {did && did.trades ? (
         <>
           <Part name="What it made you" b="in dollars" />
-          <Fact name={`${did.trades} trades, ${did.won} won`} b={<span className={tone(did.closed)}>{cash(did.closed, true)}</span>} c="" />
+          <Fact name={`${did.trades} ended, ${did.won} won`} b={<span className={tone(did.closed)}>{cash(did.closed, true)}</span>} c="" />
           <Fact
             name="Best and worst"
             b={<span className={tone(did.best)}>{cash(did.best, true)}</span>}
-            c={<span className={tone(did.worst)}>{did.worst ? cash(did.worst, true).split('.')[0] : ''}</span>}
+            c={<span className={tone(did.worst)}>{did.worst ? rough(did.worst) : ''}</span>}
           />
         </>
       ) : null}
