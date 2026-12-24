@@ -144,12 +144,12 @@ export const statusRead = (user: string) =>
     undefined,
     4_000,
   );
-/** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. */
-export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null } => {
+/** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. `asking`: its first answer is on its way. */
+export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null; asking?: true } => {
   const user = get(userId);
   if (user === null) return { up: null, closed: null };
-  const { data } = get(statusRead(user));
-  if (!data) return { up: null, closed: null };
+  const { data, failure } = get(statusRead(user));
+  if (!data) return { up: null, closed: null, ...(failure ? {} : { asking: true }) };
   if (!data.value.enabled) return { up: null, closed: 'Trading is switched off here.' };
   return data.value.available ? { up: data.value, closed: null } : { up: null, closed: data.value.refusal.detail };
 });

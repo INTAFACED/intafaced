@@ -113,7 +113,8 @@ export function withLast(now: Seen, last: Seen | null, tokens: readonly Pick<Wal
 const kept = new Map<string, ReturnType<typeof read<{ value: Seen; asOf: string }>>>();
 /** The balances of one address on one network. The key says who asked, whose address, where, through what and for which coins. */
 function balancesOn(user: string, address: string, chainId: number, via: string, tokens: WalletToken[], everyMs: number) {
-  const key = `next-wallet:${user}:${address}:${chainId}:${via}:${tokens.map((one) => one.address ?? one.symbol).join(',')}`;
+  // with their names: the amounts come back under them, and a dollar goes by the exchange's name only once the exchange has said which one it takes
+  const key = `next-wallet:${user}:${address}:${chainId}:${via}:${tokens.map((one) => `${one.symbol}=${one.address ?? ''}`).join(',')}`;
   const known = kept.get(key);
   if (known) return known;
   let last: Seen | null = null;
@@ -141,7 +142,7 @@ const same = (a: string | null, b: string | null | undefined) => a !== null && a
 export const takenName = (route: VenueDepositRoute | null | undefined): string => (route ? depositCoin(route) : 'USDC');
 /** The person's wallet on the exchange's network, and on the app's own where that is another one. */
 export function wallet(get: Get): Network[] {
-  const [user, { address }, { up }] = [get(userId), get(owner), get(venueStatus)];
+  const [user, { address }, { up, asking }] = [get(userId), get(owner), get(venueStatus)];
   if (user === null || address === null) return [];
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
@@ -150,6 +151,8 @@ export function wallet(get: Get): Network[] {
     const gas = nativeCurrency(chainId);
     const none = (coins: Network['coins']): Network => ({ chainId, name, coins, unread: [], gas: gas?.symbol ?? null });
     const listed = chainId === APP_CHAIN_ID ? pools(get) : null;
+    // before the exchange has said which coin it takes, the dollars here would stand as a coin without a price, and be missing from the total
+    if (asking) return none(LOADING);
     if (listed && !has(listed) && listed.missing === 'loading') return none(LOADING);
     const by = nodeOf(get, address, chainId);
     if (by === 'loading') return none(LOADING);
