@@ -12,6 +12,12 @@ import { words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, pct, priced, tone } from '../columns/kit.tsx';
 import { tick } from './touch.ts';
 
+/** Where the price of the line that can be dragged is drawn, to the right edge. It moves aside when another one needs the room; its line doesn't. */
+export interface Grip {
+  left: number;
+  top: number;
+  bottom: number;
+}
 /** What a chart says about itself each time it was drawn. While a line is dragged `still` keeps its prices in their place. */
 export interface Seen {
   lo: number;
@@ -21,11 +27,24 @@ export interface Seen {
   plot: number;
   pitch: number;
   bars: readonly Candle[];
+  /** Null: no line in this picture can be taken. */ grip: Grip | null;
   still: { current: { lo: number; hi: number } | null };
   again(): void;
 }
-/** How near the line a finger takes it, in px. */
-const NEAR = 30;
+/** The line in hand: the first one marked `new`. */
+export const lineOf = (marks: readonly Mark[]): Mark | undefined => marks.find((q) => q.kind === 'new');
+/** How near the line a finger takes it, in px, and how far beside its price. */
+const NEAR = 30,
+  BESIDE = 11;
+/**
+ * The height at which a finger takes the line, or null when it touches neither the line nor its price. It is always the line's own height, also
+ * when its price is drawn aside or at the edge of the picture: so the price stays what it is until the finger moves, and then goes as far as the finger.
+ */
+export function takes(at: { x: number; y: number }, line: number | null, grip: Grip | null): number | null {
+  if (line === null) return null;
+  const held = grip !== null && at.x >= grip.left - BESIDE && at.y >= grip.top - BESIDE && at.y <= grip.bottom + BESIDE;
+  return held || Math.abs(at.y - line) <= NEAR ? line : null;
+}
 interface Props {
   m: Market | null;
   marks: readonly Mark[];
@@ -125,7 +144,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
     };
     const mine = (): number | null => {
       const s = seen(),
-        q = latest.current.marks.find((k) => k.kind === 'new');
+        q = lineOf(latest.current.marks);
       return s && q ? s.bottom - ((toPixel(q.price) - s.lo) / (s.hi - s.lo || 1)) * (s.bottom - s.top) : null;
     };
     const pull = (y: number): void => {
@@ -150,10 +169,8 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       flows = e.timeStamp - rolled < 90;
       was = null;
       if (!s) return;
-      // A line out of the picture is written at its edge, and is taken there.
-      const line = mine(),
-        here = line === null ? null : Math.max(8, Math.min(s.bottom - 4, line));
-      if (here === null || Math.abs(y - here) > NEAR) {
+      const here = takes({ x, y }, mine(), s.grip);
+      if (here === null) {
         if (!latest.current.drag) look(x, y);
         return;
       }
@@ -274,7 +291,7 @@ export function Finger({ m, marks, span = '1D', drag, point, says, children }: P
       over = high > 14;
     l.style.transform = `translate3d(${over ? Math.max(10, Math.min(innerWidth - w - 10, x - w / 2)) : x > innerWidth / 2 ? 12 : innerWidth - w - 12}px,${over ? high : Math.max(14, y - h / 2)}px,0)`;
   };
-  const mark = marks.find((q) => q.kind === 'new'),
+  const mark = lineOf(marks),
     price = held && mark ? mark.price : null;
   useLayoutEffect(() => {
     if (!held) return;

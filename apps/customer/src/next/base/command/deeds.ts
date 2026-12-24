@@ -14,6 +14,7 @@ import type { Room } from '../house.ts';
 import { price } from '../format.ts';
 import { moment } from '../reviews.ts';
 import { askTrades, forgetIt, lineOf, takeBack } from './copied.ts';
+import { USING } from './lines.ts';
 import { type Shelf, label } from './markets.ts';
 import { type Names, namedOnce } from './match.ts';
 import type { Act, Ask, Do, Field, Row, Seen } from './rows.ts';
@@ -290,7 +291,14 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       ]);
   if (plug.copy && !visitor) {
     const now = val(plug.copy.now.read());
-    one('use my trades', 'Use my trades', 'copy hyperliquid account address import paste play money practice', askTrades(plug.copy));
+    one(
+      'use my trades',
+      'Use my trades',
+      'copy bring in hyperliquid account address import paste play money practice',
+      // Without a window the line itself asks: the address goes behind these words.
+      s.host.owns ? { to: 'line', text: USING } : askTrades(plug.copy),
+      s.host.owns ? 'as play money, from the account’s public address' : '',
+    );
     // Whoever signs in with a wallet of their own has told us an address already.
     for (const { id, kind, words } of (plug.person && val(plug.person.security.read())?.ways) ?? [])
       if (kind === 'wallet') {

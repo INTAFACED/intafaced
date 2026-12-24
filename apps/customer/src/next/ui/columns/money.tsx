@@ -43,7 +43,7 @@ import {
   useStep,
   when,
 } from './kit.tsx';
-import { GONE, dueWords, feeOf, outcomeOf } from './outcome.ts';
+import { dueWords, feeOf, hasLeft, outcomeOf } from './outcome.ts';
 import { baseOf, coinOf, known, type Page } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -720,7 +720,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
         <Part name="The sum" />
         {m.from.where === 'outside' ? null : (
           <>
-            <Fact name={GONE.has(m.state) ? 'Left' : 'Leaves'}>{sum(m.amount)}</Fact>
+            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sum(m.amount)}</Fact>
             <Fact name="Fee">{feeOf(m)}</Fact>
           </>
         )}

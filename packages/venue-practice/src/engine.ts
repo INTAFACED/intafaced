@@ -312,7 +312,7 @@ export class PracticeEngine {
     return this.loaded(no).owner;
   }
 
-  private loaded(no: number): AccountState {
+  protected loaded(no: number): AccountState {
     const state = this.accounts.get(no);
     if (!state) throw new Error(`practice account ${no} is not loaded`);
     return state;

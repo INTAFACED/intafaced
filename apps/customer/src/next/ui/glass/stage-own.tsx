@@ -484,7 +484,9 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
     did = useKnown(plug.daily?.did?.(a.id)),
     all = useKnown(everyTrade(plug)),
     trades = useMemo(() => (all ?? []).filter((t) => a.markets.includes(t.market)), [all, a]);
-  if (!did?.trades) return null;
+  const sold = did?.sold ?? null,
+    dark = !!did?.unread?.includes('coins');
+  if (!did || !(did.trades || sold || dark)) return null;
   const bars = trades.slice(0, 32).reverse(),
     most = Math.max(1, ...bars.map((t) => Math.abs(Number(t.result)))),
     /** With one trade its result is the sum, the best and the worst at once: it is said a single time, with its day. */
@@ -496,23 +498,35 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
     </>
   );
   return (
-    <Group name="What it made you" more={one ? `1 ended, ${when(one.closedAt)}` : `${did.trades} ended, ${did.won} won`} className="did">
-      <div className="g-lead">
-        <strong className={tone(did.closed)}>{cash(did.closed, true)}</strong>
-        <span>
-          {one ? what(one) : null}
-          {did.best && did.trades > 1 ? (
-            <>
-              best <b className={tone(did.best)}>{rough(did.best)}</b>
-            </>
-          ) : null}
-          {did.worst && did.trades > 1 ? (
-            <>
-              worst <b className={tone(did.worst)}>{rough(did.worst)}</b>
-            </>
-          ) : null}
-        </span>
-      </div>
+    <Group
+      name="What it made you"
+      more={one ? `1 ended, ${when(one.closedAt)}` : did.trades ? `${did.trades} ended, ${did.won} won` : undefined}
+      className="did"
+    >
+      {sold || dark ? (
+        <div className="g-lead">
+          {sold ? <strong className={tone(sold)}>{cash(sold, true)}</strong> : <strong className="dim">Not known</strong>}
+          <span>{sold ? `on the ${a.symbol} you sold, fees inside` : `for the ${a.symbol} you sold: some of it wasn’t bought here`}</span>
+        </div>
+      ) : null}
+      {did.trades ? (
+        <div className="g-lead">
+          <strong className={tone(did.closed)}>{cash(did.closed, true)}</strong>
+          <span>
+            {one ? what(one) : null}
+            {did.best && did.trades > 1 ? (
+              <>
+                best <b className={tone(did.best)}>{rough(did.best)}</b>
+              </>
+            ) : null}
+            {did.worst && did.trades > 1 ? (
+              <>
+                worst <b className={tone(did.worst)}>{rough(did.worst)}</b>
+              </>
+            ) : null}
+          </span>
+        </div>
+      ) : null}
       {bars.length > 2 ? (
         <div className="did-bars" aria-hidden>
           {bars.map((t) => {

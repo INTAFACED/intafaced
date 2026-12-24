@@ -41,6 +41,7 @@ async function allow(sheet, until, asked, browserWallet) {
     for (const name of names) if (!asked.has(name) && (await ready(button(sheet, name)))) return name;
     return null;
   };
+  let looks = 0;
   for (let i = 0; i <= names.length; i++) {
     let choice = null;
     await expect
@@ -61,6 +62,12 @@ async function allow(sheet, until, asked, browserWallet) {
       await grant.tap({ timeout: 5000 });
       asked.add(choice);
     } catch (e) {
+      // On a slow machine the sheet can take longer than one look to come to rest. While the prompt stands there and no touch was sent,
+      // it is looked at again, six times in all (#17667).
+      if (!/performing tap action/.test(e.message) && (await ready(grant)) && ++looks < 6) {
+        i--;
+        continue;
+      }
       // On a slow machine what follows a prompt that is gone comes after more than one look: the page still reads. It has to come, or
       // this is the failure of the tap.
       const follows = async () => !(await grant.isVisible()) && (await next()) !== null;

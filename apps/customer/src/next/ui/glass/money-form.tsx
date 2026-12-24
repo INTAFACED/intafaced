@@ -32,7 +32,7 @@ import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { useReview } from '../columns/sure.tsx';
-import { GONE, dueWords, endWords, feeOf, outcomeOf, short } from '../columns/outcome.ts';
+import { dueWords, endWords, feeOf, hasLeft, outcomeOf, short } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
 import { Lens } from './parts.tsx';
@@ -1069,7 +1069,7 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
         <Fact name="To">{cap(endWords(m.to))}</Fact>
         {m.from.where === 'outside' ? null : (
           <>
-            <Fact name={GONE.has(m.state) ? 'Left' : 'Leaves'}>{sumOf(m.asset, m.amount)}</Fact>
+            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sumOf(m.asset, m.amount)}</Fact>
             <Fact name="Fee">{feeOf(m)}</Fact>
           </>
         )}

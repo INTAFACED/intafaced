@@ -151,7 +151,7 @@ describe('the last weeks', () => {
     const [best, fees] = foundLately(weeks, NOW);
     expect([best?.words, best?.at, best?.trades]).toEqual(['Your best trade this month: XRP long, +$1,576.19.', on(9), ['b']]);
     expect(best?.figures.map((one) => one.amount)).toEqual(['1576.19', '1577.69', '-1.5', '0']);
-    expect(fees?.words).toBe('You paid $7.26 in fees this week.');
+    expect(fees?.words).toBe('You paid $7.25 in fees this week.');
   });
   // Catches: "your best trade" while the best one may be among those that nobody can tell or that the exchange no longer lists.
   it('names no best trade of a month that wasn’t read whole', () => {
@@ -227,7 +227,12 @@ it('never says that nobody traded while the past of a copy is still coming, or n
     beforeOf({ is: 'known', at: NOW, value: copied({ state, trades: 0, from: null, funding: null, left: 0, words: 'It gave none.' }) });
   expect(pastOf(nothing, past('coming')).state).toBe('reading');
   expect(pastOf(nothing, beforeOf({ is: 'loading' })).state).toBe('reading');
-  expect(pastOf(nothing, { state: 'here', trades: 1612, from: null, funding: null, left: 0, words: '' }).state).toBe('reading');
+  const [here, days] = [
+    { state: 'here' as const, trades: 3, from: null, funding: null, left: 0, words: '' },
+    [fill(on(22), '-1'), fill(on(23), '-1')],
+  ];
+  const listed = (rows: Row[]) => ({ at: NOW, value: { ...nothing.value, from: { rows } as never } });
+  expect([[], days, [fill(on(3), '-1'), ...days]].map((rows) => pastOf(listed(rows), here).state)).toEqual(['reading', 'reading', 'few']);
   expect(pastOf(nothing, past('missing'))).toMatchObject({ state: 'unread', words: 'It gave none.' });
   for (const none of [past('here'), beforeOf({ is: 'known', at: NOW, value: copied(null) }), beforeOf(null)])
     expect(pastOf(nothing, none)).toMatchObject({ state: 'few', words: expect.stringMatching(/^No closed trade yet\./) });

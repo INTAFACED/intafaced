@@ -501,7 +501,7 @@ function body(p: Any, at: number): JSX.Element {
     case 'sure':
       return (
         <div className="sh-body">
-          <PhoneSure draft={p.draft} at={at} />
+          <PhoneSure draft={p.draft} said={p.said} at={at} />
         </div>
       );
     case 'suremoney':

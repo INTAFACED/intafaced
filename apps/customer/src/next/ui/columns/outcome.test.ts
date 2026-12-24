@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Move } from '../../plug/money.ts';
-import { dueWords, feeOf, outcomeOf } from './outcome.ts';
+import { dueWords, feeOf, hasLeft, outcomeOf } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
 const move = (x: Partial<Move> = {}): Move => ({
@@ -41,8 +41,11 @@ test('what arrived leads, and what left stands under it with its fee', () => {
   });
 });
 
+const FLIES = { state: 'moving', now: { where: 'on its way', words: 'On its way to Mara.' } } as const;
+const HOME = { where: 'trading', words: '$25 is in your trading account.' } as const;
+
 test('before it is there, it only should arrive', () => {
-  expect(outcomeOf(move({ state: 'moving' })).lead).toBe('Mara should receive');
+  expect(outcomeOf(move(FLIES)).lead).toBe('Mara should receive');
   const waits = outcomeOf(move({ state: 'needs you' }));
   expect(waits.figure).toBe('$25.00');
   expect(waits.under).toBe('Mara should receive $24.00, after the $1.00 fee');
@@ -50,8 +53,8 @@ test('before it is there, it only should arrive', () => {
 });
 
 test('an amount nobody told is never what left', () => {
-  for (const state of ['arrived', 'moving'] as const) {
-    const o = outcomeOf(move({ state, fee: null, arrives: null }));
+  for (const x of [{ state: 'arrived' }, FLIES] as const) {
+    const o = outcomeOf(move({ ...x, fee: null, arrives: null }));
     expect(o.lead).toBe('Left trading');
     expect(o.under).toContain('known');
     expect(o.line).not.toContain('received');
@@ -61,7 +64,7 @@ test('an amount nobody told is never what left', () => {
 
 test('what never arrived is not told as received, and no fee is never claimed where a network was paid', () => {
   for (const state of ['came back', 'stopped'] as const)
-    expect(outcomeOf(move({ state }))).toMatchObject({ lead: 'Still in trading', under: 'Mara received nothing' });
+    expect(outcomeOf(move({ state, now: HOME }))).toMatchObject({ lead: 'Still in trading', under: 'Mara received nothing' });
   expect(outcomeOf(move({ state: 'not credited', to: { where: 'trading' }, arrives: '0' })).figure).toBe('$25.00');
   const own = move({ from: { where: 'wallet' }, fee: '0', arrives: '25' });
   expect(feeOf(own)).toBe('The network’s own');
@@ -71,7 +74,32 @@ test('what never arrived is not told as received, and no fee is never claimed wh
 
 test('one time, and only a clock’s', () => {
   const now = new Date(2026, 11, 24, 12).getTime();
-  expect(dueWords(move({ state: 'moving', expected: now + 60 * 60_000 }), now)).toBe('Should arrive at 13:00');
-  expect(dueWords(move({ state: 'moving' }), now)).toBe('When it arrives isn’t known');
-  expect(dueWords(move({ state: 'moving', late: true }), now)).toContain('Don’t send it again');
+  expect(dueWords(move({ ...FLIES, expected: now + 60 * 60_000 }), now)).toBe('Should arrive at 13:00');
+  expect(dueWords(move(FLIES), now)).toBe('When it arrives isn’t known');
+  expect(dueWords(move({ ...FLIES, late: true }), now)).toContain('Don’t send it again');
+});
+
+// Catches: "You paid $25.00" while the wallet is still asked to sign, and nothing is sent when the person says no.
+test('nothing is told as paid before it has left', () => {
+  const asked = move({ state: 'moving', now: { where: 'trading', words: 'Your wallet is asked to sign it.' }, expected: 1 });
+  expect(hasLeft(asked)).toBe(false);
+  expect(hasLeft(move(FLIES))).toBe(true);
+  expect(outcomeOf(asked)).toMatchObject({
+    lead: 'Leaving trading',
+    figure: '$25.00',
+    under: 'Mara should receive $24.00, after the $1.00 fee',
+  });
+  expect(dueWords(asked)).toBe('Your wallet is asked to sign it.');
+});
+
+// Catches: money that was called back halfway, told to lie where it began.
+test('a move that stopped halfway says where the money lies now', () => {
+  const half = {
+    from: { where: 'spending' },
+    to: { where: 'trading' },
+    kind: 'move',
+    now: { where: 'wallet', words: '$25 is in your wallet.' },
+  } as const;
+  for (const state of ['came back', 'stopped'] as const) expect(outcomeOf(move({ ...half, state })).lead).toBe('Still in your wallet');
+  expect(outcomeOf(move({ state: 'came back', now: { where: 'not known', words: '' } })).lead).toBe('It didn’t go through');
 });

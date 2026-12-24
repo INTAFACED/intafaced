@@ -2,7 +2,7 @@
 import { isZero } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move } from '../../plug/money.ts';
-import { cash, day, hour, many } from './kit.tsx';
+import { cash, day, hour, many, plain } from './kit.tsx';
 
 export interface Outcome {
   /** What the figure is: "Mara received", "Should arrive in your wallet". */
@@ -37,8 +37,11 @@ export const feeOf = (m: Move): string =>
     : [...(isZero(m.fee) ? [] : [sumIn(m.asset, m.fee)]), ...(m.also ? [sumIn(m.also.asset, m.also.amount)] : [])].join(' and ') ||
       (m.from.where === 'wallet' ? 'The network’s own' : 'None');
 
-/** Where something has left already. In every other state it only would. */
-export const GONE = new Set<Move['state']>(['arrived', 'moving', 'not credited']);
+/** The place it lies in this moment, which isn't always the one it began in: half of a move in two steps may be over. Null: it is travelling, or nobody knows. */
+const liesIn = (m: Move): string | null => (m.now.where in AT ? AT[m.now.where as keyof typeof AT] : null);
+/** Whether what was sent is out of their hands. While a wallet is still asked to sign, nothing is, however far along its state sounds. */
+export const hasLeft = (m: Move): boolean =>
+  m.state === 'arrived' || m.state === 'not credited' || (m.state === 'moving' && liesIn(m) === null);
 
 export function outcomeOf(m: Move): Outcome {
   const out = m.to.where === 'somebody' || m.to.where === 'outside',
@@ -63,6 +66,7 @@ export function outcomeOf(m: Move): Outcome {
         ? { lead: `${big(to)} received`, figure: got, under: gone, line: `${big(to)} received ${got}` }
         : { lead: `Arrived ${out ? 'at' : 'in'} ${to}`, figure: got, under: gone, line: `${got} arrived ${out ? 'at' : 'in'} ${to}` };
     case 'moving':
+      if (!hasLeft(m)) return { lead: `Leaving ${liesIn(m)}`, figure: left, under: should, line: `${left} to ${to}` };
       if (got === null) return { lead: sentFrom, figure: left, under: should, line: `${left} to ${to}` };
       return { lead: paid ? `${big(to)} should receive` : `Should arrive in ${to}`, figure: got, under: gone, line: `${got} to ${to}` };
     case 'asking':
@@ -72,7 +76,7 @@ export function outcomeOf(m: Move): Outcome {
     case 'came back':
     case 'stopped':
       return {
-        lead: `Still in ${from}`,
+        lead: m.now.where === 'not known' ? 'It didn’t go through' : `Still in ${liesIn(m) ?? from}`,
         figure: left,
         under: paid ? `${big(to)} received nothing` : `Nothing arrived in ${to}`,
         line: `Not ${paid ? 'sent' : 'moved'}: ${left} to ${to}`,
@@ -86,6 +90,7 @@ export function outcomeOf(m: Move): Outcome {
 export function dueWords(m: Move, now = Date.now()): string {
   if (m.late) return 'Takes longer than usual. Don’t send it again';
   if (m.state === 'asking') return 'No answer yet. Don’t send it again';
+  if (!hasLeft(m)) return plain(m.now.words);
   if (m.expected === null) return 'When it arrives isn’t known';
   const same = new Date(m.expected).toDateString() === new Date(now).toDateString();
   return m.expected <= now ? 'Should be there any moment' : `Should arrive ${same ? 'at' : `on ${day(m.expected)},`} ${hour(m.expected)}`;

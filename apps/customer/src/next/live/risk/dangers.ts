@@ -31,7 +31,7 @@ export interface Around {
   readonly fills: readonly VenueFill[] | null;
   /** Null: not known, and then no share of it is said. */
   readonly equity: Scaled | null;
-  /** What the trade makes at its one stop, as its own row says it. Null: that isn't known, or it has several. */
+  /** What the trade makes at its one stop from its entry on, as its own row says it. Null: that isn't known, or it has several. */
   readonly atStop: (market: MarketId) => Scaled | null;
   /** What leaving at the market costs, in hundredths of a percent. */
   readonly leaveBps: (market: MarketId) => Scaled | null;
@@ -91,8 +91,11 @@ export function shield({ account }: Pick<Around, 'account'>, one: VenuePosition)
   return wrong ? null : { do: 'protect', market: one.symbol, stop: at, target: 'keep' };
 }
 
-/** What the open part makes at each of its stops that counts, the nearest first, its way out paid. Null: that fee isn't known. */
-function fromStops(around: Around, one: VenuePosition): Scaled | null {
+/**
+ * What the way from the price now to each of its stops that counts does, the nearest first, its way out paid. Null: that fee isn't known, or the
+ * stops don't close all of it.
+ */
+function toStops(around: Around, one: VenuePosition): Scaled | null {
   const bps = around.leaveBps(one.symbol);
   if (bps === null) return null;
   let left = dec(one.size) ?? ZERO;
@@ -104,7 +107,8 @@ function fromStops(around: Around, one: VenuePosition): Scaled | null {
     const size = dec(exit.size) ?? ZERO;
     if (left <= ZERO || size <= ZERO) continue;
     const part = size < left ? size : left;
-    parts.push(leaves(one, str(part), exit.price, bps));
+    const now = times(part, sub(mark, dec(one.entryPrice) ?? ZERO));
+    parts.push(sub(leaves(one, str(part), exit.price, bps), one.side === 'long' ? now : -now));
     left = sub(left, part);
   }
   return left > ZERO ? null : sumOf(parts);
@@ -203,20 +207,21 @@ function ranked(around: Around): Ranked[] {
           far: str(far > ZERO ? far : ZERO),
           fix: half(market),
         });
-      const own = around.atStop(market);
-      const makes = own ?? fromStops(around, one);
+      const [ahead, whole] = [toStops(around, one), around.atStop(market)];
       const at = dec(cover.price) ?? ZERO;
       const away = ratio(bare(sub(dec(one.markPrice) ?? ZERO, at)), dec(one.markPrice) ?? ZERO) ?? ZERO;
-      const note = own === null && makes !== null ? ' What it cost so far isn’t in this.' : '';
-      const lost = makes !== null && makes < ZERO ? -makes : ZERO;
-      put(makes === null || lost > ZERO ? 1 : 2, lost, {
+      const lost = ahead !== null && ahead < ZERO ? -ahead : ZERO;
+      const much = equity !== null && lost * 10n > equity;
+      // what is lost from now on is what somebody asks; that the trade as a whole may still have made something is said beside it, by its name
+      const since = whole === null ? '' : ` From its entry it then ${whole < ZERO ? `lost ≈${cash(whole)}` : `made ≈${cash(whole)}`}.`;
+      put(ahead === null || much || whole === null || whole < ZERO ? 1 : 2, lost, {
         kind: 'stop',
         market,
-        words: `${name} ${pct(away)} ${way}: ${makes === null ? 'what its stop costs isn’t known right now' : lost > ZERO ? `${loss(lost)} if it fills at the stop` : `your stop still brings ≈${cash(makes)}`}.${note}`,
+        words: `${name} ${pct(away)} ${way}: ${ahead === null ? 'what its stop costs isn’t known right now' : `${loss(lost)} from now if it fills at the stop`}.${since}`,
         cost: lost > ZERO ? str(lost) : null,
         title: `${name}: a large loss at its stop`,
-        when: `${goes(away)}, to its stop`,
-        fix: equity !== null && lost * 10n > equity ? half(market) : null,
+        when: `from now, ${goes(away)} to its stop`,
+        fix: much ? half(market) : null,
       });
       if (equity !== null && value > equity * 2n)
         put(1, value / 1000n, {

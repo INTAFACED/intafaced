@@ -14,6 +14,7 @@ import {
   tradersOf,
   LINES_FOR_ONE,
   LINES_MOST,
+  type Since,
   weightOf,
   type AccountNews,
   type AddressFetch,
@@ -31,7 +32,8 @@ import {
   type RealLeverage,
   type RealLines,
   type RealMoney,
-  type RealPoint,
+  type RealMove,
+  type RealRecord,
   type RealRole,
   type RealSubAccount,
 } from './types.js';
@@ -56,7 +58,10 @@ const LEVERAGES = 50;
 const PARTS = ['about', 'places', 'coins', 'orders', 'sliced'] as const;
 
 /** 6,000 lines: one open trade for eight months, or ten of them for 25 days. */
-const FUNDING_ASKED_MOST = 12;
+const SINCE_ASKED_MOST = 12;
+
+/** What changes nothing here has no number of its own. */
+const idOf = ({ atMs, move }: read.MoveRow): string => (move === null || move === 'nothing' ? `${move}:${atMs}` : move.id);
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -240,20 +245,39 @@ export class AddressReader {
 
   /** What holding positions cost since then. An account with so many that the newest are out of reach has none here: a sum with a hole is wrong. */
   async funding(address: string, sinceMs: number): Promise<RealLines<RealFunding>> {
-    const found = new Map<string, RealFunding>();
-    let from = sinceMs;
-    for (let asked = 0; asked < FUNDING_ASKED_MOST; asked++) {
-      const lines = await this.parsed(this.ask({ of: 'funding', address, sinceMs: from }, 'past'), read.fundingOf);
-      for (const one of lines) found.set(`${one.coin}:${one.atMs}`, one);
-      if (lines.length < LINES_MOST.funding) return { fromMs: sinceMs, lines: [...found.values()] };
-      from = Math.max(from + 1, lines.at(-1)?.atMs ?? from);
-    }
-    return { fromMs: this.clock(), lines: [] };
+    const lines = await this.since({ of: 'funding', address, sinceMs }, read.fundingOf, (one) => `${one.coin}:${one.atMs}`);
+    return lines ? { fromMs: sinceMs, lines } : { fromMs: this.clock(), lines: [] };
   }
 
-  /** What the exchange counted for the address over time, the oldest first. */
-  points(address: string): Promise<readonly RealPoint[]> {
-    return this.parsed(this.ask({ of: 'total', address }, 'past'), read.pointsOf);
+  /** What came to the account and left it without a trade since then. It is whole from behind the last one of a kind that nobody here knows. */
+  async moves(address: string, sinceMs: number): Promise<RealLines<RealMove>> {
+    const rows = await this.since({ of: 'moves', address, sinceMs }, (data) => read.movesOf(data, address), idOf);
+    if (!rows) return { fromMs: this.clock(), lines: [] };
+    const fromMs = rows.reduce((from, { atMs, move }) => (move === null ? Math.max(from, atMs + 1) : from), sinceMs);
+    const lines = rows.flatMap(({ atMs, move }) => (move === null || move === 'nothing' || atMs < fromMs ? [] : [move]));
+    return { fromMs, lines: lines.sort((a, b) => a.atMs - b.atMs) };
+  }
+
+  /** A list that goes on from a moment, answer after answer, the oldest first. Null: its newest lines are out of reach. */
+  private async since<T extends { readonly atMs: number }>(
+    { of, address, sinceMs }: { readonly of: Since; readonly address: string; readonly sinceMs: number },
+    how: (answer: Json) => T[],
+    key: (one: T) => string,
+  ): Promise<T[] | null> {
+    const found = new Map<string, T>();
+    let from = sinceMs;
+    for (let asked = 0; asked < SINCE_ASKED_MOST; asked++) {
+      const lines = await this.parsed(this.ask({ of, address, sinceMs: from }, 'past'), how);
+      for (const one of lines) found.set(key(one), one);
+      if (lines.length < LINES_MOST[of]) return [...found.values()].sort((a, b) => a.atMs - b.atMs);
+      from = Math.max(from + 1, lines.at(-1)?.atMs ?? from);
+    }
+    return null;
+  }
+
+  /** What the exchange counted for the address over time. */
+  record(address: string): Promise<RealRecord> {
+    return this.parsed(this.ask({ of: 'total', address }, 'past'), read.recordOf);
   }
 
   /** The whole account at one moment: read until two readings agree. Two people who ask for the same one get the same reading. */

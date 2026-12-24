@@ -46,6 +46,17 @@ export const fill = (
   realisedPnl: made,
   filledAt: iso(ago(days)),
 });
+/**
+ * A day somebody had on the beta, to the last digit: 10,000 XRP bought for $7,976.957750, of which 7 XRP went as the fee, all 9,993 sold for
+ * $7,967.536292, and a trade that lost $0.464508 with its fees. XRP lost $9.421458, everything together $9.885966, and the fees were $11.971696425.
+ */
+export const soldOut: readonly VenueFill[] = [
+  { ...fill('XRP-USDC', 'buy', '10000', '0.797695775', 0.8, null, '7'), builderFee: '0', feeAsset: 'XRP' },
+  { ...fill('XRP-USDC', 'sell', '9000', '0.79790027', 0.7, null, '5.4'), builderFee: '0' },
+  { ...fill('XRP-USDC', 'sell', '993', '0.798', 0.6, null, '0.580138'), builderFee: '0' },
+  { ...fill('SOL-PERP', 'buy', '2.46', '60.468', 0.5, '0', '0.2'), builderFee: '0' },
+  { ...fill('SOL-PERP', 'sell', '2.46', '60.4449', 0.4, '-0.05682', '0.207688'), builderFee: '0' },
+];
 export const passed = (way: 'in' | 'out', asset: string, amount: string, days: number, tx: string, more: Partial<Passed> = {}): Passed => ({
   id: `wallet:${tx}:${asset}`,
   hash: tx,

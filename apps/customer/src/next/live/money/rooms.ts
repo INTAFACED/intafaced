@@ -15,6 +15,7 @@ import {
   activityFile,
   activityOf,
   begins,
+  coinsSold,
   daysOf,
   resultsOf,
   rowsOf,
@@ -105,6 +106,9 @@ const everyOne = <T>(of: (now: Told) => T) =>
   });
 export const everyTrade = everyOne((now) => now.trades);
 export const everyUntold = everyOne((now) => now.untold);
+const sold = kept(({ rows }: Pick<Told, 'rows'>) => coinsSold(rows));
+/** What came of the coins they sold, by market. */
+export const everySold = everyOne(({ rows }) => sold({ rows }));
 /** What the reading of somebody's trades is made from: the same lines and the same trades that Activity shows. `cut`: there were older ones. */
 export const everyEnded = everyOne(({ ended, untold, rows, fills }) => ({ ended, untold, rows, cut: fills >= MOST_FILLS }));
 

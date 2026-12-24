@@ -17,7 +17,7 @@ positions, orders, coins and dollars at one moment. It can only read.
 - **Three ways to keep money.** By market list, all together, or with coins that stand behind a loan: `money` says which, because in the
   second the dollars already hold the open results.
 - **What was before is asked for last,** after everybody who waits for an account: the fills the exchange still tells of (at most 2,000), those
-  of orders it worked off in slices, which stand in a list of their own, the funding as far back as those (at most 6,000 lines), and what the account was worth over time. A full
+  of orders it worked off in slices, which stand in a list of their own, the funding as far back as those (at most 6,000 lines), what came and left without a trade, and what the account was worth over time. A full
   answer may lack older lines, so each says from when on nothing is missing.
 - What can't be read is an error, never an empty account. Only the exchange itself says that nothing is there.
 - It differs from `account-reader`, which follows an account live in the visitor's own browser, on a page that can't reach our servers.

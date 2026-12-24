@@ -139,7 +139,7 @@ export function Lead({
       </div>
       <Course days={days} trades={trades} />
       <div className="a-facts">
-        {fact('Trades that ended', <span className={tone(sums?.closed)}>{cash(sums?.closed, true)}</span>)}
+        {fact(sums?.sold ? 'Closed and sold' : 'Trades closed', <span className={tone(sums?.closed)}>{cash(sums?.closed, true)}</span>)}
         {fact('Funding', <span className={tone(sums?.funding)}>{cash(sums?.funding, true)}</span>)}
         {fact('Fees', <span className={tone(sums?.fees)}>{cash(sums?.fees, true)}</span>)}
         {fact(

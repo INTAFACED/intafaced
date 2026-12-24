@@ -8,6 +8,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type C
 import type { Dec } from '../../plug.ts';
 import type { Move, Somebody, Way as Road } from '../../plug/money.ts';
 import { cash, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { hasLeft } from '../columns/outcome.ts';
 import type { Page } from '../columns/trail.ts';
 import { secs, sumOf, type Plan } from './money-form.tsx';
 import { along, arrow, lay, marks, type End, type Lines, type Slot, type Track } from './money-lines.ts';
@@ -49,7 +50,7 @@ function sentence(w: Road): [string, string] {
   ];
 }
 /** On its way and at its end it is what the other side gets; before that, what would leave. */
-const carried = (m: Move): Dec => (m.state === 'arrived' || m.state === 'moving' ? (m.arrives ?? m.amount) : m.amount);
+const carried = (m: Move): Dec => (hasLeft(m) ? (m.arrives ?? m.amount) : m.amount);
 /** Large sums leave their empty cents away, so that they always fit beside their line. */
 const sum = (m: Move): string => {
   const t = sumOf(m.asset, carried(m));

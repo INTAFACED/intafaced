@@ -20,7 +20,7 @@ import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
 import { KeptLists } from './kept-lists.js';
 import type { ListedCoin } from './market.js';
-import type { Past, PastPoint } from './past.js';
+import type { Past, PastMove, PastPoint } from './past.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS venue (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS copies (account INTEGER PRIMARY KEY, before INTEGER N
 CREATE TABLE IF NOT EXISTS pasts (account INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS past_fills (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
 CREATE TABLE IF NOT EXISTS past_fundings (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
+CREATE TABLE IF NOT EXISTS past_moves (account INTEGER NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, seq)) STRICT;
 CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT NULL) STRICT;
 `;
 
@@ -108,6 +109,7 @@ const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order
 
 /** Stands in the owner of an account that another one took the place of, before its own number. No address has it. */
 const SET_ASIDE = '#';
+const PAST_TABLES = ['pasts', 'past_fills', 'past_fundings', 'past_moves'] as const;
 
 type Row = Record<string, unknown>;
 const text = (row: Row | undefined, key: string): string => {
@@ -141,7 +143,10 @@ export class PracticeStore {
     // One process at a time: two venues on one file would fill the same order twice.
     this.db.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
     this.db.exec(SCHEMA);
-    this.atomic(() => this.forgetGone());
+    this.atomic(() => {
+      this.forgetGone();
+      this.readPastsAgain();
+    });
     this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'epoch', randomBytes(4).toString('hex'));
     this.epoch = text(this.row('SELECT v FROM venue WHERE k = ?', 'epoch'), 'v');
   }
@@ -310,9 +315,24 @@ export class PracticeStore {
     for (const r of this.rows(gone, `%${SET_ASIDE}%`)) {
       const no = whole(r, 'account');
       this.nameless(no);
-      for (const table of ['pasts', 'past_fills', 'past_fundings']) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
+      for (const table of PAST_TABLES) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
       this.pastFillLists.forget(no);
       this.pastFundingLists.forget(no);
+    }
+  }
+
+  /**
+   * Pasts written before one held the money that came and went begin again: without it their line was off by every such move. One whose address
+   * is forgotten can't be read again and stays as it was.
+   */
+  private readPastsAgain(): void {
+    if (this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'pasts with moves', 'yes') !== 1) return;
+    for (const r of this.rows('SELECT account FROM pasts')) {
+      const no = whole(r, 'account');
+      const copy = this.copyOf<{ readonly address: string | null; readonly copiedAt: Date }>(no)?.body;
+      if (!copy || copy.address === null) continue;
+      this.run('DELETE FROM points WHERE account = ? AND at < ?', no, copy.copiedAt.getTime());
+      for (const table of PAST_TABLES) this.run(`DELETE FROM ${table} WHERE account = ?`, no);
     }
   }
 
@@ -327,12 +347,13 @@ export class PracticeStore {
   }
 
   /** What was before the copy, whole and once: a second time changes nothing. */
-  keepPast(no: number, { told, fills, fundings, points }: Past): void {
+  keepPast(no: number, { told, fills, fundings, moves, points }: Past): void {
     const first = this.points(no, 0)[0]?.at.getTime() ?? 0;
     this.atomic(() => {
       if (this.run('INSERT OR IGNORE INTO pasts (account, body) VALUES (?, ?)', no, freeze(told)) !== 1) return;
       fills.forEach((f, seq) => this.run('INSERT INTO past_fills (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
       fundings.forEach((f, seq) => this.run('INSERT INTO past_fundings (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(f)));
+      moves.forEach((m, seq) => this.run('INSERT INTO past_moves (account, seq, body) VALUES (?, ?, ?)', no, seq, freeze(m)));
       for (const { at, ...point } of points) if (at < first) this.point(no, at, point);
       // They may have taken the copy back while this was read.
       this.forgetGone();
@@ -356,6 +377,10 @@ export class PracticeStore {
     const sql = 'SELECT body FROM past_fundings WHERE account = ? ORDER BY seq';
     const all = () => this.rows(sql, no).map((r) => thaw<UserVenueFundingPayment>(text(r, 'body')));
     return this.pastFundingLists.since(no, since, { at: (f) => f.periodAt, all });
+  }
+
+  pastMoves(no: number): readonly PastMove[] {
+    return this.rows('SELECT body FROM past_moves WHERE account = ? ORDER BY seq', no).map((r) => thaw<PastMove>(text(r, 'body')));
   }
 
   /** Whether this address is one of ours: somebody trades here with it, or pasted it. */

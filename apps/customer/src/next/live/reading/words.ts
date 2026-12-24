@@ -144,11 +144,8 @@ export const lastWords = (one: { coin: string; side: Side; result: Scaled; day: 
 /** `month`: "this month", "in November". */
 export const bestWords = (one: { coin: string; side: Side; made: Scaled; month: string }) =>
   `Your best trade ${one.month}: ${one.coin} ${one.side}, +${money(one.made)}.`;
-/** What something cost, never smaller than it was: to the next whole cent, as "what did I pay in fees this week" says it. */
-export const paidUp = (value: Scaled): Scaled => {
-  const cent = SCALE / 100n;
-  return ((value + cent - 1n) / cent) * cent;
-};
+/** What was paid, to the nearest cent, as Activity and "what did I pay in fees this week" say it. */
+export const paidUp = (value: Scaled): Scaled => roundScaled(value, 2);
 export const feesWords = (one: { fees: Scaled }) => `You paid ${money(one.fees)} in fees this week.`;
 
 // ---------------------------------------------------------------- how somebody trades

@@ -11,6 +11,7 @@ import { symbolOf, type PracticeMarket } from './market.js';
 /** External: the exchange's own numbers of its tokens (its `spotMeta`, read 24 Dec 2026). A name proves nothing there: anybody may take one. */
 export const DOLLAR = 0;
 const OTHER_DOLLARS: ReadonlySet<number> = new Set([235, 268, 360]);
+export const isDollar = (token: number): boolean => token === DOLLAR || OTHER_DOLLARS.has(token);
 /** The same source: coins that stand for one a person can own here, some of them brought in by two different bridges. */
 export const OWNABLE: ReadonlyMap<number, string> = new Map([
   [150, 'HYPE'],
