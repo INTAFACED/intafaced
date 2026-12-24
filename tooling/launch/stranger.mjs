@@ -102,7 +102,7 @@ export async function stranger({ note, fail, stay = false }) {
   run('certutil', ['-A', '-t', 'C,,', '-n', 'rehearsal', '-i', `${home}/ca.pem`, '-d', `sql:${home}/.pki/nssdb`]);
   const browser = await chromium.launch({ channel: 'chrome', env: { ...process.env, HOME: home } });
   const person = new Person(`stranger${randomBytes(3).toString('hex')}`);
-  let page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  let page = await (await browser.newContext({ baseURL: SITE, viewport: { width: 1440, height: 900 } })).newPage();
   const { chainId } = await exchange('/venue');
   await installTestWallet(page, { chainId, privateKey: person.key });
   const troubles = [];
@@ -145,7 +145,7 @@ export async function stranger({ note, fail, stay = false }) {
 
   await step('signs up at the public address', () => signUp(page, person));
   const first = page;
-  page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  page = await (await browser.newContext({ baseURL: SITE, viewport: { width: 1440, height: 900 } })).newPage();
   await step('signs in on a second device', () => secondDevice(page, person, front));
   await page.context().close();
   page = first;
