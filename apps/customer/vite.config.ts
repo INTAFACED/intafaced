@@ -261,11 +261,6 @@ export default defineConfig(({ mode }) => {
         output: {
           codeSplitting: {
             groups: frontChunks(),
-            inlineChunks: {
-              maxSize: 8_192,
-              maxDuplicatedSize: 16_384,
-              exclude: [/\/src\/next\//, /\/packages\/account-reader\//, /\.css$/],
-            },
           },
         },
       },
