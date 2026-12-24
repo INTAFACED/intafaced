@@ -191,7 +191,34 @@ pub struct BaseEnv {
     pub launch_drop: String,
 }
 
+const BETA_SHORTCUT_PREFIX: &str = "INTAFACED_BETA_SHORTCUT_";
+const BETA_CONFIRM_ENV: &str = "INTAFACED_BETA_SHORTCUT_CONFIRM";
+
+/// What the beta doesn't ask because it holds TEST money only stops every other start, by its name
+/// (`packages/config/src/beta-shortcuts.ts` holds the same rule for the TypeScript services).
+fn refuse_beta_shortcuts(f: &mut Fields<'_>) {
+    let test_money = match f.get("APP_ENV") {
+        Some("dev" | "test") => true,
+        Some("staging") => f.get("INTAFACED_BETA_POSTURE") == Some("test-networks"),
+        _ => false,
+    };
+    let source = f.source;
+    for (key, value) in source {
+        if js_trim(value).is_empty() || !key.to_uppercase().starts_with(BETA_SHORTCUT_PREFIX) {
+            continue;
+        }
+        if !test_money {
+            f.issues.push(format!(
+                "{key}: config.beta_shortcut_refused: it leaves out a step that real customers take, so it works only on the local test stack and on the beta with test money"
+            ));
+        } else if key == BETA_CONFIRM_ENV && value != "skip" {
+            f.issues.push(format!("{key}: must be exactly skip"));
+        }
+    }
+}
+
 pub fn base(f: &mut Fields<'_>, service_name: ServiceName) -> BaseEnv {
+    refuse_beta_shortcuts(f);
     let v = f.get("NODE_ENV").map_or(Ok("development".to_owned()), |v| {
         one_of(v, &["development", "test", "production"])
     });
@@ -409,5 +436,54 @@ pub fn s2s(f: &mut Fields<'_>) -> S2sEnv {
         keyring,
         signing_kid,
         signing_key,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
+
+    use super::*;
+
+    fn started(pairs: &[(&str, &str)]) -> Result<(), EnvError> {
+        let source: BTreeMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        let mut f = Fields::new(&source);
+        base(&mut f, ServiceName::Base);
+        f.finish()
+    }
+
+    const SKIP: (&str, &str) = (BETA_CONFIRM_ENV, "skip");
+
+    #[test]
+    fn a_beta_shortcut_works_only_where_the_money_is_test_money() {
+        for here in [
+            vec![("APP_ENV", "dev"), SKIP],
+            vec![("APP_ENV", "test"), SKIP],
+            vec![
+                ("APP_ENV", "staging"),
+                ("INTAFACED_BETA_POSTURE", "test-networks"),
+                SKIP,
+            ],
+        ] {
+            started(&here).unwrap();
+        }
+        for real in [
+            vec![("APP_ENV", "prod"), SKIP],
+            vec![("APP_ENV", "staging"), SKIP],
+            vec![SKIP],
+            vec![("APP_ENV", "tset"), SKIP],
+            vec![
+                ("APP_ENV", "prod"),
+                ("INTAFACED_BETA_SHORTCUT_ADDED_LATER", "on"),
+            ],
+        ] {
+            let refused = started(&real).unwrap_err();
+            assert!(refused.message.contains("config.beta_shortcut_refused"));
+        }
+        started(&[("APP_ENV", "prod")]).unwrap();
+        assert!(started(&[("APP_ENV", "dev"), (BETA_CONFIRM_ENV, "yes")]).is_err());
     }
 }

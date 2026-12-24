@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BETA_CONFIRM_ENV,
+  BETA_LEVEL_ENV,
   BETA_NEW_DEVICE_ENV,
   BETA_OUTER_LOGIN_KEY_ENV,
   BETA_POSTURE_ENV,
@@ -24,6 +26,8 @@ const shortcuts: Env = {
   [BETA_OUTER_LOGIN_KEY_ENV]: KEY,
   [BETA_TEST_PERSON_ENV]: JSON.stringify(PERSON),
   [BETA_TEST_WALLET_ENV]: 'no-passkey',
+  [BETA_LEVEL_ENV]: 'full',
+  [BETA_CONFIRM_ENV]: 'skip',
 };
 const refusalOf = (env: Env): unknown => {
   try {
@@ -47,6 +51,8 @@ describe('a shortcut works only where the money is TEST money', () => {
       trustNewDevice: true,
       outerLogin: { key: KEY, person: PERSON },
       testWalletWithoutPasskey: true,
+      openLevel: 'full',
+      skipConfirm: true,
     });
   });
 
@@ -73,6 +79,8 @@ describe('a shortcut works only where the money is TEST money', () => {
     expect(betaShortcuts({ APP_ENV: 'prod' })).toEqual({
       rememberSeconds: null,
       trustNewDevice: false,
+      openLevel: null,
+      skipConfirm: false,
       outerLogin: null,
       testWalletWithoutPasskey: false,
     });
@@ -87,6 +95,8 @@ describe('a shortcut that is not understood stops the start', () => {
     ['more days than a sign-in may last', { [BETA_REMEMBER_DAYS_ENV]: '91' }],
     ['words for days', { [BETA_REMEMBER_DAYS_ENV]: 'ninety' }],
     ['another word for trusted', { [BETA_NEW_DEVICE_ENV]: 'off' }],
+    ['a level nobody defined', { [BETA_LEVEL_ENV]: 'institutional' }],
+    ['another word for skip', { [BETA_CONFIRM_ENV]: 'true' }],
     ['a key somebody could guess', { [BETA_OUTER_LOGIN_KEY_ENV]: 'short', [BETA_TEST_PERSON_ENV]: JSON.stringify(PERSON) }],
     ['the outer login without a TEST person', { [BETA_OUTER_LOGIN_KEY_ENV]: KEY }],
     [

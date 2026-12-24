@@ -20,6 +20,9 @@ use ports::{Bus, ExtraControls, NoBus, NoIdentity, PartyHandles, RecipientState,
 pub struct Settings {
     pub send_review: Option<String>,
     pub step_up_required: bool,
+    /// The beta with TEST money: the person's own signed-in session sends money out without a second confirmation.
+    /// `service_kit::env::base` stops any other start.
+    pub skip_confirmation: bool,
     pub scheduled_transfers: bool,
     pub batch_size: Option<i64>,
     pub producer: String,
@@ -30,6 +33,7 @@ impl Default for Settings {
         Settings {
             send_review: None,
             step_up_required: false,
+            skip_confirmation: false,
             scheduled_transfers: true,
             batch_size: None,
             producer: String::new(),
