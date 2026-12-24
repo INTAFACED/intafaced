@@ -84,17 +84,21 @@ describe('what stands open', () => {
     expect(asked[0]).toBe('{"BTC-PERP":"47250"}');
   });
   // Catches: an account that opens with the $5 a tiny trade can cost, and is silent about the large one. A margin that is shared takes the others along.
-  it('puts a trade that can cost only its own small margin after the large ones', () => {
+  it('puts a trade that can cost only its own small margin after what the large ones can cost', () => {
     const large = { ...short, value: '90000' } as Position;
     const tiny = { ...short, market: 'ETH-PERP', side: 'long', value: '199', room: '0.006', liquidation: '1528' } as Position;
     const said = (marginMode: Position['marginMode'], ...more: Position[]) =>
-      foundOpen(open({ coins: [], whatIf: whatIf('-4500'), trades: [{ ...tiny, marginMode }, ...more] })).map((one) => [
-        one.words,
-        one.urgent,
-      ]);
+      foundOpen(open({ coins: [], whatIf: whatIf('-4500'), atEntry: () => null, trades: [{ ...tiny, marginMode }, ...more] })).map(
+        (one) => [one.words, one.urgent],
+      );
     const near = 'ETH is 0.6% from your liquidation.';
     expect(said('isolated', large).slice(0, 2)).toEqual([
       ['Your BTC short has no stop. A 5% rise costs about $4,500.', false],
+      [near, false],
+    ]);
+    // where the stops couldn't be read, what a move costs still comes first
+    expect(said('isolated', { ...large, guardsRead: 'unknown' }).slice(0, 2)).toEqual([
+      ['If BTC rises 5%, your short costs about $4,500.', false],
       [near, false],
     ]);
     expect(said('cross', large)[0]).toEqual([near, true]);
