@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../../shared/money';
 import type { TriggerMoveRequest, VenueOrder } from '../../venue-api';
 import { outcomeText, useVenueActions, useVenueApi } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
 import { exitMoved } from './accepted-moves';
-import { sendOneCancel } from './cancel-one';
+import { sendOneCancel, signedHere } from './cancel-one';
 import { guardsNow, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
+import { attend, movesUnderWay } from './moves-under-way';
 import { useMoveTrigger, type ExitMoveResult, type HalfMoved } from './use-move-trigger';
 import { KEPT_BY_US, refusalOf } from './VenueProtect';
 
@@ -15,8 +16,9 @@ import { KEPT_BY_US, refusalOf } from './VenueProtect';
 export interface OldExit {
   readonly symbol: string;
   readonly role: 'stop_loss' | 'take_profit';
-  /** The venue's client id of the old one. */
+  /** The venue's client id of the old one, or the name our own engine keeps it under. */
   readonly id: string;
+  readonly onEngine?: boolean;
   readonly from: string;
   readonly to: string;
 }
@@ -61,7 +63,10 @@ export function useOldExit(owner: string) {
     taken.current.delete(old.id);
     const isOff = () => taken.current.has(old.id);
     const answer = await moveTrigger(request, (now) => {
-      if (!isOff()) say(halfNote(now, old, true));
+      if (isOff()) return;
+      if (now.by !== 'unknown') return say(halfNote(now, old, true));
+      const { kind, price } = wordsOf({ ...old, to: now.at });
+      say({ tone: 'bad', text: t('Move unknown', { kind, price }), code: null });
     });
     if (answer.ok) return answer;
     if ((answer.by === 'both' || answer.by === 'old') && isOff()) return { ok: true };
@@ -78,26 +83,36 @@ export function useOldExit(owner: string) {
   async function takeOff(old: OldExit): Promise<MoveNote | null> {
     const off = () => {
       taken.current.add(old.id);
-      exitMoved(old.id, old.from, old.to);
+      if (old.onEngine) movesUnderWay.gone(old.id);
+      else exitMoved(old.id, old.from, old.to);
       return null;
     };
     const isOld = isOf(old);
     const [resting, listed] = await Promise.all([restingLike(old), venue.protections(owner).catch(() => null)]);
-    if (!resting) return { tone: 'bad', text: t('Orders not read'), code: null, old };
-    if (!resting.some(isOld)) return off();
+    if (!resting || (old.onEngine && !listed?.ok)) return { tone: 'bad', text: t('Orders not read'), code: null, old };
+    const kept = old.onEngine && listed?.ok ? listed.data.protections.find((p) => p.id === old.id) : undefined;
+    if (old.onEngine ? kept?.status !== 'armed' : !resting.some(isOld)) return off();
     if (!resting.some((o) => !isOld(o) && samePrice(o.trigger?.price, old.to)))
       return { tone: 'bad', text: t('New one gone', wordsOf(old)), code: null };
+    if (old.onEngine) {
+      const answer = await venue.cancelProtection(old.id).catch(() => null);
+      if (answer?.ok) return off();
+      const refused = answer && answer.reason !== 'uncertain' ? { message: answer.message, code: answer.code ?? null } : null;
+      return halfNote(refused ? { ok: false, by: 'both', ...refused } : { ok: false, by: 'old' }, old);
+    }
     const placed = listed?.ok ? listed.data.protections.find((p) => p.venueClientOrderId?.toLowerCase() === old.id.toLowerCase()) : null;
     const key = placed?.actionKey ?? undefined;
     const now = key ? null : await venue.status().catch(() => null);
-    const answer = await sendOneCancel({
-      run,
-      owner,
-      order: { symbol: old.symbol, venueClientOrderId: old.id },
-      key,
-      cancelsPerAction: (now?.ok && now.data.enabled && now.data.available ? now.data.cancelsPerAction : null) ?? 0,
-      terms: { removesStop: true },
-    });
+    const answer = await signedHere(() =>
+      sendOneCancel({
+        run,
+        owner,
+        order: { symbol: old.symbol, venueClientOrderId: old.id },
+        key,
+        cancelsPerAction: (now?.ok && now.data.enabled && now.data.available ? now.data.cancelsPerAction : null) ?? 0,
+        terms: { removesStop: true, resendLostWithSameSignature: true },
+      }),
+    );
     const lost = answer === null || answer.kind === 'unknown';
     const refusal = lost ? null : refusalOf(answer, (r) => outcomeText(v, r));
     if (!lost && !refusal) return off();
@@ -109,9 +124,14 @@ export function useOldExit(owner: string) {
   return { move, halfNote, takeOff };
 }
 
-/** The press beside the words that both rest. */
+const nothing = () => null;
+/** The press beside the words that both rest. While it is on the screen, nobody else says it. */
 export function OldExitKey({ old, takeOff }: { old: OldExit; takeOff: (old: OldExit) => Promise<void> }) {
   const { t } = exitLinesCopy.useCopy();
+  useSyncExternalStore(
+    useCallback(() => attend('offers', [old.id]), [old.id]),
+    nothing,
+  );
   const [busy, setBusy] = useState(false);
   const press = () => {
     if (busy) return;

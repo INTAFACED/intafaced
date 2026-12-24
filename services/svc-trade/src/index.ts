@@ -52,7 +52,7 @@ import { wireTradeOpsAdmin } from './admin/wire.js';
 import { chartOwnerValuesPublicReader } from './admin/chart-owner-values.js';
 import { chartFeedCandleGate, parseExportRowLimit, parseFallbackSources } from './admin/chart-feed-controls.js';
 import { registerPublicRest } from './public-rest.js';
-import { presentAccountFees, presentCcxtBalances, registerPrivateRest } from './private-rest.js';
+import { presentAccountFees, registerPrivateRest } from './private-rest.js';
 import { registerSupportBalanceRead } from './support/balance-read.js';
 import {
   registerSupportLinkedRecords,

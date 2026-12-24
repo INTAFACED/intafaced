@@ -358,6 +358,7 @@ export function useRowStop({
   const sheet =
     reviewed && reviewedMarket ? (
       <ExitLineReview
+        owner={owner}
         review={review}
         shown={reviewed}
         market={reviewedMarket}

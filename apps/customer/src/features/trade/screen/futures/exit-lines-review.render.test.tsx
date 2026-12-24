@@ -133,7 +133,7 @@ const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeA
 const NO_FEES: FeeBasis = { ok: true, openingFees: 0n, closeFeeBps: 0n, trade: null };
 function render(
   orders: VenueOrder[],
-  { basis = NO_FEES, at = position as VenuePosition | null, startTrade = null as StartTrade | null } = {},
+  { basis = NO_FEES, at = position as VenuePosition | null, startTrade = null as StartTrade | null, markets = [market] } = {},
 ) {
   held = { orders, positions: at ? [at] : [] };
   act(() =>
@@ -148,7 +148,7 @@ function render(
                 owner={owner}
                 position={at}
                 openOrders={orders}
-                account={{ positions: held.positions, markets: [market] }}
+                account={{ positions: held.positions, markets }}
                 basis={basis}
                 breakeven={vi.fn()}
                 breakevenBusy={false}
@@ -200,7 +200,7 @@ describe('a result at a price counts the orders that fill before the market gets
   });
   const pointed = () => document.querySelector<HTMLElement>('[data-testid="pointed-price"]');
   /** Puts the pointer on a price of the chart, as the chart itself reports it. */
-  function pointAt(orders: VenueOrder[], price: number, more: { at?: VenuePosition; basis?: FeeBasis } = {}) {
+  function pointAt(orders: VenueOrder[], price: number, more: { at?: VenuePosition; basis?: FeeBasis; markets?: VenueMarket[] } = {}) {
     const heard: Parameters<typeof chart.chart.subscribeCrosshairMove>[0][] = [];
     chart = fakeHost();
     chart.chart.subscribeCrosshairMove = (hear) => void heard.push(hear);
@@ -311,6 +311,26 @@ describe('a result at a price counts the orders that fill before the market gets
       'Your stop at 2,900 closes 0.2 of 0.7 · Liquidation at 2,800 now · not known with your buy at 2,950',
     ]);
   });
+
+  // Catches: what a stop for a part leaves open said to be liquidated where the whole position is now, which comes before its own.
+  it('with a shared margin, a stop on a part moves where the rest is liquidated, and what isn’t known is said to be so', () => {
+    // Worth 220 at 3,100, because 220 - 0.5 x 300 = 5% of 0.5 x 2,800. At 2,900 that is 120, and 120 - 0.3 x (2,900 - p) = 5% of 0.3 x p at 2,631.58.
+    const shared = {
+      ...position,
+      marginMode: 'cross',
+      markPrice: '3100',
+      liquidationPrice: { known: true, value: '2800' },
+    } as VenuePosition;
+    const known = { ...market, marginTiers: { known: true, value: [{ maintenanceRate: '0.05' }] } } as VenueMarket;
+    const at = (price: number, markets = [known], stop = '2900') => pointAt([part(stop, '0.2')], price, { at: shared, markets })[1];
+    const first = 'Your stop at 2,900 closes 0.2 of 0.5 · ';
+    expect(at(2750)).toBe(`${first}at 2,750 −95.00 USDC`);
+    expect(at(2650)).toBe(`${first}at 2,650 −125.00 USDC`);
+    expect(at(2600)).toBe(`${first}then liquidated at 2,632 · −220.00 USDC from now`);
+    expect(at(2600, [{ ...known, marginTiers: { known: false } }])).toBe(`${first}the liquidation of what is left is not known`);
+    expect(at(2750, [known], '2790')).toContain('Liquidated at 2,800 first');
+  });
+
   // Catches: a stop offered, or a smaller loss promised, at a price the exchange liquidates the position before; every figure in it is a valid one.
   it.each([
     ['long', '50', '2800', { good: '2900', late: '2750', between: 2780, past: 2700 }, '200'],

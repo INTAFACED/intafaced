@@ -102,6 +102,29 @@ describe('what a move costs', () => {
     expect([change, closes]).toMatchObject(['-3', [{ by: 'stop', whole: false }]]);
   });
 
+  // Catches: what is left behind a stop for a part judged by the liquidation of the whole, which comes before its own does.
+  it.each([
+    // Worth 13.55 now, because 13.55 - 9 = 5% of 91. Once half is closed at 96, 11.55 - 0.5 x (100 - p) = 5% of 0.5 x p at 80.947.
+    ['long', '91', '96', ['88', '80.96', '80.93'], '-13.55'],
+    // 109 the other way: worth 14.45, and once half is closed at 104, 12.45 - 0.5 x (p - 100) = 5% of 0.5 x p at 118.952.
+    ['short', '109', '104', ['112', '118.93', '118.97'], '-14.45'],
+  ] as const)('a stop for a part of a %s that shares its margin moves the liquidation of the rest', (side, value, stop, prices, all) => {
+    const held = btc({ side, marginMode: 'cross', liquidationPrice: { known: true, value } });
+    const market: NonNullable<HurtAccount['markets']>[number] = {
+      symbol: 'BTC-PERP',
+      tickSize: '1',
+      marginTiers: { known: true, value: [{ maintenanceRate: '0.05' }] },
+      listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
+    } as never;
+    const orders = [stopOrder('BTC-PERP', side === 'long' ? 'sell' : 'buy', stop, '0.5')];
+    const at = (price: string, markets = [market]) =>
+      moveBy(one(held, { orders, markets, mode: 'standard' }), () => dec(price)! / 100n - SCALE);
+    const out = (price: string) => at(price).closes.some((close) => close.by === 'liquidation');
+    expect(prices.map(out)).toEqual([false, false, true]);
+    expect(at(prices[2]).change).toBe(all);
+    expect(at(prices[0], [{ ...market, marginTiers: { known: false } }]).unknown).toEqual([held]);
+  });
+
   it('a stop that may not fill is not counted on, and is named: a limit stop, and one only our server follows', () => {
     const held = btc();
     const protections = [followedStop({ symbol: 'BTC-PERP', side: 'sell', quantity: '1', triggerPrice: '96', currentTrigger: '97' })];

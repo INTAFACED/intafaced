@@ -2,7 +2,14 @@ import { TraceMemory, type Workspace } from '../../shared/trace';
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { sessionApi } from './session-api';
-import { createSessionController, sessionSchema, type RefreshOutcome, type Session, type SessionNotice } from './session-restore';
+import {
+  createSessionController,
+  sessionSchema,
+  type RefreshOutcome,
+  type Session,
+  type SessionController,
+  type SessionNotice,
+} from './session-restore';
 import { useProfiles, type Profiles } from './use-profiles';
 import { useRunning } from '../../shared/running';
 import { deskArrivals } from '../../app/early-reads';
@@ -31,14 +38,14 @@ export type SessionContext = {
 export const SessionReactContext = createContext<SessionContext | null>(null);
 const Context = SessionReactContext;
 
-export function SessionProvider({ children }: { children: ReactNode }) {
+export function SessionProvider({ children, controller }: { children: ReactNode; controller?: SessionController }) {
   const inherited = useContext(Context);
   if (inherited) return <>{children}</>;
-  return <SessionProviderLive>{children}</SessionProviderLive>;
+  return <SessionProviderLive initial={controller}>{children}</SessionProviderLive>;
 }
 
-function SessionProviderLive({ children }: { children: ReactNode }) {
-  const [controller] = useState(createSessionController);
+function SessionProviderLive({ children, initial }: { children: ReactNode; initial?: SessionController }) {
+  const [controller] = useState(() => initial ?? createSessionController());
   const { session, restoring, restoreFailed, notice, subAccountWaiting } = useSyncExternalStore(
     controller.subscribe,
     controller.getState,

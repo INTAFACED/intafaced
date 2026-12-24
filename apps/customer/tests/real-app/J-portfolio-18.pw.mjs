@@ -36,8 +36,9 @@ import {
 //   D, a long left open for #6 to close on the desk.
 // A funding period ends while A is open and another while C's short is open (the TEST venue ending a period now on its
 // own clock): the long pays, the short receives, so the net result carries funding both ways.
-// Each trade starts in a minute of its own, so a 1-minute candle holds one trade's prints only. The person writes
-// nothing in the journal. #7 takes the venue's fills and candles of the market away and puts them back after the file.
+// A and C each start in a minute of their own, so a 1-minute candle holds one trade's prints only. B needs none: its candle is
+// taken away. D opens in C's minute at a price C traded at, so C's candle keeps its high and low. The person writes nothing in
+// the journal. #7 takes the venue's fills and candles of the market away and puts them back after the file.
 const J = 'J-portfolio-18';
 const SYMBOL = 'XJRL-PERP';
 const JOURNAL = '/trade/journal';
@@ -305,7 +306,6 @@ async function startsLine(browser) {
     const act = async (name, intent) => (ids[name] = await door(session, key, intent));
 
     // B: a short with no stop, bought back. Then the venue keeps the market's candles only from after it.
-    await nextMinute();
     await ladder('100');
     await act('B1', order(tag, 'b1', 'sell', '0.1', '99.9'));
     await act('B2', order(tag, 'b2', 'buy', '0.1', '100.1', { reduceOnly: true }));
@@ -339,8 +339,7 @@ async function startsLine(browser) {
     const cPeriod = await fundingNow();
     await act('C3', order(tag, 'c3', 'buy', '0.2', '100.1', { reduceOnly: true }));
 
-    // D: a long left open, for #6 to close on the desk.
-    await nextMinute();
+    // D: a long left open, for #6 to close on the desk, bought at the price C was bought back at.
     await ladder('100');
     await act('D1', order(tag, 'd1', 'buy', '0.1', '100.1'));
     await ladder('100');

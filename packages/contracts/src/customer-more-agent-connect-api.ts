@@ -10,6 +10,8 @@ export const agentTermsSchema = z
     agentPermission: agentPermissionSchema.nullable().optional(),
     /** What the venue wants a wallet to have traded there, in US dollars, before it opens an account for it. Null: it asks for none. */
     subAccountVolume: decimal.nullable().optional(),
+    /** The venue has one account for each person, so an assistant can't get one there. */
+    onlyOwnAccount: z.boolean().optional(),
   })
   .passthrough();
 /** That rule for one wallet, with what the venue counts for it. Null: nothing stands in the way of a new account. */

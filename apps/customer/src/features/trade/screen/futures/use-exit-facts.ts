@@ -16,14 +16,14 @@ export type ExitDraft = { symbol: string; kind: LineKind; to: string; venueClien
 
 /** The orders a review counted because they fill before its price, as they were then. */
 const countedIn = ({ position, to, size, order, orders }: ExitReview): string =>
-  onTheWay({ position, mark: position.markPrice, to, size, basis: null, orders: orders?.filter((one) => one !== order) ?? [] })
+  onTheWay({ position, mark: position.markPrice, to, size, basis: null, orders: orders.filter((one) => one !== order) })
     .met.map((one) => [one.venueClientOrderId ?? one.venueOrderId, one.remaining, one.price, one.trigger?.price].join(' '))
     .join();
 
 export function useExitFacts(
   owner: string,
   { tickSize, lotSize }: { tickSize: string | undefined; lotSize: string | undefined },
-  /** Whether the review's result counts the orders that fill on the way to its price. */
+  /** Whether the review's result counts the orders that fill on the way to its price, so that a change in them asks again. */
   { counts = false }: { counts?: boolean } = {},
 ) {
   const { t } = exitLinesCopy.useCopy();
@@ -36,7 +36,7 @@ export function useExitFacts(
     const { symbol } = ask;
     const held = p.data.value.find((x) => x.symbol === symbol && parseAmount(x.size) > 0n);
     if (!held) return { ok: false, why: t('Line position gone', { symbol: deskName(symbol) }) };
-    const facts = { kind: ask.kind, to: ask.to, position: held, orders: counts ? o.data.value : undefined, readAt: o.data.asOf };
+    const facts = { kind: ask.kind, to: ask.to, position: held, orders: o.data.value, readAt: o.data.asOf };
     const role = ask.kind === 'target' || ask.kind === 'take' ? 'take_profit' : 'stop_loss';
     const placed = (size: string): ReviewRead<ExitReview> =>
       passed('mark') ?? {
@@ -76,7 +76,7 @@ export function useExitFacts(
       samePrice(was.entryPrice, is.entryPrice) &&
       samePrice(reviewed.size, now.value.size) &&
       sameJudgement(was, is, to) &&
-      countedIn(reviewed) === countedIn(now.value) &&
+      (!counts || countedIn(reviewed) === countedIn(now.value)) &&
       (wasOrder === null ||
         (samePrice(wasOrder.trigger?.price, isOrder?.trigger?.price) &&
           samePrice(wasOrder.price, isOrder?.price) &&

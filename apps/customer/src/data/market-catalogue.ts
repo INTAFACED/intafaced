@@ -63,10 +63,11 @@ export function pickSource(
 }
 
 export function useMarketCatalogue(options: IntervalOption = {}): MarketCatalogue {
-  const own = useMarkets({ includeClosed: true });
-  const ownTickers = useTickers(options);
   const venue = useVenueMarketStates();
   const venueTickers = useVenueTickers();
+  const needOwn = venueDoorOff(venue);
+  const own = useMarkets({ includeClosed: true, enabled: needOwn });
+  const ownTickers = useTickers({ ...options, enabled: needOwn });
   return useMemo(() => pickSource(venue, own, ownTickers, venueTickers), [venue, own, ownTickers, venueTickers]);
 }
 

@@ -10,7 +10,7 @@ import { resultWords, rWords } from './exit-line-words';
 import { lateStop, samePrice } from './exit-figures';
 import { exitLinesCopy } from './exit-lines-copy';
 import { LateStop } from './late-stop';
-import { StopsCover, type StopsPart } from './stops-cover-after';
+import { StopsCover, useStopsCoverMoved } from './stops-cover-after';
 import type { PathResult } from './pointed-path';
 import { closingSide } from './venue-protect-logic';
 import type { TakeShare } from './point-price';
@@ -26,27 +26,26 @@ export interface ExitReview {
   readonly position: VenuePosition;
   readonly order: VenueOrder | null;
   readonly clientOrderId: string | null;
-  /** What waited on the venue when this was read. Absent where the review doesn't count it. */
-  readonly orders?: readonly VenueOrder[] | undefined;
+  /** What waited on the venue when this was read. */
+  readonly orders: readonly VenueOrder[];
   readonly readAt: string;
 }
 
 export function ExitLineReview<A>({
+  owner,
   review,
   shown,
   market,
   figures,
-  covers = null,
   warning = null,
   byKeyboard = false,
 }: {
+  owner: string;
   review: SendReview<A, ExitReview>;
   shown: ExitReview;
   market: VenueMarket;
   /** `whole`: what the whole position makes there, for an exit that closes a part of it. */
   figures: ({ net: string | null; r?: string | null; whole?: string | null } & Partial<Pick<PathResult, 'met' | 'left'>>) | null;
-  /** What the stops cover once this one stands, where that is less than all of it. */
-  covers?: StopsPart | null;
   warning?: string | null;
   byKeyboard?: boolean;
 }) {
@@ -56,6 +55,7 @@ export function ExitLineReview<A>({
   const from = order?.trigger?.price ?? null;
   const stop = kind === 'stop' || kind === 'entry' ? to : null;
   const late = lateStop(position, stop);
+  const covers = useStopsCoverMoved(owner, shown);
   const side = closingSide(position.side);
   const limit =
     order?.type === 'limit' && from !== null ? movedLimitPrice(side, { limit: order.price, from, to, tick: market.tickSize }) : null;

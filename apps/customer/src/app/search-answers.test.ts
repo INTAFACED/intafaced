@@ -235,6 +235,33 @@ describe('what the command window offers for a sentence', () => {
     ]);
   });
 
+  // Catches: an amount in coins refused, or taken for all of the position or for a percent of it.
+  it('closes an amount in coins, and never more than is held', () => {
+    const btc = { kind: 'close', symbol: 'BTC-PERP', side: 'long' };
+    for (const typed of ['close 0.1 btc', 'close 0.1 of my btc', 'close 0.1btc long'])
+      expect(handed(typed)).toEqual([{ ...btc, size: '0.1' }]);
+    const [row] = ask('close 0.1 btc').rows;
+    expect([row!.label, row!.hint]).toEqual(['Close 0.1 of your Bitcoin long', 'sells 0.1 BTC at market, can only shrink it']);
+    expect(ask('close 0.1009 btc').rows[0]!.label).toBe('Close 0.1 of your Bitcoin long');
+    // The whole of it, and still an amount: the position may grow before the yes.
+    expect(ask('close 0.25 btc').rows).toMatchObject([{ label: 'Close your Bitcoin long', act: { ask: { ...btc, size: '0.25' } } }]);
+    expect(handed('close 0.3 btc')).toEqual([]);
+    expect(ask('close 0.3 btc').note).toBe('Your Bitcoin long is 0.25, so it can’t close more than that.');
+    expect(ask('close 0.3 btc', { account: { ...ACCOUNT, hidden: true } }).note).not.toContain('0.25');
+    expect(handed('close 0.0001 btc')).toEqual([]);
+    expect(handed('close 0.1 btc short')).toEqual([]);
+  });
+
+  // Catches: all of a position offered to close, now or once a price is there, where an amount of it was typed.
+  it.each(['close 0.1 btc at 60000', 'close 0.1 btc when it hits 60000', 'if btc hits 60000, close 0.1 btc', 'close 0.1 btc orders'])(
+    'offers nothing for "%s"',
+    (typed) => {
+      expect([handed(typed), waiting(typed)]).toEqual([[], []]);
+      expect(ask(typed).note).toContain(typed.endsWith('orders') ? '“orders”' : 'takes a part, like half or 25%');
+      expect(ask(typed).rows.map(({ act }) => act.do === 'type' && act.text)).toEqual(typed.endsWith('orders') ? ['close btc'] : []);
+    },
+  );
+
   // Catches: an order offered from the half of a sentence that was understood.
   it.each([
     ['buy eth 25 tomorrow', '“tomorrow”'],
