@@ -932,7 +932,6 @@ const part_identity_handle_procedures: readonly ProcedureRecord[] = [
 const part_identity_handles: readonly ProcedureRecord[] = [
   m_identity_handles.IDENTITY_ME,
   m_identity_handles.IDENTITY_USERS_RESOLVE_HANDLE,
-  m_identity_handles.IDENTITY_USERS_SEARCH_PAYEES,
   m_identity_handles.IDENTITY_USERS_PAYEE_CARD,
   m_identity_handles.IDENTITY_QR_MINE,
   m_identity_handles.IDENTITY_QR_RESOLVE,
