@@ -149,7 +149,6 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
     const now = (this.options.now ?? Date.now)();
     const keepMs = force ? VENUE_DIRECTORY_MISS_MS : VENUE_DIRECTORY_KEEP_MS;
     const venueFresh = this.#refreshedAt !== null && now - this.#refreshedAt < keepMs;
-    if (force && venueFresh) return;
     if (!venueFresh) {
       try {
         const res = await probeVenue(this.options, '/api/v1/venue/market-states');
@@ -191,7 +190,7 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
   }
 }
 
-export const VENUE_TICKERS_KEEP_MS = 5_000;
+export const VENUE_TICKERS_KEEP_MS = 900;
 
 export class VenueOrEngineTickerSource implements TickerSource {
   #kept: { at: number; rows: readonly RawTicker[] } | null = null;
