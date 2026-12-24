@@ -899,8 +899,12 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       if (can('stop trading for me'))
         o(
           `trader:${t.id}`,
-          t.id === 'app' ? 'Take this device’s permission to trade back' : 'Take the stops’ permission back',
-          'revoke end agent session stop trading for me',
+          t.id === 'app'
+            ? 'Take this device’s permission to trade back'
+            : t.id === 'stops'
+              ? 'Take the stops’ permission back'
+              : `Take the permission to trade back from ${(p.devices && val(p.devices.read()))?.list.find((d) => d.id === t.device)?.name ?? 'another device'}`,
+          'revoke end agent session stop trading for me lost phone device',
           { do: 'stop trading for me', id: t.id },
           '',
           true,

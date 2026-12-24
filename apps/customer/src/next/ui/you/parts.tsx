@@ -1,6 +1,6 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
 import { useState, type JSX, type ReactNode } from 'react';
-import type { Device, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
+import type { Device, Devices, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { useNow } from '../../base/use-live.ts';
 import { day, hour, useKnown, usePlug, when } from '../columns/kit.tsx';
@@ -305,10 +305,15 @@ const useKeys = (): { list: readonly Key[] | null } => {
   const k = useKnown(usePlug().person?.keys);
   return { list: k ? k.list.filter((x) => !x.over) : null };
 };
-const TRADER: Readonly<Record<Trader['id'], readonly [name: string, does: string]>> = {
-  app: ['This device', 'sends the orders you confirm'],
-  stops: ['Your stops and targets', 'INTAFACED sets them on each part of an order that fills in parts'],
-};
+/** Its name and what it does. A device is called what "Signed in now" calls it, so that both lines are read as the same one. */
+function traderOf(t: Trader, devices: Devices | null): readonly [name: string, does: string] {
+  if (t.id === 'stops') return ['Your stops and targets', 'INTAFACED sets them on each part of an order that fills in parts'];
+  if (t.id === 'app') return ['This device', t.here ? 'sends the orders you confirm' : 'still allowed, though this browser lost its key'];
+  const name = devices?.list.find((d) => d.id === t.device)?.name;
+  return t.signedIn === false
+    ? [name ?? 'A device you signed out', 'signed out, so we take no order from it. Its permission still stands at the exchange']
+    : [name ?? 'Another device', 'another device, sends the orders you confirm there'];
+}
 /** How many there are, for the line that leads here. Null: something isn't read yet, and then no number is said. */
 const useActing = (): number | null => {
   const traders = useKnown(usePlug().person?.traders),
@@ -319,6 +324,7 @@ const useActing = (): number | null => {
 export function Keys({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     traders = useKnown(p?.traders),
+    devices = useKnown(p?.devices) ?? null,
     { list } = useKeys(),
     now = useNow(30_000);
   return (
@@ -326,17 +332,20 @@ export function Keys({ go }: { go: Go }): JSX.Element {
       <p className="y-lead">Each of these acts without asking you every time. None of them can take money out. End what you don’t know.</p>
       {traders ? (
         <div className="y-rows y-told">
-          {traders.map((t) => (
-            <Row
-              key={t.id}
-              className="two"
-              face={t.id === 'app' ? 'laptop' : 'lock'}
-              name={TRADER[t.id][0]}
-              more={`${t.here ? TRADER[t.id][1] : 'still allowed, though this browser lost its key'}${t.ends ? `, until ${day(t.ends)}, ${hour(t.ends)}` : ''}`}
-              end="End it"
-              press={() => go({ do: 'stop trading for me', id: t.id })}
-            />
-          ))}
+          {traders.map((t) => {
+            const [name, does] = traderOf(t, devices);
+            return (
+              <Row
+                key={t.id}
+                className="two"
+                face={t.id === 'stops' ? 'lock' : 'laptop'}
+                name={name}
+                more={`${does}${t.ends ? `, until ${day(t.ends)}, ${hour(t.ends)}` : ''}`}
+                end="End it"
+                press={() => go({ do: 'stop trading for me', id: t.id })}
+              />
+            );
+          })}
         </div>
       ) : (
         <Why what="What your wallet allowed" of={[p?.traders]} />
@@ -362,9 +371,6 @@ export function Keys({ go }: { go: Go }): JSX.Element {
         <p className="y-say">This device sends nothing by itself: your wallet is asked before its first order.</p>
       ) : null}
       {list && !list.length ? <p className="y-say">No program has a key.</p> : null}
-      {traders ? (
-        <p className="y-say">Another device that you allowed has a permission of its own. You see it, and end it, there.</p>
-      ) : null}
       {list && list.length > 1 ? (
         <Press quiet press={() => go({ do: 'end all keys' })}>
           End all keys
@@ -559,8 +565,8 @@ export function You({ go }: { go: Go }): JSX.Element {
         <Row
           face="key"
           name="Who may act for you"
-          more="this device, your stops, programs with a key"
-          end={acting === null ? '…' : `${acting || 'none'} here`}
+          more="your devices, your stops, programs with a key"
+          end={acting === null ? '…' : acting || 'nobody'}
           press={() => go({ do: 'keys' })}
         />
       ) : null}
