@@ -5,6 +5,7 @@ import { exchange, OWNER } from './exchange.testkit';
 
 // A short was opened in one tab. The other had looked at that coin before, and said "You have nothing open in SOL" for nine seconds. TEST figures throughout.
 beforeEach(() => {
+  coming = [];
   vi.useFakeTimers({ now: Date.parse('2026-12-24T00:00:00.000Z') });
   vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined });
   return () => {
@@ -15,7 +16,22 @@ beforeEach(() => {
 const SOL = 'SOL-PERP';
 const close: Draft = { do: 'close', market: SOL, share: '1', kind: 'market' };
 const words = (one: Preview) => one.problems.map((problem) => problem.words);
-const settle = (ms = 50) => vi.advanceTimersByTimeAsync(ms);
+/** The answers that are on their way, and when each arrives. */
+let coming: { readonly at: number; readonly arrives: () => void }[] = [];
+/** Time passes, and whatever is due in it arrives. */
+async function settle(ms = 50) {
+  const end = Date.now() + ms;
+  // what was just asked for is on its way
+  await vi.advanceTimersByTimeAsync(0);
+  for (;;) {
+    const next = coming.filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)[0];
+    await vi.advanceTimersByTimeAsync(Math.max(0, (next?.at ?? end) - Date.now()));
+    if (!next) return;
+    coming = coming.filter((one) => one !== next);
+    next.arrives();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+}
 const CHECKING = ['Checking what is open in SOL.'];
 
 /** This tab, whose exchange can answer late or not at all, and the page it is in: it can be out of sight and come back. */
@@ -31,8 +47,8 @@ function page(over: Partial<OrdersDeps> = {}) {
             if (name === 'positions') asks.positions += 1;
             const answer = await all[name]!(...asked);
             // What our service adds to a review comes much later than what is open.
-            // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the clock is a pretend one here, and this is the exchange's late answer
-            await new Promise((go) => setTimeout(go, name === 'entryExits' ? asks.late * 5 : asks.late));
+            const late = asks.late * (name === 'entryExits' ? 5 : 1);
+            if (late > 0) await new Promise<void>((arrives) => coming.push({ at: Date.now() + late, arrives }));
             return asks.silent ? { ok: false, reason: 'unreachable', message: 'no answer' } : answer;
           },
   });
