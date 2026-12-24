@@ -24,7 +24,11 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
+  & > canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
 }
 .pool.bare {
   background: radial-gradient(120% 90% at 20% 0, rgb(var(--g3)), rgb(var(--g1)) 60%);
