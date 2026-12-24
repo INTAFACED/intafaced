@@ -534,8 +534,8 @@ pub fn custody_layer_off(module: &str, reason: &str) -> Failure {
     Failure::ledger(
         errors::CUSTODY_LAYER_OFF,
         format!(
-            "{module}/{reason} would move a customer balance in INTAFACED's ledger, and INTAFACED holds no customer money \
-             (OWNER 226). Nothing was posted."
+            "{module}/{reason} would move a customer balance in INTAFACED's ledger, and INTAFACED holds no customer money. \
+             Nothing was posted."
         ),
     )
 }

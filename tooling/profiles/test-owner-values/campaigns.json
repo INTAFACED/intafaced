@@ -14,12 +14,12 @@
     "CAMPAIGNS_REWARD_CEILING_PER_CAMPAIGN": {
       "service": "campaigns",
       "value": "100",
-      "note": "TEST: the most INTAFACED may owe in USDC rewards for one campaign, so J-campaigns-03 can see a TEST reward owed. The owner's ceiling is zero until he sets it (OWNER 288). Not an owner decision."
+      "note": "TEST: the most INTAFACED may owe in USDC rewards for one campaign, so J-campaigns-03 can see a TEST reward owed. The owner's ceiling is zero until he sets it. Not an owner decision."
     },
     "CAMPAIGNS_REWARD_CEILING_TOTAL": {
       "service": "campaigns",
       "value": "1000",
-      "note": "TEST: the most INTAFACED may owe in USDC rewards in all, so J-campaigns-03 can see a TEST reward owed. The owner's ceiling is zero until he sets it (OWNER 288). Not an owner decision."
+      "note": "TEST: the most INTAFACED may owe in USDC rewards in all, so J-campaigns-03 can see a TEST reward owed. The owner's ceiling is zero until he sets it. Not an owner decision."
     },
     "CAMPAIGNS_REWARD_PAY_INTERVAL_MS": {
       "service": "campaigns",

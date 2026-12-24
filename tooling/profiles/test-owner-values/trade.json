@@ -46,11 +46,6 @@
       "value": "{\"published\": true, \"allowedRegions\": [\"DE\", \"FR\", \"GB\", \"ID\", \"NL\", \"SG\"]}",
       "note": "TEST fixture, never a product default (only a test fixture may use codes). Counsel has supplied no list, so live stays blank and refuses. US is left off so a refusal can be seen."
     },
-    "TRADE_COPY_METRIC_DEFINITIONS": {
-      "service": "trade",
-      "value": "{\"published\": true, \"version\": \"TEST-2026-10-23\", \"definitions\": {\"publishedReturn\": \"TEST definition: the leader's published return over the window shown, in percent.\", \"maximumDrawdown\": \"TEST definition: the largest fall from a peak over the same window, in percent.\"}}",
-      "note": "What a lead page's return and drawdown mean. Win rate and Sharpe ratio stay undefined, so they read Not set."
-    },
     "TRADE_COPY_MIN_TIER": {
       "service": "trade",
       "value": "full",
@@ -65,11 +60,6 @@
       "service": "trade",
       "value": "1000",
       "note": "TEST least venue balance of 1000 USDC to apply to lead, so J-copy-bots-otc-04 #1 and J-copy-bots-otc-10 applicants with TEST USDC on the TEST venue may apply. Not an owner decision."
-    },
-    "TRADE_COPY_LEAD_MISSION_MIN_USDC": {
-      "service": "trade",
-      "value": "4000",
-      "note": "TEST new-trader mission minimum of 4000 USDC on the applicant's own venue account, above the 3000 the J-copy-bots-otc-04 applicant starts with, so #3 completes the mission with a TEST top-up. Not an owner decision."
     },
     "TRADE_COPY_LEAD_DAILY_BUY_CAP": {
       "service": "trade",
@@ -179,12 +169,12 @@
     "TRADE_OWN_FUNDS_FLOAT": {
       "service": "trade",
       "value": "2",
-      "note": "LOCAL TEST ONLY, not an owner decision (OWNER 288 Q4: the float is his): 2 TEST USDC left in our builder account at the TEST venue, which covers the TEST venue's 1 USDC withdrawal fee. Blank, the sweep waits trade.own_funds_float_unset."
+      "note": "LOCAL TEST ONLY, not an owner decision (the float is his): 2 TEST USDC left in our builder account at the TEST venue, which covers the TEST venue's 1 USDC withdrawal fee. Blank, the sweep waits trade.own_funds_float_unset."
     },
     "TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS": {
       "service": "trade",
       "value": "3000",
-      "note": "LOCAL TEST ONLY, not an owner decision (OWNER 288 Q4: the schedule is his): a sweep run every 3 seconds on the test stack, so a journey sees a move inside its run. Blank, nothing is swept."
+      "note": "LOCAL TEST ONLY, not an owner decision (the schedule is his): a sweep run every 3 seconds on the test stack, so a journey sees a move inside its run. Blank, nothing is swept."
     },
     "TRADE_OWN_FUNDS_WALLET": {
       "service": "trade",

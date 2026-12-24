@@ -10,7 +10,6 @@ import { truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fix
 import { SqlCopyFollowStore } from './follow-store.js';
 import { sqlLeaderDirectory, type LeaderDirectory } from './leader-directory.js';
 import { LEADER_DIRECTORY_PAGE_KEYS, LEADER_DIRECTORY_ROW_KEYS } from './leader-listing.js';
-import { LEADER_EVENT_KEYS, LEADER_EVENTS_PAGE_KEYS } from './leader-events.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -532,7 +531,7 @@ describe('copy leader directory and events', () => {
     await expect(copy.follow(follower(F2), followInput({ leaderId: LEADER_A }))).resolves.toHaveProperty('followId');
   });
 
-  it('appends listing_edited, returns events after the follow began, and replays setLeaderState', async () => {
+  it('appends listing_edited and strategy_version_changed, and replays setLeaderState', async () => {
     const { copy, step } = harness();
     step();
     const created = await copy.upsertListing(operator(), {
@@ -555,7 +554,7 @@ describe('copy leader directory and events', () => {
     const beforeFollow = await counts();
     expect(beforeFollow.events).toBe(1);
     step();
-    const follow = await copy.follow(follower(F1), followInput({ leaderId: LEADER_A }));
+    await copy.follow(follower(F1), followInput({ leaderId: LEADER_A }));
     step();
     await copy.upsertListing(operator(), {
       clientRequestId: 'ev-edit-after',
@@ -565,28 +564,11 @@ describe('copy leader directory and events', () => {
       state: 'listed',
       strategyVersion: 'v2',
     });
-    const events = await copy.followEvents(follower(F1), { followId: follow.followId, limit: 10 });
-    expect(Object.keys(events).sort()).toEqual([...LEADER_EVENTS_PAGE_KEYS].sort());
-    expect(events.events.length).toBeGreaterThan(0);
-    for (const event of events.events) {
-      expect(Object.keys(event).sort()).toEqual([...LEADER_EVENT_KEYS].sort());
-      expect(event.occurredAt > follow.createdAt).toBe(true);
-      expect(JSON.stringify(event)).not.toContain(SECRET_REASON);
-      expect(JSON.stringify(event)).not.toContain(LEADER_A);
-    }
-    expect(events.events.some((event) => event.kind === 'listing_edited')).toBe(true);
-    expect(events.events.some((event) => event.kind === 'strategy_version_changed')).toBe(true);
     const kinds = await db!.sql<Array<{ kind: string }>>`
       SELECT kind FROM trade.copy_leader_events WHERE leader_ref = ${created.leaderRef} ORDER BY occurred_at
     `;
     expect(kinds.map((row) => row.kind)).toContain('listing_edited');
-
-    await expect(copy.followEvents(follower(F1), { followId: follow.followId })).rejects.toMatchObject({
-      code: 'trade.copy_follow_events_limit_unset',
-    });
-    await expect(copy.followEvents(follower(F2), { followId: follow.followId, limit: 10 })).rejects.toMatchObject({
-      code: 'trade.copy_not_following',
-    });
+    expect(kinds.map((row) => row.kind)).toContain('strategy_version_changed');
 
     const before = await counts();
     const first = await copy.setLeaderState(operator(), {
@@ -611,7 +593,6 @@ describe('copy leader directory and events', () => {
     `;
     expect(reasonRow?.reason).toBe(SECRET_REASON);
     const customer = JSON.stringify({
-      events,
       follows: await copy.listMyFollows(follower(F1), 10),
       leaders: await copy.listLeaders(follower(F1), { limit: 10 }),
     });

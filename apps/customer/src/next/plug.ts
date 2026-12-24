@@ -751,6 +751,11 @@ export interface Plug {
   whatIf(prices: Readonly<Record<MarketId, Dec>>, after?: Draft | null): WhatIf;
   /** What is there already, never a wait. Null: too little of the past is known. */
   lasts?(draft: Draft): Lasts | null;
+  /**
+   * How far from their entry this person usually puts a stop, as a share of it: "0.009" is 0.9%. Null: their own past stops aren't steady,
+   * or too few are known. `base/usual-stop.ts` says when they are and turns it into a price. Only an offer: it never fills in or sends.
+   */
+  usualStop?: Live<Dec | null>;
   /** The free money in each of these markets now, for a list. Cheap enough for forty rows at every price. `side` is long when absent. */
   fits?(markets: readonly MarketId[], leverage: Dec, side?: Side): readonly Fit[];
   /** Null: too little is known, or it is less than one step of the market. `since` is the opening time of one of that step's candles. Cheap. */

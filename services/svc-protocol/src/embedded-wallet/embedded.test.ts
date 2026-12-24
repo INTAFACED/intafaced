@@ -269,7 +269,7 @@ describe('embeddedWallet.* mounted', () => {
     });
   });
 
-  it('#1 refuses a visitor from a region on the per-country switch, with its reason, before the provider is asked (OWNER 237)', async () => {
+  it('#1 refuses a visitor from a region on the per-country switch, with its reason, before the provider is asked', async () => {
     process.env[SANCTIONS_REGIONS_ENV] = 'US:TEST blocked at launch';
     process.env[SANCTIONS_SOURCE_ENV] = 'TEST fixture for J-wallet-22';
     const { adapter, calls } = fakeProvider();

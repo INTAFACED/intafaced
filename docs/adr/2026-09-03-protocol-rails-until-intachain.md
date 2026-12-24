@@ -1,8 +1,8 @@
 # ADR: our own chain, and what may cross to it
 
-Decision owner: Nitro. Decided 2026-09-03, amended 2026-10-13. None of this is built: there is no `svc-chain`, `svc-bridge` or Predict service. P1 got its GO on 2026-10-13 and was parked on 2026-11-06 until the core journeys pass (OWNER 183).
+Decision owner: the owner. Decided 2026-09-03, amended 2026-10-13. None of this is built: there is no `svc-chain`, `svc-bridge` or Predict service. P1 got its GO on 2026-10-13 and was parked on 2026-11-06 until the core journeys pass.
 
-- The house book does not move onto Base, HyperEVM, HIP-3 or a new L1, L2 or L3. Banned until Nitro names them: HIP-3, HyperEVM as our protocol's home, an extra L3.
+- The house book does not move onto Base, HyperEVM, HIP-3 or a new L1, L2 or L3. Banned until the owner names them: HIP-3, HyperEVM as our protocol's home, an extra L3.
 - A testnet is labelled not mainnet, and Base is never called our chain.
 - The ledger stays Fiat-only. No chain or Predict balance goes through `packages/ledger-client`. Market ids and liquidity are not shared between the house book and a chain unless the owner says so.
 - **No money crosses between the ledger and a chain until a reconciler runs.** For each chain and asset, `-balance(bridgeBoundary(chainId, assetId))` must equal the chain's figure exactly. Unreadable is not zero; unreadable or unequal halts and freezes crossings. `totalsByAsset` netting to zero proves nothing about the chain.
@@ -10,4 +10,4 @@ Decision owner: Nitro. Decided 2026-09-03, amended 2026-10-13. None of this is b
 - `token.stakeOf` is a product gate. It is never validator stake, voting power or admission.
 - A Predict market of ours lists only with a named, frozen resolution source and an owner-published challenge window and bond. The book is never the oracle.
 - The DEX quotes INTAFACED's own pools on Base first. Outside venues are the owner's to publish.
-- Nitro's alone: every economic number (fees, bonds, slashing, windows, confirmation depth), mint or lock, the attestation signers, mainnet keys, validator operators, sanctions-list content, go-live, the audit budget, RPC and gas float, and seed liquidity.
+- The owner's alone: every economic number (fees, bonds, slashing, windows, confirmation depth), mint or lock, the attestation signers, mainnet keys, validator operators, sanctions-list content, go-live, the audit budget, RPC and gas float, and seed liquidity.

@@ -214,8 +214,6 @@ const schema = serviceEnvSchema
        * NO DEFAULT trade.copy_lead_balance_threshold_unset */
       TRADE_COPY_LEAD_MIN_VENUE_USDC: z.string().default(''),
 
-      TRADE_COPY_LEAD_MISSION_MIN_USDC: z.string().default(''),
-
       TRADE_COPY_LEAD_DAILY_BUY_CAP: z.string().default(''),
 
       TRADE_COPY_LEAD_PAIR_HOLDING_LIMITS: z.string().default(''),
@@ -234,7 +232,6 @@ const schema = serviceEnvSchema
 
       /** Copy lead-page metric definitions (CB-copy-02). JSON or empty.
        * NO DEFAULT */
-      TRADE_COPY_METRIC_DEFINITIONS: z.string().default(''),
 
       /** Spot maker/taker fee/rebate schedule (PTX-M21). JSON or empty.
        * NO DEFAULT */

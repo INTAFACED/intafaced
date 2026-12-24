@@ -282,7 +282,7 @@ services:
   # ── THE HOSTED BETA'S BACKUP, HOST METRICS AND HEALTH PROBES (#10211, #10250) ─
   #
   # Profile `beta` only: a dev machine and CI never start them. `pg-backup` runs tooling/infra/backup/pg-backup.sh
-  # nightly (19:17 UTC, 03:17 in Bali): every database and the roles, the newest 14 kept in the `pgbackups` volume,
+  # nightly (19:17 UTC): every database and the roles, the newest 14 kept in the `pgbackups` volume,
   # and its result written for node-exporter, whose disk and backup metrics the alerts in
   # tooling/infra/prometheus-alerts.yaml read. The backups sit on the same host as the database: they cover a dropped
   # table or a bad migration, not a lost host. A restore: the script's header. No published ports.

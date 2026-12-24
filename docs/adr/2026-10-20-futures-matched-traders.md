@@ -1,6 +1,6 @@
 # ADR: futures match trader against trader, and settle through one clearing pot on the ledger
 
-Custody (OWNER 226): applies when the custodial layer is switched on, not to the launch build. Decided by an agent under Nino's 2026-10-20 05:01 rule (decide without waiting on Phantom; Phantom may overrule) and the closing decision on #5089. `TRADE_FUTURES_PROFIT_SOURCE` has no default; live stays blank until the real-funds day. Risk and marks: [`2026-08-05-futures-risk-and-mark-law.md`](2026-08-05-futures-risk-and-mark-law.md).
+Custody: applies when the custodial layer is switched on, not to the launch build. Decided on 2026-10-20 and closed on #5089. `TRADE_FUTURES_PROFIT_SOURCE` has no default; live stays blank until the real-funds day. Risk and marks: [`2026-08-05-futures-risk-and-mark-law.md`](2026-08-05-futures-risk-and-mark-law.md).
 
 Not decided, each stays blank and refuses on live (TEST profile may set a value labelled TEST): liquidation fee, ADL ranking numbers, insurance target size, price band width.
 

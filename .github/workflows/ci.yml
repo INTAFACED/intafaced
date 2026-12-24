@@ -800,8 +800,8 @@ jobs:
         run: |
           set -uo pipefail
           plant="$RUNNER_TEMP/gitleaks-plant"
-          check() { # <label> <want exit> <line>
-            rm -rf "$plant" && mkdir -p "$plant" && printf '%s\n' "$3" > "$plant/plant.ts"
+          check() { # <label> <want exit> <line> [<file>]
+            rm -rf "$plant" && mkdir -p "$plant/docs" && printf '%s\n' "$3" > "$plant/${4:-plant.ts}"
             got=0 # Actions runs this under bash -e, so the exit code is caught here, not left to end the step
             ./gitleaks detect --source "$plant" --no-git --config .gitleaks.toml --redact --no-banner >/dev/null 2>&1 || got=$?
             if [ "$got" -ne "$2" ]; then echo "::error::$1: gitleaks exited $got, wanted $2"; fail=1; else echo "ok: $1"; fi
@@ -811,6 +811,10 @@ jobs:
           check 'a 0x + 64-hex value named tokenId is flagged' 1 "{ \"tokenId\": \"0x$(openssl rand -hex 32)\" }"
           check 'a 0x + 64-hex value holding a stopword is flagged' 1 "const signerKey = \"0x$(openssl rand -hex 30)dead\";"
           check 'a 0x + 40-hex address is still allowed' 0 "const apiToken = \"0x$(openssl rand -hex 20)\";"
+          check 'a key in a page of docs is flagged' 1 "const privateKey = \"0x$(openssl rand -hex 32)\";" docs/plant.md
+          check 'a key in .env.example is flagged' 1 "PRIVATE_KEY=0x$(openssl rand -hex 32)" .env.example
+          check 'a private key in a test file is flagged' 1 "const privateKey = \"0x$(openssl rand -hex 32)\";" plant.test.ts
+          check 'a made-up key in a test file is still allowed' 0 "const apiKey = \"$(openssl rand -hex 24)\";" plant.test.ts
           exit "$fail"
       - name: Gitleaks (working tree)
         run: ./gitleaks detect --source . --no-git --config .gitleaks.toml --redact

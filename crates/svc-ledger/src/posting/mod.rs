@@ -246,7 +246,7 @@ pub fn post(
     Ok(acknowledgement(&tx))
 }
 
-/// INTAFACED holds no customer money (OWNER 226), and no setting changes that. A key that is already booked moves nothing,
+/// INTAFACED holds no customer money, and no setting changes that. A key that is already booked moves nothing,
 /// so a staff correction sent twice still gets its first answer.
 fn refuse_customer_balance(store: &Store, r: &PostRequest) -> Result<(), Failure> {
     if !r.moves_customer_balance() {

@@ -34,6 +34,7 @@ export interface DepthSink {
 export const CLOSE_POLICY = 1008;
 export const CLOSE_TRY_LATER = 1013;
 export const CLOSE_GOING_AWAY = 1001;
+const MISS_REFRESH_COOLDOWN_MS = 1_000;
 
 export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
 
@@ -266,7 +267,8 @@ export class DepthHub {
     }
 
     const now = this.#options.clock();
-    if (this.#missRefreshAt !== 0 && now - this.#missRefreshAt < this.#options.marketsRefreshMs) {
+    const cooldownMs = Math.min(this.#options.marketsRefreshMs, MISS_REFRESH_COOLDOWN_MS);
+    if (this.#missRefreshAt !== 0 && now - this.#missRefreshAt < cooldownMs) {
       if (this.#marketsInFlight) {
         await this.#marketsInFlight;
         return this.#knownMarkets.has(marketId);

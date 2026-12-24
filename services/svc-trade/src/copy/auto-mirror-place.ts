@@ -33,14 +33,6 @@ export function parseCopyPlaceMirrorFlag(raw: string | boolean | undefined | nul
   return v === '1' || v === 'true' || v === 'on' || v === 'yes';
 }
 
-export function autoMirrorPlaceStatus(enabled: boolean) {
-  return {
-    published: enabled,
-    socket: COPY_AUTO_MIRROR_PLACE_SOCKET,
-    residual: enabled ? null : COPY_PLACE_DISABLED_RESIDUAL,
-  };
-}
-
 export function copyMirrorClientOrderId(followId: string, fillId: string): string {
   const readable = `copy-mirror:${followId}:${fillId}`;
   if (readable.length <= COPY_MIRROR_CLIENT_ORDER_ID_MAX) return readable;

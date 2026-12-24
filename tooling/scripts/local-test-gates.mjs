@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * LOCAL TEST GATES — option B (Nitro, 2026-10-13). Local test stack only.
+ * LOCAL TEST GATES — option B (the owner, 2026-10-13). Local test stack only.
  *
  *   node tooling/scripts/local-test-gates.mjs apply      do everything below, in order (idempotent)
  *   node tooling/scripts/local-test-gates.mjs operators  create / sign in the two labelled test operators
