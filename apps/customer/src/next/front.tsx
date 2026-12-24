@@ -68,8 +68,11 @@ function Picking({ plug }: { plug: Plug }) {
     </Suspense>
   ) : null;
 }
-/** The door hears it and takes this front away. */
-const leaveAccount = (): void => void signOut();
+/** The door hears it and takes this front away, unless a visitor may see it too. Then it stays, but not on the page of an account that nobody is in. */
+const leaveAccount = (): void =>
+  void signOut().then(() => {
+    if (standing && visitAt(location).room === 'account') location.replace(hrefOf({ room: 'home' }));
+  });
 /** Whether today's app has the place: nothing here draws it yet. */
 const elsewhere = (at: Visit): boolean => !drawn(at);
 

@@ -77,6 +77,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
       setAsk(a.ask);
     } else if (a.result === 'done') {
       box.current?.reset();
+      // Still here: a visitor may see this front too, and gets Home, not the page of an account that nobody is in.
+      if (leaves === 'home' && door) return location.replace(door);
       if (leaves === 'sign in') leaving();
       setDone({ words: a.words, once: a.once ?? [], sure: true });
     } else if (a.result === 'unanswered') setDone({ words: a.words, once: [], sure: false });
