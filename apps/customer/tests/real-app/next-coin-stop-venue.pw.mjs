@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { randomBytes } from 'node:crypto';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { api, toUnits } from './stack.mjs';
-import { venueRecord, venueInfo, testDeposit } from './venue.mjs';
+import { venueRecord, venueInfo, testDeposit, otherTraderKey, otherTraderRun, testVenue } from './venue.mjs';
 import { expectFront, openToTrade, windowsAway, numbersIn } from './next-front.mjs';
 
 const run = nextVenue('coin-stop');
@@ -19,6 +19,24 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
   const { owner, privateKey } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();
   expect(await testDeposit(owner, 'BTC', amount, chainId + ':0x' + randomBytes(32).toString('hex') + ':0')).toBe(true);
+  // A mark or quote alone cannot arm a stop judged on the last trade.
+  const participant = 'stop-market-' + randomBytes(6).toString('hex');
+  const buyer = otherTraderKey(participant).address.toLowerCase();
+  expect(await testDeposit(buyer, 'USDC', '2000', chainId + ':0x' + randomBytes(32).toString('hex') + ':0')).toBe(true);
+  const price = (await testVenue('/book', { symbol, depth: 1 })).body.value.asks[0].price;
+  const print = await otherTraderRun(participant, {
+    kind: 'place_order',
+    symbol,
+    side: 'buy',
+    type: 'limit',
+    price,
+    amount: '0.001',
+    timeInForce: 'IOC',
+    reduceOnly: false,
+    clientOrderKey: 'order:' + buyer + ':' + participant,
+    builderFee: null,
+  });
+  expect(print).toMatchObject({ accepted: true, order: { status: 'filled' } });
   const client = await api(who);
   const stops = async () => {
     const reply = await client.get('/api/v1/venue/spot-orders?owner=' + owner);
