@@ -30,6 +30,8 @@ export interface Around {
 export interface Have {
   readonly dollars: Scaled;
   readonly coin: Scaled;
+  /** How much of the coin orders that wait keep aside. */
+  readonly kept?: Scaled;
   /** Dollars that lie with the futures and can't buy a coin from there. */
   readonly aside: Scaled;
 }
@@ -43,15 +45,26 @@ export function sidesOf(
   now: Pick<Extract<Awaited<ReturnType<VenueApi['accountMode']>>, { ok: true }>['data']['value'], 'mode' | 'spot' | 'perps'>,
   { base, quote }: Pick<ConvertPair, 'base' | 'quote'>,
 ): Have {
-  const free = (rows: Balances | null, asset: string) => dec(rows?.find((one) => one.asset === asset)?.free) ?? ZERO;
-  if (now.mode !== 'standard') return { dollars: free(balances, quote), coin: free(balances, base), aside: ZERO };
+  const of = (rows: Balances | null, asset: string, part: 'free' | 'locked') =>
+    dec(rows?.find((one) => one.asset === asset)?.[part]) ?? ZERO;
+  const free = (rows: Balances | null, asset: string) => of(rows, asset, 'free');
+  if (now.mode !== 'standard')
+    return { dollars: free(balances, quote), coin: free(balances, base), kept: of(balances, base, 'locked'), aside: ZERO };
   const coins = now.spot ?? balances;
   return {
     dollars: free(coins, quote),
     coin: free(coins, base),
+    kept: of(coins, base, 'locked'),
     aside: now.perps ? free(now.perps, quote) : free(balances, `${quote}-PERP`),
   };
 }
+
+/**
+ * A sale that leaves no whole step of the coin behind. The exchange takes it however little it is worth, and a smaller part only from its
+ * smallest order on. What another order keeps aside counts as still there (Hyperliquid's test network, 25 Dec 2026).
+ */
+export const sellsAll = ({ coin, kept = ZERO }: Pick<Have, 'coin' | 'kept'>, size: Scaled, lot: string): boolean =>
+  size > ZERO && size >= downTo(add(coin, kept), lot);
 
 /** Said where a purchase needs dollars that lie on the other side. Null when both sides together wouldn't pay for it either. */
 export function apartWords({ dollars, aside }: Have, needs: Scaled, quote: string): string | null {

@@ -131,3 +131,25 @@ describe('venue Convert: an order whose answer was lost', () => {
     await expect(converts.resolveUnanswered(door, other, limit.actionKey)).rejects.toMatchObject({ code: 'trade.venue_action_unknown' });
   });
 });
+
+// Catches: a coin worth less than the smallest order that can never be sold here although the exchange takes it, and a small part of a
+// bigger holding that is sent out only to be refused there.
+describe('venue Convert: the last of a coin', () => {
+  it('sells all the whole steps somebody has at any worth, and a small part of more never', async () => {
+    const few = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade the last of a coin'))).address.toLowerCase();
+    sim.deposit({ ...account, owner: few }, 'BTC', a('0.0002345678'), 'deposit:test:last-of-a-coin');
+    sim.setMarketLimits('BTC-USDC', { minOrderNotional: a('100') });
+    try {
+      const { door, converts } = desk();
+      const sells = (amount: string) =>
+        converts.quote(door, principal, { owner: few, from: 'BTC', to: 'USDC', amount: a(amount), quoteKey: nextKey() }).then(
+          (quote) => quote.size,
+          (e: { code?: string }) => e.code ?? String(e),
+        );
+      expect(await sells('0.0001')).toBe('trade.convert_amount_too_small');
+      expect(await sells('0.0002')).toBe(a('0.0002'));
+    } finally {
+      sim.setMarketLimits('BTC-USDC', { minOrderNotional: a('1') });
+    }
+  });
+});

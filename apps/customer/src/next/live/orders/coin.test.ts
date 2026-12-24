@@ -106,6 +106,18 @@ describe('a coin at a price of one’s own', () => {
     expect((await reviewed(tab, sell('130'))).preview.size).toBe('5');
   });
 
+  // Catches: a coin worth less than the smallest order that can't wait for its price here, although the exchange takes all of it at any worth.
+  it('sells the last of a coin at any worth, and a small part of more never', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    expect(await no(tab, sell('120', '0.005'))).toBe('trade.below_min_notional');
+    await press(tab, sell('130', '0.995'));
+    expect(x.has('SOL')).toEqual({ all: '10', free: '0.05' });
+    expect(await no(tab, sell('120')), 'the rest is a part while an order keeps the other').toBe('trade.below_min_notional');
+    x.fill(x.resting(SOL)[0]!.venueClientOrderId!, '9.95');
+    expect((await reviewed(tab, sell('120'))).preview.size).toBe('0.05');
+  });
+
   it('is changed and cancelled like every order, on the money it frees itself', async () => {
     const x = exchange();
     const tab = x.tab();
