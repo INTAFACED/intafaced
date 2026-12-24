@@ -3,8 +3,8 @@
  * pays one signature once as the real one does, and can lose an answer, answer something else, get dearer, or say nothing.
  */
 import type { VenueDeposit } from '@intafaced/contracts/protocol-venue-account';
-import { vi } from 'vitest';
-import { add, dec, str, sub, ZERO, type Scaled } from '../../../../data/decimal';
+import { vi, type Mock } from 'vitest';
+import { add, dec, str, sub, type Scaled } from '../../../../data/decimal';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
 import { bookOf, type Box } from './book';
 import { rowOf } from './rows';
@@ -267,15 +267,18 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     state.trading = add(state.trading, units * UNIT);
   };
   const proofs: { target?: string | undefined; amount?: string | undefined; fields: Record<string, string> }[] = [];
-  const confirm = vi.fn(async (_api: unknown, request: (typeof proofs)[number], by: { passkey: true } | { totpCode: string }) => {
-    if (state.proof === 'none') return says('auth.mfa_required', 'no factor');
-    if ('passkey' in by && state.proof === 'code')
-      return { ok: false as const, reason: 'not_supported' as const, message: 'x', code: 'stepUp.no_passkey' };
-    if ('totpCode' in by && by.totpCode !== '123456') return says('auth.mfa_invalid', 'wrong');
-    state.proofs += 1;
-    proofs.push(request);
-    return ok({ stepUpApprovalId: `approval-${state.proofs}` });
-  });
+  type Proof = { passkey: true } | { totpCode: string };
+  const confirm: Mock<(api: unknown, request: (typeof proofs)[number], by: Proof) => Promise<unknown>> = vi.fn(
+    async (_api, request, by) => {
+      if (state.proof === 'none') return says('auth.mfa_required', 'no factor');
+      if ('passkey' in by && state.proof === 'code')
+        return { ok: false as const, reason: 'not_supported' as const, message: 'x', code: 'stepUp.no_passkey' };
+      if ('totpCode' in by && by.totpCode !== '123456') return says('auth.mfa_invalid', 'wrong');
+      state.proofs += 1;
+      proofs.push(request);
+      return ok({ stepUpApprovalId: `approval-${state.proofs}` });
+    },
+  );
 
   const queues = new Map<string, Promise<unknown>>();
   const locks = {
@@ -396,9 +399,6 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     paid,
     prepared,
     elsewhere,
-    venue,
-    api,
-    pay,
     confirm,
     proofs,
     text,
@@ -416,7 +416,6 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
         Date.now(),
       );
     },
-    ZERO,
   };
 }
 export type World = ReturnType<typeof world>;
