@@ -20,6 +20,10 @@ export function largerBy(): number {
   return size > NORMAL + 0.5 ? Math.min(MOST, size / NORMAL) : 1;
 }
 
+let drawn = 1;
+/** How large the page is drawn by itself: above 1 for somebody who asks for larger text. What two fingers add comes on top of it. */
+export const drawnAt = (): number => drawn;
+
 /** Holds the page's viewport at `normal`, or at its larger twin while the person asks for larger text. Returns what lets go of it. */
 export function holdViewport(normal: string): () => void {
   let el = document.querySelector<HTMLMetaElement>('meta[name=viewport]');
@@ -39,6 +43,7 @@ export function holdViewport(normal: string): () => void {
     const next = larger
       ? normal.replace('width=device-width', `width=${width}`).replace(/initial-scale=1\b/, `initial-scale=${scale}`)
       : normal;
+    drawn = larger ? Number(scale) : 1;
     root.toggleAttribute('data-larger-text', larger);
     if (meta.content !== next) meta.content = next;
   };
@@ -52,6 +57,7 @@ export function holdViewport(normal: string): () => void {
   return () => {
     document.removeEventListener('visibilitychange', back);
     screen.orientation?.removeEventListener?.('change', ask);
+    drawn = 1;
     root.removeAttribute('data-larger-text');
     if (before) meta.content = before;
   };

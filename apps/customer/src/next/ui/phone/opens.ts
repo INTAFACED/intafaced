@@ -1,5 +1,6 @@
 /** How a phone page opens another: as a sheet above the one at `at` (−1 is Home). Null closes what stands above `at`. */
 import { createContext, useContext, useSyncExternalStore } from 'react';
+import { drawnAt } from '../../base/larger-text.ts';
 import type { MarketId } from '../../plug.ts';
 import type { Page } from '../columns/trail.ts';
 
@@ -70,21 +71,25 @@ export function keyboardAt(field: boolean, full: number, tallest: number, seen: 
   const by = Math.max(0, Math.min(over, Math.round(pan)));
   return { types: true, lift: Math.round(over - by), pan: by, see: Math.round(seen) };
 }
+/** What two fingers added to the size in which the page is drawn by itself. 1: nothing. */
+export const enlargedBy = (scale: number, drawn: number): number => (scale / drawn > 1.01 ? scale / drawn : 1);
+/** How tall the part in sight would be, and how far down it begins, without that: less of the page in sight is no keyboard then. */
+export function inSight(v: Pick<VisualViewport, 'height' | 'scale' | 'offsetTop'>, drawn: number): [seen: number, pan: number] {
+  const by = enlargedBy(v.scale, drawn);
+  return [v.height * by, by > 1 ? 0 : v.offsetTop];
+}
 let keys = NONE,
   tallest = 0;
 const hear = new Set<() => void>();
 if (typeof window !== 'undefined') {
   const v = window.visualViewport,
-    larger = (): boolean => (v?.scale ?? 1) > 1.01,
     look = (): void => {
       tallest = Math.max(tallest, innerHeight);
       const next = keyboardAt(
         !!document.activeElement?.matches('input:not([type=checkbox]),textarea'),
         innerHeight,
         tallest,
-        // Enlarged by two fingers, less of the page is in sight, and that is no keyboard.
-        (v?.height ?? innerHeight) * (v?.scale ?? 1),
-        larger() ? 0 : (v?.offsetTop ?? 0),
+        ...inSight(v ?? { height: innerHeight, scale: 1, offsetTop: 0 }, drawnAt()),
       );
       if (next.types === keys.types && next.lift === keys.lift && next.pan === keys.pan && next.see === keys.see) return;
       keys = next;
@@ -96,7 +101,7 @@ if (typeof window !== 'undefined') {
     // What an iPhone moved up for the keyboard it doesn't always move back.
     clearTimeout(after);
     after = setTimeout(() => {
-      if (!keys.types && !larger() && (v?.offsetTop || scrollY)) scrollTo(0, 0);
+      if (!keys.types && enlargedBy(v?.scale ?? 1, drawnAt()) === 1 && (v?.offsetTop || scrollY)) scrollTo(0, 0);
     }, 360);
   };
   tallest = innerHeight;
