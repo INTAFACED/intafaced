@@ -49,6 +49,7 @@ import {
   heldBack,
   nameOf,
   toldWords,
+  nothingLeft,
   UNSENT,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
@@ -162,6 +163,21 @@ const GONE = new Set(['unknown_order', 'order_final']);
 const FINAL = new Set(['canceled', 'filled', 'rejected', 'expired']);
 /** What a step that never went out leaves undone. An order is what was asked for, so its absence is always said. */
 const undone = (steps: readonly Step[]): string[] => steps.flatMap((step) => step.without ?? (step.do === 'order' ? UNSENT : []));
+
+/** The same of every step, also of one that has no words of its own for it. */
+const neverSent = (steps: readonly Step[], market: string): string[] => [
+  ...new Set(
+    steps.map(
+      (step) =>
+        step.without ??
+        (step.do === 'order'
+          ? UNSENT
+          : step.do === 'sweep'
+            ? `If anything still rests in ${coinOf(market)}, it stays.`
+            : `${nameOf(step, market)} wasn't sent.`),
+    ),
+  ),
+];
 
 const sentence = (words: string): string => (/[.!?]$/.test(words) ? words : `${words}.`);
 const capital = (words: string): string => words.replace(/^./, (one) => one.toUpperCase());
@@ -874,6 +890,8 @@ export function createOrders(deps: OrdersDeps) {
         words,
         sent: [...hold.sent, proof],
         asked: asked ? [...hold.asked, asked] : hold.asked,
+        // Written down with it: after a reload nobody else knows that more was to come.
+        after: neverSent(steps.slice(at + 1), market),
       };
       // Written down first. If that fails it throws, and the signature never leaves this browser.
       holdsHere.put(next);
@@ -1471,7 +1489,11 @@ export function createOrders(deps: OrdersDeps) {
     const stays = found.is === 'reached' ? await stillBeside(held) : null;
     if (stays === 'unread') return;
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
-    mine.settle(held, null, { reached: found.is === 'reached' && !didNothing(found.order), words: became(held, found, stays) });
+    mine.settle(held, null, {
+      reached: found.is === 'reached' && !didNothing(found.order),
+      words: became(held, found, stays),
+      whole: nothingLeft(held, found, stays),
+    });
     tellHolds();
     moved?.(held.market);
     void read(held.market);
