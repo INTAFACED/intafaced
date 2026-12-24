@@ -150,3 +150,5 @@ export function DesktopRescue({ skip, children }: { skip: string; children: Reac
     </ProductFrame>
   );
 }
+import { nothing } from './no-such-file';
+nothing();
