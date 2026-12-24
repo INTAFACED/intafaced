@@ -561,7 +561,7 @@ interface Caller {
 const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['anon', { scopes: null, tier: 'none', mfa: false, region: 'DE' }],
   ['no-scope', { scopes: [], tier: 'basic', mfa: false, region: 'DE' }],
-  ['trader', { scopes: ['trade:read', 'trade:write', 'copy:follow'], tier: 'full', mfa: true, region: 'DE' }],
+  ['trader', { scopes: ['trade:read', 'trade:write'], tier: 'full', mfa: true, region: 'DE' }],
   ['all', { scopes: [...SCOPES], tier: 'full', mfa: true, region: 'DE' }],
   ['all-US', { scopes: [...SCOPES], tier: 'full', mfa: true, region: 'US' }],
 ];
