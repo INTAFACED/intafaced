@@ -134,8 +134,7 @@ describe('the addresses of the account', () => {
   });
   // Catches: a link in a mail that opens a sentence instead of doing what it says.
   it('leave to today’s app only what a mail’s link does there', () => {
-    for (const href of ['/support/guest/verify', '/status/unsubscribe'])
-      expect(drawnAt(href)).toBe(false);
+    for (const href of ['/support/guest/verify', '/status/unsubscribe']) expect(drawnAt(href)).toBe(false);
     for (const href of ['/uc/sub-accounts#subaccount-list-heading', '/uc/safe/all', '/agents', '/status', '/no/such/page'])
       expect(drawnAt(href)).toBe(true);
   });
@@ -179,6 +178,7 @@ describe('an address from before', () => {
     ['/notifications', { room: 'account' }],
     ['/uc/safe/all', { room: 'account', part: 'security' }],
     ['/uc/safe/api-keys/new', { room: 'account', part: 'keys' }],
+    ['/support/requests/0198', { room: 'account', part: 'support' }],
   ])('%s opens the same thing here', (href, to) => expect(at(href)).toEqual(to));
 
   it.each([
@@ -188,7 +188,6 @@ describe('an address from before', () => {
     ['/developers/permissions', 'For developers'],
     ['/uc/sub-accounts#subaccount-list-heading', 'Sub-accounts'],
     ['/verification', 'Verification'],
-    ['/support', 'Support'],
     ['/help', 'Help'],
     ['/no/such/page', 'Nothing is here'],
   ])('%s says that it isn’t here', (href, title) => {

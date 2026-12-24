@@ -118,6 +118,7 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
           </button>
         </div>
         {help ? <p>In Hyperliquid, open the account menu and copy the 0x address for the account you trade with.</p> : null}
+        {/* Without one the offer isn't there. Nobody has to hear that. */}
         {looking || book ? (
           <div className="ft-alt">
             {looking ? (

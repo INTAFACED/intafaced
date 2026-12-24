@@ -924,6 +924,13 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           '',
           true,
         );
+    if (p.letters)
+      one(
+        'letters',
+        'Write to Support',
+        'support help contact customer service complaint message letter ticket chat person write to us',
+        room(s, 'account', 'support'),
+      );
     // Being told
     if (p.telling)
       one(

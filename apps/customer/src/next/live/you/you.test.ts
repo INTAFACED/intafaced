@@ -168,6 +168,8 @@ describe('a change to the account', () => {
     });
     const close = asked(await run({ do: 'close account' })),
       keep = asked(await run({ do: 'keep account' }));
+    // the service takes a recovery code only where a phone is gone
+    expect([close.good, keep.good]).toEqual([['authenticator'], ['authenticator']]);
     expect(sent).toEqual([]);
     const closed = await prove(close, { with: 'authenticator', code: '111111' });
     expect(closed).toMatchObject({ result: 'done', words: expect.stringContaining('1 January') });

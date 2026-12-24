@@ -82,6 +82,8 @@ const ASK_MS = 5 * 60_000;
 const MAIL_MS = 30 * 60_000;
 /** The service took the proof, and the code or the time after it didn't fit. */
 const SPENT: ReadonlySet<string> = new Set(['auth.mfa_invalid', 'identity.step_up_used', 'identity.step_up_expired']);
+/** A recovery code gets somebody past a lost phone. For any other change the service refuses it, so it isn't offered. */
+const RECOVERS: ReadonlySet<string> = new Set(['identity.step_up.totp_replace', 'identity.step_up.totp_disable']);
 /** The service knows the person, and refuses the password they chose. */
 const NOT_GOOD: ReadonlySet<string> = new Set(['auth.password_policy', 'auth.password_breached', 'auth.password_unchanged']);
 /** Whoever acts for a person gets no more than these; the others are absent, and nothing offers them. */
@@ -180,7 +182,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
     more: Partial<Ask> = {},
     over?: () => void,
   ): Answer {
-    const good = factors();
+    const good = factors().filter((one) => one !== 'recovery code' || RECOVERS.has(request.scope));
     if (!good.length) return refused('no_factor', 'This needs a passkey or an authenticator, and your account has none.');
     return asks(
       words,
@@ -470,7 +472,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
       return told(
         answer,
         ({ effectiveAt }) =>
-          `Your account closes on ${dayOf(effectiveAt)}. Until then everything works, and one press here keeps it. If something is open on that day, it stays open.`,
+          `Your account closes on ${dayOf(effectiveAt)}. Until then everything works, and you can take it back here. If something is open on that day, it stays open.`,
       );
     });
   }
@@ -781,7 +783,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings }
           else if (!factors().length) no = 'Closing it needs a passkey or an authenticator, and your account has none. Add one first.';
           takes.push(
             waitDays === null
-              ? 'It doesn’t close at once. Until the day it does everything works, and you can keep it with one press.'
+              ? 'It doesn’t close at once. Until the day it does everything works, and you can take it back here.'
               : `It closes in ${waits(waitDays * 86_400_000)}. Until then everything works, and you can keep it with one press.`,
           );
           takes.push('On that day every device is signed out, every key of a program ends, and nobody signs in here again.');
