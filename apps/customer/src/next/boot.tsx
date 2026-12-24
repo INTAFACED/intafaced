@@ -36,6 +36,9 @@ const plain = () => new URLSearchParams(location.search).has('plain');
 /** The door hears it and takes this front away. */
 const leaveAccount = () => void signOut();
 
+/** Signing in is still a page of today's front: the door lets a visitor through to it, and it leads back to this address. */
+const toSignIn = () => location.assign(`/login?${new URLSearchParams({ redirect: location.pathname + location.search + location.hash })}`);
+
 /** The desk in the finish the owner picked. It is the only room so far, so it isn't told how to leave and answers in its own cards. */
 function Front({ plug }: { plug: Plug }) {
   const [at, stand] = useState(asked);
@@ -46,7 +49,7 @@ function Front({ plug }: { plug: Plug }) {
     },
     [],
   );
-  return <Desk plug={plug} version={1} bolder at={at} here={here} out={leaveAccount} />;
+  return <Desk plug={plug} version={1} bolder at={at} here={here} out={leaveAccount} enter={toSignIn} />;
 }
 
 /** Draws the new front in the page and starts its reads. What it returns takes both away again. */
