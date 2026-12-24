@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { roundScaled, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
 import type { Change } from '../../plug';
 import { ago, d, DOLLARS, drift, fill, hash, input, iso, month, moved, none, NOW, passed, past, price, result } from './month.testkit';
-import { movedOf, type Lists } from './moved';
+import { movedOf, type Leg, type Lists, type Moved } from './moved';
 import { changeOf, driftOf, madeOf, pastOf, within } from './past';
 
 const partsOf = (one: Change) =>
@@ -123,16 +123,18 @@ describe('what each coin did in a day', () => {
     ],
   };
   const NOWS: Record<string, string> = { SOL: '151.2345', BTC: '90555.55', ETH: '2985.1' };
-  const day = (of: Lists, now: Record<string, string>, had: Record<string, string>) => {
-    const all = movedOf(of);
-    const amounts = new Map<string, bigint>();
-    for (const leg of all.flatMap((one) => one.legs)) amounts.set(leg.asset, (amounts.get(leg.asset) ?? ZERO) + leg.amount);
+  const day = (all: readonly Moved[], now: Record<string, string>, had: Record<string, string>) => {
+    const lie = new Map<string, Leg>();
+    for (const leg of all.flatMap((one) => one.legs)) {
+      const name = `${leg.where} ${leg.asset}`;
+      lie.set(name, { ...leg, amount: (lie.get(name)?.amount ?? ZERO) + leg.amount });
+    }
     const made = sumOf(all.filter((one) => one.kind === 'perp').map((one) => one.closed - (one.fee?.amount ?? ZERO)));
     // the exchange pays a futures trade into the same dollars, and the move itself says so
-    const has = [...amounts].map(([asset, amount]) => {
-      const value = asset === 'USDC' ? amount : times(amount, d(now[asset]!));
-      return { where: 'trading' as const, asset, amount, value };
-    });
+    const has = [...lie.values()].map((one) => ({
+      ...one,
+      value: one.asset === 'USDC' ? one.amount : times(one.amount, d(now[one.asset]!)),
+    }));
     const found = pastOf({
       ...input,
       has: has.filter((one) => one.amount !== ZERO),
@@ -155,18 +157,34 @@ describe('what each coin did in a day', () => {
   const cents = (value: bigint) => roundScaled(value, 2);
 
   it('comes to the sum of the day to the cent, for a coin bought and partly sold on it', () => {
-    const one = day(lists, NOWS, { SOL: '150', BTC: '1', ETH: '1' });
+    const one = day(movedOf(lists), NOWS, { SOL: '150', BTC: '1', ETH: '1' });
     // BTC: 0.013 × 90,555.55 now, 638.6415 for the sold part, less 1,800 paid and 1.7073 of fees. ETH: 1,495 less 1,500 and 2.0965.
-    expect(Object.fromEntries(one.by!.map(({ asset, made, share }) => [asset, [made, share]]))).toEqual({
-      SOL: ['12.34', '0.00823'],
-      BTC: ['14.16', '0.007865'],
-      ETH: ['-7.1', '-0.004731'],
+    expect(Object.fromEntries(one.by!.map(({ asset, made, exact, had }) => [asset, [made, exact, had]]))).toEqual({
+      SOL: ['12.34', '12.345', '1500'],
+      BTC: ['14.16', '14.15635', '1800'],
+      ETH: ['-7.1', '-7.0965', '1500'],
     });
     // the coins 19.40485 with their fees of 3.8038 inside, the futures trade 20 less 0.2833: 19.40 and 19.72
     expect(one).toMatchObject({ trading: '20', coins: '23.20865', fees: '-4.0871', funding: '0' });
     const sum = cents(sumOf([d(one.trading), d(one.coins), d(one.funding), d(one.fees)]));
     expect(str(sum)).toBe('39.12');
     expect(str(sub(sum, sumOf(one.by!.map((x) => d(x.made)))))).toBe('19.72');
+  });
+
+  // Catches: +0.5 % beside a coin that rose 1 %, because it went from trading to their own wallet that day and counted in both.
+  it('counts a coin that went from one of their places to another once', () => {
+    const fills = [fill('BTC-USDC', 'buy', '0.05', '80000', 5, null, '0.99')];
+    const [held, bought] = movedOf({ ...none, arrivals: [deposit], fills }).toSorted((a, b) => a.at - b.at) as [Moved, Moved];
+    const legs = (['trading', 'wallet'] as const).map((where) => ({
+      where,
+      asset: 'BTC',
+      amount: d(where === 'wallet' ? '0.05' : '-0.05'),
+    }));
+    const gone: Moved = { ...bought, id: 'gone', at: ago(0.5), kind: 'own', what: 'transfer', legs, fee: null, each: undefined };
+    const one = day([held, bought, gone], { BTC: '90900' }, { BTC: '90000' });
+    const total = (of: 'made' | 'exact' | 'had') => str(sumOf(one.by!.map((x) => d(x[of]))));
+    expect([total('made'), total('exact'), total('had')]).toEqual(['45', '45', '4500']);
+    expect(one).toMatchObject({ coins: '45', deposits: '0', withdrawals: '0', fees: '0' });
   });
 
   it('stays within a cent of what each coin did, whatever the day was', () => {
@@ -183,7 +201,7 @@ describe('what each coin did in a day', () => {
         return [buy, fill(`${asset}-USDC`, 'sell', str(times(d(size), d(most))), any(20, 40, 3), 0.5 - i / 100, null, any(0.01, 0.4, 6))];
       });
       const now = Object.fromEntries(coins.map((asset) => [asset, any(20, 40, 5)]));
-      const one = day({ ...none, arrivals: [deposit], fills }, now, Object.fromEntries(coins.map((asset) => [asset, '1'])));
+      const one = day(movedOf({ ...none, arrivals: [deposit], fills }), now, Object.fromEntries(coins.map((asset) => [asset, '1'])));
       const exact = coins.map((asset) => {
         const own = fills.filter((x) => x.symbol.startsWith(asset));
         const paid = own.map((x) => {

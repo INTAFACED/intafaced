@@ -190,7 +190,7 @@ it('says that nothing changed, what was paid, or why nobody can say it', () => {
 // one sold out completely left out, or each line rounded for itself. On Home and here.
 it('says lines that come to the sum of the day to the cent', () => {
   const change = { deposits: '0', withdrawals: '0', trading: '20', coins: '23.20865', funding: '0', fees: '-4.0871' },
-    did = (asset: string, made: string): CoinChange => ({ asset, where: 'trading', made, had: '1000', share: '0.01' }),
+    did = (asset: string, made: string): CoinChange => ({ asset, where: 'trading', made, exact: made, had: '1000' }),
     by = [did('SOL', '12.34'), did('BTC', '14.16'), did('ETH', '-7.1')],
     btc = partial<Holding>({ asset: 'BTC', name: 'Bitcoin', where: 'trading', amount: '0.013', value: '1177.22', day: '14.16' }),
     plug = (more: Partial<Change>): Plug => ({

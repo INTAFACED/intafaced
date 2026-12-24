@@ -4,7 +4,7 @@
  * It counts only as far back as every one of those is known, and only if the moves explain what the trading account holds.
  */
 import { PAR_ASSETS } from '../../../features/money/screen/standing';
-import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, compare, dec, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Change, CoinChange, Dec, Point, Time } from '../../plug';
 import type { Leg, Moved } from './moved';
 
@@ -48,7 +48,10 @@ interface Coin {
   readonly asset: string;
   /** What it was worth then. */
   readonly worth: Scaled;
-  /** What was put into it from then until now, at the prices of that time, less what was taken out. `into`: only what was put in. */
+  /**
+   * What was put into it from then until now, at the prices of that time, less what was taken out. `into`: only what was put in, and not what
+   * came from another of the person's places, where it counts already.
+   */
   readonly put: Scaled;
   readonly into: Scaled;
   /** What buying and selling it cost since. */
@@ -185,9 +188,12 @@ export function pastOf(all: PastIn): Past | { readonly why: string } {
       if (moves && one.kind !== 'perp' && one.kind !== 'funding') {
         const own = putInto(one, parts, all.paid ?? all.price, all.only);
         const none = ({ where, asset }: Pick<Leg, 'where' | 'asset'>) => ({ where, asset, put: ZERO, into: ZERO, fees: ZERO });
+        const came = new Map<string, Scaled>();
+        for (const [{ asset }, value] of own ?? []) came.set(asset, add(came.get(asset) ?? ZERO, value));
         for (const [leg, value] of own ?? []) {
+          const fresh = came.get(leg.asset)! < value ? came.get(leg.asset)! : value;
           const was = moves.get(nameOf(leg)) ?? none(leg);
-          moves.set(nameOf(leg), { ...was, put: add(was.put, value), into: value > ZERO ? add(was.into, value) : was.into });
+          moves.set(nameOf(leg), { ...was, put: add(was.put, value), into: fresh > ZERO ? add(was.into, fresh) : was.into });
         }
         if (one.kind === 'spot' && one.fee && parts.fees !== ZERO) {
           const of = { where: one.fee.where, asset: one.asset };
@@ -296,8 +302,8 @@ function coinsOf(a: Moment, b: Moment, sum: Scaled, coins: Scaled): readonly Coi
     where,
     asset,
     made: str(cents),
+    exact: str(made),
     had: str(had),
-    share: had > ZERO ? str(roundScaled(ratio(made, had) ?? ZERO, 6)) : null,
   }));
 }
 

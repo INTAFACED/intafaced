@@ -244,7 +244,7 @@ describe('whose money it is', () => {
         to: '10014.15635',
         coins: '15.86365',
         fees: '-1.7073',
-        by: [{ asset: 'BTC', where: 'trading', made: '14.16', share: '0.007865' }],
+        by: [{ asset: 'BTC', where: 'trading', made: '14.16', exact: '14.15635', had: '1800' }],
       },
     });
     const own = then.holdings.read();

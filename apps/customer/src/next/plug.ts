@@ -348,10 +348,10 @@ export interface CoinChange {
   where: Where;
   /** By its price, and by buying and selling it, the fees of that inside. In whole cents. */
   made: Dec;
-  /** What was in it: its worth at the start, with what was put in since. */
+  /** The same to the last digit, for how far the coin came: that of all its places together, of their `had` together. Never shown as an amount. */
+  exact: Dec;
+  /** What was in it: its worth at the start, with what was put in since. A coin that came from another of their places counts where it was before. */
   had: Dec;
-  /** How far that came: "0.031" is +3.1 %. Null: nothing was in it. */
-  share: Dec | null;
 }
 /** Why the account is worth more or less than at the start of the range. The parts carry their sign (fees and withdrawals are negative) and add up to `to - from`. */
 export interface Change {
