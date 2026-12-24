@@ -1767,6 +1767,39 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect(withCancelReason({ cancelReason: null }, venueStatus).cancelReason).toBe(reason);
   });
 
+  // Catches: an order that got a part of what it asked for, shown as filled, with no word that the rest is gone.
+  it('says that the rest is cancelled where an order for now traded only a part, and not of one that closes', async () => {
+    const fake = fakeVenue();
+    // External: what the test network answered to a purchase of 1.61 at a price where 1.07 was for sale, 25 Dec 2026.
+    const row = (over: object = {}) => ({
+      order: {
+        coin: 'ETH',
+        side: 'B',
+        limitPx: '59.606',
+        sz: '0.54',
+        origSz: '1.61',
+        oid: 9,
+        cloid: `0x${'9'.repeat(32)}`,
+        tif: 'Ioc',
+        orderType: 'Limit',
+        reduceOnly: false,
+        timestamp: NOW,
+        ...over,
+      },
+      status: 'filled',
+      statusTimestamp: NOW,
+    });
+    const both = async (one: object) => {
+      fake.info.historicalOrders = () => [one];
+      fake.info.orderStatus = () => ({ status: 'order', order: one });
+      const venue = venueWith(fake);
+      return [(await venue.orderHistory(account)).value[0]!.order, (await venue.orderByClientId(account, `0x${'9'.repeat(32)}`)).value!];
+    };
+    for (const order of await both(row())) expect(order).toMatchObject({ status: 'canceled', filled: a('1.07'), amount: a('1.61') });
+    for (const order of await both(row({ sz: '0.0' }))) expect(order).toMatchObject({ status: 'filled', filled: a('1.61') });
+    for (const order of await both(row({ reduceOnly: true }))) expect(order.status).toBe('filled');
+  });
+
   it('order history: every state the venue reports, newest placed first, with when it was placed (J-cex-spot-06 #1)', async () => {
     const fake = fakeVenue();
     const order = (oid: number, sz: string, origSz: string, timestamp: number) => ({
