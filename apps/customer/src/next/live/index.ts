@@ -317,7 +317,7 @@ const { remembered, start: remember } = createRemembered({
   },
   venue: (get) => get(venueStatus).up?.venue.id ?? null,
 });
-const seenAccount = remembered('account', money.ownAccount, {
+const seenAccount = remembered('account', money.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
   fill: (get, now, last) =>

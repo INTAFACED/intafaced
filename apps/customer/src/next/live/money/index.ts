@@ -14,6 +14,7 @@ import { boughtOf, dayOf } from './coins';
 import { haveOf, type Between, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { listed } from './lists';
 import { credits, depositRoute, intoSpending, spending, wallet } from './reads';
+import { createStands } from './stands';
 
 const asAnswer = <T>(one: Known<T>): Answer<T> => {
   if (one.is === 'known' || one.is === 'old') return { value: one.value, at: one.at, ...(one.is === 'old' ? { late: true } : {}) };
@@ -156,10 +157,8 @@ function seenNow(get: Get): Answer<Seen> {
   };
 }
 
-export const have: Live<Have> = live(account.whose, (get) => {
-  const seen = seenNow(get);
-  return map(seen, (now) => haveOf(now, has(seen) ? seen.at : Date.now()));
-});
+const standing = createStands();
+export const have: Live<Have> = live(account.whose, (get) => standing(account.whose(get), seenNow(get)));
 const part = <T>(pick: (all: Have) => T): Live<T> => live(account.whose, (get) => map(asAnswer(get(have)), pick));
 
 /** The coins, each with what it did in a day and since it was bought, where the lists of what happened tell it. */
@@ -221,6 +220,14 @@ export const ownAccount: Live<Account> = derive((get): Known<Account> => {
   if (now.is !== 'known' && now.is !== 'old') return now;
   const { moving: _, ...own } = now.value;
   const moving = movingNow(get);
-  const everything = whole.is === 'known' || whole.is === 'old' ? whole.value.everything : null;
+  // a sum with an earlier part would stand here as if all of it were of now: `drawnAccount` has the last whole one, with its time
+  const everything = (whole.is === 'known' || whole.is === 'old') && !whole.value.stands ? whole.value.everything : null;
   return { ...now, value: { ...own, ...inTrading(get), ...(everything === null ? {} : { everything }), ...(moving ? { moving } : {}) } };
+});
+/** The same, only to be drawn (`plug.seen`): while a place doesn't answer it has the last whole total, and says from when that is. */
+export const drawnAccount: Live<Account> = derive((get): Known<Account> => {
+  const [now, whole] = [get(ownAccount), get(have)];
+  const last = 'value' in whole ? whole.value.stands : undefined;
+  if (!('value' in now) || !last || last.everything === null) return now;
+  return { is: 'old', value: { ...now.value, everything: last.everything }, at: last.since };
 });

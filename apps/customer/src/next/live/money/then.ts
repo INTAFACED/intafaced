@@ -249,10 +249,10 @@ const ground = perKey((key) => {
     const gap = lists.value.gaps.find((one) => (!atExchange(of) || one.of === 'trading') && !empty.includes(one));
     if (gap) return { missing: 'unread', why: `${gap.words}.` };
     if (!all.value.pnl.known) return { missing: 'unread', why: 'The exchange doesn’t say what trading made.' };
-    const { everything, holdings } = seen.value;
+    const { everything, holdings, stands } = seen.value;
     // what may leave a place is another question than what lies there
     const unread = seen.value.gaps
-      .filter((one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-'))
+      .filter((one) => one.where !== null && one.amount === null && !one.id.startsWith('leaves-') && !stands?.without.includes(one.id))
       .map((one) => `${one.words}, so it isn’t counted here.`);
     const equity = dec(account.worthNow(now.value));
     if (equity === null || (!atExchange(of) && everything === null))
