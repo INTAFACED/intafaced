@@ -698,7 +698,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
   };
   useEffect(() => {
     const press = (e: KeyboardEvent): void => {
-      if (e.isComposing) return;
+      // The door lies over this page: what is typed there is no word for this line.
+      if (e.isComposing || field.current?.closest('[inert]')) return;
       const el = document.activeElement,
         mine = el === field.current,
         inField = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;

@@ -36,6 +36,7 @@ export class Ghost {
     private readonly pool: HTMLCanvasElement,
     /** How wide its rim is, and how far that bends, in px. */ private readonly edge: number,
     private readonly bend: number,
+    /** The room it lies on, where it isn't a part of that room itself. */ private readonly room: Element | null = null,
   ) {
     this.g = ink.getContext('2d')!;
     this.stage = sheet.classList.contains('stage');
@@ -48,7 +49,7 @@ export class Ghost {
       h = el.offsetHeight;
     let x = 0,
       y = 0;
-    for (let e: HTMLElement | null = el; e && !e.classList.contains('glass'); e = e.offsetParent as HTMLElement | null) {
+    for (let e: HTMLElement | null = el; e && (this.room || !e.classList.contains('glass')); e = e.offsetParent as HTMLElement | null) {
       x += e.offsetLeft;
       y += e.offsetTop;
     }
@@ -73,7 +74,7 @@ export class Ghost {
   /** The letters, signs and lines under it, each as a mark of its colour and weight. Asked when the sheet comes and when it has another size. */
   letters(): void {
     const { g, c } = this.marks,
-      root = this.sheet.closest('.glass');
+      root = this.room ?? this.sheet.closest('.glass');
     if (!root || !this.w) return;
     const L = this.x - OUT,
       T = this.y - OUT,
@@ -164,7 +165,7 @@ export class Ghost {
     u.drawImage(pool, (this.x - OUT) * z, (this.y - OUT) * z, (W / Q) * z, (H / Q) * z, 0, 0, W, H);
     u.globalCompositeOperation = 'source-over';
     u.drawImage(m, 0, 0);
-    if (this.stage) {
+    if (this.stage || this.room) {
       u.fillStyle = tint('g0', 0.34);
       u.fillRect(0, 0, W, H);
     } // the veil that lies between the page and the sheet

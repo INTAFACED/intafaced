@@ -1,0 +1,112 @@
+/* The market of today, one bar for each market. The words above it stand on the measures of the total they make room for. */
+.td {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 17px 20px 18px 22px;
+  & h2 {
+    font-size: 12px;
+    line-height: 15px;
+    font-weight: 540;
+    color: var(--w3);
+  }
+  & strong {
+    display: block;
+    font-size: 34px;
+    line-height: 40px;
+    font-weight: 570;
+    letter-spacing: -0.028em;
+    font-stretch: 104%;
+    color: var(--w1);
+  }
+  & strong i {
+    font-style: normal;
+    color: var(--w3);
+  }
+  & p {
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--w3);
+  }
+}
+.td .td-bars {
+  position: relative;
+  flex: 1;
+  min-height: 90px;
+  margin-top: 14px;
+  /* what is as yesterday */
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(var(--zero) * 100%);
+    height: 0.7px;
+    background: var(--hair);
+  }
+  & > i {
+    position: absolute;
+    left: calc(var(--i) * 100% / var(--n));
+    width: max(1px, calc(100% / var(--n) - 2px));
+    background-color: currentColor;
+    opacity: calc(0.26 + 0.5 * var(--by));
+    border-radius: 1px;
+    transition:
+      height 0.5s var(--ease),
+      opacity 0.12s;
+  }
+  & > i.up {
+    bottom: calc((1 - var(--zero)) * 100%);
+    height: max(1px, calc(var(--zero) * var(--by) * 100%));
+  }
+  & > i.down {
+    top: calc(var(--zero) * 100%);
+    height: max(1px, calc((1 - var(--zero)) * var(--by) * 100%));
+  }
+  & > i.on {
+    opacity: 1;
+  }
+}
+.td .td-end {
+  position: absolute;
+  left: calc(100% / var(--n, 100) + 14px);
+  top: 0;
+  font-size: 11.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--w3);
+  pointer-events: none;
+  & b {
+    font-weight: 540;
+  }
+  &.last {
+    left: auto;
+    right: 14px;
+    top: auto;
+    bottom: 0;
+  }
+}
+.td-why {
+  margin: auto;
+  padding: 22px;
+  color: var(--w3);
+}
+.ph .td {
+  flex: none;
+  margin: -2px calc(-1 * var(--side)) 0;
+  padding: 0 20px 6px;
+  & h2 {
+    line-height: 18px;
+  }
+  & .td-bars {
+    flex: none;
+    height: 150px;
+    margin-top: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .td .td-bars > i {
+    transition: none;
+  }
+}

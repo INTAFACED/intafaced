@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
-import { backFrom, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt } from './places';
+import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt } from './places';
 
 const origin = 'https://app.example';
 const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
@@ -85,6 +85,18 @@ describe('getting back in', () => {
     expect(leave.mock.calls).toEqual([['/findPwd'], ['/findPwd'], ['/cannot-sign-in']]);
     expect(take('/completePasswordReset', '')).toEqual({ for: 'new password', token: '' });
     expect(take('/findPwd', '')).toBeNull();
+  });
+});
+
+// Catches: somebody who signs in while they look at a coin, and stands on Home afterwards, or a stranger who sees an account's empty page behind the door.
+describe('the room behind the door', () => {
+  it('is the one they pressed "Sign in" in, or one that holds something without an account', () => {
+    const coin = hrefOf({ room: 'coin', part: 'BTC' });
+    expect(behind(coin, false)).toEqual({ room: 'coin', part: 'BTC' });
+    expect(behind(hrefOf({ room: 'money' }), true)).toEqual({ room: 'money' });
+    expect(behind(hrefOf({ room: 'money' }), false)).toEqual({ room: 'home' });
+    expect(behind(hrefOf({ room: 'desk' }), true)).toEqual({ room: 'home' });
+    expect(behind(null, false)).toEqual({ room: 'home' });
   });
 });
 

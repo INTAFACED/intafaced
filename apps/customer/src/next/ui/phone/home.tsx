@@ -47,6 +47,7 @@ import { useOpens, type Any } from './opens.ts';
 import { Pane } from './pool.tsx';
 import { Scrub } from './scrub.tsx';
 import { useKept } from '../columns/kept.ts';
+import { Today } from '../columns/today.tsx';
 
 export const PLACE = { trading: 'Dollars in trading', wallet: 'Dollars in your wallet', spending: 'Dollars to spend' } as const;
 export const isShare = (plug: Plug, m: MarketId): boolean => marketsBy(plug).get(m)?.group === 'stock';
@@ -297,7 +298,9 @@ export function PhoneHome(): JSX.Element {
     positions = known(plug.positions.read()),
     who = known(plug.who.read()),
     next = soon(plug),
-    /** Before the wallet is open nothing is lost: its one button stands above. */ shut = !!who?.next?.wallet,
+    /** Nobody is signed in: Home then holds what anybody may see, and no empty place for what it can't know. */
+    visits = who?.as === 'visitor',
+    /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && plug.holdings.read().is === 'unknown',
     noTrades = !shut && plug.positions.read().is === 'unknown',
     [every, showEvery] = useState(false);
@@ -312,19 +315,33 @@ export function PhoneHome(): JSX.Element {
   );
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
-    holdings && !coins.length && !trades.length
+    visits || (holdings && !coins.length && !trades.length)
       ? biggest(known(plug.daily?.assets.read()) ?? [], (a) => toPixel(known(plug.daily?.board?.read())?.rows[a.id]?.volume ?? '0')).slice(
           0,
           6,
         )
       : [];
+  const first = start.length ? (
+    <Pane className="first" label={visits ? 'Traded most' : 'Buy your first coin'}>
+      <Title more={<span className="dim">24h</span>}>{visits ? 'Traded most' : 'Buy your first coin'}</Title>
+      {start.map((a) => (
+        <First key={a.id} id={a.id} name={a.name ?? a.symbol} symbol={a.symbol} main={a.main} />
+      ))}
+    </Pane>
+  ) : null;
   return (
     <div className="home">
-      <Top plug={plug} visitor={who?.as === 'visitor'} />
-      <Scrub />
-      <Presses />
-      <Needs all={need} trades={trades.length > 0} />
-      <Received />
+      <Top plug={plug} visitor={visits} />
+      {visits ? (
+        <Today />
+      ) : (
+        <>
+          <Scrub />
+          <Presses />
+          <Needs all={need} trades={trades.length > 0} />
+          <Received />
+        </>
+      )}
       {noTrades ? (
         <Pane label="Open trades">
           <Title>Open trades</Title>
@@ -344,14 +361,7 @@ export function PhoneHome(): JSX.Element {
         </Pane>
       ) : null}
       {holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}
-      {start.length ? (
-        <Pane className="first" label="Buy your first coin">
-          <Title more={<span className="dim">24h</span>}>Buy your first coin</Title>
-          {start.map((a) => (
-            <First key={a.id} id={a.id} name={a.name ?? a.symbol} symbol={a.symbol} main={a.main} />
-          ))}
-        </Pane>
-      ) : null}
+      {visits ? null : first}
       {noCoins ? (
         <Pane label="What you own">
           <Title>What you own</Title>
@@ -383,6 +393,7 @@ export function PhoneHome(): JSX.Element {
         </Pane>
       ) : null}
       <Watch mine={mine} />
+      {visits ? first : null}
       {next.length ? (
         <Pane className="coming" label="Comes next">
           <Title to={{ k: 'next' }} more={<span className="dim">by itself</span>}>
@@ -429,6 +440,7 @@ function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
       {visitor ? (
         <button
           type="button"
+          className="to-door"
           onClick={() =>
             who?.next
               ? void who.next.start()
