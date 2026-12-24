@@ -9,6 +9,11 @@ import type { Startable } from '../shared/running';
 export const FRONT_MEMORY = 'intafaced.front.v1';
 /** The head script in `boot.ts` puts this on the page when it left the old front's styles out. */
 export const ASKING = 'data-front-asking';
+/**
+ * What a link in a mail or from Support leads to. Only the old front has a page for these, so it opens for everybody without
+ * asking, and the browser keeps what it remembers: whoever goes on from there gets the front they had.
+ */
+export const FROM_A_LINK = /^\/(confirm-email|completePasswordReset|recover-account|freeze\/confirm|support\/guest)(\/|$)/;
 
 export function remembersNext(): boolean {
   try {
