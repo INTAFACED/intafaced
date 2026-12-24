@@ -151,7 +151,7 @@ function Fresh({ at, enter, turn }: AtName): JSX.Element {
     busy = waits !== null;
   return (
     <form onSubmit={submit(() => void (busy || give({ do: 'send a code', to: email })))}>
-      <Head title="Create your account">{at.invite ? at.invite.words : 'Three short steps, and you are in.'}</Head>
+      <Head title="Create your account">{at.invite ? at.invite.words : 'A minute, and you are in.'}</Head>
       <NameField
         label="Email"
         value={email}
@@ -172,7 +172,7 @@ function Fresh({ at, enter, turn }: AtName): JSX.Element {
         </li>
         <li>
           <Icon of="person" />
-          <b>About you</b> name, birth date and country
+          <b>About you</b> only what we need to know
         </li>
         <li>
           <Icon of="wallet" />

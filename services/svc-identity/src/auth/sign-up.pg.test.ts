@@ -233,6 +233,26 @@ if (!available) {
       expect(await anon().auth.outerLogin({ ticket: good }), 'a server without the shortcut').toEqual({ next: 'sign_in' });
     });
 
+    it('another address is proved by its code and asked nothing more, but only behind that login', async () => {
+      const [mine, guest] = [newEmail(), newEmail()];
+      const passed = pass(mine).ticket;
+      const proved = await prove(guest);
+      const short = (one: ReturnType<typeof beta>, more: object = {}) => one.signUpShort({ ...proved, ...more });
+      for (const ticket of [undefined, 'x', ticketFor({ email: mine, exp: inSeconds(30) }, 'e'.repeat(40))])
+        expect(await short(beta(), ticket ? { passed: ticket } : {}), String(ticket)).toEqual({ next: 'about_you' });
+      expect(await short(anon().auth, { passed }), 'a server without the shortcut').toEqual({ next: 'about_you' });
+      expect((await refusal(short(beta(), { passed, email: mine }))).code, 'an address nobody proved').toBe('identity.signup_expired');
+      expect((await refusal(short(beta({ registrationOpen: false }), { passed }))).code).toBe('identity.registration_closed');
+      expect(await count('users')).toBe(0);
+
+      const session = await short(beta(), { passed });
+      if ('next' in session) throw new Error('was asked about themselves');
+      expect((await verifyAccessToken(session.accessToken, tokenConfig)).trd).toBe(true);
+      expect(await db.sql`SELECT email FROM users WHERE id = ${session.userId}`).toEqual([{ email: guest }]);
+      expect((await refusal(short(beta(), { passed }))).code, 'a second time').toBe('identity.signup_code_used');
+      expect(await count('users')).toBe(1);
+    });
+
     it('two windows at once open one account', async () => {
       const mine = pass(newEmail());
       const both = await Promise.all([entered(beta().outerLogin(mine)), entered(beta().outerLogin(mine))]);

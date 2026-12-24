@@ -341,6 +341,36 @@ export const IDENTITY_AUTH_SIGN_UP_FINISH = defineProcedure({
   ],
 });
 
+/**
+ * Finishes a sign-up without the questions about the person, for whoever passed the login in front of the beta: `passed` is
+ * that front's ticket, and it writes it there itself. Everywhere else, and for everybody else, it says to ask about them.
+ */
+export const IDENTITY_AUTH_SIGN_UP_SHORT = defineProcedure({
+  ...base,
+  name: 'identity.auth.signUpShort',
+  kind: 'mutation',
+  path: 'auth.signUpShort',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z
+    .object({
+      flowId: z.string().guid(),
+      ticket: z.string().min(16).max(128),
+      email: z.string().trim().email().max(320),
+      inviteToken: z.string().guid().optional(),
+      passed: z.string().min(1).max(2_000).optional(),
+    })
+    .strict(),
+  output: z.union([sessionOutput, z.object({ next: z.literal('about_you') })]),
+  samples: [
+    {
+      verdict: 'accept',
+      input: { flowId: '11111111-1111-4111-8111-111111111111', ticket: 'placeholder-ticket', email: 'new@example.com' },
+    },
+    { verdict: 'refuse', input: { email: 'new@example.com' } },
+  ],
+});
+
 export const IDENTITY_AUTH_OAUTH_START = defineProcedure({
   ...base,
   name: 'identity.auth.oauthStart',

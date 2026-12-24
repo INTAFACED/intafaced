@@ -3,7 +3,8 @@ import type { z } from 'zod';
 import type { ACCOUNT_COPY_BOOKS, accountCopyViewSchema } from '@intafaced/contracts/trade-account-copy-procedures';
 import { sign } from '../../base/dec.ts';
 import { dayIn, monthShort, yearOf } from '../../base/shared.ts';
-import type { Book, CopiedPast, CopyFailed, NotTheSame } from '../../plug/copy.ts';
+import type { Book, CopiedPast, CopyFailed, Found, NotTheSame } from '../../plug/copy.ts';
+import { holed } from '../money/past';
 import { cents, coinOf, shown } from '../orders/words';
 
 export type View = z.output<typeof accountCopyViewSchema>;
@@ -102,6 +103,17 @@ export function bookOf({ id, worth, trades, markets, noStop }: z.output<(typeof 
   const more = trades - NAMED;
   const words = `${trades} open: ${markets.slice(0, NAMED).map(coinOf).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
   return { id, words, worth, trades, markets, noStop };
+}
+
+/** External: Hyperliquid draws an account's whole life with points two weeks apart at most, and its last month, week and day closer. */
+const JOINED_MS = 15 * 86_400_000;
+/** What it was worth before it was read. The exchange counts vaults and staking in, and nothing of the person's other accounts. */
+export function historyOf({ found, others }: Pick<Reading, 'found' | 'others'>): Found['history'] {
+  if (!found?.history) return null;
+  const inside = found.elsewhere !== null && sign(found.elsewhere) !== 0 ? ', vaults and staking are in it' : '';
+  const outside = others.length > 0 ? ', your other accounts aren’t' : '';
+  const points = found.history.map(({ at, worth }) => ({ t: Date.parse(at), v: Number(worth) }));
+  return { points: holed(points, JOINED_MS), words: `Deposits and withdrawals move it too${inside}${outside}.` };
 }
 
 type Past = NonNullable<NonNullable<View['copy']>['past']>;

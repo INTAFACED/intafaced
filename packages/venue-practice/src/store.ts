@@ -3,17 +3,18 @@ import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { add, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type {
-  UserVenueArrival,
-  UserVenueDeposit,
-  UserVenueFill,
-  UserVenueFundingPayment,
-  UserVenueHistoryPoint,
-  UserVenueLiquidation,
-  UserVenueMarginChange,
-  UserVenueOrderRecord,
-  UserVenueWithdrawal,
-  VenueSubmitOutcome,
+import {
+  COPIED,
+  type UserVenueArrival,
+  type UserVenueDeposit,
+  type UserVenueFill,
+  type UserVenueFundingPayment,
+  type UserVenueHistoryPoint,
+  type UserVenueLiquidation,
+  type UserVenueMarginChange,
+  type UserVenueOrderRecord,
+  type UserVenueWithdrawal,
+  type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
 import { moneyIn, newAccount, type AccountState, type PlacedOrder } from './account.js';
 import { orderKey } from './change.js';
@@ -110,6 +111,14 @@ const isLive = (o: PlacedOrder): boolean => o.order.status === 'open' || o.order
 /** Stands in the owner of an account that another one took the place of, before its own number. No address has it. */
 const SET_ASIDE = '#';
 const PAST_TABLES = ['pasts', 'past_fills', 'past_fundings', 'past_moves'] as const;
+
+/** The same move without anything that can be looked up. */
+function unnamed(move: PastMove, seq: number): PastMove {
+  const id = `${COPIED}${seq}`;
+  if (move.is === 'arrival') return { is: move.is, row: { ...move.row, arrivalId: id } };
+  if (move.is === 'departure') return { is: move.is, row: { ...move.row, departureId: id, destination: null } };
+  return { is: move.is, row: { ...move.row, moveId: id, place: '' } };
+}
 
 type Row = Record<string, unknown>;
 const text = (row: Row | undefined, key: string): string => {
@@ -294,16 +303,28 @@ export class PracticeStore {
     return r ? { before: whole(r, 'before'), body: thaw<T>(text(r, 'body')) } : null;
   }
 
-  /** Whose accounts these are copies of is written down nowhere any more: neither here nor in a copy that comes back without this one. Every copy stays. */
+  /**
+   * Whose accounts these are copies of is written down nowhere any more: neither here nor in a copy that comes back without this one. Every copy
+   * stays, and so does the money that came and went before it. The number of such a move and the address at its other end would lead back to the
+   * account, so they go.
+   */
   forgetAddress(no: number): void {
     const mine = `WITH RECURSIVE mine (no) AS (VALUES (?) UNION SELECT before FROM copies JOIN mine ON account = mine.no)
       SELECT account FROM copies WHERE account IN (SELECT no FROM mine)`;
-    this.atomic(() => this.rows(mine, no).forEach((r) => this.nameless(whole(r, 'account'))));
+    this.atomic(() =>
+      this.rows(mine, no).forEach((r) => {
+        const account = whole(r, 'account');
+        this.nameless(account);
+        this.pastMoves(account).forEach((move, seq) =>
+          this.run('UPDATE past_moves SET body = ? WHERE account = ? AND seq = ?', freeze(unnamed(move, seq)), account, seq),
+        );
+      }),
+    );
   }
 
   private nameless(no: number): void {
     const copy = this.copyOf<object>(no);
-    if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null }), no);
+    if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null, futures: null }), no);
   }
 
   /** A copy that can't come back any more keeps neither the address nor what happened there: both say whose account it was. */
@@ -322,11 +343,11 @@ export class PracticeStore {
   }
 
   /**
-   * Pasts written before one held the money that came and went begin again: without it their line was off by every such move. One whose address
-   * is forgotten can't be read again and stays as it was.
+   * Pasts whose line was off begin again: until the last change of this name it guessed what had been made by the time of the copy. One whose
+   * address is forgotten can't be read again and stays as it was.
    */
   private readPastsAgain(): void {
-    if (this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'pasts with moves', 'yes') !== 1) return;
+    if (this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'pasts to the second', 'yes') !== 1) return;
     for (const r of this.rows('SELECT account FROM pasts')) {
       const no = whole(r, 'account');
       const copy = this.copyOf<{ readonly address: string | null; readonly copiedAt: Date }>(no)?.body;

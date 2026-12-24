@@ -4,6 +4,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState, type JSX, type 
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Activity, ActivityAsk, Day, Line } from '../../plug/money.ts';
+import { booked } from '../columns/cents.ts';
 import { Face, Sign, cash, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, summed } from '../columns/state.tsx';
 import { lastOf, madeBy, onlyFee, partOf, starts } from '../columns/trade-line.ts';
@@ -73,7 +74,9 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     // The letter stands first, and what fits it comes right after: a full account is looked through in two or three ms.
     text = useDeferredValue(look.text.trim()),
     box = useRef<HTMLDivElement>(null),
-    [far, setFar] = useState(false);
+    [far, setFar] = useState(false),
+    /** Whoever is about to type sees what can be asked. */
+    [asks, setAsks] = useState(false);
   const ask = useMemo<ActivityAsk>(
       () => ({
         what: look.kind,
@@ -121,6 +124,16 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
     setFar(true);
     void live.older().finally(() => setFar(false));
   };
+  // A list that doesn't fill its room reads on by itself, for as long as that brings more.
+  const had = useRef(0);
+  useOn([ask], () => void (had.current = 0));
+  useOn([rows, far], () => {
+    const el = box.current,
+      n = a?.lines.length ?? 0;
+    if (!el || n <= had.current || el.scrollHeight > el.clientHeight + 1) return;
+    had.current = n;
+    older();
+  });
   const walk = (e: React.KeyboardEvent): void => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const all = [...box.current!.querySelectorAll<HTMLElement>('[data-line]')],
@@ -152,8 +165,10 @@ export function List({ days, trades }: { days: ReadonlyMap<string, Day>; trades:
           <Sign of="find" />
           <input
             value={look.text}
-            placeholder="A coin, “>100”, “12 dec”, a name"
-            aria-label="Search what happened"
+            placeholder={asks ? 'A coin, “>100”, “12 dec”' : 'Filter activity'}
+            aria-label="Filter activity"
+            onFocus={() => setAsks(true)}
+            onBlur={() => setAsks(false)}
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => put({ text: e.target.value, open: null })}
@@ -333,7 +348,7 @@ function OneRow({
         )}
         <span className="name">{l ? wordsOf(l) : <>Funding of {r.all!.length} trades</>}</span>
         {paid ? (
-          <span className="n dim fee">{l!.fee === null ? 'fee not known' : !isZero(l!.fee) ? `${cash(l!.fee)} fee` : ''}</span>
+          <span className="n dim fee">{l!.fee === null ? 'fee not known' : !isZero(l!.fee) ? `${booked(l!.fee)} fee` : ''}</span>
         ) : (
           <span className={`n ${colour}`}>{l?.state === 'on its way' ? 'on its way' : figure}</span>
         )}

@@ -34,7 +34,7 @@ import { toldOf, type Told } from './told';
 import { Field, Leverage } from './look';
 import { add, cmp, mul, toPixel } from '../../base/dec';
 import { asMeant, stopPrice, valid } from './parts/plan';
-import { becameOf, madeBy } from '../columns/made.ts';
+import { becameOf, closed as closes, countsWords, madeBy, type Made } from '../columns/made.ts';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './parts/UsualStop';
 import { Moved, Moves } from './Moved';
 
@@ -64,7 +64,18 @@ const names: Record<Draft['do'], string> = {
   leverage: 'Change leverage',
   withdraw: 'Withdraw',
 };
+/** What it does to the stop, the target or both: "Set BTC stop to 45,200", and "Remove BTC stop, set target" where it takes one of them away. */
+function exitsOf({ market, stop, target }: Extract<Draft, { do: 'protect' }>) {
+  const coin = base(market),
+    at = (to: string) => (to === 'entry' ? 'entry' : price(to)),
+    one = (name: string, to: string) => (to === 'none' ? `Remove ${coin} ${name}` : `Set ${coin} ${name} to ${at(to)}`);
+  if (target === 'keep') return one('stop', stop);
+  if (stop === 'keep') return one('target', target);
+  if ((stop === 'none') === (target === 'none')) return `${stop === 'none' ? 'Remove' : 'Set'} ${coin} stop and target`;
+  return stop === 'none' ? `Remove ${coin} stop, set target` : `Remove ${coin} target, set stop`;
+}
 function headline(d: Draft) {
+  if (d.do === 'protect' && !(d.stop === 'keep' && d.target === 'keep')) return exitsOf(d);
   if (d.do === 'close' && d.share === '0.5') return 'Close half';
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
@@ -548,7 +559,7 @@ function Confirm({
               'Sending…'
             ) : (
               <>
-                {'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
+                {d.do === 'protect' ? pressed(d) : 'Confirm ' + pressed(d).replace(/^./, (s) => s.toLowerCase())} <kbd>↵</kbd>
               </>
             )}
           </button>
@@ -668,6 +679,8 @@ function Receipt({
     );
   /** What the close did. A position that isn't in the list, or still is, may have been read before it. */
   const became = filled ? becameOf(d, out, made.record, undefined) : null;
+  /** Something of the trade went and the rest is still there, or nobody knows that yet: then the receipt is about both. */
+  const less = d.do === 'close' && filled && !!market && became !== 'closed';
   const waiting = d.do === 'open' && !filled,
     failed = out.parts?.some((r) => r.state !== 'done');
   const flat =
@@ -760,6 +773,7 @@ function Receipt({
       {d.do === 'flip' && market && p.trades && <Turned id={market} since={since} />}
       {filled && market && d.do !== 'flip' && (
         <p className="statement">
+          {less && out.left ? (out.left.side === 'long' ? 'Sold ' : 'Bought back ') : ''}
           {units(out.filled)}
           {partial ? ' of ' + units(requested) : ''} {base(market)}
           {out.price ? ' at ' + price(out.price) : ''}
@@ -767,7 +781,17 @@ function Receipt({
       )}
       {!filled && !out.parts && <p>{d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words}</p>}
       {partial && <p className="warn">{rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}</p>}
-      {((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip' || (pos && d.do === 'close')) && (
+      {less && (
+        <Rest
+          b={base(market)}
+          left={out.left}
+          pos={pos}
+          read={orders.is === 'known' && orders.at >= since}
+          made={made}
+          records={!!p.records}
+        />
+      )}
+      {!less && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
           <Pair name="Stop">
             {waiting ? (
@@ -838,6 +862,47 @@ function Receipt({
           Done <kbd>↵</kbd>
         </button>
       </div>
+    </div>
+  );
+}
+/** How much of what is still open one of its exits ends. */
+function ends(pos: Position, kind: 'stop' | 'target'): ReactNode {
+  const { status, full, all, trigger } = coverage(pos, kind);
+  if (/^(Unknown|Check|Unconfirmed|Waiting)/.test(status)) return 'Checking';
+  if (status === 'No ' + kind) return <span className={kind === 'stop' ? 'warn' : ''}>None</span>;
+  if (full && trigger) return <span className="pos">{price(trigger)}, all of it</span>;
+  if (all) return <span className="pos">{status}, all of it</span>;
+  const part = /^Partial · (.+)$/.exec(status)?.[1];
+  return <span className="warn">{part ? `${trigger ? price(trigger) + ', ' : ''}${units(part)} of ${units(pos.size)}` : status}</span>;
+}
+/** After a part of a trade was closed: what that part made, what is still open, and what each exit still ends of it. Nothing from before the order. */
+function Rest({
+  b,
+  left,
+  pos,
+  read,
+  made,
+  records,
+}: {
+  b: string;
+  left: Extract<Outcome, { result: 'accepted' }>['left'];
+  pos: Position | null | undefined;
+  /** The orders were read after it. */ read: boolean;
+  made: Made;
+  records: boolean;
+}) {
+  const now = pos && left && pos.side === left.side && cmp(pos.size, left.size) === 0 ? pos : null;
+  return (
+    <div className="facts">
+      {records && (made.reads || (made.record && closes(made.record))) ? (
+        <Pair name={'It made, ' + countsWords(made)}>
+          {made.amount ? <span className={tone(made.amount)}>{cash(made.amount, true)}</span> : made.reads ? 'Checking' : 'Not known'}
+        </Pair>
+      ) : null}
+      <Pair name={left ? 'Still ' + left.side : 'Still open'}>{left ? units(left.size) + ' ' + b : 'Checking'}</Pair>
+      <Pair name="Stop">{now && read ? ends(now, 'stop') : 'Checking'}</Pair>
+      <Pair name="Target">{now && read ? ends(now, 'target') : 'Checking'}</Pair>
+      {now?.room && <Pair name="To liquidation">{pct(now.room, 1, false)}</Pair>}
     </div>
   );
 }

@@ -6,10 +6,12 @@ import { createAccess } from './access';
 const OWNER = '0x00000000000000000000000000000000000000aa';
 
 /** An exchange that answers everything at once, except what the test holds back: whether this tab may trade. */
-function stand() {
+function stand(stops: Record<string, unknown> = {}) {
+  const asked: string[] = [];
   const waiting: { answer: (allowed: boolean) => void }[] = [];
   let agent = '';
   const said = (path: string, body: unknown): unknown => {
+    asked.push(path);
     if (path === '/venue/status')
       return { enabled: true, available: true, chainId: 1, tradesSignedBy: 'session_key', venue: { id: 'TEST' }, builder: null };
     if (path === '/venue/session')
@@ -31,7 +33,7 @@ function stand() {
       return { actionKey: 'k1', reused: false, signed: false, lastOutcome: null, sessionId: 's1', prepared };
     }
     if (path.includes('submit')) return { outcome: { definite: true, accepted: true, order: null } };
-    return { approved: true };
+    return { approved: true, ...stops };
   };
   const api: ApiClient = {
     ...createApiClient(),
@@ -47,7 +49,7 @@ function stand() {
     const now = access.now.read();
     return 'value' in now ? now.value.missing.map((one) => one.what) : null;
   };
-  return { access, sign, waiting, missing };
+  return { access, sign, waiting, missing, asked };
 }
 
 describe('a permission that was just given', () => {
@@ -92,5 +94,24 @@ describe('a permission that was just given', () => {
     expect(missing()).toEqual([]);
     await Promise.all([access.look(), answerNext(3, false)]);
     expect(missing()).toEqual(['trading']);
+  });
+});
+
+describe('taking back what the stops may do', () => {
+  // Catches: the permission gone while an exit still stands on it. Nobody could place that stop any more, and the trade runs on without it.
+  it.each([
+    ['one exit needs it', { activeUses: 0, otherUses: 0, waitingExits: 1 }, 'next.in_use'],
+    ['another of their accounts needs it', { activeUses: 0, otherUses: 2, waitingExits: 0 }, 'next.in_use'],
+    ['nobody counted the waiting exits', { activeUses: 0, otherUses: 0 }, 'next.uses_unread'],
+  ])('is refused, and nothing is signed or sent, when %s', async (_, uses, code) => {
+    const { access, sign, waiting, asked } = stand(uses);
+    const look = access.look();
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    waiting[0]!.answer(false);
+    await look;
+    asked.length = 0;
+    expect(await access.end('stops')).toMatchObject({ refused: code });
+    expect(sign).not.toHaveBeenCalled();
+    expect(asked.filter((path) => /revoke|submit/.test(path))).toEqual([]);
   });
 });

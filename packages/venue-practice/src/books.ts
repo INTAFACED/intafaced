@@ -81,7 +81,7 @@ export class BorrowedBooks {
       const lookOn = async (): Promise<void> => {
         for (let address = left.shift(); address !== undefined && found.length < BOOKS; address = left.shift()) {
           const real = await this.reads.account(address).catch(() => null);
-          const one = real && this.deps.look({ address, shown: false, real, coins, volume: null, total: null });
+          const one = real && this.deps.look({ address, shown: false, real, coins, volume: null, record: null });
           if (!one || !suits(one) || found.length >= BOOKS) continue;
           const markets = one.positions.map(({ symbol }) => symbol);
           const book = { id: `${this.since}-${++this.named}`, worth: one.here, trades: markets.length, markets, noStop: withoutStop(one) };

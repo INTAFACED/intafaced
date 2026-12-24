@@ -32,6 +32,7 @@ import {
   type ExitChange,
   type Found,
 } from './rules';
+import { nearStep } from './so-far';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 /** One order of several that move in one press: the two steps that move it share this. Whatever becomes of it holds up no other. */
@@ -270,7 +271,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${market.quoteAsset}`
     : '';
   const costs = lost
-    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${both ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(preview.price!)}` : ''}${leaps}`
+    ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${both ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps}`
     : '';
   steps.push({ do: 'order', words: entry, intent, together });
   const brings = ({ stops, cover }: Preview): string => {

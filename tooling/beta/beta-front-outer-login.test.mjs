@@ -167,10 +167,28 @@ test('through the front: the visitor gets a ticket for their own address and for
   assert.equal(await ticketOf(asHeader(`h.${part({ email: 'victim@example.com' })}.s`), mine), undefined, 'a forged header');
   assert.equal(await ticketOf({}, mine), undefined, 'no outer login');
 
+  // A second address of the same visitor: their own words reach the service, and the ticket is the front's.
+  const second = { flowId: 'f', ticket: 'sign-up', email: `${viewerToken('new@example.com')}.1@local-test.invalid` };
+  const shortly = { url: '/api/identity/trpc/auth.signUpShort', body: JSON.stringify({ ...second, passed: 'made up' }) };
+  const askedShortly = async (headers) => {
+    const { statusCode } = await ask(headers, shortly);
+    const { body, headers: got } = seen.at(-1);
+    assert.equal(Number(got['content-length']), Buffer.byteLength(body));
+    return { statusCode, ...JSON.parse(body) };
+  };
+  const { passed, ...own } = await askedShortly(asHeader(token()));
+  assert.deepEqual(own, { statusCode: 200, ...second });
+  assert.equal(addressIn(passed), 'new@example.com');
+  const before = seen.length;
+  const foreign = { ...shortly, body: JSON.stringify({ ...second, email: 'victim@example.com' }) };
+  assert.equal((await ask(asHeader(token()), foreign)).statusCode, 400);
+  assert.equal(seen.length, before, "somebody else's address goes nowhere");
+
   const full = await ask(asHeader(token()), { url: FULL_WAY_PATH, method: 'GET', body: '' });
   const cookie = full.headers['set-cookie'][0].split(';')[0];
   assert.equal(await ticketOf({ ...asHeader(token()), cookie }), undefined, 'this browser asked for the full way');
   assert.equal(seen.at(-1).headers.cookie, undefined);
+  assert.equal((await askedShortly({ ...asHeader(token()), cookie })).passed, undefined, 'and is asked about themselves');
   const short = await ask(asHeader(token()), { url: SHORT_WAY_PATH, method: 'GET', body: '' });
   assert.match(short.headers['set-cookie'][0], /Max-Age=0/);
 });

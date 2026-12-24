@@ -220,7 +220,7 @@ function sell({ give, amount, pair, best, limit }: Typed, facts: AskFacts): Swap
   return told('sell', size > ZERO ? size : least, pair, facts, draft, least, problems);
 }
 
-const NO_EXITS = 'A coin you own has no stop or target here yet. Leave them out.';
+const NO_EXITS = 'A coin gets its stop and its target once it is yours. Leave them out, and set them then.';
 export interface Sized {
   readonly side: CoinSide;
   readonly size: Scaled;

@@ -24,7 +24,7 @@ import {
   val,
   units,
 } from '../core';
-import { FrameContext, useHands, type BoxProps, type Part } from '../parts';
+import { FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
@@ -296,9 +296,11 @@ function View({
   }, [stage, shell.asking, shell.accepted]);
   const set = (part: Partial<ChartChoice>) => choose({ ...chosen, ...part });
   const ma = chosen.studies.find((u) => u.key === 'ma20');
+  // Said here and not asked of the page by `:has()`: a rule for "every child of what has tabs" is worked out anew for the whole desk at every price.
+  const tabbed = !!useFrame()?.tabs;
   return (
     <section className="chart panel" data-market={m.id}>
-      <div className="tools">
+      <div className={tabbed ? 'tools tabbed' : 'tools'}>
         <Named more={false} />
         <Drop say="Chart type" face={<Glyph d={STYLES.find((s) => s[0] === chosen.style)![2]} />}>
           {(close) => (

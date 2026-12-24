@@ -318,6 +318,24 @@ describe('what happened while somebody was away', () => {
       title: 'BTC: stop hit',
       words: 'Sold 1 BTC at 90,000.',
     });
+    // The figure of the exchange leaves the fee out: a close that lost by its fee would read as won.
+    const sale = {
+      symbol: 'SOL-PERP',
+      side: 'sell',
+      qty: '1.64',
+      price: '60.1',
+      result: '0.02',
+      fee: '0.05',
+      asset: 'USDC',
+      stillOpen: '0',
+    };
+    expect(fill(sale)).toMatchObject({
+      words: 'Your order filled at 60.1. This fill alone made −0.03 USDC after its fee. The trade is closed.',
+      closes: { side: 'sell', size: '1.64', net: '-0.03', open: '0', said: 'Your order filled at 60.1.' },
+    });
+    const other = fill({ ...sale, asset: 'HYPE', stillOpen: '2' });
+    expect(other.words).toBe('Your order filled at 60.1. This fill alone made +0.02, before its fee of 0.05 HYPE. 2 is still open.');
+    expect(other.closes).toBeUndefined();
     // without its figures the service's own words stand
     expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
   });

@@ -750,8 +750,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'd98bfd5e3e983da9c949038e6a5a6fb4bafdec0fa18c9db99a265a81aa1882ec';
-const EXPECTED_INPUTS_SHA256 = 'e76c4a1478ece7788be5691236716b2e51964246f516af6273f290bf1c3bf0b7';
+const EXPECTED_CALLERS_SHA256 = '103c56129128d784f240ecb417ef64e89856b47ef1cd7e9e44966656339e284c';
+const EXPECTED_INPUTS_SHA256 = '3387696cd6b9fd8237b8ca1ce6cbb6b722af7388935851ad38b8f688f4d9db52';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'GET /internal/agents/navigator-session/:sessionId': 'c5e11984aa93cfce15a9344dd0dec0eae85d0ebe88193d6f28d3afad9d014972',
   'GET /internal/api-keys/:keyId': 'a9f3712254bd8aaf17650e54dd7af1aa808fca08fe7a7d39b98f1fe192e29e0b',
@@ -889,6 +889,7 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'auth.selfFreezeStatus': '6a23cdaccf2c034d6efc494aa6f967ae3d49e319a4bccb7509c6410455dde5d2',
   'auth.signUpFinish': '9108d29c12b7e507adeaaac131a5a5cd7cf759e1b024127f7bdd36c99e1978ad',
   'auth.signUpPasswordScreening': 'c604541461fa64bba505bf0110433c823aa8893a0961ce39dfd10262c738a15a',
+  'auth.signUpShort': 'cc7511b5b078501c0d1e0f51ee2d89275433e126b019ff4aa5e79c5d0f89d93c',
   'auth.stepUp': '5a1972fc273536c494678845c5b54103b7083c7e448e7fcd7a70604c79827fe8',
   'auth.stepUpOptions': '05baf61b7f01ff8a82eeece5c70f424ea6e193ad546f54909f71b2ae72c11281',
   'auth.stepUpPay': '9304058089f5d52b280f84cc90822e26caac0894dd09b08e901c27b21bb960b3',

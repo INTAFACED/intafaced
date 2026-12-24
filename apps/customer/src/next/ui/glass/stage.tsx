@@ -269,6 +269,18 @@ function At({ page, at }: { page: Page; at: number }): JSX.Element {
   );
 }
 
+/** Each range in its whole word and in two letters: beside a narrow chart the switch grows shorter before anything else goes. */
+const BRIEF: Partial<Record<Span, string>> = { '1D': '1D', '1W': '1W', '1M': '1M', '1Y': '1Y' };
+const BOTH = spans.map(
+  ([k, w]) =>
+    [
+      k,
+      <span key={k} className="both">
+        <span>{w}</span>
+        <abbr title={w}>{BRIEF[k] ?? w}</abbr>
+      </span>,
+    ] as const,
+);
 function CoinIs({
   id,
   shown,
@@ -306,7 +318,7 @@ function CoinIs({
       turn(to);
       cut(WAY[to][0] === l ? null : l);
     };
-  const [pulled, pull] = useState<{ kind: 'stop' | 'target'; price: Dec } | null>(null);
+  const [pulled, pull] = useState<{ kind: 'stop' | 'target'; of: MarketId; price: Dec } | null>(null);
   useEffect(() => pull(null), [marks, id, free]);
   const lines = useMemo<readonly Line[]>(
     () =>
@@ -321,13 +333,13 @@ function CoinIs({
             ? { open: () => house.open('stage', 0, '', { k: 'deal', market: mine, id: null }) }
             : {}),
         };
-        if (!free || !mine || (x.kind !== 'stop' && x.kind !== 'target')) return line;
-        const kind = x.kind;
+        if (!free || !x.of || (x.kind !== 'stop' && x.kind !== 'target')) return line;
+        const { kind, of } = x;
         return {
           ...line,
-          ...(pulled?.kind === kind ? { price: pulled.price, bright: true } : {}),
-          drag: (price) => pull({ kind, price }),
-          drop: (price) => house.open('stage', 0, '', { k: 'exit', id, market: mine, what: kind, at: price }),
+          ...(pulled?.kind === kind && pulled.of === of ? { price: pulled.price, bright: true } : {}),
+          drag: (price) => pull({ kind, of, price }),
+          drop: (price) => house.open('stage', 0, '', { k: 'exit', id, market: of, what: kind, at: price }),
         };
       }),
     [shown, marks, free, mine, pulled, id, house, plug],
@@ -361,7 +373,7 @@ function CoinIs({
         <div className="c-name">
           <h1>{a.name ?? a.symbol}</h1>
           <p>
-            {a.symbol}
+            <b>{a.symbol}</b>
             {where ? ` on ${where}` : ''}, {GROUP[a.group]}
           </p>
         </div>
@@ -377,7 +389,7 @@ function CoinIs({
           <small>One candle</small>
           <Lens<Length> of={LENGTHS} on={length ?? (WAY[span][0] as Length)} set={long} label="How long one candle is" />
         </div>
-        <Lens<Span> of={spans} on={span} set={set} label="How far back" />
+        <Lens<Span> of={BOTH} on={span} set={set} label="How far back" />
         <button type="button" className="c-desk" title="Open on the desk" onClick={() => house.desk(mine || a?.future || trades)}>
           <Sign of="go" />
           <span>Open on the desk</span>

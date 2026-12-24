@@ -6,6 +6,7 @@ import type { Dec, Holding, Plug, Point, Range, Live } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
+import { booked } from '../columns/cents.ts';
 import { Made, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   Away,
@@ -439,9 +440,19 @@ export function NextIs(): JSX.Element {
     </div>
   );
 }
-export function ToldIs({ words, good }: { words: string; good: boolean }): JSX.Element {
+export function ToldIs({ words, good, title }: { words: string; good: boolean; title?: string }): JSX.Element {
   const [at] = useState(() => Date.now()),
     all = useSoon().slice(0, 10);
+  if (title)
+    return (
+      <div className="form receipt">
+        <div className="slip">
+          <h2>{title}</h2>
+          <hr />
+          <Say>{words}</Say>
+        </div>
+      </div>
+    );
   return (
     <div className="form receipt">
       {good ? (
@@ -515,7 +526,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
               {l.fee === null ? (
                 <Tell name="Fee inside it">not known</Tell>
               ) : !isZero(l.fee) ? (
-                <Tell name="Fee inside it">{cash(l.fee)}</Tell>
+                <Tell name="Fee inside it">{booked(l.fee)}</Tell>
               ) : null}
             </>
           ) : null}

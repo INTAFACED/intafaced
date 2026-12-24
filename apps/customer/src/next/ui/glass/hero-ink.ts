@@ -336,6 +336,16 @@ export function drawLeft(p: Pen, l: Left, s: Scale, total: number): void {
     }
 }
 
+/** On a canvas nothing goes on by itself in the next line. */
+export function wrapped(g: CanvasRenderingContext2D, text: string, most: number): readonly string[] {
+  const out: string[] = [];
+  for (const word of text.split(' ')) {
+    const more = out.length ? `${out.at(-1)} ${word}` : word;
+    if (out.length && g.measureText(more).width <= most) out[out.length - 1] = more;
+    else out.push(word);
+  }
+  return out;
+}
 export function drawRight(p: Pen, r: Right, s: Scale): void {
   const { g, h, hair, snap } = p,
     { x0, x1 } = r,
@@ -367,7 +377,7 @@ export function drawRight(p: Pen, r: Right, s: Scale): void {
     g.textAlign = 'left';
     g.fillStyle = tint('t3', 0.58);
     g.fillText('Dollars stand still, whatever prices do.', x0, mid - 12);
-    g.fillText('Buy a coin, and you see here what a move would make.', x0, mid + 22);
+    wrapped(g, 'Buy a coin to see how price moves affect you.', x1 - x0).forEach((line, i) => g.fillText(line, x0, mid + 22 + i * 15));
     return;
   }
   g.font = '480 10.5px Glass, sans-serif';

@@ -54,6 +54,7 @@ export const whereCopy = defineCopy('money.where', {
   'Vaults not offered': 'If you have money in a {venue} vault, it isn’t shown or counted here.',
   'Vaults unread': 'What you hold in {venue} vaults couldn’t be read just now, so it isn’t shown or counted here.',
   'Account value': '{venue} counts your venue account’s value at {amount} {asset}, vault balances included.',
+  'Worth with positions': 'Worth {amount} {asset} with what your open positions make or lose right now.',
   'Parts add up': 'Your balances and vault positions here add up to the same {amount} {asset}.',
   'Parts differ': 'Balances + vaults = {amount} {asset}; {venue} includes open position P&L.',
   'Venue read failed': 'Couldn’t read the venue: {detail}',

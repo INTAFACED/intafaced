@@ -274,6 +274,17 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
         grave: true,
         next: { words: 'Look at the others', to: { do: 'keys' } },
       });
+    case 'stop trading for me':
+      return one(
+        id === 'stops' ? 'Take the stops’ permission back' : 'Take this device’s permission back',
+        'Hold to take it back',
+        () => ({ do: 'stop trading for me', id: id === 'stops' ? 'stops' : 'app' }),
+        {
+          lead: 'Your wallet signs it, as it did when you allowed it.',
+          grave: true,
+          next: { words: 'Look at the others', to: { do: 'keys' } },
+        },
+      );
     case 'end all keys':
       return one('End every key', 'Hold to end them all', () => ({ do: 'end all keys' }), { grave: true });
     default:
@@ -285,7 +296,7 @@ export function titleOfAct(act: Act | undefined): string {
   if (!act) return 'Your account';
   if (act.do === 'news') return 'What happened';
   if (act.do === 'way') return 'How you get in';
-  if (act.do === 'keys') return 'Programs with a key';
+  if (act.do === 'keys') return 'Who may act for you';
   if (act.do === 'telling') return 'What we tell you';
   return deedOf(act, null, null, null)?.title ?? 'Your account';
 }

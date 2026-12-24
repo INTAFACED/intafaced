@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type JSX,
   type ReactNode,
@@ -29,6 +30,19 @@ interface Look {
 }
 const PoolIs = createContext<Pool>({ liquid: null, stir: () => {}, add: () => () => {} });
 export const usePool = (): Pool => useContext(PoolIs);
+
+/** The liquid that stands on the page, for glass that lies on a room without being a part of it: the door, and the card with the wallets. */
+let stands: Pool | null = null;
+const hear = new Set<() => void>();
+function stand(pool: Pool | null): void {
+  stands = pool;
+  for (const f of hear) f();
+}
+const watchStanding = (f: () => void): (() => void) => {
+  hear.add(f);
+  return () => void hear.delete(f);
+};
+export const useStanding = (): Pool | null => useSyncExternalStore(watchStanding, () => stands);
 
 /** So long a new pane comes up, the last of them included. */
 const RISES = 1000;
@@ -72,6 +86,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       return;
     }
     made.current = l;
+    stand(pool);
     l.tone(look.read());
     const seed = new URLSearchParams(location.search).get('t');
     if (seed) l.seed = Number(seed);
@@ -156,6 +171,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
       sizes.current = null;
       l.close();
       made.current = null;
+      if (stands === pool) stand(null);
     };
   }, [pool]);
   useEffect(
@@ -223,20 +239,27 @@ export function useLens<E extends HTMLElement>(
   corner: number,
   edge = 22,
   bend = 46,
+  /** The liquid it looks at where it isn't a part of that room. Null: none stands there yet, and it frosts until one does. */
+  over?: Pool | null,
 ): { ref: React.RefObject<E | null>; filter: JSX.Element | null; style: CSSProperties } {
   const ref = useRef<E>(null),
     k = useLook().k,
-    own = draws && !!usePool().liquid;
-  return { ref, filter: own ? <Ground edge={edge} bend={bend} /> : null, style: { borderRadius: corner * k, ...(own ? OWN : {}) } };
+    inside = usePool(),
+    pool = over === undefined ? inside : over,
+    own = draws && !!pool?.liquid;
+  return {
+    ref,
+    filter: own ? <Ground pool={pool!} over={over !== undefined} edge={edge} bend={bend} /> : null,
+    style: { borderRadius: corner * k, ...(own ? OWN : {}) },
+  };
 }
-function Ground({ edge, bend }: { edge: number; bend: number }): JSX.Element {
-  const ink = useRef<HTMLCanvasElement>(null),
-    pool = usePool();
+function Ground({ pool, over, edge, bend }: { pool: Pool; over: boolean; edge: number; bend: number }): JSX.Element {
+  const ink = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const l = pool.liquid,
       sheet = ink.current!.parentElement!;
     if (!l) return;
-    const g = new Ghost(ink.current!, sheet, l.canvas, edge, bend),
+    const g = new Ghost(ink.current!, sheet, l.canvas, edge, bend, over ? l.canvas.nextElementSibling : null),
       paint = (): void => g.paint(),
       free = l.cover();
     g.place();
@@ -247,7 +270,8 @@ function Ground({ edge, bend }: { edge: number; bend: number }): JSX.Element {
         g.letters();
         l.touch();
       },
-      timers = [setTimeout(marks, 0), setTimeout(marks, 620)];
+      // Under a sheet that was there before its room, that room still fills with what it reads.
+      timers = [0, 620, ...(over ? [1600, 3200, 6400] : [])].map((ms) => setTimeout(marks, ms));
     let late: ReturnType<typeof setTimeout> | undefined;
     const o = new ResizeObserver(() => {
       if (!g.place()) return;
@@ -263,7 +287,7 @@ function Ground({ edge, bend }: { edge: number; bend: number }): JSX.Element {
       clearTimeout(late);
       for (const t of timers) clearTimeout(t);
     };
-  }, [pool, edge, bend]);
+  }, [pool, over, edge, bend]);
   return (
     <>
       <canvas ref={ink} className="ghost" aria-hidden />

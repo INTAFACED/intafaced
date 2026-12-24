@@ -245,9 +245,10 @@ test('with the new front open to everybody, a new browser gets in, and a browser
   try {
     await page.goto('/');
     await expectFront(page, 'next');
-    // From a page that only today's app has, the way in is the new one too.
+    // An address that only today's app had opens the new front too, which says that it isn't there yet.
     await page.goto('/help');
-    await expectFront(page, 'today');
+    await expectFront(page, 'next');
+    await expect(page.getByText('Help has no page in this app yet.')).toBeVisible({ timeout: 30_000 });
     await page.goto('/login?redirect=/home');
     await expectFront(page, 'next');
     await signInThere(page, other);
@@ -413,7 +414,8 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   test.setTimeout(300_000);
   const trade = { market: 'BTC-PERP', side: 'short', size: '0.01', stop: '62000', target: '57000' };
   const { privateKey, owner } = await wallet(trade.market);
-  await openToTrade(page, run.read().listed, privateKey);
+  // It opens the desk three times and changes the exits three times: 10,360 of the exchange's minute before the close, measured (#17694).
+  await openToTrade(page, run.read().listed, privateKey, 15_000);
   await fillTicket(page, trade);
   await reviewed(page, theTrade(page), [trade.size, trade.stop, trade.target]);
   let sent = 0;

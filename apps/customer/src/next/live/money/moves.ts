@@ -61,6 +61,8 @@ export function moveOf(one: Moved, now: Time): Move {
   const waits = spending !== null && one.legs.length === 0;
   const kept = waits ? dec(spending.partnerFee) : one.fee && one.fee.asset === one.asset ? one.fee.amount : ZERO;
   const inside = left ? taken : (kept ?? ZERO);
+  // paid in another coin, it can't stand in `fee`, and it is never told as none
+  const beside = !left && one.fee && one.fee.asset !== one.asset && one.fee.amount !== ZERO ? one.fee : null;
   const unsaid = one.unsaid !== undefined || kept === null || (left !== null && !left.networkFee.known);
   // what a list tells of a move between two places is what arrived, and of one to somebody else what left
   const told = size(dec(one.amount) ?? ZERO);
@@ -146,6 +148,7 @@ export function moveOf(one: Moved, now: Time): Move {
     amount: str(gross),
     fee: unsaid ? null : str(inside),
     arrives: unsaid ? null : lost ? '0' : str(sub(gross, inside)),
+    ...(beside ? { also: { asset: beside.asset, amount: str(beside.amount) } } : {}),
     from,
     to,
     startedAt: one.at,

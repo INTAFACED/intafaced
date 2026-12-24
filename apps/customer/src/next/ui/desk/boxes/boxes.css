@@ -133,7 +133,7 @@
   & .glimpse .spark{width:62px;height:22px}
   & .glimpse b{font-weight:540}
   /* A chart that shares its place: the tabs say its name, and its tools keep to what fits beside them. */
-  & .tools:has(>.boxTabs){& >:not(.boxTabs){flex-shrink:0}& .boxMark b,& .intervals>button:not(.active),& >.tool:not(.boxMore){display:none}& .boxTabs{flex:0 1 auto;max-width:52%}}
+  & .tools.tabbed{& >:not(.boxTabs){flex-shrink:0}& .boxMark b,& .intervals>button:not(.active),& >.tool:not(.boxMore){display:none}& .boxTabs{flex:0 1 auto;max-width:52%}}
 
   & .deskWindow{flex:1;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);min-height:0;margin:4px}
   & .deskWindow:has(>.roomBar){grid-template-rows:32px minmax(0,1fr);margin:0 0 4px}
@@ -141,5 +141,5 @@
 }
 @keyframes moreTabs{0%,96%{mask-image:linear-gradient(90deg,#000 calc(100% - 14px),#0009)}100%{mask-image:none}}
 /* A smaller chart beside the main one shows its name and its timeframe; its tools come with the pointer or the keyboard. */
-.summit .boxes>.box:not([data-box=chart1]):has(>* .chart) .tools>:is(button,span,div):not(.boxMark,.boxTabs,.intervals,.boxMore){opacity:0;transition:opacity .12s}
+.summit .boxes>.box:not([data-box=chart1]) .chart .tools>:is(button,span,div):not(.boxMark,.boxTabs,.intervals,.boxMore){opacity:0;transition:opacity .12s}
 .summit .boxes>.box:not([data-box=chart1]) .chart:is(:hover,:focus-within) .tools>:is(button,span,div){opacity:1}
