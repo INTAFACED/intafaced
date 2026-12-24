@@ -53,14 +53,13 @@ export async function runGuarded<T>(
   if (typeof navigator === 'undefined' || !navigator.locks) return { kind: 'blocked', reason: 'noLocks' };
   let outcome: Guarded<T> = { kind: 'blocked', reason: 'otherTab' };
   try {
-    await navigator.locks.request(lockName(userId), { ifAvailable: true }, async (lock) => {
-      if (!lock) return;
+    await navigator.locks.request(lockName(userId), { mode: 'shared' }, async () => {
       const existing = readPending(userId);
       if (existing.state === 'unreadable') {
         outcome = { kind: 'blocked', reason: 'unreadable' };
         return;
       }
-      if (existing.state === 'pending' && !(options.recheck && existing.pending.id === pending.id)) {
+      if (existing.state === 'pending' && existing.pending.id !== pending.id) {
         outcome = { kind: 'blocked', reason: 'pending', pending: existing.pending };
         return;
       }

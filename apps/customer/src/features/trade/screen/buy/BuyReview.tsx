@@ -125,7 +125,7 @@ export function BuyReview({
         <Button tone="secondary" disabled={busy} onClick={onCancel}>
           {t('Cancel')}
         </Button>
-        <Button tone="primary" disabled={busy} aria-busy={busy || undefined} onClick={onConfirm}>
+        <Button tone="primary" aria-busy={busy || undefined} onClick={onConfirm}>
           {busy ? t('Sending') : buying ? t('Confirm buy') : t('Confirm sell')}
         </Button>
       </div>
