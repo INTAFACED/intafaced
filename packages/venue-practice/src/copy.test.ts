@@ -298,8 +298,12 @@ it('is a person’s own from then on: a trade is closed and a stop moved, and it
   // The moved stop has closed the trade, and what was paid and made is in the dollars, exactly.
   expect(await positionOf(w, who)).toBeNull();
   const fills = await fillsOf(w, who);
-  const made = fills.reduce((sum, x) => sum + (x.realisedPnl ?? ZERO) - x.venueFee - x.builderFee, ZERO);
-  expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + made));
+  const brought = fills.reduce(
+    (sum, x) => sum + ((x.side === 'sell' ? x.price : -x.price) * x.amount) / a('1') - x.venueFee - x.builderFee,
+    ZERO,
+  );
+  // The trade it came with had cost 0.1 at 96,000.
+  expect((await coinsOf(w, who))['USDC']).toBe(f(a('5000') + brought - a('9600')));
 });
 
 describe('nothing is lost and nothing happens twice', () => {
