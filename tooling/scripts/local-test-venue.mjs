@@ -299,6 +299,8 @@ async function serveHyperliquidVenue({ host, port, appEnv, betaPosture, kind, re
     source,
     perpDexs,
     live,
+    // Live, a person is offered the fast way out as on the beta, also while a recording is kept: its other networks are asked past the recorder.
+    fastWithdrawals: live,
     // The stack's own TEST chain goes by Base Sepolia's id, so the app can't read what arrives on the real one (#16523).
     fastWithdrawalsNotTo: [TEST_CHAIN_ID],
     ...(fetch ? { fetch } : {}),
