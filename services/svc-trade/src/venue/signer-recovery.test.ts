@@ -69,4 +69,21 @@ describe('signerRecoveryThreads', () => {
       await stuck.close();
     }
   });
+
+  // Catches: first signed order paying worker startup latency because warm: true didn't spawn threads at boot.
+  it('spawns recovery workers eagerly when warm is true', async () => {
+    let started = 0;
+    const warm = signerRecoveryThreads(2, {
+      warm: true,
+      start: () => {
+        started += 1;
+        return new Worker('setInterval(() => {}, 1000)', { eval: true });
+      },
+    });
+    try {
+      expect(started).toBe(2);
+    } finally {
+      await warm.close();
+    }
+  });
 });

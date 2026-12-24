@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import type { DeskPanel, DeskWorkspaceV2 } from '@intafaced/contracts/desk-layouts-preferences';
 import { PortalContainer } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../../venue-api';
@@ -10,13 +11,8 @@ import { pnlViewOf } from '../pnl-view';
 import type { DeskOptions } from '../options-state';
 import '../../../../../shared/charts.css';
 import '../redesign-panels.css';
-import '../scanner.css';
-import '../options.css';
-import { SocialPanel } from '../DeskSocial';
-import { PaperOptionPositions } from '../PaperOptionPositions';
 import { BookColumn } from '../PerpsChart';
 import { Depth } from '../../summit/Depth';
-import { DepthTape } from '../../summit/DepthTape';
 import { useSummit } from '../../summit/summit-context';
 import { PanelKeysProvider } from '../panel-keys';
 import { withSettings } from '../layouts';
@@ -30,13 +26,26 @@ const OptionPayoff = lazyPart(() => import('../DeskOptions').then((m) => ({ defa
 const AccountPnl = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.AccountPnl })));
 const ClosedTrades = lazyPart(() => import('../DeskPnl').then((m) => ({ default: m.ClosedTrades })));
 const VenueOrdersPanel = lazyPart(() => import('../../../orders/VenueOrders').then((m) => ({ default: m.VenueOrdersPanel })));
+const SocialPanel = lazyPart(() => import('../DeskSocial').then((m) => ({ default: m.SocialPanel })));
+const PaperOptionPositions = lazyPart(() => import('../PaperOptionPositions').then((m) => ({ default: m.PaperOptionPositions })));
+const DepthTape = lazyPart(() => import('../../summit/DepthTape').then((m) => ({ default: m.DepthTape })));
 export const ContractChart = lazyPart(() => import('../ContractChart').then((m) => ({ default: m.ContractChart })));
 
 export const preloadPanelBodies = () =>
   Promise.all(
-    [DeskScanner, DeskAsset, OptionChain, OptionPayoff, AccountPnl, ClosedTrades, VenueOrdersPanel, ContractChart].map((part) =>
-      part.preload(),
-    ),
+    [
+      DeskScanner,
+      DeskAsset,
+      OptionChain,
+      OptionPayoff,
+      AccountPnl,
+      ClosedTrades,
+      VenueOrdersPanel,
+      SocialPanel,
+      PaperOptionPositions,
+      DepthTape,
+      ContractChart,
+    ].map((part) => part.preload()),
   );
 
 export function PanelBody({
@@ -105,7 +114,11 @@ export function PanelBody({
   ) : panel.type === 'positions' ? (
     <PanelKeysProvider value={keys}>
       {parts.blotter}
-      {parts.kind === 'spot' ? null : <PaperOptionPositions />}
+      {parts.kind === 'spot' ? null : (
+        <Suspense fallback={null}>
+          <PaperOptionPositions />
+        </Suspense>
+      )}
       {totalsHere}
       {parts.header}
       {parts.specs}
@@ -136,7 +149,9 @@ export function PanelBody({
   ) : panel.type === 'option-payoff' ? (
     <OptionPayoff options={options} />
   ) : panel.type === 'social' ? (
-    <SocialPanel />
+    <Suspense fallback={null}>
+      <SocialPanel />
+    </Suspense>
   ) : ordersAt !== null ? (
     <>
       <VenueOrdersPanel path={ordersAt} owner={parts.owner} status={parts.status} order={orderShown} />
@@ -174,11 +189,13 @@ export function PanelBody({
                 keep={(next) => setDesk(withSettings(desk, panel.id, { depth: { ...next } }))}
               />
             ) : (
-              <DepthTape
-                {...column}
-                kept={panel.settings.tape}
-                keep={(next) => setDesk(withSettings(desk, panel.id, { tape: { ...next } }))}
-              />
+              <Suspense fallback={null}>
+                <DepthTape
+                  {...column}
+                  kept={panel.settings.tape}
+                  keep={(next) => setDesk(withSettings(desk, panel.id, { tape: { ...next } }))}
+                />
+              </Suspense>
             )}
           </PortalContainer>
         );

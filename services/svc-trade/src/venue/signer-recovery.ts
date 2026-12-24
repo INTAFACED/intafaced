@@ -22,6 +22,7 @@ interface ThreadOptions {
   readonly answerWithinMs: number;
   readonly start: () => Worker;
   readonly late: (afterMs: number) => void;
+  readonly warm?: boolean;
 }
 
 interface Asked {
@@ -49,6 +50,14 @@ class RecoveryThread {
 
   get load(): number {
     return this.pending.size;
+  }
+
+  warm(): void {
+    try {
+      this.started();
+    } catch {
+      // Recovery falls back to in-thread execution if a worker fails to start.
+    }
   }
 
   send(id: number, asked: Asked): void {
@@ -122,8 +131,10 @@ export function signerRecoveryThreads(count: number, opts: Partial<ThreadOptions
     answerWithinMs = ANSWER_WITHIN_MS,
     start = () => new Worker(fileURLToPath(import.meta.url), { workerData: { role: WORKER_ROLE } }),
     late = () => undefined,
+    warm = false,
   } = opts;
   const threads = Array.from({ length: count }, () => new RecoveryThread({ answerWithinMs, start, late }));
+  if (warm) for (const thread of threads) thread.warm();
   let next = 0;
   return {
     recover: (hash, signature) =>

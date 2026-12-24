@@ -25,8 +25,8 @@ import {
   type ReaderSocket,
   type Subscription,
 } from './door.js';
-import { growBars } from './bars.js';
-import { CANDLES_PER_READ, FUNDINGS_PER_READ, InfoLine } from './info.js';
+import { Candles } from './candles.js';
+import { FUNDINGS_PER_READ, InfoLine } from './info.js';
 import { listOf, pricesOf, type MarketList } from './listing.js';
 import { MinuteBudget } from './pace.js';
 import { SeriesCache } from './series.js';
@@ -34,7 +34,9 @@ import { NewTrades, tradeOf } from './trades.js';
 import {
   MarketReaderError,
   type BookFigures,
+  type KeptCandles,
   type MarketReaderEvents,
+  type ReadTurn,
   type RealBook,
   type RealCandle,
   type RealFunding,
@@ -73,15 +75,7 @@ const SAME_PRICES_AGAIN_MS = 15_000;
 const SENDS_PER_MINUTE = 1_200;
 const MOST_FUNDING_PAGES = 20;
 const FUNDING_SETTLE_MS = 60_000;
-/** External: a bar of up to a day starts at a whole multiple of its length. A week or a month does not, so trades can't start one. */
-const LIVE_INTERVALS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '8h', '12h', '1d'] as const;
 const HOUR_MS = 3_600_000;
-/**
- * The live trades keep a chart's newest bars right between two reads, and a break in them has the bars read again. So an
- * open chart is read once a minute, and one with bars of an hour or more once an hour: it is what pages show of many
- * markets at once, and every read takes from the few that one address may make.
- */
-const liveFreshOf = (barMs: number): number => (barMs < HOUR_MS ? 60_000 : HOUR_MS);
 
 export interface MarketReaderOptions {
   readonly events: MarketReaderEvents;
@@ -91,6 +85,8 @@ export interface MarketReaderOptions {
   readonly connect?: (url: string) => ReaderSocket;
   readonly fetch?: ReaderFetch;
   readonly warn?: (message: string) => void;
+  /** Where closed candles outlive a restart. */
+  readonly kept?: KeptCandles | null;
 }
 
 export interface MarketReaderStatus {
@@ -174,13 +170,14 @@ export class MarketReader {
   private readonly log: (message: string) => void;
   private readonly info: InfoLine;
   private readonly sends: MinuteBudget;
-  private readonly candleRows: SeriesCache<RealCandle>;
+  private readonly charts: Candles;
   private readonly fundingRows: SeriesCache<RealFunding>;
   private readonly wideBooks = new Map<string, { readonly atMs: number; readonly read: Promise<RealBook> }>();
   private readonly coins = new Map<string, Coin>();
   private readonly asked = new Map<string, Subscription>();
   private queue: { readonly method: 'subscribe' | 'unsubscribe'; readonly wanted: Subscription }[] = [];
   private readonly warnedMs = new Map<string, number>();
+  private mostTraded: readonly string[] = [];
   private listing: Listing | null = null;
   private listingStale = false;
   private listingTriedMs = Number.NEGATIVE_INFINITY;
@@ -205,7 +202,17 @@ export class MarketReader {
     this.log = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
     this.info = new InfoLine(options.fetch ?? platformFetch, this.clock);
     this.sends = new MinuteBudget(this.clock);
-    this.candleRows = new SeriesCache((row) => row.openMs, this.clock);
+    this.charts = new Candles(
+      {
+        ask: ({ coin, interval, startMs, endMs }, turn) => {
+          const { answer, want } = this.info.ask({ type: 'candleSnapshot', coin, interval, startMs, endMs }, turn);
+          return { answer: answer.then((rows) => this.rowsOf('candles', rows, candleOf)), want };
+        },
+        waitMs: () => this.info.waitMs(),
+      },
+      this.clock,
+      options.kept ?? null,
+    );
     this.fundingRows = new SeriesCache((row) => row.timeMs, this.clock);
   }
 
@@ -253,28 +260,20 @@ export class MarketReader {
     else if (this.retryTimer === null) void this.start();
   }
 
-  /** Oldest first. Several callers of one chart share one read, and only the newest bars are read again. */
+  /** Oldest first. Everybody who opens the same chart shares it, and closed bars are read only once. */
   async candles(q: {
     readonly coin: string;
     readonly interval: string;
     readonly startMs: number;
     readonly endMs: number;
+    readonly turn?: ReadTurn;
   }): Promise<readonly RealCandle[]> {
     this.mustBeOpen();
-    const { interval, startMs, endMs } = q;
+    const { interval, startMs, endMs, turn = 'person' } = q;
     const coin = coinOf(q.coin);
-    const barMs = intervalMsOf(interval);
+    intervalMsOf(interval);
     checkWindow(startMs, endMs);
-    return this.candleRows.rows({
-      key: `${coin} ${interval}`,
-      startMs,
-      endMs,
-      settleMs: barMs + 5_000,
-      longestGapMs: barMs * (CANDLES_PER_READ - 1_000),
-      ...(this.tradesReach(coin) && LIVE_INTERVALS.some((one) => one === interval) ? { liveFreshMs: liveFreshOf(barMs) } : {}),
-      read: async (fromMs, toMs) =>
-        this.rowsOf('candles', await this.info.ask({ type: 'candleSnapshot', coin, interval, startMs: fromMs, endMs: toMs }), candleOf),
-    });
+    return this.charts.rows({ coin, interval, startMs, endMs, turn });
   }
 
   /** The book joined in wide steps. No order here is ever filled from it: `onBook` has the one that counts. */
@@ -286,7 +285,7 @@ export class MarketReader {
     const key = `${coin} ${q.figures}`;
     const known = this.wideBooks.get(key);
     if (known) return known.read;
-    const read = this.info.ask({ type: 'l2Book', coin, figures: q.figures }).then((answer): RealBook => {
+    const read = this.info.ask({ type: 'l2Book', coin, figures: q.figures }, 'person').answer.then((answer): RealBook => {
       const message = l2Message({ s: answer });
       if (!('whole' in message) || message.whole.coin !== coin) throw new MarketReaderError('down', `${coin}: another market's book came`);
       const { timeMs, sides } = message.whole;
@@ -300,10 +299,15 @@ export class MarketReader {
   }
 
   /** Oldest first. */
-  async fundingHistory(q: { readonly coin: string; readonly startMs: number; readonly endMs?: number }): Promise<readonly RealFunding[]> {
+  async fundingHistory(q: {
+    readonly coin: string;
+    readonly startMs: number;
+    readonly endMs?: number;
+    readonly turn?: ReadTurn;
+  }): Promise<readonly RealFunding[]> {
     this.mustBeOpen();
     const coin = coinOf(q.coin);
-    const { startMs } = q;
+    const { startMs, turn = 'person' } = q;
     const endMs = q.endMs ?? this.clock();
     checkWindow(startMs, endMs);
     return this.fundingRows.rows({
@@ -311,12 +315,12 @@ export class MarketReader {
       startMs,
       endMs,
       settleMs: FUNDING_SETTLE_MS,
-      longestGapMs: NEVER,
+      everyMs: HOUR_MS,
       read: async (fromMs, toMs) => {
         const rows: RealFunding[] = [];
         let next = fromMs;
         for (let page = 0; page < MOST_FUNDING_PAGES && next <= toMs; page += 1) {
-          const answer = await this.info.ask({ type: 'fundingHistory', coin, startMs: next, endMs: toMs });
+          const answer = await this.info.ask({ type: 'fundingHistory', coin, startMs: next, endMs: toMs }, turn).answer;
           const more = this.rowsOf('funding rates', answer, fundingOf);
           rows.push(...more);
           const last = more.at(-1);
@@ -345,17 +349,9 @@ export class MarketReader {
     this.closed = true;
     this.stop();
     this.lose([...this.coins.values()], 'the reader is closed');
+    this.charts.save();
+    this.info.close();
     this.coins.clear();
-  }
-
-  private tradesReach(name: string): boolean {
-    const coin = this.coins.get(name);
-    return coin !== undefined && coin.book !== null && coin.prices !== null && this.asked.has(keyOf({ type: 'trades', coin: name }));
-  }
-
-  /** Some trades of this coin were not heard, so its charts are read again. */
-  private tradesMissed(name: string): void {
-    for (const interval of LIVE_INTERVALS) this.candleRows.missed(`${name} ${interval}`);
   }
 
   private mustBeOpen(): void {
@@ -392,7 +388,7 @@ export class MarketReader {
     const lists = new Map<string, MarketList>();
     const read = async (dex: RealMarket['dex']) => {
       const name = dex?.name ?? '';
-      const answer = await this.info.ask({ type: 'metaAndAssetCtxs', dex: name });
+      const answer = await this.info.ask({ type: 'metaAndAssetCtxs', dex: name }, 'first').answer;
       try {
         return listOf(answer, dex, warn);
       } catch (error) {
@@ -403,7 +399,7 @@ export class MarketReader {
     if (this.dexs.length === 0) return { atMs: this.clock(), lists };
     let named: Json[] = [];
     try {
-      named = arr(await this.info.ask({ type: 'perpDexs' }), 'perpDexs');
+      named = arr(await this.info.ask({ type: 'perpDexs' }, 'first').answer, 'perpDexs');
     } catch (error) {
       warn(`market reader: the names of the market lists can't be read: ${messageOf(error)}`);
     }
@@ -498,6 +494,7 @@ export class MarketReader {
     const link = this.link;
     this.link = null;
     this.queue = [];
+    for (const wanted of this.asked.values()) if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
     this.asked.clear();
     if (link === null) return;
     link.socket.onopen = link.socket.onmessage = link.socket.onclose = null;
@@ -537,7 +534,6 @@ export class MarketReader {
   }
 
   private lose(coins: readonly Coin[], why: string): void {
-    for (const coin of coins) this.tradesMissed(coin.name);
     const lost = coins.filter((coin) => {
       coin.book = null;
       coin.prices = null;
@@ -589,7 +585,9 @@ export class MarketReader {
   }
 
   private unask(wanted: Subscription): void {
-    if (this.asked.delete(keyOf(wanted))) this.queue.push({ method: 'unsubscribe', wanted });
+    if (!this.asked.delete(keyOf(wanted))) return;
+    if (wanted.type === 'trades') this.charts.hears(wanted.coin, null);
+    this.queue.push({ method: 'unsubscribe', wanted });
   }
 
   /** Gives each coin its place in the list, and subscribes to what the coins need. */
@@ -630,14 +628,14 @@ export class MarketReader {
     }
     for (const coin of followed) this.ask({ type: 'l2', coin: coin.name });
     const volumeOf = (coin: Coin) => places.get(coin.name)?.dayVolume ?? ZERO;
+    const byVolume = [...followed].sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1));
+    this.mostTraded = byVolume.map((coin) => coin.name);
     const spare = MOST_SUBSCRIPTIONS - this.dexs.length - 1 - 2 * followed.length;
-    [...followed]
-      .sort((a, b) => (volumeOf(a) === volumeOf(b) ? 0 : volumeOf(a) > volumeOf(b) ? -1 : 1))
-      .forEach((coin, at) => {
-        const own = { type: 'activeAssetCtx', coin: coin.name } as const;
-        if (at < Math.min(spare, MOST_OWN_PRICES)) this.ask(own);
-        else this.unask(own);
-      });
+    byVolume.forEach((coin, at) => {
+      const own = { type: 'activeAssetCtx', coin: coin.name } as const;
+      if (at < Math.min(spare, MOST_OWN_PRICES)) this.ask(own);
+      else this.unask(own);
+    });
     for (const coin of followed) this.ask({ type: 'trades', coin: coin.name });
     this.flush();
   }
@@ -653,8 +651,9 @@ export class MarketReader {
       if (method !== 'subscribe' || wanted.type === 'assetCtxs' || wanted.type === 'activeAssetCtx') continue;
       const coin = this.coins.get(wanted.coin);
       if (wanted.type === 'trades') {
-        coin?.trades.startsAt(this.clock());
-        this.tradesMissed(wanted.coin);
+        const now = this.clock();
+        coin?.trades.startsAt(now);
+        this.charts.hears(wanted.coin, now);
       } else if (coin) {
         coin.awaitsWhole = true;
         coin.renewAtMs = this.clock() + Math.min(RENEW_MAX_MS, WHOLE_BOOK_MS * 2 ** coin.renewals);
@@ -709,6 +708,7 @@ export class MarketReader {
       if (!this.send(PING)) return;
     }
     this.flush();
+    this.charts.tick(this.mostTraded);
   }
 
   private onMessage(link: Link, data: unknown): void {
@@ -797,15 +797,14 @@ export class MarketReader {
       try {
         trades = coin.trades.of(raw.map(tradeOf));
       } catch (error) {
+        this.charts.hears(coin.name, this.clock());
         this.loseOne(coin, messageOf(error));
         continue;
       }
+      if (trades.length === 0) continue;
+      this.charts.grow(coin.name, trades);
       // A trade made while the coin has no real price is not passed on.
-      if (trades.length === 0 || coin.book === null || coin.prices === null) continue;
-      for (const interval of LIVE_INTERVALS)
-        this.candleRows.grow(`${coin.name} ${interval}`, (rows, read) =>
-          growBars(rows, trades, { ...read, barMs: intervalMsOf(interval) }),
-        );
+      if (coin.book === null || coin.prices === null) continue;
       this.tell('onTrades', () => this.events.onTrades(coin.name, trades));
     }
   }

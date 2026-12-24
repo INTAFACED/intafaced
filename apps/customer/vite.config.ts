@@ -209,6 +209,7 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
 }
 
 export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
+const DATA_INDEX = /\/src\/data\/index\.ts$/;
 const UI_DIST = /\/packages\/ui\/dist\/.+\.js$/;
 const EXCHANGE_CONTRACT = /\/packages\/exchange-contract\/dist\/.+\.js$/;
 
@@ -254,7 +255,8 @@ export default defineConfig(({ mode }) => {
         // would come after rooms that load later and share some of its sheets, and the look would change.
         input: { index: 'index.html', 'old-front': 'src/app/old-front.tsx' },
         treeshake: {
-          moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined),
+          moduleSideEffects: (id: string) =>
+            FEATURE_ENTRY.test(id) || DATA_INDEX.test(id) || UI_DIST.test(id) || EXCHANGE_CONTRACT.test(id) ? false : undefined,
         },
         output: {
           codeSplitting: {
