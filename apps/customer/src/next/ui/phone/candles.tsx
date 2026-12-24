@@ -6,7 +6,7 @@ import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
-import { DOWN, UP, leads, round, tint, useLook } from '../glass/tone.ts';
+import { DOWN, UP, leadPlate, round, tint, useLook } from '../glass/tone.ts';
 import { lineOf, type Seen } from './finger.tsx';
 
 const color = (k: Mark['kind']): string =>
@@ -275,7 +275,7 @@ export const PhoneCandles = memo(function PhoneCandles({
       const grip = q.hand && (!!drag || !!grips),
         w = g.measureText(text).width + (grip ? 27 : 14),
         X = W - 9 - w;
-      if (last || fresh) leads(g, '#fff', X, Y - (grip ? 11 : 9), w, grip ? 22 : 18);
+      if (last || fresh) leadPlate(g, '#fff', X, Y - (grip ? 11 : 9), w, grip ? 22 : 18);
       else {
         g.beginPath();
         g.roundRect(X, Y - (grip ? 11 : 9), w, grip ? 22 : 18, round(4));

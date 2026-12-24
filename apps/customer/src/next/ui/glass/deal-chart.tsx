@@ -6,7 +6,7 @@ import type { Deal } from '../../plug/deal.ts';
 import { hearCandles, steps, words } from '../columns/chart.tsx';
 import { day, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
-import { DOWN, UP, leads, round, tint, useLook } from './tone.ts';
+import { DOWN, UP, leadPlate, round, tint, useLook } from './tone.ts';
 
 const MINUTE = 60_000;
 const EACH: readonly (readonly [Step, number])[] = [
@@ -237,7 +237,7 @@ export const DealChart = memo(function DealChart({
       g.font = `${q.full ? 620 : 540} 11px Glass, sans-serif`;
       const w = g.measureText(said).width + 13,
         X = W - edge + 7 - w;
-      if (q.full) leads(g, q.color, X, Y - 9, w, 18);
+      if (q.full) leadPlate(g, q.color, X, Y - 9, w, 18);
       else {
         g.beginPath();
         g.roundRect(X, Y - 9, w, 18, round(4));
