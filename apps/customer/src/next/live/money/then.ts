@@ -126,6 +126,13 @@ export function pricesAt(
   return waits ? 'loading' : made(by);
 }
 const marketsOf = (asset: string): MarketId[] => [`${asset}-USDC`, `${asset}-PERP`];
+/** The last day of each coin that lay in trading at the last visit, only to begin reading it early. A coin that had no price there has no market. */
+export const daysOf = (holdings: readonly Holding[] | undefined) =>
+  [
+    ...new Set(
+      (holdings ?? []).filter((one) => one.where === 'trading' && one.value !== null && !isDollar(one.asset)).map((one) => one.asset),
+    ),
+  ].map((asset) => pastPrices(`${marketsOf(asset)[0]} ${STEPS['1D'][0]}`));
 
 /** The same function for as long as its candles are the same ones: months of rows are made with it, and new quotes come every second. */
 function steadyPrice(): (by: ClosesBy) => Price {
