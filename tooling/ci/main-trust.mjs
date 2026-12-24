@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // When one of main's runs ends red, opens one alarm for each cause and tells the pull request that broke it. project-state's
-// machine/run/watch.py (`red`) reads the label and the numbers after "Between the two came", and asks the chat behind that
-// pull request to repair it. Nothing takes a change back by itself (the owner, 22 Dec 2026, project-state#5207), and until the
+// machine/run/watch.py (`red`) reads the label and every number of four digits or more in the text, and asks the chat
+// behind the first pull request it knows to repair it. Nothing takes a change back by itself (the owner, 22 Dec 2026, project-state#5207), and until the
 // launch a red walk doesn't stop the beta (phase.mjs).
 //
 // What fails is told unless an alarm already says it, for the same reason: one that is open, or that closed after this version
