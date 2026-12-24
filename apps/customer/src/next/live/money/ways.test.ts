@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { alsoToSomebody } from '../moves/listed';
 import { waysOf } from './ways';
 import { leads } from '../../ui/columns/can';
 import type { Page } from '../../ui/columns/trail';
@@ -50,12 +51,12 @@ it('names the coin a person sends, never the balance the exchange credits', () =
 // Catches: "Add", "Send" and "Withdraw" in front of a new person with play money, where none of them can do anything.
 it('offers with play money only what leads somewhere', () => {
   const terms = { fees: { networkFee: { known: true, value: '1' }, fee: { known: false } }, arrivalSeconds: 60 };
-  const of = (stays: boolean, coins: readonly Coin[]): Plug => {
+  const of = (stays: boolean, coins: readonly Coin[], verified = true): Plug => {
     const value = waysOf({
       address: '0xme',
       exchange: 'The exchange',
-      route: { value: null, at: 1 },
-      networks: [{ chainId: 84532, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' }],
+      route: { value: route as never, at: 1 },
+      networks: [{ chainId: route.chainId, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' }],
       leaves: '10000',
       stays,
       dollar: 'USDC',
@@ -63,7 +64,7 @@ it('offers with play money only what leads somewhere', () => {
       spending: null,
       into: null,
     });
-    const ways: Money['ways'] = { read: () => ({ is: 'known', at: 1, value }), watch: () => () => {} };
+    const ways: Money['ways'] = { read: () => ({ is: 'known', at: 1, value: alsoToSomebody(value, verified) }), watch: () => () => {} };
     return partial<Plug>({ mode: 'practice', money: partial<Money>({ ways }) });
   };
   const pages: readonly Page[] = [
@@ -72,7 +73,11 @@ it('offers with play money only what leads somewhere', () => {
     { k: 'shift', from: 'trading', to: 'wallet' },
     { k: 'markets', buy: true },
   ];
-  expect(pages.map((page) => leads(of(true, []), page))).toEqual([false, false, false, true]);
-  const coin = { asset: 'ETH', amount: '1', sure: true };
-  expect(pages.map((page) => leads(of(false, [coin]), page))).toEqual([false, true, true, true]);
+  const offered = (...one: Parameters<typeof of>) => pages.map((page) => leads(of(...one), page));
+  // play money that can't leave, and an empty wallet
+  expect(offered(true, [])).toEqual([false, false, false, true]);
+  // it can leave, and only to the person's own wallet until they are verified
+  expect(offered(false, [], false)).toEqual([false, false, true, true]);
+  expect(offered(false, [])).toEqual([false, true, true, true]);
+  expect(offered(false, [{ asset: 'USDC', amount: '40', sure: true }], false)).toEqual([true, true, true, true]);
 });

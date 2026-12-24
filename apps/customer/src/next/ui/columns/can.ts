@@ -13,18 +13,21 @@ const plays = (plug: Plug): boolean => !!plug.money?.pretend;
 export const waysOf = (plug: Plug): readonly Way[] => known(plug.money?.ways.read()) ?? [];
 
 /**
- * Whether a press under the total leads somewhere for this person. Play money doesn't leave, and nothing in an empty wallet can be sent: then the press isn't
- * there. While the ways are still being read all of them stand, so that nothing jumps for who has money.
+ * Whether a press under the total leads somewhere for this person. An empty wallet brings nothing in and sends nothing, and out of trading money goes to somebody
+ * only once the person is verified: then the press isn't there. While the ways are still being read all of them stand, so that nothing jumps for who has money.
  */
 export function leads(plug: Plug, to: Page): boolean {
   const all = known(plug.money?.ways.read());
   if (!all || plays(plug)) return true;
-  const ways = all.filter((w) => !w.off?.never);
+  const ways = all.filter((w) => !w.off?.closed);
   // on a test network an address of one's own brings nothing in, unless something leads on into trading
   if (to.k === 'add') return ways.some((w) => w.to === 'trading' || (w.from === 'outside' && plug.mode !== 'practice'));
   if (to.k === 'people') return ways.some((w) => w.to === 'somebody');
   return to.k !== 'shift' || ways.some((w) => w.from === to.from && w.to !== 'somebody');
 }
+
+/** An address in a list: its two ends, which are what a person compares. The page behind it and every review show it whole. */
+export const ends = (address: string): string => (address.length > 16 ? `${address.slice(0, 8)}…${address.slice(-6)}` : address);
 
 /** Names that stand for an address. */
 export const looksUpNames = plays;

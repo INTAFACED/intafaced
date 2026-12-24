@@ -58,7 +58,8 @@ function Total({ span }: { span: Span }): JSX.Element {
     at = useHead(),
     then = useWould((t) => t.total),
     why = useWhy('Your account', plug.account, plug.holdings),
-    out = useLeftOut(),
+    left = useLeftOut(),
+    out = whole_ === false ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');

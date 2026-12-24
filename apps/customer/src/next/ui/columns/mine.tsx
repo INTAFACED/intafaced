@@ -29,6 +29,7 @@ import {
 import { baseOf, coinOf, idOf, known } from './trail.ts';
 import { useKept } from './kept.ts';
 import { Why } from './state.tsx';
+import { ends } from './can.ts';
 
 /** His trades, one line each with a quiet line of its day, and where every one of them ends by itself. */
 export function Trades(): JSX.Element {
@@ -249,7 +250,7 @@ export function Money(): JSX.Element {
           id={p.id}
           to={{ k: 'send', to: p.address, name: p.name }}
           face={<Sign of="person" />}
-          name={p.name ?? p.address}
+          name={p.name ?? ends(p.address)}
           more={sentTo(p)}
           c={p.lastSent ? when(p.lastSent) : ''}
         />
