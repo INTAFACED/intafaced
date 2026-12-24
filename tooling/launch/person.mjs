@@ -56,6 +56,7 @@ export class Person {
     this.owner = this.wallet.address.toLowerCase();
     this.desk = privateKeyToAccount(generatePrivateKey());
     this.orders = 0;
+    this.cookies = {};
   }
   /** `{ status, body }`; status 0 when no answer came. */
   async call(method, path, body, again = true) {
@@ -65,16 +66,16 @@ export class Person {
         headers: {
           origin: SITE,
           ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
-          ...(path.endsWith('auth.refresh') ? { cookie: this.cookie } : {}),
+          // As a browser: what this device was given to say who it is, and only to the sign-in service.
+          ...(path.startsWith('/api/identity/') ? { cookie: Object.values(this.cookies).join('; ') } : {}),
           ...(body ? { 'content-type': 'application/json' } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.timeout(30_000),
       });
       const text = await res.text();
-      const kept = res.headers.getSetCookie().find((one) => one.startsWith('ifc_rt='));
-      if (kept) this.cookie = kept.split(';')[0];
-      if (res.status === 401 && again && this.cookie && !path.endsWith('auth.refresh')) {
+      for (const one of res.headers.getSetCookie()) this.cookies[one.split('=')[0]] = one.split(';')[0];
+      if (res.status === 401 && again && this.cookies.ifc_rt && !path.endsWith('auth.refresh')) {
         const fresh = await this.call('POST', '/api/identity/trpc/auth.refresh', {}, false);
         this.token = fresh.body?.result?.data?.accessToken ?? this.token;
         return this.call(method, path, body, false);
@@ -86,7 +87,10 @@ export class Person {
   }
   async must(method, path, body) {
     const answer = await this.call(method, path, body);
-    if (answer.status !== 200) throw new Error(`${path} answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 400)}`);
+    if (answer.status !== 200) {
+      const words = JSON.stringify(answer.body).replace(/("\w*(?:secret|token|key)\w*"):"[^"]*"/gi, '$1:"…"');
+      throw new Error(`${path} answered ${answer.status}: ${words.slice(0, 400)}`);
+    }
     return answer.body.result ? answer.body.result.data : answer.body;
   }
   async signUp() {

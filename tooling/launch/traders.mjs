@@ -10,7 +10,7 @@ let going = true;
 parentPort.on('message', () => (going = false));
 const people = [];
 for (let i = 0; i < workerData.people; i += 1) people.push(await (await new Person(`trader${workerData.tag}${i}`).signUp()).openWallet());
-parentPort.postMessage({ ready: people.map(({ owner, email, password }) => ({ owner, email, password })) });
+parentPort.postMessage({ ready: people.map(({ owner, email, password, cookies }) => ({ owner, email, password, cookies })) });
 
 const whole = (price, percent) => String(Math.round((Number(price) * percent) / 100));
 await Promise.all(
