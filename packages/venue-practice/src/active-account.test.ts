@@ -100,7 +100,12 @@ describe('an account that is filled with a past', () => {
       clock: () => new Date(FROM + DAYS * DAY),
       store: theirs,
       markets: COINS,
-      history: { wideBook: () => Promise.reject(new Error('not here')), candles: async () => [], fundingHistory: async () => [] },
+      history: {
+        wideBook: () => Promise.reject(new Error('not here')),
+        candles: async () => [],
+        candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+        fundingHistory: async () => [],
+      },
       start: parseAmount('10000'),
     });
     const before = [];

@@ -25,7 +25,7 @@ import {
   type ReaderSocket,
   type Subscription,
 } from './door.js';
-import { Candles } from './candles.js';
+import { Candles, type CandleAsk, type CandlesSoFar, type CandleWindow } from './candles.js';
 import { FUNDINGS_PER_READ, InfoLine } from './info.js';
 import { listOf, pricesOf, type MarketList } from './listing.js';
 import { MinuteBudget } from './pace.js';
@@ -261,19 +261,21 @@ export class MarketReader {
   }
 
   /** Oldest first. Everybody who opens the same chart shares it, and closed bars are read only once. */
-  async candles(q: {
-    readonly coin: string;
-    readonly interval: string;
-    readonly startMs: number;
-    readonly endMs: number;
-    readonly turn?: ReadTurn;
-  }): Promise<readonly RealCandle[]> {
+  async candles(q: CandleWindow & { readonly turn?: ReadTurn }): Promise<readonly RealCandle[]> {
+    return this.charts.rows(this.askOf(q));
+  }
+
+  /** The same, but what is held right now is enough, and `wholeToMs` says until when nothing is missing from it. */
+  async candlesSoFar(q: CandleWindow & { readonly turn?: ReadTurn }): Promise<CandlesSoFar> {
+    return this.charts.soFar(this.askOf(q));
+  }
+
+  private askOf({ interval, startMs, endMs, turn = 'person', ...q }: CandleWindow & { readonly turn?: ReadTurn }): CandleAsk {
     this.mustBeOpen();
-    const { interval, startMs, endMs, turn = 'person' } = q;
     const coin = coinOf(q.coin);
     intervalMsOf(interval);
     checkWindow(startMs, endMs);
-    return this.charts.rows({ coin, interval, startMs, endMs, turn });
+    return { coin, interval, startMs, endMs, turn };
   }
 
   /** The book joined in wide steps. No order here is ever filled from it: `onBook` has the one that counts. */

@@ -42,6 +42,7 @@ import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
+import { createInbox } from './you';
 
 const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
@@ -87,7 +88,7 @@ const offer = (what: Allow) => {
   const waiting = 'value' in asked && asked.value.waiting;
   return { words: waiting ? 'Waiting for your wallet' : ALLOWING[what], start: () => take(() => access.allow(what)) };
 };
-const { coins, sending } = createMoves({ access, offer, changed: orders.lookAgain });
+const { coins, sending } = createMoves({ access, offer, changed: orders.lookAgain, waiting: orders.preview });
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
   const now = get(account.who);
@@ -363,7 +364,7 @@ const plug: Plug = {
     return said;
   },
   waits: waiting.waits,
-  daily: createDaily({ userId, lists, alerts, swap: coins.swap, ...day.part }),
+  daily: createDaily({ userId, lists, alerts, swap: coins.swap, inbox: createInbox({ api: () => api.read(), userId, own }), ...day.part }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send(reviewed, underway) {

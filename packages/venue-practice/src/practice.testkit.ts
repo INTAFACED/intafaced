@@ -90,6 +90,7 @@ export function world(over: { readonly path?: string; readonly start?: string; r
       warn: (message) => kept.warnings.push(message),
       history: {
         candles: async () => kept.opens,
+        candlesSoFar: async ({ endMs }) => ({ rows: kept.opens, wholeToMs: endMs }),
         fundingHistory: async ({ startMs }) => kept.rates.filter((r) => r.timeMs >= startMs),
         wideBook: async ({ coin, figures }) => {
           const book = kept.wide.get(`${coin} ${figures}`);

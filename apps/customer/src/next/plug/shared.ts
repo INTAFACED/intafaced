@@ -34,9 +34,10 @@ export interface SharedTrade {
 }
 /**
  * Whether it can be taken now. `worst`: past this price it is another trade, so the order never goes there. `needsStop`: theirs has none
- * that the exchange shows, so the reader sets one; until then `worst` can be null.
+ * that the exchange shows, so the reader sets one; until then `worst` can be null. `own`: it is the reader's own trade, so nothing they
+ * could still allow or connect lets them take it.
  */
-export type Taking = { is: 'open'; worst: Dec | null; needsStop: boolean } | { is: 'no'; words: string };
+export type Taking = { is: 'open'; worst: Dec | null; needsStop: boolean } | { is: 'no'; words: string; own?: true };
 /** `risk`: the most it may lose at the stop, fees included. `stop`: only when `needsStop`. */
 export interface TakeHow {
   risk: Dec;

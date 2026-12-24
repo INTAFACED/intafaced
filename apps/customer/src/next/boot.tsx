@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import './base/fonts.css';
 import './boot.css';
+import { Waiting } from './enter/waiting';
 import { begin, Front, takeDown } from './front';
 import { openPlug } from './live';
 
@@ -12,16 +13,27 @@ import { openPlug } from './live';
 const Plain = lazy(() => import('./testing/Bare').then(({ Bare }) => ({ default: Bare })));
 const plain = () => new URLSearchParams(location.search).has('plain');
 
-/** Draws the new front in the page and starts its reads. What it returns takes both away again. */
-export function open(): () => void {
+function emptyPage() {
   // The head script does this before the first paint; a dev server has no head script.
   document.documentElement.removeAttribute('data-look');
   document.getElementById('boot-frame')?.remove();
   const element = document.getElementById('root');
   if (!element) throw new Error('Customer root element is missing');
+  return createRoot(element);
+}
+
+/** What stands there while nobody answers who this is. `askNow`: without waiting for the next time. What it returns takes it away. */
+export function standBy(askNow: () => void): () => void {
+  const root = emptyPage();
+  root.render(<Waiting askNow={askNow} />);
+  return () => root.unmount();
+}
+
+/** Draws the new front in the page and starts its reads. What it returns takes both away again. */
+export function open(): () => void {
+  const root = emptyPage();
   begin();
   const { plug, stop } = openPlug();
-  const root = createRoot(element);
   root.render(
     plain() ? (
       <Suspense>

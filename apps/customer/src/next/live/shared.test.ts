@@ -161,6 +161,9 @@ describe('a shared trade', () => {
     expect(now).toMatchObject({ value: { closedAt: T0 + 540_000, exit: '96', afterFees: true, gotOut: true, taking: { is: 'no' } } });
     expect('value' in now && Number(now.value.result)).toBeCloseTo(-24.5 / 404, 12);
     expect(await w.page.take(LINK, HOW)).toMatchObject({ refused: 'next.shared_over' });
+    expect(await w.taking()).not.toHaveProperty('own');
+    w.state.owner = THEM;
+    expect(await w.taking()).toMatchObject({ is: 'no', own: true });
   });
 });
 
@@ -219,10 +222,11 @@ describe('taking it', () => {
     expect(await w.taking()).toEqual({ is: 'open', worst: null, needsStop: true });
   });
 
-  // Catches: an own trade doubled, an order into a position that is there, and "you hold nothing" said of an account nobody read.
+  // Catches: an own trade doubled, or a permission asked for beside it that changes nothing; an order into a position that is there, and
+  // "you hold nothing" said of an account nobody read.
   it('is refused for one’s own trade, beside a position in that market, without a wallet and while the account can’t be read', async () => {
     w.state.owner = THEM;
-    expect(await w.taking()).toEqual({ is: 'no', words: 'This is your own trade.' });
+    expect(await w.taking()).toEqual({ is: 'no', words: 'This is your own trade.', own: true });
     expect(await w.page.take(LINK, HOW)).toMatchObject({ refused: 'next.shared_own' });
     w.state.owner = null;
     expect(await w.taking()).toMatchObject({ is: 'no' });

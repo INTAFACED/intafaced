@@ -13,6 +13,7 @@ import {
   type VenueOrder,
   type VenuePosition,
 } from '../../../features/trade/plain';
+import type { VenuePreview } from '../../../features/trade/venue-api';
 import type { Draft, Preview } from '../../plug';
 import type { Depth } from './cost';
 import { positionIn, type Facts } from './facts';
@@ -119,6 +120,8 @@ export interface Plan {
   readonly again: (now: Facts) => Refusal | null;
   /** The same review where the exchange itself says at which price it would close the position by force afterwards. Null: at none. */
   readonly ending?: (end: string | null) => Pick<Plan, 'preview' | 'words'>;
+  /** Only for a coin: the same review with what the exchange itself says it takes, or why it can't go. */
+  readonly priced?: (its: VenuePreview) => Pick<Plan, 'preview' | 'words'> | Refusal;
 }
 
 let counter = 0;

@@ -10,6 +10,16 @@ export type WayIn =
 
 export const DESK_PATH = '/trade/futures';
 
+/**
+ * Somebody without an account who opens the app's own address is shown the desk. Once they are in, the new front opens at Home, as it
+ * does for everybody who opens that address, unless they have gone on or picked a market meanwhile.
+ */
+let shownTheDesk = false;
+export function showedTheDesk() {
+  shownTheDesk = true;
+}
+export const cameByTheFrontDoor = () => shownTheDesk && location.pathname + location.search === DESK_PATH;
+
 let open: WayIn | null = null;
 let visits = 0;
 const listeners = new Set<() => void>();

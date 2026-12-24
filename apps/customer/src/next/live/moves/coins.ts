@@ -33,7 +33,7 @@ import type { Allow } from '../access';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { arrived, heldBack } from '../orders/holds';
 import { clock, notSent, refusedAs, shown, type Refusal } from '../orders/words';
-import { asideWords, PAUSED, sizeOf, swapOf, wayOf, type AskFacts } from './coin-ask';
+import { asideWords, PAUSED, sizeOf, swapOf, waitingFor, wayOf, type AskFacts } from './coin-ask';
 import {
   estimate,
   fixed,
@@ -104,6 +104,8 @@ export interface CoinsDeps {
   /** What a person can buy with and sell now, asked for a review: never from what a screen remembers. */
   readonly have: (owner: string, pair: ConvertPair) => Promise<Have | Refusal>;
   readonly glance: Glance;
+  /** What the orders say about one that waits at a price of its own. */
+  readonly waiting: (draft: Draft) => Preview;
   readonly missing: () => readonly Allow[];
   readonly offer: (what: Allow) => NonNullable<Problem['next']>;
   readonly standing: () => Short;
@@ -186,7 +188,9 @@ export function createCoins(deps: CoinsDeps) {
   let asked = 0;
   let last: { owner: string; draft: string; at: number; figures: Figures } | null = null;
 
-  const isMine = (draft: Draft): draft is CoinDraft => isDraft(draft) && glance.isCoin(draft.market);
+  /** One that waits at a price of its own is an order like every other, and belongs to them. */
+  const isMine = (draft: Draft): draft is CoinDraft =>
+    isDraft(draft) && glance.isCoin(draft.market) && (draft.kind === 'market' || (draft.do === 'open' && draft.when !== undefined));
 
   // ---------------------------------------------------------------- what a screen shows
 
@@ -226,6 +230,29 @@ export function createCoins(deps: CoinsDeps) {
     draft: null,
   });
 
+  /** One that waits for a price: the orders judge it, and what they say is put in the words of a swap. */
+  function swapAt(ask: SwapAsk, way: { pair: ConvertPair; side: CoinSide }, have: Have): Swap {
+    const { pair, side } = way;
+    const draft = waitingFor(ask, way, { around: glance.around(pair, side), have });
+    if (!draft) return { ...stops('price', ''), problems: [] };
+    const { problems, size, value, price, fee, arrives } = deps.waiting(draft);
+    const stopping = problems.some((one) => one.weight === 'stops');
+    // The size that stands on the screen is the one that is reviewed.
+    const fixed: Draft = draft.do === 'open' && size !== null ? { ...draft, size: { in: 'base', amount: size } } : draft;
+    return {
+      problems,
+      gives:
+        size === null || value === null ? null : side === 'buy' ? { asset: pair.quote, amount: value } : { asset: pair.base, amount: size },
+      gets: arrives ?? null,
+      worst: side === 'buy' ? value : (arrives?.amount ?? null),
+      price,
+      cost: fee,
+      fee,
+      smallest: null,
+      draft: stopping || size === null ? null : fixed,
+    };
+  }
+
   /** What it would do, from what is known this moment. It asks nobody. */
   function swap(ask: SwapAsk): Swap {
     const pairs = glance.pairs();
@@ -235,8 +262,10 @@ export function createCoins(deps: CoinsDeps) {
     if (isRefusal(way)) return stops('market', way.words);
     const have = glance.have(way.pair);
     if ('why' in have) return stops('account', have.why);
-    const now = swapOf(ask, way, { around: glance.around(way.pair, way.side), have });
-    const why = [...heldNow(way.pair.symbol), ...allowed(way.side)];
+    const now = ask.at === undefined ? swapOf(ask, way, { around: glance.around(way.pair, way.side), have }) : swapAt(ask, way, have);
+    const said = new Set(now.problems.map((one) => one.field));
+    // The orders say themselves that a sale has a fee to agree to.
+    const why = [...heldNow(way.pair.symbol), ...allowed(way.side).filter((one) => !said.has(one.field) || !one.next)];
     return why.length > 0 ? { ...now, problems: [...now.problems, ...why], draft: null } : now;
   }
 

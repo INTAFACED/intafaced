@@ -33,7 +33,7 @@ const NOTHING: Swap = {
 const stop = (field: Problem['field'], words: string, more: Partial<Problem> = {}): Problem => ({ field, words, weight: 'stops', ...more });
 const stopped = (field: Problem['field'], words: string): Swap => ({ ...NOTHING, problems: [stop(field, words)] });
 
-export const ONLY_NOW = 'A coin can only go at the price of now here. It can’t wait for a price of your own.';
+const ONLY_AT = 'An order for a coin can wait for a price of its own, and for nothing else yet.';
 export const PAUSED = 'Buying and selling coins is paused right now.';
 const nothingWords = (base: string): string =>
   `You have no ${base} free to sell in trading. A coin that lies in your own wallet can’t be sold here yet.`;
@@ -70,7 +70,6 @@ export interface AskFacts {
 }
 
 export function swapOf(ask: SwapAsk, { pair, side }: { pair: ConvertPair; side: CoinSide }, facts: AskFacts): Swap {
-  if (ask.at !== undefined) return stopped('price', ONLY_NOW);
   const typed = 'give' in ask ? ask.give : ask.get;
   const amount = typed === 'all' ? null : dec(typed);
   if (typed !== 'all' && (amount === null || amount <= ZERO)) return NOTHING;
@@ -78,6 +77,33 @@ export function swapOf(ask: SwapAsk, { pair, side }: { pair: ConvertPair; side: 
   const [best, limit] = [dec(side === 'buy' ? around.ask : around.bid), dec(around.limit)];
   if (best === null || limit === null || best <= ZERO || limit <= ZERO) return stopped('price', 'Wait for a fresh price.');
   return (side === 'buy' ? buy : sell)({ give: 'give' in ask, amount, pair, best, limit }, facts);
+}
+
+/**
+ * The same for a price of the person's own: the draft that waits for it. The orders judge that one, so a form and a sentence follow the
+ * same rules. A sale by what it should bring counts both fees, as if it waited.
+ */
+export function waitingFor(ask: SwapAsk, { pair, side }: { pair: ConvertPair; side: CoinSide }, facts: AskFacts): CoinDraft | null {
+  const typed = 'give' in ask ? ask.give : ask.get;
+  const [amount, at] = [typed === 'all' ? null : dec(typed), dec(ask.at)];
+  if (at === null || at <= ZERO || (typed !== 'all' && (amount === null || amount <= ZERO))) return null;
+  const market = pair.symbol;
+  const order = { market, kind: 'limit', price: str(at), stop: 'none', target: 'none' } as const;
+  if (side === 'buy') {
+    const size =
+      amount === null
+        ? { in: 'free' as const, amount: '1' }
+        : { in: 'give' in ask ? ('quote' as const) : ('base' as const), amount: str(amount) };
+    return { do: 'open', side: 'long', size, ...order };
+  }
+  const { coin } = facts.have;
+  if (amount === null) return { do: 'close', market, share: '1', kind: 'limit', price: str(at) };
+  const bps = add(dec(facts.around.venueBps) ?? ZERO, dec(facts.around.ownBps) ?? ZERO);
+  const wants = 'give' in ask ? amount : div(amount, mul(at, sub(ONE, div(bps, dec('10000')!, 'ceil')), 'floor'), 'ceil');
+  const size = 'give' in ask ? downTo(wants, pair.lotSize) : upTo(wants, pair.lotSize);
+  if (size >= downTo(coin, pair.lotSize) && wants <= coin) return { do: 'close', market, share: '1', kind: 'limit', price: str(at) };
+  // The size itself, so that nothing is lost when it is turned into a share and back.
+  return { do: 'open', side: 'short', size: { in: 'base', amount: str(size) }, ...order };
 }
 
 interface Typed {
@@ -212,8 +238,7 @@ const NO_EXITS = 'A coin you own has no stop or target here yet. Leave them out.
 /** How much of the coin a draft is about. It refuses whatever our service can't do exactly as it is asked. */
 export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: AskFacts): { side: CoinSide; size: Scaled } | Refusal {
   const cant = (words: string) => refusal('next.not_for_coins', words);
-  if (draft.kind !== 'market') return cant(ONLY_NOW);
-  if (draft.wait !== undefined) return cant('An order for a coin can’t wait here yet.');
+  if (draft.kind !== 'market' || draft.wait !== undefined) return cant(ONLY_AT);
   const [best, limit] = [dec(draft.do === 'open' ? around.ask : around.bid), dec(around.limit)];
   if (best === null || limit === null || best <= ZERO || limit <= ZERO)
     return refusal('next.price_unread', 'The price can’t be read right now. Nothing was sent.');
@@ -230,7 +255,7 @@ export function sizeOf(draft: CoinDraft, pair: ConvertPair, { around, have }: As
   }
   if (draft.side !== 'long') return cant('You can only sell a coin you own. A bet on a falling price goes through its futures market.');
   if (draft.stop !== 'none' || draft.target !== 'none') return cant(NO_EXITS);
-  if (draft.when !== undefined || (draft.lasts !== undefined && draft.lasts !== 'now or never')) return cant(ONLY_NOW);
+  if (draft.when !== undefined || (draft.lasts !== undefined && draft.lasts !== 'now or never')) return cant(ONLY_AT);
   if (draft.closesOnly || (draft.leverage !== undefined && dec(draft.leverage) !== ONE))
     return cant('A coin is bought with your own money only: no leverage, and nothing to close.');
   const amount = dec(draft.size.amount);

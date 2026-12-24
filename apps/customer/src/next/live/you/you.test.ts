@@ -1,0 +1,182 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ApiClient } from '../../../shared/api';
+import type { Notification } from '../../../features/notifications/screen/notify-api';
+import type { Answer as Said } from '../../plug/person';
+import { devices, reach, security, type Facts } from './facts';
+import { messageOf } from './inbox';
+import { createOrders } from './orders';
+import type { Reads } from './reads';
+
+type Some<T> = T extends readonly (infer U)[] ? readonly Some<U>[] : T extends object ? { [K in keyof T]?: Some<T[K]> } : T;
+/** As much of an answer as the code under test reads, and each field of it checked. */
+function partial<T>(one: Some<T>): T;
+function partial(one: unknown): unknown {
+  return one;
+}
+const ME = '018f3b7a-0000-7000-8000-000000000001';
+type Safe = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted'>;
+function facts(passkeys = 0, asks = false, authenticator = false): Safe {
+  return partial<Safe>({
+    factors: {
+      password: true,
+      passkeys: { count: passkeys },
+      authenticator: { on: authenticator },
+      recoveryCodesLeft: authenticator ? 8 : 0,
+    },
+    methods: { password: true, emailCode: { on: true, address: 'somebody@example.com', proved: true }, wallets: [] },
+    passkeys: {
+      secondStep: asks,
+      passkeys: Array.from({ length: passkeys }, (_, at) => ({
+        credentialId: `key-${at}`,
+        label: `Laptop ${at}`,
+        createdAt: '2026-12-01T00:00:00Z',
+      })),
+    },
+    totp: { enabled: authenticator, label: null, enrolledAt: null, recoveryCodesLeft: authenticator ? 8 : 0 },
+    idle: { own: { idleSeconds: null }, range: { minSeconds: 900, maxSeconds: 7_776_000 } },
+    trusted: { check: 'off', devices: [], waiting: [] },
+  });
+}
+function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} })) {
+  const sent: { path: string; input: Record<string, unknown> }[] = [];
+  const call = async (record: { path?: string }, input: Record<string, unknown>) => {
+    const path = String(record.path);
+    sent.push({ path, input });
+    return answer(path, input);
+  };
+  const api = partial<ApiClient>({ call: call as ApiClient['call'] });
+  const reads = new Proxy({} as Reads, {
+    get: (_, name: keyof Facts) => ({
+      now: { read: () => (name in now ? { value: now[name] } : { missing: 'unread', why: 'Not read.' }) },
+      again: () => undefined,
+    }),
+  });
+  return { sent, ...createOrders({ api: () => api, userId: () => ME, reads, standing: () => null }) };
+}
+const asked = (answer: Said) => {
+  if (answer.result !== 'asks') throw new Error(`it answered ${JSON.stringify(answer)}`);
+  return answer.ask;
+};
+afterEach(() => vi.useRealTimers());
+
+describe('how safe an account is', () => {
+  // Catches: "only you get in" told to somebody whose mailed code or password alone still opens the account.
+  it('is held by a passkey only once every sign-in asks for it', () => {
+    const open = (f: Safe) =>
+      reach(f)
+        .filter(({ gets, of }) => of !== 'device' && gets.length > 0)
+        .map(({ of }) => of);
+    expect(open(facts())).toEqual(['mail', 'password']);
+    expect(open(facts(1))).toEqual(['mail', 'password']);
+    expect(open(facts(1, true))).toEqual([]);
+    expect(open(facts(0, false, true))).toEqual([]);
+    // the service's own switch counts for nothing without a passkey behind it
+    expect(open(facts(0, true))).toEqual(['mail', 'password']);
+    expect(security(facts(0, true)).asksForPasskey).toBe(false);
+  });
+
+  // Catches: the whole mail address on a screen that somebody shares or films.
+  it('shows only a part of the mail address', () => {
+    expect(security(facts()).ways.find(({ kind }) => kind === 'mailed code')?.words).toBe('so•••@example.com');
+  });
+
+  // Catches: the device in the person's hand offered as one to sign out, or a stranger's new sign-in told as theirs.
+  it('knows this device from the others, and a sign-in nobody has answered for', () => {
+    const session = (id: string, isCurrent: boolean) => ({
+      familyId: id,
+      isCurrent,
+      userAgent: null,
+      device: null,
+      lastUsedAt: '2026-12-24T10:00:00Z',
+      country: 'XX',
+    });
+    const { list } = devices(
+      partial<Facts['sessions']>({ sessions: [session('a', true), session('b', false)] }),
+      partial<Facts['trusted']>({
+        check: 'on',
+        waiting: [],
+        devices: [{ id: 'd', label: 'Firefox', current: false, newSignIn: true, trustedUntil: null, lastSeenAt: '2026-12-24T10:00:00Z' }],
+      }),
+    );
+    expect(list.filter(({ here }) => here).map(({ id }) => id)).toEqual(['a']);
+    expect(list.filter(({ unseen }) => unseen).map(({ id }) => id)).toEqual(['known:d']);
+    expect(list.every(({ country }) => country === null)).toBe(true);
+  });
+});
+
+describe('a change to the account', () => {
+  // Catches: everything frozen, or a way in taken away, by whoever holds the open page, without any proof that it is them.
+  it('sends nothing before the proof, and takes one proof for one change', async () => {
+    const { sent, do: run, prove } = orders(facts(1));
+    for (const order of [
+      { do: 'freeze', why: 'my own reasons' },
+      { do: 'someone got in' },
+      { do: 'remove way in', id: 'key-0' },
+      { do: 'ask for my passkey', on: false },
+      { do: 'rename passkey', id: 'key-0', label: 'Phone' },
+    ] as const)
+      asked(await run(order));
+    expect(sent).toEqual([]);
+
+    const ask = asked(await run({ do: 'freeze', why: 'someone got in' }));
+    expect(await prove(ask, { with: 'mailed code', code: '123456' })).toMatchObject({ result: 'refused' });
+    expect(await prove(ask, { with: 'password', code: '' })).toMatchObject({ result: 'refused' });
+    expect(sent).toEqual([]);
+    expect(await prove(ask, { with: 'password', code: 'a long password' })).toMatchObject({ result: 'done' });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.input).toEqual({ reason: 'compromise', password: 'a long password' });
+    expect(await prove(ask, { with: 'password', code: 'a long password' })).toMatchObject({ result: 'refused' });
+    expect(sent).toHaveLength(1);
+  });
+
+  // Catches: a proof that lies open on a screen for an hour and still freezes or opens something.
+  it('takes no proof that came too late', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-24T10:00:00Z') });
+    const { sent, do: run, prove } = orders(facts(1));
+    const ask = asked(await run({ do: 'freeze', why: 'a break' }));
+    vi.advanceTimersByTime(6 * 60_000);
+    expect(await prove(ask, { with: 'password', code: 'a long password' })).toMatchObject({ result: 'refused' });
+    expect(sent).toEqual([]);
+  });
+
+  // Catches: "nothing changed" told about a freeze whose answer was lost on the way: it may stand.
+  it('says that a lost answer may have happened', async () => {
+    const { do: run, prove } = orders(facts(), () => ({ ok: false, reason: 'unreachable', message: '' }));
+    const ask = asked(await run({ do: 'freeze', why: 'my own reasons' }));
+    expect(await prove(ask, { with: 'password', code: 'a long password' })).toMatchObject({ result: 'unanswered' });
+  });
+
+  // Catches: somebody without a second factor who freezes and only then learns that they can't open it again.
+  it('says before a freeze that nobody without a second factor can end it', () => {
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('can’t open it again yourself');
+    expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain('can’t open it again yourself');
+  });
+});
+
+describe('what happened while somebody was away', () => {
+  const fill = (params: Record<string, unknown>) =>
+    messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind: 'trade.fill',
+        title: 'Practice · Order filled',
+        body: 'the service’s own words.',
+        severity: 'info',
+        readAt: null,
+        createdAt: '2026-12-24T10:00:00Z',
+        params,
+      }),
+    );
+  // Catches: a stop told as an ordinary order, or an amount that isn't the one that was filled.
+  it('tells a fill with its own figures, and a stop as a stop', () => {
+    expect(fill({ symbol: 'BTC-PERP', side: 'buy', qty: '0.00125', price: '96250.5' })).toMatchObject({
+      title: 'BTC: order filled',
+      words: 'Bought 0.00125 BTC at 96,250.5.',
+      about: 'order',
+      market: 'BTC-PERP',
+    });
+    expect(fill({ symbol: 'BTC-PERP', side: 'sell', qty: '1', price: '90000', exit: 'stop_loss' }).title).toBe('BTC: stop hit');
+    // without its figures the service's own words stand
+    expect(fill({ symbol: 'BTC-PERP' })).toMatchObject({ title: 'Order filled', words: 'The service’s own words.' });
+  });
+});

@@ -42,6 +42,8 @@ export interface Ask {
   readonly until: Time;
   /** Only while setting up an authenticator: the code to scan (`otpauth://…`) and to type. */
   readonly setup?: Secret;
+  /** A second proof that belongs to the same press: the code of the authenticator that is being replaced. */
+  readonly also?: 'authenticator' | 'recovery code';
   /** Practice only: what to type here. The live engine never fills it. */
   readonly tip?: string;
 }
@@ -206,6 +208,10 @@ export interface Security {
   recoveryCodesLeft: number | null;
   /** In our real mails, so that a false one stands out. Only here, never at the door. */
   mailWord: string | null;
+  /** On: signing in with a password or a mailed code asks for the passkey too. Without it a passkey is only one more way in. */
+  asksForPasskey: boolean;
+  /** On: a device that was never here has to answer a mailed code first. Not every place has it on, so never say it without reading it. */
+  knowsDevices: boolean;
   /** On: nothing about sign-in can change. Ends at `until` once an unlock was asked for. */
   lock: { on: boolean; until: Time | null };
   /** Signed out after this many seconds without use. `range` is what may be chosen. */
@@ -350,6 +356,8 @@ export type PersonOrder =
   | { do: 'change password'; now: string; next: string }
   | { do: 'add passkey'; label: string }
   | { do: 'rename passkey'; id: string; label: string }
+  /** Every sign-in asks for the passkey too: the step that makes it a lock. */
+  | { do: 'ask for my passkey'; on: boolean }
   | { do: 'add authenticator' }
   | { do: 'replace authenticator' }
   | { do: 'new recovery codes' }
@@ -422,7 +430,11 @@ export interface Person {
   before(order: PersonOrder): Before;
   do(order: PersonOrder): Promise<Answer>;
   /** Answers an `Ask`. A wrong code is `refused` and the ask stays open; after too many it is over. */
-  prove(ask: Ask, proof: { with: Proof; code?: string }): Promise<Answer>;
+  prove(ask: Ask, proof: { with: Proof; code?: string; also?: string }): Promise<Answer>;
   /** "Send it again", for an ask that sent a code. */
   again(ask: Ask): Promise<Answer>;
 }
+
+/** What an engine really has of it. What `can` refuses isn't offered anywhere: no room and no command shows a press that does nothing. */
+export type PersonHere = Pick<Person, 'me' | 'standing' | 'security' | 'devices' | 'reach' | 'happened' | 'before' | 'do' | 'prove' | 'again'> &
+  Partial<Person> & { can(what: PersonOrder['do']): boolean };

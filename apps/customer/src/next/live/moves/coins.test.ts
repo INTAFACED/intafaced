@@ -471,14 +471,26 @@ describe('what a person types', () => {
     expect(await refusedBy(w.tab(), nearly.draft!)).toBe('reviewed');
   });
 
+  it('leaves one that waits for a price of its own to the orders, and shows the size they will review', () => {
+    const ask: SwapAsk = { from: 'USDC', to: 'BTC', give: '100', at: '40000' };
+    expect(swap(ask)).toMatchObject({
+      gives: { asset: 'USDC', amount: '100' },
+      gets: { asset: 'BTC', amount: '0.002499' },
+      price: '40000',
+      problems: [],
+      draft: { do: 'open', market: 'BTC-USDC', side: 'long', size: { in: 'base', amount: '0.0025' }, kind: 'limit', price: '40000' },
+    });
+    w.state.waits = 'That price is on the other side of the market.';
+    expect(swap(ask)).toMatchObject({ problems: [{ words: w.state.waits }], draft: null });
+    // Not a price yet: nothing to say, and nothing to send.
+    expect(swap({ ...ask, at: '0' })).toMatchObject({ problems: [], draft: null });
+  });
+
   it('names what can’t be done in one sentence', () => {
     const words = (ask: SwapAsk) => swap(ask).problems.map((one) => one.words);
     expect(words({ from: 'BTC', to: 'ETH', give: '1' })).toEqual(['This goes through USDC: sell your BTC first, then buy ETH.']);
     expect(words({ from: 'USDC', to: 'AAPL', give: '1' })).toEqual(['You can’t buy or sell AAPL here to own it.']);
     expect(words({ from: 'USDC', to: 'OLD', give: '1' })).toEqual(['OLD can’t be bought or sold right now.']);
-    expect(words({ from: 'USDC', to: 'BTC', give: '100', at: '40000' })).toEqual([
-      'A coin can only go at the price of now here. It can’t wait for a price of your own.',
-    ]);
     expect(words({ from: 'USDC', to: 'BTC', give: '3' })).toEqual(['The smallest buy is about 10.00 USDC now.']);
     expect(words({ from: 'USDC', to: 'BTC', give: '5000' })).toEqual(['You have 1,000.00 USDC to buy with.']);
     expect(words({ from: 'BTC', to: 'USDC', give: '2' })).toEqual(['You have 0.5 BTC free to sell.']);

@@ -1,17 +1,8 @@
-/** What the front uses of the day around it: the market, a person's lists and price alerts. What it doesn't read yet says so. */
-import type { Live, Refused } from '../plug';
+/** What the front uses of the day around it: the market, a person's lists, price alerts and what they were told. */
 import type { MarketsPart } from '../plug/markets';
 import { derive, type Store } from './store';
 
-const NOT_HERE = 'Not read here yet.';
-const REFUSED: Refused = { refused: 'next.not_here', words: 'This page can’t do that.' };
-const nothing = { is: 'unknown', why: NOT_HERE } as const;
-const unread: Live<never> = { read: () => nothing, watch: () => () => undefined };
-
-export function createDaily({
-  userId,
-  ...read
-}: { readonly userId: Store<string | null> } & Omit<MarketsPart, 'may' | 'inbox'>): MarketsPart {
+export function createDaily({ userId, ...read }: { readonly userId: Store<string | null> } & Omit<MarketsPart, 'may'>): MarketsPart {
   const may: MarketsPart['may'] = derive((get) => {
     const own = get(userId) !== null;
     const kept = own ? ('account' as const) : ('sign in' as const);
@@ -21,9 +12,5 @@ export function createDaily({
       at: 0,
     };
   });
-  return {
-    ...read,
-    may,
-    inbox: { ...unread, mark: async () => REFUSED, older: async () => false, arrives: () => () => undefined },
-  };
+  return { ...read, may };
 }
