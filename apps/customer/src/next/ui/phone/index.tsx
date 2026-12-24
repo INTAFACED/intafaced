@@ -16,7 +16,7 @@ import { dealOfPage, pressedIn } from '../columns/landed.ts';
 import { Would, WouldIs } from '../glass/would.ts';
 import { Dock, type Room } from './dock.tsx';
 import { PhoneHome } from './home.tsx';
-import { Opens, tellOpen, type Any, type Open } from './opens.ts';
+import { Opens, staysUnder, tellOpen, type Any, type Open } from './opens.ts';
 import { Pin } from './pin.tsx';
 import { Pool } from './pool.tsx';
 import { ActivityRoom, MarketsRoom, MoneyRoom } from './rooms.tsx';
@@ -30,22 +30,6 @@ import './feel.css';
 import './narrow.css';
 
 let ids = 1;
-const FORM = new Set<Any['k']>([
-  'swap',
-  'trade',
-  'taken',
-  'exit',
-  'margin',
-  'close',
-  'sell',
-  'send',
-  'shift',
-  'people',
-  'suresell',
-  'sure',
-  'suremoney',
-  'markets',
-]);
 /** Pages that are rooms here: they are walked to, not laid over the one you are in. */
 const roomOf = (p: Any): Room | null =>
   p.k === 'home' || p.k === 'money' || p.k === 'activity' ? p.k : p.k === 'markets' && !p.buy ? 'markets' : null;
@@ -242,14 +226,14 @@ export default function Phone({ plug, at, leave, out, href, elsewhere, under = f
         // The same trade under its own address: nothing moves.
         if (page.k === 'deal' && stands?.page.k === 'deal' && stands.page.market === page.market)
           return s.map((x) => (x === stands ? { ...x, page } : x));
-        const opener = keep[from]?.page.k,
-          replace =
-            (page.k === 'done' || page.k === 'move' || page.k === 'sold') &&
-            (opener === 'sure' || opener === 'suremoney' || opener === 'suresell');
-        // What was sent is over: its form goes away under it, so that putting the receipt away leads back to where it began.
-        let cut = replace ? from : from + 1;
-        if (replace) while (cut > 0 && FORM.has(keep[cut - 1]!.page.k)) cut--;
-        const base = keep.slice(0, cut);
+        const base = keep.slice(
+          0,
+          staysUnder(
+            keep.map((x) => x.page),
+            from,
+            page,
+          ),
+        );
         if (base.at(-1) && JSON.stringify(base.at(-1)!.page) === JSON.stringify(page)) return s;
         // What it takes the place of goes down while it comes up.
         const stays = new Set(base.map((x) => x.id));
