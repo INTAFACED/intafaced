@@ -399,24 +399,35 @@ function runHost(stateDir) {
   let runGc = null;
   try {
     v8.setFlagsFromString('--expose_gc');
-    v8.setFlagsFromString('--optimize_for_size');
     const fn = vm.runInNewContext('typeof gc === "function" ? gc : null');
     if (typeof fn === 'function') runGc = fn;
   } catch {}
   let idleGcTimer = null;
+  const compactHeap = () => {
+    if (!runGc || shuttingDown) return;
+    try {
+      runGc();
+      runGc();
+    } catch {}
+  };
   const scheduleIdleGc = () => {
     if (!runGc || shuttingDown) return;
     if (idleGcTimer) realClearTimeout(idleGcTimer);
     idleGcTimer = realSetTimeout(() => {
       idleGcTimer = null;
-      if (shuttingDown) return;
-      try {
-        runGc();
-        runGc();
-      } catch {}
-    }, 3_000);
+      compactHeap();
+    }, 2_000);
     idleGcTimer.unref?.();
   };
+  if (runGc) {
+    // Reclaim excess free V8 heap pages if idle/post-burst fragmentation exceeds 32 MB.
+    const periodicTrim = realSetInterval(() => {
+      if (shuttingDown) return;
+      const { heapTotal, heapUsed } = process.memoryUsage();
+      if (heapTotal - heapUsed > 32 * 1024 * 1024) compactHeap();
+    }, 45_000);
+    periodicTrim.unref?.();
+  }
 
   const loadHelperModules = () => {
     helperModulesPromise ??= Promise.all([

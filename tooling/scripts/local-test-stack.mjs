@@ -661,8 +661,8 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     }
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
     const planned = collectPlannedHostUnits(sec, requiredUnit);
-    const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 320);
-    const v8Flags = `--max-semi-space-size=4${Number.isFinite(maxOldMb) && maxOldMb >= 128 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
+    const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
+    const v8Flags = `--max-semi-space-size=4${Number.isFinite(maxOldMb) && maxOldMb >= 256 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
     const hostBase = {
       ...baseEnv(),
       NODE_OPTIONS: [process.env.NODE_OPTIONS, v8Flags].filter(Boolean).join(' '),
@@ -693,7 +693,14 @@ async function ensureHost(requiredUnit = null, secrets = null) {
 
 async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
   const host = await ensureHost({ name, env }, secrets);
-  const res = await hostRequest(hostSocketPath(STATE), 'POST', '/start', { name, kind, entry, env, helperArgs }, 90_000);
+  let res;
+  try {
+    res = await hostRequest(hostSocketPath(STATE), 'POST', '/start', { name, kind, entry, env, helperArgs }, 90_000);
+  } catch (err) {
+    fail(
+      `${name} failed to reach host (${err instanceof Error ? err.message : String(err)}). Host log ${path.join(P.logs, 'host.log')}:\n${logTail('host')}`,
+    );
+  }
   if (res.status !== 200 || !res.body?.ok) {
     fail(
       `${name} failed to start in host: ${res.body?.error ?? `status ${res.status}`}. Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`,
