@@ -222,7 +222,7 @@ function List({ box, pasted }: { box: Box; pasted: { current: boolean } }) {
             if (!e.target.value) pasted.current = false;
             box.field.onChange(e);
           }}
-          placeholder={p.look ? 'Search, trade or paste a public address' : 'Search or type a trade'}
+          placeholder="Search, trade or paste a public address"
         />
         {s.ghost && (
           <button tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => c.take()}>

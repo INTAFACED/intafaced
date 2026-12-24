@@ -114,3 +114,16 @@ it('says after a review that was never sent that there is nothing to undo', () =
   expect(box.read().rows.map((r) => r.title)).toContain('“Close half of ETH” can’t be undone');
   expect(told).not.toHaveBeenCalled();
 });
+
+// Catches: a public address pasted into ⌘K finding nothing on the real desk, which can't show another account itself.
+it('opens a pasted public address on the page that shows it, and keeps it out of what a server sees', () => {
+  const address = `0x${'aB'.repeat(20)}`,
+    opened = vi.fn();
+  vi.stubGlobal('window', { open: opened });
+  const box = new Command(plug, { here: () => 'ETH-PERP', open: () => undefined });
+  box.open();
+  expect(box.paste(address, true)).toBe(true);
+  expect(box.read().rows.map((r) => [r.title, r.note])).toEqual([['See this account', '0xaBaB…aBaB, read only']]);
+  box.run(box.read().rows[0]);
+  expect(opened.mock.calls).toEqual([[`/walk-away#${address}`, '_blank', 'noopener,noreferrer']]);
+});

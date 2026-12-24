@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { noteJobIdle, wakeJob } from '../futures/job-host.js';
 import type { Principal } from '@intafaced/auth';
 import type { OwnAgentPlanView, OwnAgentRules } from '@intafaced/contracts/trade-own-agents-procedures';
 import { VenueRefusalError, type UserVenue, type UserVenuePosition } from '@intafaced/venue-contracts';
@@ -203,7 +202,6 @@ export class OwnAgentPlans {
     });
     if (!started) return planView(await this.own(principal, agentId));
     await this.note(started, 'started', String(started.rev));
-    wakeJob('trade.own_agent_plan_tick');
     return planView(started);
   }
 
@@ -273,12 +271,7 @@ export class OwnAgentPlans {
   }
 
   async tick(): Promise<void> {
-    const due = await this.deps.store.due(this.deps.now());
-    if (due.length === 0) {
-      noteJobIdle(15_000);
-      return;
-    }
-    for (const plan of due) {
+    for (const plan of await this.deps.store.due(this.deps.now())) {
       try {
         await this.step(plan);
       } catch (error) {

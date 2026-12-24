@@ -10,8 +10,10 @@ test network, so the app and `svc-trade` work with it as with any outside exchan
   signed, and gives them back if they can't be paid. `@intafaced/venue-sim` watches the chain and pays, and it accepts only an
   Anvil node on this machine. Each payment is on disk before it is sent, so a restart never pays one twice. Without such a chain
   nothing can leave.
-- **Coins** (`src/coins.ts`) are bought and sold at once, on the live book of the coin's own future: of most of them the real
-  exchange has no market of the coin itself. An order for a coin never waits. The dollars and the coin are written under one key.
+- **Coins** (`src/coins.ts`) are bought and sold on the live book of the coin's own future: of most of them the real exchange has no
+  market of the coin itself. An order for one fills at once or waits at its price, by the exchange's rules for coins: a purchase that
+  waits holds its whole price in dollars, a sale holds the coin, and what waited pays the lower fee. The exchange takes no stop and no
+  target for a coin, so there is none here. The dollars and the coin are written under one key.
 - **What futures made** is the account's worth less what was put into it. A coin, a deposit and a withdrawal are never a gain or a
   loss there.
 - **Its fees aren't ours.** `svc-trade` posts, collects, sweeps and compares no builder fee of an exchange that says it is

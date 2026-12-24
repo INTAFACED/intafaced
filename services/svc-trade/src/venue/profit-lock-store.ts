@@ -214,12 +214,7 @@ const offerOf = (r: OfferRow): ProfitLockOffer => ({
   publishedAt: r.published_at,
 });
 
-const EMPTY_CACHE_MS = 30_000;
-
 export class SqlProfitLockStore implements ProfitLockStore {
-  private allEmptyUntil = 0;
-  private unpublishedEmptyUntil = 0;
-
   constructor(private readonly sql: Sql) {}
 
   async get({ userId, venueId, owner }: ProfitLockAccount) {
@@ -231,7 +226,6 @@ export class SqlProfitLockStore implements ProfitLockStore {
   }
 
   async save(s: ProfitLockSave) {
-    this.allEmptyUntil = 0;
     const rows = LockRow.array().parse(
       await this.sql`
       INSERT INTO trade.user_venue_profit_locks
@@ -253,12 +247,9 @@ export class SqlProfitLockStore implements ProfitLockStore {
   }
 
   async all() {
-    if (Date.now() < this.allEmptyUntil) return [];
-    const rows = LockRow.array()
+    return LockRow.array()
       .parse(await this.sql`SELECT * FROM trade.user_venue_profit_locks ORDER BY created_at LIMIT 5000`)
       .map(lockOf);
-    if (rows.length === 0) this.allEmptyUntil = Date.now() + EMPTY_CACHE_MS;
-    return rows;
   }
 
   async rollWeek({ lockId, from, to, at }: ProfitLockRoll) {
@@ -272,7 +263,6 @@ export class SqlProfitLockStore implements ProfitLockStore {
   }
 
   async claimOffer(o: Omit<ProfitLockOffer, 'publishedAt' | 'state'>) {
-    this.unpublishedEmptyUntil = 0;
     const rows = OfferRow.array().parse(
       await this.sql`
       INSERT INTO trade.user_venue_profit_lock_offers
@@ -305,15 +295,12 @@ export class SqlProfitLockStore implements ProfitLockStore {
   }
 
   async unpublished(limit: number) {
-    if (Date.now() < this.unpublishedEmptyUntil) return [];
-    const rows = OfferRow.array()
+    return OfferRow.array()
       .parse(
         await this.sql`
         SELECT * FROM trade.user_venue_profit_lock_offers WHERE published_at IS NULL ORDER BY created_at LIMIT ${limit}`,
       )
       .map(offerOf);
-    if (rows.length === 0) this.unpublishedEmptyUntil = Date.now() + EMPTY_CACHE_MS;
-    return rows;
   }
 
   async markPublished(offerKey: string, at: Date) {

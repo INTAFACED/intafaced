@@ -52,7 +52,6 @@ export function createPostgresNotifyRepository(sql: Sql, schema = 'quant'): Noti
   const marks = relation(schema, 'alert_fills');
   const query = <T>(text: string, params: readonly unknown[]): Promise<T[]> => sql.unsafe(text, params as never[]);
   const COLUMNS = 'id, account_id, strategy_id, strategy_version, template, write_key, created_at';
-  let emptySweepUntil = 0;
   return {
     async settings({ accountId, strategyId }) {
       const rows = await query<{ channels: unknown; updated_at: Date | string }>(
@@ -72,14 +71,12 @@ export function createPostgresNotifyRepository(sql: Sql, schema = 'quant'): Noti
       return { channels: channelsOf(rows[0]!.channels), updatedAt: iso(rows[0]!.updated_at) };
     },
     async createAlert(input) {
-      emptySweepUntil = 0;
       await query(
         `INSERT INTO ${alerts} (id, account_id, strategy_id, strategy_version, template, write_key)
          VALUES ($1, $2::uuid, $3, $4, $5, $6)
          ON CONFLICT (account_id, write_key) DO NOTHING`,
         [randomUUID(), input.accountId, input.strategyId, input.strategyVersion, input.template, input.key],
       );
-      emptySweepUntil = 0;
       const rows = await query<AlertSql>(`SELECT ${COLUMNS} FROM ${alerts} WHERE account_id = $1::uuid AND write_key = $2`, [
         input.accountId,
         input.key,
@@ -94,12 +91,10 @@ export function createPostgresNotifyRepository(sql: Sql, schema = 'quant'): Noti
       return rows.map(alertOf);
     },
     async sweepAlerts({ after, limit }) {
-      if (after === null && Date.now() < emptySweepUntil) return [];
       const rows = await query<AlertSql>(`SELECT ${COLUMNS} FROM ${alerts} WHERE ($1::text IS NULL OR id > $1) ORDER BY id LIMIT $2`, [
         after,
         limit,
       ]);
-      if (after === null) emptySweepUntil = rows.length === 0 ? Date.now() + 30_000 : 0;
       return rows.map(alertOf);
     },
     async announced({ alertId, runId }) {

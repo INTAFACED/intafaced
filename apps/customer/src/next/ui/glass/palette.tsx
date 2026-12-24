@@ -30,7 +30,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
-import { baseOf, coinOf, idOf, known, marketOf, needs, whereOf, type Page } from '../columns/trail.ts';
+import { baseOf, coinOf, idOf, known, marketOf, needs, waitsFor, whereOf, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
@@ -861,7 +861,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
                           onPointerDown={(e) => e.preventDefault()}
                           onClick={() => take(on)}
                         >
-                          {on.verb ?? verb(on)}
+                          {on.verb ?? verb(on, plug)}
                           <kbd>↵</kbd>
                         </button>
                         {on.more.length ? (
@@ -899,7 +899,7 @@ const firstOf = (all: readonly Entry[], i: number, text: string): number => {
   const next = all[i]?.off && !/\s/.test(text.trim()) ? all.findIndex((e) => !e.off && e.row?.thing.is === 'market') : -1;
   return next >= 0 ? next : i;
 };
-const verb = (e: Entry): string => {
+const verb = (e: Entry, plug: Plug): string => {
   const p = e.page;
   return e.say
     ? 'Say it'
@@ -908,7 +908,7 @@ const verb = (e: Entry): string => {
       : p?.k === 'exit'
         ? `Set a ${p.what}`
         : p?.k === 'move'
-          ? 'Enter code'
+          ? waitsFor(plug, p.id)
           : p?.k === 'sure' || p?.k === 'suremoney' || p?.k === 'suresell'
             ? 'Review'
             : p?.k === 'people'

@@ -1,5 +1,4 @@
 import type { z } from 'zod';
-import { noteJobIdle, wakeJob } from '../futures/job-host.js';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
@@ -338,7 +337,6 @@ export class RecurringBuys {
       const at = this.deps.now();
       if (await this.deps.store.setStatus({ ruleId: rule.ruleId, status: 'active', reason: null, at, from: ['signing'] })) {
         await this.deps.store.setNextRun({ ruleId: rule.ruleId, from: null, to: at, at });
-        wakeJob('trade.recurring_buy_tick');
       }
       rule = await this.stored(rule.ruleId);
     }
@@ -510,7 +508,6 @@ export class RecurringBuys {
         if (next <= at.getTime()) next += Math.ceil((at.getTime() - next + 1) / period) * period;
         await this.deps.store.setNextRun({ ruleId: now.ruleId, from: now.nextRunAt, to: new Date(next), at });
         await this.deps.store.setStatus({ ruleId: now.ruleId, status: 'active', reason: null, at, from: ['paused'] });
-        wakeJob('trade.recurring_buy_tick');
       } else if (!LIVE.includes(now.status)) {
         throw new RecurringError('This recurring buy is not paused; nothing was resumed', 'trade.recurring_not_paused');
       }
@@ -586,11 +583,7 @@ export class RecurringBuys {
 
   tickAll(): Promise<void> {
     return this.rt.tickEach({
-      list: async () => {
-        const rows = await this.deps.store.live();
-        if (rows.length === 0) noteJobIdle(30_000);
-        return rows;
-      },
+      list: () => this.deps.store.live(),
       idOf: (r) => r.ruleId,
       find: (id) => this.deps.store.find(id),
       isLive: (r) => LIVE.includes(r.status),

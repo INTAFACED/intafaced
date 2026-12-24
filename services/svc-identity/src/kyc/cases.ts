@@ -102,12 +102,6 @@ interface CaseRow {
   note_visible: boolean;
 }
 
-const KYC_RELAY_EMPTY_CACHE_MS = 15_000;
-const TX_SETTLE_GUARD_MS = 2_000;
-let kycRelayDirtyEpoch = 0;
-let kycRelayLastWriteAt = 0;
-const kycRelayEmptyBySql = new WeakMap<Sql, { until: number; epoch: number }>();
-
 export async function openKycCase(tx: Queryable, record: { id: string; userId: string; tier: string; createdAt: Date }): Promise<string> {
   const [previous] = await tx<Array<{ id: string }>>`
     SELECT c.id FROM kyc_cases c JOIN kyc_records r ON r.id = c.record_id
@@ -119,8 +113,6 @@ export async function openKycCase(tx: Queryable, record: { id: string; userId: s
     VALUES (${record.userId}, ${record.id}, ${previous?.id ?? null}, 'submitted', 1, ${record.createdAt}, ${record.createdAt})
     RETURNING id`;
   await tx`INSERT INTO kyc_case_events (case_id, version, state, at) VALUES (${opened!.id}, 1, 'submitted', ${record.createdAt})`;
-  kycRelayDirtyEpoch += 1;
-  kycRelayLastWriteAt = Date.now();
   return opened!.id;
 }
 
@@ -182,8 +174,6 @@ export async function rejectKycCase(
     decided_at = ${decision.at}, updated_at = ${decision.at} WHERE id = ${row.id}`;
   await tx`INSERT INTO kyc_case_events (case_id, version, state, reason_code, at)
     VALUES (${row.id}, ${version}, 'rejected', ${decision.reasonCode}, ${decision.at})`;
-  kycRelayDirtyEpoch += 1;
-  kycRelayLastWriteAt = Date.now();
   return row.id;
 }
 
@@ -285,19 +275,8 @@ export interface KycCaseRelayDeps {
 }
 
 export async function relayKycCaseEvents(deps: KycCaseRelayDeps, limit = 50): Promise<number> {
-  const cached = kycRelayEmptyBySql.get(deps.sql);
-  if (cached && cached.epoch === kycRelayDirtyEpoch && Date.now() < cached.until) return 0;
-  const startEpoch = kycRelayDirtyEpoch;
   const due = await deps.sql<Array<{ case_id: string }>>`
     SELECT case_id FROM kyc_case_events WHERE published_at IS NULL GROUP BY case_id ORDER BY min(at), case_id LIMIT ${limit}`;
-  if (due.length === 0) {
-    const doneMs = Date.now();
-    if (startEpoch === kycRelayDirtyEpoch && doneMs - kycRelayLastWriteAt >= TX_SETTLE_GUARD_MS) {
-      kycRelayEmptyBySql.set(deps.sql, { until: doneMs + KYC_RELAY_EMPTY_CACHE_MS, epoch: startEpoch });
-    }
-    return 0;
-  }
-  kycRelayEmptyBySql.delete(deps.sql);
   let published = 0;
   let failure: unknown;
   for (const { case_id } of due) {

@@ -335,6 +335,8 @@ export interface Event {
   /** What the order did, all its fills together, where the exchange shows it: on a public account that is watched. The price is their average. */
   did?: { size: Dec; price: Dec; value: Dec; fee: Dec | null };
 }
+/** `trading`: the dollars in the trading account with what its trades make, the way the exchange records it. `place`: the coins that lie there too, so that buying one is no loss. */
+export type Counted = 'trading' | 'place' | 'everything';
 export type Range = '1D' | '1W' | '1M' | '3M' | '1Y' | 'ALL';
 export interface Point {
   t: Time;
@@ -787,9 +789,9 @@ export interface Plug {
    * Of the trading account, so that it ends at `equity`. With `of: 'everything'` it ends at `everything`. A day by the quarter of an hour, a week by
    * the half hour, a month by two hours, and never a moment that was guessed.
    */
-  worth(range: Range, of?: 'trading' | 'everything'): Live<readonly Point[]>;
+  worth(range: Range, of?: Counted): Live<readonly Point[]>;
   /** `unknown` when the prices of the time in which the range begins are missing: a sum from another moment would be called "today" and be another day's. */
-  change(range: Range, of?: 'trading' | 'everything'): Live<Change>;
+  change(range: Range, of?: Counted): Live<Change>;
   /** The same from the start of the range until a moment in it: the one at which `daily.away` begins, or the nearest that is known. Null: none is. */
   changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** The same from a moment until now. A moment at which they last looked is that very one, with the prices they saw; another is the nearest that is known. */
