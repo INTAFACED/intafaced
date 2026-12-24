@@ -21,6 +21,7 @@ import {
 import { hourOf } from './account.js';
 import { coinSymbol } from './coins.js';
 import { DOLLAR, isDollar, OWNABLE } from './copy.js';
+import type { Took } from './copies.js';
 import { ASSET } from './engine.js';
 import { symbolOf } from './market.js';
 
@@ -68,6 +69,7 @@ export interface PastsDeps {
   /** What the copy counts as made now, while nothing was done on it. Null: something was, or a price is away. */
   readonly madeNow: (no: number) => Amount | null;
   readonly warn: (message: string) => void;
+  readonly took?: Took;
 }
 
 const DAY_MS = 86_400_000;
@@ -143,7 +145,10 @@ export class AccountPasts {
   }
 
   private async read({ no, address, at, futures, begins }: Unread): Promise<Past> {
+    const { now, took } = this.deps;
+    const began = now();
     const record = await this.reads.record(address, 'past');
+    const recorded = now();
     // The record ends with the moment it was asked, so what the copy has made by then is taken before anything else is waited for.
     const [made, soon] = [this.deps.madeNow(no), this.deps.now() - at.getTime() < SAME_MS];
     const [fills, coins, moves] = await Promise.all([
@@ -153,7 +158,17 @@ export class AccountPasts {
     ]);
     // As far back as the trades: what one of them came to is wrong without the funding it paid.
     const since = fills.fromMs ?? fills.lines[0]?.atMs ?? at.getTime() - FUNDING_DAYS * DAY_MS;
+    const listed = now();
     const funding = await this.reads.funding(address, since);
+    took?.('past', {
+      behindMs: began - at.getTime(),
+      recordMs: recorded - began,
+      listsMs: listed - recorded,
+      fundingMs: now() - listed,
+      fills: fills.lines.length,
+      fundings: funding.lines.length,
+      moves: moves.lines.length,
+    });
     const traded = fills.lines.some((one) => one.atMs > at.getTime() && !isCoin(one, coins));
     const kept = futures === null ? null : sub(futures, record.now.futures);
     // While nobody traded on either of the two, the copy knows it to the second. After a while a market that isn't here has moved as well.

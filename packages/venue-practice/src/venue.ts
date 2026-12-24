@@ -123,7 +123,7 @@ import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
 import { BorrowedBooks, type BookReads } from './books.js';
-import { AccountCopies, type AddressReads, type Standing } from './copies.js';
+import { AccountCopies, type AddressReads, type Standing, type Took } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
 import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
@@ -156,6 +156,8 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly deposit?: UserVenueDepositRoute | null;
   /** Reads a public account of the real exchange, for whoever wants it as play money. Null: nobody can copy one here. */
   readonly addresses?: PublicReads | null;
+  /** Hears how long each step of a copy took. */
+  readonly took?: Took;
 }
 
 const DAY_MS = 86_400_000;
@@ -296,6 +298,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           undo: (no, before) => this.goBack(no, before),
           forget: (no) => this.store.forgetAddress(no),
           bookOf: (id) => books?.addressOf(id) ?? null,
+          took: options.took,
           warn: (message) => options.warn?.(message),
         })
       : null;
@@ -315,6 +318,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
             const now = s.used ? null : this.riskIn(s);
             return now && madeOf(s, now.equity);
           },
+          took: options.took,
           warn: (message) => options.warn?.(message),
         })
       : null;
