@@ -101,6 +101,7 @@ test('J-portfolio-18 #5 Activity divides one sale between the long it closed and
     expect(end).toMatch(/\d+:\d\d/);
     expect(start).toBe(end);
     await sold(third, '0.2', toUnits(soldAll.realisedPnl) - fee(soldAll));
+    await results.first().evaluate((el) => el.after(el.cloneNode(true)));
     await expect(results).toHaveCount(3, wait);
   } finally {
     await pageSize(null);
