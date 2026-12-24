@@ -1,9 +1,9 @@
-// TEST prices for a walk of the spot desk that has no exchange behind it. We run no order book (project-state decision
-// PR #5488), so on a stack without the TEST venue no market has a price and the desk opens nothing. A walk about the desk
-// itself, with no money and no order in it (J-charts-desk-07: widgets, saved layouts, templates), or about how the Charts
-// page is drawn (charts-leave, rooms-fit), gets the market reads answered here, in the browser. Everything it checks still
-// goes to the running app: the desk, the account's saved layouts and templates, the person's language. Never use it in a
-// walk that shows a price, sends an order or moves money.
+// TEST prices for a walk of the spot desk that has no exchange behind it. We run no order book, so on a stack without the
+// TEST venue no market has a price and the desk opens nothing. A walk about the desk itself, with no money and no order in
+// it (J-charts-desk-07: widgets, saved layouts, templates), or about how the Charts page is drawn (charts-leave,
+// rooms-fit), gets the market reads answered here, in the browser. Everything it checks still goes to the running app: the
+// desk, the account's saved layouts and templates, the person's language. Never use it in a walk that shows a price, sends
+// an order or moves money.
 const MARKETS = { 'BTC/USDT': 65_000, 'ETH/USDT': 3_200 };
 const MINUTE = 60_000;
 const DAY = 1_440 * MINUTE;
@@ -92,18 +92,24 @@ const ANSWERS = {
 
 /** Every page of `context` reads TEST prices for BTC/USDT and ETH/USDT, both open. */
 export async function testPrices(context) {
+  const open = (row) => ({
+    ...row,
+    orderable: true,
+    active: true,
+    sessionOpen: true,
+    ...(row.lifecycle ? { lifecycle: { ...row.lifecycle, state: 'OPEN' } } : {}),
+  });
   await context.route(/\/api\/v1\/markets(\?|$)/, async (route) => {
-    const answer = await route.fetch();
-    if (!answer.ok()) return route.fulfill({ response: answer });
-    const listed = await answer.json();
-    const open = (row) => ({
-      ...row,
-      orderable: true,
-      active: true,
-      sessionOpen: true,
-      ...(row.lifecycle ? { lifecycle: { ...row.lifecycle, state: 'OPEN' } } : {}),
-    });
-    return route.fulfill({ response: answer, json: listed.map((row) => (row.symbol in MARKETS ? open(row) : row)) });
+    // A walk can end while this read is on its way, and Playwright then blames the next walk of the same worker. A read
+    // that really failed still reaches the page as a failed read.
+    try {
+      const answer = await route.fetch();
+      if (!answer.ok()) return await route.fulfill({ response: answer });
+      const listed = await answer.json();
+      await route.fulfill({ response: answer, json: listed.map((row) => (row.symbol in MARKETS ? open(row) : row)) });
+    } catch {
+      await route.abort().catch(() => undefined);
+    }
   });
   await context.route(/\/api\/v1\/tickers(\?|$)/, (route) =>
     route.fulfill({ json: Object.fromEntries(Object.keys(MARKETS).map((symbol) => [symbol, tickerOf(symbol, Date.now())])) }),

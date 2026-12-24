@@ -1,13 +1,16 @@
+import { Suspense } from 'react';
 import { useVenueMode } from '../../trade';
 import Portfolio from './Portfolio';
 import { WhereItSits } from './WhereItSits';
 import { MoneyReading } from './MoneyReading';
 import { AskedAgain, TradingUnread, useTradingRead } from './trading-read';
 import { whereCopy } from './where-it-sits-copy';
-import { MoveMoneySheet } from '../move/MoveMoneySheet';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
 import { navigate } from './deps';
 import type { MoneyPart, MovePart } from './money-part';
 import type { MoveAsk } from '../../../shared/move-ask';
+
+const MoveMoneySheet = lazyPart(() => import('../move/MoveMoneySheet').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 
 const leaveMove = () => navigate('/money', true);
 
@@ -28,7 +31,9 @@ function Room({ move = false, moveAt, moveAsk, at, askAgain }: Opened & { askAga
     <>
       {trading.state === 'unread' ? <TradingUnread title={t('Title')} onRetry={askAgain} /> : <Portfolio />}
       {move && venue.mode !== 'checking' ? (
-        <MoveMoneySheet start={moveAsk?.tab ?? 'deposit'} amount={moveAsk?.amount} at={moveAt} onClose={leaveMove} />
+        <Suspense fallback={null}>
+          <MoveMoneySheet start={moveAsk?.tab ?? 'deposit'} amount={moveAsk?.amount} at={moveAt} onClose={leaveMove} />
+        </Suspense>
       ) : null}
     </>
   );

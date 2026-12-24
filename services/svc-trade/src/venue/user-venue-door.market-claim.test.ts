@@ -85,6 +85,25 @@ describe('one action at a time may change a position on a market', () => {
     expect(await kit.positions()).toEqual([`long ${a('1.7')}`]);
   });
 
+  // Catches: signedSince read before holdMarkets missing an order signed by another key while holdMarkets runs.
+  it('refuses as sent already when another key signs the same order while holdMarkets runs', async () => {
+    const SAME = { code: 'trade.venue_same_order_sent' };
+    const reviewedAt = new Date(kit.clock).toISOString();
+    const origClaim = kit.store.claimMarkets.bind(kit.store);
+    vi.spyOn(kit.store, 'claimMarkets').mockImplementationOnce(async (...args) => {
+      const other = await kit.prepare(otherTab, market('order:once:raced-other', 'buy', '0.2'), {
+        as: kit.wallet,
+        reviewedAt,
+      });
+      expect((await otherTab.submit(kit.principal, other.actionKey, await kit.sign(other.prepared, kit.wallet))).outcome).toMatchObject({
+        accepted: true,
+      });
+      return origClaim(...args);
+    });
+    await expect(kit.prepare(tab, market('order:once:raced-mine', 'buy', '0.2'), { reviewedAt })).rejects.toMatchObject(SAME);
+    expect(await kit.positions()).toEqual([`long ${a('1.2')}`]);
+  });
+
   // Catches: an action left unsigned that blocks its market for good, or one signed after its hold ended that is sent beside the action that took its place.
   it('lets an unsigned action go after fifteen seconds, and takes the market again before it is signed', async () => {
     const first = await kit.prepare(tab, market('order:claim:left', 'buy', '0.2'));

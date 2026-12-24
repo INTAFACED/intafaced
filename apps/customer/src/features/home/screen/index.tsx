@@ -1,7 +1,7 @@
 import { DESK_PATH } from '../../../app/way-in';
 import { APP_LINKS } from '../../../app/app-links';
 import { HOME_LINKS } from './links';
-import { useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useMemo, useState, type ReactNode } from 'react';
 import {
   AreaKey,
   Key,
@@ -23,7 +23,10 @@ import { AppScope } from '../../../shared/app-system';
 import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
 import { commandCopy } from './command-copy';
-import { MoveMoneySheet, type DrawnFace, type MoveStart } from '../../money';
+import type { DrawnFace, MoveStart } from '../../money';
+import { lazyPart, STAY_ON_PAGE } from '../../../shared/lazy-room';
+
+const MoveMoneySheet = lazyPart(() => import('../../money/move/MoveMoneySheet').then((m) => ({ default: m.MoveMoneySheet })), STAY_ON_PAGE);
 import { BalanceHistory, PeriodCaption, PeriodChange, TradingProfit, ValueChart, ValueRanges, useValueRange } from './ValueChart';
 import { OpenPositions, PositionsPreview } from './HomeRail';
 import { HomeMarkets } from './HomeMarkets';
@@ -754,7 +757,11 @@ function HomeFace({
             <StandingSpendable hidden={hideBalances} waiting={<Skel rows={3} label={command.t('Spendable now')} />} />
           </Sheet>
         ) : null}
-        {move ? <MoveMoneySheet start={move} onClose={() => setMove(null)} /> : null}
+        {move ? (
+          <Suspense fallback={null}>
+            <MoveMoneySheet start={move} onClose={() => setMove(null)} />
+          </Suspense>
+        ) : null}
       </AppScope>
     </div>
   );

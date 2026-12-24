@@ -1,7 +1,8 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { Col, Fail, Grid, Key, PageHead, Pane, Skel, useAppProduct, Workspace } from '@intafaced/ui/app';
 import { useTimeout } from '../../../shared/outside';
-import { VenueReconnecting, type VenueMode, type VenueUp } from '../../trade';
+import { useSession } from '../../session';
+import { askVenueModeAgain, VenueReconnecting, type VenueMode, type VenueUp } from '../../trade';
 import { AppFrame } from './activity-app';
 import { whereCopy } from './where-it-sits-copy';
 
@@ -19,8 +20,16 @@ export function useTradingRead(venue: VenueMode): TradingRead {
 }
 
 export function AskedAgain({ children }: { children: (askAgain: () => void) => ReactNode }) {
+  const { api, userId } = useSession();
   const [round, setRound] = useState(0);
-  return <Fragment key={round}>{children(() => setRound((n) => n + 1))}</Fragment>;
+  return (
+    <Fragment key={round}>
+      {children(() => {
+        askVenueModeAgain(api, userId);
+        setRound((n) => n + 1);
+      })}
+    </Fragment>
+  );
 }
 
 function Room({ title, children }: { title: string; children: ReactNode }) {
