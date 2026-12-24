@@ -4,6 +4,7 @@ import { fromUnits, toUnits } from './stack.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { hyperliquidForThisFile, sameDecimal } from './venue.mjs';
 import {
+  allowStops,
   accountShown,
   anotherLeverage,
   anotherPrice,
@@ -37,6 +38,7 @@ const { run, exchange, pace, trader, around, quiet } = nextOnHyperliquid('hl', (
 
 /** The review names these figures, and nothing leaves the browser before Send. Then it is sent, with an impatient second press. */
 async function reviewedAndSent(page, one, figures) {
+  await allowStops(one);
   const sent = [];
   const watch = (request) => new URL(request.url()).pathname === '/api/v1/venue/submit' && sent.push(request.url());
   page.on('request', watch);
