@@ -80,7 +80,8 @@ async function locked(work) {
 }
 
 export async function ensureBuilt(dir) {
-  if (!existsSync(join(dir, 'package.json'))) return;
+  // An image holds only a part of the repository, without turbo.json, and builds it in its own order.
+  if (![join(dir, 'package.json'), join(REPO, 'turbo.json')].every((file) => existsSync(file))) return;
   if (!missingBuilds(dir).length && !existsSync(LOCK)) return;
   await locked(() => {
     const missing = missingBuilds(dir);
