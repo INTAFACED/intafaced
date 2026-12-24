@@ -208,6 +208,7 @@ import type {
 import {
   syncNavigatorSessionClosed,
   syncNavigatorSessionOpen,
+  syncNavigatorSessionRotated,
   syncNavigatorSessionsClosedForUser,
 } from '../agents/navigator-session-projection-sync.js';
 import { DEFAULT_REFRESH_REUSE_GRACE_SECONDS, REFRESH_RECOVERY_SECONDS_CEILING } from './refresh-cookie.js';
@@ -2018,8 +2019,11 @@ export class AuthService {
       await syncNavigatorSessionClosed(this.sql, result.sessionId);
       throw new AuthError('Signed out after being idle', 'auth.session_idle');
     }
-    await syncNavigatorSessionClosed(this.sql, result.previousSessionId);
-    void syncNavigatorSessionOpen(this.sql, result.tokens.sessionId, result.tokens.userId);
+    void syncNavigatorSessionRotated(this.sql, {
+      from: result.previousSessionId,
+      to: result.tokens.sessionId,
+      userId: result.tokens.userId,
+    });
     return result.tokens;
   }
 

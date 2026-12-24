@@ -11,6 +11,7 @@ import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { createNavigatorSessionStore } from '../agents/navigator-session-store.js';
+import { lockFounderControls } from '../controls/founder-control-lock.js';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { RankService } from '../rank/rank-service.js';
 import { createIdentityRouter } from '../router.js';
@@ -111,6 +112,34 @@ if (!available) {
       expect((await read(laptop.userId, 'svc-pay')).statusCode).toBe(403);
       expect((await read('00000000-0000-4000-8000-000000000000')).statusCode).toBe(404);
       await app.close();
+    });
+  });
+
+  describe('a refresh and the lock of the founder controls', () => {
+    // Catches: every opening of the app waiting for one lock that all accounts share, or an ended session still read as open meanwhile.
+    it('is answered while somebody holds that lock, and the session it ended is closed at once', async () => {
+      const { session: before } = await register();
+      let release!: () => void;
+      let held!: () => void;
+      const holds = new Promise<void>((resolve) => (held = resolve));
+      const holding = db.sql.begin(async (tx) => {
+        await lockFounderControls(tx);
+        held();
+        await new Promise<void>((resolve) => (release = resolve));
+      });
+      await holds;
+      // the old way never comes past this line
+      const after = await auth.refresh(before.refreshToken);
+      release();
+      await holding;
+      await expect(navigatorStore.readSession(before.sessionId)).resolves.toMatchObject({ status: 'closed' });
+      await expect(navigatorStore.readSession(after.sessionId)).resolves.toMatchObject({ status: 'open' });
+      const noted = () => db.sql<Array<{ session_id: string; status: string }>>`
+        SELECT session_id, status FROM navigator_session_projections WHERE user_id = ${before.userId} ORDER BY status`;
+      await expect
+        .poll(async () => (await noted()).map((row) => [row.session_id, row.status]), { timeout: 3_000 })
+        .toContainEqual([after.sessionId, 'open']);
+      expect((await noted()).find((row) => row.session_id === before.sessionId)?.status).not.toBe('open');
     });
   });
 
