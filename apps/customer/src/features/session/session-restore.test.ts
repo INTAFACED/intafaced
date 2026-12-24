@@ -195,8 +195,12 @@ describe('the question that leaves before the files run', () => {
         close() {}
       },
     );
+    /** Everybody who asked for a turn before this has had it, or holds it. */
+    const settled = async () => {
+      for (let step = 0; step < 20; step += 1) await Promise.resolve();
+    };
     const app = () => createSessionRefresher({ locks: manager, retryDelayMs: 0, early: takeEarlyAnswer }).refresh();
-    return { calls, manager, told, app };
+    return { calls, manager, told, app, settled };
   }
   afterEach(() => {
     vi.useRealTimers();
@@ -204,9 +208,9 @@ describe('the question that leaves before the files run', () => {
   });
 
   it('is the same question, asked once, and the app gets its answer', async () => {
-    const { calls, told, app, manager } = browser((_call, n) => ok(session(`a${n}`)));
+    const { calls, told, app, manager, settled } = browser((_call, n) => ok(session(`a${n}`)));
     head();
-    await sleep(5);
+    await settled();
     const outcome = await app();
     expect(outcome).toMatchObject({ kind: 'session', session: { accessToken: 'a1' } });
     expect(calls).toHaveLength(1);
@@ -217,34 +221,34 @@ describe('the question that leaves before the files run', () => {
   });
 
   it('keeps the next tab waiting until the app has the answer', async () => {
-    const { calls, manager, app } = browser((_call, n) => ok(session(`a${n}`)));
+    const { calls, manager, app, settled } = browser((_call, n) => ok(session(`a${n}`)));
     head();
     const other = createSessionRefresher({ locks: manager }).refresh();
-    await sleep(5);
+    await settled();
     expect(calls).toHaveLength(1);
     expect(await app()).toMatchObject({ session: { accessToken: 'a1' } });
     expect(await other).toMatchObject({ session: { accessToken: 'a2' } });
   });
 
   it('is left to the app while another tab has its turn, and still asked once', async () => {
-    const { calls, manager, app } = browser((_call, n) => ok(session(`a${n}`)));
+    const { calls, manager, app, settled } = browser((_call, n) => ok(session(`a${n}`)));
     let done: () => void = () => undefined;
     const another = manager.request('ifc-session-refresh', () => new Promise<void>((go) => (done = go)));
     head();
     const mine = app();
-    await sleep(5);
+    await settled();
     expect(calls).toHaveLength(0);
     done();
     await another;
     expect(await mine).toMatchObject({ session: { accessToken: 'a1' } });
-    await sleep(5);
+    await settled();
     expect(calls).toHaveLength(1);
   });
 
   it('is asked again where nobody answered it, and by the app itself where the files took too long', async () => {
-    const { calls, app } = browser((_call, n) => (n === 1 ? new Response('', { status: 503 }) : ok(session(`a${n}`))));
+    const { calls, app, settled } = browser((_call, n) => (n === 1 ? new Response('', { status: 503 }) : ok(session(`a${n}`))));
     head();
-    await sleep(5);
+    await settled();
     expect(await app()).toMatchObject({ session: { accessToken: 'a2' } });
     expect(calls).toHaveLength(2);
     vi.useFakeTimers();
