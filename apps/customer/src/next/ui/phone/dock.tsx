@@ -220,7 +220,7 @@ export function Dock({
     } else cmd.c.run(r);
   };
   // The keyboard pushes the line up instead of covering it.
-  const kb = useKeyboard(),
+  const keys = useKeyboard(),
     one = move !== null || !!page,
     rows =
       !typed.open || !typed.text
@@ -249,18 +249,17 @@ export function Dock({
     <>
       <div
         className={`found-veil${up ? ' on' : ''}${answers ? ' clear' : ''}`}
-        onPointerDown={(e) => {
-          e.preventDefault();
-          leave();
-        }}
+        onPointerDown={(e) => e.preventDefault()}
+        // On the whole press, not on its beginning: gone by the end of it, it would let the press through to what lies under it.
+        onClick={leave}
       />
       <div
         className={`dock float${under ? ' under' : ''}${up ? ' typing' : ''}`}
         inert={under}
         style={
           {
-            transform: kb ? `translate3d(0,${-kb}px,0)` : undefined,
-            '--see': `${Math.round(window.visualViewport?.height ?? innerHeight)}px`,
+            transform: keys.lift ? `translate3d(0,${-keys.lift}px,0)` : undefined,
+            '--see': `${keys.see || innerHeight}px`,
             '--high': `${high}px`,
             '--at': now,
           } as CSSProperties

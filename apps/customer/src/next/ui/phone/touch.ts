@@ -2,6 +2,12 @@
  * What a finger on the glass is told at once. A press lights up in the first picture, before the browser knows whether it will be a press or a
  * scroll, and goes out the moment it is a scroll. What was pressed last is remembered, so that a coin can rise out of its own line.
  */
+/**
+ * An iPhone goes back by itself when the page is pushed aside from its left edge, in every browser, and shows the page it goes back to under the
+ * finger. A page can't switch that off, so there nothing of ours moves with that finger: the step back arrives as `popstate`.
+ */
+export const SWIPES = typeof CSS !== 'undefined' && CSS.supports('-webkit-touch-callout', 'none');
+
 /** The line a coin was opened from: the round face and the name on it, as they stood. */
 export interface From {
   el: HTMLElement;
