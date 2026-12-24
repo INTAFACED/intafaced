@@ -604,7 +604,8 @@ test("provenHead: from the launch main's newest version that passed the walks an
 
 const WALKED = [
   ['Build the stack once', 'success'],
-  ...host.SHORT_WALKS.map((name) => [name, 'success']),
+  [host.SHORT_WALK, 'success'],
+  ['Short walk (another)', 'success'],
   ['Journeys (shard 1 of 51)', null],
 ];
 const CHECKED = [
@@ -629,10 +630,12 @@ test('until the launch a version is ready once its short walks and fast checks p
     (await provenHead(runs, null, { early, jobsOf: async ({ id }) => ((rows) => rows && jobsAs(rows))(id === 30 ? walks : ci) })).sha;
   assert.equal(await ready(WALKED, CHECKED), 'c');
   assert.equal(await ready(WALKED, CHECKED, false), null, 'from the launch it waits for all of it');
-  for (const name of host.SHORT_WALKS)
+  for (const name of [host.SHORT_WALK, 'Short walk (another)'])
     for (const ended of ['failure', 'cancelled', 'skipped', null])
       assert.equal(await ready(but(WALKED, name, ended), CHECKED), null, `${name} ${ended}`);
-  assert.equal(await ready(WALKED.slice(0, 2), CHECKED), null, 'one of the two walks never started');
+  const without = (name) => WALKED.filter(([job]) => job !== name);
+  assert.equal(await ready(without(host.SHORT_WALK), CHECKED), null, "the new front's walk never started");
+  assert.equal(await ready(without('Short walk (another)'), CHECKED), 'c', 'a walk this version no longer has');
   for (const name of [host.CI_FIRST, host.CI_BUILD, 'Tests (1/4)', 'Money rooms (2/6)', 'Money rooms (3/6)'])
     for (const ended of ['failure', 'timed_out', null])
       assert.equal(await ready(WALKED, but(CHECKED, name, ended)), null, `${name} ${ended}`);
@@ -641,8 +644,7 @@ test('until the launch a version is ready once its short walks and fast checks p
   assert.equal(await ready(WALKED, null), null);
 
   // A short walk that failed and then passed: on a second try of the run, or in a new run on the same version.
-  const [walk] = host.SHORT_WALKS;
-  const again = async (runsNow, early) =>
+  const again = async (runsNow, early, walk) =>
     (
       await provenHead(runsNow, null, {
         early,
@@ -650,15 +652,15 @@ test('until the launch a version is ready once its short walks and fast checks p
           id === 9 ? jobsAs(CHECKED) : [...jobsAs(WALKED), ...(id === 30 && every ? jobsAs([[walk, 'failure']]) : [])],
       })
     ).sha;
-  for (const early of [true, false]) {
+  for (const [early, walk] of [true, false].flatMap((e) => [host.SHORT_WALK, 'Short walk (another)'].map((name) => [e, name]))) {
     const ci = [[9, 'c', 'success']];
-    assert.equal(await again(runsOf([[30, 'c', 'success']], ci), early), null, 'a second try does not clear it');
+    assert.equal(await again(runsOf([[30, 'c', 'success']], ci), early, walk), null, 'a second try does not clear it');
     const anew = [
       [31, 'c', 'success'],
       [30, 'c', 'failure'],
     ];
-    assert.equal(await again(runsOf(anew, ci), early), null, 'nor does a new run');
-    assert.equal(await again(runsOf([[31, 'c', 'success']], ci), early), 'c');
+    assert.equal(await again(runsOf(anew, ci), early, walk), null, 'nor does a new run');
+    assert.equal(await again(runsOf([[31, 'c', 'success']], ci), early, walk), 'c');
   }
 });
 
@@ -666,9 +668,11 @@ test('until the launch a version is ready once its short walks and fast checks p
 test('the jobs the beta waits for exist, and the short walk runs on main on the build the beta takes', () => {
   const read = (file) => parse(fs.readFileSync(new URL(`../../.github/workflows/${file}`, import.meta.url), 'utf8')).jobs;
   const { short, journeys } = read('real-app-journeys.yml');
-  assert.deepEqual(
-    short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on)),
-    host.SHORT_WALKS,
+  const walks = short.strategy.matrix.walk.map(({ on }) => short.name.replace('${{ matrix.walk.on }}', on));
+  assert.ok(walks.includes(host.SHORT_WALK));
+  assert.ok(
+    walks.every((name) => name.startsWith('Short walk (')),
+    'one with another name would hold nothing back',
   );
   for (const { file } of short.strategy.matrix.walk)
     assert.ok(fs.existsSync(new URL(`../../apps/customer/tests/real-app/${file}`, import.meta.url)), file);
@@ -797,7 +801,7 @@ test('asking about several versions at once still finds the try that failed, and
     versions,
     versions.map(([n, sha]) => [n + 1, sha, 'success']),
   );
-  const tried = (n, conclusion) => [{ name: host.SHORT_WALKS[0], run_attempt: n, conclusion }];
+  const tried = (n, conclusion) => [{ name: host.SHORT_WALK, run_attempt: n, conclusion }];
   const again = (n) => jobsAs(WALKED).map((j) => ({ ...j, run_attempt: n }));
   const asked = [];
   const ask = async (p) => {
