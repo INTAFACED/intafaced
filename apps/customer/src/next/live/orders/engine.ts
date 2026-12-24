@@ -85,6 +85,10 @@ import {
 const REVIEW_MS = 30_000;
 const LOOK_MS = 4_000;
 const LOOKED_AT_MS = 12_000;
+/** What was read about a market speaks for now this long, where nobody says it better. */
+const SPEAKS_MS = 10_000;
+/** After this long without an answer the account counts as unread, and no longer as being checked. */
+const CHECK_MS = 6_000;
 const ASK_AGAIN_MS = 3_000;
 const SHARED_MS = 2_500;
 const RATES_MS = 60_000;
@@ -92,6 +96,9 @@ const RATES_AGAIN_MS = 10_000;
 const SUMS_AGAIN_MS = 15_000;
 /** What became of a lost order counts as heard once it stood on a screen for this long: time enough to read it. */
 const HEARD_MS = 3_000;
+
+/** `at`: when the exchange said it, by its own clock. Null: it may have changed since, and it is being asked for again. */
+export type Standing = Whole & { readonly at?: number | null };
 
 export interface OrdersDeps {
   /** Asked for each time: a renewed sign-in has a client of its own. */
@@ -108,7 +115,11 @@ export interface OrdersDeps {
   /** What the account stands at, for the moment before a market was read. */
   readonly standing?: () => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
-  readonly whole?: () => Whole | null;
+  readonly whole?: () => Standing | null;
+  /** Whether what was asked for at this moment still says what is there. The account's own reads go by the same rule. */
+  readonly speaks?: (askedAt: number) => boolean;
+  /** Says when nothing from before speaks for now any more: the page is seen again, or its line is back. */
+  readonly onLookAgain?: (hear: () => void) => () => void;
   /** The order book of a market, when one is on the screen: what a size costs is counted in it. */
   readonly depth?: (market: string) => Depth | null;
   /** The step that gives a permission the ticket asks for, so that a screen can offer it there. */
@@ -188,6 +199,8 @@ type Sent =
 
 const refused = ({ refused: code, words }: Refusal): Outcome => ({ result: 'refused', code, words });
 const NOT_FILLED = refusal('next.not_filled', 'The price moved before the exchange could fill it. Nothing was bought or sold.');
+/** What is about something that is open or waits already, and not about something new. */
+const ABOUT_OPEN = new Set<Draft['do']>(['close', 'protect', 'flip', 'margin', 'change order', 'move orders', 'cancel', 'close all']);
 /** What needs to know what the open trade made or lost so far. */
 const SUMMED = new Set<Draft['do']>(['close', 'protect', 'flip']);
 const turnedDown = (why: Refusal): Extract<Sent, { is: 'refused' }> => ({ is: 'refused', refusal: why });
@@ -280,6 +293,8 @@ export function createOrders(deps: OrdersDeps) {
     soFar,
     watchActing,
     whole,
+    speaks = (askedAt: number) => Date.now() - askedAt < SPEAKS_MS,
+    onLookAgain,
   } = deps;
   /** What is being sent right now, by its review: from the moment nothing unanswered stood in its way until its answer. */
   const plans = new Map<string, Held>();
@@ -346,7 +361,7 @@ export function createOrders(deps: OrdersDeps) {
   const shared = new Map<string, { at: number; answer: Promise<unknown> }>();
   // What any of these says about the account before is over at once, also before anybody looks again.
   clearsWithAccount(() => {
-    for (const memory of [known, began, older, own, shared]) memory.clear();
+    for (const memory of [known, began, glanced, silent, doubts, older, own, shared]) memory.clear();
     paid = null;
     return () => looks.set({ is: 'known', value: 0, at: Date.now() });
   });
@@ -359,7 +374,7 @@ export function createOrders(deps: OrdersDeps) {
           const first = asked[0] as { path?: string } | string | undefined;
           const key = `${owner} ${String(name)} ${typeof first === 'object' ? first.path : (first ?? '')} ${name === 'leverage' ? String(asked[1]) : ''}`;
           const last = had.get(key);
-          if (last && Date.now() - last.at < lives) return last.answer;
+          if (last && Date.now() - last.at < lives && (had !== shared || speaks(last.at))) return last.answer;
           const answer = Reflect.apply(ask, target, asked) as Promise<unknown>;
           had.set(key, { at: Date.now(), answer });
           return answer;
@@ -396,6 +411,8 @@ export function createOrders(deps: OrdersDeps) {
 
   /** How many reads of a market are on their way. */
   const underway = new Map<string, number>();
+  /** When a market was asked for last, for a figure on a screen. */
+  const glanced = new Map<string, number>();
   /** `glance`: for a figure on a screen. A review and a send never share an answer; the markets of one press do. */
   const read = async (market: string, glance: boolean | Reads = false) => {
     const up = status();
@@ -408,9 +425,17 @@ export function createOrders(deps: OrdersDeps) {
       const n = looks.read();
       looks.set({ is: 'known', value: n.is === 'known' ? n.value + 1 : 1, at: Date.now() });
     };
+    if (glance === true) glanced.set(market, asked);
     const stood = stands(owner);
-    // The first figures don't wait for what only a review needs.
-    const early = (facts: Facts) => (known.get(market)?.owner === owner || stands(owner) !== stood ? undefined : show(facts));
+    // The first figures don't wait for what only a review needs, and neither does what is open where nobody knew it any more.
+    const early = (facts: Facts) => {
+      const had = known.get(market);
+      if (stands(owner) !== stood) return;
+      if (had?.owner !== owner) return show(facts);
+      if (speaks(began.get(market) ?? 0)) return;
+      const { best, capBps, positions, orders, summary, leverage, saidAt, at } = facts;
+      show({ ...had, best, capBps, positions, orders, summary, leverage, saidAt, at });
+    };
     underway.set(market, (underway.get(market) ?? 0) + 1);
     const answer = await readFacts(
       {
@@ -424,7 +449,13 @@ export function createOrders(deps: OrdersDeps) {
     ).finally(() => underway.set(market, underway.get(market)! - 1));
     // Another account came to stand there meanwhile: these figures may be of both.
     if (stands(owner) !== stood) return { ok: false as const, refusal: ANOTHER_ACCOUNT };
-    if (answer.ok) show(answer.facts);
+    if (answer.ok) {
+      silent.delete(market);
+      show(answer.facts);
+    } else if (answer.refusal.refused !== 'next.market_unknown') {
+      silent.add(market);
+      if (doubts.size > 0) looks.set({ is: 'known', value: Date.now(), at: Date.now() });
+    }
     return answer;
   };
 
@@ -484,10 +515,42 @@ export function createOrders(deps: OrdersDeps) {
   };
   /** The same for a figure on a screen, which is read again for as long as somebody looks. */
   const glanceAt = (market: string): Facts | null => {
-    const seen = looked.has(market);
+    const asked = glanced.get(market);
     looked.set(market, Date.now());
-    if (!seen) void read(market, true);
+    if (asked === undefined || !speaks(asked) || Date.now() - asked >= LOOK_MS) void read(market, true);
     return lastOf(market);
+  };
+  /**
+   * What is open and what rests, from whoever was told last: the read of this market, or the account's own, which come every other second. `sure`: one of
+   * them still speaks for now. Without that nobody is told that something is there, or that it isn't.
+   */
+  const openNow = (market: string, facts: Facts): { readonly facts: Facts; readonly sure: boolean } => {
+    const now = whole?.();
+    const newer = now?.at != null && now.at > facts.saidAt && now.positions && now.orders;
+    return {
+      facts: newer ? { ...facts, positions: now.positions!, orders: now.orders! } : facts,
+      sure: !!newer || speaks(began.get(market) ?? 0),
+    };
+  };
+  /** The markets whose newest read failed, and since when each has nothing that speaks for now ('' is all of them together). */
+  const silent = new Set<string>();
+  const doubts = new Map<string, { readonly since: number; readonly seen: number }>();
+  /**
+   * What is open isn't sure at this moment. The figures stay where they are, and it is being checked: nobody is told that something isn't there. An exchange
+   * that doesn't answer never stands in the way of a close, so then it says how it was, and the review asks once more.
+   */
+  const doubted = (from: Preview, market: string | null): Preview => {
+    const [now, had] = [Date.now(), doubts.get(market ?? '')];
+    const since = had && now - had.seen < LOOKED_AT_MS ? had.since : now;
+    doubts.set(market ?? '', { since, seen: now });
+    const say = (words: string, more: Partial<Problem> = {}): Problem => ({ field: 'market', words, weight: 'stops', ...more });
+    if (!(market ? silent.has(market) : silent.size > 0) && now - since < CHECK_MS)
+      return { ...from, problems: [say(`Checking what is open${market ? ` in ${coinOf(market)}` : ''}.`, { reading: true })] };
+    const unread = "Your account can't be read right now.";
+    if (from.problems.some((one) => one.weight === 'stops')) return { ...from, problems: [say(unread)] };
+    const at = market ? known.get(market)?.at : undefined;
+    const last = at === undefined ? 'These are its last figures.' : `This is how it was at ${clock(at)}.`;
+    return { ...from, problems: [...from.problems, say(`${unread} ${last}`, { weight: 'warns' })] };
   };
   const newest = (): Facts | null => [...known.keys()].map(lastOf).reduce((a, b) => (a && (!b || a.at >= b.at) ? a : b), null);
 
@@ -501,13 +564,26 @@ export function createOrders(deps: OrdersDeps) {
   });
 
   function preview(draft: Draft): Preview {
-    if (isWide(draft)) return previewWide(draft);
-    const market = marketOf(draft);
-    const facts = market ? glanceAt(market) : null;
-    if (!facts || !market) {
-      const gone = !market && draft.do === 'change order' && (whole?.()?.orders ?? null) !== null;
-      return gone ? stopped(unread(), refusal('next.no_such_order', 'That order is no longer open.')) : unread();
+    if (isWide(draft)) {
+      const wide = previewWide(draft);
+      if (whole?.()?.at === null) return doubted(wide, null);
+      doubts.delete('');
+      return wide;
     }
+    const market = marketOf(draft);
+    const last = market ? glanceAt(market) : null;
+    if (!last || !market) {
+      const now = whole?.();
+      if (market || draft.do !== 'change order' || !now?.orders) return unread();
+      return now.at === null ? doubted(unread(), null) : stopped(unread(), refusal('next.no_such_order', 'That order is no longer open.'));
+    }
+    if (!ABOUT_OPEN.has(draft.do)) return previewOf(draft, market, last);
+    const { facts, sure } = openNow(market, last);
+    if (!sure) return doubted(previewOf(draft, market, facts), market);
+    doubts.delete(market);
+    return previewOf(draft, market, facts);
+  }
+  function previewOf(draft: Draft, market: string, facts: Facts): Preview {
     const summed = withSums(facts);
     if (SUMMED.has(draft.do)) {
       const last = older.get(olderKey(facts));
@@ -1687,7 +1763,7 @@ export function createOrders(deps: OrdersDeps) {
     }
     if (facts.owed === null) return { is: 'unknown', why: "The stops our engine still sets can't be read right now." };
     const value = position ? guardsOf(position, facts.orders, facts.owed, asked) : [];
-    return { is: Date.now() - facts.at < REVIEW_MS ? 'known' : 'old', value, at: facts.at };
+    return { is: speaks(began.get(market) ?? 0) ? 'known' : 'old', value, at: facts.at };
   }
 
   /** Keeps asking about whatever has no answer, and keeps the figures of the markets somebody is looking at fresh. */
@@ -1717,8 +1793,15 @@ export function createOrders(deps: OrdersDeps) {
     };
     tellAll();
     const stop = watchActing?.(tellAll);
+    // Every screen asks again, and each of them has its market read at that moment.
+    const stopLooking = onLookAgain?.(() => {
+      silent.clear();
+      doubts.clear();
+      looks.set({ is: 'known', value: Date.now(), at: Date.now() });
+    });
     return () => {
       stop?.();
+      stopLooking?.();
       clearInterval(again);
       clearInterval(look);
       window.removeEventListener('storage', other);

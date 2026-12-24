@@ -19,10 +19,13 @@ function stateOf(of: readonly Source[]): string {
     no = all.find((k) => k?.is === 'unknown');
   if (all.some((k) => !k) || (no?.is === 'unknown' && /^not (read )?here/i.test(no.why))) return 'not here';
   if (no?.is === 'unknown') return forPeople(no.why) ? `no ${no.why}` : 'no';
-  return all.some((k) => k!.is === 'loading') ? 'reading' : '';
+  if (all.some((k) => k!.is === 'loading')) return 'reading';
+  return all.some((k) => k!.is === 'old') ? 'old' : '';
 }
 /** The reason, or null once all of it was read. `what` begins the sentence: "Your account". */
-export function useWhy(what: string, ...of: readonly Source[]): string | null {
+export const useWhy = (what: string, ...of: readonly Source[]): string | null => useWhyOr(null, what, of);
+/** The same, for whoever has nothing to show: `none` is said only of what was read just now, since something may have come since the last reading. */
+function useWhyOr(none: string | null, what: string, of: readonly Source[]): string | null {
   const watch = useKept(of, () => (f: () => void) => {
     const off = of.map((l) => l && whileSeen(l.watch)(f));
     return () => off.forEach((x) => x?.());
@@ -35,14 +38,16 @@ export function useWhy(what: string, ...of: readonly Source[]): string | null {
     const t = setTimeout(() => set(true), LONG);
     return () => clearTimeout(t);
   }, [is]);
-  if (!is) return null;
+  const small = `${what[0]!.toLowerCase()}${what.slice(1)}`;
+  if (!is) return none;
+  if (is === 'old') return none && `Checking ${small}…`;
   if (is === 'not here') return `${what} can’t be shown here yet.`;
-  if (is === 'reading') return `Reading ${what[0]!.toLowerCase()}${what.slice(1)}…${late ? ' It takes longer than usual.' : ''}`;
+  if (is === 'reading') return `Reading ${small}…${late ? ' It takes longer than usual.' : ''}`;
   return is.slice(3) || `${what} can’t be read right now.`;
 }
 /** The reason as a line of words. `none` is what it says when everything was read and there is nothing. */
 export function Why({ what, of, none }: { what: string; of: readonly Source[]; none?: string }): JSX.Element | null {
-  const w = useWhy(what, ...of) ?? none;
+  const w = useWhyOr(none ?? null, what, of);
   return w ? <p className="words">{w}</p> : null;
 }
 const NO_COPY = { at: 'none' } as const satisfies CopyNow;

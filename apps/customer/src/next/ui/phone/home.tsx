@@ -10,7 +10,7 @@ import { numberWords } from '../columns/locale.ts';
 import { memo, useContext, useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, isZero, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
-import { usePrices } from '../../base/prices.ts';
+import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Live, MarketId, Plug } from '../../plug.ts';
 import type { Back } from '../../plug/markets.ts';
@@ -468,7 +468,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
 }
 
 function Top({ plug, visitor }: { plug: Plug; visitor: boolean }): JSX.Element {
-  const p = usePrices(useLive(plug.quotes)),
+  const p = usePrices(useLive(plug.quotes), useUnsure(plug)),
     who = useKnown(plug.who),
     open = useOpens(),
     house = useContext(HouseIs);

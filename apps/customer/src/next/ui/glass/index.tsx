@@ -1,7 +1,7 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps } from '../../base/house.ts';
-import { usePrices } from '../../base/prices.ts';
+import { usePrices, useUnsure } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
 import { Mark } from '../columns/mark.tsx';
@@ -239,7 +239,7 @@ function Who({
 }): JSX.Element {
   const open = useOpen(),
     who = known(useLive(plug.who)),
-    p = usePrices(useLive(plug.quotes));
+    p = usePrices(useLive(plug.quotes), useUnsure(plug));
   return (
     <div className="who">
       <span className={p.live ? 'live' : p.quiet ? '' : 'warn'}>

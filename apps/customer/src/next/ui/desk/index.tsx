@@ -70,7 +70,7 @@ import './after/after.css';
 import './look/finish.css';
 import type { ProductProps, Room } from '../../base/house';
 import { pageSize, sharpOf } from '../../base/size';
-import { usePrices } from '../../base/prices';
+import { usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands, type Held } from './parts';
 
 function Settings() {
@@ -310,14 +310,14 @@ function Footer() {
     s = useFeed(p.holds);
   const waits = val(s),
     quiet = useWaking(),
-    told = usePrices(q),
+    told = usePrices(q, useUnsure(p)),
     live = useFeed(p.markets).is === 'known',
     foot = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     foot.current?.closest('.summit')?.toggleAttribute('data-asleep', !live);
   }, [live]);
   return (
-    <footer ref={foot} className={'foot ' + (online && q.is === 'known' ? '' : quiet && online ? 'waking' : 'old')}>
+    <footer ref={foot} className={'foot ' + (told.live ? '' : told.quiet ? 'waking' : 'old')}>
       <span role="status">
         <i className="dot" />
         <span className="sayAll">{told.say}</span>
