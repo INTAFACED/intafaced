@@ -20,6 +20,8 @@ const w = vi.hoisted(() => {
     answers,
     readings: new Map<string, ReturnType<typeof store<unknown>>>(),
     userId: store<string | null>('ann'),
+    listing: store<unknown>(null),
+    venueStatus: store<{ up: unknown; closed: string | null }>({ up: null, closed: null }),
     owner: store<{ address: string | null; unknown: boolean }>({ address: '0xann', unknown: false }),
   };
 });
@@ -35,8 +37,8 @@ vi.mock('../services', () => {
     me: w.store(null),
     walletNow: w.store({ connected: null, address: null, chainId: null }),
     venue: w.store({}),
-    listing: w.store(nothing),
-    venueStatus: w.store({ up: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null }, closed: null }),
+    listing: w.listing,
+    venueStatus: w.venueStatus,
     madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
     polled: () => w.store({ value: { value: { markets: [] } }, at: 1 }),
     read: (key: string) => {
@@ -88,7 +90,9 @@ beforeEach(() => {
   w.answers.clear();
   w.readings.clear();
   w.userId.set('ann');
+  w.listing.set({ data: null, failure: null, at: 0 });
   w.owner.set({ address: '0xann', unknown: false });
+  w.venueStatus.set({ up: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null }, closed: null });
 });
 
 describe('whose money it is', () => {
@@ -142,5 +146,94 @@ describe('whose money it is', () => {
     w.answers.set('next-arrived:0xann', no);
     const { change } = await import('./then');
     expect(change('1W', 'everything').read()).toEqual({ is: 'unknown', why: 'Your deposits at the exchange couldn’t be read.' });
+  });
+
+  // Catches: the list, the days or the people of the last person who used this browser on the screen of the next one.
+  it('opens the money rooms only to the person they belong to, and names the list that is silent', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    const list = money.activity({ what: 'money' });
+    expect(money.activity({ what: 'money' })).toBe(list);
+    expect(list.read()).toMatchObject({ is: 'known', value: { lines: [{ amount: '1000' }], sums: { in: '1000', net: '1000' }, gaps: [] } });
+    expect(money.moves.read()).toMatchObject({ value: [{ kind: 'receive', state: 'arrived' }] });
+
+    w.userId.set('ben');
+    w.owner.set({ address: '0xben', unknown: false });
+    const rooms = [
+      list,
+      money.moves,
+      money.people,
+      money.ways,
+      money.statements,
+      money.years!,
+      money.days!('1M'),
+      money.results('1M'),
+      money.fees,
+    ];
+    for (const one of rooms) expect(one.read().is).toBe('loading');
+    expect(await money.file({ activity: {} })).toMatchObject({ refused: 'money.unread' });
+  });
+  it('shows the lines it has and names what is missing, but books no day from half a list', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set('next-fills-all:0xann', no);
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    const why = 'Your trades at the exchange couldn’t be read';
+    expect(money.activity().read()).toMatchObject({ is: 'known', value: { lines: [{ amount: '1000' }], gaps: [why] } });
+    for (const one of [money.days!('1M'), money.years!, money.results('1M'), money.statements])
+      expect(one.read()).toEqual({ is: 'unknown', why: `${why}.` });
+  });
+  // Catches: a year for the tax that leaves out a fee whose coin has no price, and says nothing.
+  it('adds up no day and no year over a fee that it can’t put in dollars', async () => {
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const bought = {
+      fillId: 'x',
+      symbol: 'AAA-BBB',
+      side: 'buy',
+      price: '2',
+      amount: '5',
+      role: 'taker',
+      venueFee: '0.1',
+      builderFee: '0',
+    };
+    const at = new Date(Date.now() - 86_400_000).toISOString();
+    w.answers.set('next-fills-all:0xann', ok([{ ...bought, venueClientOrderId: null, feeAsset: 'AAA', realisedPnl: null, filledAt: at }]));
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    for (const one of [money.days!('1M'), money.years!])
+      expect(one.read()).toMatchObject({ is: 'unknown', why: expect.stringContaining('What AAA was worth on') });
+    expect(money.activity().read()).toMatchObject({ value: { gaps: [expect.stringContaining('isn’t known')] } });
+    expect(await money.file({ year: '2026' })).toMatchObject({ refused: 'money.unread' });
+  });
+  // Catches: "we take nothing", told while nobody knows yet what we take.
+  it('says nothing about our part of the fees before it is read', async () => {
+    const known = (value: string) => ({ known: true, value });
+    const row = { symbol: 'ETH-USDC', kind: 'spot', makerFeeBps: known('4'), takerFeeBps: known('7') };
+    w.listing.set(ok([row]));
+    w.answers.set('next-fee-tier:0xann', ok({ account: null, schedule: { tiers: [] } }));
+    w.answers.set('next-builder-fee:0xann', ok('0'));
+    const { fees } = (await import('./rooms')).moneyWith();
+    const venue = { id: 'v', displayName: 'Hyperliquid' };
+    const says = (builder: unknown) => (
+      w.venueStatus.set({ up: { venue, chainId: 1, deposit: null, builder }, closed: null }),
+      fees.read()
+    );
+    w.venueStatus.set({ up: null, closed: null });
+    expect(fees.read().is).toBe('loading');
+    expect(says({ feeBps: 'none' }).is).toBe('unknown');
+    expect(says({ feeBps: '2' })).toMatchObject({ value: { trading: [{ now: { exchange: '0.0007', ours: '0.0002' } }] } });
+    expect(says(null)).toMatchObject({ value: { trading: [{ now: { exchange: '0.0007', ours: '0' } }] } });
+  });
+  it('sends nothing', async () => {
+    const { moneyWith } = await import('./rooms');
+    const money = moneyWith();
+    const draft = { do: 'move', asset: 'USDC', amount: '1', from: 'wallet', to: 'trading' } as const;
+    expect(money.preview(draft).problems).toMatchObject([{ weight: 'stops' }]);
+    expect(await money.review(draft)).toMatchObject({ refused: 'money.closed' });
+    expect(await money.reply('one', 'go on')).toMatchObject({ refused: 'money.closed' });
   });
 });

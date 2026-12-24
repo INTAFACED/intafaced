@@ -7,6 +7,7 @@ import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/deci
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
+import { isDollar } from './past';
 
 export interface Leg {
   readonly where: Where;
@@ -31,9 +32,15 @@ export interface Moved {
   readonly legs: readonly Leg[];
   /** What it cost, above zero, and where that was taken. Below zero was given back. */
   readonly fee: Leg | null;
+  /** What a coin was traded for, in dollars: its worth at that moment, better than any candle knows it. */
+  readonly each?: { readonly asset: string; readonly price: Scaled };
   /** What closing made before fees, and the funding. In dollars. */
   readonly closed: Scaled;
   readonly funding: Scaled;
+  /** The other end when that is somebody else, or nobody knows who: their address. */
+  readonly other: string | null;
+  /** The row of the service that knows how far it is. */
+  readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
 }
 
@@ -51,6 +58,8 @@ export interface Landing {
   readonly amount: string;
   readonly status: 'confirming' | 'credited' | 'not_credited';
   readonly seenAt: string;
+  readonly confirmations?: number;
+  readonly required?: number;
 }
 export interface Left {
   readonly nonce: string;
@@ -60,9 +69,11 @@ export interface Left {
   readonly status: 'pending' | 'done' | 'failed';
   readonly fee: Known;
   readonly networkFee: Known;
-  readonly txHash?: string;
-  readonly unanswered?: true;
+  readonly txHash?: string | undefined;
+  readonly unanswered?: true | undefined;
   readonly askedAt: string;
+  readonly arrivalSeconds?: number | null | undefined;
+  readonly arrivedAt?: string | undefined;
 }
 export interface Departed {
   readonly departureId: string;
@@ -93,6 +104,7 @@ export interface Passed {
 export interface Own {
   readonly id: string;
   readonly direction: 'in' | 'out';
+  readonly status: 'opening' | 'sent';
   readonly assetId: string;
   readonly amount: string;
   readonly partnerFee: string | null;
@@ -121,7 +133,7 @@ const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
 const short = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
-const plain = { market: null, fee: null, closed: ZERO, funding: ZERO } as const;
+const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null } as const;
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
 
@@ -153,9 +165,11 @@ function trades(fills: readonly VenueFill[], paid: readonly VenueFundingPayment[
               ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
             ),
         fee,
+        ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
         // what a coin made by its price is told by the coins, not a second time by the trade
         closed: perp ? of(one.realisedPnl) : ZERO,
         funding: ZERO,
+        other: null,
       };
     }),
     ...paid.map((one): Moved => ({
@@ -245,6 +259,7 @@ export function movedOf(all: Lists): Moved[] {
         ...(from ? [{ where: 'wallet' as const, asset: from.asset, amount: -of(from.amount) }] : []),
         ...(from && !lost ? [{ where: 'trading' as const, asset, amount }] : []),
       ),
+      row: { landing: one },
       ...proof(from, low(one.txHash)),
     });
   }
@@ -263,6 +278,7 @@ export function movedOf(all: Lists): Moved[] {
       state: one.status,
       asking: one.unanswered === true && one.status === 'pending',
       ref: one.txHash ?? null,
+      row: { row: { left: one } },
     })),
     ...all.departed
       .filter((one) => one.nonce === undefined || !signed.has(one.nonce))
@@ -277,6 +293,7 @@ export function movedOf(all: Lists): Moved[] {
         state: 'done' as const,
         asking: false,
         ref: null,
+        row: {},
       })),
   ];
   for (const one of both.sort((a, b) => a.at - b.at)) {
@@ -317,6 +334,8 @@ export function movedOf(all: Lists): Moved[] {
             ...(own ? [{ where: 'wallet' as const, asset: one.asset, amount: lands }] : []),
           ),
       fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
+      other: own ? null : one.to,
+      ...one.row,
       ...proof(came, one.ref ?? undefined),
     });
   }
@@ -345,6 +364,7 @@ export function movedOf(all: Lists): Moved[] {
         ? legs({ where: from, asset: one.assetId, amount: -amount }, { where: to, asset: one.assetId, amount: sub(amount, paid) })
         : [],
       fee: sent && paid !== ZERO ? { where: from, asset: one.assetId, amount: paid } : null,
+      row: { spending: one },
       ...proof(line, tx ?? undefined),
     });
   }
@@ -374,6 +394,7 @@ export function movedOf(all: Lists): Moved[] {
         asset: one.asset,
         amount: str(amount),
         where: 'wallet',
+        other: door || swap ? null : one.with,
         // a deposit the exchange hasn't seen yet is still the person's, and is counted as on its way
         legs:
           one.failed || !one.sure

@@ -21,6 +21,7 @@ import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
+import { moneyWith } from './money/rooms';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
 import { createDay } from './markets/day';
@@ -258,6 +259,7 @@ const plug: Plug = {
   change: then.change,
   changeUntil: then.changeUntil,
   holdings: money.holdings,
+  money: moneyWith(),
   positions: account.positions,
   orders: account.orders,
   fills: account.fills,
