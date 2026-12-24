@@ -107,6 +107,7 @@ export class Person {
       ...about,
     });
     this.token = made.accessToken;
+    if (made.trading?.state !== 'cleared') throw new Error(`${this.email} signed up and may not trade: ${JSON.stringify(made.trading)}`);
     return this;
   }
   async signIn() {
