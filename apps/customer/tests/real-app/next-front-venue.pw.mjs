@@ -399,9 +399,11 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
   let sent = 0;
   const submitted = '**/api/v1/venue/submit';
   await page.route(submitted, async (route) => {
-    sent++;
     const response = await route.fetch();
     expect(response.ok()).toBe(true);
+    // The desk may first set leverage. Lose only the reply to the entry the exchange has recorded.
+    if ((await entries(owner)) === 0) return route.fulfill({ response });
+    sent++;
     await route.abort('connectionreset');
   });
   await send(theTrade(page));
