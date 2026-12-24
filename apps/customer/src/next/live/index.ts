@@ -58,6 +58,10 @@ const orders = createOrders({
   whole: account.whole,
   depth: market.depth,
   offer: (what) => offer(what),
+  tradingFirst() {
+    const now = access.now.read();
+    return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === 'trading');
+  },
   soFar: (one) => {
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
