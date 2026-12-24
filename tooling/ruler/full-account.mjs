@@ -9,6 +9,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -716,9 +717,12 @@ const what_ = (n) => `${n} questions`;
 
 /** The page's own thread while a screen opens, a tenth of a second at a time: what it did, or waited for, by the clock. */
 export function overTime(events, { step = 100, until = 4_000, most = 6 } = {}) {
-  const main = events.find((e) => e.name === 'thread_name' && e.args.name === 'CrRendererMain' && events.some((x) => x.pid === e.pid && x.name === 'navigationStart')) ?? events.find((e) => e.name === 'thread_name' && e.args.name === 'CrRendererMain'); // prettier-ignore
+  // the page gets a process of its own when it opens: the one that did most
+  const count = (e) => events.reduce((n, x) => n + (x.pid === e.pid && x.tid === e.tid ? 1 : 0), 0);
+  const main = events.filter((e) => e.name === 'thread_name' && e.args.name === 'CrRendererMain').map((e) => [count(e), e]).sort((a, b) => b[0] - a[0])[0][1]; // prettier-ignore
   const list = events.filter((e) => e.ph === 'X' && e.pid === main.pid && e.tid === main.tid && e.dur > 0).sort((a, b) => a.ts - b.ts || b.dur - a.dur); // prettier-ignore
-  const from = Math.max(...events.filter((e) => e.name === 'navigationStart' && e.pid === main.pid).map((e) => e.ts), list[0]?.ts ?? 0);
+  const starts = events.filter((e) => e.name === 'navigationStart' && e.pid === main.pid && /^http/.test(e.args?.data?.documentLoaderURL ?? '')); // prettier-ignore
+  const from = Math.min(...(starts.length ? starts : list.slice(0, 1)).map((e) => e.ts));
   const label = (e) => {
     const d = e.args?.data ?? {};
     const file = (d.url ?? d.fileName ?? '').replace(/^.*\//, '').replace(/-[\w-]{8}\.js/, '');
@@ -786,6 +790,7 @@ async function openings() {
     await cdp.send('Tracing.end');
     await done;
     cdp.off('Tracing.dataCollected', take);
+    fs.writeFileSync(path.join(folder, `${screen}-${device}-opening.json.gz`), zlib.gzipSync(JSON.stringify(events)));
     const words = overTime(events);
     fs.writeFileSync(path.join(folder, `${screen}-${device}-opening.txt`), words);
     console.log(`--- ${what}\n${words.slice(0, 3000)}`);
