@@ -114,6 +114,15 @@ import { shortWayIn } from './short-way-in.mjs';
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
+import {
+  HOST_SCRIPT,
+  encodeHostSpawnEnv,
+  extractUrlValues,
+  hostArgv,
+  hostRequest,
+  hostSocketPath,
+  isHostArgv,
+} from './local-test-host.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
 import edge from './local-stack-services/edge.mjs';
@@ -520,8 +529,186 @@ export function startProc(name, argv, env, cwd, extra = {}) {
   return rec.pid;
 }
 
+const useSingleHost = (env = process.env) => env.LOCAL_STACK_HOST !== 'off';
+const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
+
+let cachedHostMark;
+function currentHostMark() {
+  if (!cachedHostMark) {
+    const pkgsDir = path.join(REPO, 'packages');
+    const pkgs = fs
+      .readdirSync(pkgsDir)
+      .filter((d) => fs.existsSync(path.join(pkgsDir, d, 'package.json')))
+      .map((d) => `packages/${d}`);
+    cachedHostMark = scriptMark(pkgs);
+  }
+  return cachedHostMark;
+}
+
+async function hostHealth() {
+  const sock = hostSocketPath(STATE);
+  if (!fs.existsSync(sock)) return null;
+  try {
+    const r = await hostRequest(sock, 'GET', '/health', null, 3000);
+    return r.status === 200 && r.body?.ok ? r.body : null;
+  } catch {
+    return null;
+  }
+}
+
+function collectPlannedHostUnits(secrets, extraUnit = null) {
+  const units = [];
+  const on = (name) => !profileOff(name);
+  if (secrets) {
+    const chain = testChain();
+    for (const def of serviceDefs(secrets)) {
+      if (def.rust || !on(def.name) || absentWhy(def.name, chain)) continue;
+      units.push({ name: def.name, env: def.env() });
+    }
+  }
+  if (on('customer')) units.push({ name: 'customer', env: customerSiteEnv() });
+  if (on('invitation')) units.push({ name: 'invitation', env: baseEnv() });
+  if (on('apex')) units.push({ name: 'apex', env: baseEnv() });
+  if (on('rail-statements')) units.push({ name: 'rail-statements', env: baseEnv() });
+  if (on('test-wallet-provider')) units.push({ name: 'test-wallet-provider', env: testWalletProviderEnv() });
+  if (userVenueOn()) {
+    units.push({ name: 'test-venue', env: testVenuePart('test-venue').env });
+    if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) {
+      units.push({ name: 'test-venue-b', env: testVenuePart('test-venue-b').env });
+    }
+  }
+  if (extraUnit) units.push(extraUnit);
+  return units;
+}
+
+async function shutdownHost() {
+  const procs = readProcs();
+  const hostedNames = Object.entries(procs)
+    .filter(([, rec]) => isHostedRec(rec))
+    .map(([name]) => name);
+  const hostRec = hostedNames.length ? procs[hostedNames[0]] : null;
+  const sock = hostSocketPath(STATE);
+  let pid = hostRec?.pid ?? null;
+  const health = await hostHealth();
+  if (health?.pid) pid = health.pid;
+  if (fs.existsSync(sock)) {
+    try {
+      await hostRequest(sock, 'POST', '/shutdown', {}, 15_000);
+    } catch {}
+  }
+  if (pid && hostRec && ownedAlive(hostRec)) {
+    for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+    if (ownedAlive(hostRec)) {
+      try {
+        process.kill(pid, 'SIGTERM');
+      } catch {}
+      for (const until = Date.now() + 5_000; Date.now() < until; await sleep(50)) if (!stillRuns(hostRec)) break;
+      if (ownedAlive(hostRec)) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {}
+      }
+    }
+  }
+  fs.rmSync(sock, { force: true });
+  if (hostedNames.length) {
+    const next = readProcs();
+    for (const name of hostedNames) delete next[name];
+    writeProcs(next);
+  }
+  return hostedNames.length;
+}
+
+let ensureHostLock = null;
+async function ensureHost(requiredUnit = null, secrets = null) {
+  while (ensureHostLock) await ensureHostLock;
+  let release;
+  ensureHostLock = new Promise((r) => {
+    release = r;
+  });
+  try {
+    const wantMark = currentHostMark();
+    const health = await hostHealth();
+    if (health) {
+      const procs = readProcs();
+      const existing = Object.values(procs).find((r) => isHostedRec(r) && r.pid === health.pid);
+      const liveRec = existing ?? { pid: health.pid, argv: health.argv, startedAt: health.startedAt, kernelStart: health.kernelStart };
+      const markOk = !existing?.hostMark || existing.hostMark === wantMark;
+      const bootUrls = new Set(health.bootUrlValues ?? []);
+      const urlsOk = !requiredUnit || [...extractUrlValues(requiredUnit.env)].every((u) => bootUrls.has(u));
+      if (ownedAlive(liveRec) && markOk && urlsOk) {
+        return { pid: health.pid, argv: health.argv, startedAt: health.startedAt, kernelStart: health.kernelStart, hostMark: wantMark };
+      }
+      await shutdownHost();
+    }
+    const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
+    const planned = collectPlannedHostUnits(sec, requiredUnit);
+    const spawnEnv = encodeHostSpawnEnv(baseEnv(), planned);
+    const argv = hostArgv(STATE);
+    const logPath = path.join(P.logs, 'host.log');
+    const fd = fs.openSync(logPath, 'a', 0o600);
+    const child = spawn(argv[0], argv.slice(1), { cwd: REPO, env: spawnEnv, detached: true, stdio: ['ignore', fd, fd] });
+    child.unref();
+    fs.closeSync(fd);
+    for (const until = Date.now() + 20_000; Date.now() < until; await sleep(25)) {
+      const h = await hostHealth();
+      if (h && h.pid === child.pid) {
+        return { pid: h.pid, argv: h.argv, startedAt: h.startedAt, kernelStart: h.kernelStart, hostMark: wantMark };
+      }
+      if (!readKernelStart(child.pid) && !psCommand(child.pid)) {
+        fail(`local-test-host exited during start. Log ${logPath}:\n${logTail('host')}`);
+      }
+    }
+    fail(`local-test-host did not answer on ${hostSocketPath(STATE)} within 20s. Log ${logPath}:\n${logTail('host')}`);
+  } finally {
+    const done = release;
+    ensureHostLock = null;
+    done();
+  }
+}
+
+async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
+  const host = await ensureHost({ name, env }, secrets);
+  const res = await hostRequest(hostSocketPath(STATE), 'POST', '/start', { name, kind, entry, env, helperArgs }, 90_000);
+  if (res.status !== 200 || !res.body?.ok) {
+    fail(
+      `${name} failed to start in host: ${res.body?.error ?? `status ${res.status}`}. Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`,
+    );
+  }
+  const off = offOverrides();
+  const rec = {
+    pid: res.body.pid,
+    argv: res.body.argv,
+    startedAt: res.body.startedAt,
+    kernelStart: res.body.kernelStart,
+    hosted: true,
+    hostMark: host.hostMark,
+    ...(off.length ? { offOverrides: off } : {}),
+    ...extra,
+  };
+  keepProc(name, rec);
+  return rec;
+}
+
 async function stopProc(name, rec) {
-  if (!ownedAlive(rec)) return 'not running';
+  if (!ownedAlive(rec)) {
+    if (isHostedRec(rec)) {
+      const next = readProcs();
+      delete next[name];
+      writeProcs(next);
+    }
+    return 'not running';
+  }
+  if (isHostedRec(rec)) {
+    try {
+      await hostRequest(hostSocketPath(STATE), 'POST', '/stop', { name }, 15_000);
+    } catch {}
+    const next = readProcs();
+    delete next[name];
+    writeProcs(next);
+    if (!Object.values(next).some(isHostedRec)) await shutdownHost();
+    return 'stopped';
+  }
   process.kill(rec.pid, 'SIGTERM');
   for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) return 'stopped';
   if (ownedAlive(rec)) process.kill(rec.pid, 'SIGKILL');
@@ -1467,7 +1654,7 @@ function logTail(name, lines = 20) {
   }
 }
 
-async function waitHealthy(name, url, pid, timeoutMs = 90_000, everyMs = 500) {
+async function waitHealthy(name, url, pid, timeoutMs = 90_000, everyMs = 50) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
     if (!readKernelStart(pid) && !psCommand(pid))
@@ -1702,6 +1889,12 @@ async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   }
   if (def.name === 'identity') writeFounderPinStamp(STATE, env);
   const { argv, cwd, extra } = servicePart(def, env);
+  if (!def.rust && useSingleHost()) {
+    const entry = path.join(REPO, 'services', `svc-${def.name}`, 'dist', def.entry ?? 'index.js');
+    const rec = await startHostedUnit({ name: def.name, kind: 'service', entry, env, extra });
+    await waitHealthy(def.name, url, rec.pid);
+    return;
+  }
   const pid = startProc(def.name, argv, env, cwd, extra);
   await waitHealthy(def.name, url, pid);
 }
@@ -1890,12 +2083,62 @@ const invitationPart = () => scriptPart('invitation', baseEnv(), `${INVITATION_O
 const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${urlOf('rail-statements')}/health`);
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
 
+function helperArgsFor(name, env) {
+  if (name === 'customer') return { port: PORTS.customer };
+  if (name === 'invitation') return { port: PORTS.invitation };
+  if (name === 'apex') return { port: PORTS.apex };
+  if (name === 'rail-statements') return { host: HOST, port: PORTS['rail-statements'], stateDir: STATE };
+  if (name === 'test-wallet-provider') {
+    return {
+      host: HOST,
+      port: PORTS['test-wallet-provider'],
+      appEnv: env.APP_ENV,
+      origins: [CUSTOMER_ORIGIN, CUSTOMER_LOCALHOST_ORIGIN, ...(publicOrigin(env) ? [publicOrigin(env)] : [])],
+      stateFile: path.join(STATE, 'test-wallet-provider.json'),
+      rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
+      rpcUrls: walletNodeUrls(env.TEST_WALLET_PROVIDER_RPC_URLS),
+      noPasskey: env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+    };
+  }
+  if (name === 'test-venue') {
+    return {
+      host: HOST,
+      port: PORTS['test-venue'],
+      appEnv: env.APP_ENV,
+      chainId: testVenueChainId(env.TEST_VENUE_CHAIN_ID),
+      rpcUrl: env.TEST_VENUE_RPC_URL,
+      depositToken: env.TEST_VENUE_DEPOSIT_TOKEN,
+      id: testVenueId(env.TEST_VENUE_ID),
+      kind: testVenueKind(env.TEST_VENUE_KIND),
+      strict: venueSimStrictOn(env.TEST_VENUE_STRICT),
+      hl: hlSource(env),
+      practiceFile: practiceAccountsFile(STATE),
+    };
+  }
+  if (name === 'test-venue-b') {
+    return {
+      host: HOST,
+      port: PORTS['test-venue-b'],
+      appEnv: env.APP_ENV,
+      chainId: testVenueChainId(env.TEST_VENUE_CHAIN_ID),
+      second: true,
+      id: testVenueId(env.TEST_VENUE_ID),
+    };
+  }
+  return {};
+}
+
 async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
   const { argv, env, cwd, url, extra } = customerPart();
   await stop('customer', readProcs().customer, extra.build, PORTS.customer);
   const procs = readProcs();
   if (await ready('customer', procs.customer, url, PORTS.customer)) return;
   if (await portOpen(PORTS.customer)) portTaken(PORTS.customer, 'customer');
+  if (useSingleHost()) {
+    const rec = await startHostedUnit({ name: 'customer', kind: 'helper', env, helperArgs: helperArgsFor('customer', env), extra });
+    await waitHealthy('customer', url, rec.pid, 20_000);
+    return;
+  }
   const pid = startProc('customer', argv, env, cwd, extra);
   await waitHealthy('customer', url, pid, 20_000);
 }
@@ -1906,6 +2149,17 @@ async function startRailStatements({ stop = stopForNewBuild } = {}) {
   const procs = readProcs();
   if (await ownAnswer('rail-statements', procs['rail-statements'], url)) return;
   if (await portOpen(PORTS['rail-statements'])) portTaken(PORTS['rail-statements'], 'rail-statements');
+  if (useSingleHost()) {
+    const rec = await startHostedUnit({
+      name: 'rail-statements',
+      kind: 'helper',
+      env,
+      helperArgs: helperArgsFor('rail-statements', env),
+      extra,
+    });
+    await waitHealthy('rail-statements', url, rec.pid, 20_000);
+    return;
+  }
   const pid = startProc('rail-statements', argv, env, cwd, extra);
   await waitHealthy('rail-statements', url, pid, 20_000);
 }
@@ -1927,6 +2181,17 @@ async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
   const procs = readProcs();
   if (await ownAnswer('test-wallet-provider', procs['test-wallet-provider'], url)) return;
   if (await portOpen(PORTS['test-wallet-provider'])) portTaken(PORTS['test-wallet-provider'], 'test-wallet-provider');
+  if (useSingleHost()) {
+    const rec = await startHostedUnit({
+      name: 'test-wallet-provider',
+      kind: 'helper',
+      env,
+      helperArgs: helperArgsFor('test-wallet-provider', env),
+      extra,
+    });
+    await waitHealthy('test-wallet-provider', url, rec.pid, 20_000);
+    return;
+  }
   const pid = startProc('test-wallet-provider', argv, env, cwd, extra);
   await waitHealthy('test-wallet-provider', url, pid, 20_000);
 }
@@ -1995,6 +2260,11 @@ export async function startTestVenue(name = 'test-venue', { stop = stopForNewBui
     for (let i = 0; i < 50 && (await portOpen(PORTS[name])); i++) await sleep(200);
   }
   if (await portOpen(PORTS[name])) portTaken(PORTS[name], name);
+  if (useSingleHost()) {
+    const rec = await startHostedUnit({ name, kind: 'helper', env, helperArgs: helperArgsFor(name, env), extra });
+    await waitHealthy(name, url, rec.pid, 20_000);
+    return;
+  }
   const pid = startProc(name, argv, env, cwd, extra);
   await waitHealthy(name, url, pid, 20_000);
 }
@@ -2020,6 +2290,11 @@ async function startInvitation({ stop = stopForNewBuild, ready = bannerSiteReady
   if (await ready('invitation', procs.invitation, url, PORTS.invitation)) return;
   if (!fs.existsSync(path.join(P.invitationDist, 'index.html'))) fail('invitation build missing; run with --rebuild');
   if (await portOpen(PORTS.invitation)) portTaken(PORTS.invitation, 'invitation');
+  if (useSingleHost()) {
+    const rec = await startHostedUnit({ name: 'invitation', kind: 'helper', env, helperArgs: helperArgsFor('invitation', env), extra });
+    await waitHealthy('invitation', url, rec.pid, 20_000);
+    return;
+  }
   const pid = startProc('invitation', argv, env, cwd, extra);
   await waitHealthy('invitation', url, pid, 20_000);
 }
@@ -2044,6 +2319,12 @@ async function startApex({ stop = stopForNewBuild, ready = bannerSiteReady } = {
   writeApexStandIn();
   if (serving) return;
   if (await portOpen(PORTS.apex)) portTaken(PORTS.apex, 'apex');
+  if (useSingleHost()) {
+    const env = baseEnv();
+    const rec = await startHostedUnit({ name: 'apex', kind: 'helper', env, helperArgs: helperArgsFor('apex', env), extra: { build } });
+    await waitHealthy('apex', url, rec.pid, 20_000);
+    return;
+  }
   const pid = startProc('apex', [process.execPath, SCRIPT, '__serve-apex'], baseEnv(), REPO, { build });
   await waitHealthy('apex', url, pid, 20_000);
 }
@@ -2414,18 +2695,39 @@ async function cmdSwitch(flags) {
   ];
   const sites = [...(on('customer') ? [customerPart()] : []), ...(on('invitation') ? [invitationPart()] : [])];
   const all = [...sides, ...services.map((p) => ({ ...p, after: [...p.after, ...sides.map((s) => s.name)] })), ...sites];
+  const hostedSwitch = useSingleHost();
+  const isHostedPart = (p) => hostedSwitch && !p.rust;
+  const wantArgv = (p) => (isHostedPart(p) ? hostArgv(STATE) : p.argv);
   // The stack's tools know a service by its exact command, so one that runs under another is as good as down.
-  const runsAs = (rec, part) => ownedAlive(rec) && rec.argv.join(' ') === part.argv.join(' ');
+  const runsAs = (rec, part) => ownedAlive(rec) && rec.argv.join(' ') === wantArgv(part).join(' ');
   const moved = all.filter((p) => !runsAs(procs[p.name], p) || restartReason(procs[p.name], p.extra.build, p.extra.settings));
   // A service this version no longer has may not go on writing beside it.
   const gone = Object.entries(procs)
     .filter(
-      ([name, rec]) => !all.some((p) => p.name === name) && ownedAlive(rec) && rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a)),
+      ([name, rec]) =>
+        !all.some((p) => p.name === name) &&
+        ownedAlive(rec) &&
+        (isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
     )
     .map(([name]) => ({ name }));
   if (!moved.length && !gone.length) return say('  switch: nothing that runs has changed, so nothing restarts');
   // Edge stops first, and only once everything it passed on is answered.
-  const parts = partsToSwitch(all, moved);
+  let parts = partsToSwitch(all, moved);
+  const hostedParts = parts.filter(isHostedPart);
+  let recycleHost = false;
+  if (hostedSwitch && hostedParts.length > 0) {
+    const wantMark = currentHostMark();
+    const health = await hostHealth();
+    const bootUrls = new Set(health?.bootUrlValues ?? []);
+    const allHosted = all.filter(isHostedPart);
+    const urlsCovered = allHosted.every((p) => [...extractUrlValues(p.env)].every((u) => bootUrls.has(u)));
+    const existingHosted = allHosted.find((p) => isHostedRec(procs[p.name]) && ownedAlive(procs[p.name]));
+    const markMatches = Boolean(health && existingHosted && existingHosted.hostMark === wantMark);
+    if (!health || !markMatches || !urlsCovered) {
+      recycleHost = true;
+      parts = partsToSwitch(all, [...moved, ...allHosted]);
+    }
+  }
   say(`  switch: ${parts.map((p) => p.name).join(', ')}${gone.length ? `; ends: ${gone.map((p) => p.name).join(', ')}` : ''}`);
   ensurePostgres(secrets);
   ensureStreams();
@@ -2441,6 +2743,72 @@ async function cmdSwitch(flags) {
     });
   const behind = schemasLeft(schemas);
   const identityPart = parts.find((p) => p.name === 'identity');
+  if (hostedSwitch && parts.some(isHostedPart)) {
+    let shut = false;
+    try {
+      shut = true;
+      const t0 = Date.now();
+      writePrivate(pauseFile, `${new Date().toISOString()}\n`);
+      await sleep(300);
+      const drainEdge = parts.find((p) => p.name === 'edge');
+      if (drainEdge && procs.edge) await stopProc('edge', procs.edge);
+      if (recycleHost) {
+        await shutdownHost();
+        await Promise.all(
+          [...parts.filter((p) => !isHostedPart(p) && p.name !== 'edge'), ...gone]
+            .filter((p) => procs[p.name])
+            .map((p) => stopProc(p.name, procs[p.name])),
+        );
+      } else {
+        await Promise.all(
+          [...parts.filter((p) => p.name !== 'edge'), ...gone].filter((p) => procs[p.name]).map((p) => stopProc(p.name, procs[p.name])),
+        );
+      }
+      if (behind.length) {
+        await inPool(behind, os.availableParallelism(), (s) => {
+          const step = migrationStep(s, secrets);
+          return runPnpmAsync(step.argv.slice(1), step.name, step.env, step.argv[0]);
+        });
+        const left = schemasLeft(behind);
+        if (left.length) throw new Error(`new tables missing: ${left.join(', ')} (${P.logs}/migrate-<name>.log)`);
+      }
+      if (identityPart) writeFounderPinStamp(STATE, identityPart.env);
+      const serviceSet = new Set(defs.map((d) => d.name));
+      const up = new Map();
+      for (const part of parts) {
+        const before = (part.after ?? []).map((name) => up.get(name)).filter(Boolean);
+        const startOne = async () => {
+          if (isHostedPart(part)) {
+            const isSvc = serviceSet.has(part.name);
+            const rec = await startHostedUnit({
+              name: part.name,
+              kind: isSvc ? 'service' : 'helper',
+              entry: isSvc ? part.argv[1] : undefined,
+              env: part.env,
+              helperArgs: isSvc ? {} : helperArgsFor(part.name, part.env),
+              extra: part.extra,
+              secrets,
+            });
+            await waitHealthy(part.name, part.url, rec.pid, 45_000, 50);
+          } else {
+            const rec = spawnProc(part.name, part.argv, part.env, part.cwd, part.extra);
+            keepProc(part.name, rec);
+            await waitHealthy(part.name, part.url, rec.pid, 45_000, 50);
+          }
+        };
+        const mine = Promise.all(before).then(startOne);
+        mine.catch(() => {});
+        up.set(part.name, mine);
+      }
+      await Promise.all(up.values());
+      if (recycleHost && procs.apex && isHostedRec(procs.apex) && ownedAlive(procs.apex)) await startApex();
+      const ms = Date.now() - t0;
+      say(`  switch: the door was shut for ${(ms / 1000).toFixed(1)} s${behind.length ? `, new tables: ${behind.join(', ')}` : ''}`);
+      return;
+    } catch (err) {
+      fail(`switch: ${err instanceof Error ? err.message : String(err)}`, shut ? 1 : 3);
+    }
+  }
   try {
     const ms = await switchParts(parts, {
       dir: path.join(P.run, 'warm'),
@@ -2856,10 +3224,15 @@ async function cmdStop(names = []) {
   ];
   const only = names.length ? (names.includes('admin') ? [...new Set([...names, 'team-tls'])] : names) : null;
   if (!only || HOST_SITES.some((name) => only.includes(name))) fs.rmSync(P.hostReceipt, { force: true });
+  if (!only && Object.values(procs).some(isHostedRec)) {
+    const count = await shutdownHost();
+    say(`  host (${count} services): stopped`);
+  }
+  const currentProcs = readProcs();
   let bad = false;
   for (const name of order) {
     if (only && !only.includes(name)) continue;
-    const rec = procs[name];
+    const rec = currentProcs[name];
     if (!rec) continue;
     if (rec.pid && psCommand(rec.pid) && !ownedAlive(rec)) {
       say(`  ${name}: pid ${rec.pid} no longer matches the recorded command line or start time, refusing to signal it`);
@@ -3040,7 +3413,7 @@ export function customerSecurityHeaders(env = process.env) {
   });
 }
 
-const SITES = {
+export const SITES = {
   customer: { label: 'Customer', origin: CUSTOMER_ORIGIN, dist: () => activeCustomerDist(), headers: () => customerSecurityHeaders() },
   invitation: { label: 'invitation', origin: INVITATION_ORIGIN, dist: () => ({ dir: P.invitationDist, error: null }), headers: () => ({}) },
   apex: { label: 'apex', origin: APEX_ORIGIN, dist: () => ({ dir: P.apexDist, error: null }), headers: () => ({}), noApi: true },
@@ -3096,7 +3469,7 @@ export function forwardedFor(incoming, peer, behindFront) {
   return behindFront && prior ? `${prior}, ${peer}` : peer;
 }
 
-function serveCustomer(port = PORTS.customer, site = SITES.customer) {
+export function serveCustomer(port = PORTS.customer, site = SITES.customer) {
   const edge = { host: HOST, port: PORTS.edge };
   const wsRaw = site === SITES.customer ? (process.env.CUSTOMER_WS_URL ?? '').trim() : '';
   const wsUrl = wsRaw ? new URL(wsRaw) : null;
@@ -3314,6 +3687,7 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
     const builtAt = fs.statSync(path.join(active.dir ?? '', 'index.html'), { throwIfNoEntry: false })?.mtimeMs ?? 0;
     if (!active.error) void encoded.warm(path.join(active.dir, 'assets'), { since: builtAt - 10 * 60_000 });
   });
+  return server;
 }
 
 function cmdCspReport(args) {

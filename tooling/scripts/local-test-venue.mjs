@@ -175,8 +175,16 @@ export async function serveTestVenue({
   const seeded = await sim.seedTestVenue(started.sim, second ? { levelSize: SECOND_TEST_VENUE.levelSize } : {});
   const log = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
   if (deposit) started.sim.switches.depositExplorerTxUrl = TEST_VENUE_DEPOSIT_EXPLORER;
-  if (deposit) await sim.startChainDeposits({ sim: started.sim, route: deposit, rpcUrl, log });
-  if (deposit) sim.startCoreWriter({ sim: started.sim, rpcUrl, log, evm: { token: deposit.token, decimals: deposit.tokenDecimals } });
+  const stopDeposits = deposit ? await sim.startChainDeposits({ sim: started.sim, route: deposit, rpcUrl, log }) : null;
+  const stopCoreWriter = deposit
+    ? sim.startCoreWriter({ sim: started.sim, rpcUrl, log, evm: { token: deposit.token, decimals: deposit.tokenDecimals } })
+    : null;
+  if (stopDeposits || stopCoreWriter) {
+    started.server.once('close', () => {
+      stopDeposits?.();
+      stopCoreWriter?.();
+    });
+  }
   log({
     msg: 'test-venue.listening',
     label: 'TEST',
