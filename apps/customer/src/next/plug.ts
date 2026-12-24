@@ -382,7 +382,7 @@ export interface Owned {
   /** `unknown`: the stops couldn't be read. Then nobody may say "no stop". */
   stopsRead: 'known' | 'old' | 'unknown';
   /** Its last stop was reached and didn't sell, and no other stands since. */
-  failed?: { stop: Dec; words: string; at: Time };
+  failed?: { stop: Dec; words: string };
 }
 export interface Event {
   id: string;

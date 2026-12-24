@@ -23,7 +23,8 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
       p = held(),
       stop = p?.stop?.trigger ?? 'none',
       target = p?.target?.trigger ?? 'none';
-    if (!p) return null;
+    // A stop that couldn't be read was perhaps there: then nobody offers to take it away again.
+    if (!p || (d.stop !== 'keep' && p.read === 'unknown')) return null;
     return {
       words: `the change to your ${base} ${d.stop !== 'keep' ? 'stop' : 'target'}`,
       do: {

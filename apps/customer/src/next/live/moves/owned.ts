@@ -1,5 +1,5 @@
 /** The coins in the trading account that can be sold there, each with the stop our service watches and the sale that waits nearest above. */
-import { div } from '@intafaced/money-math';
+import { div, mul } from '@intafaced/money-math';
 import { add, compare, dec, decOrNull, str, ZERO, type Scaled } from '../../../data/decimal';
 import { canonical, priceStepOf, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/plain';
 import type { Danger, Exit, Holding, Known, Live, Owned } from '../../plug';
@@ -12,7 +12,6 @@ import { downTo, ownRate } from './coin-figures';
 import { sells, soldAt, stands, type CoinNow, type StopRow } from './coin-stops';
 
 const STOPS_MS = 5_000;
-const WEEK_MS = 7 * 24 * 3_600_000;
 
 export const stopsOf = account.own<readonly StopRow[]>(
   (one) => `next-coin-stops:${one}`,
@@ -149,7 +148,13 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
             size: one.amount,
             value: one.value,
             cost: decOrNull(now.cost),
-            ...endsOf(size, now, salesIn(account.orNull(open) ?? [], row.symbol), up && row.makerFeeBps.known ? makerBps(row, up) : null),
+            ...endsOf(
+              size,
+              now,
+              salesIn(account.orNull(open) ?? [], row.symbol),
+              up && row.makerFeeBps.known ? makerBps(row, up) : null,
+              one.bought?.at ?? null,
+            ),
             stopsRead: !has(stops) ? 'unknown' : stops.late ? 'old' : 'known',
           },
         ];
@@ -164,9 +169,10 @@ const makerBps = (row: VenueMarket, up: VenueUp): Scaled | null =>
 /** The stop and the target of a coin as every list shows them: of several the one the price meets first. */
 export function endsOf(
   size: Scaled,
-  now: Pick<CoinNow, 'stops' | 'lot' | 'bps' | 'cost'>,
+  now: Pick<CoinNow, 'stops' | 'lot' | 'least' | 'bps' | 'cost'>,
   sales: readonly VenueOrder[],
   makerRate: Scaled | null,
+  /** Since when this coin is theirs. Null: not known. */ boughtAt: number | null = null,
 ): Pick<Owned, 'stop' | 'target' | 'failed'> {
   const whole = downTo(size, now.lot);
   const exit = (id: string, at: string, sold: Scaled, bps: Scaled | null): Exit => {
@@ -187,13 +193,17 @@ export function endsOf(
   const last = [...(now.stops ?? [])]
     .filter((one) => one.side === 'sell' && one.triggerPrice !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  const since = last ? Date.parse(last.createdAt) : 0;
+  // However long ago it was set: it counts until another one stands, unless what it was for has been sold since and this was bought later.
+  const failed =
+    !first &&
+    last?.status === 'failed' &&
+    whole > ZERO &&
+    mul(whole, dec(last.triggerPrice!)!, 'ceil') >= (dec(now.least) ?? ZERO) &&
+    !(boughtAt !== null && boughtAt > Date.parse(last.createdAt));
   return {
     stop: first ? exit(first.id, first.triggerPrice!, sells(live, whole), now.bps) : null,
     target: sale ? exit(account.orderId(sale), sale.price, held < whole ? held : whole, makerRate) : null,
-    ...(!first && last?.status === 'failed' && Date.now() - since < WEEK_MS
-      ? { failed: { stop: canonical(last.triggerPrice!), words: last.failure ? said(last.failure) : '', at: since } }
-      : {}),
+    ...(failed ? { failed: { stop: canonical(last.triggerPrice!), words: last.failure ? said(last.failure) : '' } } : {}),
   };
 }
 
