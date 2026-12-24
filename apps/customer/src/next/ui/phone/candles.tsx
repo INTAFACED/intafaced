@@ -6,7 +6,7 @@ import type { Candle, Dec, Market, MarketId } from '../../plug.ts';
 import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '../columns/chart.tsx';
 import { day, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
-import { DOWN, UP, round, tint, useLook } from '../glass/tone.ts';
+import { DOWN, UP, leadPlate, round, tint, useLook } from '../glass/tone.ts';
 import { lineOf, type Seen } from './finger.tsx';
 
 const color = (k: Mark['kind']): string =>
@@ -275,13 +275,10 @@ export const PhoneCandles = memo(function PhoneCandles({
       const grip = q.hand && (!!drag || !!grips),
         w = g.measureText(text).width + (grip ? 27 : 14),
         X = W - 9 - w;
-      g.beginPath();
-      g.roundRect(X, Y - (grip ? 11 : 9), w, grip ? 22 : 18, round(4));
-      if (last || fresh) {
-        g.fillStyle = '#fff';
-        g.fill();
-        g.fillStyle = tint('g1');
-      } else {
+      if (last || fresh) leadPlate(g, '#fff', X, Y - (grip ? 11 : 9), w, grip ? 22 : 18);
+      else {
+        g.beginPath();
+        g.roundRect(X, Y - (grip ? 11 : 9), w, grip ? 22 : 18, round(4));
         g.globalAlpha = 0.17;
         g.fill();
         g.globalAlpha = 1;
@@ -293,7 +290,7 @@ export const PhoneCandles = memo(function PhoneCandles({
       if (grip) {
         seen.grip = { left: X, top: Y - 11, bottom: Y + 11 };
         const c = X + 10.5;
-        g.strokeStyle = tint('g1');
+        g.strokeStyle = fresh ? '#fff' : q.color;
         g.lineWidth = 1.4;
         g.lineCap = 'round';
         g.lineJoin = 'round';

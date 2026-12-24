@@ -129,9 +129,6 @@
   --bf: 13px;
   flex: none;
   width: 100%;
-  &[aria-busy='true'] {
-    background: color-mix(in srgb, rgb(var(--t1)) 62%, rgb(var(--g1)));
-  }
 }
 .dr .dr-ways {
   display: grid;

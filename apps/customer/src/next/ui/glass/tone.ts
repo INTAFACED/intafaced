@@ -385,6 +385,19 @@ export const tint = (name: 't1' | 't2' | 't3' | 't4' | 'g0' | 'g1' | 'g2' | 'g3'
   `rgba(${now.css[`--${name}`]},${a})`;
 /** A corner of something that is drawn, by the measure the styles use. */
 export const round = (px: number): number => px * now.k;
+/** The plate under a price that leads, in the way of the one thing to do: dark, with one clear line around it. Its letters come after it, in the same colour. */
+export function leadPlate(g: CanvasRenderingContext2D, color: string, x: number, y: number, wide: number, high: number): void {
+  const left = Math.floor(x),
+    top = Math.round(y);
+  g.beginPath();
+  g.roundRect(left + 0.5, top + 0.5, Math.round(x + wide) - left - 1, high - 1, round(4));
+  g.fillStyle = tint('g1');
+  g.fill();
+  g.strokeStyle = color;
+  g.lineWidth = 1;
+  g.stroke();
+  g.fillStyle = color;
+}
 /** The shade of one thing among those that share a sum, the largest the lightest. Dollars are the quietest. */
 export const shadeOf = (id: string, all: readonly { id: string }[], l = now): string => {
   if (id === 'USDC') return l.usd;

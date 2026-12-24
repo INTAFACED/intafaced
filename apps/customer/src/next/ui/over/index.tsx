@@ -5,6 +5,7 @@
  */
 import { lazy, Suspense, useEffect, useRef, type CSSProperties, type HTMLAttributes, type JSX, type ReactNode } from 'react';
 import { useLens, useStanding } from '../glass/pool.tsx';
+import { useWake } from '../glass/wake.ts';
 import { useKeyboard } from '../phone/opens.ts';
 import '../glass/glass.css';
 import '../glass/press.css';
@@ -18,6 +19,7 @@ export const Over = ({ alone = false, ...is }: Props): JSX.Element =>
   document.documentElement.hasAttribute('data-phone') ? <FromBelow alone={alone} {...is} /> : <InTheMiddle {...is} />;
 
 function InTheMiddle({ children, ...is }: Omit<Props, 'alone'>): JSX.Element {
+  useWake();
   const lens = useLens<HTMLDivElement>(12, 26, 60, useStanding());
   return (
     <div ref={lens.ref} className="sheet ov-sheet" style={lens.style} {...is}>
