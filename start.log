@@ -1,0 +1,11 @@
+2026-12-24T03:57:43.697Z
+CREATE ROLE
+CREATE DATABASE
+intafaced-services: postgres up (intafaced_test schemas 14/14), redis PONG, nats up, chains 8545 up, 8546 up
+2026-12-24T03:57:48.201Z
+5f1888dd fix(venue): the desk's order book moves twice a second again, read from the venue's l2 stream (#16506) (#16537)
+b2c598c2 The desktop app's one look in Activity, Markets, coins, Buy, Convert, Money and Spaces (J-bank-01 J-cex-spot-11 J-charts-desk-01 J-home-ia-02 J-portfolio-02 J-portfolio-03 J-portfolio-04 J-portfolio-05 J-portfolio-06 J-portfolio-10) (#16451)
+* main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/main
+2026-12-24T03:57:49.116Z
