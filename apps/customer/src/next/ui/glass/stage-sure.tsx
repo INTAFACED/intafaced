@@ -98,10 +98,10 @@ export function Ends({
   /** The trade is open already: what its ends bring counts from where he got in, not from now. */ old?: boolean;
 }): JSX.Element | null {
   if (!v.exits || spot) return null;
-  const s = v.exits.stop,
-    t = v.exits.target,
-    stop = stopOf(v),
-    target = targetOf(v);
+  const stop = stopOf(v),
+    target = targetOf(v),
+    s = stop.at,
+    t = target.at;
   return (
     <div className="ends read">
       <div className={`end${s ? '' : ' none'}`}>
@@ -115,7 +115,7 @@ export function Ends({
       </div>
       <div className={`end${t ? '' : ' none'}`}>
         <span>Target</span>
-        <strong className={t ? tone(target) : ''}>{t ? makes(target) : 'None'}</strong>
+        <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
         <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
       </div>
       {old && (s || t) ? (
@@ -138,8 +138,8 @@ const Change = ({ back }: { back?: (() => void) | undefined }): JSX.Element | nu
 /** A sentence leads straight here, without a form that would draw it: then the review lays its stop and target over the chart itself. */
 function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; market: string }): null {
   const all = useMarks(useAsset(id)),
-    s = v.exits?.stop,
-    t = v.exits?.target,
+    ends = [stopOf(v), targetOf(v)] as const,
+    [s, t] = [ends[0].at, ends[1].at],
     both = draft.do === 'open',
     stop = s && (both || (draft.do === 'protect' && draft.stop !== 'keep')) ? s : null,
     target = t && (both || (draft.do === 'protect' && draft.target !== 'keep')) ? t : null;
@@ -147,8 +147,10 @@ function Laid({ draft, v, id, market }: { draft: Draft; v: Preview; id: string; 
     market,
     lines: [
       ...others(all).filter((l) => !(stop && l.kind === 'stop') && !(target && l.kind === 'target')),
-      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${makes(stopOf(v).most)}`, kind: 'stop' as const, bright: true }] : []),
-      ...(target ? [{ id: 'new:target', price: target, word: `Target ${makes(targetOf(v))}`, kind: 'target' as const, bright: true }] : []),
+      ...(stop ? [{ id: 'new:stop', price: stop, word: `Stop ${makes(ends[0].most)}`, kind: 'stop' as const, bright: true }] : []),
+      ...(target
+        ? [{ id: 'new:target', price: target, word: `Target ${makes(ends[1].makes)}`, kind: 'target' as const, bright: true }]
+        : []),
     ],
     bands: [...(stop ? [{ to: stop, good: false }] : []), ...(target ? [{ to: target, good: true }] : [])],
   });

@@ -1066,8 +1066,8 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             {cash(v.earns.amount, true)}
           </Pair>
         ) : null}
-        {v.exits?.stop ? (
-          <Pair name={`Stop at ${priced(m, v.exits.stop)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
+        {stop.at ? (
+          <Pair name={`Stop at ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
             <Makes of={stop.most} bare={v.bare?.stop} />
           </Pair>
         ) : null}
@@ -1081,9 +1081,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             {cash(stop.whole, true)}
           </Pair>
         ) : null}
-        {v.exits?.target && (target !== null || !stop.whole) ? (
-          <Pair name={`Target at ${priced(m, v.exits.target)}`} t={tone(target ?? v.bare?.target)}>
-            <Makes of={target} bare={v.bare?.target} />
+        {target.at && (target.makes !== null || !stop.whole) ? (
+          <Pair name={`Target at ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

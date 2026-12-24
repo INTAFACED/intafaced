@@ -230,9 +230,9 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             ) : null}
             {v.fee ? <Fact name="Fee">{costs(v.fee)}</Fact> : null}
             {v.arrives ? <Fact name="You get">{arrives(v.arrives)}</Fact> : null}
-            {v.exits?.stop ? (
+            {stop.at ? (
               <>
-                <Fact name={`Stop at ${priced(m, v.exits.stop)}${stop.near ? ', at most' : ''}`}>
+                <Fact name={`Stop at ${priced(m, stop.at)}${stop.near ? ', at most' : ''}`}>
                   <span className={tone(stop.most)}>{makes(stop.most)}</span>
                 </Fact>
                 {stop.near ? (
@@ -251,9 +251,9 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className="warn">none</span>
               </Fact>
             ) : null}
-            {v.exits?.target && (target !== null || !stop.whole) ? (
-              <Fact name={`Target at ${priced(m, v.exits.target)}`}>
-                <span className={tone(target)}>{makes(target)}</span>
+            {target.at && (target.makes !== null || !stop.whole) ? (
+              <Fact name={`Target at ${priced(m, target.at)}`}>
+                <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
             {v.liquidation.after || v.noLiquidationAfter ? (

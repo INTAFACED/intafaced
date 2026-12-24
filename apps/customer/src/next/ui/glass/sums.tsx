@@ -66,8 +66,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {cash(v.earns.amount, true)}
           </Pair>
         ) : null}
-        {v.exits?.stop ? (
-          <Pair name={`Stop ${priced(m, v.exits.stop)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
+        {stop.at ? (
+          <Pair name={`Stop ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
             <Makes of={stop.most} bare={v.bare?.stop} />
           </Pair>
         ) : null}
@@ -81,9 +81,9 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {cash(stop.whole, true)}
           </Pair>
         ) : null}
-        {v.exits?.target && (target !== null || !stop.whole) ? (
-          <Pair name={`Target ${priced(m, v.exits.target)}`} t={tone(target ?? v.bare?.target)}>
-            <Makes of={target} bare={v.bare?.target} />
+        {target.at && (target.makes !== null || !stop.whole) ? (
+          <Pair name={`Target ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

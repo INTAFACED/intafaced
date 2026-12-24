@@ -188,9 +188,9 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
           {v.earns ? fact('It brings', <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span>) : null}
           {v.fee ? fact('Fee', costs(v.fee)) : null}
           {v.arrives ? fact('You get', arrives(v.arrives)) : null}
-          {v.exits?.stop
+          {stop.at
             ? fact(
-                `Stop at ${priced(m, v.exits.stop)}${stop.near ? ', at most' : ''}`,
+                `Stop at ${priced(m, stop.at)}${stop.near ? ', at most' : ''}`,
                 <span className={tone(stop.most)}>{makes(stop.most)}</span>,
               )
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
@@ -200,8 +200,8 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
             ? fact(`The same, filled at ${priced(m, v.price)}`, <span className={tone(stop.near)}>{makes(stop.near)}</span>)
             : null}
           {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
-          {v.exits?.target && (target !== null || !stop.whole)
-            ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(target)}>{makes(target)}</span>)
+          {target.at && (target.makes !== null || !stop.whole)
+            ? fact(`Target at ${priced(m, target.at)}`, <span className={tone(target.makes)}>{makes(target.makes)}</span>)
             : null}
           {v.liquidation.after || v.noLiquidationAfter
             ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
