@@ -399,20 +399,7 @@ export function createOrders(deps: OrdersDeps) {
     problems: [{ field: 'market', words, weight: 'stops' }],
   });
 
-  /**
-   * On a new phone or browser nothing can be sent until its wallet allowed it once. Said while the order is typed and in its review, with the
-   * step that gives it, and never only after somebody pressed to send. What is wrong with the order itself comes first.
-   */
-  const notYet = (): Refusal | null => (tradingFirst?.() ? TRADING_FIRST : null);
   function preview(draft: Draft): Preview {
-    const said = previewed(draft);
-    const why = notYet();
-    if (!why) return said;
-    const step: Problem = { field: 'account', words: why.words, weight: 'stops', ...(offer ? { next: offer('trading') } : {}) };
-    return { ...said, problems: [...said.problems, step] };
-  }
-
-  function previewed(draft: Draft): Preview {
     if (isWide(draft)) return previewWide(draft);
     const market = marketOf(draft);
     const facts = market ? glanceAt(market) : null;
@@ -639,8 +626,10 @@ export function createOrders(deps: OrdersDeps) {
   async function review(asked: Draft): Promise<Reviewed | Refused> {
     // Fixed here: what a screen does to its own draft afterwards changes nothing that was reviewed.
     const draft = frozen(structuredClone(asked));
-    const first = notYet();
-    if (first) return { refused: first.refused, words: first.words, ...(offer ? { next: offer('trading') } : {}) };
+    // On a new phone or browser nothing can be sent until its wallet allowed it once: said here with the step that gives it, and never only
+    // after somebody pressed to send. A preview stays free of it, because the figures of a trade that is only tried out are right without it.
+    if (tradingFirst?.())
+      return { refused: TRADING_FIRST.refused, words: TRADING_FIRST.words, ...(offer ? { next: offer('trading') } : {}) };
     if (isWide(draft)) return reviewWide(draft);
     let market = marketOf(draft);
     if (!market && draft.do === 'change order') {
