@@ -503,7 +503,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
             : null}
           {p && Number(p.value) > 0 ? (
             <button type="button" onClick={() => pour('spending', 'wallet', '')}>
-              Take some back
+              Take back
             </button>
           ) : null}
         </div>
