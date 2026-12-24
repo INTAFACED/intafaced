@@ -3,6 +3,7 @@ import { dateWords } from '../columns/locale.ts';
 import { memo, useCallback, useEffect, useRef, type JSX } from 'react';
 import { fromPixel, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Step } from '../../plug.ts';
+import { uncovered } from '../../base/veil.ts';
 import { WAY, hearCandles, steps, together, words, type Span } from '../columns/chart.tsx';
 import { day as dayOf, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
@@ -524,7 +525,7 @@ export const Candles = memo(function Candles({
     ] as const)
       both(short ? k : w, words(v, m), 12);
     say(`${move < 0 ? '−' : '+'}${Math.abs(move).toFixed(2)}%`, move < 0 ? DOWN : UP, true, 16);
-    if (b.v) both(short ? 'V' : 'Volume', big(b.v * c), 12);
+    if (b.v) both(short ? 'V' : 'Volume', uncovered(big(b.v * c)), 12);
     g.globalAlpha = 1;
   };
   useEffect(() => {
@@ -588,6 +589,8 @@ export const Candles = memo(function Candles({
       near = can.map((l) => ({ l, d: Math.abs(level(toPixel(l.price)) - Y) })).sort((a, b) => a.d - b.d)[0];
     return near && near.d < 13 ? near.l : can.length === 1 && can[0]!.bright && !press ? can[0]! : null;
   };
+  /** A line that leads somewhere, under the hand. */
+  const leads = (Y: number): Line | null => lines.find((l) => l.open && Math.abs(level(toPixel(l.price)) - Y) < 7) ?? null;
   const move = (Y: number): void => {
     const h = held.current,
       l = h && lines.find((x) => x.id === h.id);
@@ -621,6 +624,7 @@ export const Candles = memo(function Candles({
       onPointerDown={(e) => {
         const p = at(e),
           l = e.button || p.x > geo.current.plot ? null : under(p.y);
+        if (!l && !e.button) (e.currentTarget as { at?: number }).at = p.y;
         if (!l) {
           tap.current = !e.button && press && p.x < geo.current.plot && p.y > 24 ? p : null;
           if (tap.current) e.preventDefault();
@@ -644,12 +648,18 @@ export const Candles = memo(function Candles({
           }
           return;
         }
-        e.currentTarget.style.cursor = p.x >= geo.current.plot ? '' : under(p.y) ? 'ns-resize' : press ? 'crosshair' : '';
+        e.currentTarget.style.cursor =
+          p.x >= geo.current.plot ? '' : under(p.y) ? 'ns-resize' : press ? 'crosshair' : leads(p.y) ? 'pointer' : '';
         again();
       }}
       onPointerUp={(e) => {
-        if (tap.current) touch(at(e));
+        const el = e.currentTarget as { at?: number },
+          p = at(e),
+          way = !press && !held.current && el.at !== undefined && Math.abs(el.at - p.y) < 5 && p.x < geo.current.plot ? leads(p.y) : null;
+        delete el.at;
+        if (tap.current) touch(p);
         free();
+        way?.open?.();
       }}
       onPointerCancel={free}
       onPointerLeave={() => {

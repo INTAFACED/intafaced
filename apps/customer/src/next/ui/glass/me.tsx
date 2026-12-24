@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { ProductProps } from '../../base/house.ts';
+import { Eye } from '../you/eye.tsx';
 import { NewMark } from '../you/news.tsx';
 import '../you/you.css';
 import './me.css';
@@ -46,6 +47,7 @@ export function Me({
   if (account)
     return (
       <div className="me">
+        <Eye />
         <button type="button" onClick={account}>
           <span className="me-name">{name ?? 'Account'}</span>
           <NewMark />

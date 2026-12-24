@@ -206,12 +206,14 @@ export function totalOf(data: Json): Amount {
 }
 
 /** The newest fills, the oldest first. The exchange sends them the other way round, and those of an order it works off in slices each in a wrapper. */
-export const fillsOf = (data: Json): RealFill[] =>
+/** `address`: whose they are. The other side of somebody's liquidation carries the same mark, with the name of who was liquidated. */
+export const fillsOf = (data: Json, address: string): RealFill[] =>
   arr(data, 'the fills')
     .map((raw) => {
       const line = obj(raw, 'a fill');
       const fill = line.fill === undefined ? line : obj(line.fill, 'a fill');
       const opens = str(fill.dir, 'what a fill did').startsWith('Open');
+      const forced = fill.liquidation == null ? null : obj(fill.liquidation, 'a fill’s liquidation').liquidatedUser;
       return {
         id: String(int(fill.tid, 'a fill’s number')),
         orderId: String(int(fill.oid, 'the number of a fill’s order')),
@@ -224,6 +226,8 @@ export const fillsOf = (data: Json): RealFill[] =>
         taker: fill.crossed === true,
         fee: amountOf(fill.fee, 'a fill’s fee'),
         feeCoin: str(fill.feeToken, 'what a fee was paid in'),
+        liquidates:
+          fill.liquidation != null && (forced === undefined || str(forced, 'who was liquidated').toLowerCase() === address.toLowerCase()),
         atMs: int(fill.time, 'a fill’s time'),
       };
     })

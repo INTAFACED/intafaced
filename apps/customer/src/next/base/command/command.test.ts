@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, Order, Plug, Quote } from '../../plug.ts';
 import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
-import type { Security } from '../../plug/person.ts';
+import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
 
@@ -282,4 +282,31 @@ it('offers the trades of the wallet somebody signs in with', async () => {
   box.run(lines()[0]);
   await vi.waitFor(() => expect(done).toHaveBeenCalledTimes(1));
   expect(read).toHaveBeenCalledTimes(1);
+});
+
+// Catches: a line that names a switch and then opens a page that can't throw it, with nothing changed (the review of #17654).
+it('throws the switch of what we tell somebody, and opens no page for it', async () => {
+  const unread: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () => undefined };
+  const order = vi.fn(async () => ({ result: 'done' as const, words: 'You aren’t told about it any more.' }));
+  const page = vi.fn();
+  const person = partial<NonNullable<Plug['person']>>({
+    me: unread,
+    standing: unread,
+    devices: unread,
+    security: unread,
+    telling: live<Telling>({
+      ways: [{ way: 'app', state: 'on', to: null, words: '' }],
+      about: [{ id: 'orders', words: 'Orders, stops and low margin', on: ['app'], can: ['app'], always: false }],
+    }),
+    before: () => partial<Before>({ takes: [] }),
+    do: order,
+  });
+  const box = new Command(partial<Plug>({ ...plug, person }), { here: () => null, open: () => undefined, person: page });
+  box.open();
+  box.type('tell me about orders');
+  const line = box.read().rows.find(({ title }) => title === 'Tell me about Orders, stops and low margin');
+  expect(line).toMatchObject({ note: 'in the app' });
+  box.run(line);
+  await vi.waitFor(() => expect(order).toHaveBeenCalledWith({ do: 'tell me about', id: 'orders', way: 'app', on: false }));
+  expect(page).not.toHaveBeenCalled();
 });

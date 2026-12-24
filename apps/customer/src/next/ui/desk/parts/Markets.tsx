@@ -57,8 +57,8 @@ export function Strip({ m }: { m: Market }) {
     ['Mark', price(q?.mark, m)],
     ['Index', price(q?.index, m)],
     ['Funding', null],
-    ['24h volume', compact(q?.volume24h)],
-    ['Open interest', compact(q?.openInterest)],
+    ['24h volume', <span data-open>{compact(q?.volume24h)}</span>],
+    ['Open interest', <span data-open>{compact(q?.openInterest)}</span>],
   ] as const;
   return (
     <section className="strip panel">

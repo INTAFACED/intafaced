@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import type { Asset, Board, Figures, Found, MarketsPart } from '../../plug/markets.ts';
 import type { Day, Money } from '../../plug/money.ts';
 import type { Account, Change, CoinChange, Danger, Exit, Holding, Live, Market, Plug, Position, Quote, Trade } from '../../plug.ts';
+import { countedOf } from '../sheet/rows.ts';
 import { asked } from './asked.tsx';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -302,4 +303,20 @@ it('says whether the account can be left alone, and what needs the person', () =
   ]);
   expect(said(stop)).toEqual(['Only what your stops would cost', [expect.stringContaining('if it fills at the stop.')]]);
   expect(said()).toEqual(['Nothing of yours needs you now', undefined]);
+});
+
+// Catches: "if everything falls 10%" that says $0, or the coins alone, while the trading account is still being read (#17643, #17612).
+it('counts a move of everything only once the account, the trades and the coins are there', () => {
+  const none = <T>(is: 'loading' | 'unknown'): Live<T> => ({
+    read: () => (is === 'loading' ? { is } : { is, why: 'No.' }),
+    watch: () => () => undefined,
+  });
+  const all: Plug = { ...plugWith('5000', {}), account: live(partial<Account>({})), positions: live([]) };
+  expect(countedOf(all)).toBe('all');
+  for (const part of ['account', 'positions', 'holdings'] as const) {
+    expect(countedOf({ ...all, [part]: none('loading') })).toBe('reading');
+    expect(countedOf({ ...all, [part]: none('unknown') })).toBe('unread');
+  }
+  const gap = { id: 'trading', where: 'trading', words: 'Your trading account couldn’t be read' };
+  expect(countedOf({ ...all, money: partial<NonNullable<Plug['money']>>({ gaps: live([gap as never]) }) })).toBe('unread');
 });

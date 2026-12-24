@@ -202,8 +202,12 @@ function OrderRow({ row: r, selected, toggle }: { row: Order; selected?: boolean
           {price(r.trigger ?? r.price, m)} {!watching && <Icon name="edit" size={11} />}
         </button>
       </td>
-      <td>{units(r.size)}</td>
-      <td className={partial ? 'partial' : ''} aria-label={partial ? units(r.filled) + ' of ' + units(r.size) + ' filled' : undefined}>
+      <td data-own>{units(r.size)}</td>
+      <td
+        data-own
+        className={partial ? 'partial' : ''}
+        aria-label={partial ? units(r.filled) + ' of ' + units(r.size) + ' filled' : undefined}
+      >
         {units(r.filled)}
         {partial && <small> / {units(r.size)}</small>}
       </td>

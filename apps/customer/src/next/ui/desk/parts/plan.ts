@@ -318,6 +318,8 @@ export function usePlan(m: Market) {
     levTo,
     limitTo,
     ref,
+    /** Something stands in it that they typed or picked, and not only what is suggested. */
+    typed: !!(size || limit || stop || target),
     sizeText,
     sizeStep,
     sizeValue,

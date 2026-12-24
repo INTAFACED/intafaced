@@ -237,7 +237,14 @@ it('never says that nobody traded while the past of a copy is still coming, or n
 it('names the start and no ranking where older trades are missing', async () => {
   const trades = Array.from({ length: 60 }, (_, i) => {
     const one = ended(`t${i}`, on(1) + i * 3_600_000 * 6, i % 6 === 0 ? '-30' : '2');
-    return { ...one, trade: { ...one.trade, market: i % 6 === 0 ? 'BTC-PERP' : i % 2 ? 'XRP-PERP' : 'SOL-PERP' } };
+    return {
+      ...one,
+      trade: {
+        ...one.trade,
+        market: i % 6 === 0 ? 'BTC-PERP' : i % 2 ? 'XRP-PERP' : 'SOL-PERP',
+        ended: i % 6 === 0 ? ('liquidation' as const) : one.trade.ended,
+      },
+    };
   });
   const rows = trades.map((one) => partial<Row>({ ...fill(one.trade.closedAt, '-1.5'), closed: one.closed, market: one.trade.market }));
   const read = async (cut: boolean) =>
@@ -249,6 +256,9 @@ it('names the start and no ranking where older trades are missing', async () => 
   expect(ids(later).filter((id) => ranked.includes(id))).toEqual([]);
   expect(all.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down, /);
   expect(later.find((one) => one.id === 'costs')?.words).toMatch(/^Of the \$200\.00 you are down since 1 Dec, /);
+  expect(later.find((one) => one.id === 'liquidations')?.words).toBe(
+    'Nine of your trades since 1 Dec ended in a liquidation. They cost $270.00, 100% of all you lost in that time.',
+  );
 });
 
 // Catches: what older trades came to told without the funding they paid, and "your best trade" while others didn't come along with the copy.

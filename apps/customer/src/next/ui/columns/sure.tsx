@@ -28,6 +28,7 @@ import {
   usePlug,
   useStep,
 } from './kit.tsx';
+import { dealAfter, trades } from './landed.ts';
 import { costs, gets, makes } from './cents.ts';
 import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
@@ -400,6 +401,9 @@ export function Lost({ market, words, since }: { market: MarketId | null; words:
             </Words>
           ))}
         </div>
+        {plug.deal && trades(market) ? (
+          <Row id="deal" to={{ k: 'deal', market, id: null }} face={<Sign of="line" />} name="This trade, from its first order on" />
+        ) : null}
         {market ? <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${b}`} /> : null}
       </div>
     </>
@@ -418,6 +422,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
     made = useMade(draft, out),
     r = made.record;
+  const deal = dealAfter(draft, out);
   if (out.result === 'unanswered') return <Lost market={market} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
@@ -509,6 +514,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         {p && trade && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
+        {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}
         {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}
         {market && buys
           ? next('alert', 'bell', 'Tell me at a price', { k: 'alert', id: (coinOf(plug, market) as { id: string }).id, market })

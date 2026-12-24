@@ -45,6 +45,18 @@ afterEach(() => {
 
 const refused = () => json({ error: { message: 'no', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } }, 401);
 
+/** `visitorFront` is refused because too many ask, until it is turned off. */
+function crowded(): { over(): void } {
+  const up = globalThis.fetch;
+  let full = true;
+  vi.stubGlobal('fetch', async (...asked: Parameters<typeof fetch>) =>
+    full && String(asked[0] instanceof Request ? asked[0].url : asked[0]).includes('visitorFront')
+      ? json({ error: 'TEST: too many requests' }, 429)
+      : up(...asked),
+  );
+  return { over: () => void (full = false) };
+}
+
 // Catches: the new front opening on what the browser says (its memory is set in every case here), or without a sign-in.
 it.each([
   ['an account that is not on the list', () => session({})],
@@ -82,6 +94,18 @@ it('opens for an account on the list, and after a sign-out leaves only when the 
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
   expect(calls).toEqual(['refresh', 'logout', 'reload']);
   expect(localStorage.getItem(FRONT_MEMORY)).toBeNull();
+});
+
+// Catches: a sign-out that puts today's app there for a minute, because nobody had said yet what a visitor gets.
+it('asks again after a sign-out when nobody has said yet what a visitor gets', async () => {
+  document.documentElement.setAttribute(FOR_EVERYBODY, '');
+  server(() => session({ front: 'next' }), 'next');
+  crowded();
+  await (await import('./next-door')).askForNext();
+  expect(opened).toHaveBeenCalledOnce();
+  await (await import('../features/session/page-session')).signOut();
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(remembersNext()).toBe(true);
 });
 
 // Catches: a page that stands empty until the sign-in has answered, and only then begins to fetch the screens.
@@ -147,4 +171,18 @@ it.each([
   expect(waited).toHaveBeenCalledOnce();
   expect(opened).toHaveBeenCalledTimes(next ? 1 : 0);
   expect(reload).toHaveBeenCalledTimes(next ? 0 : 1);
+});
+
+// Catches: a visitor who gets today's app because too many people behind the same address asked in that minute.
+it('takes "too many requests" for no answer yet, not for a no', async () => {
+  server(refused, 'next');
+  const crowd = crowded();
+  const done = (await import('./next-door')).askForNext();
+  await vi.waitFor(() => expect(waits).toHaveBeenCalledOnce(), 5_000);
+  expect(reload).not.toHaveBeenCalled();
+  crowd.over();
+  waits.mock.calls[0]![0]();
+  await done;
+  expect(opened).toHaveBeenCalledOnce();
+  expect(reload).not.toHaveBeenCalled();
 });

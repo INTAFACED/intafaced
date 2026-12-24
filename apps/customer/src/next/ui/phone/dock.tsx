@@ -32,6 +32,7 @@ import { PRESSES } from './home.tsx';
 import { Lens } from './lens.tsx';
 import { useKeyboard, type Open } from './opens.ts';
 import { useKept, useOn } from '../columns/kept.ts';
+import { NewDot } from '../you/news.tsx';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity';
 export const ROOMS: readonly (readonly [Room, string, string])[] = [
@@ -432,6 +433,7 @@ export function Dock({
               <svg viewBox="0 0 18 18" aria-hidden>
                 <path d={d} />
               </svg>
+              {r === 'home' && room !== 'home' ? <NewDot /> : null}
               <small>{w}</small>
             </button>
           ))}

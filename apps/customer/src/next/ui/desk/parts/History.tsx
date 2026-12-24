@@ -170,8 +170,8 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
               <td>{r.side}</td>
               <td>{r.kind}</td>
               <td>{price(r.trigger ?? r.price)}</td>
-              <td>{units(r.filled)}</td>
-              <td>{units(r.size)}</td>
+              <td data-own>{units(r.filled)}</td>
+              <td data-own>{units(r.size)}</td>
               <td title={words}>{ended}</td>
               <td>
                 {day(at)} · {clock(at)}
@@ -192,7 +192,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
                 </button>
               </td>
               <td>{r.side}</td>
-              <td>{units(r.size)}</td>
+              <td data-own>{units(r.size)}</td>
               <td>{price(r.entry)}</td>
               <td>{price(r.exit)}</td>
               <td>{r.said ? cash(r.said.amount, true) : r.said === null ? <span className="muted">No stop</span> : null}</td>
@@ -237,7 +237,7 @@ export function Activity({ funding = false, orders = false }: { funding?: boolea
                 <MarketLink id={r.market} />
               </td>
               <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
-              <td>{units(r.size)}</td>
+              <td data-own>{units(r.size)}</td>
               <td>{price(r.price)}</td>
               <td>{cash(r.fee)}</td>
               <td className={tone(r.profit)}>{r.profit == null ? 'Entry' : cash(r.profit, true)}</td>
