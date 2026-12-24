@@ -14,6 +14,7 @@ import { api, listing, read, userId, type Reading } from '../services';
 import { derive, has, type Answer, type Store } from '../store';
 import { createCoins } from './coins';
 import type { Around, CoinSide, Have } from './coin-figures';
+import { joinSending } from './sending';
 
 const PAIRS_MS = 30_000;
 const TIER_MS = 300_000;
@@ -176,5 +177,5 @@ export function createMoves({
       },
     },
   });
-  return { coins };
+  return { coins, sending: joinSending({ acting: access.acting, status: access.status, whileAsked }) };
 }
