@@ -496,12 +496,18 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     return names.own.has(k) || names.said.has(k);
   });
   let said = s.plug.say(line, s.here);
-  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures.
+  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
+  // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.
   if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
-    const own = said.next.find((n) => /\bcoin\b/i.test(n));
+    const asked = line.trimEnd(),
+      // "Get" is said of many things; before an amount it is a purchase.
+      buys = line.replace(/^\s*(?:get|purchase)\s+(?=\$?\d)/i, 'buy ');
+    if (buys !== line) said = s.plug.say((line = buys), s.here);
+    const own = said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)));
     if (own) {
       line = own;
       said = s.plug.say(line, s.here);
+      said = { ...said, next: said.next.map((n) => (n.startsWith(own) ? asked + n.slice(own.length) : n)) };
     }
   }
   // A name people say that the plug doesn't know: "google". One market carries it, or none is taken.
