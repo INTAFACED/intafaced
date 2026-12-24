@@ -240,6 +240,11 @@ export function App() {
     if (!anchor || anchor.target || anchor.hasAttribute('download')) return;
     preloadAddress(anchor.href);
   }
+  // Whoever leaves an account takes along what the frame held for them: its search, its messages. Signing in keeps the frame, because the
+  // login page stands in it and still has to send the person on.
+  const shellOwner = session ? `${session.userId}:${session.subAccountId ?? ''}` : null;
+  const [shell, setShell] = useState({ owner: shellOwner, left: 0 });
+  if (shell.owner !== shellOwner) setShell({ owner: shellOwner, left: shell.owner === null ? shell.left : shell.left + 1 });
   const [roomsWarmed, setRoomsWarmed] = useState(false);
   const warmPrimaryRooms = () => {
     if (roomsWarmed || !session) return;
@@ -337,18 +342,16 @@ export function App() {
         <NotFound path={path} />
       </Suspense>
     );
-  const shellOwner = session ? `${session.userId}:${session.subAccountId ?? ''}` : null;
-  const shellKey = shellOwner ?? 'guest';
   const content = openingHome ? (
     framedFallback
   ) : redirectTo ? null : restoring ? (
     framedFallback
   ) : arrival && restoreFailed ? (
-    <Shell key={shellKey} door={room?.door} path={path}>
+    <Shell key={shell.left} door={room?.door} path={path}>
       <SessionRetryPanel retry={retryRestore} />
     </Shell>
   ) : (room?.area === 'public' && (!room.publicFrame || wayInDesk)) || (guestSupport && desktop) ? (
-    <Shell key={shellKey} door={undefined} path={path}>
+    <Shell key={shell.left} door={undefined} path={path}>
       {ribbon}
       <NotOfferedNote path={path} />
       <RoomBoundary key={path}>
@@ -381,7 +384,7 @@ export function App() {
       </div>
     )
   ) : (
-    <Shell key={shellKey} door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
+    <Shell key={shell.left} door={room?.door ?? (room?.area === 'web3' ? 'Money' : undefined)} path={path}>
       {ribbon}
       <NotOfferedNote path={path} />
       <RoomBoundary key={path}>{body}</RoomBoundary>

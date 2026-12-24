@@ -73,4 +73,26 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
       { timeout: 10_000 },
     );
   });
+
+  // Catches: a frame that is built anew in the moment of signing in. The login page in it lost what it still had to do, so whoever signed
+  // in stayed on the empty form (#17217).
+  it('signing in keeps the login page, and leaving an account builds the frame anew', async () => {
+    state.signedIn = false;
+    await show('/login');
+    const form = await vi.waitFor(
+      async () => {
+        await act(async () => undefined);
+        const found = host.querySelector('header')?.isConnected ? host.querySelector('main form') : null;
+        expect(found).not.toBeNull();
+        return found!;
+      },
+      { timeout: 10_000 },
+    );
+    state.signedIn = true;
+    await show('/login');
+    expect(host.contains(form)).toBe(true);
+    state.signedIn = false;
+    await show('/login');
+    expect(host.contains(form)).toBe(false);
+  });
 });
