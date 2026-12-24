@@ -17,6 +17,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -618,28 +619,44 @@ async function runTradingWorkload(session, durationS = 60) {
   });
   openWs(`ws://${HOST}:${STACK_PORTS.customer}/ws/private/stream?access_token=${encodeURIComponent(session.token)}`);
 
-  // Try to set up a local TEST wallet + deposit on test-venue sim so we can place & cancel real orders
+  // Set up a local TEST wallet + deposit on test-venue sim so we can place & cancel real signed orders
   let wallet = null;
   let venueId = null;
+  let orderSymbol = symbol;
+  let orderPrice = '50000';
+  let orderAmount = '0.001';
+  let lastOrderErr = null;
   try {
-    const { privateKeyToAccount } = await import(
-      pathToFileURL(path.join(REPO, 'node_modules', 'viem', '_esm', 'accounts', 'index.js')).href
-    );
+    const reqTrade = createRequire(path.join(REPO, 'services', 'svc-trade', 'package.json'));
+    const { privateKeyToAccount } = await import(pathToFileURL(reqTrade.resolve('viem/accounts')).href);
+    const { encodeVenueWire } = await import(pathToFileURL(path.join(REPO, 'packages', 'venue-contracts', 'dist', 'index.js')).href);
+    const { parseAmount } = await import(pathToFileURL(path.join(REPO, 'packages', 'ledger-client', 'dist', 'index.js')).href);
     const pk = `0x${crypto.randomBytes(32).toString('hex')}`;
     wallet = privateKeyToAccount(pk);
     const vInfo = await fetchJson(`${TEST_VENUE_URL}/venue`);
     venueId = vInfo.body?.venue?.id ?? null;
     if (venueId) {
+      const depBody = encodeVenueWire({
+        account: { venueId, owner: wallet.address.toLowerCase(), subAccount: null },
+        asset: 'USDC',
+        amount: parseAmount('100000'),
+        depositRef: `84532:0x${crypto.randomBytes(32).toString('hex')}:0`,
+      });
       await fetchJson(`${TEST_VENUE_URL}/test/deposit`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          account: { venueId, owner: wallet.address.toLowerCase(), subAccount: null },
-          asset: 'USDC',
-          amount: '10000',
-          depositRef: `84532:0x${crypto.randomBytes(32).toString('hex')}:0`,
-        }),
+        body: JSON.stringify(depBody),
       });
+      const mkts = await fetchJson(`${CUSTOMER_ORIGIN}/api/v1/venue/markets`, { headers });
+      const list = Array.isArray(mkts.body?.markets) ? mkts.body.markets : Array.isArray(mkts.body) ? mkts.body : [];
+      const spot = list.find((m) => m.kind === 'spot' && m.quoteAsset === 'USDC') ?? list[0];
+      if (spot?.symbol) {
+        orderSymbol = spot.symbol;
+        const bp = await fetchJson(`${CUSTOMER_ORIGIN}/api/v1/venue/best-prices?symbol=${encodeURIComponent(orderSymbol)}`, { headers });
+        const bid = Number(bp.body?.bid ?? bp.body?.mark ?? bp.body?.last ?? 0);
+        if (Number.isFinite(bid) && bid > 10) orderPrice = String(Math.max(1, Math.floor(bid * 0.85)));
+        if (spot.minSize && Number(spot.minSize) > 0) orderAmount = String(spot.minSize);
+      }
       // Connect venue wallet via svc-protocol
       const ch = await fetchJson(`${CUSTOMER_ORIGIN}/api/protocol/trpc/venueWallet.challenge`, {
         method: 'POST',
@@ -655,7 +672,8 @@ async function runTradingWorkload(session, durationS = 60) {
         });
       }
     }
-  } catch {
+  } catch (err) {
+    lastOrderErr = String(err?.message ?? err).slice(0, 120);
     wallet = null;
   }
 
@@ -703,26 +721,25 @@ async function runTradingWorkload(session, durationS = 60) {
     if (wallet && venueId && tick % 5 === 1) {
       try {
         const owner = wallet.address.toLowerCase();
-        const cloid = `0x${crypto.randomBytes(16).toString('hex')}`;
+        const clientOrderKey = `order:${owner}:ruler:${tick}:${Date.now()}`;
         const prep = await fetchJson(`${CUSTOMER_ORIGIN}/api/v1/venue/prepare`, {
           method: 'POST',
           headers: { ...headers, 'content-type': 'application/json' },
           body: JSON.stringify({
-            venueId,
             owner,
             signer: { role: 'owner', address: owner },
             intent: {
-              kind: 'place',
-              market: symbol,
+              kind: 'place_order',
+              symbol: orderSymbol,
               side: 'buy',
               type: 'limit',
-              price: '100',
-              size: '0.01',
-              timeInForce: 'gtc',
+              price: orderPrice,
+              amount: orderAmount,
+              timeInForce: 'GTC',
               reduceOnly: false,
-              clientOrderId: cloid,
+              clientOrderKey,
+              builderFee: null,
             },
-            actionKey: `ruler-place-${tick}-${Date.now()}`,
           }),
         });
         if (prep.status === 200 && prep.body?.prepared?.typedData) {
@@ -742,8 +759,13 @@ async function runTradingWorkload(session, durationS = 60) {
             }),
           });
           if (sub.status === 200) ordersSent += 1;
+          else lastOrderErr = `submit:${sub.status}:${sub.body?.intafacedCode ?? sub.body?.error ?? ''}`;
+        } else {
+          lastOrderErr = `prep:${prep.status}:${prep.body?.intafacedCode ?? prep.body?.error ?? ''}`;
         }
-      } catch {}
+      } catch (err) {
+        lastOrderErr = String(err?.message ?? err).slice(0, 120);
+      }
     }
 
     const wait = Math.min(2000, Math.max(0, endAt - Date.now()));
@@ -758,7 +780,15 @@ async function runTradingWorkload(session, durationS = 60) {
 
   latencies.sort((a, b) => a - b);
   const pct = (p) => (latencies.length ? round(latencies[Math.min(latencies.length - 1, Math.floor(latencies.length * p))], 1) : 0);
-  return { ok: okCount, err: errCount, ws_msgs: wsMessages, orders_sent: ordersSent, p50_ms: pct(0.5), p95_ms: pct(0.95) };
+  return {
+    ok: okCount,
+    err: errCount,
+    ws_msgs: wsMessages,
+    orders_sent: ordersSent,
+    ...(lastOrderErr ? { order_err: lastOrderErr } : {}),
+    p50_ms: pct(0.5),
+    p95_ms: pct(0.95),
+  };
 }
 
 async function measureWindow(label, durationS, work = null) {
