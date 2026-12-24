@@ -214,9 +214,7 @@ export type MoneyOutcome =
 
 /** One end of a move. */
 export type End =
-  | { where: Where }
-  | { where: 'outside'; address: string | null }
-  | { where: 'somebody'; address: string; name: string | null };
+  { where: Where } | { where: 'outside'; address: string | null } | { where: 'somebody'; address: string; name: string | null };
 
 export interface MoveStep {
   words: string; // "Left your trading account"
@@ -230,7 +228,7 @@ export interface MoveStep {
 export interface Move {
   id: string;
   kind: 'deposit' | 'withdraw' | 'move' | 'send' | 'receive';
-  /** What every list calls it: "Moving $122 to your wallet · $1 fee", "Sent $35 to Mara". The same words as its line and its event. */
+  /** What every list calls it: "Moving $122 to your wallet · $1 fee", "Sent $35 to Mara", "Not moved: $20 to your wallet". The same words as its line and its event. */
   words: string;
   asset: string;
   /** What leaves, what it costs and what lands: `amount` = `fee` + `arrives`. `fee` is null as long as nobody knows it. */
@@ -430,17 +428,33 @@ export interface Fees {
  * Selling a coin that lies in the wallet. The dollars land in the wallet too, and nothing touches the trading account.
  * The price is the one the coin counts with everywhere else, less the exchange's fee.
  */
-export interface SaleAsk { asset: string; amount: Dec | 'all' }
+export interface SaleAsk {
+  asset: string;
+  amount: Dec | 'all';
+}
 export interface Sale {
   asset: string;
   /** What lies there to be sold, and what is asked of it. Null: no amount was understood. */
-  have: Dec; amount: Dec | null; price: Dec | null; value: Dec | null; fee: Dec | null; gets: Dec | null;
+  have: Dec;
+  amount: Dec | null;
+  price: Dec | null;
+  value: Dec | null;
+  fee: Dec | null;
+  gets: Dec | null;
   /** What stays: of the coin, and the dollars in the wallet before and after. */
-  left: Dec | null; dollars: { before: Dec; after: Dec } | null;
+  left: Dec | null;
+  dollars: { before: Dec; after: Dec } | null;
   /** Why it can't be reviewed. */
   problem: string | null;
 }
-export interface SaleReviewed { readonly id: string; readonly ask: SaleAsk; readonly sale: Sale; readonly words: string; readonly until: Time; readonly changed?: readonly string[] }
+export interface SaleReviewed {
+  readonly id: string;
+  readonly ask: SaleAsk;
+  readonly sale: Sale;
+  readonly words: string;
+  readonly until: Time;
+  readonly changed?: readonly string[];
+}
 export type SaleOutcome = { result: 'accepted'; sale: Sale; at: Time } | { result: 'refused'; words: string };
 
 export interface Money {
@@ -476,7 +490,9 @@ export interface Money {
   /** The same for whole calendar years, for a tax form. Its file has every closed trade of the year. */
   years?: Live<readonly Year[]>;
   /** A statement or an activity list as a file for the person. */
-  file(of: { statement: string } | { year: string } | { activity: ActivityAsk }): Promise<{ name: string; type: string; text: string } | Refused>;
+  file(
+    of: { statement: string } | { year: string } | { activity: ActivityAsk },
+  ): Promise<{ name: string; type: string; text: string } | Refused>;
   fees: Live<Fees>;
 
   /** Practice only: makes something happen, so that a room can be seen with life in it. */

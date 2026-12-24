@@ -202,6 +202,21 @@ describe('questions about the own account', () => {
     });
   });
 
+  // Catches: "$0.04 for $100 of Bitcoin", the price of a trade, told to somebody who asked what they paid and has paid nothing.
+  it('says that nothing was paid, and prices an example only for who asks what a trade costs', () => {
+    const { reads, told } = world();
+    reads.markets.set(known([partial<Market>({ id: 'BTC-PERP', priceStep: () => '1' })]));
+    reads.quote = () => cell<Quote>(known(partial<Quote>({ mark: '50000' })));
+    reads.preview = () => partial<ReturnType<Plug['preview']>>({ ifStop: null, fee: '0.04' });
+    expect(told('how much did I pay in fees')).toMatchObject({
+      title: 'No fees in the last 7 days',
+      lines: [{ amount: '0' }, { amount: '0' }],
+    });
+    expect(told('what are the fees')?.title).toMatch(/for \$100 of Bitcoin$/);
+    reads.paid.set(NOT_READ);
+    expect(told('how much did I pay in fees')).toBeNull();
+  });
+
   it('places the days people name', () => {
     const from = (text: string) => {
       const span = spanOf(text, NOW);
