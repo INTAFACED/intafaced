@@ -1,3 +1,4 @@
+import { isWithout } from '../../base/fired.ts';
 import { useFirst } from '../first/entry.ts';
 import { FirstHome, ReadLine, Finding, useReading } from '../first/book.tsx';
 import { Balance, Welcome } from '../first/welcome.tsx';
@@ -842,7 +843,16 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
       l
         .filter((x) => x.market === id)
         .map((x) =>
-          [x.side, x.leverage, x.size, cash(x.value), cash(x.profit), pct(x.share, 1), x.stop?.trigger ?? '', x.guardsRead ?? ''].join('|'),
+          [
+            x.side,
+            x.leverage,
+            x.size,
+            cash(x.value),
+            cash(x.profit),
+            pct(x.share, 1),
+            x.stop?.trigger ?? '',
+            x.fired ? 'fired' : (x.guardsRead ?? ''),
+          ].join('|'),
         )
         .join(),
     )?.find((x) => x.market === id),
@@ -892,11 +902,7 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
   return (
     <Swipe
       acts={[
-        [
-          p.stop ? 'Stop' : 'Set stop',
-          { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' },
-          p.stop || p.guardsRead === 'unknown' ? '' : 'warn',
-        ],
+        [p.stop ? 'Stop' : 'Set stop', { k: 'exit', id: idOf(plug, id), market: id, what: 'stop' }, isWithout(p) ? 'warn' : ''],
         ['Half', { k: 'sure', draft: { do: 'close', market: id, share: '0.5', kind: 'market' } }],
         ['Close', { k: 'sure', draft: { do: 'close', market: id, share: '1', kind: 'market' } }, 'red'],
       ]}

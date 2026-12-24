@@ -164,7 +164,17 @@ export const Track = memo(function Track({
     m = useMarket(id),
     k = usePart(plug.positions, (all) => {
       const p = all.find((x) => x.market === id),
-        next = p ? [p.side, p.entry, p.mark, p.stop?.trigger ?? '', p.target?.trigger ?? '', p.guardsRead ?? '', p.size].join('|') : '';
+        next = p
+          ? [
+              p.side,
+              p.entry,
+              p.mark,
+              p.stop?.trigger ?? '',
+              p.target?.trigger ?? '',
+              !p.stop && p.fired ? 'fired' : (p.guardsRead ?? ''),
+              p.size,
+            ].join('|')
+          : '';
       return alike(held.current, next) ? held.current : (held.current = next);
     });
   const then = useAt((t) => {
@@ -205,7 +215,9 @@ export const Track = memo(function Track({
       <i className={`run ${win ? 'up' : 'down'}`} style={{ left: `${Math.min(x, xe)}%`, width: `${Math.abs(x - xe)}%` }} />
       <i className="in" style={{ left: `${xe}%` }} />
       <i className="bead" style={{ left: `${x}%` }} />
-      <small className={S ? '' : 'warn'}>{S ? priced(m, stop) : read === 'unknown' ? 'Stop not known' : 'No stop'}</small>
+      <small className={S ? '' : 'warn'}>
+        {S ? priced(m, stop) : read === 'unknown' ? 'Stop not known' : read === 'fired' ? 'Stop fired' : 'No stop'}
+      </small>
       <small>{T ? priced(m, target) : read === 'unknown' ? 'Target not known' : 'No target'}</small>
     </span>
   );

@@ -1111,9 +1111,11 @@ export function ExitForm({
             stops
               ? p.stop
                 ? 'Move the stop'
-                : p.read === 'known'
-                  ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no stop`
-                  : `The stop of ${a?.symbol ?? id}`
+                : p.fired
+                  ? `${a?.symbol ?? id}: its stop fired`
+                  : p.read === 'known'
+                    ? `${p.coin ? 'Your ' : ''}${a?.symbol ?? id} has no stop`
+                    : `The stop of ${a?.symbol ?? id}`
               : p.target
                 ? 'Move the target'
                 : 'Set a target'

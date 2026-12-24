@@ -1,5 +1,6 @@
 /** The forms: buy, sell, long, short, a stop, a target, an alert. Every key is answered at once, and Enter opens the review beside. */
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { stillGoes } from '../../base/fired.ts';
 import { cmp, div, isDec, mul, toStep } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
 import { NOT_YET } from '../../base/still.ts';
@@ -466,9 +467,11 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
       {now && changed ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
       {stops && !p.stop ? (
         <Words>
-          {p.guardsRead === 'known'
-            ? `Without one you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`
-            : 'Its stop can’t be read right now, so it may have one already.'}
+          {p.fired
+            ? `Its stop fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new stop is for what is left by then.`
+            : p.guardsRead === 'known'
+              ? `Without one you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`
+              : 'Its stop can’t be read right now, so it may have one already.'}
         </Words>
       ) : null}
       <ToReview
@@ -487,9 +490,11 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
   const title = stops
     ? p.stop
       ? 'Move the stop'
-      : p.guardsRead === 'known'
-        ? `${a?.symbol ?? id} has no stop`
-        : `The stop of ${a?.symbol ?? id}`
+      : p.fired
+        ? `${a?.symbol ?? id}: its stop fired`
+        : p.guardsRead === 'known'
+          ? `${a?.symbol ?? id} has no stop`
+          : `The stop of ${a?.symbol ?? id}`
     : p.target
       ? 'Move the target'
       : 'Set a target';

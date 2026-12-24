@@ -182,6 +182,17 @@ export interface Guard {
   state: 'armed' | 'waiting' | 'asked' | 'lost';
   rests: 'exchange' | 'ours';
 }
+/**
+ * A stop whose price came and whose order the exchange still works on: a part of it filled, or nothing yet, and the rest takes whatever the book gives. It
+ * guarantees no price any more, and it is gone here once the rest filled, expired or was cancelled.
+ */
+export interface Fired {
+  /** Where it stood. Null: several fired, at different prices. */
+  trigger: Dec | null;
+  /** What it closed so far and what it still tries to close, in base. */
+  done: Dec;
+  left: Dec;
+}
 export interface Position {
   market: MarketId;
   side: Side;
@@ -204,6 +215,8 @@ export interface Position {
   room: Dec | null;
   stop: Exit | null;
   target: Exit | null;
+  /** Its stop fired and still has a part to go. Then nobody may say "no stop" either: `base/fired.ts` has the words. */
+  fired?: Fired;
   guards?: readonly Guard[];
   /** `unknown`: the guards couldn't be read. Then nobody may say "no stop". */
   guardsRead?: 'known' | 'old' | 'unknown';
@@ -459,9 +472,9 @@ export interface Lasts {
 
 /** What could hurt this person, worst first. Arithmetic only, no guess. `fix` is one step away from its review. */
 export interface Danger {
-  /** `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. */
+  /** `stop fired`: a part of it is still being sold, and nothing one presses makes that surer. `weekend`: its price from outside pauses. `away`: something of yours works only while a page is open. */
   kind:
-    'no stop' | 'near liquidation' | 'late stop' | 'stop' | 'slip' | 'one way' | 'closed market' | 'funding' | 'crash' | 'weekend' | 'away';
+    'no stop' | 'stop fired' | 'near liquidation' | 'late stop' | 'stop' | 'slip' | 'one way' | 'closed market' | 'funding' | 'crash' | 'weekend' | 'away';
   market: MarketId | null;
   words: string;
   /** What it costs in the case that `when` names. No ceiling: a price can go farther. `words` say this same figure, so a screen shows one of the two. */

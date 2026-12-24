@@ -98,6 +98,16 @@ describe('questions about the own account', () => {
     expect(told('which have no stop?')?.title).toBe('Not every stop could be read');
   });
 
+  // Catches: "No stop on BTC" while the exchange still sells the rest of the stop that fired.
+  it('says of a stop that fired and isn’t done how much is still being sold', () => {
+    const { reads, told } = world();
+    reads.positions.set(known([long('BTC-PERP', { fired: { trigger: '98000', done: '0.0094', left: '0.0094' } })]));
+    expect(told('which have no stop?')).toMatchObject({
+      title: 'The stop on BTC fired and isn’t done',
+      lines: [{ words: 'BTC long, its stop fired', text: '0.0094 BTC still being sold', bad: true }],
+    });
+  });
+
   // Catches: "Every position has a stop" told to somebody whose stop closes a tenth of it, or nothing because the liquidation comes first.
   it('never calls a position protected when its stop closes only a part of it', () => {
     const { reads, told, asks } = world();

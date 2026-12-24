@@ -1,4 +1,5 @@
 /** Keeps the sheet true: it writes the figures of every line and draws its picture whenever a price or the moment moves. React only says which lines there are. */
+import { isWithout } from '../../base/fired.ts';
 import { toPixel, add } from '../../base/dec.ts';
 import { away, onAway } from '../../base/windows.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -375,9 +376,11 @@ export class Engine {
           will = Number(e?.profit ?? made);
         const note: Cell =
           !e || !e.ends
-            ? p.guardsRead === 'known' && !p.stop && will < made
-              ? ['No stop', 'warn']
-              : ['Stays open', 'dim']
+            ? !p.stop && p.fired
+              ? ['Stop fired', 'warn']
+              : isWithout(p) && will < made
+                ? ['No stop', 'warn']
+                : ['Stays open', 'dim']
             : e.ends === 'liquidation'
               ? ['Force-closed', 'dn']
               : [`${e.ends === 'stop' ? 'Stop' : 'Target'} closes it`, e.ends === 'stop' ? 'dn' : 'up'];
@@ -402,7 +405,7 @@ export class Engine {
       const lines: readonly Cell[] =
         p.guardsRead === 'unknown'
           ? [['Stops not read', 'warn']]
-          : [...(p.stop ? [] : [['No stop', 'warn'] as Cell]), ...near.map((x): Cell => [say(x)])];
+          : [...(p.stop ? [] : [[p.fired ? 'Stop fired' : 'No stop', 'warn'] as Cell]), ...near.map((x): Cell => [say(x)])];
       return {
         cells: [
           amount,
@@ -852,7 +855,7 @@ export class Engine {
         targets = of('target'),
         gone = of('liquidation'),
         bare = [...n.positions.values()]
-          .filter((q) => !q.stop && q.guardsRead === 'known' && (q.side === 'long') === m.move < 0)
+          .filter((q) => isWithout(q) && (q.side === 'long') === m.move < 0)
           .map((q) => n.markets.get(q.market)?.base ?? q.market);
       const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
       put(
@@ -892,7 +895,9 @@ export class Engine {
             ? `${n.coins.size ? 'You can leave it alone. ' : ''}No trade is open.`
             : ''
           : bare.length
-            ? `Don’t leave it alone yet: ${bare.join(' and ')} ha${bare.length > 1 ? 've' : 's'} no stop.`
+            ? l!.bare.some((id) => n.positions.get(id)?.fired)
+              ? `Don’t leave it alone yet. ${l!.words}`
+              : `Don’t leave it alone yet: ${bare.join(' and ')} ha${bare.length > 1 ? 've' : 's'} no stop.`
             : 'You can leave it alone. Every trade has its stop.',
         bare.length ? 'warn' : '',
       );
