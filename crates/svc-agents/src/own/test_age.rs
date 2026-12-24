@@ -175,6 +175,7 @@ pub fn answer(
             &format!("no {subject} {id} this door may age"),
         ),
         Ok(Some(fields)) => {
+            crate::timers::wake();
             let mut out = vec![
                 ("ok".to_owned(), Json::Bool(true)),
                 ("subject".to_owned(), Json::str(&subject)),

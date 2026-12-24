@@ -29,7 +29,7 @@ export function createDb<TSchema extends Record<string, unknown>>(options: DbOpt
       idle_in_transaction_session_timeout: options.idleInTransactionTimeoutMs ?? 60_000,
     },
     connect_timeout: 10,
-    idle_timeout: options.idleTimeoutSeconds ?? 15,
+    idle_timeout: options.idleTimeoutSeconds ?? 60,
     onnotice: options.onNotice ?? (() => undefined),
   });
 
