@@ -687,7 +687,10 @@ export class VenueSpotConditionals {
     // without the part that another stop with its target sells.
     const waits = p.side === 'sell' && p.kind !== 'oco';
     const paired = waits
-      ? [...(await this.inPairs(userId, account.owner, p.symbol, null)).values()].reduce((sum, part) => add(sum, part), ZERO)
+      ? [...(await this.inPairs({ id: null, userId, owner: account.owner, symbol: p.symbol })).values()].reduce(
+          (sum, part) => add(sum, part),
+          ZERO,
+        )
       : ZERO;
     const asset = p.side === 'sell' ? market.baseAsset : market.quoteAsset;
     const held = balances.find((b) => b.asset === asset);
@@ -1104,7 +1107,12 @@ export class VenueSpotConditionals {
   }
 
   /** The coin that other live pairs of a stop and a target hold in their take profits: each sells its own part, so nothing else touches it. */
-  private async inPairs(userId: string, owner: string, symbol: string, but: string | null): Promise<ReadonlyMap<string, Amount>> {
+  private async inPairs({
+    id: but,
+    userId,
+    owner,
+    symbol,
+  }: Pick<SpotConditional, 'userId' | 'owner' | 'symbol'> & { readonly id: string | null }): Promise<ReadonlyMap<string, Amount>> {
     const held = new Map<string, Amount>();
     for (const row of await this.deps.store.listForOwner(userId, owner)) {
       if (row.id === but || row.symbol !== symbol || !LIVE.includes(row.status) || (row.kind !== 'oco' && row.kind !== 'bracket')) continue;
@@ -1130,22 +1138,22 @@ export class VenueSpotConditionals {
     if (coin.total === ZERO) return { is: 'nothing' };
     if (compare(coin.total, coin.free) <= 0) return { is: 'sell' };
     const venue = await this.deps.door.venue();
-    const pairs = await this.inPairs(row.userId, row.owner, row.symbol, row.id);
+    const pairs = await this.inPairs(row);
     const resting = (await venue.openOrders({ venueId: row.venueId, owner: row.owner, subAccount: null })).value
       .filter((o) => o.symbol === row.symbol && o.side === 'sell' && !VENUE_ORDER_FINAL[o.status])
-      .filter((o) => o.venueClientOrderId !== null && !pairs.has(o.venueClientOrderId.toLowerCase()))
-      .sort((x, y) => compare(y.price, x.price));
+      .sort((x, y) => compare(y.price, x.price))
+      .flatMap(({ venueClientOrderId: id }) => (id === null || pairs.has(id.toLowerCase()) ? [] : [id]));
     if (resting.length > 0) {
       const barred = await this.mayPlace(row);
       const why = 'detail' in barred ? barred.detail : await this.ownFinalRefusal(row, 'sell', wanted);
       if (why !== null) return { is: 'no', why: `${why}; your sales that wait were left as they are` };
     }
     let free = coin.free;
-    for (const { venueClientOrderId: id } of resting) {
+    for (const venueClientOrderId of resting) {
       const gone = await this.sendAsAgent(row, {
         kind: 'cancel_orders',
-        orders: [{ symbol: row.symbol, venueClientOrderId: id! }],
-        actionKey: spotKeys.frees(row, id!),
+        orders: [{ symbol: row.symbol, venueClientOrderId }],
+        actionKey: spotKeys.frees(row, venueClientOrderId),
       });
       // A refusal means that it filled or went meanwhile, or can't be taken down: then what is free now decides.
       if (gone.kind === 'pending' || gone.kind === 'not_sent') return { is: 'wait' };
