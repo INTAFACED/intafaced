@@ -313,7 +313,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     positions = known(plug.positions.read()),
     who = known(plug.who.read()),
     next = reading?.snapshot ? [] : soon(plug),
-    visits = useVisits(under),
+    stranger = useVisits(under),
+    visits = stranger && !reading,
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && plug.holdings.read().is === 'unknown',
     noTrades = !shut && plug.positions.read().is === 'unknown',
@@ -345,9 +346,16 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   ) : null;
   return (
     <div className={reading ? 'home ft-reading' : 'home'}>
-      <Top plug={reading?.original ?? plug} visitor={visits} />
+      <Top plug={reading?.original ?? plug} visitor={stranger} />
       {visits ? (
-        <Today />
+        <>
+          <Today />
+          {first.copy ? (
+            <Pane label="Your own account" className="ft-entry">
+              <Welcome first={first} phone beside={null} />
+            </Pane>
+          ) : null}
+        </>
       ) : reading ? (
         <>
           <ReadLine phone />

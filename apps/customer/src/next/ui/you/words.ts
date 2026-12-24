@@ -32,6 +32,8 @@ export const stepOf = ({ what }: Todo, s: Security | null): Act =>
       : what === 'keys'
         ? { do: 'keys' }
         : { do: 'looked over', id: what };
+/** Somebody got in, and not every step after it is done yet. Once they are, the account looks as it always does, and a new break-in can be told. */
+export const midway = (st: Standing | null | undefined): boolean => !!st?.brokenInto?.todo.some((t) => !t.done);
 export const nameOf = (t: Todo, s: Security | null): string =>
   t.what !== 'second step'
     ? t.words
@@ -253,7 +255,7 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
     case 'unfreeze':
     case 'ask to unfreeze':
       return one('Open it again', 'Open it', () => ({ do: 'unfreeze' }), {
-        lead: 'Trading, moving money and changes work again. The keys and permissions that ended stay ended.',
+        lead: 'Trading, moving money and changes work again. The keys that ended stay ended.',
       });
     case 'looked over':
       return one(id === 'addresses' ? 'I looked over my addresses' : 'I looked over my devices', 'Yes, all of them are mine', () => ({

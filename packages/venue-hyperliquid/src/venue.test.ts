@@ -476,7 +476,7 @@ describe('prepare builds exactly what the wallet signs', () => {
       actionHash({ type: 'updateLeverage', asset: 1, isCross: false, leverage: 10 }, null, BigInt(prepared.nonce)),
     );
     await refusedWith(venue.prepare(account, ownerSigner, lev('ETH-PERP', 105_000)), 'not_offered');
-    await refusedWith(venue.prepare(account, ownerSigner, lev('ETH-PERP', 260_000)), 'not_offered');
+    await refusedWith(venue.prepare(account, ownerSigner, lev('ETH-PERP', 260_000)), 'leverage_above_cap');
     await refusedWith(venue.prepare(account, ownerSigner, lev('ISO-PERP', 20_000, 'cross')), 'not_offered');
     await refusedWith(venue.prepare(account, ownerSigner, lev('PURR-USDC', 20_000)), 'not_offered');
   });
@@ -1281,7 +1281,10 @@ describe('outcome classification', () => {
     expect(await code(orderStatus({ error: 'Insufficient spot balance asset=10000' }))).toBe('insufficient_balance');
     expect(await code(orderStatus({ error: 'Builder fee has not been approved.' }))).toBe('builder_fee_not_approved');
     expect(await code(err('User or API Wallet 0xabc does not exist.'))).toBe('signer_not_authorised');
-    expect(await code(orderStatus({ error: 'Order must have minimum value of $10.' }))).toBe('venue_rejected');
+    expect(await code(orderStatus({ error: 'Order must have minimum value of $10.' }))).toBe('order_below_venue_min');
+    expect(await code(orderStatus({ error: 'Order price cannot be more than 95% away from the reference price' }))).toBe(
+      'price_outside_venue_band',
+    );
   });
 
   it('#11051: "User has pending agent removal" is agent_removal_pending, keeping the venue words', async () => {
@@ -1428,7 +1431,7 @@ describe('a placed order is read back until the venue record shows what its answ
     fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
     const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
     if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
-    expect(outcome.order?.status).toBe('filled');
+    expect(outcome.order).toMatchObject({ status: 'filled', averagePrice: a('2000') });
     expect(outcome.venueRef).toBe('77');
     expect(reads(), 'read until the record caught up, no further').toBe(3);
   });
@@ -3240,7 +3243,7 @@ describe('moving a resting order: one signed `modify`, never cancel then place (
     fake.exchange.push(err('Order must have minimum value of $10.'));
     const refused = await venue.submit(other, await sign(ownerKey, other));
     expect(refused.definite && !refused.accepted ? refused.refusal : null).toMatchObject({
-      code: 'venue_rejected',
+      code: 'order_below_venue_min',
       detail: 'Order must have minimum value of $10.',
     });
   });
@@ -3747,7 +3750,7 @@ describe('several orders in one signature (#13102): one signed `order` action, e
     expect(small).toMatchObject({
       definite: true,
       accepted: false,
-      refusal: { code: 'venue_rejected', detail: 'Order must have minimum value of $10.' },
+      refusal: { code: 'order_below_venue_min', detail: 'Order must have minimum value of $10.' },
     });
     expect(unfunded).toMatchObject({
       definite: true,

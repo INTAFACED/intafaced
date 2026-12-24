@@ -163,3 +163,114 @@ it('an exit signed with its entry names that entry, and nothing names itself', a
     ]),
   );
 });
+
+/**
+ * External: What Hyperliquid's test network answered for a TEST wallet on 25 Dec 2026. A stop for 0.02 went off when 0.01 was left, and it
+ * is listed as 0.02 filled; its one trade is for 0.01. A closing order that waits was cut from 0.0127 to 0.0089 without a trade, and is
+ * listed with both sizes, as one that filled in part. The client order ids and the number and time of the second order are ours.
+ */
+const late = { coin: 'ETH', side: 'A', children: [], isPositionTpsl: false, reduceOnly: true, orderType: 'Stop Market', origSz: '0.02' };
+const lateCloid = `0x${'c3'.repeat(16)}`;
+const lateLast = {
+  order: {
+    ...late,
+    limitPx: '1453.7',
+    sz: '0.0',
+    oid: 67748797477,
+    timestamp: 1798132722992,
+    triggerCondition: 'Triggered',
+    isTrigger: false,
+    triggerPx: '0.0',
+    tif: 'Gtc',
+    cloid: lateCloid,
+  },
+  status: 'filled',
+  statusTimestamp: 1798132722992,
+};
+const cut = {
+  ...late,
+  limitPx: '1902.3',
+  sz: '0.0089',
+  origSz: '0.0127',
+  oid: 67748700001,
+  timestamp: 1798131198000,
+  triggerCondition: 'N/A',
+  isTrigger: false,
+  triggerPx: '0.0',
+  orderType: 'Limit',
+  tif: 'Gtc',
+  cloid: `0x${'d4'.repeat(16)}`,
+};
+const trade = {
+  coin: 'ETH',
+  side: 'A',
+  dir: 'Close Long',
+  crossed: true,
+  feeToken: 'USDC',
+  hash: `0x${'0'.repeat(64)}`,
+  twapId: null,
+};
+const trades = [
+  {
+    ...trade,
+    px: '1583.3',
+    sz: '0.01',
+    time: 1798132719310,
+    startPosition: '0.02',
+    closedPnl: '-0.005',
+    oid: 67748796864,
+    fee: '0.007124',
+    tid: 1,
+  },
+  {
+    ...trade,
+    px: '1583.0',
+    sz: '0.01',
+    time: 1798132722992,
+    startPosition: '0.01',
+    closedPnl: '-0.008',
+    oid: 67748797477,
+    fee: '0.007123',
+    tid: 2,
+  },
+];
+
+// Catches: a stop or a close shown with the size it was sent with, when the exchange traded only what was left of the position, and a
+// closing order that waits shown as partly filled when nothing of it traded (Hyperliquid's test network, 25 Dec 2026).
+it('an order that only closes says what it traded, not what it was sent for', async () => {
+  let listed: readonly unknown[] = trades.slice(0, 1);
+  const asked: string[] = [];
+  const reader = new HyperliquidWalletReads({
+    warn: () => {},
+    clock: () => new Date(1798132730000),
+    fetch: async (_input, init) => {
+      const { type } = JSON.parse(init.body) as { type: string };
+      asked.push(type);
+      const answers: Record<string, unknown> = {
+        meta: { universe: [] },
+        spotMeta: { universe: [], tokens: [] },
+        historicalOrders: [lateLast],
+        orderStatus: { status: 'order', order: lateLast },
+        frontendOpenOrders: [cut],
+        userFillsByTime: listed,
+      };
+      return { ok: true, status: 200, text: async () => JSON.stringify(answers[type] ?? null) };
+    },
+  });
+  const stopNow = async () => (await reader.orderHistory(account, { fresh: true })).value[0]!.order;
+  const sizes = { amount: parseAmount('0.01'), filled: parseAmount('0.01'), remaining: 0n, averagePrice: parseAmount('1583') };
+  expect(await stopNow(), 'its trade is not listed yet, so it stays as the exchange lists it').toMatchObject({
+    filled: parseAmount('0.02'),
+    averagePrice: null,
+  });
+  listed = trades;
+  expect(await stopNow()).toMatchObject({ ...sizes, status: 'filled', origin: 'stop' });
+  const reads = () => asked.filter((type) => type === 'userFillsByTime').length;
+  const once = reads();
+  expect((await reader.orderByClientId(account, lateCloid)).value).toMatchObject(sizes);
+  expect(await stopNow()).toMatchObject(sizes);
+  expect(reads(), 'what an order that ended has traded is read once').toBe(once);
+  expect((await reader.openOrders(account)).value).toMatchObject([
+    { status: 'open', amount: parseAmount('0.0089'), filled: 0n, remaining: parseAmount('0.0089') },
+  ]);
+});

@@ -1053,7 +1053,7 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       `If everything ${way}, you ${x.change < 0 ? 'lose' : 'make'} ${usd(Math.abs(x.change), false)}`,
       [
         gain('Your coins', x.change - x.trades),
-        gain('Your trades', x.trades),
+        ...(known(plug.positions.read())?.length ? [gain('Your trades', x.trades)] : []),
         ...(['stop', 'target'] as const).flatMap((e) =>
           of(e) || ownAt(x.own, e).length
             ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', [of(e), ...ownAt(x.own, e)].filter(Boolean).join(', '))]

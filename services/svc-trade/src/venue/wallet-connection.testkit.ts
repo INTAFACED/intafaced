@@ -20,6 +20,10 @@ export class MemoryWalletConnectionGate {
     this.connected.get(userId)?.delete(owner.toLowerCase());
   }
 
+  async walletsOf(userId: string) {
+    return { made: null, connected: [...(this.connected.get(userId) ?? [])] };
+  }
+
   async assertLive(userId: string, owner: string): Promise<void> {
     if (this.down) {
       throw new UserVenueDoorError(

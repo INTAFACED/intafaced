@@ -226,10 +226,15 @@ test('only an account on the server’s list gets the new front, stays signed in
   await expectFront(page, 'next');
   await expectSignedIn(page, listed);
 
+  // Whoever had the new front here keeps it after signing out: the door they know is the one they come back to.
   await signOutThere(page);
-  await expectFront(page, 'today');
-  expect(await signedIn(), 'the sign-in is gone from this browser').toBe(false);
+  await expectFront(page, 'next');
+  await expect.poll(signedIn, { timeout: 30_000, message: 'the sign-in is gone from this browser' }).toBe(false);
   await page.reload();
+  await expectFront(page, 'next');
+  // Somebody else who signs in there gets the front the server gives them.
+  await page.goto('/login?redirect=/home');
+  await signInThere(page, other);
   await expectFront(page, 'today');
 });
 

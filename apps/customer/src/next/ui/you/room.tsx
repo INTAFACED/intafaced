@@ -12,87 +12,109 @@ import { Stage, type RoomProps } from '../glass/stage.tsx';
 import { Mark } from './bits.tsx';
 import { AccountForm } from './form.tsx';
 import { News } from './news.tsx';
-import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { Acting, In, Keys, Log, Others, Outside, Safe, Stranger, Trouble, useOutside, Way, Ways, You } from './parts.tsx';
 import { Telling } from './telling.tsx';
-import { titleOfAct } from './words.ts';
+import { midway, titleOfAct } from './words.ts';
 import './you.css';
 
 export function AccountRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     person = usePlug().person,
     me = useKnown(person?.me),
-    broken = !!useKnown(person?.standing)?.brokenInto,
+    broken = midway(useKnown(person?.standing)),
+    { outside, left } = useOutside(),
     last = trail.at(-1),
     act = last?.k === 'account' ? last.act : undefined,
     go = (to: Act): void => house.open('home', 0, '', { k: 'account', act: to });
   return (
     <>
-      <div className="you room">
+      <div className={outside ? 'you room out' : 'you room'}>
         <Pane className="y-hero" edge={20} label="How safe your account is">
-          <Safe go={go} />
-          <Stranger />
-        </Pane>
-        <div className="y-side">
-          <Pane className="y-ways" label="How you get in">
-            <Title>How you get in</Title>
-            <div className="list">
-              <Ways go={go} />
-            </div>
-          </Pane>
-          <Pane className="y-log" label="Sign-ins and changes">
-            <Title more={me ? <span className="dim">{me.handle}</span> : null}>Sign-ins and changes</Title>
-            <div className="list">
-              <Log />
-            </div>
-          </Pane>
-          <Pane className="y-wrong-pane" label={broken ? 'One thing after another' : 'If something is wrong'}>
-            <Title>{broken ? 'One thing after another' : 'If something is wrong'}</Title>
-            <Trouble go={go} />
-          </Pane>
-        </div>
-        <div className="y-side">
-          <Pane className="y-in" label="Who is signed in">
-            <Title more={<Others go={go} />}>Signed in now</Title>
-            <div className="list">
-              <In go={go} />
-            </div>
-          </Pane>
-          <Pane className="y-you" label="You">
-            <Title>You</Title>
-            <div className="list">
-              <You go={go} />
-            </div>
-          </Pane>
-        </div>
-        <Pane className="y-hand" edge={20} label={act ? titleOfAct(act) : 'What happened'}>
-          {act ? (
-            <div className="y-act" key={JSON.stringify(act)}>
-              <button type="button" className="y-back" onClick={shut}>
-                <Mark of="go" />
-                What happened
-              </button>
-              <h2>{titleOfAct(act)}</h2>
-              <Guard>
-                {act.do === 'way' ? (
-                  <Way id={act.id ?? ''} go={go} back={shut} />
-                ) : act.do === 'keys' ? (
-                  <Keys go={go} />
-                ) : act.do === 'telling' ? (
-                  <Telling />
-                ) : (
-                  <AccountForm act={act} back={shut} go={go} />
-                )}
-              </Guard>
-            </div>
+          {outside ? (
+            <Outside />
           ) : (
             <>
-              <Title>What happened</Title>
-              <Guard>
-                <News open={(page) => house.open('home', 0, '', page)} />
-              </Guard>
+              <Safe go={go} />
+              <Stranger />
             </>
           )}
         </Pane>
+        {outside ? null : (
+          <div className="y-side">
+            <Pane className="y-ways" label="How you get in">
+              <Title>How you get in</Title>
+              <div className="list">
+                <Ways go={go} />
+              </div>
+            </Pane>
+            <Pane className="y-log" label="Sign-ins and changes">
+              <Title more={me ? <span className="dim">{me.handle}</span> : null}>Sign-ins and changes</Title>
+              <div className="list">
+                <Log />
+              </div>
+            </Pane>
+            <Pane className="y-wrong-pane" label={broken ? 'One thing after another' : 'If something is wrong'}>
+              <Title>{broken ? 'One thing after another' : 'If something is wrong'}</Title>
+              <Trouble go={go} />
+            </Pane>
+          </div>
+        )}
+        {outside ? null : (
+          <div className="y-side">
+            <Pane className="y-in" label="Who is signed in">
+              <Title more={<Others go={go} />}>Signed in now</Title>
+              <div className="list">
+                <In go={go} />
+              </div>
+            </Pane>
+            {person?.keys ? (
+              <Pane className="y-acting" label="Who may act for you">
+                <Title more={<span className="dim">can’t take money out</span>}>Who may act for you</Title>
+                <div className="list">
+                  <Acting go={go} />
+                </div>
+              </Pane>
+            ) : null}
+            <Pane className="y-you" label="You">
+              <Title>You</Title>
+              <div className="list">
+                <You go={go} apart />
+              </div>
+            </Pane>
+          </div>
+        )}
+        {/* What a change ended with stays, also when it signed this device out: that is where they read it. */}
+        {outside && !(act && left) ? null : (
+          <Pane className="y-hand" edge={20} label={act ? titleOfAct(act) : 'What happened'}>
+            {act ? (
+              <div className="y-act" key={JSON.stringify(act)}>
+                <button type="button" className="y-back" onClick={shut}>
+                  <Mark of="go" />
+                  What happened
+                </button>
+                <h2>{titleOfAct(act)}</h2>
+                <Guard>
+                  {act.do === 'way' ? (
+                    <Way id={act.id ?? ''} go={go} back={shut} />
+                  ) : act.do === 'keys' ? (
+                    <Keys go={go} />
+                  ) : act.do === 'telling' ? (
+                    <Telling />
+                  ) : (
+                    <AccountForm act={act} back={shut} go={go} />
+                  )}
+                </Guard>
+              </div>
+            ) : (
+              <>
+                <Title>What happened</Title>
+                <Guard>
+                  <News open={(page) => house.open('home', 0, '', page)} />
+                </Guard>
+              </>
+            )}
+          </Pane>
+        )}
       </div>
       {last && last.k !== 'account' ? <Stage trail={trail} back={back} shut={shut} /> : null}
     </>

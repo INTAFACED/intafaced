@@ -259,6 +259,10 @@ describe('reverse', () => {
     // The price is 50,000: 2,000 below becomes 2,000 above, and 3,000 above becomes 3,000 below.
     expect(made.preview).toMatchObject({ effect: 'turns', size: '0.8', exits: { stop: '52000', target: '47000' } });
     expect(made.words).toContain('Turn your BTC long of 0.4 into a short of the same size.');
+    // Catches: "never worse than 49,750" over two orders of which the first may go at 45,000.
+    const bounds = [...made.words.matchAll(/at no less than ([\d,.]+\d)/g)].map((one) => Number(one[1]!.replaceAll(',', '')));
+    expect(bounds).toHaveLength(2);
+    expect(Number(made.preview.worst)).toBe(Math.min(...bounds));
     const answer = await running(tab.send(made));
     expect(answer).toMatchObject({ result: 'accepted', filled: '0.4', protected: true });
     expect(x.took.slice(1).map((one) => [one.reduceOnly, one.from, one.to])).toEqual([

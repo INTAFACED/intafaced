@@ -366,6 +366,18 @@ describe('an order', () => {
     expect((await fillsOf(w, ann)).map((x) => f(x.price))).toEqual(['99999', '99999']);
   });
 
+  // Catches: repeats in a single message. Two distinct trades at the same price and time still both count.
+  it('counts each trade once within a batch and across a replay', async () => {
+    const w = btc();
+    await send(w, ann, order('buy', { amount: '0.05', price: '99999' }));
+    const one = { id: 'first', timeMs: ++w.now, px: '99998', sz: '0.01', takerSide: 'sell' } as const;
+    const two = { ...one, id: 'second' };
+    w.venue.onTrades('BTC', [one, one, two]);
+    w.venue.onTrades('BTC', [two, one]);
+    expect((await fillsOf(w, ann)).map((x) => f(x.amount))).toEqual(['0.01', '0.01']);
+    expect((await openOf(w, ann)).map((o) => f(o.remaining))).toEqual(['0.03']);
+  });
+
   // Catches: two testers trading with each other, or one tester's order moving the price another one sees (OPERATOR's point 3).
   it('never meets another person and never shows in the book', async () => {
     const w = btc();

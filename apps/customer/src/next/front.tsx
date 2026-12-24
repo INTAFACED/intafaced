@@ -12,7 +12,7 @@ import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
 import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
-import { useLive } from './base/use-live';
+import { useLive, usePart } from './base/use-live';
 import { openWay, type Way } from './desk-way';
 import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
@@ -131,11 +131,16 @@ const leaveAccount = (): void =>
 /** Whether today's app has the place: nothing here draws it yet. */
 const elsewhere = (at: Visit): boolean => !drawn(at);
 
+const NOTHING_READ: NonNullable<Plug['copy']>['now'] = {
+  read: () => ({ is: 'known', value: { at: 'none' }, at: 0 }),
+  watch: () => () => undefined,
+};
 export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const [now, stand] = useState(() => next(visitAt(location), null)),
     atDoor = now.at.room === 'door',
     doorIs = useRef(atDoor);
   doorIs.current = atDoor;
+  const brings = usePart(plug.copy?.now ?? NOTHING_READ, (copy) => copy.at === 'read' && !!copy.visiting);
   // Its files aren't here yet: nothing stands there until they are, and a failure is told as `lazy` tells it.
   const [asked, look] = useState<{ why: unknown } | null>(null);
   if (asked?.why) throw asked.why;
@@ -219,7 +224,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
   const leave = useCallback(
     (to: Visit) => {
       // It leads back to where they are now.
-      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location)));
+      if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location, to.part)));
       const at = whereIs(to);
       go(at, () => history.pushState(null, '', hrefOf(at)));
     },
@@ -300,6 +305,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
             goOn={goOn}
             leave={lookAround}
             alone={!stands}
+            brings={brings.is === 'known' && brings.value}
           />
         </Suspense>
       </Leaves>

@@ -101,3 +101,6 @@ export const ENDED: Record<Trade['ended'], string> = {
   unknown: 'ending not known',
 };
 export const together = (all: readonly Trade[]): Dec => add('0', ...all.map((t) => t.result));
+/** How far back the room goes. The trades are read before the days, and already tell: so it never opens on other weeks than it stays on. */
+export const beganAt = (days: readonly { at: number }[] | null, trades: readonly { closedAt: number }[] | null): number =>
+  days?.[0]?.at ?? trades?.reduce((first, t) => Math.min(first, t.closedAt), Date.now()) ?? Date.now();

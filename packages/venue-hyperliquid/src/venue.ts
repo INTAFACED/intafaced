@@ -48,6 +48,7 @@ import {
   type HlMarket,
   type HyperliquidTestnetOptions,
   type Json,
+  type Traded,
 } from './core.js';
 import { assertSigningAgrees, SigningCrossCheckError } from './cross-check.js';
 import type { MsgpackValue } from './msgpack.js';
@@ -157,7 +158,10 @@ const TIF_WIRE: Record<VenueTimeInForce, 'Gtc' | 'Ioc' | 'Alo'> = { GTC: 'Gtc', 
  * action was not applied, so it is a definite `nonce_rejected`.
  * "User has pending agent removal" answers an agent approval sent while the venue still removes an agent ended
  * moments before (seen on the test network): nothing applied, `agent_removal_pending`.
+ * "Order must have minimum value of $10." is as its test network answered on 25 Dec 2026; a price too far away as its error page words it.
  */
+const FAR_PRICE = /(too far|away) from (the )?(oracle|reference)/i;
+
 export function classifyVenueError(venueId: string, text: string, asOf: Date): VenueSubmitOutcome {
   if (/invalid nonce:\s*duplicate nonce/i.test(text)) return { definite: false, reason: 'already_submitted' };
   if (/cloid|client order id/i.test(text) && /duplicate|already/i.test(text)) return { definite: false, reason: 'already_submitted' };
@@ -171,20 +175,24 @@ export function classifyVenueError(venueId: string, text: string, asOf: Date): V
           ? 'insufficient_balance'
           : /does not exist/i.test(text) && /user|wallet|agent|signer/i.test(text)
             ? 'signer_not_authorised'
-            : /cannot modify/i.test(text) && /canceled|cancelled|filled/i.test(text)
-              ? 'order_final'
-              : /never placed|already canceled|already cancelled/i.test(text)
-                ? 'unknown_order'
-                : /unknown asset|invalid asset|asset not found/i.test(text)
-                  ? 'unknown_market'
-                  : 'venue_rejected';
+            : /minimum value/i.test(text)
+              ? 'order_below_venue_min'
+              : FAR_PRICE.test(text)
+                ? 'price_outside_venue_band'
+                : /cannot modify/i.test(text) && /canceled|cancelled|filled/i.test(text)
+                  ? 'order_final'
+                  : /never placed|already canceled|already cancelled/i.test(text)
+                    ? 'unknown_order'
+                    : /unknown asset|invalid asset|asset not found/i.test(text)
+                      ? 'unknown_market'
+                      : 'venue_rejected';
   return { definite: true, accepted: false, refusal: { venueId, code, detail: text }, asOf };
 }
 
 function traderWords(text: string, about: VenueIntent | VenueSymbol): string {
   const order = 'kind' in about && about.kind === 'replace_order' ? about.order : about;
   const symbol = 'symbol' in order ? order.symbol : null;
-  if (symbol !== null && /(too far|away) from (the )?(oracle|reference)/i.test(text)) {
+  if (symbol !== null && FAR_PRICE.test(text)) {
     return 'type' in order && order.type === 'market'
       ? `The prices in the ${symbol} order book are too far from the venue's reference price for a market order. Place a limit order nearer the reference price, or wait for the book to come back to it.`
       : `The order's price is too far from the venue's reference price for ${symbol}. Place a limit order nearer the reference price, or wait for it to move.`;
@@ -206,7 +214,8 @@ function inTraderWords(outcome: VenueSubmitOutcome, intent: VenueIntent): VenueS
 }
 
 type StatusLine =
-  { kind: 'accepted'; venueRef: string | null; placed?: 'resting' | 'filled'; held?: true } | { kind: 'error'; text: string };
+  | { kind: 'accepted'; venueRef: string | null; placed?: 'resting' | 'filled'; held?: true; traded?: Traded }
+  | { kind: 'error'; text: string };
 
 function statusLine(response: Json): StatusLine {
   const r = obj(response, 'response');
@@ -233,8 +242,15 @@ function oneStatus(s: Json): StatusLine {
       kind: 'accepted',
       venueRef: String(int(obj(placed, 'status.order').oid, 'oid')),
       placed: o.filled !== undefined ? 'filled' : 'resting',
+      ...(o.filled !== undefined ? tradedAt(obj(o.filled, 'status.filled')) : {}),
     };
   throw new Error('venue answer: an order status with neither resting, filled nor error');
+}
+
+/** External: an order that traded at once is answered with how much of it did, and at which average price (its exchange-endpoint page). */
+function tradedAt({ totalSz, avgPx }: { readonly [key: string]: Json }): { readonly traded?: Traded } {
+  if (typeof totalSz !== 'string' || typeof avgPx !== 'string') return {};
+  return { traded: { size: amt(totalSz, 'totalSz'), price: amt(avgPx, 'avgPx') } };
 }
 
 const venueRefOf = (line: StatusLine) => (line.kind === 'accepted' ? line.venueRef : null);
@@ -348,7 +364,9 @@ async function placedOrder({
       order = await read(true);
     }
   } catch {}
-  return placeLagging(line, order) ? null : order;
+  if (placeLagging(line, order)) return null;
+  const traded = line.kind === 'accepted' ? line.traded : undefined;
+  return order && traded && order.filled === traded.size ? { ...order, averagePrice: traded.price } : order;
 }
 
 /**
@@ -845,7 +863,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         }
         const leverage = intent.leverageBps / BPS_PER_X;
         if (m.maxLeverage !== null && leverage > m.maxLeverage)
-          throw refusal(venueId, 'not_offered', `${m.symbol} offers at most ${m.maxLeverage}x`);
+          throw refusal(venueId, 'leverage_above_cap', `${m.symbol} offers at most ${m.maxLeverage}x`);
         if (intent.marginMode === 'cross' && m.onlyIsolated)
           throw refusal(venueId, 'not_offered', `${m.symbol} offers isolated margin only`);
         return l1({ type: 'updateLeverage', asset: m.asset, isCross: intent.marginMode === 'cross', leverage });
@@ -1190,12 +1208,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         cloids,
         entryFirst: entryWithExitsOf(prepared.intent.orders) !== null,
         asOf,
-        placed: (cloid, line) =>
-          placedOrder({
-            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
-            line,
-            gapMs: this.readBackGapMs,
-          }),
+        placed: (cloid, line) => this.placed(prepared.account, cloid, line),
       });
       return inTraderWords(answered, prepared.intent);
     }
@@ -1262,15 +1275,17 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       };
     }
     const cloid = prepared.venueClientOrderId!;
-    const order =
-      intent.kind === 'place_order'
-        ? await placedOrder({
-            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
-            line,
-            gapMs: this.readBackGapMs,
-          })
-        : null;
+    const order = intent.kind === 'place_order' ? await this.placed(prepared.account, cloid, line) : null;
     return { definite: true, accepted: true, venueRef: line.venueRef, order, asOf };
+  }
+
+  private placed(account: UserVenueAccount, cloid: string, line: StatusLine): Promise<UserVenueOrder | null> {
+    if (line.kind === 'accepted' && line.traded && line.venueRef !== null) this.noteTraded(line.venueRef, line.traded);
+    return placedOrder({
+      read: async (fresh) => (await this.orderByClientId(account, cloid, { fresh })).value,
+      line,
+      gapMs: this.readBackGapMs,
+    });
   }
 
   private async post(

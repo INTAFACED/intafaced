@@ -247,3 +247,12 @@ export function coinPrice({ last, bid, ask }: { last?: Dec | null; bid?: Dec | n
   if (low !== null && was < low) return str(low);
   return str(high !== null && was > high ? high : was);
 }
+/**
+ * What a price did in the last day, from where it stood a day ago to the very price it is said beside. The exchange's own percentage comes six times as
+ * seldom as the price: with it the day would begin somewhere else after every price. That stands only where the start isn't known.
+ */
+export function dayMove(row: { open?: Dec | null | undefined; changePct?: Dec | null | undefined } | undefined, now: Dec): Dec | null {
+  const [from, to] = [dec(row?.open), dec(now)];
+  const move = from === null || to === null || from <= ZERO ? null : ratio(sub(to, from), from);
+  return move === null ? (row?.changePct ?? null) : str(move);
+}

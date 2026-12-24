@@ -12,7 +12,7 @@ import type { Act } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
 import { Mark, Press } from './bits.tsx';
 import { squareCode } from './qr.ts';
-import { deedOf, type Deed, type Field } from './words.ts';
+import { deedOf, midway, type Deed, type Field } from './words.ts';
 
 export interface FormProps {
   act: Act;
@@ -57,7 +57,7 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
     order = useMemo(() => deed.order({}), [deed]),
     before = p.before(order),
     { href } = useContext(HouseIs),
-    broken = useRef(!!useKnown(p.standing)?.brokenInto),
+    broken = useRef(midway(useKnown(p.standing))),
     // Opening it after somebody got in signs every device out once more.
     leaves = deed.leaves ?? (order.do === 'unfreeze' && broken.current ? 'sign in' : null),
     door = leaves === 'sign in' ? href?.({ room: 'door', part: 'account' }) : leaves ? href?.({ room: 'home' }) : undefined;

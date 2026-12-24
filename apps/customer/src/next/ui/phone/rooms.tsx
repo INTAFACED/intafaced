@@ -724,7 +724,8 @@ export function ActivityRoom(): JSX.Element {
         const date = new Date(d.rows[0]!.at).toDateString(),
           booked = what === 'all' || what === 'trades' ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
           whole = !!booked || !(cut && i === by.length - 1),
-          sum = booked ?? (what === 'money' ? '0' : summed(daily.get(date) ?? []));
+          // The day's own figure has its funding inside, which these lines leave out: until it is read, no other one stands in its place.
+          sum = booked ?? (what === 'money' ? '0' : what === 'trades' && !days ? null : summed(daily.get(date) ?? []));
         return (
           <Pane key={d.name} className="dayof" label={d.name}>
             <Title more={whole && sum && !isZero(sum) ? <span className={tone(sum)}>{cash(sum, true)}</span> : null}>{d.name}</Title>

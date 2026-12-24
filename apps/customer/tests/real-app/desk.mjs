@@ -1,14 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from './journey.mjs';
 import { actedAs, api, bestPrices, fromUnits, signUpInBrowser, toUnits, signOutBrowser } from './stack.mjs';
+import { signInThere } from './next-front.mjs';
 
 // What a person does on the spot desk in the running app, shared by the cex-spot journeys. Each journey keeps its own
 // run file; these helpers take the account they act as.
 
-/** Signs in on the sign-in page. With `to`, it opens there, as for a person who came by that link; without, it opens Home. */
+/**
+ * Signs in on the sign-in page. With `to`, it opens there, as for a person who came by that link; without, it opens Home. A browser
+ * that has had the new front keeps its door after a sign-out, so this uses whichever door is there.
+ */
 export async function signIn(page, who, to = null) {
   actedAs(who);
   await page.goto(to ? `/login?redirect=${encodeURIComponent(to)}` : '/login');
+  if (await page.evaluate(() => document.documentElement.hasAttribute('data-front-asking'))) return signInThere(page, who);
   await page.fill('input[name=identifier]', who.email);
   await page.fill('input[name=password]', who.password);
   await page.getByRole('button', { name: /^sign in$/i }).click();

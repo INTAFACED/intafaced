@@ -6,7 +6,8 @@ import { type First } from './entry.ts';
 import { Risk } from './risk.tsx';
 import './first.css';
 
-export function Welcome({ first, phone = false }: { first: First; phone?: boolean }) {
+/** `beside`: what stands next to it for somebody without an account. Every sum of the other half begins with a balance, and they have none. */
+export function Welcome({ first, phone = false, beside }: { first: First; phone?: boolean; beside?: ReactNode }) {
   const plug = usePlug();
   const [help, explain] = useState(false),
     [why, warn] = useState('');
@@ -43,13 +44,19 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
     <div className="ft-first ft-start">
       <div className="ft-intro">
         <div className="ft-row">
-          <h2>Your trades, in play money</h2>
-          <button type="button" className="ft-link" onClick={first.leave}>
-            Skip
-          </button>
+          <h2>{beside === undefined ? 'Your trades, in play money' : 'See your own account here'}</h2>
+          {beside === undefined ? (
+            <button type="button" className="ft-link" onClick={first.leave}>
+              Skip
+            </button>
+          ) : null}
         </div>
 
-        <p>Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.</p>
+        <p>
+          {beside === undefined
+            ? 'Bring your positions, coins and orders over from Hyperliquid. Your account there stays untouched.'
+            : 'Paste your public Hyperliquid address to see your positions, coins and orders. No sign-in needed.'}
+        </p>
         <form
           autoComplete="off"
           onSubmit={(e) => {
@@ -103,7 +110,9 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
           </button>
         </form>
         <div className="ft-row">
-          <small>Address saved with your copy. No wallet connection.</small>
+          <small>
+            {beside === undefined ? 'Address saved with your copy. No wallet connection.' : 'Kept 15 minutes. No wallet needed.'}
+          </small>
           <button type="button" className="ft-link" aria-expanded={help} onClick={() => explain(!help)}>
             Find my address
           </button>
@@ -136,7 +145,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
               <span aria-hidden="true">→</span>
             </button>
           ) : (
-            <small role="status">No public account available right now. Try the chart instead.</small>
+            <small role="status">No public account available right now.{beside === undefined ? ' Try the chart instead.' : ''}</small>
           )}
         </div>
         {now?.at === 'copied' || now?.at === 'read' ? (
@@ -170,7 +179,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
           </p>
         ) : null}
       </div>
-      <Risk />
+      {beside === undefined ? <Risk /> : beside}
     </div>
   );
 }

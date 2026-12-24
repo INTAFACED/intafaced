@@ -1,11 +1,11 @@
 /** A public account of the real exchange as this person's play money (`plug/copy.ts`). Our service does it. This follows it and says how far it is. */
 import {
-  ACCOUNT_COPY_BOOKS,
   ACCOUNT_COPY_CLEAR,
   ACCOUNT_COPY_FORGET,
   ACCOUNT_COPY_GET,
   ACCOUNT_COPY_READ,
   ACCOUNT_COPY_TAKE,
+  ACCOUNT_LOOK_BOOKS,
 } from '@intafaced/contracts/trade-account-copy-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
@@ -72,7 +72,7 @@ const sourceOf = (one: Source, reading: Reading | null) => ({
   line: lineOf(one),
 });
 
-function foundOf(reading: Reading): Found | null {
+export function foundOf(reading: Reading): Found | null {
   const { found } = reading;
   if (!found) return null;
   return {
@@ -231,7 +231,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     if (asking) return;
     asking = true;
     while (readers > 0) {
-      const answer = await api().call(ACCOUNT_COPY_BOOKS, {});
+      // Anybody may ask for them, so they are there before somebody signs in, and stay while they do.
+      const answer = await api().call(ACCOUNT_LOOK_BOOKS, {});
       if (answer.ok) books.set({ is: 'known', value: answer.data.books.map(bookOf), at: Date.now() });
       else if (books.read().is !== 'known') books.set({ is: 'unknown', why: NOT_SENT });
       await new Promise((go) => setTimeout(go, answer.ok && answer.data.books.length === 0 ? BOOKS_MS : BOOKS_LATER_MS));

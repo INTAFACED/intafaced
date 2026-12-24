@@ -813,24 +813,38 @@ export const SinceMoved = memo(function SinceMoved({
     />
   );
 });
+type Moved = {
+  what: string;
+  words: string;
+  market: MarketId | null;
+  amount: Dec | null;
+  more?: string | null;
+  did?: { size: Dec; price?: Dec };
+};
 /**
- * A coin bought or sold for dollars is an exchange, never a win or a loss: "$474.15 → 0.01 BTC". It says what went and what came, in no colour.
- * The size comes from the line's own words ("0.01 at 47415"), or from what the exchange showed of the order.
+ * A coin bought or sold for dollars: how much of it, at which price, and what it was worth. The size comes from the line's own words
+ * ("0.01 at 47415"), or from what the exchange showed of the order. Null: this is no such exchange, or nobody knows what it was worth.
  */
-export function swapped(
-  plug: Plug,
-  x: { what: string; words: string; market: MarketId | null; amount: Dec | null; more?: string | null; did?: { size: Dec } },
-): string | null {
+export function swapOf(plug: Plug, x: Moved): { bought: boolean; coin: string; sized: boolean; usd: Dec; price: Dec | null } | null {
   if (x.what !== 'trade' || !x.market || marketsBy(plug).get(x.market)?.kind !== 'spot') return null;
   // The exchange says no amount for a coin: size and price say it.
   const told = /^([\d.]+) at ([\d.]+)$/.exec(x.more ?? ''),
     dollars = x.amount ?? (told ? mul(told[1]!, told[2]!, 'half-up') : null);
   if (!dollars) return null;
   const b = baseOf(plug, x.market),
-    size = x.did?.size ?? /^([\d.]+) at /.exec(x.more ?? '')?.[1],
-    coin = size ? `${many(size)} ${b}` : b,
-    usd = cash(dollars.replace(/^-/, ''));
-  return (x.amount ? x.amount.startsWith('-') : x.words.endsWith(' bought')) ? `${usd} → ${coin}` : `${coin} → ${usd}`;
+    size = x.did?.size ?? told?.[1];
+  return {
+    bought: x.amount ? x.amount.startsWith('-') : x.words.endsWith(' bought'),
+    coin: size ? `${many(size)} ${b}` : b,
+    sized: !!size,
+    usd: dollars.replace(/^-/, ''),
+    price: x.did?.price ?? told?.[2] ?? null,
+  };
+}
+/** The same in one line, what went and what came, in no colour, because it is never a win or a loss: "$474.15 → 0.01 BTC". */
+export function swapped(plug: Plug, x: Moved): string | null {
+  const s = swapOf(plug, x);
+  return s && (s.bought ? `${cash(s.usd)} → ${s.coin}` : `${s.coin} → ${cash(s.usd)}`);
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
 export function Made({

@@ -270,7 +270,7 @@ export function createOrders({
       }),
       async (proof) => {
         const answer = (await alone(owner(), () => addPasskey(api(), owner(), label, proof))) as OrProof;
-        if (answer !== 'proof') again('passkeys', 'factors', 'methods');
+        if (answer !== 'proof') again('passkeys', 'factors', 'methods', 'broken');
         return answer;
       },
     );
@@ -304,7 +304,7 @@ export function createOrders({
               const answer = await confirm((given.code ?? '').replace(/\s/g, ''), held);
               if (answer.result === 'refused') return orAgain(answer);
               end();
-              again('totp', 'factors');
+              again('totp', 'factors', 'broken');
               // The codes are shown even when no answer came: if it did go through, they are the only way back.
               return answer.result === 'done'
                 ? done('Your authenticator is on.', [secret('Recovery codes', codes)])
@@ -348,7 +348,7 @@ export function createOrders({
                 totpReplacedSchema,
                 { keepSessionFor: ['auth.mfa_invalid'] },
               );
-              again('totp', 'factors', 'sessions');
+              again('totp', 'factors', 'sessions', 'broken');
               if (!answer.ok) return orAgain(failed(answer, 'code'));
               end();
               return done('The new authenticator is on, and the old one no longer works. Your other devices were signed out.', [
@@ -433,7 +433,7 @@ export function createOrders({
         return done(
           frozen.reason === 'compromise'
             ? 'Your account is open again. Every device was signed out once more, so sign in with your new password.'
-            : 'Your account is open again. What you gave to programs and agents stays ended.',
+            : 'Your account is open again. The keys that ended stay ended.',
         );
       },
     );
@@ -703,7 +703,7 @@ export function createOrders({
         case 'freeze':
         case 'someone got in':
           takes.push('Every device is signed out, this one too.');
-          takes.push('Every key and every permission you gave ends.');
+          takes.push('Every key ends, and we take no order from any device. What your wallet allowed stands until you end it.');
           takes.push('INTAFACED places no order for you. Your money stays in your own wallet and in your trading account.');
           if (f && f.passkeys.count === 0 && !f.authenticator.on)
             takes.push('You have no passkey and no authenticator. Without one you can’t open it again yourself: support has to.');

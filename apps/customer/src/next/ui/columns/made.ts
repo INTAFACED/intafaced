@@ -1,6 +1,6 @@
 /** What a press made, from the exchange's own record of its orders: the same on the Mac, on the phone and after a reload. */
 import { cmp, mul } from '../../base/dec.ts';
-import type { Dec, Draft, OrderRecord, Outcome, Position, Time } from '../../plug.ts';
+import type { Dec, Draft, OrderRecord, Outcome, Position, Time, Trade } from '../../plug.ts';
 import type { Message } from '../../plug/markets.ts';
 import { cash, many, useKnown, usePlug } from './kit.tsx';
 
@@ -87,6 +87,23 @@ export const becameWords = (became: Became | null, b: string, side: string): str
       : became === 'open'
         ? `${b} ${side} is open`
         : 'Your order filled';
+/**
+ * The heading after a trade was turned around, `clear` when everything of it went through. Both its orders go the same way, so the exchange's record of
+ * either says which side was to open. Whether it did open says only that record: a stop that was turned down leaves a part undone over a side that is open.
+ */
+export function turnedWords(became: Became | null, b: string, clear: boolean, r: OrderRecord | null): string {
+  const side = r?.side === 'buy' ? 'long' : 'short';
+  if (became === 'closed' || became === 'smaller') return `${becameWords(became, b, '')}, the ${side} didn’t open`;
+  if (r && (clear || became === 'open')) return `${b} ${side} is open`;
+  return clear ? `${b} is turned around` : 'Not all of it is done';
+}
+/** What the side made that a turn closed, its fees and funding included. Null: nothing was turned, or it isn't read yet. */
+export function useTurned(draft: Draft, since: number | undefined): Trade | null {
+  const plug = usePlug(),
+    market = draft.do === 'flip' ? draft.market : null,
+    all = useKnown(market ? plug.trades : undefined);
+  return (since !== undefined && all?.find((x) => x.market === market && x.closedAt >= since)) || null;
+}
 /** An order that rests no longer. */
 export function useRecord(id: string | null): Made | null {
   const plug = usePlug(),

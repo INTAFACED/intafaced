@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import type { Sql } from 'postgres';
+import type { VenueLeft } from './venue-left.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_SUB_ACCOUNTS = 100;
@@ -42,7 +43,32 @@ function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
   return { userId, subAccountIds, scope };
 }
 
-async function runTradeClosureCheck(sql: Sql, input: ClosureCheckBody): Promise<{ asOf: string; blockers: ClosureBlocker[] }> {
+/** What our own service would go on doing at a venue for somebody who can't sign in any more. */
+async function venuePlans(sql: Sql, userId: string): Promise<{ orders: number; plans: number }> {
+  const [row] = await sql<{ orders: number; plans: number }[]>`
+    SELECT
+      (SELECT count(*) FROM trade.user_venue_spot_conditionals
+        WHERE user_id = ${userId} AND status IN ('placing', 'armed', 'firing', 'cancelling'))::int AS orders,
+      ((SELECT count(*) FROM trade.user_venue_algo_orders WHERE user_id = ${userId} AND status IN ('active', 'sending', 'cancelling'))
+        + (SELECT count(*) FROM trade.recurring_buy_rules
+            WHERE user_id = ${userId} AND status IN ('active', 'suspended_insufficient_funds'))
+        + (SELECT count(*) FROM trade.venue_grid_bots WHERE user_id = ${userId} AND status IN ('initializing', 'running', 'paused_range'))
+        + (SELECT count(*) FROM trade.user_venue_own_agent_plans WHERE user_id = ${userId} AND status = 'running')
+        + (SELECT count(*) FROM trade.quant_live_runs WHERE user_id = ${userId} AND state IN ('running', 'unknown')))::int AS plans`;
+  if (!row) throw new Error('the plans at the venue could not be counted');
+  return row;
+}
+
+type TradeClosureCheck = { asOf: string; blockers: ClosureBlocker[]; balances?: VenueLeft['balances'] };
+
+async function runTradeClosureCheck(
+  sql: Sql,
+  venueLeft: (userId: string) => Promise<VenueLeft>,
+  input: ClosureCheckBody,
+): Promise<TradeClosureCheck> {
+  // A sub-account of ours has no wallet, so nothing outside our books is its own.
+  const [outside, running] =
+    input.scope === 'account' ? await Promise.all([venueLeft(input.userId), venuePlans(sql, input.userId)]) : [null, null];
   const subs = input.subAccountIds.filter((id) => id !== input.userId);
   const orderRows =
     input.scope === 'sub_accounts'
@@ -96,17 +122,24 @@ async function runTradeClosureCheck(sql: Sql, input: ClosureCheckBody): Promise<
         `;
   const blockers: ClosureBlocker[] = [];
   const converts = convertRows[0]?.n ?? 0;
-  const orders = orderRows[0]?.n ?? 0;
-  const positions = positionRows[0]?.n ?? 0;
+  const orders = (orderRows[0]?.n ?? 0) + (outside?.orders ?? 0) + (running?.orders ?? 0);
+  const positions = (positionRows[0]?.n ?? 0) + (outside?.positions ?? 0);
   if (orders > 0) blockers.push({ code: 'open_order', count: orders });
   if (positions > 0) blockers.push({ code: 'open_position', count: positions });
   if (converts > 0) blockers.push({ code: 'convert_hold', count: converts });
-  return { asOf: new Date().toISOString(), blockers };
+  if (running && running.plans > 0) blockers.push({ code: 'running_plan', count: running.plans });
+  if (outside?.walletNotKept) blockers.push({ code: 'wallet_not_kept', count: 1 });
+  return { asOf: new Date().toISOString(), blockers, ...(outside ? { balances: outside.balances } : {}) };
 }
 
 export function registerClosureCheck(
   app: FastifyInstance,
-  deps: { sql: Sql; secret: string; s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode } },
+  deps: {
+    sql: Sql;
+    secret: string;
+    s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };
+    venueLeft: (userId: string) => Promise<VenueLeft>;
+  },
 ): void {
   app.post('/internal/closure-check', async (req, reply) => {
     const caller = callerOf(req, deps.secret, deps.s2s);
@@ -121,8 +154,9 @@ export function registerClosureCheck(
       return reply.code(400).send({ error: 'closure check input is invalid', code: 'trade.closure_check_input' });
     }
     try {
-      return await runTradeClosureCheck(deps.sql, input);
-    } catch {
+      return await runTradeClosureCheck(deps.sql, deps.venueLeft, input);
+    } catch (err) {
+      req.log.warn({ err }, 'trade.closure_check_unavailable');
       return reply.code(503).send({ error: 'closure check unavailable', code: 'trade.closure_check_unavailable' });
     }
   });

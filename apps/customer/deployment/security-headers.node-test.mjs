@@ -235,6 +235,19 @@ test('the sandbox API origin is added to connect-src exactly, https only (J-deve
   }
 });
 
+// Catches: a shipped site whose page can't read the trader's own account at the exchange, so nobody sees their positions there.
+test('the exchange named for the page is reached by https and by its stream, and nothing else of it is', () => {
+  const csp = cspOf(renderSecurityHeaders({ CUSTOMER_EXCHANGE_ORIGIN: 'https://exchange.example.com' }));
+  assert.deepEqual(csp['connect-src'], ["'self'", 'https://exchange.example.com', 'wss://exchange.example.com', WALLET_PROVIDER_API]);
+  for (const bad of [
+    'http://exchange.example.com',
+    'https://*.example.com',
+    'https://a.example.com https://b.example.com',
+    'https://a.example.com;',
+  ])
+    assert.throws(() => renderSecurityHeaders({ CUSTOMER_EXCHANGE_ORIGIN: bad }), /CUSTOMER_EXCHANGE_ORIGIN/, bad);
+});
+
 test('an invalid origin stops rendering instead of widening the policy', () => {
   for (const env of [
     { CUSTOMER_STORAGE_ORIGIN: "https://x.example.com; script-src 'unsafe-inline'" },

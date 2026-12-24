@@ -35,7 +35,7 @@
   scrollbar-width: none;
 }
 .you.room {
-  /* what can be done is always there in full; the two lists take what is left */
+  /* what can be done is always there in full; what changed and who may act take what is left, each in its own column */
   & .y-ways,
   & .y-you {
     flex: 0 1 auto;
@@ -48,14 +48,35 @@
     animation-delay: 0.16s;
   }
   & .y-in {
-    flex: 1 1 0;
-    min-height: 120px;
+    /* as many devices as there are; from the fourth on it scrolls, and who may act keeps its place */
+    flex: 0 0 auto;
+    max-height: 172px;
     animation-delay: 0.12s;
   }
-  & .y-log {
+  & .y-log,
+  & .y-acting {
     flex: 1 1 0;
     min-height: 104px;
     animation-delay: 0.2s;
+  }
+}
+
+/* Nobody is in: one card in the middle, and beside it only what a change ended with. */
+.you.room.out {
+  grid-template: auto / minmax(0, 500px);
+  grid-template-areas: 'hero';
+  place-content: center;
+  &:has(> .y-hand) {
+    grid-template: auto / minmax(0, 500px) 404px;
+    grid-template-areas: 'hero hand';
+  }
+  & .y-hero {
+    padding: 34px 36px 36px;
+  }
+  & .y-safe {
+    flex: 1;
+    max-width: none;
+    padding: 0;
   }
 }
 
@@ -441,14 +462,13 @@
   min-height: 28px;
 }
 .you.phone .y-row {
-  padding: 0 var(--y-pad);
+  padding: 4px var(--y-pad);
   border-radius: 0;
   & .name small {
     display: block;
     margin: 0;
     line-height: 15px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
   }
 }
 /* On a page of its own a line stands under the sentence above it, and a long one takes two lines. */
@@ -983,6 +1003,14 @@
     font-weight: 500;
     color: var(--w3);
   }
+  /* The key ends before the first of the three heads begins. */
+  & .y-key {
+    gap: 4px;
+    font-size: 10.5px;
+    & i:not(:first-child) {
+      margin-inline-start: 3px;
+    }
+  }
   & .y-far header small {
     font-size: 10.5px;
     line-height: 13px;
@@ -1021,7 +1049,8 @@
 }
 
 /* ---- the quiet sign at the name */
-.y-frozen {
+/* the head sets the margins of what stands in it */
+.y-frozen.y-frozen {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1072,8 +1101,8 @@
 /* The wide screen: the picture stands tall at the left with the way out of trouble under it, and every list keeps a width that can be read. */
 @media (min-width: 2500px) and (min-height: 900px) {
   .you.room {
-    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.86fr);
-    grid-template-areas: 'hero ways in hand' 'hero you log hand' 'wrong you log hand';
+    grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.86fr);
+    grid-template-areas: 'hero ways in hand' 'hero ways acting hand' 'hero you log hand' 'wrong you log hand';
     & > .y-side {
       display: contents;
     }
@@ -1088,9 +1117,13 @@
     }
     & .y-in {
       grid-area: in;
+      max-height: none;
     }
     & .y-log {
       grid-area: log;
+    }
+    & .y-acting {
+      grid-area: acting;
     }
     & .y-hero {
       flex-direction: column;

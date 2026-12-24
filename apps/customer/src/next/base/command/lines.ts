@@ -10,6 +10,8 @@ export const DOING = new Set(
 );
 export const soundsLikeATrade = (text: string): boolean => {
   const w = text.toLowerCase().split(/\s+/).filter(Boolean);
+  // "Add 20 margin to sol", "increase sol margin by 20": the word may stand anywhere, and an amount belongs to it.
+  if (/\d/.test(text) && w.includes('margin')) return true;
   return w.slice(0, 3).some((x) => DOING.has(x) || /^\d+x$/.test(x));
 };
 
