@@ -63,8 +63,9 @@ test('J-cex-spot-14 #3 and #4 trade at a price in limit-only mode and release th
     await expect.poll(async () => (await read('/markets')).find((m) => m.symbol === symbol)?.status, wait).toBe(status);
   };
   await openToTrade(page, run.read().listed, privateKey);
-  const buy = async () => {
-    await page.goto('/trade');
+  const buy = async (desk) => {
+    if (desk) await button(page, 'Home').click();
+    else await tab(page, 'Home').click();
     await expectFront(page, 'next');
     await markets(page);
     await button(page.getByRole('navigation', { name: 'What you can do' }), 'Buy').click();
@@ -77,7 +78,7 @@ test('J-cex-spot-14 #3 and #4 trade at a price in limit-only mode and release th
   };
   try {
     await mode('limit_only');
-    await buy();
+    await buy(true);
     await spend.fill('200');
     const review = await approvals(page);
     const calls = doorCalls(page);
