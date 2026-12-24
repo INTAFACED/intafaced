@@ -1,6 +1,7 @@
 import { useSummit } from '../summit/summit-context';
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
+import { observeResize } from '../../../../shared/outside';
 import { useSeriesPrimitive, type AttachableSeries } from '../../../../shared/chart-drawing';
 import { clearTopOf } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
@@ -69,10 +70,17 @@ export function tagPlaces(edge: Edge, count: number, band: Band, taken: readonly
 }
 
 const OVER_THE_PLOT = '.lt-chart-mark:not(.pp-tag), .price-bell, .volume-line > *, #tv-attr-logo';
+const OVERLAY_WATCH = '.lt-chart-mark:not(.pp-tag), .price-bell, .volume-line, #tv-attr-logo, .db-bar';
 const WIDEST_TAG_PX = 280;
 const EDGE_ROWS = 2;
 
 const isOrderTag = (node: Node) => node instanceof Element && node.matches('.lt-chart-mark:not(.pp-tag)');
+const touchesOverlay = (nodes: NodeList): boolean => {
+  for (const node of nodes) {
+    if (node instanceof Element && (node.matches(OVERLAY_WATCH) || node.querySelector(OVERLAY_WATCH) !== null)) return true;
+  }
+  return false;
+};
 
 export function whenOrderTagsMove(plot: HTMLElement, run: () => void): (() => void) | null {
   const body = plot.closest('.chart-body');
@@ -102,6 +110,8 @@ export function OffRangeLines({
   const lastTagState = useRef(new WeakMap<HTMLSpanElement, { hidden: boolean; edge: string; top: string; end: string }>());
   const hidden = useRef(new WeakMap<SameObjectForOneLineAtEachCall, { lineVisible: boolean; axisLabelVisible: boolean }>());
   const hiddenCount = useRef(0);
+  const geom = useRef<{ host: OffRangeHost; clientWidth: number; bar: ReturnType<typeof openBarOver>; dirty: boolean } | null>(null);
+  const lastSig = useRef<{ host: OffRangeHost; sig: string } | null>(null);
   const rowsOverThePlot = (paneTop: number, scaleWidth: number): number[] => {
     const plot = host?.element.getBoundingClientRect();
     const body = host?.element.closest('.chart-body');
@@ -118,18 +128,33 @@ export function OffRangeLines({
   };
   const place = () => {
     if (!host) return;
-    if (lines.length === 0 && hiddenCount.current === 0) return;
+    if (lines.length === 0 && hiddenCount.current === 0) {
+      lastSig.current = null;
+      return;
+    }
     const width = host.main.priceScale().width();
     const pane = pricePane(host);
-    const bar = openBarOver(host.element);
-    const barReachesTags = bar !== null && bar.end > chartOwnLabel(0, host.element.clientWidth - width).start;
+    const cachedGeom = geom.current;
+    const needsGeom = !cachedGeom || cachedGeom.host !== host || cachedGeom.dirty || cachedGeom.clientWidth === 0;
+    const clientWidth = needsGeom ? host.element.clientWidth : cachedGeom.clientWidth;
+    const bar = needsGeom ? openBarOver(host.element) : cachedGeom.bar;
+    if (needsGeom) geom.current = { host, clientWidth, bar, dirty: false };
+    const barReachesTags = bar !== null && bar.end > chartOwnLabel(0, clientWidth - width).start;
     const clearTop = Math.max(clearTopOf(host.element), barReachesTags ? bar.bottom - pane.top : 0);
-    const edges = lines.map((line) =>
-      width > 0 ? edgeOf(host.main.priceToCoordinate(chartValue(line.price)), pane.height, clearTop) : null,
-    );
+    const lineCoords = lines.map((line) => (width > 0 ? host.main.priceToCoordinate(chartValue(line.price)) : null));
+    const priceLines = host.main.priceLines();
+    const priceLineCoords = priceLines.map((priceLine) => {
+      const options = priceLine.options();
+      const y = host.main.priceToCoordinate(options.price);
+      return `${options.price}:${options.lineVisible === false ? 0 : 1}:${options.axisLabelVisible ? 1 : 0}:${y === null ? '' : Math.round(y * 10)}`;
+    });
+    const barSig = bar === null ? '' : `${Math.round(bar.top)},${Math.round(bar.bottom)},${Math.round(bar.start)},${Math.round(bar.end)}`;
+    const sig = `${width}|${pane.top}|${pane.height}|${clearTop}|${clientWidth}|${barSig}|${countsDown ? 1 : 0}|${summit ? 1 : 0}|${lines.map((l, i) => `${l.price}:${lineCoords[i] === null ? '' : Math.round((lineCoords[i] ?? 0) * 10)}`).join(',')}|${priceLineCoords.join(',')}`;
+    if (!needsGeom && lastSig.current?.host === host && lastSig.current.sig === sig) return;
+    const edges = lineCoords.map((y) => (width > 0 ? edgeOf(y, pane.height, clearTop) : null));
     const tagged = new Set<number>(lines.map((line) => chartValue(line.price)));
     const taken: number[] = [];
-    for (const priceLine of host.main.priceLines()) {
+    for (const priceLine of priceLines) {
       const options = priceLine.options();
       const y = host.main.priceToCoordinate(options.price);
       const was = hidden.current.get(options);
@@ -161,6 +186,7 @@ export function OffRangeLines({
           lastTagState.current.set(el, { hidden: true, edge: prev?.edge ?? '', top: prev?.top ?? '', end: prev?.end ?? '' });
         }
       });
+      lastSig.current = { host, sig };
       return;
     }
     if (clearTop > 0) taken.push(...rowsOverThePlot(pane.top, width));
@@ -198,6 +224,7 @@ export function OffRangeLines({
       if (!prev || prev.end !== end) el.style.insetInlineEnd = end;
       lastTagState.current.set(el, { hidden: false, edge, top, end });
     });
+    lastSig.current = { host, sig };
   };
   const latest = useRef(place);
   latest.current = place;
@@ -207,12 +234,52 @@ export function OffRangeLines({
   });
   const unwatch = useRef<(() => void) | null>(null);
   useSeriesPrimitive(host?.main, host?.element, primitive, {
-    paint: place,
+    paint: () => {
+      if (geom.current) geom.current.dirty = true;
+      lastSig.current = null;
+      place();
+    },
     scene: host,
     onAttach: (element) => {
-      unwatch.current = whenOrderTagsMove(element, () => latest.current());
+      const invalidate = () => {
+        if (geom.current) geom.current.dirty = true;
+        lastSig.current = null;
+      };
+      const stopResize = observeResize(element, () => {
+        invalidate();
+        latest.current();
+      });
+      const stopOrderTags = whenOrderTagsMove(element, () => {
+        invalidate();
+        latest.current();
+      });
+      const body = element.closest('.chart-body');
+      let stopOverlays: (() => void) | null = null;
+      if (body && typeof MutationObserver !== 'undefined') {
+        const obs = new MutationObserver((changes) => {
+          const hit = changes.some((c) =>
+            c.type === 'childList'
+              ? touchesOverlay(c.addedNodes) || touchesOverlay(c.removedNodes)
+              : c.target instanceof Element && c.target.matches(OVERLAY_WATCH),
+          );
+          if (!hit) return;
+          invalidate();
+          latest.current();
+        });
+        obs.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+        stopOverlays = () => obs.disconnect();
+      }
+      unwatch.current = () => {
+        stopResize();
+        stopOrderTags?.();
+        stopOverlays?.();
+      };
     },
-    onDetach: () => unwatch.current?.(),
+    onDetach: () => {
+      unwatch.current?.();
+      geom.current = null;
+      lastSig.current = null;
+    },
   });
   return (
     <>

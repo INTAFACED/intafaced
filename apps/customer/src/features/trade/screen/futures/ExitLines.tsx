@@ -1,7 +1,7 @@
 import { useSummit } from '../summit/summit-context';
 import { useAppProduct } from '@intafaced/ui/product';
 import type { ChartOrderLine } from '../chart/PriceChart';
-import { useContext, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useContext, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
 import { displayAmount, displayCents, parseAmount } from '../../../../shared/money';
@@ -9,6 +9,7 @@ import { priceAtTick } from '../../venue/own-step';
 import { clearTopOf, useChartOverlay, useChartPriceLines, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { observeResize, useContainerQueryWidth } from '../../../../shared/outside';
+import { useRunning } from '../../../../shared/running';
 import type { VenueMarket, VenueOrder, VenuePosition } from '../../venue-api';
 import { useSendReview } from '../../venue/use-send-review';
 import { useExitFacts, type ExitDraft } from './use-exit-facts';
@@ -66,7 +67,47 @@ const ROOM_FOR_RESULTS_PX = 560;
 const TOUCH_APART_PX = 46;
 const TOUCH_CSS_PRESS_BOX_ROOM_MAX_PX = 1023;
 const VOLUME_LEGEND_PARTS = '[data-testid="perps-chart-volume"] > *';
+const VOLUME_LEGEND = '[data-testid="perps-chart-volume"]';
 const NOTE_CLASS = { good: 'lt-note lt-note-good', bad: 'lt-note lt-note-bad' } as const;
+
+type ChartGeom = {
+  readonly host: ChartOrderHost;
+  readonly clientWidth: number;
+  readonly logo: PlacedLabel | null;
+  readonly volumeLegend: readonly PlacedLabel[];
+  readonly key: string;
+};
+
+function readChartGeom(host: ChartOrderHost): ChartGeom {
+  const clientWidth = host.element.clientWidth;
+  const chartBox = host.element.getBoundingClientRect();
+  const toRow = (box: DOMRect): PlacedLabel => ({
+    y: (box.top + box.bottom) / 2 - chartBox.top,
+    start: box.left - chartBox.left,
+    end: box.right - chartBox.left,
+  });
+  const logoRect = host.element.querySelector('#tv-attr-logo')?.getBoundingClientRect();
+  const logo = logoRect ? toRow(logoRect) : null;
+  const volumeLegend = [...(host.element.closest('.chart-body')?.querySelectorAll(VOLUME_LEGEND_PARTS) ?? [])].map((el) =>
+    toRow(el.getBoundingClientRect()),
+  );
+  const rowKey = (r: PlacedLabel | null) => (r ? `${Math.round(r.y)},${Math.round(r.start)},${Math.round(r.end)}` : '');
+  const key = `${clientWidth}|${rowKey(logo)}|${volumeLegend.map(rowKey).join(';')}`;
+  return { host, clientWidth, logo, volumeLegend, key };
+}
+
+const touchesLegendOrLogo = (nodes: NodeList): boolean => {
+  for (const node of nodes) {
+    if (
+      node instanceof Element &&
+      (node.id === 'tv-attr-logo' ||
+        node.matches(VOLUME_LEGEND) ||
+        node.querySelector('#tv-attr-logo, [data-testid="perps-chart-volume"]') !== null)
+    )
+      return true;
+  }
+  return false;
+};
 
 const deviceStore = (): Storage | null => {
   try {
@@ -127,16 +168,76 @@ export function ExitLines({
   const [drag, setDrag] = useState<Drag | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sizes, setSizes] = useState<Partial<Record<'stop' | 'target' | 'entry' | 'actions', { w: number; h: number }>>>({});
-  const measure = (key: 'stop' | 'target' | 'entry' | 'actions') => (el: HTMLElement | null) => {
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const read = () => {
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
-      setSizes((was) => (was[key]?.w === w && was[key]?.h === h ? was : { ...was, [key]: { w, h } }));
+  const measureRefs = useMemo(() => {
+    const make = (key: 'stop' | 'target' | 'entry' | 'actions') => (el: HTMLElement | null) => {
+      if (!el || typeof ResizeObserver === 'undefined') return;
+      const read = () => {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        setSizes((was) => (was[key]?.w === w && was[key]?.h === h ? was : { ...was, [key]: { w, h } }));
+      };
+      read();
+      return observeResize(el, read);
     };
-    read();
-    return observeResize(el, read);
-  };
+    return { stop: make('stop'), target: make('target'), entry: make('entry'), actions: make('actions') };
+  }, []);
+  const geomCache = useRef<ChartGeom | null>(null);
+  const [, setGeomVersion] = useState(0);
+  const geomWatcher = useMemo(() => {
+    let stopAll: (() => void) | null = null;
+    return {
+      start() {
+        if (!host) return;
+        const sync = () => {
+          const next = readChartGeom(host);
+          if (geomCache.current?.host === host && geomCache.current.key === next.key) return;
+          geomCache.current = next;
+          setGeomVersion((v) => v + 1);
+        };
+        const stopPlot = observeResize(host.element, sync);
+        let watchedVol: Element | null = null;
+        let stopVol: (() => void) | null = null;
+        const syncVol = () => {
+          const vol = host.element.closest('.chart-body')?.querySelector(VOLUME_LEGEND) ?? null;
+          if (vol === watchedVol) return;
+          stopVol?.();
+          watchedVol = vol;
+          stopVol = vol ? observeResize(vol, sync) : null;
+        };
+        syncVol();
+        const body = host.element.closest('.chart-body');
+        let obs: MutationObserver | null = null;
+        if (body && typeof MutationObserver !== 'undefined') {
+          obs = new MutationObserver((changes) => {
+            for (const change of changes) {
+              if (change.type === 'childList') {
+                if (touchesLegendOrLogo(change.addedNodes) || touchesLegendOrLogo(change.removedNodes)) {
+                  syncVol();
+                  sync();
+                  return;
+                }
+                if (change.target instanceof Element && change.target.closest(VOLUME_LEGEND) !== null) {
+                  sync();
+                  return;
+                }
+              }
+            }
+          });
+          obs.observe(body, { subtree: true, childList: true });
+        }
+        stopAll = () => {
+          stopPlot();
+          stopVol?.();
+          obs?.disconnect();
+        };
+      },
+      stop() {
+        stopAll?.();
+        stopAll = null;
+      },
+    };
+  }, [host]);
+  useRunning(geomWatcher);
   useChartOverlay(host, {});
 
   const onRow = usePickedStop();
@@ -244,8 +345,9 @@ export function ExitLines({
   };
   const onCancel = () => setDrag(null);
 
+  const geom = geomCache.current?.host === host ? geomCache.current : (geomCache.current = readChartGeom(host));
   const dragged = drag ? priceAt(drag.y) : null;
-  const plotEnd = host.element.clientWidth - host.main.priceScale().width();
+  const plotEnd = geom.clientWidth - host.main.priceScale().width();
   const brief = !pressBoxes && plotEnd < ROOM_FOR_RESULTS_PX;
   const viewTop = pressBoxes ? pane.top : pane.top + clearTopOf(host.element);
   const wholeInView = (key: 'stop' | 'target' | 'entry', y: number) => {
@@ -293,7 +395,7 @@ export function ExitLines({
         kind="line"
         y={y}
         x={x}
-        ref={measure(kind)}
+        ref={measureRefs[kind]}
         data-testid={`exit-line-${kind}`}
         data-side={kind === 'stop' ? 'sell' : 'buy'}
         data-held={held}
@@ -323,17 +425,8 @@ export function ExitLines({
     const pull = pulled(kind);
     return pull ? pull.y : yOf(held);
   };
-  const logoBox = host.element.querySelector('#tv-attr-logo')?.getBoundingClientRect();
-  const chartBox = host.element.getBoundingClientRect();
-  const row = (box: DOMRect): PlacedLabel => ({
-    y: (box.top + box.bottom) / 2 - chartBox.top,
-    start: box.left - chartBox.left,
-    end: box.right - chartBox.left,
-  });
-  const volumeLegend = [...(host.element.closest('.chart-body')?.querySelectorAll(VOLUME_LEGEND_PARTS) ?? [])].map((el) =>
-    row(el.getBoundingClientRect()),
-  );
-  const placed: PlacedLabel[] = [...(logoBox ? [row(logoBox)] : []), ...volumeLegend];
+  const volumeLegend = geom.volumeLegend;
+  const placed: PlacedLabel[] = [...(geom.logo ? [geom.logo] : []), ...volumeLegend];
   const place = (key: 'stop' | 'target' | 'entry', lineAt: number | null) => {
     if (lineAt === null || beyondView(lineAt, pulled(key))) return { x: LABEL_START_PX, y: null };
     const size = sizes[key] ?? { w: 0, h: 0 };
@@ -480,7 +573,7 @@ export function ExitLines({
                 kind="line"
                 y={entryAt.y}
                 x={entryAt.x}
-                ref={measure('entry')}
+                ref={measureRefs.entry}
                 data-testid="exit-line-entry"
                 data-entry-side={tag && !entryPull ? position.side : undefined}
                 data-price={entryPull?.price ?? position.entryPrice}
@@ -526,7 +619,7 @@ export function ExitLines({
                   kind="menu"
                   y={actionsAt.y - actions.h / 2}
                   x={actionsAt.x}
-                  ref={measure('actions')}
+                  ref={measureRefs.actions}
                   data-testid="exit-line-entry-actions"
                 >
                   <Button

@@ -3,7 +3,7 @@ import { act, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
-import { PAINT_GAP_MS } from '../../../data/paint-pace';
+import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import { setAccountStreamLive } from './account-moves';
 import { VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import {
@@ -780,6 +780,8 @@ describe('visibility pause and adaptive account polling', () => {
     let positionCalls = 0;
     let orderCalls = 0;
     let fillCalls = 0;
+    let levCalls = 0;
+    let roomCalls = 0;
     let balanceCalls = 0;
     let balanceMs = 0;
 
@@ -803,6 +805,14 @@ describe('visibility pause and adaptive account polling', () => {
       fillCalls += 1;
       return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value: [] } };
     });
+    const loadLev = vi.fn(async () => {
+      levCalls += 1;
+      return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value: { leverageBps: 50_000 } } };
+    });
+    const loadRoom = vi.fn(async () => {
+      roomCalls += 1;
+      return { ok: true as const, data: { asOf: new Date(Date.now()).toISOString(), value: { room: balance } } };
+    });
 
     function Probe() {
       const pollMs = useAccountPollMs(owner);
@@ -812,6 +822,8 @@ describe('visibility pause and adaptive account polling', () => {
       useVenueRead(loadOrders, `o:${owner}`, pollMs, undefined, VENUE_POLL_MS);
       useVenueRead(loadPositions, `p:${owner}:true`, pollMs, undefined, VENUE_POLL_MS);
       useVenueRead(loadFills, `f:${owner}`, pollMs, undefined, VENUE_POLL_MS);
+      useVenueRead(loadLev, `lev:${owner}:BTC-PERP`, pollMs, undefined, VENUE_POLL_MS);
+      useVenueRead(loadRoom, `room:${owner}:BTC-PERP`, pollMs, undefined, VENUE_POLL_MS);
       return null;
     }
 
@@ -819,7 +831,7 @@ describe('visibility pause and adaptive account polling', () => {
       await act(async () => root.render(<Probe />));
       await flush();
       expect(balanceMs).toBe(VENUE_POLL_MS);
-      expect([balanceCalls, summaryCalls, orderCalls, positionCalls, fillCalls]).toEqual([1, 1, 1, 1, 1]);
+      expect([balanceCalls, summaryCalls, orderCalls, positionCalls, fillCalls, levCalls, roomCalls]).toEqual([1, 1, 1, 1, 1, 1, 1]);
 
       balance = '250';
       await act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
@@ -828,6 +840,8 @@ describe('visibility pause and adaptive account polling', () => {
       expect(orderCalls).toBe(2);
       expect(positionCalls).toBe(2);
       expect(fillCalls).toBe(2);
+      expect(levCalls).toBe(2);
+      expect(roomCalls).toBe(2);
 
       await act(async () => setAccountStreamLive(owner, true));
       expect(balanceMs).toBe(VENUE_IDLE_POLL_MS);
@@ -874,6 +888,40 @@ describe('visibility pause and adaptive account polling', () => {
     // Once venue caught up on poll #3, fast polling stops and normal 2 s cadence resumes.
     await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
     expect(calls).toBe(3);
+  });
+
+  // Catches: live book, trades, and marks arriving on the same tick painting across 3 separate frames instead of 1 batched frame.
+  it('coalesces multiple ready paced feeds into one animation frame', async () => {
+    paceStartsAfresh();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancel = globalThis.cancelAnimationFrame;
+    globalThis.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    globalThis.cancelAnimationFrame = vi.fn();
+    const painted: string[] = [];
+    const a = pacedPaint(() => painted.push('a'));
+    const b = pacedPaint(() => painted.push('b'));
+    const c = pacedPaint(() => painted.push('c'));
+    try {
+      a.ask();
+      b.ask();
+      c.ask();
+      // First feed paints immediately on a free frame; b and c wait for the next rAF and coalesce into one callback.
+      expect(painted).toEqual(['a']);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+      expect(rafCallbacks).toHaveLength(1);
+      rafCallbacks[0]!(performance.now());
+      expect(painted).toEqual(['a', 'b', 'c']);
+    } finally {
+      a.drop();
+      b.drop();
+      c.drop();
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancel;
+    }
   });
 });
 

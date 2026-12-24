@@ -22,7 +22,7 @@ import { amountAtStep, moneyUnit, priceAtTick } from '../../venue/own-step';
 import { useMounted, useTimeout, useWhenSet } from '../../../../shared/outside';
 import { STALE_AFTER_MS } from './data';
 import { UNKNOWN, fmtPrice } from '../../../../data/format';
-import { answerIsYoungerThan, useVenueRead } from '../../venue/shared-read';
+import { answerIsYoungerThan, useAccountPollMs, useVenueRead } from '../../venue/shared-read';
 import { useVenueBest } from '../../venue/live-reads';
 import {
   canonicalDecimal,
@@ -378,14 +378,19 @@ export function Ticket({
   const approveAgent = useApproveProtectionAgent(owner);
   const entryExits = useEntryExits(owner);
   const best = useVenueBest(market.symbol);
+  const accountPollMs = useAccountPollMs(owner);
   const leverageSet = useVenueRead(
     (signal) => venue.leverage(owner, market.symbol, signal),
     `lev:${owner}:${market.symbol}`,
+    accountPollMs,
+    undefined,
     VENUE_POLL_MS,
   );
   const roomNow = useVenueRead(
     (signal) => venue.openingRoom(owner, market.symbol, signal),
     `room:${owner}:${market.symbol}`,
+    accountPollMs,
+    undefined,
     VENUE_POLL_MS,
   );
   const [problem, setProblem] = useState<string | null>(null);
