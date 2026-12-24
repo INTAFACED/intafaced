@@ -516,7 +516,7 @@ export function createSending(deps: SendingDeps) {
       gas: null,
       key: `venue-withdraw:${low(owner)}:${id}`,
       at,
-      is: kind === 'withdraw' ? 'confirm' : 'sign',
+      is: 'sign',
       code: false,
       approval: null,
       confirmedAt: null,
@@ -565,7 +565,7 @@ export function createSending(deps: SendingDeps) {
           ? `Take ${many(view.amount!, facts.coin)} out of trading. ${many(view.arrives!, facts.coin)} arrives in your wallet${on}${about(view.takes)}.`
           : `Send ${many(view.amount!, facts.coin)} from trading to ${to}. ${many(view.arrives!, facts.coin)} arrives there${on}${about(view.takes)}. You can’t undo it.`,
       steps: [
-        'You confirm that it’s you',
+        'You confirm that it’s you, if you’re asked to',
         beside > ZERO
           ? `Your wallet signs for ${many(signed, facts.coin)}. ${facts.exchange} takes ${many(str(beside), facts.coin)} beside it`
           : 'Your wallet signs',
@@ -775,8 +775,13 @@ export function createSending(deps: SendingDeps) {
   /** Goes on from where it stands, as far as it comes without the person. Null: it moved, or says itself what it waits for. */
   async function carry(kept: Book, id: string, proof: Proof): Promise<Refusal | null> {
     const first = kept.of(id)!;
-    if (first.is === 'confirm') {
-      const refused = await confirm(kept, first, proof);
+    // our service says before anything is signed whether it wants to hear once more who they are. Only then are they asked
+    if (first.is === 'sign' && first.kind === 'withdraw' && first.approval === null) {
+      const refused = await withdraw(kept, first);
+      if (kept.of(id)!.is !== 'confirm') return refused;
+    }
+    if (kept.of(id)!.is === 'confirm') {
+      const refused = await confirm(kept, kept.of(id)!, proof);
       if (refused) return refused;
     }
     const one = kept.of(id)!;
@@ -942,7 +947,7 @@ export function createSending(deps: SendingDeps) {
       return waits(kept, id, why);
     if (result.code === 'identity.step_up_required') {
       const again = no(result.code, 'That confirmation ran out. Confirm once more. Nothing left.');
-      kept.change(id, { is: 'confirm', approval: null, why: again.words });
+      kept.change(id, { is: 'confirm', approval: null, why: kept.of(id)!.approval === null ? null : again.words });
       return again;
     }
     return ends(kept, id, why);
