@@ -143,7 +143,7 @@ const asked = perKeyLately((key): Live<Activity> & { older(): Promise<boolean> }
     },
   };
 });
-const activity = ({ from, to, what, market, text }: ActivityAsk = {}) => asked(JSON.stringify({ from, to, what, market, text }));
+const activity = ({ from, to, what, market, id, text }: ActivityAsk = {}) => asked(JSON.stringify({ from, to, what, market, id, text }));
 
 const everything = (range: Range) => pastFor(`${range} everything`);
 const LONG = { '1D': 1, '1W': 7, '1M': 30, '3M': 91, '1Y': 365, ALL: Infinity } as const;
