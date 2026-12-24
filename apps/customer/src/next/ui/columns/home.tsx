@@ -33,6 +33,7 @@ import {
 } from './kit.tsx';
 import { At, Back, Word, coinWas, money, tradeMade, tradeShare, useAt, useHead, went } from './times.tsx';
 import { baseOf, coinOf, idOf, known, needs, type Page } from './trail.ts';
+import { brought } from './trade-line.ts';
 import { useContext, useSyncExternalStore } from 'react';
 import { useKept } from './kept.ts';
 
@@ -709,7 +710,7 @@ function useSince(since: number): JSX.Element[] {
         to={{ k: 'line', id: e.id }}
         face={<Face of={baseOf(plug, e.market!)} />}
         name={x ?? e.words}
-        b={x ? '' : <Made what={e.what} words={e.words} amount={e.amount} />}
+        b={x ? '' : <Made what={e.what} words={e.words} amount={brought(e)} />}
         c={<span className="old">{when(e.at)}</span>}
       />,
     );

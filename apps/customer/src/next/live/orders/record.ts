@@ -101,6 +101,19 @@ const unfilled = (listed: Listed): OrderRecord => {
   };
 };
 
+/** What somebody did on one day, order by order: the parts of each, the oldest first. One without an id of its own stands alone. */
+export function byOrder(fills: readonly VenueFill[]): readonly [VenueFill, ...VenueFill[]][] {
+  const by = new Map<string, [VenueFill, ...VenueFill[]]>();
+  for (const one of fills) {
+    const key = one.venueClientOrderId ? `${one.venueClientOrderId} ${new Date(one.filledAt).toDateString()}` : one.fillId;
+    const parts = by.get(key);
+    if (parts) parts.push(one);
+    else by.set(key, [one]);
+  }
+  for (const parts of by.values()) parts.sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt));
+  return [...by.values()];
+}
+
 /** The newest first. An order whose fills can't be read whole is left out: a part of a sum is no sum. */
 export function recordsOf(fills: readonly VenueFill[], listed: readonly Listed[], wholeOf: WholeOf): OrderRecord[] {
   const by = new Map<string, VenueFill[]>();

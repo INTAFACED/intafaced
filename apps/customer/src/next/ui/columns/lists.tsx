@@ -48,6 +48,7 @@ import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
 import { Made, SinceMoved, SoonRow, soon, swapped } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
+import { brought } from './trade-line.ts';
 import { useKept } from './kept.ts';
 import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.tsx';
@@ -279,7 +280,7 @@ export function Activity(): JSX.Element {
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
                 name={x ?? plain(brief(l.words))}
-                b={x ? '' : <Made what={l.what} words={l.words} amount={l.amount} coin={inCoin(l)} />}
+                b={x ? '' : <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />}
                 c={<span className="old">{hour(l.at)}</span>}
               />
             </div>
@@ -317,7 +318,7 @@ function OrderHead({ made }: { made: OrderMade }): JSX.Element {
 }
 export function LineIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
-    l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id) ?? null,
+    l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id || x.parts?.includes(id)) ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
     t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
@@ -343,8 +344,8 @@ export function LineIs({ id }: { id: string }): JSX.Element {
             figureOf(made)
           ) : swap ? (
             <span className="old">{swap}</span>
-          ) : x.amount ? (
-            <span className={tone(x.amount)}>{cash(x.amount, true)}</span>
+          ) : brought(x) ? (
+            <span className={tone(brought(x))}>{cash(brought(x), true)}</span>
           ) : (
             ''
           )
@@ -505,7 +506,7 @@ export function AwayIs(): JSX.Element {
               to={{ k: 'line', id: e.id }}
               face={e.market ? <Face of={baseOf(plug, e.market)} share={e.market.includes(':')} /> : <Sign of={KIND[e.what] ?? 'line'} />}
               name={e.words}
-              b={<Made what={e.what} words={e.words} amount={e.amount} />}
+              b={<Made what={e.what} words={e.words} amount={brought(e)} />}
               c={<span className="old">{when(e.at)}</span>}
             />
           ))}

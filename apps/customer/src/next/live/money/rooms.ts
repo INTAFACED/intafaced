@@ -67,8 +67,9 @@ const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => 
   const { ended, untold } = walked(fills, funding);
   return { ended, trades: ended.map((one) => one.trade), untold };
 });
-const lined = kept(({ moved, price, trades }: { moved: Listed['moved']; price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[] }) =>
-  rowsOf(moved, price, trades),
+type Lined = Pick<Listed, 'moved' | 'fills'> & { price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[] };
+const lined = kept(({ moved, price, trades, fills }: Lined) =>
+  rowsOf(moved, price, trades, new Map(fills.flatMap((one) => (one.venueClientOrderId ? [[one.fillId, one.venueClientOrderId]] : [])))),
 );
 const told = derive((get): Answer<Told> => {
   const lists = get(listed);
@@ -80,7 +81,7 @@ const told = derive((get): Answer<Told> => {
   return {
     ...lists,
     value: {
-      rows: lined({ moved, price, trades }),
+      rows: lined({ moved, price, trades, fills }),
       trades,
       ended,
       untold,

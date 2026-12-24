@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { dec, str, sumOf } from '../../../data/decimal';
+import type { VenueFill } from '../../../features/trade/venue-api';
 import type { Trade } from '../../plug';
 import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementsOf, sumsOf, uncounted, yearsOf, type Row } from './activity';
-import { ago, fill, hash, month, moved, none, NOW, passed, past, price } from './month.testkit';
+import { ago, DAY, fill, hash, month, moved, none, NOW, passed, past, price } from './month.testkit';
 import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';
 
@@ -38,6 +39,48 @@ describe('the list of what happened', () => {
     });
     expect(sum([all.sums.net, change.coins])).toBe(sum([change.to, `-${change.from}`]));
     expect(all.sums.lines).toBe(8);
+  });
+
+  // Catches: one press as five lines, and a sum that changes when they become one.
+  it('tells an order that filled in parts as one line, and splits it where a sum is asked for a part of its time', () => {
+    const part = (n: number, days: number, amount: string, at: string, made: string | null): VenueFill => ({
+      ...fill('BTC-PERP', 'sell', amount, at, days, made, '0.2'),
+      fillId: `part-${n}`,
+    });
+    // An hour is a 24th of a day; the first two on one day of the device, whatever its clock says, and the last a day later.
+    const noon = new Date(ago(3)).setHours(12, 0, 0, 0);
+    const daysAgo = (hours: number) => (NOW - noon) / DAY - hours / 24;
+    const fills = [
+      part(3, daysAgo(24), '0.005', '91000', '1'),
+      part(2, daysAgo(1), '0.03', '92000', '-6'),
+      part(1, daysAgo(0), '0.01', '90000', '2'),
+    ];
+    const orders = new Map(fills.map((one) => [one.fillId, '0xone']));
+    const [apart, joined] = [undefined, orders].map((of) => rowsOf(movedOf({ ...none, fills }), price, [], of));
+    const { lines, sums } = ask({}, joined);
+    expect(lines).toMatchObject([
+      { id: 'part-3', more: '0.005 at 91000', amount: '1' },
+      {
+        id: 'part-1',
+        parts: ['part-1', 'part-2'],
+        at: noon + 3_600_000,
+        more: '0.04 at 91500',
+        amount: '-4',
+        fee: '0.42',
+        effect: '-4.42',
+      },
+    ]);
+    expect(sums).toEqual({ ...ask({}, apart).sums, lines: 2 });
+    expect(ask({ text: '4.42' }, joined).lines).toHaveLength(1);
+    // Asked from between the two parts on, only the later one counts.
+    expect(ask({ from: noon + 60_000 }, joined).lines.map((one) => [one.id, one.amount])).toEqual([
+      ['part-3', '1'],
+      ['part-2', '-6'],
+    ]);
+    // A price nobody knows a dollar for stays unknown for the whole.
+    expect(
+      ask({}, rowsOf(movedOf({ ...none, fills: [part(1, 3, '1', '2', null), part(2, 3, '1', '2', '1')] }), price, [], orders)).lines,
+    ).toMatchObject([{ amount: null }]);
   });
 
   it('tells a move between a person’s own places as what it cost, and nothing more', () => {

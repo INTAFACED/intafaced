@@ -435,8 +435,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     /** Nothing of it is left. */ gone = r?.did ? r.did === 'closed' : !p,
     /** It closed something, so what that made is said. */ closes =
       trade && filled && !ofAll && (r?.did ? closed(r) : less || draft.do === 'close');
-  /** What went through stands in the lines of the order itself and in what is protected now. */
-  const parts = market && filled ? left.filter((x) => x.state !== 'done' || x.result) : left;
+  /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
+  const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const title =
     ofAll ??
     (draft.do === 'protect'
@@ -499,7 +499,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             )}
           </Fact>
         ))}
-        {p && trade ? <GuardedNow market={p.market} as={Fact} /> : null}
+        {p && trade && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
         {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}
