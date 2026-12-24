@@ -69,7 +69,19 @@ import {
   signingSecurityHeaders,
 } from '../../apps/customer/deployment/render-security-headers.mjs';
 import { APEX_DESCRIPTOR_PATH, APEX_PRODUCT } from '../../apps/customer/deployment/host-dispatch.mjs';
-import { anvilBin, chainRecordPath, chainStatus, CHAIN_PORTS, GATE_URL, runSeedScript, TEST_CHAIN_ID } from './local-test-chain.mjs';
+import {
+  anvilBin,
+  chainRecordPath,
+  chainStatus,
+  CHAIN_PORTS,
+  GATE_URL,
+  NAVIGATOR_SIGNER_URL,
+  PQ_RELAY_URL,
+  runSeedScript,
+  SECOND_CHAIN_ID,
+  SECOND_GATE_URL,
+  TEST_CHAIN_ID,
+} from './local-test-chain.mjs';
 import {
   anotherCheckoutsStack,
   claimSlot,
@@ -552,9 +564,8 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   const units = [];
   const on = (name) => !profileOff(name);
   if (secrets) {
-    const chain = testChain();
     for (const def of serviceDefs(secrets)) {
-      if (def.rust || !on(def.name) || absentWhy(def.name, chain)) continue;
+      if (def.rust || !on(def.name)) continue;
       units.push({ name: def.name, env: def.env() });
     }
   }
@@ -563,14 +574,52 @@ function collectPlannedHostUnits(secrets, extraUnit = null) {
   if (on('apex')) units.push({ name: 'apex', env: baseEnv() });
   if (on('rail-statements')) units.push({ name: 'rail-statements', env: baseEnv() });
   if (on('test-wallet-provider')) units.push({ name: 'test-wallet-provider', env: testWalletProviderEnv() });
+  if (on('protocol')) {
+    units.push({
+      name: 'chain',
+      env: {
+        ...baseEnv(),
+        GATE_URL,
+        SECOND_GATE_URL,
+        NAVIGATOR_SIGNER_URL,
+        PQ_RELAY_URL,
+        ANVIL_URL: `http://${HOST}:${CHAIN_PORTS.anvil}`,
+        INDEXER_SEARCH_NETWORKS: JSON.stringify([{ chainId: SECOND_CHAIN_ID, rpcUrl: SECOND_GATE_URL }]),
+      },
+    });
+  }
   if (userVenueOn()) {
     units.push({ name: 'test-venue', env: testVenuePart('test-venue').env });
     if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) {
       units.push({ name: 'test-venue-b', env: testVenuePart('test-venue-b').env });
     }
   }
+  // A walk switches these on while the stack runs. The host knows their addresses from its start, so that restarts only trade.
+  units.push({ name: 'test-venues', env: { TEST_VENUE_URL: urlOf('test-venue'), TEST_VENUE_B_URL: urlOf('test-venue-b') } });
   if (extraUnit) units.push(extraUnit);
   return units;
+}
+
+/** Whether the host was started with every address these units use (`fundsCheck` reads them from its environment). */
+function hostCovers(health, units) {
+  const known = new Set(health.bootUrlValues ?? []);
+  return units.every((unit) => [...extractUrlValues(unit.env)].every((url) => known.has(url)));
+}
+
+/**
+ * Stops a host that can't run this start's settings, before any service is counted as ready: replaced halfway, it would take
+ * down services this start had already passed. Returns the names that ran in it, which all have to start again.
+ */
+async function settleHost(secrets) {
+  if (!useSingleHost()) return [];
+  const health = await hostHealth();
+  if (!health) return [];
+  const hosted = Object.entries(readProcs()).filter(([, rec]) => isHostedRec(rec));
+  const sameCode = hosted.every(([, rec]) => !rec.hostMark || rec.hostMark === currentHostMark());
+  if (sameCode && hostCovers(health, collectPlannedHostUnits(secrets))) return [];
+  say(`  host: restarting onto ${sameCode ? 'new settings' : 'the new build'}, with the ${hosted.length} parts it runs`);
+  await shutdownHost();
+  return hosted.map(([name]) => name);
 }
 
 async function shutdownHost() {
@@ -626,8 +675,7 @@ async function ensureHost(requiredUnit = null, secrets = null) {
       const existing = Object.values(procs).find((r) => isHostedRec(r) && r.pid === health.pid);
       const liveRec = existing ?? { pid: health.pid, argv: health.argv, startedAt: health.startedAt, kernelStart: health.kernelStart };
       const markOk = !existing?.hostMark || existing.hostMark === wantMark;
-      const bootUrls = new Set(health.bootUrlValues ?? []);
-      const urlsOk = !requiredUnit || [...extractUrlValues(requiredUnit.env)].every((u) => bootUrls.has(u));
+      const urlsOk = !requiredUnit || hostCovers(health, [requiredUnit]);
       if (ownedAlive(liveRec) && markOk && urlsOk) {
         return { pid: health.pid, argv: health.argv, startedAt: health.startedAt, kernelStart: health.kernelStart, hostMark: wantMark };
       }
@@ -635,7 +683,13 @@ async function ensureHost(requiredUnit = null, secrets = null) {
     }
     const sec = secrets ?? (fs.existsSync(P.secrets) ? readJson(P.secrets) : null);
     const planned = collectPlannedHostUnits(sec, requiredUnit);
-    const spawnEnv = encodeHostSpawnEnv(baseEnv(), planned);
+    const maxOldMb = Number(process.env.LOCAL_STACK_HOST_MAX_OLD_SPACE_MB || 768);
+    const v8Flags = `--max-semi-space-size=4${Number.isFinite(maxOldMb) && maxOldMb >= 256 ? ` --max-old-space-size=${Math.trunc(maxOldMb)}` : ''}`;
+    const hostBase = {
+      ...baseEnv(),
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, v8Flags].filter(Boolean).join(' '),
+    };
+    const spawnEnv = encodeHostSpawnEnv(hostBase, planned);
     const argv = hostArgv(STATE);
     const logPath = path.join(P.logs, 'host.log');
     const fd = fs.openSync(logPath, 'a', 0o600);
@@ -661,7 +715,14 @@ async function ensureHost(requiredUnit = null, secrets = null) {
 
 async function startHostedUnit({ name, kind, entry, env, helperArgs = {}, extra = {}, secrets = null }) {
   const host = await ensureHost({ name, env }, secrets);
-  const res = await hostRequest(hostSocketPath(STATE), 'POST', '/start', { name, kind, entry, env, helperArgs }, 90_000);
+  let res;
+  try {
+    res = await hostRequest(hostSocketPath(STATE), 'POST', '/start', { name, kind, entry, env, helperArgs }, 90_000);
+  } catch (err) {
+    fail(
+      `${name} failed to reach host (${err instanceof Error ? err.message : String(err)}). Host log ${path.join(P.logs, 'host.log')}:\n${logTail('host')}`,
+    );
+  }
   if (res.status !== 200 || !res.body?.ok) {
     fail(
       `${name} failed to start in host: ${res.body?.error ?? `status ${res.status}`}. Log ${path.join(P.logs, `${name}.log`)}:\n${logTail(name)}`,
@@ -1736,7 +1797,16 @@ async function startTestChain(secrets) {
     );
     return [];
   }
-  renewed = await startNewAnvil(procs, bin);
+  const chainEnv = {
+    ...baseEnv(),
+    LOCAL_STACK_ANVIL_BIN: bin,
+    ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
+  };
+  renewed = await startNewAnvil(
+    procs,
+    bin,
+    useSingleHost() ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
+  );
   await waitForChain();
   const seeded = runSeedScript(['seed', chainRecordPath(STATE)]);
   say(`  chain: ${seeded.output.split('\n').pop()}`);
@@ -1767,7 +1837,7 @@ export async function startNewAnvil(
   if (alive(procs.chain)) return false;
   for (const port of Object.values(CHAIN_PORTS)) if (await open(port)) taken(port, 'TEST chain');
   dropRecord();
-  start();
+  await start();
   return true;
 }
 
@@ -1789,7 +1859,7 @@ async function waitForChain({
       return stop(
         `the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log}); a journey may have left its gate shut (local-test-chain.mjs gate open)`,
       );
-    await pause(500);
+    await pause(50);
   }
 }
 
@@ -2710,9 +2780,8 @@ async function cmdSwitch(flags) {
   if (hostedSwitch && hostedParts.length > 0) {
     const wantMark = currentHostMark();
     const health = await hostHealth();
-    const bootUrls = new Set(health?.bootUrlValues ?? []);
     const allHosted = all.filter(isHostedPart);
-    const urlsCovered = allHosted.every((p) => [...extractUrlValues(p.env)].every((u) => bootUrls.has(u)));
+    const urlsCovered = Boolean(health && hostCovers(health, allHosted));
     const existingHosted = allHosted.find((p) => isHostedRec(procs[p.name]) && ownedAlive(procs[p.name]));
     const markMatches = Boolean(health && existingHosted && existingHosted.hostMark === wantMark);
     if (!health || !markMatches || !urlsCovered) {
@@ -3130,7 +3199,10 @@ async function cmdStart(flags) {
   if (toStart.some((d) => d.name === 'agents')) writePrivate(agentsCatalogueFile(), `${agentsCatalogueWanted()}\n`);
   await startNats();
   ensureStreams();
-  const renewed = on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets) : [];
+  const chainRenewed = on('protocol') && (!only || only.includes('protocol')) ? await startTestChain(secrets) : [];
+  const again = await settleHost(secrets);
+  const has = (name) => !only || only.includes(name) || again.includes(name);
+  const renewed = [...chainRenewed, ...again.filter((name) => !wanted.some((d) => d.name === name))];
   const extra = await migrateRenewed({ renewed, toStart, secrets });
   const agentsEmptyExtra = extra.includes('agents') && agentsCatalogueOff();
   if (agentsEmptyExtra) await resetAgentsEmptyCatalogue(secrets);
@@ -3140,28 +3212,27 @@ async function cmdStart(flags) {
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
-  if (on('rail-statements') && (!only || only.includes('rail-statements') || only.includes('ledger'))) await startRailStatements();
-  if (userVenueOn() && (!only || only.includes('trade'))) {
+  if (on('rail-statements') && (has('rail-statements') || has('ledger'))) await startRailStatements();
+  if (userVenueOn() && (has('trade') || has('test-venue'))) {
     await startTestVenue();
     if (userVenueCount(process.env.LOCAL_STACK_USER_VENUE) === 2) await startTestVenue('test-venue-b');
   }
-  if (on('test-wallet-provider') && (!only || only.includes('test-wallet-provider') || only.includes('protocol')))
-    await startTestWalletProvider();
+  if (on('test-wallet-provider') && (has('test-wallet-provider') || has('protocol'))) await startTestWalletProvider();
   writePrivate(P.s2sMode, `${s2sMode}\n`);
   await startServices(withRenewed(wanted, serviceDefs(secrets), renewed).filter((d) => on(d.name)));
   if (agentsEmpty || agentsEmptyExtra) emptyAgentsCatalogue(secrets);
   try {
     await ensureLocalTestFounders();
-    if (on('ops') && (!only || only.includes('ops'))) await pinOpsFounders();
+    if (on('ops') && has('ops')) await pinOpsFounders();
   } catch (err) {
     fail(err instanceof Error ? err.message : String(err));
   }
   if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
     fail('customer build missing; run with --rebuild');
-  if (on('customer') && (!only || only.includes('customer'))) await startCustomer();
-  if (on('invitation') && (!only || only.includes('invitation'))) await startInvitation();
-  if (on('apex') && (!only || only.includes('apex'))) await startApex();
-  if (!only || HOST_SITES.some((name) => only.includes(name))) await checkLocalTestHosts();
+  if (on('customer') && has('customer')) await startCustomer();
+  if (on('invitation') && has('invitation')) await startInvitation();
+  if (on('apex') && has('apex')) await startApex();
+  if (HOST_SITES.some(has)) await checkLocalTestHosts();
   if (admin && (!only || only.includes('admin'))) await startAdmin(secrets);
   if (admin && (!only || only.includes('admin') || only.includes('team-tls'))) await startTeamTls();
   say('');
