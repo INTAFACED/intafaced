@@ -157,7 +157,8 @@ export async function readFacts(
     venue.entryExits(owner),
     venue.protectionAgent(owner),
     status.builder ? venue.builderFeeApproval(owner) : null,
-    api.call(DAILY_LOSS_GET, { owner }),
+    // Without a limit the day isn't counted, so an order costs the exchange nothing extra.
+    api.call(DAILY_LOSS_GET, { owner, terms: true }),
     api.call(COOL_DOWN_GET, { owner }),
     rates,
   ]);

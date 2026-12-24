@@ -6,7 +6,7 @@ export const securityCopy = defineCopy(
     title: 'Security',
     description: 'Passkeys, two-step sign-in and where you’re signed in.',
     explain:
-      'Each change here is checked against the account you are signed in to, and some ask you to confirm it is you first. Removing a passkey does not sign out your current sessions; signing out everywhere does, this device included.',
+      'Each change here is checked against the account you are signed in to, and some ask you to confirm it is you first. Removing your only passkey signs you out everywhere, this device included, and revokes your API keys; removing one of several does neither. Signing out everywhere ends every session, this device included.',
     passkeys: 'Passkeys',
     stepUpBody:
       'This change needs your second step first. Confirm it is you with your authenticator code or a passkey, and the change goes ahead.',
@@ -26,7 +26,8 @@ export const securityCopy = defineCopy(
     reviewRemoval: 'Remove',
     reviewCredential: 'Remove passkey {id}',
     removeTitle: 'Remove this passkey?',
-    removeBody: 'This removes only the reviewed credential from this account. It does not sign out current sessions.',
+    removeBody:
+      'If this is your only passkey, removing it signs you out everywhere, this device included, and revokes your API keys. If you have another, you stay signed in.',
     remove: 'Remove passkey',
     owner: 'Account',
     credential: 'Reviewed credential',
@@ -136,7 +137,8 @@ export const securityCopy = defineCopy(
       reviewRemoval: 'Revisar eliminación',
       reviewCredential: 'Revisar eliminación de la credencial {id}',
       removeTitle: '¿Eliminar esta clave de acceso?',
-      removeBody: 'Esto elimina solo la credencial revisada de esta cuenta. No cierra las sesiones actuales.',
+      removeBody:
+        'Si es tu única clave de acceso, al eliminarla se cierra la sesión en todas partes, también en este dispositivo, y se revocan tus claves API. Si tienes otra, sigues con la sesión iniciada.',
       remove: 'Eliminar clave de acceso',
       owner: 'Cuenta',
       credential: 'Credencial revisada',
@@ -256,7 +258,8 @@ export const securityCopy = defineCopy(
       reviewRemoval: 'Examiner la suppression',
       reviewCredential: 'Examiner la suppression de l’identifiant {id}',
       removeTitle: 'Supprimer cette clé d’accès ?',
-      removeBody: 'Cela supprime uniquement l’identifiant examiné de ce compte. Les sessions actuelles restent ouvertes.',
+      removeBody:
+        'Si c’est votre seule clé d’accès, la supprimer vous déconnecte partout, y compris sur cet appareil, et révoque vos clés API. Si vous en avez une autre, vous restez connecté.',
       remove: 'Supprimer la clé d’accès',
       owner: 'Compte',
       credential: 'Identifiant examiné',

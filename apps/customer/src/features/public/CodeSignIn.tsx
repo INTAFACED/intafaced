@@ -8,6 +8,7 @@ import { signAssertion, useSession } from '../session';
 import { navigate } from '../../app/location';
 import { openWayIn } from '../../app/way-in';
 import { publicAuthContext } from './auth-context';
+import { carry } from './after-sign-in';
 import { validAuthSession } from './sign-in-answer';
 import { secondsLeft } from './sign-up';
 import { codeSignInCode } from './code-sign-in';
@@ -115,7 +116,7 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
       const { recoveryCodesLeft, ...session } = answer.data;
       commit(session);
       if (recoveryCodesLeft === undefined) afterSignIn();
-      else setCodesLeft(recoveryCodesLeft);
+      else sayCodesLeft(session.userId, recoveryCodesLeft);
     });
   }
 
@@ -154,8 +155,15 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
     });
   }
 
+  function next() {
+    return publicAuthContext(location.pathname, location.search).destination;
+  }
   function afterSignIn() {
-    navigate(publicAuthContext(location.pathname, location.search).destination, true);
+    navigate(next(), true);
+  }
+  function sayCodesLeft(userId: string, left: number) {
+    carry(userId, { url: location.href, next: next(), left });
+    setCodesLeft(left);
   }
 
   async function resend() {
@@ -200,9 +208,9 @@ export function CodeSignIn({ onLostAuthenticator }: { onLostAuthenticator: (name
     return (
       <DeviceApproval
         waiting={waitingDevice}
-        onSignedIn={() => {
+        onSignedIn={({ userId }) => {
           if (waitingDevice.recoveryCodesLeft === undefined) afterSignIn();
-          else setCodesLeft(waitingDevice.recoveryCodesLeft);
+          else sayCodesLeft(userId, waitingDevice.recoveryCodesLeft);
         }}
         onCancel={() => {
           setWaitingDevice(null);

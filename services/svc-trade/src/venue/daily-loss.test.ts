@@ -37,6 +37,7 @@ const fill = (over: { side: 'buy' | 'sell'; amount: string; price: string; befor
 interface Told {
   readonly positions?: () => UserVenuePosition[];
   readonly fills?: UserVenueFill[];
+  /** Paid in what the exchange calls USDC on its perpetuals side. */
   readonly funding?: string[];
   /** The last price before the day began. */
   readonly before?: string;
@@ -50,7 +51,7 @@ function venueWith(told: Told) {
     positions: async () => as(told.positions?.() ?? []),
     fills: async () => as(told.fills ?? []),
     fundingPayments: async () =>
-      as((told.funding ?? []).map((amount) => partial<UserVenueFundingPayment>({ amount: a(amount), asset: 'USDC' }))),
+      as((told.funding ?? []).map((amount) => partial<UserVenueFundingPayment>({ amount: a(amount), asset: 'USDC-PERP' }))),
     candles: async (symbol, interval, query) => {
       asked.push([symbol, interval, query]);
       return as(told.before === undefined ? [] : [partial<VenueCandle>({ closePrice: a(told.before) })]);

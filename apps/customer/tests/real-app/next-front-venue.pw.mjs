@@ -192,15 +192,17 @@ test('only an account on the server’s list gets the new front, stays signed in
   await signIn(page, other, '/verification');
   await page.reload();
   await expectFront(page, 'today');
-  // Whoever sets the browser's own memory by hand is asked about at the server, and that says no.
+  // Whoever sets the browser's own memory by hand is asked about at the server, and that says no. Not before this page knows who
+  // is signed in: it writes the server's answer down then, over what is set here.
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true })).toBeVisible({ timeout: 30_000 });
   await page.evaluate(() => localStorage.setItem('intafaced.front.v1', 'next'));
   await page.reload();
   await expect
     .poll(() => page.evaluate(() => localStorage.getItem('intafaced.front.v1')).catch(() => 'next'), { timeout: 30_000 })
     .toBeNull();
   await expectFront(page, 'today');
-  await signOutBrowser(page.context());
 
+  // The first person is still signed in here: who signs in over them goes on to the next page too, and gets their own front (#17293).
   await signIn(page, listed, '/verification');
   await page.goto('/home');
   await expectFront(page, 'next');
