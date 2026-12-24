@@ -669,7 +669,7 @@ export class PracticeEngine {
       if (intent.timeInForce === 'IOC') this.cancel(tx, o, null);
       else tx.joined.set(cloid, this.shownAt(m, side, price));
     }
-    const free = side === 'buy' ? this.freeNow(s) : ZERO;
+    const free = side === 'buy' ? this.riskNow(s).leaves : ZERO;
     if (free >= ZERO) return { order: o.order, short: null };
     return { order: o.order, short: this.shortOf(`this needs ${this.missing(free)} ${ASSET} more than the practice money you have free`) };
   }
@@ -722,10 +722,10 @@ export class PracticeEngine {
     if (this.filledBy(tx, o, { price, size }) === ZERO) this.finish(tx, o);
   }
 
-  /** The dollars nothing stands on. They are known only while every open position has its live price. */
-  protected freeNow(s: AccountState): Amount {
+  /** What a decision about dollars rests on: known only while every open position has its live price. */
+  protected riskNow(s: AccountState): Risk {
     for (const symbol of s.positions.keys()) this.openFor(this.market(symbol));
-    return this.risk(s).free;
+    return this.risk(s);
   }
 
   private missing(free: Amount): string {
@@ -921,7 +921,7 @@ export class PracticeEngine {
       }
       this.fitClosing(tx, m.symbol);
       if (intent.reduceOnly || compare(amount, closable) <= 0) return { order: o.order, short: null };
-      const free = this.freeNow(s);
+      const { free } = this.riskNow(s);
       if (free >= ZERO) return { order: o.order, short: null };
       const lacks = this.shortOf(`this order needs ${this.missing(free)} ${ASSET} more than the practice money you have free`);
       if (short === 'refuse') throw new VenueRefusalError(lacks);
