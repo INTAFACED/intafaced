@@ -265,7 +265,13 @@ export const venueCopy = defineCopy('trade.venue', {
     other: 'One approval signs your orders for {count} hours.',
   },
   'Session lasts': { one: 'Lasts {count} hour.', other: 'Lasts {count} hours.' },
+  'Session offer days': {
+    one: 'One approval signs your orders for {count} day.',
+    other: 'One approval signs your orders for {count} days.',
+  },
+  'Session lasts days': { one: 'Lasts {count} day.', other: 'Lasts {count} days.' },
   'Session left this tab': 'Your trading session is no longer in this tab. With the desk open in a second tab, a reload keeps it.',
+  'Session kept here': 'This browser keeps it until then, or until you sign out.',
   'Session keeps': 'Reloading or closing this tab ends it here, unless the desk is open in a second tab.',
   'Session ends at': 'Session ends at {time}.',
   'Session start new note': 'Your session keeps running until you approve the new one.',

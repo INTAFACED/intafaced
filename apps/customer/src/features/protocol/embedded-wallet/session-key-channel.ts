@@ -1,5 +1,5 @@
-import { DEVICE_SESSION_KEY_PREFIX, tabKeyStore } from '../../../shared/device-session-key';
-import { heldSchema, keyAskSchema, lanesGivenSchema } from './held-key';
+import { DEVICE_SESSION_KEY_PREFIX, keepOnDevice, keptOnDevice, tabKeyStore } from '../../../shared/device-session-key';
+import { heldSchema, keptSchema, keyAskSchema, lanesGivenSchema } from './held-key';
 
 interface PendingOrder {
   readonly key: string;
@@ -24,11 +24,40 @@ export function storage(): Storage | null {
 export function heldKey(userId: string, store: Storage | null = storage()): HeldKey | null {
   try {
     const raw = store?.getItem(storeKey(userId));
+    if (!raw && store === storage()) return fromLastVisit(userId, store);
     const parsed = raw ? heldSchema.safeParse(JSON.parse(raw)) : null;
     return parsed?.success ? { ...parsed.data, privateKey: parsed.data.privateKey as `0x${string}` } : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Each page that takes the kept key up counts its orders in a lane no other page has. Two windows that open together would
+ * otherwise give two orders the same key, and the second would be answered with the first one's outcome.
+ */
+const ownLane = () => String(crypto.getRandomValues(new Uint8Array(6)).reduce((n, byte) => n * 256 + byte, 0) + 1);
+
+function fromLastVisit(userId: string, store: Storage | null): HeldKey | null {
+  const raw = keptOnDevice(userId);
+  const kept = raw ? keptSchema.safeParse(JSON.parse(raw)) : null;
+  if (!kept?.success) return null;
+  const privateKey = kept.data.privateKey as `0x${string}`;
+  return keepKey(userId, { ...kept.data, privateKey, nextTicket: 1, pendingOrder: null, lane: ownLane() }, store);
+}
+
+let mayKeep = false;
+/** What the server's last answer about the trading session says (`keptInBrowser`): true on the beta, and nowhere else. */
+export function letBrowserKeep(may: boolean): void {
+  mayKeep = may;
+}
+
+/** Keeps the key for the next visit: never its orders, which belong to this page. */
+export function keepForNextVisit(userId: string, key: HeldKey | null): void {
+  keepOnDevice(
+    userId,
+    mayKeep && key?.session ? JSON.stringify({ address: key.address, privateKey: key.privateKey, session: key.session }) : null,
+  );
 }
 
 export function keepKey(userId: string, key: HeldKey, store: Storage | null = storage()): HeldKey {

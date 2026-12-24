@@ -23,6 +23,8 @@ import {
   derived,
   fromHex,
   heldKey as readHeldKey,
+  keepForNextVisit,
+  letBrowserKeep,
   keepKey as writeHeldKey,
   sealKey,
   storage,
@@ -55,8 +57,11 @@ export function createTradingSessionApi(api: ApiClient) {
   const owner = (address: string) => ({ owner: address.toLowerCase() });
   return {
     door: (signal?: AbortSignal) => api.rest('/venue/status', tradingDoorStatusSchema, { signal }),
-    session: (address: string, signal?: AbortSignal) =>
-      api.rest('/venue/session', tradingSessionStatusSchema, { query: owner(address), signal }),
+    session: async (address: string, signal?: AbortSignal) => {
+      const answer = await api.rest('/venue/session', tradingSessionStatusSchema, { query: owner(address), signal });
+      if (answer.ok) letBrowserKeep(answer.data.keptInBrowser === true);
+      return answer;
+    },
     builderFeeApproval: (address: string, signal?: AbortSignal) =>
       api.rest('/venue/builder-fee-approval', builderFeeApprovalSchema, { query: owner(address), signal }),
     start: (address: string, agentAddress: string) =>
@@ -130,6 +135,7 @@ export function dropKey(userId: string, store: Storage | null = storage()): void
   try {
     store?.removeItem(storeKey(userId));
   } catch {}
+  keepForNextVisit(userId, null);
 }
 
 export function keyFor(current: TradingSessionView | null, held: HeldKey | null): 'use' | 'pending' | 'drop' | 'none' {
@@ -208,14 +214,21 @@ export async function keyFromOtherTab(
   });
 }
 
+/** Binds the key to the session that runs on it, and leaves it for the next visit where the server lets this browser keep one. */
 export function bindLiveKey(
   userId: string,
   current: TradingSessionView | null,
   held: HeldKey | null,
   store: Storage | null = storage(),
 ): HeldKey | null {
-  if (!current || !held || keyFor(current, held) !== 'use' || held.session === current.actionKey) return null;
-  return keepKey(userId, { ...held, session: current.actionKey }, store);
+  if (!held) return null;
+  if (!current || keyFor(current, held) !== 'use') {
+    if (keyFor(current, held) === 'drop') keepForNextVisit(userId, null);
+    return null;
+  }
+  const bound = held.session === current.actionKey ? held : keepKey(userId, { ...held, session: current.actionKey }, store);
+  keepForNextVisit(userId, bound);
+  return bound === held ? null : bound;
 }
 
 export function joinLiveSession(

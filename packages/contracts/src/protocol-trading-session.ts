@@ -47,6 +47,9 @@ export const tradingSessionStatusSchema = z.object({
   current: tradingSessionViewSchema.nullable(),
   next: z.object({ replaces: tradingSessionReplacedSchema.nullable() }).optional(),
   places: z.object({ limit: z.number().int().nullable(), heldBy: z.array(z.string()), full: z.boolean() }).optional(),
+  /** How long a new session lasts, and whether this browser may keep its key between visits. Only the beta says true. */
+  lastsSeconds: z.number().int().positive().optional(),
+  keptInBrowser: z.boolean().optional(),
   asOf: z.string(),
 });
 export type TradingSessionStatus = z.infer<typeof tradingSessionStatusSchema>;

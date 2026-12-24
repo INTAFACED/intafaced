@@ -1,6 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { TRADING_SESSION_HOURS } from '@intafaced/contracts/protocol-trading-session';
 import { isHiddenPath } from '../../../app/feature-registry';
 import { parseAmount } from '../../../shared/money';
 import { useEventListener, useNow } from '../../../shared/outside';
@@ -67,6 +66,8 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
     );
   }
   const replaces = sent ? null : session.replaces;
+  const inDays = session.lastsSeconds >= 2 * 86_400;
+  const count = Math.floor(session.lastsSeconds / (inDays ? 86_400 : 3600));
   return (
     <section className="pdt-session" aria-label={t('Session title')} data-testid="venue-session-offer">
       <p role="status" className="lt-note" data-session={sent ? 'sent' : line.line}>
@@ -75,12 +76,12 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
           : line.line === 'none' || line.line === 'live'
             ? null
             : `${line.line === 'elsewhere' ? t('Session left this tab') : notRunningText(line.line, session.current, t)} `}
-        {t('Session lasts', { count: TRADING_SESSION_HOURS })}
+        {t(inDays ? 'Session lasts days' : 'Session lasts', { count })}
       </p>
       <Button
         size="sm"
         disabled={busy !== null || sent !== null}
-        title={t('Session offer', { count: TRADING_SESSION_HOURS })}
+        title={t(inDays ? 'Session offer days' : 'Session offer', { count })}
         onClick={() => void start()}
       >
         {busy === 'start' && !sent ? t('Session starting') : t('Session start')}
@@ -101,7 +102,7 @@ function Offer({ session, owner }: { session: DeskSession; owner: string }) {
 export function SessionLeaveGuard() {
   const desk = useDeskSessionHere();
   const key = desk?.session.signing.live;
-  return desk?.owner && key ? <LeaveGuard owner={desk.owner} address={key.address} /> : null;
+  return desk?.owner && key && !desk.session.keptHere ? <LeaveGuard owner={desk.owner} address={key.address} /> : null;
 }
 
 const asksFirst = (event: BeforeUnloadEvent) => {
