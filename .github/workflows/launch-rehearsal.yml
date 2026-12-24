@@ -5,8 +5,6 @@ name: Launch rehearsal
 
 on:
   workflow_dispatch:
-  push:
-    branches: ['launch-day/**']
 
 permissions:
   contents: read
@@ -23,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [stranger, load]
+        part: [prod, stranger, bad-day, load]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
