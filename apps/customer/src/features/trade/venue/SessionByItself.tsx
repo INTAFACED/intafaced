@@ -30,17 +30,18 @@ const useTurn = () =>
  */
 export function SessionByItself({ session, owner }: { session: DeskSession; owner: string }) {
   const wallet = useWallet();
+  // Counted here, not in the starter: the key may turn out to be gone only after the person came back.
+  const now = useTurn();
   const signs = wallet.status === 'connected' && wallet.address?.toLowerCase() === owner.toLowerCase() && wallet.guard?.ok === true;
   if (!signs || !signsByItself(wallet.connected) || !session.on || !session.read || session.approval) return null;
   const { line, offer } = sessionLine(session.current, session.held);
   // One the person ended stays ended until they press Start.
-  return offer === 'start' && line !== 'pending' && line !== 'ended' ? <Starter session={session} owner={owner} /> : null;
+  return offer === 'start' && line !== 'pending' && line !== 'ended' ? <Starter session={session} owner={owner} now={now} /> : null;
 }
 
-function Starter({ session, owner }: { session: DeskSession; owner: string }) {
+function Starter({ session, owner, now }: { session: DeskSession; owner: string; now: number }) {
   const { start, busy } = useSessionStart(session, owner);
   const { balances } = useVenueAccount(owner);
-  const now = useTurn();
   // The exchange takes no key for an account that never held anything.
   const funded = (balances.data?.value ?? []).some((held) => parseAmount(held.total) !== 0n);
   useWhenSet(funded && busy === null ? now : null, (at) => {

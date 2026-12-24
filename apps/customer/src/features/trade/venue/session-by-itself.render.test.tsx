@@ -99,22 +99,26 @@ describe('the trading key of a TEST wallet that asks no passkey', () => {
   });
 
   // Catches: "End trading session" undone at once, or at the next return to the page.
-  it('stays off after the person ended it, also when they come back', async () => {
-    current = {
+  it('starts again after one that ran out, never after one the person ended', async () => {
+    const was = (state: string) => ({
       sessionId: 's.1',
       actionKey: 'session-key:1',
       agentAddress: `0x${'2'.repeat(40)}`,
       validUntil: null,
-      state: 'ended',
+      state,
       replacedBy: null,
       refusal: null,
-    };
+    });
+    current = was('ended');
     await desk({ byItself: true });
     await comeBack();
     expect(starts).toEqual([]);
-    current = null;
+
+    current = was('expired');
+    owner = `0x${String((nth += 1)).padStart(40, '1')}`;
     await comeBack();
-    expect(starts, 'a new sign-in starts its own').toHaveLength(1);
+    await desk({ byItself: true });
+    expect(starts).toHaveLength(1);
   });
 
   it('is never started for a wallet that asks its owner', async () => {
