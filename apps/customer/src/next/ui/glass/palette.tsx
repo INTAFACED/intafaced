@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import type { Visit } from '../../base/house.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -1027,8 +1027,13 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
           </Pair>
         ) : null}
         {v.exits?.stop ? (
-          <Pair name={`Stop at ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
+          <Pair name={`Stop at ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`} t={tone(atStop(v))}>
             {cash(atStop(v), true)}
+          </Pair>
+        ) : null}
+        {atStopNear(v) ? (
+          <Pair name={`The same, filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
+            {cash(atStopNear(v), true)}
           </Pair>
         ) : null}
         {v.exits?.target ? (

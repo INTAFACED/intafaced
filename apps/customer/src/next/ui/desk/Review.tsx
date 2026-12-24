@@ -1,5 +1,5 @@
 import { dayDate, shownZone } from '../../base/shared.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { RiskList } from './waits';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
@@ -369,7 +369,13 @@ function Confirm({
             )}
             {at !== 'keep' && !stays && (
               <Pair
-                name={at === 'none' ? 'Stop' : at === 'entry' ? 'Break-even' : 'Stop ' + price(at) + (adds ? ' · this order' : ' · est.')}
+                name={
+                  at === 'none'
+                    ? 'Stop'
+                    : at === 'entry'
+                      ? 'Break-even'
+                      : 'Stop ' + price(at) + (adds ? ' · this order' : atStopNear(v) ? ' · at most' : ' · est.')
+                }
               >
                 {at === 'none' ? (
                   <span className="warn">{d.do === 'protect' ? 'Remove' : 'No stop'}</span>
@@ -382,6 +388,11 @@ function Confirm({
                 ) : (
                   'Unknown'
                 )}
+              </Pair>
+            )}
+            {atStopNear(v) && (
+              <Pair name={'Filled at ' + price(v.price) + ' · est.'}>
+                <span className={tone(atStopNear(v))}>{cash(atStopNear(v), true)}</span>
               </Pair>
             )}
             {adds && !part && atStop(v) != null && (

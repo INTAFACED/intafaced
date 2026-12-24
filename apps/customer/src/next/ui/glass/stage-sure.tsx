@@ -3,7 +3,7 @@ import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, mul } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
@@ -104,7 +104,13 @@ export function Ends({
       <div className={`end${s ? '' : ' none'}`}>
         <span>Stop</span>
         <strong className={s ? tone(atStop(v)) : 'warn'}>{s ? makes(atStop(v)) : 'None'}</strong>
-        <small>{s ? `at ${priced(m, s)}` : 'all of it can go'}</small>
+        <small>
+          {s
+            ? atStopNear(v)
+              ? `at most, at ${priced(m, s)}. ${makes(atStopNear(v))} if it fills at ${priced(m, v.price)}`
+              : `at ${priced(m, s)}`
+            : 'all of it can go'}
+        </small>
       </div>
       <div className={`end${t ? '' : ' none'}`}>
         <span>Target</span>

@@ -2,7 +2,7 @@
 import { numberWords } from '../columns/locale.ts';
 import type { JSX, ReactNode } from 'react';
 import { add, neg, sub, isZero, toPixel } from '../../base/dec.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Plug } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
@@ -59,8 +59,13 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.exits?.stop ? (
-          <Pair name={`Stop ${priced(m, v.exits.stop)}`} t={tone(atStop(v))}>
+          <Pair name={`Stop ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`} t={tone(atStop(v))}>
             {cash(atStop(v), true)}
+          </Pair>
+        ) : null}
+        {atStopNear(v) ? (
+          <Pair name={`Filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
+            {cash(atStopNear(v), true)}
           </Pair>
         ) : null}
         {v.exits?.target ? (
