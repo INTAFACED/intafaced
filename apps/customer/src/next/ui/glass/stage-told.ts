@@ -15,7 +15,7 @@ import { hadWords } from '../columns/state.tsx';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
-import { ifAll, readNow } from '../sheet/rows.ts';
+import { countedOf, ifAll, readNow } from '../sheet/rows.ts';
 import { onTheWay } from './sums.tsx';
 import { formsOf, namedIn, type Deed } from './stage-ask.ts';
 
@@ -972,8 +972,14 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (no) return no;
   const CANT = 'Try again in a moment. Nothing happens to your money by asking.';
   if (every) {
-    if (known(plug.positions.read())?.length && !known(plug.account.read()))
-      return say('What that does to your trades can’t be counted right now', [], ['Open everything', { k: 'worth' }], CANT);
+    const counted = countedOf(plug);
+    if (counted !== 'all')
+      return say(
+        counted === 'reading' ? 'Reading your account…' : 'What that does to your trades can’t be counted right now',
+        [],
+        ['Open everything', { k: 'worth' }],
+        CANT,
+      );
     const x = ifAll(plug, readNow(plug), move),
       of = (e: string): string =>
         x.ends
