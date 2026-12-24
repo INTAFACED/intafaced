@@ -2,6 +2,7 @@ import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';
 // The line at the last trade is where you can try a different future and see what it would cost you.
 import { recordOf, Share, SharedTrade, sharedAtStart, useCame } from './parts/Shared';
+import { Asked } from './Asked';
 import { Accounts, AccountGlance } from './parts/Glance';
 import { TicketOptions } from './parts/Preferences';
 import { ActivityNotice } from './parts/ActivityNotice';
@@ -25,6 +26,7 @@ import type { Draft, Known, Live, Looking } from '../../plug';
 import {
   mostTraded,
   Buffered,
+  called,
   cash,
   Engine,
   Icon,
@@ -413,9 +415,12 @@ function WorkspaceApp({
   });
   // The address says which market, also when somebody comes back to a desk that was already open; and it follows the desk.
   const asked = useRef(at?.market);
+  // Its words, until the list of markets has said which one they mean.
+  const [unread, setUnread] = useState(at?.market ?? null);
   const arrive = useEffectEvent(() => {
     if (at?.market && at.market !== asked.current) {
       asked.current = at.market;
+      setUnread(at.market);
       setPlace((prev) => (prev.market === at.market ? prev : { page: 'desk', market: at.market! }));
       limitTo(null);
       instruct(null);
@@ -649,6 +654,16 @@ function WorkspaceApp({
         >
           <div className="workArea" inert={!!modal} aria-hidden={modal ? true : undefined}>
             <Pulse />
+            {unread === place.market && (
+              <Asked
+                name={unread}
+                found={(market, known) => {
+                  setUnread(null);
+                  if (market !== unread) setPlace({ page: 'desk', market });
+                  if (!known) tell(`No market has the name in this address. This is ${called(market)}.`);
+                }}
+              />
+            )}
             <ActivityNotice />
             <Top />
             <TicketLink>
