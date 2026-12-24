@@ -6,7 +6,7 @@ import type { JSX } from 'react';
 import type { Row } from '../../base/command/index.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
+import type { Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
 import type { Told } from '../../plug/rest.ts';
 import { Moved, Price, cash, many, pct, plain, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { known, type Page } from '../columns/trail.ts';
@@ -91,13 +91,15 @@ const NEVER: Live<never> = { read: () => ({ is: 'loading' }), watch: () => () =>
  */
 export function useAskedTime(plug: Plug, text: string): Known<unknown>['is'] {
   const t = text.trim(),
-    span = t ? (madeIn(plug, t) ?? feesIn(plug, t)) : null;
-  return useLive<unknown>(span ? plug.change(span, 'everything') : NEVER).is;
+    made = t ? madeIn(plug, t) : null,
+    paid = t && !made ? feesIn(plug, t) : null;
+  return useLive<unknown>(made ? plug.change(made, 'everything') : paid ? feesOver(plug, paid) : NEVER).is;
 }
+/** What everything cost in that time. Where an engine doesn't tell it alone, it comes with what changed. */
+const feesOver = (plug: Plug, span: keyof typeof SPANS): Live<Dec | Change> => plug.fees?.(span) ?? plug.change(span, 'everything');
 /** What changed can't be said, and why. */
-function unsaid(plug: Plug, span: keyof typeof SPANS): Asked {
-  const now = plug.change(span, 'everything').read(),
-    title = now.is === 'loading' ? 'Reading your account…' : `What changed ${SPANS[span]} isn’t known`,
+function unsaid(span: keyof typeof SPANS, now: Known<unknown>): Asked {
+  const title = now.is === 'loading' ? 'Reading your account…' : `What changed ${SPANS[span]} isn’t known`,
     text = now.is === 'unknown' ? [now.why] : [];
   return {
     ...NOTHING,
@@ -113,16 +115,18 @@ function unsaid(plug: Plug, span: keyof typeof SPANS): Asked {
 function paidFees(plug: Plug, t: string): Asked | null {
   const span = feesIn(plug, t);
   if (!span) return null;
-  const now = known(plug.change(span, 'everything').read());
-  if (!now) return unsaid(plug, span);
-  const fees = toPixel(now.fees);
+  const read = feesOver(plug, span).read(),
+    now = known(read);
+  if (now === null) return unsaid(span, read);
+  const paid = typeof now === 'string' ? now : now.fees;
+  const fees = toPixel(paid);
   return {
     ...NOTHING,
     title: !fees
       ? `You paid no fees ${SPANS[span]}`
       : Math.abs(fees) < 0.005
         ? `You paid less than a cent in fees ${SPANS[span]}`
-        : `You ${fees > 0 ? 'got back' : 'paid'} ${cash(now.fees.replace(/^-/, ''))} in fees ${SPANS[span]}`,
+        : `You ${fees > 0 ? 'got back' : 'paid'} ${cash(paid.replace(/^-/, ''))} in fees ${SPANS[span]}`,
     lines: [],
     go: null,
     page: ['Open Activity', { k: 'activity' }],
@@ -134,7 +138,7 @@ function whyMoved(plug: Plug, t: string): Asked | null {
   const span = madeIn(plug, t);
   if (!span) return null;
   const b = became(plug, span, null);
-  if (!b) return unsaid(plug, span);
+  if (!b) return unsaid(span, plug.change(span, 'everything').read());
   const x = told(b, 4),
     line = (words: string, v: Dec) => ({ words, text: cash(v, true), good: Number(v) >= 0 });
   return {

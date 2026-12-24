@@ -441,6 +441,7 @@ const plug: Plug = {
   change: then.change,
   changeUntil: then.changeUntil,
   changeSince: then.changeSince,
+  fees: then.fees,
   began: then.began,
   holdings: then.holdings,
   owned,

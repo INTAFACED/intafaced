@@ -922,6 +922,8 @@ export interface Plug {
   changeUntil?(range: Range, until: Time, of?: 'trading' | 'everything'): Change | null;
   /** The same from a moment until now. A moment at which they last looked is that very one, with the prices they saw; another is the nearest that is known. */
   changeSince?(from: Time): Live<Change>;
+  /** `fees` of `change(range, 'everything')`, the same sum: it is known long before the rest, which waits for the prices of every coin. */
+  fees?(range: Range): Live<Dec>;
   /** The first moment that `worth` and `change` of everything can reach back to: they had something here, and it is known what. Null: nothing yet. */
   began?: Live<Time | null>;
   /** What the trading account made or lost since a moment, fees and funding included and money moved in or out left aside. Null: nothing was
