@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lastThatSays, mergedIn, message, newlyFailing, repairOf, REPAIR, testOf, toJudge } from './main-trust.mjs';
+import { lastThatSays, mergedIn, message, newlyFailing, redsOf, repairOf, REPAIR, testOf, toJudge } from './main-trust.mjs';
 
 const run = (n, conclusion) => ({
   id: 100 + n,
@@ -81,4 +81,14 @@ test('a browser check of a screen is named by its test, not by the machine it ra
     why: 'Error: expected 1, got 2',
   });
   assert.equal(testOf({ title: null, message: 'Process completed with exit code 1.' }), null);
+});
+
+// Catches: a room that dies before its tests load going untold, because another room's failing test is named and was known.
+test('a red job that names no test is told by its own name, beside the tests the others name', async () => {
+  const job = (name, step) => ({ name, conclusion: 'failure', steps: [{ name: step, conclusion: 'failure' }] });
+  const desk = { what: 'desk.pw.mjs › X', why: 'late' };
+  const jobs = [job('Perp desk frame (3/14)', 'Run'), job('Money rooms (4/6)', 'Install'), job('Money browser checks', 'Every part')];
+  const reds = await redsOf(jobs, async (j) => (j.name.startsWith('Perp') ? [desk] : []));
+  assert.deepEqual(reds, [desk, { what: 'Money rooms', why: 'Install' }]);
+  assert.deepEqual(await redsOf([jobs[2]], async () => []), [{ what: 'Money browser checks', why: 'Every part' }]);
 });

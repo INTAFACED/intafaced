@@ -122,11 +122,22 @@ export function testOf({ title, message: said }) {
   const lines = String(said ?? '').split('\n');
   return m && { what: `${m[1]} › ${m[2]}`, why: lines.find((l) => l.trim())?.trim() ?? '' };
 }
-async function screensRed(repo, jobs) {
+/** What a CI run fails: the tests a screen job names, and any other red job by its own name, so one that died early is told too. */
+export async function redsOf(jobs, testsOf) {
   const red = jobs.filter((j) => RED.has(j.conclusion));
-  const said = await Promise.all(red.map((j) => gh(`/repos/${repo}/check-runs/${j.id}/annotations?per_page=50`)));
-  const tests = said.flat().map(testOf).filter(Boolean);
-  return [...new Map(tests.map((t) => [t.what, t])).values()];
+  const sums = red.filter((j) => j.name === 'Money browser checks');
+  const parts = red.length > sums.length ? red.filter((j) => !sums.includes(j)) : red;
+  // Which machine a test lands on changes from run to run, so its number says nothing.
+  const what = (j) => j.name.replace(/ \(\d+\/\d+\)$/, '');
+  const why = (j) =>
+    j.steps?.find((s) => s.name.startsWith('Failing: '))?.name.slice(9) ?? j.steps?.find((s) => RED.has(s.conclusion))?.name;
+  const rows = await Promise.all(
+    parts.map(async (j) => {
+      const tests = onlyLateRed([j], true) ? await testsOf(j) : [];
+      return tests.length ? tests : [{ what: what(j), why: why(j) }];
+    }),
+  );
+  return [...new Map(rows.flat().map((t) => [t.what, t])).values()];
 }
 
 async function failingIn(repo, run) {
@@ -143,16 +154,9 @@ async function failingIn(repo, run) {
     ];
   }
   const jobs = (await runJobs(`/repos/${repo}/actions/runs/${run.id}/jobs`, gh)) ?? [];
-  if (onlyLateRed(jobs, true)) {
-    const tests = await screensRed(repo, jobs);
-    if (tests.length) return tests;
-  }
-  const failed = jobs.filter((j) => RED.has(j.conclusion));
-  // Which machine a test lands on changes from run to run, so its number says nothing.
-  const what = (j) => j.name.replace(/ \(\d+\/\d+\)$/, '');
-  const why = (j) =>
-    j.steps?.find((s) => s.name.startsWith('Failing: '))?.name.slice(9) ?? j.steps?.find((s) => RED.has(s.conclusion))?.name;
-  return failed.length ? failed.map((j) => ({ what: what(j), why: why(j) })) : null;
+  const named = async (job) => (await gh(`/repos/${repo}/check-runs/${job.id}/annotations?per_page=50`)).map(testOf).filter(Boolean);
+  const reds = await redsOf(jobs, named);
+  return reds.length ? reds : null;
 }
 
 async function main(id, print) {
