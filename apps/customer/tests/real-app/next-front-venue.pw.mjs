@@ -271,11 +271,11 @@ test('with the new front open to everybody, a new browser gets in, and a browser
     await page.goto('/login?redirect=/verification');
     await expectFront(page, 'next');
     await signInThere(page, other);
-    // A link in a mail opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
+    // A link from Support opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
     // has said who they are. It never says so there (#17275).
-    const onTheLink = () => new URL(page.url()).pathname === '/confirm-email';
+    const onTheLink = () => new URL(page.url()).pathname === '/support/guest/verify';
     await page.route('**/api/identity/trpc/auth.refresh*', (route) => (onTheLink() ? undefined : route.continue()));
-    await page.goto('/confirm-email');
+    await page.goto('/support/guest/verify');
     await expectFront(page, 'today');
     await page.goto('/home');
     await expectFront(page, 'next');

@@ -167,7 +167,7 @@ import { createApiRateLimitsRouter } from './api-rate-limits-router.js';
 import { parseRotateOverlapMaxSeconds } from './auth/developer-key-rotate.js';
 import { installApiKeyProductExchange, requestProductAls } from './auth/auth-service-product.js';
 import { installApiKeyAccountExchange } from './auth/bind-api-key-account.js';
-import { bootKycVault } from './kyc/boot-vault.js';
+import { assertSignUpCanLeadToTrading, bootKycVault } from './kyc/boot-vault.js';
 import { parseKycDocKey } from './kyc/document-crypto.js';
 import { TradingChecksDesk, parseSanctionsPersonsList } from './kyc/trading-checks.js';
 import { identityReadyHonesty } from './ready-honesty.js';
@@ -221,6 +221,7 @@ if (env.IDENTITY_BREACHED_PASSWORDS_FILE) {
 }
 const testAgeDoor = testAgeDoorOpen(process.env);
 assertSigningEncKey(env);
+assertSignUpCanLeadToTrading(env);
 const signingEncKey = parseTotpSecretKey(env.API_KEY_SIGNING_ENC_KEY);
 const requestSignWindowSeconds = parseRequestSignWindow(env.IDENTITY_REQUEST_SIGN_WINDOW_SECONDS);
 const streamTokenTtlSeconds = parseStreamTokenTtl(env.IDENTITY_STREAM_TOKEN_TTL_SECONDS);

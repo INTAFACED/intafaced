@@ -210,9 +210,7 @@ export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?
             ? fact(STOP_SAYS.reach(priced(m, stop.reach.price)), <span className={tone(stop.reach.makes)}>{makes(stop.reach.makes)}</span>)
             : null}
           {stop.whole ? fact('The whole trade at its stops', <span className={tone(stop.whole)}>{makes(stop.whole)}</span>) : null}
-          {target.at && (target.makes !== null || !stop.whole)
-            ? fact(`Target at ${priced(m, target.at)}`, <span className={tone(target.makes)}>{makes(target.makes)}</span>)
-            : null}
+          {target.at ? fact(`Target at ${priced(m, target.at)}`, <span className={tone(target.makes)}>{makes(target.makes)}</span>) : null}
           {v.liquidation.after || v.noLiquidationAfter
             ? fact('Liquidation', v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after))
             : null}

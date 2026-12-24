@@ -62,6 +62,22 @@ describe('the list of what happened', () => {
     expect(all.sums.lines).toBe(8);
   });
 
+  // Catches: a trade held for ten days whose story said what a hundred hours had cost, and an order of last week that no page could open (25 Dec 2026).
+  it('brings all the funding between the orders of a page, and any order by its id', () => {
+    const paid = rows.find((one) => one.group === 'funding')!,
+      did = rows.find((one) => one.group === 'trades')!,
+      hours = Array.from({ length: 240 }, (_, i): Row => ({ ...paid, id: `paid-${i}`, at: ago(1) - i * 3_600_000 })),
+      orders = Array.from({ length: 5 }, (_, i): Row => ({ ...did, id: `did-${i}`, order: undefined, at: ago(1) - i * 172_800_000 - 1 })),
+      all = [...hours, ...orders].sort((a, b) => b.at - a.at),
+      page = activityOf(all, { what: 'all' }, 4, [], NOW);
+    expect(page.lines.filter((one) => one.what !== 'funding').map((one) => one.id)).toEqual(['did-0', 'did-1', 'did-2', 'did-3']);
+    expect(page.lines.filter((one) => one.what === 'funding')).toHaveLength(8 * 24 + 1);
+    expect(page.more).toBe(true);
+    expect(activityOf(all, {}, 5, [], NOW)).toMatchObject({ more: false, lines: { length: 245 } });
+    expect(activityOf(all, { what: 'funding' }, 100, [], NOW)).toMatchObject({ more: true, lines: { length: 100 } });
+    expect(activityOf(all, { id: 'did-4' }, 1, [], NOW).lines.map((one) => one.id)).toEqual(['did-4']);
+  });
+
   // Catches: one press as five lines, and a sum that changes when they become one.
   it('tells an order that filled in parts as one line, and splits it where a sum is asked for a part of its time', () => {
     const part = (n: number, days: number, amount: string, at: string, made: string | null): VenueFill => ({

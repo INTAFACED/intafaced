@@ -5,7 +5,7 @@ import { whatIf, type After } from '../act.ts';
 import { worthOf } from './line.ts';
 import { exitTold } from '../figures.ts';
 import { readingOf } from '../reading/index.ts';
-import type { Account, Holding, Known, Live, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Holding, Known, Live, Order, Plug, Position, Quote } from '../../plug.ts';
 import type { Found } from '../../plug/copy.ts';
 
 function still<T>(value: T, at: number): Live<T> {
@@ -151,7 +151,15 @@ export function readBook(plug: Plug, found: Found): Plug {
     positions: still(rows, at),
     holdings: still(holdings, at),
     account: still(account, at),
-    orders: still([], at),
+    orders: still<readonly Order[]>(
+      found.orders.map(({ placed, behind, ...one }) => ({
+        ...one,
+        at: placed,
+        filled: '0',
+        ...(behind ? { waitsFor: behind } : {}),
+      })),
+      at,
+    ),
     whatIf: (prices: Record<string, string>) => whatIf(prices, after),
     reading: readingOf({ at, trades: rows, coins: holdings, account: after.account, whatIf: (prices) => whatIf(prices, after) }),
   });

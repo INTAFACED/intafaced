@@ -134,6 +134,8 @@ export type CopyFailed =
   | 'no answer'
   | 'unreadable'
   | 'too many people'
+  /** Only for somebody without an account here, who had many read one after the other. */
+  | 'too often'
   /** Their yes came too late: what was read is forgotten by then. */
   | 'too long ago'
   /** We couldn't ask our own server. */

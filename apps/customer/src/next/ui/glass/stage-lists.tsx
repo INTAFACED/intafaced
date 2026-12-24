@@ -482,7 +482,7 @@ export function ToldIs({ words, good, title }: { words: string; good: boolean; t
 /** One line of what happened, as a slip of paper: what it was, what it did to his money, and the whole trade it belongs to. */
 export function LineIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
-    l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id || x.parts?.includes(id)) ?? null,
+    l = useKnown(plug.money?.activity({ id }))?.lines[0] ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
     t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),

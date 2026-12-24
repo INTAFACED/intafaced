@@ -313,7 +313,11 @@ export async function anotherPrice(page, from, to) {
 export const cancel = (page, price) => act(page, order(page, price).getByRole('button', { name: /^Cancel / }), { list: 'Open orders' });
 
 const reviewOf = (page) => page.locator('dialog.review');
-const yes = (page) => reviewOf(page).getByRole('button', { name: /^Confirm / });
+/** The one button that sends. For a stop or a target it says what it does: "Set BTC stop to 45,200", "Remove BTC target". */
+const yes = (page) =>
+  reviewOf(page)
+    .locator('.confirmFoot')
+    .getByRole('button', { name: /^(Confirm|Set|Remove) / });
 /** Presses it and waits for the review or the refusal: `{ sends, words }`. Nothing has left the browser then. */
 export async function review({ page, button, list, refusal, inWindow }) {
   if (!inWindow) await windowsAway(page);

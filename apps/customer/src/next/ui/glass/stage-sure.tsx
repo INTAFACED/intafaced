@@ -135,11 +135,13 @@ export function Ends({
             : 'all of it can go'}
         </small>
       </div>
-      <div className={`end${t ? '' : ' none'}`}>
-        <span>Target</span>
-        <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
-        <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
-      </div>
+      {target.held ? null : (
+        <div className={`end${t ? '' : ' none'}`}>
+          <span>Target</span>
+          <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
+          <small>{t ? `at ${priced(m, t)}` : 'you close it yourself'}</small>
+        </div>
+      )}
       {old && (s || t) ? (
         <p>
           {v.effect === 'shrinks'
