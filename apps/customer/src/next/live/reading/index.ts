@@ -191,7 +191,7 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   const orders = account.openOrders(get);
   // whether a trade has a stop comes first of all, so nothing is said before the orders have answered, or didn't
   if (!has(orders) && orders.missing === 'loading') return LOADING;
-  const [risk, sums] = [account.atRisk(get), get(account.soFars)];
+  const [risk, sums] = [get(account.risked), get(account.soFars)];
   const [coins, days] = [answer(get(holdings)), get(everyDay)];
   const fills = account.orNull(account.readFills(get));
   return map(answer(get(account.positions)), (trades) => ({
