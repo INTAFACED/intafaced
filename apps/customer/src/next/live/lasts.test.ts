@@ -74,7 +74,7 @@ const says = (one: Pick<Preview, 'size' | 'problems' | 'exits'>) => one as Previ
 
 function engine({ days = 402 }: { days?: number } = {}) {
   const state = { account: mine as Counted | null, preview: says({ size: '10', problems: [] }), days, cut: false };
-  const reads = vi.fn(async () =>
+  const reads = vi.fn(async (_market: string) =>
     state.cut
       ? { ok: false as const, reason: 'uncertain' as const, message: 'cut' }
       : { ok: true as const, data: { asOf, value: candles(state.days) } },
@@ -84,6 +84,7 @@ function engine({ days = 402 }: { days?: number } = {}) {
     account: () => state.account,
     preview: () => state.preview,
     setting: () => ({ marginMode: 'cross', leverageBps: 100_000 }),
+    front: () => 'AAA-PERP',
   });
   const after = async (draft: Draft) => {
     void lasting.count(draft);
@@ -165,6 +166,16 @@ describe('how long the account would have lasted, for the new front', () => {
     one.state.preview = says({ size: '10', problems: [] });
     expect(await one.after(open())).not.toBeNull();
     expect(one.reads).toHaveBeenCalledTimes(1);
+  });
+
+  // Catches: a list that works out an order for each of its markets reading the past of all of them, which uses up what the exchange
+  // answers in a minute, so that the order somebody confirms is turned away.
+  it('reads the past of the market somebody stands at, not of each market in a list', async () => {
+    const one = engine();
+    for (const market of ['BBB-PERP', 'CCC-PERP', 'AAA-PERP', 'DDD-PERP']) one.shown(open({ market }));
+    await vi.advanceTimersByTimeAsync(0);
+    // the account stands in AAA already, so its past is the only one
+    expect(one.reads.mock.calls.map(([market]) => market)).toEqual(['AAA-PERP']);
   });
 
   // Catches: a review that opens before the count is there and never says it, or one that waits for a count that doesn't come.

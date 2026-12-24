@@ -164,6 +164,7 @@ const lasting = createLasts({
   account: () => counted.read(),
   preview: orders.preview,
   setting: (id) => orders.seen(id)?.leverage ?? null,
+  front: market.inFront,
 });
 const shared = createShared({
   step: firstStep,
@@ -280,7 +281,7 @@ const plug: Plug = {
   kept,
   preview(draft) {
     if (coins.isMine(draft)) return coins.preview(draft);
-    lasting.soon(draft);
+    lasting.shown(draft);
     return orders.preview(draft);
   },
   lasts: lasting.lasts,
