@@ -85,6 +85,23 @@ it('one press reads, shows what was found, and the copy comes behind it', async 
   expect(sent).toHaveLength(calls);
 });
 
+// Catches: "293 +14881 aren't here", or a prediction called a coin.
+it('calls one side of a prediction market a prediction', async () => {
+  const side = { what: 'coin' as const, name: '+14881', side: null, size: '293', worth: '267.6555', why: 'not_here' as const };
+  const left = [{ ...side, what: 'order' as const, name: '#14881', side: 'buy' as const, size: '10', worth: null }, side];
+  const { part, seen } = page([none, { ...none, reading: done, stands: '2', copy: { ...copy, left, leftInAll: 2, turned: [] } }]);
+  await pass();
+  void part.read({ address: THERE });
+  await pass();
+  const last = seen.at(-1);
+  if (last?.at !== 'copied') throw new Error('nothing was copied');
+  expect([last.made.line, ...last.made.left.map(({ words }) => words)]).toEqual([
+    '1 order and 1 prediction left out',
+    'Your order to buy a prediction isn’t here: we don’t have that market yet.',
+    '293 shares of a prediction aren’t here: we don’t have those markets yet. Worth $267.65.',
+  ]);
+});
+
 // Catches: somebody's own practice trades gone because they pressed once.
 it('who has traded is asked, and only their yes and their "Clear" name the account that goes', async () => {
   const asked: View = { ...none, traded: true, refused: 'has_traded', reading: done };
@@ -193,7 +210,7 @@ it('the past comes behind the copy, and once it is there everything is read agai
   await pass(30_000);
   expect(seen.at(-1)).toMatchObject({
     found: { history: { points: [{ v: 5000 }, { v: 7050 }] } },
-    made: { past: { trades: 1612, words: '1,612 past trades came along, from 29 Oct on. 3 in coins we don’t have yet didn’t.' } },
+    made: { past: { trades: 1612, words: '1,612 past trades came along, from 29 Oct on. 3 in markets we don’t have yet didn’t.' } },
   });
   expect(changed).toHaveBeenCalledTimes(2);
   expect(sent).toHaveLength(4);
