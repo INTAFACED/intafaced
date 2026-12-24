@@ -3,7 +3,7 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
@@ -183,13 +183,16 @@ function Amount({
   /** How much there is of it, when it is a coin. */ have?: Dec | null;
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null),
+    id = useId(),
     n = useTyped(text, set, within(have));
   return (
     <>
-      <label className={`f-amount${wrong ? ' wrong' : ''}`}>
+      {/* It names its field, or a touch beside the figure would press the first of the tabs. */}
+      <label className={`f-amount${wrong ? ' wrong' : ''}`} htmlFor={id}>
         {tabs ?? <span>{label}</span>}
         <input
           ref={ref}
+          id={id}
           aria-label={label}
           value={share ? '' : n.value}
           placeholder={share ? (means ?? '…') : '0'}
@@ -447,7 +450,13 @@ export function TradeForm({ page, at }: { page: Extract<Page, { k: 'trade' }>; a
     less = !!worth && (!!share || !amount || cmp(amount, worth) <= 0),
     part: Dec | null = !less ? null : (share ?? (amount ? min(div(amount, worth!, 'ceil'), '1') : null)),
     other = against?.side;
-  useEffect(() => pick(null), [other]);
+  const stood = useRef(other);
+  // What was typed as a loss is never read as the worth of a trade that turned up meanwhile.
+  useEffect(() => {
+    pick(null);
+    if (stood.current !== other && by === 'risk') set('');
+    stood.current = other;
+  }, [other, by]);
   const [stop, put] = useState<string | null>(page.stop ?? null),
     [target, aim] = useState<string | null>(page.target ?? null),
     [edit, turn] = useState<'price' | 'stop' | 'target'>('stop'),
