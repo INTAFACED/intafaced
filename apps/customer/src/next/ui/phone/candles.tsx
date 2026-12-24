@@ -7,7 +7,7 @@ import { WAY, hearCandles, steps, together, words, type Mark, type Span } from '
 import { day, hour, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { DOWN, UP, round, tint, useLook } from '../glass/tone.ts';
-import type { Seen } from './finger.tsx';
+import { lineOf, type Seen } from './finger.tsx';
 
 const color = (k: Mark['kind']): string =>
   k === 'target' || k === 'buy'
@@ -138,10 +138,12 @@ export const PhoneCandles = memo(function PhoneCandles({
       g.fillStyle = DIM;
       g.fillText(span === '1D' ? hour(t) : span === '1Y' ? dateWords(d, { month: 'short' }) : day(t), x(i) + body / 2, bottom + 12);
     }
+    /** The one line a finger can move, the same that it looks for. */
+    const hand = lineOf(marks);
     // what is written at the right, each line with room for itself
     const tags = [
-      ...marks.map((q) => ({ v: toPixel(q.price), word: q.word, color: color(q.kind), kind: q.kind as string })),
-      { v: now, word: '', color: '#fff', kind: 'last' },
+      ...marks.map((q) => ({ v: toPixel(q.price), word: q.word, color: color(q.kind), kind: q.kind as string, hand: q === hand })),
+      { v: now, word: '', color: '#fff', kind: 'last', hand: false },
     ]
       .map((q) => ({ ...q, at: q.v > hi ? head : q.v < lo ? bottom - 10 : y(q.v), out: q.v > hi ? '↑ ' : q.v < lo ? '↓ ' : '' }))
       .sort((a, b) => a.at - b.at);
@@ -270,7 +272,7 @@ export const PhoneCandles = memo(function PhoneCandles({
         text = words(q.v, m);
       g.fillStyle = q.color;
       g.font = last || fresh ? '620 11px Glass, sans-serif' : '540 11px Glass, sans-serif';
-      const grip = fresh && (!!drag || !!grips),
+      const grip = q.hand && (!!drag || !!grips),
         w = g.measureText(text).width + (grip ? 27 : 14),
         X = W - 9 - w;
       g.beginPath();
