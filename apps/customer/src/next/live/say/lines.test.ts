@@ -1150,3 +1150,25 @@ describe('read against the account the exchange gives', () => {
     expect(problems[0]?.words).toMatch(/^Dollars or coins\?/);
   });
 });
+
+// Catches: "sell 1000 XRP over 30 minutes TWAP" read as a sale at a price of 30, or a time read as a second size.
+describe('an order over time, or for later', () => {
+  const plainly = /^An order goes in at once here\. It can’t be spread over time or wait for one\. Leave out “(.+)”\. \.$/;
+  refuses('sell 1000 xrp over 30 minutes TWAP', plainly);
+  refuses('close half sol twap 30m', plainly, [{ do: 'close', market: 'SOL-PERP', share: '0.5' }]);
+  refuses('30m twap long btc $500 stop 44000', plainly, [{ do: 'open', market: 'BTC-PERP', side: 'long' }]);
+  refuses('buy $100 sol every day', plainly);
+  refuses('close sol in the next 2 hours', plainly, [{ do: 'close', market: 'SOL-PERP', share: '1' }]);
+  refuses('long sol $500 stop 55 tomorrow', plainly);
+  refuses('close sol at 15:30', plainly);
+  // A million and a coin stay what they are.
+  reads('long btc for $1m stop 44000', {
+    do: 'open',
+    market: 'BTC-PERP',
+    side: 'long',
+    size: { in: 'quote', amount: '1000000' },
+    kind: 'market',
+    stop: '44000',
+    target: 'none',
+  });
+});
