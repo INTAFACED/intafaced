@@ -324,7 +324,7 @@ export function Extremes({ trades, left }: { trades: readonly Trade[]; left: Lef
       .slice(0, n),
     top = Math.max(1, ...[won[0], lost[0]].map((t) => Math.abs(Number(t?.result ?? 0)))),
     // one of them could have been the best or the worst
-    without = left.length ? `without ${coinsOf(plug, left)}` : null;
+    without = left.length ? `without ${left.length === 1 ? 'one trade' : `${left.length} trades`}` : null;
   return (
     <>
       <Pane className="a-best" label="The best trades">
