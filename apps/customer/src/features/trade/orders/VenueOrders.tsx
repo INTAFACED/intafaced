@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { navigate } from '../../../app/location';
 import { compare, dec, ratio, str, sub, times, toFixedString } from '../../../data/decimal';
@@ -40,6 +40,7 @@ import {
 } from '../venue/VenueKit';
 import { READS_HELD } from '../venue/poll';
 import { useVenueRead } from '../venue/shared-read';
+import { RowGone, useStillRows } from '../venue/still-rows';
 import { venueCopy } from '../venue/venue-copy';
 import { groupVenueFillsByOrder } from '../venue/venue-fill-groups';
 import { ProductSwitch } from './FuturesOrdersRoom';
@@ -263,6 +264,9 @@ export function VenueOrdersPanel({
   );
 }
 
+const openRowKey = (o: VenueOrder) => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`;
+const NO_ORDERS: readonly VenueOrder[] = [];
+
 function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: OrdersLayout }) {
   const { owner, venueName, cancelsPerAction } = ctx;
   const { t } = venueOrdersCopy.useCopy();
@@ -273,6 +277,8 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
   const keysHeld = useMemo(() => heldKeys(owner), [owner]);
   const [cancelResult, setCancelResult] = useState<ActionResult | null>(null);
   const read = useVenueRead((signal) => api.openOrders(owner, signal), `o:${owner}`, VENUE_POLL_MS);
+  const list = useRef<HTMLElement>(null);
+  const still = useStillRows(list, read.data?.value ?? NO_ORDERS, openRowKey, { order: owner });
 
   const drop = useOrderDrop({
     owner,
@@ -286,7 +292,8 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
   });
 
   return (
-    <section data-testid="venue-open-orders">
+    <section data-testid="venue-open-orders" ref={list} {...still.list}>
+      {still.says}
       <p className="lt-muted">{t('openLead')}</p>
       <OutcomeLine result={cancelResult} owner={owner} />
       {drop.review}
@@ -315,7 +322,8 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
               ]}
               words={records ? [0, 1, 2, 3, 9, 10] : [0, 1, 2, 3, 8, 9]}
             >
-              {read.data.value.map((o) => {
+              {still.rows.map((o) => {
+                const gone = still.isGone(o);
                 const origin = orderOrigin(o);
                 const id = o.venueClientOrderId;
                 const canCancel =
@@ -325,11 +333,14 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                   Boolean((id && keysHeld.get(id)) || cancelsPerAction >= 1);
                 return (
                   <tr
-                    key={id ?? o.venueOrderId ?? `${o.symbol}:${o.price}`}
-                    data-client-order-id={id ?? ''}
+                    key={openRowKey(o)}
+                    {...(gone ? { 'data-gone': '' } : { 'data-client-order-id': id ?? '' })}
                     data-chosen={isChosen(id, records) || undefined}
                   >
-                    <td data-cell="venue">{venueName || read.data?.venueId}</td>
+                    <td data-cell="venue">
+                      {venueName || read.data?.venueId}
+                      {gone ? <RowGone /> : null}
+                    </td>
                     <td>{deskName(o.symbol)}</td>
                     <td>{word(v, 'side', o.side)}</td>
                     <td>{word(v, 'type', o.type)}</td>
@@ -348,7 +359,7 @@ function VenueOpenOrders({ ctx, records }: { ctx: VenueRoomContext; records?: Or
                       ) : null}
                     </td>
                     <td data-cell="status">{word(v, 'status', o.status)}</td>
-                    <td>
+                    <td data-cell="actions">
                       <span className="lt-actions">
                         {id ? (
                           <a

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, useToastIfAny } from '@intafaced/ui/lit';
 import { num } from '../../../../data/figures';
 import { useNow } from '../../../../shared/outside';
@@ -11,6 +11,7 @@ import { waitProofOf } from '../../venue/wait-proof';
 import { useOpenWait, useWaits, useWaitTries } from './waits';
 import { waitsCopy } from './waits-copy';
 import { reloadVenueReads } from '../../venue/shared-read';
+import { RowGone, useStillRows } from '../../venue/still-rows';
 
 const CLOCK_MS = 15_000;
 
@@ -23,6 +24,8 @@ export function WaitingOrders({ owner }: { owner: string }) {
   const toast = useToastIfAny();
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const list = useRef<HTMLElement>(null);
+  const still = useStillRows(list, rows, ({ row }) => row.id);
   if (!rows.length || userId === null) return null;
   const change = async (id: string, run: () => Promise<{ ok: boolean } | void>) => {
     setBusy(id);
@@ -68,17 +71,22 @@ export function WaitingOrders({ owner }: { owner: string }) {
     ];
   };
   return (
-    <section aria-label={t('Waiting orders')} data-testid="waiting-orders">
+    <section aria-label={t('Waiting orders')} data-testid="waiting-orders" ref={list} {...still.list}>
+      {still.says}
       <ul className="lt-rows">
-        {rows.map(({ row, state, unsure }) => (
-          <li key={row.id} data-testid="waiting-order" data-state={state}>
-            <div className="lt-lines">
-              <q>{row.wait.sentence}</q>
-              {unsure ? <Unsure wait={unsure} /> : <Facts row={row} state={state} />}
-            </div>
-            <div className="lt-actions">{keysOf(row, state)}</div>
-          </li>
-        ))}
+        {still.rows.map((one) => {
+          const { row, state, unsure } = one;
+          const gone = still.isGone(one);
+          return (
+            <li key={row.id} {...(gone ? { 'data-gone': '' } : { 'data-testid': 'waiting-order', 'data-state': state })}>
+              <div className="lt-lines">
+                <q>{row.wait.sentence}</q>
+                {gone ? <RowGone /> : unsure ? <Unsure wait={unsure} /> : <Facts row={row} state={state} />}
+              </div>
+              <div className="lt-actions">{keysOf(row, state)}</div>
+            </li>
+          );
+        })}
       </ul>
       {failed ? <p role="alert">{t('Not changed')}</p> : null}
     </section>

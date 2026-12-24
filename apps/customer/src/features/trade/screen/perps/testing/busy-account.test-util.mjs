@@ -156,6 +156,9 @@ const payment = (symbol, side, amount, msAgo) => ({
 /** The same positions, some of them at another size. */
 export const busyPositions = (sizes) => answer(BUSY_POSITIONS.map((one) => ({ ...one, size: sizes[one.symbol] ?? one.size })));
 
+/** An account whose lists a test can change: what it takes out is gone at the next read. */
+export const busyAccount = () => ({ positions: [...BUSY_POSITIONS], orders: [...BUSY_ORDERS] });
+
 export async function routeBusyAccount(page, { rounds = 12, positions = BUSY_POSITIONS, orders = BUSY_ORDERS } = {}) {
   const fills = busyFills(rounds);
   const on = (path, reply) =>
