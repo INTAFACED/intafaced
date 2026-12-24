@@ -257,7 +257,8 @@ export interface Standing {
   may: readonly May[];
   /** One at a time. */
   appeal: { state: 'waiting' | 'lifted' | 'upheld'; words: string; at: Time } | null;
-  closing: { on: Time } | null;
+  /** Null: it doesn't close. Undefined: that is still being read. */
+  closing: { on: Time } | null | undefined;
   /** Somebody got in. What is still to be looked at, one by one, until all of it is done. */
   brokenInto: {
     since: Time;

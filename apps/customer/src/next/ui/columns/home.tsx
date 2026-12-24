@@ -5,6 +5,7 @@ import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { whyFirst } from '../../base/who.ts';
 import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
+import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Order, Owned, Plug, Position } from '../../plug.ts';
 import {
@@ -239,7 +240,8 @@ export function Home(): JSX.Element {
     { rows } = useCol();
   useLines(plug);
   const need = needs(plug),
-    holdings = known(plug.holdings.read()),
+    has = known(plug.holdings.read()),
+    holdings = has && countedIn(has),
     positions = known(plug.positions.read());
   const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
     [...new Map((holdings ?? []).filter((h) => h.asset !== 'USDC').map((h) => [h.asset, h])).values()].sort(
@@ -518,7 +520,7 @@ function Held({ else: words }: { else: string }): JSX.Element {
 /** For drawing only: what everything is made of, the largest first. */
 export function sharesOf(plug: Plug): { id: string; v: number; name: string }[] {
   const by = new Map<string, { id: string; v: number; name: string }>();
-  for (const h of known(seenOf(plug).holdings.read()) ?? [])
+  for (const h of countedIn(known(seenOf(plug).holdings.read()) ?? []))
     if (h.value) {
       const x = by.get(h.asset);
       if (x) x.v += Number(h.value);

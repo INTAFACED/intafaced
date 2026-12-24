@@ -72,13 +72,16 @@ export interface Seen {
   readonly price: (asset: string, where: Where) => Dec | null;
   readonly change: (asset: string, where: Where) => Dec | null;
   readonly name: (asset: string) => string | null;
+  /** The trading account is a copy of somebody's, so it is everything by itself (`copied.ts`). */
+  readonly copied?: boolean;
 }
 export interface Have {
   readonly holdings: readonly Holding[];
-  /** The sum of every holding that has a value. Null: nobody knows, because nothing could be read, or a place couldn't be and the others hold nothing. */
+  /** The sum of every holding that has a value and isn't `aside`. Null: nobody knows, because nothing could be read, or a place couldn't be and the others hold nothing. */
   readonly everything: Dec | null;
   readonly places: readonly Place[];
   readonly gaps: readonly Gap[];
+  readonly copied: boolean;
   /**
    * The places behind these gaps had answered and don't now. In the rows, and so in `everything`, stands what they said. The sum to show is the last
    * whole one, of this time.
@@ -118,9 +121,16 @@ function parts(amount: Scaled, of: readonly Kept[], rest: string): StuckPart[] {
 export function haveOf(seen: Seen, now: number): Have {
   const gaps: Gap[] = [];
   const holdings: Holding[] = [];
+  const copied = seen.copied === true;
+  /** Beside a copy lies all that isn't in it yet, also what is on its way there. */
+  const aside = (where: Where | null, onItsWay = false): { aside?: true } =>
+    copied && (where !== 'trading' || onItsWay) ? { aside: true } : {};
   const gap = (id: string, where: Where | null, words: string, asset: string | null = null, amount: Dec | null = null) =>
     // two networks without a name are one sentence
-    void (gaps.some((one) => one.where === where && one.words === words) || gaps.push({ id, where, words, asset, amount, since: now }));
+    void (
+      gaps.some((one) => one.where === where && one.words === words) ||
+      gaps.push({ id, where, words, asset, amount, since: now, ...aside(where) })
+    );
 
   const worth = (where: Where, { asset, amount, sure }: Coin): { price: Dec | null; value: Scaled | null } => {
     const price = sure ? seen.price(asset, where) : null;
@@ -142,6 +152,7 @@ export function haveOf(seen: Seen, now: number): Have {
         change24h: sure ? seen.change(asset, where) : null,
         where,
         ...(onItsWay ? { onItsWay } : {}),
+        ...aside(where, onItsWay),
       });
       const words =
         asset === coin.asset
@@ -164,7 +175,8 @@ export function haveOf(seen: Seen, now: number): Have {
   ) => {
     const shown = stuck.filter((one) => positive(one.amount));
     const held = sumOf(shown.map((one) => dec(one.amount) ?? ZERO));
-    places.push({ where, name: NAMES[where], keptBy, address, value: str(value), mayLeave: str(sub(value, held)), stuck: shown, read, at });
+    const mayLeave = str(sub(value, held));
+    places.push({ where, name: NAMES[where], keptBy, address, value: str(value), mayLeave, stuck: shown, read, at, ...aside(where) });
   };
   const UNSAID = 'We couldn’t read what may leave';
 
@@ -291,9 +303,9 @@ export function haveOf(seen: Seen, now: number): Have {
       );
   else if (seen.between.missing === 'unread') gap('between', null, 'What is on its way between your places couldn’t be read');
 
-  const values = holdings.flatMap((one) => dec(one.value) ?? []);
-  const sum = sumOf(values);
+  const [counted, from] = [holdings.filter((one) => !one.aside), places.filter((one) => !one.aside)];
+  const sum = sumOf(counted.flatMap((one) => dec(one.value) ?? []));
   // "$0.00" beside a place that nobody could read looks like money that is gone
-  const nobody = places.every((one) => one.read === 'unknown') || (sum === ZERO && places.some((one) => one.read === 'unknown'));
-  return { holdings, places, gaps, everything: nobody ? null : str(sum) };
+  const nobody = from.every((one) => one.read === 'unknown') || (sum === ZERO && from.some((one) => one.read === 'unknown'));
+  return { holdings, places, gaps, copied, everything: nobody ? null : str(sum) };
 }

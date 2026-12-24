@@ -2,12 +2,11 @@
  * Margin put into a trade that has its own, or taken out of it. What fits, and what the exchange wants kept, is the exchange's own answer.
  * The price at which it would close the trade by force follows from the one it gives now: only the money behind the trade changes.
  */
-import { liquidationPriceOf, maintenanceMarginOf, type DeductedMarginTier } from '@intafaced/venue-contracts';
 import { keys, type VenueIsolatedMargin, type VenuePosition } from '../../../features/trade/plain';
 import { roundScaled } from '../../../data/decimal';
-import { tiersOf } from '../../../features/trade/risk/hurt';
 import type { Draft, Preview } from '../../plug';
-import { add, compare, dec, str, sub, times, ZERO, type Scaled } from './amounts';
+import { add, compare, dec, str, sub, ZERO, type Scaled } from './amounts';
+import { backed, behindAt, endAt, endNow, type End } from './end';
 import { positionIn, type Facts } from './facts';
 import { CHANGED, first, newDraft, no, same, type Planned, type Step } from './plan';
 import { blank, onlyCancels, tooLate, type Found, type Judged } from './rules';
@@ -29,41 +28,16 @@ const toCent = (value: string, way: 'down' | 'up'): string => {
   return shown(str(way === 'up' && down < amount ? add(down, CENT) : down));
 };
 
-type End = { readonly at: string } | 'none' | 'unknown';
-const endNow = ({ liquidationPrice: end }: VenueIsolatedMargin): End =>
-  end.known ? ((dec(end.value) ?? ZERO) > ZERO ? { at: end.value } : 'none') : end.none ? 'none' : 'unknown';
-
-interface Backed {
-  /** Below zero for a short. */
-  readonly size: Scaled;
-  readonly tiers: readonly DeductedMarginTier[];
-}
-const backed = (now: VenueIsolatedMargin, { market }: Pick<Facts, 'market'>): Backed | null => {
-  const tiers = tiersOf(market);
-  const size = dec(now.size);
-  return tiers === null || size === null || size <= ZERO ? null : { tiers, size: now.side === 'long' ? size : -size };
-};
-/** What has to stand behind the trade for the exchange to close it at exactly this price: all it wants kept there, less what the trade is worth. */
-const behindAt = ({ size, tiers }: Backed, price: Scaled): Scaled => {
-  const worth = times(size, price);
-  return sub(maintenanceMarginOf(tiers, worth < ZERO ? -worth : worth), worth);
-};
-
 /** Where the exchange closes the trade by force once this much more is behind it, or less. */
 export function endWith(now: VenueIsolatedMargin, f: Pick<Facts, 'market'>, change: Margin['change'], amount: string): End {
-  const end = endNow(now);
+  const end = endNow(now.liquidationPrice);
   // More money behind it never brings that price back. How far away it was is not known, so with less money it may.
   if (end === 'none') return change === 'add' ? 'none' : 'unknown';
   const trade = backed(now, f);
   const by = dec(amount);
   if (end === 'unknown' || !trade || by === null) return 'unknown';
   const cash = behindAt(trade, dec(end.at)!);
-  const at = liquidationPriceOf({
-    ...trade,
-    cash: change === 'add' ? add(cash, by) : sub(cash, by),
-    step: dec(f.market.tickSize) ?? 1n,
-  });
-  return at === null ? 'unknown' : at <= ZERO ? 'none' : { at: str(at) };
+  return endAt(trade, change === 'add' ? add(cash, by) : sub(cash, by), f);
 }
 
 const CENT = dec('0.01')!;
@@ -73,7 +47,7 @@ const CENT = dec('0.01')!;
  */
 export function marginTo(f: Facts, price: string): { readonly change: Margin['change']; readonly amount: string } | null {
   const { ownMargin: now } = f;
-  const end = now ? endNow(now) : 'unknown';
+  const end = now ? endNow(now.liquidationPrice) : 'unknown';
   const trade = now ? backed(now, f) : null;
   const to = dec(price);
   if (typeof end !== 'object' || !trade || to === null || to < ZERO) return null;
@@ -131,7 +105,7 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
         ? `At most ${toCent(now.removable, 'down')} ${now.asset} can come out: the exchange wants ${toCent(now.minimumMargin, 'up')} ${now.asset} kept in this trade.`
         : `Nothing can come out now: the exchange wants ${toCent(now.minimumMargin, 'up')} ${now.asset} kept in this trade.`,
     );
-  const before = endNow(now);
+  const before = endNow(now.liquidationPrice);
   const after = fits ? endWith(now, f, draft.change, str(amount)) : null;
   if (after === 'unknown')
     problems.push({

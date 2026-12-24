@@ -81,7 +81,7 @@ export function Scrub(): JSX.Element {
     spans = useSpans(SPANS),
     noLine = useNoLine('Your line begins here');
   // Who has only dollars has nothing that a price could move: the line takes the whole width, and less of the page.
-  const coins = known(usePart(seenOf(plug).holdings, (h) => h.some((x) => x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
+  const coins = known(usePart(seenOf(plug).holdings, (h) => h.some((x) => !x.aside && x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
     trades = known(usePart(plug.positions, (p) => p.length > 0)),
     asked = useWould((t) => t.total) !== null,
     some = coins !== false || trades !== false || asked,

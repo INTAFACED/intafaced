@@ -7,6 +7,7 @@ import { clearsWithAccount } from '../../../shared/account-stands';
 import { accountMoved, isAccountStreamLive, watchAccountMoves, watchAccountStreamLive, type AccountPart } from './account-moves';
 import { READ_STALE, READS_HELD, VENUE_IDLE_POLL_MS, VENUE_POLL_MS } from './poll';
 import { plain, sameRefusal, share } from '../../../shared/same-answer';
+import { mayWait, untilBeat } from '../../../shared/together';
 import { isNotOffered } from '../venue-api';
 import { liveMarket, type LiveChannel, type LiveMarket, type LiveUpdate } from './live-market';
 
@@ -420,7 +421,7 @@ function scheduleNext(entry: Entry, waitMs: number) {
     return;
   }
   entry.pausedHidden = false;
-  entry.timer = setTimeout(entry.again, waitMs);
+  entry.timer = setTimeout(entry.again, untilBeat(waitMs));
 }
 
 function rescheduleCadence(key: string) {
@@ -457,6 +458,7 @@ function start(entry: Entry, firstInMs = 0) {
     entry.timer = undefined;
     entry.parked = false;
     entry.pausedHidden = false;
+    mayWait(controller.signal);
     void loop();
   };
   if (firstInMs > 0) scheduleNext(entry, firstInMs);

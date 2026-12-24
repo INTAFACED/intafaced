@@ -1,7 +1,7 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
 import { add, toPixel } from '../../base/dec.ts';
 import { guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
-import { totalOf } from '../../base/total.ts';
+import { countedIn, totalOf } from '../../base/total.ts';
 import type { Asset, Board, Figures } from '../../plug/markets.ts';
 import type { Place } from '../../plug/money.ts';
 import type { Holding, Market, MarketId, Order, Plug, Position, Quote, Trade, WhatIf } from '../../plug.ts';
@@ -100,7 +100,7 @@ function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
 }
 export function readNow(plug: Plug): Now {
   const { account, holdings: own } = plug.seen ?? plug,
-    holdings = held(own.read()) ?? [],
+    holdings = countedIn(held(own.read()) ?? []),
     a = held(account.read()),
     quotes = held(plug.quotes.read()) ?? {},
     orders = held(plug.orders.read()) ?? [],

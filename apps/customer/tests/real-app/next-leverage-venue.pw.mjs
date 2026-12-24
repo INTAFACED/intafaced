@@ -26,6 +26,8 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
   await openToTrade(page, run.read().listed, privateKey);
   const read = async (path, more) => (await venueRecord(owner, path, more)).value;
   const account = () => read('/account-summary');
+  // All that the exchange has set aside: the margin, and what the stop keeps for its fee.
+  const setAside = async () => toUnits((await read('/balances')).find((b) => b.asset === 'USDC').locked);
   const held = async () => {
     const positions = await read('/positions');
     expect(positions).toHaveLength(1);
@@ -42,6 +44,7 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
   const listing = (await read('/markets')).find((m) => m.symbol === market);
   for (const x of [3, 5]) {
     const before = await account();
+    const aside = await setAside();
     const was = await held();
     const ask = { symbol: market, marginMode: 'isolated', leverageBps: x * 10000 };
     const stated = await read('/leverage-change', ask);
@@ -70,7 +73,7 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
       expect(reply.status()).toBe(422);
       expect((await reply.text()).includes('trade.venue.not_offered')).toBe(true);
     }
-    await expect(label('Set aside')).toHaveText(cash(used) + ' → Unknown', wait);
+    await expect(label('Set aside')).toHaveText(cash(aside) + ' → Unknown', wait);
     await expect(label('Margin change')).toHaveText('Unknown', wait);
     expect(await held()).toEqual(was);
     expect(await account()).toEqual(before);
@@ -82,6 +85,7 @@ test('J-derivatives-05 #4 leverage in both directions agrees with the account, b
     const after = await account();
     expect(toUnits(after.free)).toBe(toUnits(before.free) - delta);
     expect(toUnits(after.usedMargin)).toBe(used + delta);
+    expect(await setAside()).toBe(aside + delta);
     expect(toUnits(after.equity)).toBe(toUnits(before.equity));
   }
 });

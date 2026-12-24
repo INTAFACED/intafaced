@@ -5,6 +5,7 @@
 import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { toPixel } from '../../base/dec.ts';
+import { useBeside } from '../columns/beside.tsx';
 import type { Dec } from '../../plug.ts';
 import type { Place, Where } from '../../plug/money.ts';
 import { Guard } from '../columns/guard.tsx';
@@ -200,6 +201,7 @@ interface Slice {
   amount: Dec;
   is: 'free' | 'held' | 'way';
   /** The whole sentence, where the name is shorter. */ words?: string;
+  /** Beside a copied account: it stands in the list, and has no share of the total. */ aside?: true;
   to: Page;
 }
 /** The same name where seven parts stand beside each other on a small screen; the whole name stays in the title. */
@@ -228,6 +230,7 @@ function useSlices(): readonly Slice[] {
       name: FREE[p.where],
       amount: p.mayLeave,
       is: 'free',
+      ...(p.aside ? { aside: p.aside } : {}),
       to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'place', where: p.where },
     });
   for (const p of places)
@@ -238,6 +241,7 @@ function useSlices(): readonly Slice[] {
         name: STUCK[x.why] ?? (Number(p.mayLeave) ? 'Kept back' : FREE[p.where]),
         amount: x.amount,
         is: 'held',
+        ...(p.aside ? { aside: p.aside } : {}),
         words: x.words,
         to: { k: 'place', where: p.where },
       });
@@ -250,6 +254,7 @@ function useSlices(): readonly Slice[] {
         name: 'On its way',
         amount: h.value!,
         is: 'way',
+        ...(h.aside ? { aside: h.aside } : {}),
         words: `On its way to ${NAME[h.where].toLowerCase()}`,
         to: m ? { k: 'move', id: m.id } : { k: 'activity' },
       });
@@ -267,8 +272,10 @@ function Total(): JSX.Element {
     why = useWhy('Your account', plug.account, plug.holdings),
     had = useHad(),
     gap = useGap(plug.account),
+    /** The total is a copied account's alone, so what can leave is no part of it. */ beside = useBeside(plug),
     slices = useSlices(),
-    sum = slices.reduce((n, x) => n + toPixel(x.amount), 0) || 1,
+    counted = slices.filter((x) => !x.aside),
+    sum = counted.reduce((n, x) => n + toPixel(x.amount), 0) || 1,
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
   return (
     <Pane className="m-total" edge={20} label="All your money">
@@ -279,8 +286,16 @@ function Total(): JSX.Element {
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
         <p>
-          {why ?? (had ? ' ' : may ? `${cash(may)} of it can leave now` : a && !a.everything ? 'The sum can’t be shown here yet.' : ' ')}
+          {why ??
+            (had
+              ? ' '
+              : may
+                ? `${cash(may)} ${beside ? '' : 'of it '}can leave now`
+                : a && !a.everything
+                  ? 'The sum can’t be shown here yet.'
+                  : ' ')}
         </p>
+        {beside ? <p>{beside}</p> : null}
         {gaps.map((g) => (
           <p key={g.id} className="warn">
             {g.words}
@@ -290,7 +305,7 @@ function Total(): JSX.Element {
       {slices.length ? (
         <div className="m-lies">
           <div className="m-tube" aria-hidden>
-            {slices.map((x, i) => (
+            {counted.map((x, i) => (
               <i key={x.id} className={x.is} style={{ flexGrow: toPixel(x.amount) / sum, '--i': i } as CSSProperties} />
             ))}
           </div>
@@ -304,7 +319,7 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {pct(String(toPixel(x.amount) / sum), 1, false)}, <em className="whole">{SAYS[x.is]}</em>
+                  {x.aside ? 'not counted' : pct(String(toPixel(x.amount) / sum), 1, false)}, <em className="whole">{SAYS[x.is]}</em>
                   <em className="brief">{x.is === 'free' ? 'can go' : SAYS[x.is]}</em>
                 </small>
               </button>

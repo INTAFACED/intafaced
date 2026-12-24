@@ -6,8 +6,10 @@ import { numberWords } from '../columns/locale.ts';
 import { memo, useMemo, useRef, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { whyFirst } from '../../base/who.ts';
 import { add, isZero, toPixel } from '../../base/dec.ts';
+import { countedIn } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Live, MarketId, Plug, Position } from '../../plug.ts';
+import { Beside } from '../columns/beside.tsx';
 import { Brings, moveLines, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   costOf,
@@ -111,7 +113,8 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   useLeft();
   const [box, size] = useSize<HTMLDivElement>();
   const need = reading?.snapshot ? [] : needs(plug, reading?.spokenNeed),
-    holdings = known(seenOf(plug).holdings.read()),
+    has = known(seenOf(plug).holdings.read()),
+    holdings = has && countedIn(has),
     positions = known(plug.positions.read()),
     visits = useVisits(under) && !reading,
     next = reading?.snapshot ? [] : soon(plug);
@@ -257,6 +260,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
                 )
               ) : null}
             </div>
+            {reading?.snapshot ? null : <Beside press={() => open('', { k: 'money' })} />}
           </Pane>
         )}
         {few ? reading ? <Movers busy /> : <Offer has={coins.map((h) => h.asset)} /> : null}
@@ -684,7 +688,7 @@ const Have = memo(function Have({ asset, name }: { asset: string; name: string }
     path = useKnown(plug.daily?.paths?.('1D'))?.[id];
   const [has, price, made, madeIs, worth, moved, movedIs] = said(
     usePart(seenOf(plug).holdings, (h) => {
-      const all = h.filter((x) => x.asset === asset),
+      const all = countedIn(h).filter((x) => x.asset === asset),
         x = all[0],
         day = summed(all.map((y) => y.day)),
         v = summed(all.map((y) => y.value));

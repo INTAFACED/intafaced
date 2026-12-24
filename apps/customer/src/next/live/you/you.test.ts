@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '../../../shared/api';
 import type { Notification } from '../../../features/notifications/screen/notify-api';
 import type { Answer as Said } from '../../plug/person';
-import { devices, reach, security, type Facts } from './facts';
+import { devices, reach, security, standing, type Facts } from './facts';
 import { messageOf } from './inbox';
 import { createOrders } from './orders';
 import { safeOf } from '../../ui/you/words';
@@ -371,6 +371,15 @@ describe('a change to the account', () => {
   });
 
   // Catches: somebody without a second factor who freezes and only then learns that they can't open it again.
+  // Catches: after a reload the form to close it again, beside "it closes on Friday". It took "not read yet" for "it doesn't close".
+  it('tells an account that does not close from one where nobody has read that yet', () => {
+    const [free, whole] = [partial<Facts['freeze']>({ frozen: false }), partial<Facts['broken']>({ case: null })];
+    expect(standing(free, whole, null, null).closing).toBeUndefined();
+    expect(standing(free, whole, null, partial<Facts['closing']>({ closure: null })).closing).toBeNull();
+    const asked = partial<Facts['closing']>({ closure: { status: 'requested', effectiveAt: '2027-01-01T00:00:00Z' } });
+    expect(standing(free, whole, null, asked)).toMatchObject({ is: 'closing', closing: { on: Date.parse('2027-01-01T00:00:00Z') } });
+  });
+
   it('says before a freeze that nobody without a second factor can end it', () => {
     expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('can’t open it again yourself');
     expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain('can’t open it again yourself');

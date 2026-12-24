@@ -194,7 +194,7 @@ const TODO = {
   api_keys: ['keys', 'End the keys you don’t know'],
   addresses: ['addresses', 'Look over your saved addresses'],
 } as const;
-/** `closing` null: that isn't known, and then nothing is said about it. */
+/** `closing` null: that isn't known, and then the standing says so. */
 export function standing(
   freeze: Facts['freeze'],
   broken: Facts['broken'],
@@ -222,7 +222,7 @@ export function standing(
     limits,
     may: freeze.frozen ? ['sign in'] : ['sign in', 'trade', 'withdraw', 'close positions', 'change sign-in'],
     appeal: null,
-    closing: on === null ? null : { on },
+    closing: closing === null ? undefined : on === null ? null : { on },
     brokenInto: one
       ? {
           since: time(one.openedAt) ?? 0,

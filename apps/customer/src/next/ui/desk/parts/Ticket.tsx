@@ -414,13 +414,14 @@ function OrderTicket({ m }: { m: Market }) {
               aria-label="Size in"
               value={t.unit}
               onChange={(e) => {
-                const risk = e.target.value === 'risk';
-                t.unitTo(e.target.value as typeof t.unit);
+                const unit = e.target.value as typeof t.unit;
+                const risk = unit === 'risk';
+                // Focus commits the old value, so do it before clearing. By the next frame someone may be typing a price.
+                e.currentTarget.parentElement?.querySelector('input')?.focus();
+                t.unitTo(unit);
                 t.sizeTo('');
                 pick(risk);
                 if (risk) t.protectTo(true);
-                const field = e.currentTarget.parentElement?.querySelector('input');
-                requestAnimationFrame(() => field?.focus());
               }}
             >
               <option value="quote">{m.quote}</option>
