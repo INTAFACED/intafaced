@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
-import { backFrom, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt } from './places';
+import { backFrom, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, visitAt } from './places';
 
 const origin = 'https://app.example';
 const back = (to: string) => backFrom({ origin, search: `?${new URLSearchParams({ redirect: to })}` });
@@ -101,6 +101,22 @@ describe('the addresses of the account', () => {
       expect(at(hrefOf(to))).toEqual(to);
       expect(drawn(to)).toBe(true);
     }
+  });
+  // Catches: "Someone else got in?" on the sign-in page, or a mail's link to the security page, that ends at "Sign in first" with no way to do it.
+  it('open the door first for somebody who isn’t signed in, and lead back there', () => {
+    const asks = (href: string, signedIn = false) => doorBefore(new URL(href, origin), signedIn);
+    for (const href of ['/uc/account', '/uc/safe', '/uc/safe/compromised']) {
+      const door = new URL(asks(href)!, origin);
+      expect(visitAt(door)).toEqual({ room: 'door' });
+      expect(backFrom(door)).toBe(href);
+      expect(asks(href, true)).toBeNull();
+    }
+    for (const href of ['/home', '/money', '/login', '/findPwd']) expect(asks(href)).toBeNull();
+    const helped = new URL(
+      otherDoor(undefined, { pathname: '/cannot-sign-in', search: '?redirect=%2Fmoney' }, '/uc/safe/compromised'),
+      origin,
+    );
+    expect([visitAt(helped), backFrom(helped)]).toEqual([{ room: 'door' }, '/uc/safe/compromised']);
   });
   // Catches: the new front taking the only pages with sub-accounts and the rarer locks, which nobody it is open for could reach then.
   it('leave what the room doesn’t do itself to today’s app', () => {

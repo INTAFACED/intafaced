@@ -96,12 +96,15 @@ export function hrefOf(to: Visit): string {
 /** The door, with the way back to where somebody is now. */
 export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>): string =>
   `${PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
-/** Another page of the door; none is signing in. Where they were going and who invited them stays in its address. */
-export function otherDoor(part: string | undefined, { pathname, search }: Pick<Location, 'pathname' | 'search'>): string {
+/** The door in the place of this address, or null when it opens for anybody: the account's own rooms are empty for somebody who isn't signed in. */
+export const doorBefore = (at: Pick<Location, 'pathname' | 'search' | 'hash'>, signedIn: boolean): string | null =>
+  !signedIn && visitAt(at).room === 'account' ? signInAt(at) : null;
+/** Another page of the door; none is signing in. Where they were going, or `going` from now on, and who invited them stays in its address. */
+export function otherDoor(part: string | undefined, { pathname, search }: Pick<Location, 'pathname' | 'search'>, going?: string): string {
   const to = (part && DOORS[part]) || PATHS.door,
     [path, asked] = to.split('?'),
     said = new URLSearchParams(asked),
-    back = new URLSearchParams(search).get('redirect'),
+    back = going ?? new URLSearchParams(search).get('redirect'),
     invite = inviteIn({ pathname, search });
   if (back) said.set('redirect', back);
   if (invite) said.set('invite', invite);
