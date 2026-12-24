@@ -1,0 +1,274 @@
+/**
+ * What stands open now says: what can cost them most comes first, and always in the direction that hurts. It needs the open trades and their orders
+ * and nothing of the past, so it is there at once. What a price does is `base/if-moved.ts`, the same sum that answers in the search line.
+ */
+import { add, dec, ratio, SCALE, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { ifMoved } from '../../base/if-moved';
+import type { Dec, Holding, MarketId, Plug, Position } from '../../plug';
+import type { Figure, Finding } from '../../plug/reading';
+import { coinOf } from '../orders/words';
+import * as say from './words';
+
+export interface Open {
+  readonly trades: readonly Position[];
+  /** Everything they own, wherever it lies. Null: not known now, so nothing is said about a move that it would change. */
+  readonly coins: readonly Holding[] | null;
+  readonly whatIf: Plug['whatIf'];
+  /** Why the nearest stop of a trade doesn't count. Null: it does, there is none, or nobody can tell. */
+  readonly weak: (market: MarketId) => { readonly why: 'late' | 'limit'; readonly price: Dec } | null;
+  /** What the whole trade comes to when it closes at its entry: every fee, its funding and what closed before. Null: a part of that isn't known. */
+  readonly atEntry: (market: MarketId) => Scaled | null;
+  /** How far a market went from one day's close to the next. Null: its past isn't known. */
+  readonly moves: (market: MarketId) => readonly (Scaled | null)[] | null;
+}
+type Now = Pick<Finding, 'id' | 'words' | 'how' | 'figures' | 'opens' | 'press'> & Partial<Finding>;
+
+const bare = (value: Scaled) => (value < ZERO ? -value : value);
+const usd = (name: string, amount: Dec, market?: MarketId): Figure => ({ name, amount, in: 'USDC', ...(market ? { market } : {}) });
+const found = (one: Now, about?: Position): Finding => ({
+  urgent: false,
+  market: about?.market ?? null,
+  side: about?.side ?? null,
+  ask: null,
+  trades: [],
+  sure: 'counted',
+  at: null,
+  period: null,
+  ...one,
+});
+
+// ---------------------------------------------------------------- what can cost them most
+
+/** Further away than this it isn't what somebody has to know first. */
+const NEAR = SCALE / 10n;
+/** A stop that closes all of it comes first, so there is no liquidation to speak of. */
+const stopped = (one: Position) => one.stop !== null && one.stop.covers === undefined;
+function nearLiquidation({ trades, moves }: Open): Finding | null {
+  const near = trades
+    .flatMap((one) => {
+      const room = one.noLiquidation || one.liquidation === null || stopped(one) ? null : dec(one.room);
+      return room !== null && room > ZERO && room <= NEAR ? [{ one, room }] : [];
+    })
+    .sort((a, b) => (a.room < b.room ? -1 : 1))[0];
+  if (!near) return null;
+  const { one, room } = near;
+  const coin = coinOf(one.market);
+  const days = (moves(one.market) ?? []).filter((x) => x !== null);
+  const often = days.filter((x) => (one.side === 'long' ? -x : x) >= room).length;
+  return found(
+    {
+      id: 'near liquidation',
+      words: say.nearWords({ coin, room }),
+      how: days.length > 0 ? say.oftenHow({ coin, side: one.side, times: often, days: days.length }) : say.HOW.now,
+      figures: [
+        { name: 'Away', amount: str(room), in: 'share', market: one.market },
+        { name: 'Liquidation', amount: one.liquidation!, in: 'price', market: one.market },
+        ...(days.length > 0 ? [{ name: 'Days it went that far', amount: String(often), in: 'days', market: one.market } as const] : []),
+      ],
+      urgent: true,
+      ask: 'how far to liquidation',
+      opens: { to: 'stop', market: one.market },
+      press: say.PRESS.stop,
+    },
+    one,
+  );
+}
+function weakStop({ trades, weak }: Open, why: 'late' | 'limit'): Finding | null {
+  const one = trades.find((x) => weak(x.market)?.why === why);
+  const stop = one && weak(one.market);
+  if (!one || !stop) return null;
+  const about = { coin: coinOf(one.market), price: stop.price };
+  return found(
+    {
+      id: `${why} stop`,
+      words: why === 'late' ? say.lateWords(about) : say.limitWords(about),
+      how: why === 'late' ? say.HOW.late : say.HOW.limit,
+      figures: [{ name: 'Your stop', amount: stop.price, in: 'price', market: one.market }],
+      urgent: why === 'late',
+      ask: 'can i walk away',
+      opens: { to: 'walk', market: one.market },
+      press: say.PRESS.walk,
+    },
+    one,
+  );
+}
+
+const TEN = '0.1';
+const FIVE = '0.05';
+const against = (one: Position, by: Dec): Dec => (one.side === 'long' ? `-${by}` : by);
+const wayOf = (move: Dec): 'falls' | 'rises' => (move.startsWith('-') ? 'falls' : 'rises');
+const worth = (all: readonly { readonly value: Dec | null }[]) => all.reduce((sum, one) => add(sum, dec(one.value) ?? ZERO), ZERO);
+const heldOf = (coins: readonly Holding[] | null, asset: string) =>
+  (coins ?? []).filter((one) => one.asset === asset && (dec(one.amount) ?? ZERO) > ZERO);
+/** From here on one sentence about one trade says too little about all of them. */
+const MANY = 10;
+function noStop({ trades, coins, whatIf }: Open): Finding | null {
+  // while one can't be read, nobody can say how many have none
+  if (trades.some((one) => one.stop === null && (one.guardsRead ?? 'unknown') === 'unknown')) return null;
+  const none = trades.filter((one) => one.stop === null);
+  // a short on a coin they own is there because of the coin: what a move does to both is another sentence
+  const alone = none.filter((one) => one.side === 'long' || worth(heldOf(coins, coinOf(one.market))) * 2n < (dec(one.value) ?? ZERO));
+  const largest = (of: readonly Position[]) =>
+    of.reduce((most, one) => ((dec(one.value) ?? ZERO) > (dec(most.value) ?? ZERO) ? one : most));
+  if (alone.length === 0) return null;
+  const one = largest(alone);
+  const move = against(one, FIVE);
+  const x = ifMoved(whatIf, [one], [], move);
+  const change = dec(x.change);
+  // where it would be closed by force before that, what it costs is another question
+  const cost = change !== null && change <= -SCALE && x.ends[0]?.ends !== 'liquidation' ? change : null;
+  const about = { coin: coinOf(one.market), side: one.side, way: wayOf(move), cost } as const;
+  const lost = cost === null ? [] : [usd(`If ${about.coin} ${about.way} 5%`, str(cost), one.market)];
+  const counted: Figure = { name: 'Without a stop', amount: String(none.length), in: 'trades' };
+  const opens = { ask: 'which trades have no stop', opens: { to: 'stop', market: one.market }, press: say.PRESS.stop } as const;
+  if (trades.length >= MANY)
+    return found({
+      id: 'no stop',
+      words: say.manyWords({ trades: trades.length, none: none.length, largest: coinOf(largest(trades).market) }),
+      how: say.manyHow(about),
+      figures: [counted, ...lost],
+      market: one.market,
+      ...opens,
+    });
+  return found(
+    {
+      id: 'no stop',
+      words: say.noStopWords(about),
+      how: trades.length > 1 ? say.countHow({ none: none.length, of: trades.length }) : say.HOW.stops,
+      figures: [...lost, counted],
+      ...opens,
+    },
+    one,
+  );
+}
+
+// ---------------------------------------------------------------- at another price
+
+/** One market they trade, with what they own of it: the move that hurts the two together. */
+function ifItMoves({ trades, coins, whatIf }: Open, both: boolean): Finding | null {
+  if (!coins) return null;
+  const all = trades.flatMap((one) => {
+    const [asset, of] = [coinOf(one.market), trades.filter((x) => coinOf(x.market) === coinOf(one.market))];
+    const held = heldOf(coins, asset);
+    // two trades on one coin, or a coin without a price now, is no one sentence
+    if (of.length > 1 || held.some((x) => x.value === null) || worth(held) >= SCALE !== both) return [];
+    return [{ one, asset, held, size: worth([one, ...held]) }];
+  });
+  const top = all.sort((a, b) => (a.size > b.size ? -1 : 1))[0];
+  if (!top) return null;
+  const { one, asset, held } = top;
+  const tries = both ? [`-${TEN}`, TEN] : [against(one, FIVE)];
+  const x = tries
+    .map((move) => ({ move, ...ifMoved(whatIf, [one], held, move) }))
+    .reduce((a, b) => ((dec(b.change) ?? ZERO) < (dec(a.change) ?? ZERO) ? b : a));
+  const [change, trade, own] = [dec(x.change), dec(x.trades), dec(x.coins)];
+  // nothing to try where it can't be worked out, or where it hardly costs anything
+  if (change === null || trade === null || own === null || change > -SCALE) return null;
+  const amount = held.reduce((sum, h) => add(sum, dec(h.amount) ?? ZERO), ZERO);
+  const there = x.ends.find((q) => q.market === one.market);
+  const about = { ends: there?.ends ?? null, fills: there?.fills ?? 0 };
+  const [way, percent] = [wayOf(x.move), both ? 10 : 5];
+  return found(
+    {
+      id: 'if it moves',
+      words: say.ifWords({ coin: asset, way, percent, side: one.side, ...about, change, trade, coins: both ? own : null }),
+      how: say.HOW.look,
+      figures: [
+        ...(both ? [usd(say.heldName(amount, asset), x.coins, one.market)] : []),
+        usd(say.tradeName({ side: one.side, ...about }), str(trade), one.market),
+        ...(both ? [usd('Together', str(change), one.market)] : []),
+      ],
+      sure: 'worked out',
+      ask: `what if ${asset.toLowerCase()} ${way} ${percent}%`,
+      opens: { to: 'what if', asset, market: one.market, move: x.move },
+      press: say.PRESS.price,
+    },
+    one,
+  );
+}
+function ifEverythingMoves({ trades, coins, whatIf }: Open): Finding | null {
+  // Each trade is held against its own liquidation, which stands for a move of its market alone. Trades that share their margin can be closed by
+  // force long before that when all of them move, so nothing is said about those until the whole account is weighed at once.
+  if (!coins || trades.length < 2 || trades.filter((one) => one.marginMode === 'cross').length > 1) return null;
+  const { move, ...x } = [`-${TEN}`, TEN]
+    .map((by) => ({ move: by, ...ifMoved(whatIf, trades, coins, by) }))
+    .reduce((a, b) => ((dec(b.change) ?? ZERO) < (dec(a.change) ?? ZERO) ? b : a));
+  const lost = dec(x.change);
+  if (lost === null || lost > -SCALE) return null;
+  const count = (is: 'stop' | 'target' | 'liquidation') => x.ends.filter((q) => q.ends === is).length;
+  const without = coins.some((one) => one.value === null && (dec(one.amount) ?? ZERO) > ZERO);
+  return found({
+    id: 'if everything moves',
+    words: say.everythingWords({
+      way: wayOf(move),
+      percent: 10,
+      lost,
+      stops: count('stop'),
+      targets: count('target'),
+      gone: count('liquidation'),
+    }),
+    how: without ? say.HOW.unpriced : say.HOW.look,
+    figures: [
+      ...(dec(x.coins) === ZERO ? [] : [usd('Your coins', x.coins)]),
+      usd('Your trades', x.trades ?? '0'),
+      ...(dec(x.coins) === ZERO ? [] : [usd('Together', str(lost))]),
+    ],
+    sure: 'worked out',
+    ask: `what if everything ${wayOf(move)} 10%`,
+    opens: { to: 'what if', asset: null, market: null, move },
+    press: say.PRESS.price,
+  });
+}
+/** Only where its costs are something to know: from 0.05 % of what it is worth. */
+function breakEven({ trades, atEntry }: Open): Finding | null {
+  const all = trades.flatMap((one) => {
+    const net = one.breakEven ? atEntry(one.market) : null;
+    const worth = dec(one.value) ?? ZERO;
+    return net !== null && net < -SCALE && -net * 2000n >= worth ? [{ one, net }] : [];
+  });
+  const top = all.sort((a, b) => (a.net < b.net ? -1 : 1))[0];
+  if (!top) return null;
+  const { one, net } = top;
+  const covers = one.breakEven!;
+  const [entry, even] = [dec(one.entry) ?? ZERO, dec(covers) ?? ZERO];
+  const paid = one.paid;
+  // what leaving costs is what is left of it, so that these are exactly the sum
+  const rest = paid && !one.taken ? -(net + (dec(paid.fees) ?? ZERO) + (dec(paid.funding) ?? ZERO)) : null;
+  return found(
+    {
+      id: 'break even',
+      words: say.evenWords({ coin: coinOf(one.market), side: one.side, lost: net }),
+      how: say.evenHow({ covers, away: entry > ZERO ? (ratio(bare(sub(even, entry)), entry) ?? ZERO) : ZERO }),
+      figures: [
+        usd('At your entry', str(net), one.market),
+        ...(paid && rest !== null
+          ? [
+              usd('Fees so far', str(-(dec(paid.fees) ?? ZERO))),
+              usd('Funding', str(-(dec(paid.funding) ?? ZERO))),
+              usd('Closing it', str(-rest)),
+            ]
+          : []),
+        { name: 'Covers all costs', amount: covers, in: 'price', market: one.market },
+      ],
+      opens: { to: 'break even', market: one.market, entry: one.entry, covers },
+      press: say.PRESS.even,
+    },
+    one,
+  );
+}
+
+/**
+ * The first one is what somebody who just arrived reads. The order is what was found on sixty real accounts: most trades have
+ * no stop, and hardly any stop has a limit.
+ */
+export const foundOpen = (open: Open): Finding[] =>
+  [
+    nearLiquidation(open),
+    weakStop(open, 'late'),
+    noStop(open),
+    ifItMoves(open, true),
+    weakStop(open, 'limit'),
+    breakEven(open),
+    ifItMoves(open, false),
+    ifEverythingMoves(open),
+  ].flatMap((one) => one ?? []);
