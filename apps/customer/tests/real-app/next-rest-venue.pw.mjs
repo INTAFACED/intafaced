@@ -49,7 +49,7 @@ test('J-derivatives-33 #4 and #5 a refusal leaves one trade open and a reviewed 
   const calls = doorCalls(page);
   const writes = () => calls.of('submit').filter((c) => Boolean(c.body.signature));
   const press = (name) => page.getByRole('button', { name, exact: true });
-  await page.goto('/home');
+  await page.getByRole('tab', { name: 'Home', exact: true }).click();
   await expectFront(page, 'next');
   const close = press('Close all');
   await expect(close).toBeEnabled(wait);
