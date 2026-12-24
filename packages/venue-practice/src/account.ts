@@ -143,7 +143,8 @@ export interface Fill {
 export interface BookedFill {
   /**
    * What the exchange says this fill made; null when it only opened. External: Hyperliquid counts it from the entry price it shows,
-   * which it cuts (`entryPriceOf`), so its results differ from the money by some millionths (its test network, 25 Dec 2026).
+   * which it cuts (`entryPriceOf`), so it can differ from the money by some millionths (its test network, 25 Dec 2026). No balance is
+   * counted from it: the money that moves is `change`, from the exact cost.
    */
   readonly pnl: Amount | null;
   readonly before: Amount;
@@ -175,6 +176,7 @@ export function bookFill(s: AccountState, m: PracticeMarket, f: Fill): BookedFil
     // own margin first, and what stays open keeps its share of what is left of that (Hyperliquid's test network, 25 Dec 2026).
     const stays = (whole: Amount): Amount => cutTo((whole * sub(held, closes)) / held, MILLIONTH);
     const [cost, margin] = [stays(p.cost), mode === 'isolated' ? stays(atLeastZero(sub(p.margin, closeFees))) : ZERO];
+    // The money stays exact: what the cut takes off the cost that stays is counted in what this part made, so nothing is lost or gained.
     made = sub(before > ZERO ? value : -value, sub(p.cost, cost));
     let back = sub(add(sub(p.margin, margin), made), closeFees);
     p.size = before > ZERO ? sub(p.size, closes) : add(p.size, closes);

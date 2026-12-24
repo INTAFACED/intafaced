@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { withdrawalAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
-import { a, BTC, exit, f, heldFrom, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
+import { a, BTC, exit, f, key, market, order, person, send, world, type Person, type World } from './practice.testkit.js';
 
 /** The same run for the same seed, so a failure can be played again. */
 function dice(seed: number) {
@@ -26,28 +26,30 @@ const HOUR = 3_600_000;
 const SCALE = 10n ** 18n;
 
 interface Held {
+  /** What the account is worth: its dollars and what its open positions made so far. */
   readonly dollars: Amount;
   readonly coins: Record<string, Amount>;
 }
 
 /**
- * What the account must hold by its own records, added up without the engine: start + what its trades brought and cost - fees + funding +
- * what was covered - what was taken + what came in - what went out, with what the open positions cost on top. The result that a trade names
- * is never used: like Hyperliquid's it is counted from a cut entry price. A coin trade counts by its own fill: price times size in dollars,
- * and the fee where it was paid.
+ * What the account must be worth by its own records, added up without the engine: start + what its sales brought - what its purchases
+ * cost - fees + funding + what was covered - what was taken + what came in - what went out, and what is still open at the mark price. It
+ * uses no entry price, no cost and no result of the engine's: like Hyperliquid's those are cut, and the money must be exact all the same.
+ * A coin trade counts by its own fill: price times size in dollars, and the fee where it was paid.
  */
-function byTheRecords(w: World, no: number): Held {
+function byTheRecords(w: World, no: number, marks: ReadonlyMap<string, Amount>): Held {
   const db = new DatabaseSync(w.copy(), { readOnly: true });
   const all = (sql: string) => db.prepare(sql).all(no) as { body: string; kind: string; amount: string }[];
   const n = (value: { $n: string } | null): bigint => (value === null ? 0n : BigInt(value.$n));
   let total = ZERO;
   const coins: Record<string, Amount> = {};
-  const futures = [];
-  for (const r of all('SELECT body FROM fills WHERE account = ? ORDER BY seq')) {
+  const open = new Map<string, Amount>();
+  for (const r of all('SELECT body FROM fills WHERE account = ?')) {
     const fill = JSON.parse(r.body);
     if (!fill.symbol.endsWith('-USDC')) {
-      futures.push({ symbol: fill.symbol, side: fill.side, price: n(fill.price), amount: n(fill.amount) });
-      total -= n(fill.venueFee) + n(fill.builderFee);
+      const by = fill.side === 'buy' ? n(fill.amount) : -n(fill.amount);
+      open.set(fill.symbol, (open.get(fill.symbol) ?? ZERO) + by);
+      total -= (by * n(fill.price)) / SCALE + n(fill.venueFee) + n(fill.builderFee);
       continue;
     }
     const coin = fill.symbol.slice(0, -'-USDC'.length);
@@ -57,8 +59,7 @@ function byTheRecords(w: World, no: number): Held {
     total += bought ? -worth : worth - n(fill.venueFee) - n(fill.builderFee);
     coins[coin] = (coins[coin] ?? ZERO) + (bought ? n(fill.amount) - n(fill.venueFee) : -n(fill.amount));
   }
-  const { flow, cost } = heldFrom(futures);
-  total += flow + cost;
+  for (const [symbol, size] of open) if (size !== ZERO) total += (size * marks.get(symbol)!) / SCALE;
   for (const r of all('SELECT body FROM arrivals WHERE account = ?')) total += n(JSON.parse(r.body).amount);
   for (const r of all('SELECT body FROM withdrawals WHERE account = ?')) {
     const gone = JSON.parse(r.body);
@@ -71,10 +72,15 @@ function byTheRecords(w: World, no: number): Held {
   return { dollars: total, coins };
 }
 
-/** The same, as the exchange answers it. */
-async function byTheVenue(w: World, who: Person): Promise<Held> {
+/** The same, as the exchange answers it, with the mark prices it counts the open positions at. */
+async function byTheVenue(w: World, who: Person): Promise<Held & { readonly marks: ReadonlyMap<string, Amount> }> {
   const [dollars, ...coins] = (await w.venue.balances(who.account)).value;
-  return { dollars: dollars!.total, coins: Object.fromEntries(coins.map((c) => [c.asset, c.total])) };
+  const open = (await w.venue.positions(who.account)).value;
+  return {
+    dollars: open.reduce((sum, p) => sum + p.unrealisedPnl, dollars!.total),
+    coins: Object.fromEntries(coins.map((c) => [c.asset, c.total])),
+    marks: new Map(open.map((p) => [p.symbol, p.markPrice])),
+  };
 }
 const said = ({ dollars, coins }: Held) => ({
   dollars: f(dollars),
@@ -230,14 +236,16 @@ async function play(seed: number) {
       expect([free >= ZERO, f(locked)], `seed ${seed}: no ${asset} is promised twice`).toEqual([true, f(promised)]);
     }
   }
-  const totals = async () => Promise.all(people.map(async (who) => said(await byTheVenue(w, who))));
-  const before = await totals();
+  const totals = async () => Promise.all(people.map((who) => byTheVenue(w, who)));
+  const held = await totals();
+  const before = held.map(said);
   expect(
-    people.map((_, i) => said(byTheRecords(w, i + 1))),
-    `seed ${seed}: the balances against the records`,
+    held.map(({ marks }, i) => said(byTheRecords(w, i + 1, marks))),
+    `seed ${seed}: what each is worth against the records`,
   ).toEqual(before);
   w.restart();
-  expect(await totals().catch(() => before), `seed ${seed}: the balances after a restart`).toEqual(before);
+  COINS.forEach(show);
+  expect((await totals()).map(said), `seed ${seed}: what each is worth after a restart`).toEqual(before);
   COINS.forEach(show);
   for (const who of people) {
     const own = (await w.venue.fills(who.account, new Date(0))).value;

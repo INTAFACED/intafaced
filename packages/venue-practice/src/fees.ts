@@ -56,8 +56,8 @@ export function tierAt(volume: Amount): (typeof TIERS)[number] {
 }
 
 /**
- * A fee is cut to `unit`: a millionth of a dollar, or of a coin the last decimal it is kept to. External: Hyperliquid never rounds one
- * up (twenty fills on its test network, 25 Dec 2026: 0.27 at 61.407 pays 0.00746, and 0.00746095 is what the rate gives).
+ * A fee is rounded toward zero to `unit`: a millionth of a dollar, or of a coin the last decimal it is kept to. External: that is what
+ * Hyperliquid takes. All 86 trades of a TEST wallet on its test network paid so (25 Dec 2026), and `practice.test.ts` holds some of them.
  */
 export function feeOn(notional: Amount, bps: Amount, unit: Amount = FEE_UNIT): Amount {
   return (div(mul(notional, bps), BPS) / unit) * unit;

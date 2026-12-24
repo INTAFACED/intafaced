@@ -6,7 +6,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { keccak256, toHex } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
-import { COINS, heldFrom, person } from './practice.testkit.js';
+import { COINS, person } from './practice.testkit.js';
 import { PRACTICE_VENUE_ID } from './serve.js';
 import { PracticeStore } from './store.js';
 import { PracticeVenue } from './venue.js';
@@ -126,17 +126,18 @@ describe('an account that is filled with a past', () => {
     const no = Number(db.prepare('SELECT no FROM accounts WHERE owner = ?').get(owner)?.no);
     const bodies = (table: string) =>
       db
-        .prepare(`SELECT body FROM ${table} WHERE account = ? ORDER BY rowid`)
+        .prepare(`SELECT body FROM ${table} WHERE account = ?`)
         .all(no)
         .map((r) => JSON.parse(String(r.body)));
     const fills = bodies('fills');
     let total = parseAmount('25000');
     const coins: Record<string, bigint> = {};
-    const futures = [];
+    const open: Record<string, bigint> = {};
     for (const fill of fills) {
       if (!fill.symbol.endsWith('-USDC')) {
-        futures.push({ symbol: fill.symbol, side: fill.side, price: n(fill.price), amount: n(fill.amount) });
-        total -= n(fill.venueFee) + n(fill.builderFee);
+        const by = fill.side === 'buy' ? n(fill.amount) : -n(fill.amount);
+        open[fill.symbol] = (open[fill.symbol] ?? 0n) + by;
+        total -= (by * n(fill.price)) / 10n ** 18n + n(fill.venueFee) + n(fill.builderFee);
         continue;
       }
       const [coin, way] = [fill.symbol.slice(0, -5), fill.side === 'buy' ? 1n : -1n];
@@ -145,8 +146,6 @@ describe('an account that is filled with a past', () => {
       if (way > 0n) coins[coin] -= n(fill.venueFee);
       else total -= n(fill.venueFee);
     }
-    const { flow, cost } = heldFrom(futures);
-    total += flow + cost;
     for (const came of bodies('arrivals')) total += n(came.amount);
     const left = bodies('withdrawals');
     for (const one of left) if (one.status !== 'failed') total -= n(one.amount);
@@ -163,7 +162,12 @@ describe('an account that is filled with a past', () => {
     const [first, mine] = after.load();
     after.close();
     expect([first?.owner, formatAmount(first!.booked)]).toEqual([other, formatAmount(before[0]!.value[0]!.total)]);
-    expect([mine?.owner, formatAmount(mine!.booked)]).toEqual([owner, formatAmount(total)]);
+    // What the open positions cost has left with their purchases, and stands in the account until they are closed.
+    const positions = [...mine!.positions.entries()];
+    expect([mine?.owner, formatAmount(positions.reduce((sum, [, p]) => sum - p.cost, mine!.booked))]).toEqual([owner, formatAmount(total)]);
+    expect(Object.fromEntries(positions.map(([symbol, p]) => [symbol, p.size]))).toEqual(
+      Object.fromEntries(Object.entries(open).filter(([, size]) => size !== 0n)),
+    );
     expect([...mine!.positions.keys()]).toContain('BTC-PERP');
     expect(Object.fromEntries(mine!.coins)).toEqual(coins);
     expect(Object.keys(coins).sort()).toEqual(['BTC', 'HYPE']);

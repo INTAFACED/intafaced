@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { withdrawalAssetOf, type VenueLegOutcome, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import { feeOn } from './fees.js';
 import {
   a,
   BTC,
@@ -741,6 +742,21 @@ describe('as Hyperliquid answered the same', () => {
     (await w.venue.orderHistory(ann.account)).value.map(({ order: o }) =>
       `${o.origin} ${f(o.amount)} ${o.status} ${o.cancelReason ?? ''}`.trim(),
     );
+
+  // Catches: a fee that is a millionth more or less than Hyperliquid takes. Each row is a trade that a TEST wallet took on its test network
+  // on 25 Dec 2026, at its rate of 0.045 %: the price, the size and the fee as the exchange listed them.
+  it.each([
+    ['1583.3', '0.01', '0.007124'],
+    ['1574.8', '0.0077', '0.005456'],
+    ['1574.9', '0.0166', '0.011764'],
+    ['1582.7', '0.0076', '0.005412'],
+    ['49735', '0.00037', '0.00828'],
+    ['61.407', '0.27', '0.00746'],
+    ['0.003968', '3351', '0.005983'],
+    ['0.11108', '119.8', '0.005988'],
+  ])('takes the fee that Hyperliquid took: at %s for %s it is %s', (price, size, fee) => {
+    expect(f(feeOn((a(price) * a(size)) / a('1'), a('4.5')))).toBe(fee);
+  });
 
   // Catches: an entry price, a result or a fee that is rounded another way than there, or money that moves by the rounded result.
   it('cuts the entry price and the fee, counts a result from the entry it shows, and moves the money by neither', async () => {
