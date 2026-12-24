@@ -74,13 +74,15 @@ test('J-cex-spot-05 #8 a first purchase from Markets and one sale of all the spe
       await button(page, 'All of it').click();
       await expect.poll(async () => toUnits(await page.getByRole('textbox', { name: /^You sell/ }).inputValue()), wait).toBe(coins);
     }
+    // Check the venue before starting the short-lived quote. The browser capture
+    // below covers every submit through the instant of confirmation.
+    expect(await orders()).toHaveLength(before);
     const price = page
       .waitForResponse((r) => r.url().endsWith('/venue/convert/quote') && r.ok(), { timeout: 90_000 })
       .then((r) => r.json());
     await ready(page, permissions);
     const hold = button(page, buy ? /^Hold to buy .*BTC/i : /^Hold to sell .*BTC/i);
-    await expect(hold).toBeEnabled(wait);
-    const quote = await price;
+    const [quote] = await Promise.all([price, expect(hold).toBeEnabled(wait)]);
     expect(quote.market).toBe('BTC-USDC');
     expect(quote.side).toBe(side);
     const size = toUnits(quote.size);
@@ -93,12 +95,13 @@ test('J-cex-spot-05 #8 a first purchase from Markets and one sale of all the spe
     if (buy) expect(size * limit).toBeLessThanOrEqual(toUnits('200') * unit);
     else expect(size).toBe((coins / lot) * lot);
     expect(calls.of('convert/submit').length).toBe(before);
-    expect(await orders()).toHaveLength(before);
-    const accepted = page.waitForResponse((r) => r.url().endsWith('/venue/convert/accept') && r.ok()).then((r) => r.json());
-    const sent = page.waitForResponse((r) => r.url().endsWith('/venue/convert/submit'));
-    await hold.click({ delay: 1200 });
-    const made = await accepted;
-    const res = await sent;
+    const [accepted, res] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/venue/convert/accept')),
+      page.waitForResponse((r) => r.url().endsWith('/venue/convert/submit')),
+      hold.click({ delay: 1200 }),
+    ]);
+    expect(accepted.ok()).toBe(true);
+    const made = await accepted.json();
     expect(res.status()).toBe(200);
     const writes = calls.of('convert/submit');
     expect(writes.length).toBe(before + 1);
