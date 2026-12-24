@@ -675,7 +675,14 @@ export function find(s: Seen, raw: string): readonly Group[] {
   for (const next of typedNow?.next ?? [])
     if (next.trim().toLowerCase() !== typed)
       hits.push({ part: 'more', row: row(s, `more:${next}`, next.trim(), '', { is: 'more', line: next }), tier: -2, weight: 0 });
-  if (line) {
+  const offers = deeds(s, names);
+  // Somebody who isn't signed in has no trades that could be read in a moment: there is one step to take.
+  const signIn =
+    line?.off && /can’t be read right now/.test(line.off) && val(s.plug.who.read())?.as === 'visitor'
+      ? offers.find((x) => x.row.id === 'do:in')?.row
+      : undefined;
+  if (signIn) hits.push({ part: 'line', row: { ...signIn, note: 'This needs your account.' }, tier: -2, weight: 0 });
+  else if (line) {
     hits.push({ part: 'line', row: line, tier: -2, weight: 0 });
     const t = line.thing as Line;
     for (const next of t.said.next)
@@ -765,7 +772,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
     if (f !== null || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), f);
   }
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)));
-  for (const x of deeds(s, names)) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
+  for (const x of offers) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   if (!typedNow && (!line || line.off)) {
     const acts = actRows(s, names, typed);

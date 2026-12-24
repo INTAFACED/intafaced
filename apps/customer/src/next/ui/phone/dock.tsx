@@ -34,6 +34,7 @@ import { useKeyboard, type Open } from './opens.ts';
 import { useKept, useOn } from '../columns/kept.ts';
 import { NewDot } from '../you/news.tsx';
 
+const LIST = 'found-lines';
 export type Room = 'home' | 'markets' | 'money' | 'activity';
 export const ROOMS: readonly (readonly [Room, string, string])[] = [
   ['home', 'Home', 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4'],
@@ -264,6 +265,7 @@ export function Dock({
         : one
           ? typed.rows.filter((r, i) => i !== at && r.thing.is === 'line' && !r.off).slice(0, 2)
           : typed.rows.filter((r) => !endsHere(r)).slice(0, 8),
+    /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
     up = focus || (typed.open && !!typed.text);
   useLayoutEffect(() => {
     const el = list.current;
@@ -304,7 +306,7 @@ export function Dock({
         <Lens />
         {up ? (
           <div className="found nodrag">
-            <div className="found-in" ref={list}>
+            <div className="found-in" ref={list} {...(lists ? { id: LIST, role: 'listbox', 'aria-label': 'What this can mean' } : {})}>
               {told ? (
                 <Answer title={titleOf(told)} go={leadsTo(told)?.[0] ?? null} press={() => take(on)} foot={footOf(told)}>
                   <GoIs.Provider value={goes}>
@@ -349,7 +351,7 @@ export function Dock({
                 </Answer>
               ) : null}
               {rows.length ? (
-                rows.map((r) => <FoundRow key={r.id} r={r} on={!one && r === on} press={() => take(r)} />)
+                rows.map((r, i) => <FoundRow key={r.id} id={`${LIST}-${i}`} r={r} on={!one && r === on} press={() => take(r)} />)
               ) : one ? null : typed.text ? (
                 <p className="words">
                   {typed.hint ?? (typed.loading ? 'Reading…' : 'I don’t understand that yet. Say it like “close half of btc”.')}
@@ -393,10 +395,19 @@ export function Dock({
                 if (!cmd.c.read().open) cmd.c.open();
                 cmd.c.type(e.target.value);
               }}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={lists}
+              aria-controls={lists ? LIST : undefined}
+              aria-activedescendant={lists && !one && on ? `${LIST}-${rows.indexOf(on)}` : undefined}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   take(on);
+                } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lists && !one && on) {
+                  e.preventDefault();
+                  const next = rows[rows.indexOf(on) + (e.key === 'ArrowDown' ? 1 : -1)];
+                  if (next) cmd.c.choose(typed.rows.indexOf(next));
                 }
               }}
             />
@@ -406,9 +417,11 @@ export function Dock({
               type="button"
               className="clear"
               aria-label="Clear"
-              onPointerDown={(e) => {
-                e.preventDefault();
+              // The field keeps its keyboard, and a press without a finger clears as well.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => {
                 cmd.c.type('');
+                field.current?.focus();
               }}
             >
               <Sign of="shut" />
@@ -551,11 +564,15 @@ function RowFace({ r }: { r: Found }): JSX.Element {
     />
   );
 }
-function FoundRow({ r, on, press }: { r: Found; on: boolean; press(): void }): JSX.Element {
+function FoundRow({ id, r, on, press }: { id: string; r: Found; on: boolean; press(): void }): JSX.Element {
   const t = r.thing;
   return (
     <button
       type="button"
+      id={id}
+      role="option"
+      aria-selected={on}
+      aria-disabled={!!r.off || undefined}
       className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}${on && r.wait ? ' whole' : ''}`}
       onPointerDown={(e) => e.preventDefault()}
       onClick={press}

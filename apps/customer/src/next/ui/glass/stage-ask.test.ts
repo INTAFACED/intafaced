@@ -1,6 +1,6 @@
 /** What a sentence with a part left out opens. */
 import { expect, it } from 'vitest';
-import type { Account, Holding, Live, Market, Plug, Position, Quote } from '../../plug.ts';
+import type { Account, Holding, Live, Market, Plug, Position, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
 import type { Money, Somebody } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
@@ -18,6 +18,7 @@ const TWO = [asset('BTC', 'BTC-PERP'), asset('BTC@other', 'other:BTC-PERP')];
 const plug = (positions: readonly Position[]): Plug =>
   partial<Plug>({
     mode: 'test',
+    who: live(partial<Who>({ as: 'person' })),
     markets: live(TWO.map((one) => market(one.main))),
     positions: live(positions),
     holdings: live([]),
@@ -63,6 +64,8 @@ it('works out no sale from what was there at the last visit', () => {
   };
   for (const line of ['sell half of my btc', 'sell all my btc'])
     expect(formsOf(back, line).map((one) => one.title)).toEqual(['Your coins can’t be read right now']);
+  // Signed out there is nothing to wait for: the line's own row offers signing in.
+  expect(formsOf({ ...back, who: live(partial<Who>({ as: 'visitor' })) }, 'sell all my btc')).toEqual([]);
 });
 
 /** One coin, Solana, with the engine's own reader behind it. */

@@ -154,6 +154,8 @@ export function useCommand({ plug, go, room, here, away }: Props) {
   }, [plug]);
 }
 
+/** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
+const LIST = 'found-list';
 /** One line of the list. `page` and `say` are what Enter does; `more` are the other things, the first of them on ⌘↵. */
 interface Entry {
   key: string;
@@ -642,7 +644,8 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
   const answer = s.open && !blank && !!on?.sum && !on.off,
     others = answer ? entries.filter((e, i) => i !== at && e.row?.thing.is === 'line' && !e.off).slice(0, 3) : [],
     move = answer ? whatIf(s.text) : null,
-    page = answer ? JSON.stringify(on!.page ?? null) : '';
+    page = answer ? JSON.stringify(on!.page ?? null) : '',
+    lists = s.open && !answer && entries.length > 0;
   useOn([answer, move, page, plug, would], () => {
     would.say(answer && move === null ? wouldOf(plug, on!.page) : null);
   });
@@ -740,6 +743,9 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
       } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
         // the sentences of an answer are pressed too, so Tab goes on to them
         return;
+      } else if (e.key === 'Tab' && !entries.length) {
+        // Nothing to choose from: Tab goes on to what stands there, and out of the line.
+        return;
       } else if (e.key === 'Tab' && st.open) {
         e.preventDefault();
         if (st.ghost && !e.shiftKey) cmd.c.take();
@@ -783,6 +789,11 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
                 value={s.text}
                 placeholder="Search, or say it: “close half of btc”"
                 aria-label="Search or say what to do"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded={lists}
+                aria-controls={lists ? LIST : undefined}
+                aria-activedescendant={lists && on ? `${LIST}-${at}` : undefined}
                 autoComplete="off"
                 spellCheck={false}
                 onFocus={() => {
@@ -818,7 +829,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               <>
                 <div className="a-top">
                   {move === null ? on!.face : <Sign of="line" />}
-                  <h4>
+                  <h4 aria-live="polite">
                     {move === null
                       ? on!.title
                       : `If everything ${move < 0 ? 'falls' : 'rises'} ${Math.abs(move * 100)
@@ -871,12 +882,16 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
               </div>
             ) : (
               <>
-                <div className="found-list" ref={list}>
+                <div className="found-list" ref={list} id={LIST} role="listbox" aria-label="What this can mean">
                   {entries.map((e, i) => (
-                    <div key={e.key}>
-                      {entries[i - 1]?.group !== e.group ? <h3>{e.group}</h3> : null}
+                    <div key={e.key} role="presentation">
+                      {entries[i - 1]?.group !== e.group ? <h3 role="presentation">{e.group}</h3> : null}
                       <button
                         type="button"
+                        id={`${LIST}-${i}`}
+                        role="option"
+                        aria-selected={i === at}
+                        aria-disabled={!!e.off || undefined}
                         className={`fline${i === at ? ' on' : ''}${e.off ? ' off' : ''}`}
                         data-on={i === at || undefined}
                         tabIndex={-1}
