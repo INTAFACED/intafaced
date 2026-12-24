@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { roundScaled, str, sub, sumOf, times, ZERO } from '../../../data/decimal';
 import type { Change } from '../../plug';
-import { ago, d, DOLLARS, drift, fill, hash, input, iso, month, moved, none, NOW, passed, past, price, result } from './month.testkit';
+import {
+  ago,
+  d,
+  DOLLARS,
+  drift,
+  fill,
+  hash,
+  input,
+  iso,
+  month,
+  moved,
+  none,
+  NOW,
+  passed,
+  past,
+  price,
+  result,
+  soldOut,
+} from './month.testkit';
 import { movedOf, type Leg, type Lists, type Moved } from './moved';
 import { changeOf, driftOf, madeOf, pastOf, within } from './past';
 
@@ -208,6 +226,13 @@ describe('what each coin did in a day', () => {
     const sum = cents(sumOf([d(one.trading), d(one.coins), d(one.funding), d(one.fees)]));
     expect(str(sum)).toBe('39.12');
     expect(str(sub(sum, sumOf(one.by!.map((x) => d(x.made)))))).toBe('19.72');
+  });
+
+  // Catches: −$9.43 on Home beside −$9.42 in Activity and in the search, for the same coin that was bought and sold out.
+  it('says of a coin that is sold out what every other screen says', () => {
+    const one = day(movedOf({ ...none, arrivals: [deposit], fills: soldOut }), { XRP: '0.81' }, { XRP: '0.79' });
+    expect(one.by!.map(({ asset, made, exact }) => [asset, made, exact])).toEqual([['XRP', '-9.42', '-9.421458']]);
+    expect(str(sumOf([d(one.trading), d(one.coins), d(one.funding), d(one.fees)]))).toBe('-9.885966');
   });
 
   // Catches: +0.5 % beside a coin that rose 1 %, because it went from trading to their own wallet that day and counted in both.

@@ -94,6 +94,37 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
 
+// Catches: "No trade ended −$132,357.47" for a half that was closed, and a coin that was sold told as nothing or as its fees alone.
+it('keeps what a closed part and a sold coin brought apart from the count of trades', () => {
+  const day = partial<Day>({
+      at: new Date().setHours(0, 0, 0, 0),
+      closed: '-132355.33',
+      sold: '2.14',
+      funding: '0',
+      fees: '-117.35',
+      booked: '-132472.68',
+      won: 0,
+      lost: 0,
+      markets: [{ market: 'BTC-PERP', booked: '-132472.68' }],
+    }),
+    plug = (one: Day): Plug => ({
+      ...plugWith('5000', {}),
+      money: partial<Money>({ people: live([]), places: live([]), days: () => live([one]) }),
+    }),
+    told = asked(plug(day), 'how many trades did i win this week', false);
+  expect(told?.title).toBe('No trade of yours ended this week');
+  expect(told?.lines.map((l) => [l.words, l.text])).toEqual([
+    ['Trades that ended', 'none'],
+    ['Closed, whole or in part', '−$132,357.47'],
+    ['Coins you sold', '+$2.14'],
+    ['Funding', '$0.00'],
+    ['Fees', '−$117.35'],
+  ]);
+  // some of what was sold came as a gift
+  const blind = plug({ ...day, blind: ['BTC'] });
+  expect(title(blind, 'how much did i lose on btc today')).toBe('What you made on the BTC you sold isn’t known');
+});
+
 // Catches: "move everything to wallet" and "sell my best coin" answered with the coin that moved most, first in the list and on Enter, so that the transfer or
 // the form that was asked for never opens.
 it('never answers something to do with a figure', () => {

@@ -3,7 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { dateWords } from '../columns/locale.ts';
-import { add, cmp, toPixel } from '../../base/dec.ts';
+import { add, cmp, sub, toPixel } from '../../base/dec.ts';
 import { forced, ifMoved } from '../../base/if-moved.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
@@ -234,12 +234,23 @@ const past = (plug: Plug, s: Span | null): Booked =>
   (known(pastOf(plug)?.read()) ?? []).filter((d) => !s || (d.at >= s.from && d.at < s.to));
 const tot = (all: readonly Dec[]): Dec => all.reduce<Dec>((n, v) => add(n, v), '0');
 const LISTED = 7 * DAY;
-const BOOKED = 'Trades that ended, funding and fees. Coins and open trades aren’t in it.';
+const BOOKED = 'What you closed and sold, with funding and fees. What you still hold isn’t in it.';
+/** Coins sold in that time of which some weren't bought here: nobody knows what they cost, so what they made is in no sum. */
+const blindIn = (of: Booked): string[] => [...new Set(of.flatMap((d) => d.blind ?? []))];
+/** How many trades ended, and apart from that what closing brought: a part that was closed brings something while its trade goes on. */
+const endedOf = (n: number, won: number, closed: Dec): Line[] => [
+  says('Trades that ended', n ? `${n}, ${won} won` : 'none'),
+  ...(n || Number(closed) ? [gain('Closed, whole or in part', closed)] : []),
+];
 const linesOf = (of: Booked): Line[] => {
   const won = sum(of.map((d) => d.won)),
-    n = won + sum(of.map((d) => d.lost));
+    n = won + sum(of.map((d) => d.lost)),
+    sold = tot(of.map((d) => d.sold ?? '0')),
+    blind = blindIn(of);
   return [
-    gain(n ? `${some(n, 'trade')} ended, ${won} won` : 'No trade ended', tot(of.map((d) => d.closed))),
+    ...endedOf(n, won, sub(tot(of.map((d) => d.closed)), sold)),
+    ...(Number(sold) ? [gain('Coins you sold', sold)] : []),
+    ...(blind.length ? [says(`What you made on the ${blind.join(', ')} you sold`, 'not known')] : []),
     gain('Funding', tot(of.map((d) => d.funding))),
     gain('Fees', tot(of.map((d) => d.fees))),
   ];
@@ -352,10 +363,20 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     return say(`I can’t tell you that time for ${nameOf(a)}`, own, coin(a), 'Ask for today, this week, last week, a month or all of it.');
   const its = (of: Booked) =>
       of.flatMap((d) => (d.markets ?? []).filter((m) => a.markets.includes(m.market)).map((m) => ({ at: d.at, booked: m.booked }))),
+    dark = (of: Booked): Asked | null =>
+      blindIn(of).includes(a.symbol)
+        ? say(
+            `What you made on the ${a.symbol} you sold isn’t known`,
+            [says('Why', 'some of it wasn’t bought here'), gain('Fees and what else was booked', tot(its(of).map((y) => y.booked)))],
+            coin(a),
+          )
+        : null,
     made = (v: Dec): string => `${toPixel(v) < 0 ? 'lost' : 'made'} ${usd(v.replace('-', ''), false)}`;
   if (s) {
     const gone = noPast(plug);
     if (gone) return gone;
+    const no = dark(past(plug, s));
+    if (no) return no;
     const of = its(past(plug, s));
     return say(
       of.length
@@ -388,6 +409,8 @@ function onOne(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   }
   const gone = noPast(plug);
   if (gone) return gone;
+  const unknown = dark(past(plug, null));
+  if (unknown) return unknown;
   const of = its(past(plug, null)),
     booked = tot(of.map((y) => y.booked)),
     bought = x.all.flatMap((h) =>
@@ -624,7 +647,7 @@ function everMade(plug: Plug, t: string): Asked | null {
   return say(
     `You ${toPixel(r.total) < 0 ? 'lost' : 'made'} ${usd(Math.abs(toPixel(r.total)), false)} since ${day(r.since)}`,
     [
-      gain(`${some(r.won + r.lost, 'trade')} ended, ${r.won} won`, r.closed),
+      ...endedOf(r.won + r.lost, r.won, r.closed),
       gain('Your open trades', Number(r.openNow) - Number(r.openBefore)),
       gain('Your coins', r.coins),
       gain('Funding', r.funding),
@@ -729,8 +752,18 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   const no = noTrades(plug) ?? noCoins(plug);
   if (no) return no;
   const all = (known(plug.positions.read()) ?? []).filter((p) => !a || a.markets.includes(p.market)),
+    /** The same figure as on Home: from the price of now, with the fee of leaving. */
+    atStops = new Map(
+      (known(plug.dangers?.read() ?? { is: 'loading' }) ?? []).flatMap((d) =>
+        d.kind === 'stop' && d.market && d.cost ? [[d.market, -toPixel(d.cost)] as const] : [],
+      ),
+    ),
     at = (p: (typeof all)[number]): number | null =>
-      p.stop ? (Number(p.stop.trigger) - toPixel(p.mark)) * toPixel(p.size) * (p.side === 'long' ? 1 : -1) : null,
+      p.stop && atStops.has(p.market)
+        ? atStops.get(p.market)!
+        : p.stop
+          ? (Number(p.stop.trigger) - toPixel(p.mark)) * toPixel(p.size) * (p.side === 'long' ? 1 : -1)
+          : null,
     /** Its stop closes all of it. `partly`: only a part, or nothing because it is closed by force before that, so no sum counts it as safe. */ held =
       all.filter((p) => p.stop && p.stop.covers === undefined),
     partly = all.filter((p) => p.stop?.covers !== undefined),
@@ -783,7 +816,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           },
         ]
       : ['What comes next', { k: 'next' }],
-    'Counted from the price of now. In a fast market a stop can fill a little worse.',
+    `Counted from the price of now${held.length && held.every((p) => atStops.has(p.market)) ? ', with the fee of leaving' : ''}. In a fast market a stop can fill a little worse.`,
   );
 }
 /** How far each trade is from being closed by force. When it happens nobody knows. */

@@ -151,7 +151,7 @@ describe('the last weeks', () => {
     const [best, fees] = foundLately(weeks, NOW);
     expect([best?.words, best?.at, best?.trades]).toEqual(['Your best trade this month: XRP long, +$1,576.19.', on(9), ['b']]);
     expect(best?.figures.map((one) => one.amount)).toEqual(['1576.19', '1577.69', '-1.5', '0']);
-    expect(fees?.words).toBe('You paid $7.26 in fees this week.');
+    expect(fees?.words).toBe('You paid $7.25 in fees this week.');
   });
   // Catches: "your best trade" while the best one may be among those that nobody can tell or that the exchange no longer lists.
   it('names no best trade of a month that wasn’t read whole', () => {

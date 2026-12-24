@@ -188,6 +188,9 @@ describe('questions about the own account', () => {
         { words: 'Funding', amount: '-0.05' },
       ],
     });
+    // to the nearest cent, as Activity says the same sum: rounded up it was a cent more here than there
+    reads.paid.set(known(feesOf([fee('BTC-PERP', '11.971696425', 'USDC')])));
+    expect(told('what did I pay in fees?')?.title).toBe('−$11.97 in fees in the last 7 days');
     expect(told('what did I pay in fees last month?')).toBeNull();
     reads.paid.set(known(feesOf([...three, fee('HYPE-USDC', '0.1', 'XYZ')])));
     expect(told('what did I pay in fees?')).toBeNull();
