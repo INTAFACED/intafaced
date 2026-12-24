@@ -161,23 +161,24 @@ async function fill() {
   save({ ...kept, wallet: { ...kept.wallet, chainId: venue.chainId } });
 }
 
-/** Signs in with the TEST wallet and allows trading on today's form; then the new screens are switched on. */
+/** Switches the new screens on, signs in with the TEST wallet and gives each permission the ticket asks for (`openToTrade` in the walks). */
 async function allow() {
   const { restartWithSetting } = await import(path.join(REAL_APP, 'stack.mjs'));
-  restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', null);
+  restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', 'everyone');
   const kept = saved(),
     one = await open(kept);
   await as(one, 'mac');
   const { page } = one;
   const picture = path.join(STATE, 'ruler-setup.png');
   try {
-    await page.goto('/login?redirect=%2Ftrade%2Ffutures');
-    if (/\/login/.test(page.url()) && (await page.locator('input[name=password]').count())) {
-      await page.fill('input[name=identifier]', kept.who.email);
-      await page.fill('input[name=password]', kept.who.password);
-      await page.getByRole('button', { name: /^sign in$/i }).click();
-    }
-    await page.waitForURL(/\/trade/, { timeout: 60_000 });
+    await page.goto('/login?redirect=%2Fverification');
+    const field = page.locator('input[name=identifier]');
+    await field.waitFor({ timeout: 30_000 });
+    await field.fill(kept.who.email);
+    await page.locator('input[name=password]').fill(kept.who.password);
+    await page.getByRole('button', { name: /^sign in$/i }).click();
+    await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 60_000 });
+    await page.goto('/trade/futures');
     const ticket = page.getByRole('form', { name: /^Order for / });
     const next = ticket.locator('.orderAction button.cta[type="button"]').filter({ hasNotText: /^Waiting for your wallet$/ });
     const ready = ticket.locator('button[type="submit"]:enabled');
@@ -194,7 +195,6 @@ async function allow() {
     await page.screenshot({ path: picture });
     await one.context.close();
   }
-  restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', 'everyone');
   console.log('ready', picture);
 }
 

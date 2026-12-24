@@ -348,11 +348,7 @@ const addOf = (r: AddRow): AutoTopUpAdd => ({
   updatedAt: r.updated_at,
 });
 
-const EMPTY_CACHE_MS = 30_000;
-
 export class SqlAutoTopUpStore implements AutoTopUpStore {
-  private enabledEmptyUntil = 0;
-
   constructor(private readonly sql: Sql) {}
 
   async permission(userId: string, venueId: string, owner: string) {
@@ -408,17 +404,14 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
   }
 
   async enabled() {
-    if (Date.now() < this.enabledEmptyUntil) return [];
     const rows = SettingRow.array().parse(
       await this.sql`
       SELECT * FROM trade.user_venue_auto_top_ups WHERE enabled ORDER BY created_at, id`,
     );
-    if (rows.length === 0) this.enabledEmptyUntil = Date.now() + EMPTY_CACHE_MS;
     return rows.map(settingOf);
   }
 
   async save(input: AutoTopUpSave) {
-    this.enabledEmptyUntil = 0;
     const level = formatAmount(input.triggerLevel);
     const each = formatAmount(input.amountEach);
     const cap = formatAmount(input.cap);

@@ -446,10 +446,8 @@ pub fn start(pool: &Pool, input: &StartInput<'_>) -> Result<Json, RunError> {
             vec![],
         )));
     };
-    let run = get(pool, &id, input.user_id)?
-        .ok_or_else(|| RunError::Other("the run just stored is gone".to_owned()))?;
-    crate::timers::wake();
-    Ok(run)
+    get(pool, &id, input.user_id)?
+        .ok_or_else(|| RunError::Other("the run just stored is gone".to_owned()))
 }
 
 pub fn get(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, RunError> {
@@ -505,7 +503,7 @@ pub fn pause(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, R
 }
 
 pub fn resume(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, RunError> {
-    let out = change(pool, run_id, user_id, |tx, run| {
+    change(pool, run_id, user_id, |tx, run| {
         if run.state == "paused" {
             tx.execute(
                 "UPDATE agents.session_background_runs SET state = 'running', resumed_at = now(), updated_at = now() \
@@ -514,11 +512,7 @@ pub fn resume(pool: &Pool, run_id: &str, user_id: &str) -> Result<Option<Json>, 
             )?;
         }
         Ok(())
-    })?;
-    if out.is_some() {
-        crate::timers::wake();
-    }
-    Ok(out)
+    })
 }
 
 pub fn ask_more(
@@ -528,7 +522,7 @@ pub fn ask_more(
     text: &str,
     max_steps: i64,
 ) -> Result<Option<Json>, RunError> {
-    let out = change(pool, run_id, user_id, |tx, run| {
+    change(pool, run_id, user_id, |tx, run| {
         if run.state == "paused" {
             return Err(conflict("agents.run.paused"));
         }
@@ -543,11 +537,7 @@ pub fn ask_more(
             &[&run.id, &more],
         )?;
         Ok(())
-    })?;
-    if out.is_some() {
-        crate::timers::wake();
-    }
-    Ok(out)
+    })
 }
 
 pub fn stop(x: &Rt<'_>, run_id: &str, user_id: &str) -> Result<Option<Json>, RunError> {
@@ -581,9 +571,6 @@ pub fn stop(x: &Rt<'_>, run_id: &str, user_id: &str) -> Result<Option<Json>, Run
     let Some(repeated) = outcome else {
         return Ok(None);
     };
-    if !repeated {
-        crate::timers::wake();
-    }
     let run = get(x.pool, run_id, user_id)?
         .ok_or_else(|| RunError::Other("the stopped run is gone".to_owned()))?;
     Ok(Some(Json::obj([
@@ -645,7 +632,6 @@ fn stop_windows(pool: &Pool, run_id: &str, open: &[String]) -> Result<Vec<String
 }
 
 pub fn advance(x: &Rt<'_>, step_ms: i64, batch: i64) -> Result<i64, RunError> {
-    crate::timers::mark_backoff_eligible();
     let live: Vec<String> = with_client(x.pool, |c| {
         c.query(
             "SELECT r.id::text FROM agents.session_background_runs r
@@ -660,9 +646,6 @@ pub fn advance(x: &Rt<'_>, step_ms: i64, batch: i64) -> Result<i64, RunError> {
         .map(|r| Ok(r.try_get::<_, String>(0)?))
         .collect()
     })?;
-    if !live.is_empty() {
-        crate::timers::note_work();
-    }
     let mut touched = 0;
     for id in live {
         let moved = begin(x.pool, |tx| {
@@ -710,9 +693,6 @@ pub fn advance(x: &Rt<'_>, step_ms: i64, batch: i64) -> Result<i64, RunError> {
             touched += 1;
         }
     }
-    if touched > 0 {
-        crate::timers::wake();
-    }
     Ok(touched)
 }
 
@@ -723,7 +703,6 @@ pub fn publish_completed(
     now: Instant,
     batch: i64,
 ) -> Result<i64, RunError> {
-    crate::timers::mark_backoff_eligible();
     let rows = with_client(pool, |c| {
         Ok(c.query(
             &format!(
@@ -736,9 +715,6 @@ pub fn publish_completed(
             &[&batch],
         )?)
     })?;
-    if !rows.is_empty() {
-        crate::timers::note_work();
-    }
     let mut published = 0;
     for r in &rows {
         let id: String = r.try_get(0)?;

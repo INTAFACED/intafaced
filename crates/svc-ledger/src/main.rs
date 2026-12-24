@@ -19,7 +19,7 @@ use service_kit::telemetry::{Logger, Telemetry};
 use service_kit::tokens::TokenConfig;
 
 use svc_ledger::approval::{self, Approvals};
-use svc_ledger::boot::{self, OUTBOX_IDLE_MAX_MS, OUTBOX_RECOVER_MS, OutboxWait, Relay};
+use svc_ledger::boot::{self, OUTBOX_RECOVER_MS, Relay};
 use svc_ledger::clock::system_ms;
 use svc_ledger::controls::sources::{self, OpenItemsSource, Signer, Sources};
 use svc_ledger::db::{self, Store};
@@ -330,46 +330,12 @@ fn serve(
 }
 
 fn outbox_timer(store: &Store, relays: &[&dyn Relay], stop: &AtomicBool, log: &Logger) {
-    let base = Duration::from_millis(OUTBOX_RECOVER_MS);
-    let max_wait = Duration::from_millis(OUTBOX_IDLE_MAX_MS);
-    let mut current = base;
-    let mut idle_streak: u32 = 0;
-    let mut seen_epoch = boot::outbox_epoch();
-    loop {
-        let wakeable = current > base;
-        match boot::wait_outbox(current, stop, wakeable, &mut seen_epoch) {
-            OutboxWait::Stopped => return,
-            OutboxWait::Woken => {
-                idle_streak = 0;
-                current = base;
-            }
-            OutboxWait::Elapsed => {}
-        }
-        let before_epoch = boot::outbox_epoch();
-        match boot::recover_outbox(store, relays) {
-            Ok(0) => {
-                idle_streak = idle_streak.saturating_add(1);
-                if idle_streak >= 2 {
-                    current = current.saturating_mul(2).min(max_wait);
-                } else {
-                    current = base;
-                }
-                seen_epoch = before_epoch;
-            }
-            Ok(_) => {
-                idle_streak = 0;
-                current = base;
-                seen_epoch = boot::outbox_epoch();
-            }
-            Err(e) => {
-                log.error(
-                    vec![("err", Json::str(failed(&e)))],
-                    "ledger outbox recover failed",
-                );
-                idle_streak = 0;
-                current = base;
-                seen_epoch = boot::outbox_epoch();
-            }
+    while wait(Duration::from_millis(OUTBOX_RECOVER_MS), stop) {
+        if let Err(e) = boot::recover_outbox(store, relays) {
+            log.error(
+                vec![("err", Json::str(failed(&e)))],
+                "ledger outbox recover failed",
+            );
         }
     }
 }

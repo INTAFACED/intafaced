@@ -1013,7 +1013,11 @@ registerBusinessDirectoryRoutes(app, {
   installRawBody: false,
 });
 
-registerHolderNameCheck(app, { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, details: customerDetails });
+registerHolderNameCheck(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  details: { holderNameCheck: (input) => customerDetails.holderNameCheck(input, shortcuts.openLevel) },
+});
 
 registerClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, closure });
 registerGraceClosureFinalize(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, controls: founderControls });

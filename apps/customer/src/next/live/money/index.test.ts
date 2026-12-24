@@ -21,7 +21,7 @@ const w = vi.hoisted(() => {
     readings: new Map<string, ReturnType<typeof store<unknown>>>(),
     userId: store<string | null>('ann'),
     listing: store<unknown>(null),
-    venueStatus: store<{ up: unknown; closed: string | null }>({ up: null, closed: null }),
+    venueStatus: store<{ up: unknown; closed: string | null; asking?: true }>({ up: null, closed: null }),
     owner: store<{ address: string | null; unknown: boolean }>({ address: '0xann', unknown: false }),
     walletNow: store<unknown>(null),
     tickers: {} as Record<string, unknown>,
@@ -138,6 +138,35 @@ describe('whose money it is', () => {
     ]);
   });
 
+  // Catches: $298,739 on Home for $313,002, as long as the page was open: the network answered before the exchange did, so the dollars in the wallet
+  // went by their contract's own name, which has no price.
+  it('counts the dollars in the wallet whichever of the exchange and the network answers first', async () => {
+    account('0xann', 'ann', '1000');
+    const token = `0x${'33'.repeat(20)}`;
+    w.answers.set(
+      'next-money-pools:ann',
+      ok({ tokens: [{ address: token, name: 'Test dollar', symbol: 'TESTUSD', decimals: 6 }], pairs: [] }),
+    );
+    const lies = (symbol: string) => ok({ rows: [{ symbol, token, amount: '200' }], unread: [] });
+    w.answers.set('wallet', lies('TESTUSD'));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const wallets = () => [...w.readings.keys()].filter((key) => key.startsWith('next-wallet:'));
+
+    w.venueStatus.set({ up: null, closed: null, asking: true });
+    const money = await import('./index');
+    expect(money.have.read().is).toBe('loading');
+    expect(wallets()).toEqual([]);
+
+    // the exchange said that it takes nothing now, and then that it does: what was read in between isn't the answer
+    w.venueStatus.set({ up: null, closed: 'Trading is switched off here.' });
+    money.ownAccount.read();
+    w.answers.set('wallet', lies('USDC'));
+    const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    w.venueStatus.set({ up: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, closed: null });
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1200' } });
+    expect(wallets()).toHaveLength(2);
+  });
+
   // Catches: one screen that counts only the side for futures beside another that counts both, under one word; and money that lies on the side for
   // coins told as something the exchange keeps back.
   it('counts both sides of a standard account as one sum, and says which part buys coins', async () => {
@@ -246,6 +275,10 @@ describe('whose money it is', () => {
         fees: '-1.7073',
         by: [{ asset: 'BTC', where: 'trading', made: '14.16', exact: '14.15635', had: '1800' }],
       },
+    });
+    // the trading account with its coins says the same, where its dollars alone fell by what the coin cost (#17483)
+    expect(then.change('1D', 'place').read()).toMatchObject({
+      value: { from: '10000', to: '10014.15635', deposits: '0', withdrawals: '0', trading: '0', coins: '15.86365', fees: '-1.7073' },
     });
     const own = then.holdings.read();
     expect('value' in own && own.value.map(({ asset, day }) => [asset, day])).toEqual([

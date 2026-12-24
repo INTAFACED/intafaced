@@ -121,17 +121,7 @@ const WarnedRow = z.object({
   warned_at: z.date(),
 });
 
-const EMPTY_CACHE_MS = 30_000;
-const dailyLossEpoch = new WeakMap<Sql, number>();
-
-function bumpDailyLossEpoch(sql: Sql): void {
-  dailyLossEpoch.set(sql, (dailyLossEpoch.get(sql) ?? 0) + 1);
-}
-
 export class SqlDailyLossLimitStore implements DailyLossLimitStore {
-  private readonly emptyBlocking = new Map<string, { until: number; atMs: number; epoch: number }>();
-  private readonly earliestPendingBlockingMs = new Map<string, number>();
-
   constructor(private readonly sql: Sql) {}
 
   async noteWarned({ userId, venueId, owner }: DailyLossKey, orders: readonly DailyLossWarnedOrder[]) {
@@ -170,8 +160,6 @@ export class SqlDailyLossLimitStore implements DailyLossLimitStore {
   }
 
   async noteReached({ userId, venueId, owner }: DailyLossKey, at: Date, since: Date) {
-    this.emptyBlocking.delete(venueId);
-    bumpDailyLossEpoch(this.sql);
     const rows = ReachedRow.array().parse(
       await this.sql`
       UPDATE trade.user_venue_daily_loss_limits
@@ -183,39 +171,17 @@ export class SqlDailyLossLimitStore implements DailyLossLimitStore {
   }
 
   async blocking(venueId: string, now: Date) {
-    const epoch = dailyLossEpoch.get(this.sql) ?? 0;
-    const wall = Date.now();
-    const nowMs = now.getTime();
-    const pendingAt = this.earliestPendingBlockingMs.get(venueId) ?? Number.POSITIVE_INFINITY;
-    const cached = this.emptyBlocking.get(venueId);
-    if (
-      cached &&
-      cached.epoch === epoch &&
-      wall < cached.until &&
-      nowMs < pendingAt &&
-      nowMs >= cached.atMs &&
-      nowMs - cached.atMs < EMPTY_CACHE_MS
-    ) {
-      return [];
-    }
     const rows = Row.array().parse(
       await this.sql`
       SELECT * FROM trade.user_venue_daily_loss_limits
       WHERE venue_id = ${venueId}
         AND CASE WHEN pending AND pending_effective_at <= ${now} THEN pending_mode ELSE mode END = 'blocking'`,
     );
-    if (rows.length === 0 && (dailyLossEpoch.get(this.sql) ?? 0) === epoch) {
-      this.emptyBlocking.set(venueId, { until: Date.now() + EMPTY_CACHE_MS, atMs: nowMs, epoch });
-    } else {
-      this.emptyBlocking.delete(venueId);
-    }
     return rows.map(recordOf);
   }
 
   async update(key: DailyLossKey, fn: (current: DailyLossRecord | null) => DailyLossRecord) {
-    this.emptyBlocking.delete(key.venueId);
-    bumpDailyLossEpoch(this.sql);
-    const saved = await this.sql.begin(async (tx) => {
+    return this.sql.begin(async (tx) => {
       const locked = Row.array().parse(
         await tx`
         SELECT * FROM trade.user_venue_daily_loss_limits
@@ -248,14 +214,6 @@ export class SqlDailyLossLimitStore implements DailyLossLimitStore {
       if (!row) throw new Error('trade.user_venue_daily_loss_limits: the save returned no row');
       return recordOf(row);
     });
-    if (saved.pending?.terms?.mode === 'blocking') {
-      const at = saved.pending.effectiveAt.getTime();
-      const prev = this.earliestPendingBlockingMs.get(key.venueId) ?? Number.POSITIVE_INFINITY;
-      if (at < prev) this.earliestPendingBlockingMs.set(key.venueId, at);
-    }
-    this.emptyBlocking.delete(key.venueId);
-    bumpDailyLossEpoch(this.sql);
-    return saved;
   }
 }
 
@@ -272,7 +230,6 @@ export function ageDailyLossLimit(sql: Sql) {
           RETURNING pending_effective_at`,
     );
     const row = rows[0];
-    if (row) bumpDailyLossEpoch(sql);
     return row ? { pendingEffectiveAt: row.pending_effective_at.toISOString() } : null;
   };
 }

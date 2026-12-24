@@ -88,7 +88,9 @@ import { homeTermsAt, requestLane } from '@intafaced/venue-hyperliquid';
 import {
   atLeastZero,
   bookFill,
+  coinHoldsOf,
   entryPriceOf,
+  freeCoin,
   holdsOf,
   hourOf,
   HOUR_MS,
@@ -342,7 +344,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       symbol: coinSymbol(m.coin),
       kind: 'spot',
       marginBalance: null,
-      timeInForce: ['IOC'],
+      timeInForce: ['GTC', 'IOC', 'ALO'],
       marginModes: [],
       maxLeverageBps: null,
       makerFeeBps: rates?.makerFeeBps ?? { known: false },
@@ -619,20 +621,26 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     { intent, coin }: { readonly intent: PlaceUserOrderIntent; readonly coin: string },
   ): VenueOrderPreview {
     const { side, price, amount } = intent;
-    const takes = walkBook((side === 'buy' ? m.book?.asks : m.book?.bids) ?? [], { side, limit: price, size: amount }, new Map());
-    const sumBy = (of: (t: Level) => Amount) => takes.reduce((sum, t) => add(sum, of(t)), ZERO);
+    const against = (side === 'buy' ? m.book?.asks : m.book?.bids) ?? [];
+    const takes = intent.timeInForce === 'ALO' ? [] : walkBook(against, { side, limit: price, size: amount }, new Map());
+    const sumBy = (of: (t: Level) => Amount, over: readonly Level[] = takes) => over.reduce((sum, t) => add(sum, of(t)), ZERO);
     const filled = sumBy((t) => t.size);
     const { coinTaker, coinMaker } = tierAt(volumeOf(state.volume, this.clock()));
-    const venueFee =
-      side === 'buy' ? sumBy((t) => feeOn(t.size, coinTaker, COIN_UNIT)) : sumBy((t) => feeOn(mul(t.price, t.size), coinTaker));
+    // What waits is counted as filled at its own price, with the fee of one that waited.
+    const later = intent.timeInForce === 'IOC' || filled === amount ? [] : [{ price, size: sub(amount, filled) }];
+    const feeAt = (bps: Amount) => (t: Level) => (side === 'buy' ? feeOn(t.size, bps, COIN_UNIT) : feeOn(mul(t.price, t.size), bps));
+    const venueFee = add(sumBy(feeAt(coinTaker)), sumBy(feeAt(coinMaker), later));
     const builderBps = intent.builderFee?.feeBps ?? ZERO;
     return {
       symbol: intent.symbol,
       kind: 'spot',
       lock: side === 'buy' ? { asset: ASSET, amount: mul(price, amount, 'ceil') } : { asset: coin, amount },
-      role: 'taker',
+      role: filled === ZERO && later.length > 0 ? 'maker' : 'taker',
       venueFee: { known: true, value: { asset: side === 'buy' ? coin : ASSET, amount: venueFee } },
-      builderFee: { known: true, value: { asset: ASSET, amount: sumBy((t) => feeOn(mul(t.price, t.size), builderBps)) } },
+      builderFee: {
+        known: true,
+        value: { asset: ASSET, amount: sumBy((t) => feeOn(mul(t.price, t.size), builderBps), [...takes, ...later]) },
+      },
       rates: { makerFeeBps: { known: true, value: coinMaker }, takerFeeBps: { known: true, value: coinTaker } },
       fill: {
         known: true,
@@ -900,7 +908,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   private act(tx: AccountChange, intent: VenueIntent, nonce: string): VenueSubmitOutcome {
     this.checkIntent(tx.state, intent, true);
-    const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, holdsOf(tx.state, this.marketOf));
+    const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, this.holdsIn(tx.state));
     switch (intent.kind) {
       case 'place_order':
         return this.accepted(seen(this.placeOrder(tx, intent).order));
@@ -1047,6 +1055,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   // The account
 
+  /** What each resting order keeps aside, in its own `lockedAsset`: dollars, or the coin a sale is about. */
+  private holdsIn(s: AccountState): ReadonlyMap<string, Amount> {
+    return new Map([...holdsOf(s, this.marketOf), ...coinHoldsOf(s)]);
+  }
+
   private shown(order: UserVenueOrder, holds: ReadonlyMap<string, Amount>): UserVenueOrder {
     return { ...order, locked: holds.get(String(order.venueClientOrderId ?? order.venueOrderId)) ?? ZERO };
   }
@@ -1067,7 +1080,10 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const marginFor = positions.length > 0 && locked > ZERO ? { amount: lockedBy.margin, positions } : undefined;
     const coins = [...s.coins]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([asset, amount]): UserVenueBalance => ({ asset, free: amount, locked: ZERO, total: amount }));
+      .map(([asset, total]): UserVenueBalance => {
+        const free = freeCoin(s, asset);
+        return { asset, free, locked: sub(total, free), total };
+      });
     return this.priced(s, [{ asset: ASSET, free, locked, total, lockedBy, ...(marginFor ? { marginFor } : {}) }, ...coins]);
   }
 
@@ -1152,7 +1168,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     const s = this.of(account);
-    const holds = holdsOf(s, this.marketOf);
+    const holds = this.holdsIn(s);
     return this.asOf([...s.orders.values()].sort((a, b) => a.seq - b.seq).map((o) => this.shown(o.order, holds)));
   }
 
@@ -1160,13 +1176,13 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const s = this.of(account);
     const id = String(cloid).toLowerCase();
     const live = s.orders.get(id);
-    if (live) return this.asOf(this.shown(live.order, holdsOf(s, this.marketOf)));
+    if (live) return this.asOf(this.shown(live.order, this.holdsIn(s)));
     return this.asOf(this.store.order(s.no, id)?.order ?? null);
   }
 
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
     const s = this.of(account);
-    const holds = holdsOf(s, this.marketOf);
+    const holds = this.holdsIn(s);
     const read = () =>
       this.store.orderHistory(s.no, ORDERS_KEPT_IN_HISTORY).map((r) => ({ placedAt: r.placedAt, order: this.shown(r.order, holds) }));
     return this.asOf(this.store.orderLists.list(s.no, [...holds].join(), read));

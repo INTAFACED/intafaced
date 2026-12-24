@@ -6,7 +6,7 @@ n=0
 for ref in ${1//,/ }; do
   n=$((n + 1))
   sha=$(git rev-parse --verify -q "origin/$ref^{commit}" || git rev-parse --verify "$ref^{commit}")
-  git checkout -q "$sha" -- apps/customer
+  git restore --source="$sha" --staged --worktree -- apps/customer
   bash tooling/ruler/front.sh "$n-$(tr -c 'a-zA-Z0-9\n' - <<<"$ref")" "${2:-}"
-  git checkout -q HEAD -- apps/customer
+  git restore --source=HEAD --staged --worktree -- apps/customer
 done

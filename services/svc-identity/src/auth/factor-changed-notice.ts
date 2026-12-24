@@ -18,12 +18,6 @@ export function endOtherSignIns(actor: { readonly sessionId?: string | undefined
   return actor.sessionId ? { endAllBut: actor.sessionId } : { endNone: 'no_sign_in_named' };
 }
 
-const FACTOR_EVENT_EMPTY_CACHE_MS = 15_000;
-const TX_SETTLE_GUARD_MS = 2_000;
-let factorEventDirtyEpoch = 0;
-let factorEventLastWriteAt = 0;
-const factorEventEmptyBySql = new WeakMap<Sql, { until: number; epoch: number }>();
-
 export async function recordFactorChange(
   tx: Sql | TransactionSql,
   input: {
@@ -47,8 +41,6 @@ export async function recordFactorChange(
     VALUES (${input.userId}, ${key}, ${input.change}, ${input.now}, ${input.trustedDeviceId ?? null})
     ON CONFLICT (notice_key) DO NOTHING
   `;
-  factorEventDirtyEpoch += 1;
-  factorEventLastWriteAt = Date.now();
   if (input.mail !== false && user?.email && user.email_verified_at) {
     await tx`
       INSERT INTO mail_outbox (flow_id, user_id, dedupe_key, body_hash, purpose, recipient, code, detail, expires_at, status, created_at)
@@ -77,20 +69,9 @@ export interface SecurityFactorRelayDeps {
 }
 
 export async function relaySecurityFactorEvents(deps: SecurityFactorRelayDeps, limit = 50): Promise<number> {
-  const cached = factorEventEmptyBySql.get(deps.sql);
-  if (cached && cached.epoch === factorEventDirtyEpoch && Date.now() < cached.until) return 0;
-  const startEpoch = factorEventDirtyEpoch;
   const due = await deps.sql<Array<{ id: string }>>`
     SELECT id FROM security_factor_events WHERE published_at IS NULL ORDER BY created_at, id LIMIT ${limit}
   `;
-  if (due.length === 0) {
-    const doneMs = Date.now();
-    if (startEpoch === factorEventDirtyEpoch && doneMs - factorEventLastWriteAt >= TX_SETTLE_GUARD_MS) {
-      factorEventEmptyBySql.set(deps.sql, { until: doneMs + FACTOR_EVENT_EMPTY_CACHE_MS, epoch: startEpoch });
-    }
-    return 0;
-  }
-  factorEventEmptyBySql.delete(deps.sql);
   let published = 0;
   for (const { id } of due) {
     const sent = await deps.sql.begin(async (tx) => {

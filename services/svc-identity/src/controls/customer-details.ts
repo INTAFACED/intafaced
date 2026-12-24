@@ -27,6 +27,7 @@ import {
 } from '@intafaced/contracts/account-controls';
 import { holderNameCheckInputSchema } from '@intafaced/contracts/identity';
 import { decryptDocument, encryptDocument } from '../kyc/document-crypto.js';
+import { nameGivenAtSignUp } from '../kyc/open-level.js';
 import { FounderControlError, type FounderControls, type UserRow } from './founder-controls.js';
 
 type DetailsRefusal = Extract<CustomerDetailsResult, { outcome: 'refused' }>['code'];
@@ -337,7 +338,8 @@ export class CustomerDetailsDesk {
     });
   }
 
-  async holderNameCheck(raw: HolderNameCheckInput): Promise<HolderNameCheck | null> {
+  /** `openLevel` is the beta with TEST money (`betaShortcuts().openLevel`): the name given at sign-up counts until staff verify one. */
+  async holderNameCheck(raw: HolderNameCheckInput, openLevel: 'full' | null = null): Promise<HolderNameCheck | null> {
     const input = holderNameCheckInputSchema.parse(raw);
     const userId = input.userId.toLowerCase();
     const [row] = await this.sql<Array<Partial<Sealed> & { live: boolean }>>`
@@ -347,7 +349,9 @@ export class CustomerDetailsDesk {
     if (!row) return null;
     if (!row.live) return { userId, outcome: 'inactive' };
     if (!this.key) return { userId, outcome: 'unconfigured' };
-    const legalName = row.ciphertext ? this.unseal(row as Sealed, customerDetailsSchema).legalName : null;
+    const legalName =
+      (row.ciphertext ? this.unseal(row as Sealed, customerDetailsSchema).legalName : null) ??
+      (await nameGivenAtSignUp(this.sql, { userId, key: this.key, openLevel }));
     const verified = legalName === null ? '' : holderNameKey(legalName);
     if (verified === '') return { userId, outcome: 'unverified' };
     return { userId, outcome: holderNameKey(input.name) === verified ? 'match' : 'mismatch' };
