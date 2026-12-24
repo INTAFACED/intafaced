@@ -139,12 +139,6 @@ const OLD_FRONT = /\/src\/app\/old-front\.tsx$/;
 const NEXT_FRONT = /\/src\/next\/boot\.tsx$/;
 const PAGE = /\/src\/main\.tsx$/;
 const DOOR = /\/src\/app\/next-door\.ts$/;
-const HOME_SCREEN = /\/src\/features\/home\/screen\/index\.tsx$/;
-const DESK_SHELL = /\/src\/features\/trade\/screen\/perps\/DeskShell\.tsx$/;
-const FUTURES_SCREEN = /\/src\/features\/trade\/screen\/futures\/index\.tsx$/;
-const MONEY_SCREEN = /\/src\/features\/money\/screen\/index\.tsx$/;
-const PROTOCOL_ROUTES = /\/src\/features\/protocol\/ProtocolRoutes\.tsx$/;
-const SKIP_ROOM_GROUP = /\.css(?:\?|$)|\/node_modules\/lightweight-charts\//;
 
 /** What the old front loads at its start: its sheets, and its scripts with those they import. */
 function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scripts: string[] } {
@@ -164,20 +158,36 @@ function oldFrontFiles(bundle: Rolldown.OutputBundle): { sheets: string[]; scrip
 }
 
 /**
+ * The way from the new front to the old one, file by file, or null when no file of the new front loads the old one, not even
+ * later. Two fronts in one page are two sign-ins, and each one's renewal ends the other's: every order is refused.
+ */
+export function wayToTheOldFront(bundle: Rolldown.OutputBundle): string[] | null {
+  const holds = (name: string, front: RegExp) => {
+    const file = bundle[name];
+    return file?.type === 'chunk' && file.moduleIds.some((id) => front.test(id));
+  };
+  const from = new Map<string, string | null>();
+  for (const name of Object.keys(bundle)) if (holds(name, NEXT_FRONT)) from.set(name, null);
+  // a Map also walks what is added on the way
+  for (const name of from.keys()) {
+    if (holds(name, OLD_FRONT)) {
+      const way: string[] = [];
+      for (let at: string | null | undefined = name; at; at = from.get(at)) way.unshift(at);
+      return way;
+    }
+    const file = bundle[name];
+    if (file?.type !== 'chunk') continue;
+    for (const next of [...file.imports, ...file.dynamicImports]) if (!from.has(next)) from.set(next, name);
+  }
+  return null;
+}
+
+/**
  * One file for what the old front starts with, as before the new one existed, and one for what both fronts start with,
  * so that opening the new front never brings an old module or sheet along.
  */
 export function frontChunks(): Rolldown.CodeSplittingGroup[] {
-  type Graph = {
-    old: Set<string>;
-    next: Set<string>;
-    home: Set<string>;
-    desk: Set<string>;
-    money: Set<string>;
-    protocol: Set<string>;
-    entries: Set<string>;
-  };
-  let graph: Graph | null = null;
+  let starts: { old: Set<string>; next: Set<string> } | null = null;
   const reach = (from: string, ctx: Rolldown.ChunkingContext, later = false) => {
     const seen = new Set<string>();
     const queue = [from];
@@ -189,86 +199,34 @@ export function frontChunks(): Rolldown.CodeSplittingGroup[] {
     }
     return seen;
   };
-  const resolve = (id: string, ctx: Rolldown.ChunkingContext): Graph | null => {
-    if (!graph) {
+  const both = (id: string, ctx: Rolldown.ChunkingContext): boolean | null => {
+    if (!starts) {
       const roots = new Map<string, string>();
       const seen = new Set<string>();
       const queue = [id];
-      // Walk the connected module graph once to locate both fronts and the main old-front room entries.
-      for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+      // any module leads back to the page's entry through its importers, and from there to both fronts
+      for (let at = queue.pop(); at !== undefined && roots.size < 4; at = queue.pop()) {
         if (seen.has(at)) continue;
         seen.add(at);
         if (OLD_FRONT.test(at)) roots.set('old', at);
         if (NEXT_FRONT.test(at)) roots.set('next', at);
         if (PAGE.test(at)) roots.set('page', at);
         if (DOOR.test(at)) roots.set('door', at);
-        if (HOME_SCREEN.test(at)) roots.set('home', at);
-        if (DESK_SHELL.test(at)) roots.set('desk', at);
-        if (FUTURES_SCREEN.test(at)) roots.set('futures', at);
-        if (MONEY_SCREEN.test(at)) roots.set('money', at);
-        if (PROTOCOL_ROUTES.test(at)) roots.set('protocol', at);
         const info = ctx.getModuleInfo(at);
-        queue.push(
-          ...(info?.importers ?? []),
-          ...(info?.dynamicImporters ?? []),
-          ...(info?.importedIds ?? []),
-          ...(info?.dynamicallyImportedIds ?? []),
-        );
+        queue.push(...(info?.importers ?? []), ...(info?.dynamicImporters ?? []), ...(info?.dynamicallyImportedIds ?? []));
       }
       // asked first about something no front leads to (the page's own HTML): leave it, and look again at the next one
-      if (!roots.has('old') || !roots.has('next') || !roots.has('page') || !roots.has('door')) return null;
-      const set = (name: string, later = false) => {
-        const root = roots.get(name);
-        return root ? reach(root, ctx, later) : new Set<string>();
-      };
-      const entries = new Set<string>();
-      for (const name of ['home', 'desk', 'futures', 'money', 'protocol']) {
-        const root = roots.get(name);
-        if (root) entries.add(root);
-      }
+      if (roots.size < 4) return null;
+      const set = (name: string, later = false) => (roots.has(name) ? reach(roots.get(name)!, ctx, later) : new Set<string>());
       // The page's own start and the door that asks the server run without the old front too. So does whatever the new front
       // fetches later: a file of its own that leaned on the old front's start would draw the old front over it.
-      graph = {
-        old: set('old'),
-        next: new Set([...set('next', true), ...set('page'), ...set('door')]),
-        home: set('home'),
-        desk: new Set([...set('desk'), ...set('futures')]),
-        money: set('money'),
-        protocol: set('protocol'),
-        entries,
-      };
+      starts = { old: set('old'), next: new Set([...set('next', true), ...set('page'), ...set('door')]) };
     }
-    return graph;
-  };
-  const roomGroup = (id: string, ctx: Rolldown.ChunkingContext): string | null => {
-    const g = resolve(id, ctx);
-    if (!g || g.old.has(id) || g.next.has(id) || g.entries.has(id) || SKIP_ROOM_GROUP.test(id)) return null;
-    const inHome = g.home.has(id);
-    const inDesk = g.desk.has(id);
-    const inMoney = g.money.has(id);
-    const inProtocol = g.protocol.has(id);
-    if (inHome && inDesk) return 'home-desk-shared';
-    if (inDesk && !inHome && !inMoney && !inProtocol) return 'desk-room';
-    if (inHome && !inDesk && !inMoney && !inProtocol) return 'home-room';
-    if (inHome && inMoney && !inDesk && !inProtocol) return 'home-money-shared';
-    return null;
+    return starts.old.has(id) ? starts.next.has(id) : null;
   };
   return [
-    {
-      name: (id, ctx) => {
-        const g = resolve(id, ctx);
-        return g && g.old.has(id) && g.next.has(id) ? 'both-fronts' : null;
-      },
-      priority: 20,
-    },
-    {
-      name: (id, ctx) => {
-        const g = resolve(id, ctx);
-        return g && g.old.has(id) && !g.next.has(id) ? 'entry-core' : null;
-      },
-      priority: 10,
-    },
-    { name: roomGroup, priority: 6 },
+    { name: (id, ctx) => (both(id, ctx) === true ? 'both-fronts' : null), priority: 20 },
+    { name: (id, ctx) => (both(id, ctx) === false ? 'entry-core' : null), priority: 10 },
   ];
 }
 
@@ -285,6 +243,8 @@ export function homeBoot(small: (script: string) => string = (script) => script)
       const { sheets, scripts } = oldFrontFiles(bundle);
       const isApp = Object.values(bundle).some((chunk) => chunk.type === 'chunk' && chunk.moduleIds.some((id) => PAGE.test(id)));
       if (isApp && scripts.length === 0) return this.error('home-boot: no file holds the old front');
+      const way = wayToTheOldFront(bundle);
+      if (way) return this.error(`home-boot: opening the new front would start the old one too: ${way.join(' -> ')}`);
       const source = small(bootScript(sheets.map((name) => base + name)));
       const fileName = `assets/boot-${createHash('sha256').update(source).digest('hex').slice(0, 10)}.js`;
       this.emitFile({ type: 'asset', fileName, source });
