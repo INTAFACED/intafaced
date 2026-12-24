@@ -44,7 +44,9 @@ export async function lastThatSays(before, failingIn) {
 export const newlyFailing = (red, before) => {
   if (!red) return [{ what: 'the run ended before it could say what fails' }];
   const known = new Set(before.map((f) => f.what));
-  return red.filter((f) => !known.has(f.what));
+  // A walk that never ran says nothing new while its file still fails what it failed before.
+  const files = new Set(red.filter((f) => f.file && known.has(f.what)).map((f) => f.file));
+  return red.filter((f) => !known.has(f.what) && !(f.skipped && files.has(f.file)));
 };
 
 /** The pull requests whose squash commits came in between the two runs. */
@@ -154,7 +156,7 @@ async function failingIn(repo, run) {
       return reds.length ? reds : null;
     }
     return [
-      ...said.failed.map((r) => ({ what: nameOf(r), why: r.why })),
+      ...said.failed.map((r) => ({ what: nameOf(r), why: r.why, file: r.file, skipped: r.state === 'skipped' })),
       ...said.missing.map((f) => ({ what: `${f} did not run`, why: 'its machine sent no report' })),
       ...untested.map((step) => ({ what: `${step} has no walk`, why: 'it is on the launch list' })),
     ];
