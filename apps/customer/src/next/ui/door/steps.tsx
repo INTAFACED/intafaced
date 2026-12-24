@@ -152,7 +152,7 @@ function Fresh({ at, enter, turn, brings }: AtName & { brings: boolean }): JSX.E
   return (
     <form onSubmit={submit(() => void (busy || give({ do: 'send a code', to: email })))}>
       <Head title="Create your account">
-        {at.invite ? at.invite.words : brings ? 'What you just read is yours to trade then, in play money.' : 'A minute, and you are in.'}
+        {at.invite ? at.invite.words : brings ? 'What you just read becomes yours to trade.' : 'A minute, and you are in.'}
       </Head>
       <NameField
         label="Email"
