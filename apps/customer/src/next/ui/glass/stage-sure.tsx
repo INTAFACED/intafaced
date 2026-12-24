@@ -3,7 +3,7 @@ import { timeWords } from '../columns/locale.ts';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, stopOf, targetOf } from '../../base/exits.ts';
+import { AHEAD_FOOT, STOP_SAYS, aheadAt, atStop, endsAt, stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
@@ -284,6 +284,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
       );
   };
   const v = r?.preview,
+    ends = endsAt(v, (x) => priced(m, x)),
     own = v ? marginRows(m, v) : null,
     tops = v ? topUpRows(draft, m, v) : null,
     cuts = useCuts(draft, v),
@@ -380,9 +381,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
             </>
           ) : (
             <>
-              {v.liquidation.after || v.noLiquidationAfter ? (
-                <Tell name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Tell>
-              ) : null}
+              {ends ? <Tell name="Liquidation">{ends}</Tell> : null}
               <div className="tell head">
                 <span>Your trading account</span>
                 <small>now</small>
