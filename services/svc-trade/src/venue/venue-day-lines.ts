@@ -13,13 +13,10 @@ const DAY_MS = 24 * HOUR_MS;
 const WEEK_HOURS = 7 * 24 + 3;
 /** Ninety days ago, and the day before it, in which that moment may lie. */
 const KEPT_DAYS = 92;
-/** The practice exchange holds a little more than this of every market already, so the first page costs it no read. */
-const FIRST_PAGE_DAYS = 400;
-const PAGE_DAYS = 720;
+/** External: bitcoin was first traded on Hyperliquid on 26 February 2023. No market there has a day before this. */
+const FIRST_DAY_MS = Date.UTC(2023, 0, 1);
 /** A market that began today has no day yet, and one the exchange didn't answer for waits its turn. */
 const RETRY_DAYS_MS = 5 * 60_000;
-/** A page whose first month holds nothing reaches back to before the market began. */
-const BEFORE_IT_BEGAN_MS = 30 * DAY_MS;
 const LISTED_TTL_MS = 60_000;
 const RETRY_MS = 30_000;
 /** The candles are hourly, so a line is read again only after this. */
@@ -135,16 +132,14 @@ export function pastOf(known: Past | undefined, days: readonly Candle[], now: nu
  * a pace: those never read first, the most traded of them first, then those whose home exchange has closed since, then the
  * oldest, and nothing while every line is fresh. The price at that close comes from the same read, which reaches back to it.
  *
- * The same pace reads every market's days: all of them once, a page at a time, and after that only the day that just ended. When a
- * line and a page of days are both due they take turns, so a pace never costs more than one read.
+ * The same pace reads every market's days: all of them once, in one read of at most about 45 units, and after that only the day that
+ * just ended. When a line and the days are both due they take turns, so a pace never costs more than one read.
  */
 export class VenueDayLines implements DayLinesReader {
   private venueId: string | null = null;
   private lines = new Map<string, KeptLine>();
   private readonly tried = new Map<string, number>();
   private readonly triedDays = new Map<string, number>();
-  /** The pages of a market's days read so far. What is known of it is kept only once they reach its first day. */
-  private readonly pages = new Map<string, { today: number; days: readonly Candle[] }>();
   private daysLast = false;
   private listed: { at: number; symbols: readonly string[]; closedAt: ReadonlyMap<string, Date> } | null = null;
 
@@ -203,40 +198,15 @@ export class VenueDayLines implements DayLinesReader {
     const today = Math.floor(at / DAY_MS) * DAY_MS;
     this.triedDays.set(symbol, at);
     const known = this.lines.get(symbol)?.here;
-    const days = known ? await this.lastDays(symbol, (today - this.endOfDays(symbol)) / DAY_MS + 1) : await this.nextPage(symbol, today);
-    if (days === null) return void this.triedDays.delete(symbol);
-    const past = pastOf(known, days, at);
+    // and today, which isn't over yet and is left out
+    const limit = (today - (known ? this.endOfDays(symbol) : FIRST_DAY_MS)) / DAY_MS + 1;
+    const days = await this.deps.door.marketCandles({ symbol, interval: '1d', limit });
+    const past = pastOf(known, days.value, at);
     const line = this.lines.get(symbol);
     if (!past || !line || this.venueId === null) return;
     const kept = { ...line, here: past };
     this.lines.set(symbol, kept);
     await this.deps.store.save(this.venueId, symbol, kept);
-  }
-
-  private async lastDays(symbol: string, limit: number): Promise<readonly Candle[]> {
-    return (await this.deps.door.marketCandles({ symbol, interval: '1d', limit })).value;
-  }
-
-  /** Reads one page further back, and gives every day of the market once a page reaches the first. */
-  private async nextPage(symbol: string, today: number): Promise<readonly Candle[] | null> {
-    // A page read before midnight holds a day that wasn't over yet, so the next day begins again.
-    const read = this.pages.get(symbol);
-    const have = read?.today === today ? read.days : [];
-    const openBefore = have[0]?.openAt;
-    const page = openBefore
-      ? (await this.deps.door.marketCandles({ symbol, interval: '1d', limit: PAGE_DAYS, openBefore })).value.filter(
-          (c) => c.openAt < openBefore,
-        )
-      : await this.lastDays(symbol, FIRST_PAGE_DAYS);
-    const days = [...page, ...have];
-    const from = openBefore ? openBefore.getTime() - PAGE_DAYS * DAY_MS : today + DAY_MS - FIRST_PAGE_DAYS * DAY_MS;
-    const first = page[0];
-    if (first && first.baseVolume > 0n && first.openAt.getTime() - from < BEFORE_IT_BEGAN_MS) {
-      this.pages.set(symbol, { today, days });
-      return null;
-    }
-    this.pages.delete(symbol);
-    return days;
   }
 
   private async readLine(next: string, closed: Date | undefined, at: number): Promise<void> {
@@ -293,7 +263,6 @@ export class VenueDayLines implements DayLinesReader {
     const [markets, tickers] = await Promise.all([this.deps.door.markets(), this.deps.door.publicTickers()]);
     if (this.venueId !== markets.venueId) {
       this.lines = new Map(await this.deps.store.all(markets.venueId));
-      this.pages.clear();
       this.venueId = markets.venueId;
     }
     const symbols = markets.value
