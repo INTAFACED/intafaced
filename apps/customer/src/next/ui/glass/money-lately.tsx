@@ -1,9 +1,10 @@
 /** Under the picture: what moved lately, line by line, what every month did, and what trading costs. */
-import { add, isZero } from '../../base/dec.ts';
+import { add, isZero, mul } from '../../base/dec.ts';
 import { useState, type JSX } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import { Face, Sign, cash, day, hour, many, pct, plain, tone, useKnown, useOpen, usePlug, useSize, when } from '../columns/kit.tsx';
+import { numberWords } from '../columns/locale.ts';
 import { Why } from '../columns/state.tsx';
 import { secs } from './money-form.tsx';
 import { Lens, Title } from './parts.tsx';
@@ -17,10 +18,22 @@ const END: Record<string, string> = {
   somebody: 'Somebody',
 };
 export const KIND: Record<string, string> = { deposit: 'in', withdrawal: 'out', transfer: 'between', fee: 'line' };
-/** "0.75 BTC bought at 46,514": the coin itself says more than an arrow. */
-export const coinIn = (l: Line): { asset: string; size: string; way: string; at: string } | null => {
+/** "0.75 BTC bought at 46,514": the coin itself says more than an arrow. `usd`: what was paid or came in, where the line itself has no amount. */
+export const coinIn = (l: Line): { asset: string; size: string; way: string; at: string; usd: Dec | null } | null => {
   const m = /^([\d.,]+) (\S+) (bought|sold) at ([\d.,]+)/.exec(l.words);
-  return m ? { size: m[1]!, asset: m[2]!, way: m[3]!, at: m[4]! } : null;
+  if (m) return { size: m[1]!, asset: m[2]!, way: m[3]!, at: m[4]!, usd: null };
+  // the exchange names the pair, "BTC-USDC bought", with "0.00208 at 48031" under it
+  const pair = /^([^\s-]+)-(?!PERP)\S+ (bought|sold)$/.exec(l.words),
+    did = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
+  return pair && did
+    ? {
+        size: did[1]!,
+        asset: pair[1]!,
+        way: pair[2]!,
+        at: numberWords(Number(did[2]), { maximumFractionDigits: 6 }),
+        usd: l.amount ? null : mul(did[1]!, did[2]!, 'half-up'),
+      }
+    : null;
 };
 export function Lately(): JSX.Element {
   const plug = usePlug(),

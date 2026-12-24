@@ -2,6 +2,7 @@
  * What became of everything since a moment, coins first: one sum, and what it is made of. The parts always add up to it. The card on Home, the page
  * behind it and the answer to "why am I down today" all ask here, so they never say two things.
  */
+import { add, mul, toPixel } from '../../base/dec.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Plug, Range } from '../../plug.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
@@ -38,31 +39,40 @@ export function became(plug: Plug, span: Range, from: number | null, went?: (ass
     then = from === null ? null : ((plug.changeUntil?.(span, from, 'everything') as Split | null | undefined) ?? null);
   if (!all || (from !== null && plug.changeUntil && !then)) return null; // without that moment the sum of the whole span would stand there as if it were theirs
   const of = (k: keyof Split): number => Number(all[k]) - Number(then?.[k] ?? 0),
-    by = new Map<string, { name: string; value: number; day: number | null }>(),
+    start = from ?? Date.now() - SPANS.find(([k]) => k === span)![1],
+    by = new Map<string, { name: string; value: number; day: number | null; since: boolean }>(),
     rows = known(plug.daily?.board?.read())?.rows;
+  /** What a coin did since it was bought has its fee inside, so the same fee doesn't count a second time below. */
+  let inside = 0;
   for (const h of known(plug.holdings.read()) ?? [])
     if (h.asset !== 'USDC' && h.value) {
-      const x = by.get(h.asset) ?? { name: h.name ?? h.asset, value: 0, day: 0 };
+      const x = by.get(h.asset) ?? { name: h.name ?? h.asset, value: 0, day: 0, since: true },
+        b = h.bought && h.bought.at > start ? h.bought : null,
+        day = b ? b.gain : h.day;
       x.value += Number(h.value);
-      x.day = x.day === null || h.day === null ? null : x.day + Number(h.day);
+      x.day = x.day === null || day === null ? null : x.day + Number(day);
+      x.since &&= !!b;
+      if (b) inside += toPixel(add(b.cost, mul(`-${b.price}`, h.amount, 'half-up')));
       by.set(h.asset, x);
     }
   const each = [...by]
     .flatMap(([asset, x]) => {
       const id = known(plug.daily?.asset(asset).read())?.id ?? asset,
         far = from !== null ? (went?.(asset) ?? null) : span === '1W' ? rows?.[id]?.week : span === '1M' ? rows?.[id]?.month : null;
-      if (from === null && span === '1D')
+      if ((from === null && span === '1D') || x.since)
         return x.day === null ? [] : [{ asset, name: x.name, made: x.day, change: x.day / (x.value - x.day || 1) }];
       if (far === null || far === undefined) return [];
       const c = Number(far);
       return [{ asset, name: x.name, made: x.value - x.value / (1 + c), change: c }];
     })
     .sort((a, b) => Math.abs(b.made) - Math.abs(a.made));
-  const coins = of('coins'),
+  const coins = of('coins') - inside,
     trades = of('trading'),
-    costs = of('funding') + of('fees');
+    paid = of('funding') + of('fees') + inside,
+    // sums of floats: what is left of nothing is nothing
+    costs = Math.abs(paid) < 0.005 ? 0 : paid;
   return {
-    made: coins + trades + costs,
+    made: coins + trades + paid,
     each,
     unread: [...by]
       .filter(([a]) => !each.some((x) => x.asset === a))

@@ -179,3 +179,22 @@ it('says that nothing changed, what was paid, or why nobody can say it', () => {
   ] as const)
     expect(asked(dark, line, false)).toMatchObject({ title: `What changed ${span} isn’t known`, topic: { text: [why] } });
 });
+
+// Catches: a coin bought today at −$0.05 beside "Your trades, fees inside −$0.07" under a sum of −$0.05: its fee counted twice, on Home and here.
+it('counts the fee of a coin that was bought today once', () => {
+  const bought = { at: Date.now() - 60_000, price: '50000', cost: '100.07', gain: '-0.05' },
+    held = partial<Holding>({ asset: 'BTC', name: 'Bitcoin', where: 'trading', amount: '0.002', value: '100.02', day: '-0.05', bought }),
+    change = { from: '200', to: '199.95', deposits: '0', withdrawals: '0', trading: '0', coins: '0.02', funding: '0', fees: '-0.07' },
+    plug = (more: Partial<Change>): Plug => ({
+      ...plugWith('100.02', {}),
+      holdings: live([held]),
+      change: () => live(partial<Change>({ ...change, ...more })),
+    });
+  const lines = (more: Partial<Change>): unknown => asked(plug(more), 'why am i down today', false)?.lines.map((l) => [l.words, l.text]);
+  expect(title(plug({}), 'why am i down today')).toBe('You are down $0.05 in 24 hours');
+  expect(lines({})).toEqual([['Bitcoin', '−$0.05']]);
+  expect(lines({ trading: '-3', fees: '-1.07' })).toEqual([
+    ['Bitcoin', '−$0.05'],
+    ['Your trades, fees inside', '−$4.00'],
+  ]);
+});

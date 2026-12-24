@@ -957,6 +957,26 @@ body {
     width: 58px;
   }
 }
+/* on the laptop a coin's name and how much of it there is come before the width of its line */
+@media (min-width: 1701px) and (max-width: 1800px) {
+  .home .have {
+    & .way {
+      width: 72px;
+    }
+    & .n {
+      width: 80px;
+    }
+    & .each {
+      width: 62px;
+    }
+    & .made {
+      width: 74px;
+    }
+    & .far {
+      width: 58px;
+    }
+  }
+}
 @media (max-width: 1700px) {
   .home .have .each {
     display: none;
