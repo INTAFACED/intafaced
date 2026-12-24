@@ -64,6 +64,8 @@ const TRADE_ACCOUNT_TRADES_LIMIT_UNSET = 'trade.account_trades_limit_unset' as c
 const ORDER_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface PrivateRestDeps {
+  /** This process only answers `GET /api/v1/together` (TRADE_PART=reads). */
+  readonly readsOnly?: boolean;
   apiKeyRotation?: ApiKeyRotationClient;
   edgeSecret?: string | undefined;
   edgeTrust?: EdgeTrust;
@@ -649,7 +651,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     regionOf: (req) => contextFrom(req).region,
   });
   attachStatementRoutes(app, deps.statements, requirePrincipal);
-  attachTogether(app, { requirePrincipal });
+  attachTogether(app, { requirePrincipal, readsOnly: deps.readsOnly ?? false });
   attachApiKeyRotationRoutes(app, deps.apiKeyRotation, requirePrincipal);
 
   function tradeAccessDecision(req: FastifyRequest, principal: Principal, kycTier = principal.tier) {

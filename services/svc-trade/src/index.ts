@@ -66,6 +66,7 @@ import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
 import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
+import { keepToTogether } from './together.js';
 import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
@@ -158,11 +159,17 @@ registerProcessHooks(
 assertNoLocalTestFixtures(process.env);
 const testAgeDoor = testAgeDoorOpen(process.env);
 
+/** This process only answers reads. The whole service, the one that signs, sends and works by itself, runs once. */
+const readsOnly = env.TRADE_PART === 'reads';
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   ssl: env.DATABASE_SSL ? 'require' : false,
-  connection: { search_path: 'trade,public', application_name: env.SERVICE_NAME },
+  connection: {
+    search_path: 'trade,public',
+    application_name: env.SERVICE_NAME,
+    ...(readsOnly ? { default_transaction_read_only: true } : {}),
+  },
   onnotice: () => undefined,
 });
 await sql`SELECT 1 FROM trade.markets LIMIT 1`.catch((cause) => {
@@ -203,6 +210,7 @@ const bus = await JetStreamEventBus.connect({
 const feeSchedule = parseFeeScheduleJson(env.TRADE_FEE_SCHEDULE);
 assertMakerRebatesPayable(feeSchedule);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
+if (readsOnly) keepToTogether(app);
 installRequestLane(app);
 installTradeErrorHandler(app);
 installRouteInventory(app, { edgeSecret: env.EDGE_PRINCIPAL_SECRET, edgeTrust: edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
@@ -450,9 +458,8 @@ const venueProfitLocks = userVenue
       readEveryMs: env.TRADE_PROFIT_LOCK_READ_EVERY_MS,
     })
   : null;
-const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
-  : 0;
+const protectionEngineMs =
+  !readsOnly && /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim()) ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim()) : 0;
 if (venueProtections && protectionEngineMs > 0) {
   let busy = false;
   setInterval(() => {
@@ -501,9 +508,11 @@ if (ownRuleWatch && protectionEngineMs > 0) {
       });
   }, protectionEngineMs).unref();
 }
-const balanceWatchMs = /^\d+$/.test(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
-  ? Number(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
-  : protectionEngineMs;
+const balanceWatchMs = readsOnly
+  ? 0
+  : /^\d+$/.test(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
+    ? Number(env.TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS.trim())
+    : protectionEngineMs;
 if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
   let busy = false;
   setInterval(() => {
@@ -594,8 +603,10 @@ const liveRuns = userVenue
       now: () => new Date(),
     })
   : null;
-liveRuns?.supervise();
-await userVenueWiring.startAtBoot();
+if (!readsOnly) {
+  liveRuns?.supervise();
+  await userVenueWiring.startAtBoot();
+}
 const builderFeeWiring = wireBuilderFees({ sql, ledger, userVenue, userVenueDoors, log: app.log });
 const { builderFees } = builderFeeWiring;
 const readPlatformPauses = () => platformPauses.snapshot();
@@ -780,9 +791,12 @@ const freezeConsumers = {
   venueSpotConditionals,
   venueAlgo,
 };
-subscriptions.push(await subscribeSelfFreeze(bus, freezeConsumers));
-subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
-subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
+if (!readsOnly)
+  subscriptions.push(
+    await subscribeSelfFreeze(bus, freezeConsumers),
+    await subscribeSupportAccountFreeze(bus, freezeConsumers),
+    await subscribeStaffAccountFreeze(bus, freezeConsumers),
+  );
 const venueMoneyJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'venue money job tick failed') });
 builderFeeWiring.scheduleJobs(venueMoneyJobs);
 const feedWatch = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'feed watch tick failed') });
@@ -826,6 +840,14 @@ if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
   planJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && ownAgentPlans)
   planJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
+const stopJobs = () => {
+  venueMoneyJobs.stopAll();
+  historyJobs.stop();
+  feeTierJobs.stop();
+  feedWatch.stopAll();
+  planJobs.stopAll();
+};
+if (readsOnly) stopJobs();
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async (_req, reply) => {
   try {
@@ -896,18 +918,20 @@ registerTierPassGrant(app, {
   s2s: doorS2s,
   scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
 });
-setInterval(() => {
-  trade
-    .settlePaperOptions(new Date())
-    .catch((err: unknown) =>
-      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.paper_options.settle_failed', message: String(err) })}\n`),
+if (!readsOnly) {
+  setInterval(() => {
+    trade
+      .settlePaperOptions(new Date())
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.paper_options.settle_failed', message: String(err) })}\n`),
+      );
+  }, 60_000).unref();
+  setInterval(() => {
+    endExpiredPasses(sql, new Date()).catch((err: unknown) =>
+      process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.tier_passes.end_failed', message: String(err) })}\n`),
     );
-}, 60_000).unref();
-setInterval(() => {
-  endExpiredPasses(sql, new Date()).catch((err: unknown) =>
-    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.tier_passes.end_failed', message: String(err) })}\n`),
-  );
-}, 5_000).unref();
+  }, 5_000).unref();
+}
 registerVipRest(app, {
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,
   edgeTrust: edgeTrustFromEnv(env),
@@ -951,6 +975,7 @@ registerOutcomesRest(app, {
   catalogue: memoryOutcomeCatalogue([]),
 });
 registerPrivateRest(app, {
+  readsOnly,
   userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
   userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
   apiKeyRotation: createApiKeyRotationClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
@@ -993,7 +1018,7 @@ registerPrivateRest(app, {
   venueConverts,
   venueStatements: userVenueRouter ? new VenueStatements(sql) : null,
   venueDeskUsers,
-  venueMarginSamples: userVenueRouter ? venueMarginSamples : null,
+  venueMarginSamples: userVenueRouter && !readsOnly ? venueMarginSamples : null,
   venueAdlAcks: userVenueRouter ? sqlVenueAdlAcks(sql) : null,
   venueBuilderFees: userVenueRouter ? builderFees.ofUser : null,
   statements: { ledger: ledgerPages, exports: new StatementExports(sql, ledgerPages) },
@@ -1035,11 +1060,7 @@ app.log.info(
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
-      venueMoneyJobs.stopAll();
-      historyJobs.stop();
-      feeTierJobs.stop();
-      feedWatch.stopAll();
-      planJobs.stopAll();
+      stopJobs();
       await app.close();
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();

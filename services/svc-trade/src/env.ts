@@ -12,6 +12,13 @@ const schema = serviceEnvSchema
   .merge(
     z.object({
       SERVICE_NAME: z.string().default('svc-trade'),
+      /**
+       * `reads` starts a process that only answers what an open page asks again and again (src/together.ts). As many as the machine has
+       * room for may run beside the one whole service, because they can't write: their database session is read-only and they run no job.
+       */
+      TRADE_PART: z.enum(['all', 'reads']).default('all'),
+      /** How many of them run side by side on one port (src/readers.ts). */
+      TRADE_READERS: z.coerce.number().int().min(1).max(64).default(2),
 
       TRADE_USER_VENUE_URL: z.string().default(''),
       TRADE_USER_VENUE_URLS: z.string().default(''),
