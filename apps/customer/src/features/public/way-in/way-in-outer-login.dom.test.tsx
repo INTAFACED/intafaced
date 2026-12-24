@@ -152,6 +152,23 @@ describe('one press, for whoever passed the login in front of the beta', () => {
     expect(calls.filter((name) => name === create)).toHaveLength(2);
   });
 
+  // Catches: a phone that showed another app for a while, or a laptop that slept, comes back to a question instead of the desk.
+  it('a page that stood still for minutes still asks again', async () => {
+    world.login = ok({ accessToken: 'tok', expiresAt: at, userId: USER, opened: true });
+    world.wallet = null;
+    world.live = false;
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => (now += 120_000));
+    world.missed = [IDENTITY_AUTH_OUTER_LOGIN.name, IDENTITY_AUTH_OUTER_LOGIN.name, PROTOCOL_EMBEDDED_WALLET_STATUS.name];
+    await open();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(location.pathname).toBe('/trade/futures');
+    });
+    expect(who()).toBe(USER);
+    expect(calls.filter((name) => name === PROTOCOL_EMBEDDED_WALLET_CREATE.name)).toHaveLength(1);
+  });
+
   it('after a minute without an answer the ordinary card comes', async () => {
     let now = Date.now();
     vi.spyOn(Date, 'now').mockImplementation(() => (now += 25_000));
