@@ -820,7 +820,7 @@ export function createSending(deps: SendingDeps) {
     const words =
       code === 'portal.passkey_stopped'
         ? no(code, 'Your passkey didn’t confirm it. Nothing left.')
-        : code === 'auth.mfa_required'
+        : code === 'auth.mfa_not_enrolled' || code === 'auth.mfa_required'
           ? no(code, 'Money leaves only after a passkey or an authenticator app says it’s you, and you have neither yet. Add one first.')
           : code === 'auth.mfa_invalid'
             ? no(code, 'That code isn’t right. Type the newest one.')
