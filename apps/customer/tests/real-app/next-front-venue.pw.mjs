@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { signIn, signUp } from './desk.mjs';
-import { api, fromUnits, journeyState, restartService, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
+import { api, fromUnits, journeyState, pause, restartService, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
@@ -245,11 +245,18 @@ test('with the new front open to everybody, a browser whose sign-in is gone sign
     // The same by the address of the sign-in page alone.
     await signOutBrowser(page.context());
     await signIn(page, other, '/verification');
-    // A link in a mail opens its page, and takes the new front from nobody.
+    // A link in a mail opens its page, and takes the new front from nobody: not from somebody either who goes on before the server
+    // has said who they are, which it does slowly here (#17275).
+    await page.route('**/api/identity/trpc/auth.refresh*', async (route) => {
+      await pause(2_000);
+      // the page that asked may be gone by now, and its question with it
+      await route.continue().catch(() => undefined);
+    });
     await page.goto('/confirm-email');
     await expectFront(page, 'today');
     await page.goto('/home');
     await expectFront(page, 'next');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await expectSignedIn(page, other);
   } finally {
     restartWithSetting('identity', FRONT, listed.userId);
