@@ -16,6 +16,7 @@ import type { Wait, WaitLook } from '../../../plug/waits.ts';
 import { typedWait } from '../waits/typed.ts';
 import { type Mark, asks, exitAt, marksOf } from './marks.ts';
 import { type Word, drawShape, drawWord, makeRoom } from './shapes.ts';
+import { aged } from '../protection.ts';
 import { isWaking, onAwake } from '../waking.ts';
 import {
   type Kind,
@@ -232,7 +233,7 @@ export class Stage implements Drawn {
       this.mine = {
         ...this.mine,
         unsure: k.is !== 'known',
-        position: p && k.is === 'old' && !isWaking() ? { ...p, guardsRead: 'old' as const } : p,
+        position: p && k.is === 'old' && !isWaking() ? aged(p) : p,
       };
       this.remark();
     };
