@@ -185,7 +185,10 @@ const clean = (line: string): string =>
     .replace(/[–—]/g, '-');
 
 function read(raw0: string, book: Names): Token[] {
-  const line = clean(raw0),
+  // "eth perp" is eth-perp, written as people say it. It stays as long as it was, so every word keeps its place in the line.
+  const line = clean(raw0).replace(/([a-z0-9]+) (?=perp\b)/gi, (two, coin: string) =>
+      book.exact.has(coin.toLowerCase()) ? `${coin}-` : two,
+    ),
     out: Token[] = [];
   let i = 0,
     below = false;
