@@ -1,21 +1,24 @@
 # Which tests a change keeps
 
-Journey tests (`*.pw.mjs`, or a test titled `J-<id> #<n>`) are apart: every journey step keeps its test ([`build-slice.md`](build-slice.md)). An older test may go by the 90-day rule in `tooling/ci/ci-review/REVIEW.md`.
+**A passing test stays only if it guards money, sign-in, permissions, a launch journey or a fault a real person met** (the owner, 22 Dec 2026, project-state decision PR #5314). Any other test may go whole, with nothing in its place. Never remove a failing test to get green.
+
+- Judge a test by the code it runs, not by its name or folder. Rounding, queues, retries and order messages that a balance depends on are money.
+- Each money path keeps a test of its failures and an invariant test.
+- Custody, identity, sanctions, freezes, the kill switch, secrets, lost data and the merge seal count as money or permissions.
+- A journey that isn't in the launch gets its test when its turn comes ([`build-slice.md`](build-slice.md)).
 
 ## Proof is not a permanent test
 
-Every fix puts its proof in the pull request: a command that shows the fault, a temporary test, a journey run, a trace, or pictures from before and after. Delete a temporary test before you commit, unless it passes the keep bar. No new test at all is a good result: write `Tests kept: none`. Prove a new or changed check with a planted fault, then remove the fault.
+Every fix puts its proof in the pull request: a command that shows the fault, a temporary test, a journey run, a trace, or pictures from before and after. Delete a temporary test before you commit, unless it passes the keep bar. No new test at all is a good result: write `Tests kept: none`. A new or changed check that guards exact amounts, an order sent twice, another person's data, a leaked key or the beta's border to real money has to pass on a good state and fail on a planted fault, on every way in that it closes; then remove the fault. Until the launch no other check needs a planted fault (project-state decision PR #5554).
 
 ## The keep bar
 
 Keep a new test, or a new row in a table, only when both are true:
 
 1. It catches a realistic mistake that types, schemas, lint and the tests we have would miss.
-2. Someone using the product would run into that mistake and we would stop work to fix it, or it guards something where a mistake costs a lot: money (the failure branches and invariants of floor 3), custody, sign-in, permissions, identity, sanctions, freezes and the kill switch, secrets, lost data, migrations, the proof count and the merge seal.
+2. It guards one of the five things above.
 
-The regression test of a `bug` fix passes the bar.
-
-Put a comment just above each kept case: `// Catches: <the regression> (#<bug>, if any); <why types, schemas, lint and existing tests miss it>`. Held by `tooling/ci/test-delta.mjs`.
+Put a comment just above each kept case: `// Catches: <the regression> (#<bug>, if any); <why types, schemas, lint and existing tests miss it>`.
 
 ## What to leave out
 
