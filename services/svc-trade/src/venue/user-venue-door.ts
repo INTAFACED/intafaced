@@ -3706,7 +3706,7 @@ export class UserVenueDoor {
         const outcome = await this.refuseUnsent(loaded, 'it expired before it was signed and sent: nothing reached the venue');
         return { actionKey: key, outcome, readBack: null, replayed: false };
       }
-      return { ...(await this.send(principal, { key, row: loaded, signature, caller, at })), replayed: false };
+      return { ...(await this.send(principal, { key, row: loaded, signature, caller })), replayed: false };
     } finally {
       await this.deps.store.releaseSend(principal.userId, key);
     }
@@ -3714,9 +3714,9 @@ export class UserVenueDoor {
 
   private async send(
     principal: Principal,
-    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller; at: Date },
+    req: { key: string; row: StoredVenueAction; signature: VenueSignature; caller?: DoorCaller },
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
-    const { key, row, signature, caller, at } = req;
+    const { key, row, signature, caller } = req;
     let signed = row;
     if (!row.signature) {
       await this.outlastRemoval(row.prepared);
