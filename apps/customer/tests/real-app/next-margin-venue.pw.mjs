@@ -4,7 +4,7 @@ import { nextVenue, wallet } from './next-venue.mjs';
 import { venueRecord } from './venue.mjs';
 import { doorCalls } from './venue-door.mjs';
 import { fromUnits, toUnits } from './stack.mjs';
-import { answer, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
+import { answer, numbersIn, fillTicket, openToTrade, review, send, theTrade, windowsAway } from './next-front.mjs';
 
 const run = nextVenue('margin');
 const wait = { timeout: 30_000 };
@@ -94,7 +94,7 @@ test('J-derivatives-06 #2 and #3 add margin, refuse a cent too much and take out
     expect(adding ? at < was : at > was).toBe(true);
     expect(toUnits(p.liquidationPrice.value)).toBe(at);
     await expect(level).toBeVisible(wait);
-    await expect.poll(async () => toUnits((await level.innerText()).replaceAll(',', '')), wait).toBe(at);
+    await expect.poll(async () => toUnits(numbersIn(await level.innerText())[0]), wait).toBe(at);
     if (!adding) expect(toUnits(now.removable)).toBe(0n);
   }
   expect(toUnits((await own()).margin)).toBe(toUnits(initial.minimumMargin));
