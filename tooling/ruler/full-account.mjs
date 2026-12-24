@@ -196,12 +196,15 @@ async function allow() {
   const picture = path.join(STATE, 'ruler-setup.png');
   try {
     await page.goto('/login?redirect=%2Fverification');
+    // the sign-in of before may still stand; then this address leads on by itself
     const field = page.locator('input[name=identifier]');
-    await field.waitFor({ timeout: 30_000 });
-    await field.fill(kept.who.email);
-    await page.locator('input[name=password]').fill(kept.who.password);
-    await page.getByRole('button', { name: /^sign in$/i }).click();
-    await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 60_000 });
+    const inside = page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 60_000 });
+    if (await Promise.race([inside.then(() => false), field.waitFor({ timeout: 60_000 }).then(() => true)])) {
+      await field.fill(kept.who.email);
+      await page.locator('input[name=password]').fill(kept.who.password);
+      await page.getByRole('button', { name: /^sign in$/i }).click();
+    }
+    await inside;
     await page.goto('/trade/futures');
     const ticket = page.getByRole('form', { name: /^Order for / });
     const next = ticket.locator('.orderAction button.cta[type="button"]').filter({ hasNotText: /^Waiting for your wallet$/ });
