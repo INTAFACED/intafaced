@@ -37,6 +37,7 @@ afterEach(() => vi.useRealTimers());
 function page(says: (View | null)[], address: string | null = ME) {
   const sent: { path: string; input: Record<string, unknown> }[] = [];
   const changed = vi.fn();
+  const waits: boolean[] = [];
   const call = async ({ path }: { path: string }, input: Record<string, unknown>) => {
     sent.push({ path, input });
     const data = says.length > 1 ? says.shift() : says[0];
@@ -46,13 +47,14 @@ function page(says: (View | null)[], address: string | null = ME) {
     api: () => ({ call }) as never,
     owner: { read: () => ({ address, unknown: false }), watch: () => () => undefined },
     changed,
+    coming: (yes) => void (waits.at(-1) !== yes && waits.push(yes)),
   });
   const seen: CopyNow[] = [];
   part.now.watch(() => {
     const one = part.now.read();
     if ('value' in one) seen.push(one.value);
   });
-  return { part, sent, seen, changed, at: () => seen.map(({ at }) => at) };
+  return { part, sent, seen, changed, waits, at: () => seen.map(({ at }) => at) };
 }
 const pass = (ms = 3_000) => vi.advanceTimersByTimeAsync(ms);
 
@@ -174,7 +176,7 @@ it('the past comes behind the copy, and once it is there everything is read agai
   const coming = { state: 'coming' as const, trades: 0, tradesFrom: null, fundingFrom: null, left: 0 };
   const here = { ...coming, state: 'here' as const, trades: 1612, tradesFrom: '2026-10-29T12:00:00.000Z', left: 3 };
   const made = (past: NonNullable<View['copy']>['past']): View => ({ ...none, reading: done, stands: '2', copy: { ...copy, past } });
-  const { part, sent, seen, changed } = page([none, made(coming), made(coming), made(here)]);
+  const { part, sent, seen, changed, waits } = page([none, made(coming), made(coming), made(here)]);
   await pass();
   expect(await part.read({ address: THERE })).toMatchObject({ made: { past: { state: 'coming' } } });
   await pass(30_000);
@@ -183,4 +185,6 @@ it('the past comes behind the copy, and once it is there everything is read agai
   });
   expect(changed).toHaveBeenCalledTimes(2);
   expect(sent).toHaveLength(4);
+  // meanwhile nobody can say what the last 24 hours brought
+  expect(waits).toEqual([false, true, false]);
 });

@@ -25,6 +25,7 @@ import { createLists, readLists } from './lists';
 import * as market from './market';
 import * as money from './money';
 import { moneyWith } from './money/rooms';
+import { pastComes, standsAnew } from './money/settled';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
 import { createDoor, type AtDoor } from './door';
@@ -329,9 +330,11 @@ const copied = createCopy({
   api: () => api.read(),
   owner,
   changed() {
+    standsAnew();
     reloadAllVenueReads();
     orders.lookAgain();
   },
+  coming: pastComes,
 });
 
 /** What stands on the page from the last visit until the newest answers are there. */
