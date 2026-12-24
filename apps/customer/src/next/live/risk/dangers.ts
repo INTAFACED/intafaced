@@ -95,8 +95,7 @@ export function shield({ account }: Pick<Around, 'account'>, one: VenuePosition)
  * What the way from the price now to each of its stops that counts does, the nearest first, its way out paid. Null: that fee isn't known, or the
  * stops don't close all of it.
  */
-function toStops(around: Around, one: VenuePosition): Scaled | null {
-  const bps = around.leaveBps(one.symbol);
+function toStops(around: Around, one: VenuePosition, bps = around.leaveBps(one.symbol)): Scaled | null {
   if (bps === null) return null;
   let left = dec(one.size) ?? ZERO;
   const parts: Scaled[] = [];
@@ -211,7 +210,9 @@ function ranked(around: Around): Ranked[] {
       const at = dec(cover.price) ?? ZERO;
       const away = ratio(bare(sub(dec(one.markPrice) ?? ZERO, at)), dec(one.markPrice) ?? ZERO) ?? ZERO;
       const lost = ahead !== null && ahead < ZERO ? -ahead : ZERO;
-      const much = equity !== null && lost * 10n > equity;
+      // Until the fee is read the way there alone tells whether it is much, so that nobody hears first that it can be left alone.
+      const least = ahead ?? toStops(around, one, ZERO);
+      const much = equity !== null && least !== null && -least * 10n > equity;
       // what is lost from now on is what somebody asks; that the trade as a whole may still have made something is said beside it, by its name
       const since = whole === null ? '' : ` From its entry it then ${whole < ZERO ? `lost ≈${cash(whole)}` : `made ≈${cash(whole)}`}.`;
       put(ahead === null || much || whole === null || whole < ZERO ? 1 : 2, lost, {
