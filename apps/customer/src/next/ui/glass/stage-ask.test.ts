@@ -211,6 +211,9 @@ it('takes the price a coin has to come to out of the sentence, and never for how
   ])
     expect([line, opens(line).typed]).toEqual([line, { way: 'buy', amount: '500', at: '55' }]);
   expect(opens('buy 500 of sol at 55').title).toBe('Buy Solana, $500, at 55');
+  // Catches: "$0.001" standing there as "$0".
+  expect(opens('buy $0.001 sol').title).toBe('Buy Solana, $0.001');
+  expect(opens('buy $99.75 sol').title).toBe('Buy Solana, $99.75');
   expect(opens('buy 2 sol at 55').typed).toEqual({ way: 'buy', amount: '2 sol', at: '55' });
   expect(opens('buy sol at 55').typed).toEqual({ way: 'buy', at: '55' });
   expect(opens('buy sol 500').typed).toEqual({ way: 'buy', amount: '500' });

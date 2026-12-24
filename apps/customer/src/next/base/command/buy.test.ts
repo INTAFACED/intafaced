@@ -1,0 +1,94 @@
+/** "Buy" with the engine's own reader behind the line, as the Mac's Home and the phone show it. TEST figures. */
+import { expect, it } from 'vitest';
+import type { Account, Live, Market, Plug, Preview, Quote } from '../../plug.ts';
+import { createSay, type SayDeps } from '../../live/say/index.ts';
+import { Command } from './command.ts';
+
+const partial = <T>(one: Partial<T>): T => one as T;
+const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
+const market = (id: string, base: string, name: string, kind: 'perp' | 'spot'): Market =>
+  partial<Market>({
+    id,
+    base,
+    name,
+    kind,
+    quote: 'USDC',
+    group: id.includes(':') ? 'stock' : 'crypto',
+    open: true,
+    closed: null,
+    maxLeverage: kind === 'perp' ? 20 : null,
+    sizeStep: '0.00001',
+    priceStep: () => '0.01',
+    minValue: '10',
+  });
+const markets = live([
+  market('BTC-PERP', 'BTC', 'Bitcoin', 'perp'),
+  market('BTC-USDC', 'BTC', 'Bitcoin', 'spot'),
+  market('xyz:NVDA-PERP', 'NVDA', 'NVIDIA', 'perp'),
+]);
+const quotes = live(
+  Object.fromEntries(
+    (['BTC-PERP', 'BTC-USDC', 'xyz:NVDA-PERP'] as const).map((id) => [id, partial<Quote>({ mark: '50000', bid: '50000', ask: '50000' })]),
+  ),
+);
+const plug = partial<Plug>({
+  mode: 'test',
+  markets,
+  quotes,
+  positions: live([]),
+  orders: live([]),
+  dangers: live([]),
+  watchlist: { ...live([]), set: () => undefined },
+  account: live(partial<Account>({})),
+  who: live({ as: 'person', name: null, blocked: null }),
+  quote: () => live(partial<Quote>({})),
+  book: () => live({ bids: [], asks: [] }),
+  preview: () => partial<Preview>({ price: '50000', problems: [] }),
+  say: createSay({
+    markets,
+    quotes,
+    account: live({ equity: '10000', free: '10000' }),
+    positions: live([]),
+    orders: live([]),
+    holdings: live([]),
+    watchlist: live([]),
+    setting: () => ({ leverageBps: 50_000, marginMode: 'cross' }),
+    lastRisk: () => null,
+  } as SayDeps),
+});
+const typed = (text: string, owns: boolean) => {
+  const box = new Command(plug, { here: () => null, open: () => undefined, ...(owns ? { owns: true as const } : {}) });
+  box.open();
+  box.type(text);
+  const { rows, ghost } = box.read(),
+    row = rows.find((r) => r.id === 'line');
+  return { draft: row?.thing.is === 'line' ? row.thing.said.draft : null, title: row?.title, off: row?.off, ghost };
+};
+
+// Catches: "buy $99.75 btc" with "It is yours" on the Mac beside a grey "-PERP" that Tab takes, and a question about two markets on the phone.
+it('takes the coin for "buy" and the future for "long", and offers nothing else behind the words', () => {
+  for (const line of ['buy $99.75 btc', 'buy btc $99.75', 'get $99.75 bitcoin']) {
+    const { draft, off, ghost } = typed(line, true);
+    expect([line, draft, off, ghost]).toEqual([
+      line,
+      {
+        do: 'open',
+        market: 'BTC-USDC',
+        side: 'long',
+        size: { in: 'quote', amount: '99.75' },
+        kind: 'market',
+        stop: 'none',
+        target: 'none',
+      },
+      null,
+      // A lower price to wait for, in the words that were typed: still the coin.
+      ' at 49750',
+    ]);
+  }
+  expect(typed('buy 0.01 btc', true).draft).toMatchObject({ market: 'BTC-USDC', size: { in: 'base', amount: '0.01' } });
+  // Without an amount it goes on in the words that were typed, and stays the coin.
+  expect(typed('buy btc', true)).toMatchObject({ draft: null, off: 'How much?', ghost: ' $1000' });
+  expect(typed('long $99.75 btc no stop', true).draft).toMatchObject({ market: 'BTC-PERP', side: 'long' });
+  // The desk goes on asking.
+  expect(typed('buy $99.75 btc', false).off).toMatch(/BTC futures or BTC the coin\?$/);
+});
