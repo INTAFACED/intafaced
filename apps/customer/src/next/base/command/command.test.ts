@@ -47,3 +47,25 @@ it('shows the typed line first, and no older trade under a line that can’t be 
   expect(box.read()).toMatchObject({ text: 'stop to nowhere', rows: [], at: -1 });
   expect(told).toHaveBeenCalledTimes(1);
 });
+
+// Catches: a market that is on the watchlist and among the most traded standing twice under Markets before a letter is typed (#17278);
+// both rows are right by themselves, so only the whole list shows it.
+it('lists each market once before a letter is typed', () => {
+  const markets = ['ETH', 'BTC', 'SOL', 'XRP'].map((base) => partial<Market>({ ...ETH, id: `${base}-PERP`, base, name: base }));
+  const quotes = Object.fromEntries(markets.map((m, i) => [m.id, partial<Quote>({ volume24h: String(9 - i) })]));
+  const box = new Command(
+    {
+      ...plug,
+      markets: live(markets),
+      quotes: live(quotes),
+      watchlist: { ...live(['BTC-PERP', 'ETH-PERP', 'SOL-PERP']), set: () => undefined },
+    },
+    { here: () => 'ETH-PERP', open: () => undefined },
+  );
+  box.open();
+  const listed = box
+    .read()
+    .groups.find((g) => g.title === 'Markets')
+    ?.rows.map((r) => r.id);
+  expect(listed).toEqual(['market:BTC-PERP', 'market:SOL-PERP', 'market:XRP-PERP']);
+});
