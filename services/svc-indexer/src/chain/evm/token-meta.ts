@@ -108,20 +108,25 @@ export class TokenMetaReader {
    * its newest block is as good. A node that isn't past the block yet may not know the token: that stays a failure, because an empty
    * answer would be kept for good.
    */
-  async #call(to: string, data: string, height: number, again = false): Promise<string | null> {
+  async #call(to: string, data: string, height: number): Promise<string | null> {
     try {
-      const answer = await this.client.request({
-        method: 'eth_call',
-        params: [{ to: to as Hex, data: data as Hex, gas: `0x${TOKEN_CALL_GAS.toString(16)}` as Hex }, numberToHex(height)],
+      return await this.#ask(to, data, height).catch(async (err: unknown) => {
+        if (isCallFailedInEvm(err) || !refusedBlock(err)) throw err;
+        const head = await this.client.getBlockNumber({ cacheTime: 0 }).then(Number, () => height);
+        if (head <= height) throw err;
+        return this.#ask(to, data, head);
       });
-      return typeof answer === 'string' ? answer : null;
     } catch (err) {
       if (isCallFailedInEvm(err)) return null;
-      if (!again && refusedBlock(err)) {
-        const head = await this.client.getBlockNumber({ cacheTime: 0 }).then(Number, () => height);
-        if (head > height) return this.#call(to, data, head, true);
-      }
       throw classifyChainError(err, `tokenMeta(${to})`, this.rpcUrl);
     }
+  }
+
+  async #ask(to: string, data: string, height: number): Promise<string | null> {
+    const answer = await this.client.request({
+      method: 'eth_call',
+      params: [{ to: to as Hex, data: data as Hex, gas: `0x${TOKEN_CALL_GAS.toString(16)}` as Hex }, numberToHex(height)],
+    });
+    return typeof answer === 'string' ? answer : null;
   }
 }
