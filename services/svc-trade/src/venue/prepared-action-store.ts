@@ -838,7 +838,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     const json = encodeVenueWire(signature) as Parameters<Sql['json']>[0];
     const updated: { row: Row | null } = { row: null };
     const sign = async (tx: TransactionSql) => {
-      await holdOrderDesk(this.sql, tx);
+      const turn = await holdOrderDesk(this.sql, tx);
       await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_order:${userId}`}, 0))`;
       await claimRow(tx, {
         lock: (locked) => locked<Row[]>`
@@ -849,7 +849,7 @@ export class SqlPreparedActionStore implements PreparedActionStore {
           const mine = fromRow(unsigned);
           if (mine.reviewedAt) assertNotSentAlready(mine, await this.signedAfter(locked, userId, mine.reviewedAt));
           const rows = await locked<Row[]>`
-            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}
+            UPDATE trade.user_venue_actions SET signature = ${this.sql.json(json)}::jsonb, signed_at = ${at}, signed_turn = ${turn}
             WHERE user_id = ${userId} AND business_key = ${businessKey}
             RETURNING ${this.sql.unsafe(STORED_ACTION_COLUMNS)}`;
           updated.row = rows[0] ?? null;

@@ -98,6 +98,9 @@ describe('one process prepares and signs orders at a time (trade.order_desk)', (
     expect(await now.store.marketHolders(['sim|d1||BTC'])).toEqual([]);
     expect((await now.store.signOnce(USER, 'order:desk:2', SIGNATURE, AT)).signature).toEqual(SIGNATURE);
     expect(now.onLost).not.toHaveBeenCalled();
+    const [first, second] = await db.sql<{ turn: string }[]>`
+      SELECT signed_turn::text AS turn FROM trade.user_venue_actions WHERE business_key IN ('order:desk:1', 'order:desk:2') ORDER BY business_key`;
+    expect(Number(second!.turn)).toBe(Number(first!.turn) + 1);
   });
 
   it('a second one waits as long as the first is alive, and starts at once when it leaves', async () => {

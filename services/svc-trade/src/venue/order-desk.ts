@@ -4,13 +4,13 @@ import type { Sql, TransactionSql } from 'postgres';
  * Orders are prepared and signed by one process at a time: the one at the desk. With two of them, a new version beside the old one or
  * one that was cut off and comes back, each would count a person's one-time numbers, stops and open orders by itself.
  *
- * The desk is one row in the database. The process there says every second that it is alive. Another takes its place only when it left
- * or was silent for five seconds, and that raises `turn`. Every order is stored and signed under a lock on the turn, so whoever lost
+ * The desk is one row in the database. The process there says twice a second that it is alive. Another takes its place only when it left
+ * or was silent for three seconds, and that raises `turn`. Every order is stored and signed under a lock on the turn, so whoever lost
  * the desk can store and sign nothing, however late it notices. It then ends at once, which is the same as its machine dying: the
  * order it may have been sending is read back from the exchange by the process that is at the desk now.
  */
-const SILENT_SECONDS = 5;
-const BEAT_MS = 1_000;
+const SILENT_SECONDS = 3;
+const BEAT_MS = 500;
 
 export class OrderDeskLost extends Error {
   readonly code = 'trade.order_desk_lost';
@@ -80,10 +80,14 @@ export async function takeOrderDesk(sql: Sql, deps: OrderDeskDeps): Promise<() =
   };
 }
 
-/** The first step of a transaction that stores or signs an order. Nobody takes the desk before that transaction has ended. */
-export async function holdOrderDesk(sql: Sql, tx: TransactionSql): Promise<void> {
+/**
+ * The first step of a transaction that stores or signs an order: nobody takes the desk before that transaction has ended. Gives back this
+ * process's turn, or null where there is no desk (a test of a store by itself).
+ */
+export async function holdOrderDesk(sql: Sql, tx: TransactionSql): Promise<string | null> {
   const desk = desks.get(sql);
-  if (!desk) return;
+  if (!desk) return null;
   const held = await tx`SELECT 1 FROM trade.order_desk WHERE turn = ${desk.turn} FOR KEY SHARE`;
   if (held.length === 0) throw desk.lost();
+  return desk.turn;
 }

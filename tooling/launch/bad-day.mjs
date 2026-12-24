@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { Person, onRecord } from './person.mjs';
+import { Person, handOverAgain, onRecord } from './person.mjs';
 import { ROOT, compose, exchange, healthy, pause, run, said, services, start } from './stack.mjs';
 
 const OUTSIDE = ['outside'];
@@ -48,6 +48,13 @@ export async function wrongs(people, told) {
     for (const id of there) if (!ids.has(id)) wrong.push(`the exchange has an order ${id} that ${owner} never asked for`);
     const fills = await onRecord(owner, '/fills', { since: new Date(0).toISOString() });
     fees += sum(fills.map((one) => one.builderFee));
+    for (const {
+      key,
+      asked: { amount },
+    } of asked) {
+      const filled = sum(fills.filter((one) => one.venueClientOrderId === idOf(key)).map((one) => one.amount));
+      if (filled > units(amount)) wrong.push(`${key} asked for ${amount} and got ${filled} of 10^-18, so it was handed over twice`);
+    }
     const [{ equity }, open] = [await onRecord(owner, '/account-summary'), await onRecord(owner, '/positions')];
     const should =
       units('10000') +
@@ -57,6 +64,12 @@ export async function wrongs(people, told) {
       sum(open.map((one) => one.unrealisedPnl ?? '0'));
     if (units(equity) !== should) wrong.push(`${owner} has ${equity} at the exchange, and their trades add up to ${should} of 10^-18`);
   }
+  // One process signs at a time, and its turns never go back: an older one after a newer one is two that signed side by side.
+  for (const [key, turn, before] of sql(
+    `SELECT * FROM (SELECT business_key, signed_turn, max(signed_turn) OVER (ORDER BY signed_at, signed_turn) AS newest
+       FROM trade.user_venue_actions WHERE signature IS NOT NULL) signed WHERE signed_turn IS NULL OR signed_turn < newest`,
+  ))
+    wrong.push(`${key} was signed in turn ${turn || '(none)'} after turn ${before}, so two processes signed side by side`);
   // Our own fee is the one money of ours in this: every cent of it has to reach the ledger, once.
   const earned = () =>
     sum(
@@ -80,6 +93,8 @@ export async function wrongs(people, told) {
   return { wrong, orders: told.length, fees, posts: Number(count) };
 }
 
+const idOfOne = (name) => compose(['ps', '-q', name], { quiet: true }).stdout.trim();
+const pidOf = (id) => run('docker', ['inspect', '--format', '{{.State.Pid}}', id], { quiet: true }).stdout.trim();
 /** Ends the main process of these containers the hard way, as when the power goes; docker's own restart rule brings them back. */
 function kill(names) {
   const ids = names.map((name) => compose(['ps', '-q', name], { quiet: true }).stdout.trim()).filter(Boolean);
@@ -100,7 +115,7 @@ export async function badDay({ note, fail, ca }) {
   });
   const ready = new Promise((yes, no) => {
     work.on('error', (err) => (fail(`the people who trade broke off: ${err.message}`), no(err)));
-    work.on('message', (one) => (one.ready ? yes(one.ready) : one.key ? told.push(one) : null));
+    work.on('message', (one) => (one.ready ? yes(one.ready) : one.seen ? fail(one.seen) : told.push(one)));
   });
   const over = new Promise((yes) => work.on('exit', yes));
   people = await ready;
@@ -137,6 +152,21 @@ export async function badDay({ note, fail, ca }) {
   await scene('the database dies', () => kill(['postgres']));
   await scene('the message bus and the cache die', () => kill(['nats', 'redis']));
   await scene('the whole machine goes off and comes back', () => kill(lasting));
+
+  await scene('one of the processes that only read dies', () => run('sudo', ['pkill', '-9', '-n', '-f', 'dist/reader[s].js']));
+  await scene('svc-trade freezes, a second one takes over, and the first wakes up', () =>
+    twoAtOnce(fail, (first) => {
+      run('docker', ['pause', first], { quiet: true });
+      return () => run('docker', ['unpause', first], { quiet: true });
+    }),
+  );
+  await scene('svc-trade loses its database, a second one takes over, and the connection comes back', () =>
+    twoAtOnce(fail, (first, wall) => {
+      const cut = ['OUTPUT', '-p', 'tcp', '--dport', '5432', '-m', 'cgroup', '--path', `system.slice/docker-${first}.scope`, '-j', 'DROP'];
+      wall('-A', ...cut);
+      return () => wall('-D', ...cut);
+    }),
+  );
 
   // A new version with a new table in the database, and then the old one again.
   run('docker', ['tag', 'intafaced/app:dev', 'intafaced/app:before']);
@@ -175,7 +205,65 @@ export async function badDay({ note, fail, ca }) {
     note('planted: an order lost from our journal and an order nobody asked for are both caught');
   else fail('the planted lost order was not caught');
 
+  // Planted: what several processes could do wrong. An order handed over twice is planted last, because the exchange can't undo it.
+  const turned = (by) =>
+    sql(
+      `UPDATE trade.user_venue_actions SET signed_turn = signed_turn ${by} WHERE business_key = (SELECT business_key FROM trade.user_venue_actions WHERE signed_turn IS NOT NULL ORDER BY signed_at DESC LIMIT 1);`,
+    );
+  turned('- 1');
+  if ((await wrongs(people, told)).wrong.some((words) => words.includes('two processes signed side by side')))
+    note('planted: an order that a second process signed beside the first is caught');
+  else fail('two processes that sign for one person were not caught');
+  turned('+ 1');
+  const me = Object.assign(new Person('me'), people[0]);
+  await me.signIn();
+  const [{ owner }, other] = [people[0], people[1]];
+  const honest = await me.peek(other.owner);
+  if (honest.sees.length || !honest.own) fail(`${owner} should see their own account and no other: ${JSON.stringify(honest)}`);
+  const enter = (email) =>
+    sql(
+      `UPDATE protocol.venue_wallet_connections SET user_id = (SELECT id::text FROM identity.users WHERE email = '${email}') WHERE lower(address) = '${other.owner}';`,
+    );
+  enter(people[0].email);
+  const { sees } = await me.peek(other.owner);
+  if (sees.length === 2) note("planted: another person's wallet entered as one's own is caught, alone and in a gathered question");
+  else fail(`the sight of another person's account was not caught: ${JSON.stringify(sees)}`);
+  enter(other.email);
+
   await restore({ note, fail, people, told, gone, lasting });
+}
+
+/**
+ * A second whole svc-trade comes up beside the first, waits, and takes over once the first is cut off. Then the first comes back and still
+ * believes that it signs the orders. `cut` cuts it off and gives back how to undo that.
+ */
+async function twoAtOnce(fail, cut) {
+  const SECOND = 'intafaced-svc-trade-second';
+  const since = new Date().toISOString();
+  const first = idOfOne('svc-trade');
+  const until = async (id, words, otherwise) => {
+    for (let tries = 0; tries < 60; tries += 1, await pause(500))
+      if (run('docker', ['logs', '--since', since, id], { quiet: true }).text.includes(words)) return;
+    fail(`with two svc-trades: ${otherwise}`);
+  };
+  const wall = (...rule) => run('sudo', ['nsenter', '-t', pidOf(idOfOne('outside')), '-n', 'iptables', ...rule]);
+  compose(['run', '-d', '--no-deps', '--name', SECOND, '-e', 'HTTP_PORT=4204', 'svc-trade'], { quiet: true });
+  await until(SECOND, 'trade.order_desk.waiting', 'the second one did not wait for its turn');
+  await pause(5_000);
+  if (run('docker', ['logs', SECOND], { quiet: true }).text.includes('svc-trade ready'))
+    fail('a second svc-trade started beside a living one');
+  const back = cut(first, wall);
+  await until(SECOND, 'svc-trade ready', 'the second one did not take over from one that was cut off');
+  // The address is the second one's from now on, as when a host moves a service. What hangs at the first one stays there.
+  const moved = ['PREROUTING', '-t', 'nat', '-p', 'tcp', '--dport', '4004', '-j', 'REDIRECT', '--to-port', '4204'];
+  wall('-A', ...moved);
+  await pause(5_000);
+  back();
+  await until(first, 'trade.order_desk_lost', 'the first one did not notice that it had lost its turn');
+  await pause(5_000);
+  run('docker', ['stop', SECOND], { quiet: true });
+  wall('-D', ...moved);
+  run('docker', ['rm', SECOND], { quiet: true });
 }
 
 /** The nightly backup, put back on a machine that has nothing: new disks, the same settings. */
@@ -229,4 +317,14 @@ async function restore({ note, fail, people, told, gone, lasting }) {
   const torn = await wrongs(people, told);
   if (torn.wrong.some((words) => words.includes('chain is broken'))) note('planted: a post lost from the ledger is caught');
   else fail('the planted lost post was not caught');
+  // Planted: one order of the day goes to the exchange once more, under its own name.
+  await handOverAgain(
+    people[0],
+    told.findLast(
+      (one) => one.owner === people[0].owner && one !== gone && one.outcome?.accepted && one.asked.side === 'buy' && !one.asked.waits,
+    ),
+  );
+  const doubled = await wrongs(people, told);
+  if (doubled.wrong.some((words) => words.includes('handed over twice'))) note('planted: an order that was handed over twice is caught');
+  else fail('the order that was handed over twice was not caught');
 }

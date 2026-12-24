@@ -15,20 +15,37 @@ export const deposit = async (owner, amount) => {
   const account = { venueId: venue.id, owner, subAccount: null };
   await exchange('/test/deposit', { account, asset: 'USDC', amount, depositRef: `${chainId}:0x${randomBytes(32).toString('hex')}:0` });
 };
-/** The real exchange opens an account with a leverage already set. Our simulator wants one signed first, so the wallet signs it there. */
-export async function opensWithLeverage({ owner, wallet }) {
+/** Signed and handed over at the exchange itself, without us. */
+async function pastUs(owner, role, by, intent) {
   const { venue } = await exchange('/venue');
-  const intent = { kind: 'update_leverage', symbol: MARKET, leverageBps: 50_000, marginMode: 'isolated' };
+  const address = by.address.toLowerCase();
   const prepared = await exchange('/prepare', {
     account: { venueId: venue.id, owner, subAccount: null },
-    signer: { role: 'owner', address: owner },
+    signer: { role, address },
     intent,
   });
   const { domain, types, primaryType, message } = prepared.typedData;
-  const signature = await wallet.signTypedData({ domain, types, primaryType, message });
-  const sent = await exchange('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: owner } });
-  if (!sent.accepted) throw new Error(`the exchange sets no leverage: ${JSON.stringify(sent).slice(0, 300)}`);
+  const signature = await by.signTypedData({ domain, types, primaryType, message });
+  const sent = await exchange('/submit', { prepared, signature: { digest: prepared.digest, signature, signedBy: address } });
+  if (!sent.accepted) throw new Error(`the exchange does not take ${intent.kind}: ${JSON.stringify(sent).slice(0, 300)}`);
 }
+/** The real exchange opens an account with a leverage already set. Our simulator wants one signed first, so the wallet signs it there. */
+export const opensWithLeverage = ({ owner, wallet }) =>
+  pastUs(owner, 'owner', wallet, { kind: 'update_leverage', symbol: MARKET, leverageBps: 50_000, marginMode: 'isolated' });
+const intentOf = (key, { side, amount, price, waits = false, closes = false }) => ({
+  kind: 'place_order',
+  symbol: MARKET,
+  side,
+  amount,
+  price,
+  ...(waits ? { type: 'limit', timeInForce: 'GTC' } : { type: 'market', timeInForce: 'IOC' }),
+  reduceOnly: closes,
+  clientOrderKey: key,
+  builderFee: null,
+});
+/** The same order under the same name once more: what it would be if one of our processes had handed it over a second time. */
+export const handOverAgain = ({ owner, deskKey }, { key, asked }) =>
+  pastUs(owner, 'agent', privateKeyToAccount(deskKey), intentOf(key, asked));
 /** What the exchange itself has on record for a wallet. */
 export const onRecord = async (owner, path, more = {}) => {
   const { venue } = await exchange('/venue');
@@ -56,7 +73,8 @@ export class Person {
     this.key = generatePrivateKey();
     this.wallet = privateKeyToAccount(this.key);
     this.owner = this.wallet.address.toLowerCase();
-    this.desk = privateKeyToAccount(generatePrivateKey());
+    this.deskKey = generatePrivateKey();
+    this.desk = privateKeyToAccount(this.deskKey);
     this.orders = 0;
     this.cookies = {};
   }
@@ -123,17 +141,18 @@ export class Person {
       await this.must('POST', '/api/identity/trpc/auth.login', { identifier: this.email, password: this.password })
     ).accessToken;
   }
-  /** Signs what was made ready and sends it until the exchange's own yes or no is known. */
-  async sign(prepared, by, patience = 120_000) {
+  /** Signs what was made ready and sends it until the exchange's own yes or no is known; `twice`: from two tabs at the same moment. */
+  async sign(prepared, by, twice = false) {
     const t = prepared.prepared.typedData;
     const signature = await by.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
     const body = {
       actionKey: prepared.actionKey,
       signature: { digest: prepared.prepared.digest, signature, signedBy: by.address.toLowerCase() },
     };
-    const until = Date.now() + patience;
+    const until = Date.now() + 120_000;
+    const send = () => this.call('POST', '/api/v1/venue/submit', body);
     for (;;) {
-      const answer = await this.call('POST', '/api/v1/venue/submit', body);
+      const [answer] = await Promise.all(twice ? [send(), send()] : [send()]);
       if (answer.body?.outcome && !uncertain(answer)) return answer.body;
       if (!uncertain(answer))
         throw new Error(`${prepared.actionKey} was answered ${answer.status}: ${JSON.stringify(answer.body).slice(0, 400)}`);
@@ -165,7 +184,7 @@ export class Person {
       await this.act({ kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps }, `launch:fee:${this.owner}`);
     return this;
   }
-  async byDesk(intent, actionKey) {
+  async byDesk(intent, actionKey, twice) {
     const signer = { role: 'agent', address: this.desk.address.toLowerCase() };
     const body = { owner: this.owner, signer, intent, actionKey };
     const until = Date.now() + 120_000;
@@ -174,23 +193,26 @@ export class Person {
     while (uncertain((ready = await this.call('POST', '/api/v1/venue/prepare', body))) && Date.now() < until) await pause(500);
     if (ready.status !== 200)
       throw new Error(`${intent.kind} was not made ready: ${ready.status} ${JSON.stringify(ready.body).slice(0, 400)}`);
-    return this.sign(ready.body, this.desk);
+    return this.sign(ready.body, this.desk, twice);
   }
   /** One order of the desk's key: `{ key, outcome }`. */
-  async order({ side, amount, price, waits = false, closes = false }) {
+  async order({ twice, ...asked }) {
     const key = (this.lastKey = `launch:order:${this.owner}:${(this.orders += 1)}`);
-    const type = waits ? { type: 'limit', timeInForce: 'GTC' } : { type: 'market', timeInForce: 'IOC' };
-    const intent = {
-      kind: 'place_order',
-      symbol: MARKET,
-      side,
-      amount,
-      price,
-      ...type,
-      reduceOnly: closes,
-      clientOrderKey: key,
-      builderFee: null,
-    };
-    return { key, outcome: (await this.byDesk(intent, key)).outcome };
+    return { key, outcome: (await this.byDesk(intentOf(key, asked), key, twice)).outcome };
+  }
+  /**
+   * Asks for their own account and somebody else's, alone and in one gathered question, which the processes that only read answer.
+   * `{ sees, own }`: every way they got to see the other one, and whether their own came.
+   */
+  async peek(other) {
+    const place = (owner) => `/api/v1/venue/positions?owner=${owner}`;
+    const both = `/api/v1/together?${[this.owner, other].map((owner) => `ask=${encodeURIComponent(place(owner))}`).join('&')}`;
+    const [alone, { body }] = await Promise.all([this.call('GET', place(other)), this.call('GET', both)]);
+    const [own, theirs] = body?.answers ?? [];
+    const sees = [
+      ...(alone.status === 200 ? [`${this.owner} sees the account of ${other}`] : []),
+      ...(theirs?.status === 200 ? [`${this.owner} sees the account of ${other} in a gathered question`] : []),
+    ];
+    return { sees, own: own?.status === 200 };
   }
 }

@@ -10,7 +10,9 @@ let going = true;
 parentPort.on('message', () => (going = false));
 const people = [];
 for (let i = 0; i < workerData.people; i += 1) people.push(await (await new Person(`trader${workerData.tag}${i}`).signUp()).openWallet());
-parentPort.postMessage({ ready: people.map(({ owner, email, password, cookies }) => ({ owner, email, password, cookies })) });
+parentPort.postMessage({
+  ready: people.map(({ owner, email, password, cookies, deskKey }) => ({ owner, email, password, cookies, deskKey })),
+});
 
 const whole = (price, percent) => String(Math.round((Number(price) * percent) / 100));
 await Promise.all(
@@ -27,8 +29,10 @@ await Promise.all(
     for (let n = 0; going; n += 1) {
       const from = Date.now();
       const asked = round[n % round.length];
-      const told = await person.order(asked).catch((err) => ({ key: person.lastKey, lost: err.message }));
+      // Every fourth is pressed in two tabs at once, and every fifth time they also try to look at somebody else's account.
+      const told = await person.order({ ...asked, twice: n % 4 === 0 }).catch((err) => ({ key: person.lastKey, lost: err.message }));
       parentPort.postMessage({ owner: person.owner, asked, ...told, from, ms: Date.now() - from });
+      if (n % 5 === 0) for (const seen of (await person.peek(people[(i + 1) % people.length].owner)).sees) parentPort.postMessage({ seen });
       await pause(400);
     }
   }),
