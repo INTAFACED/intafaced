@@ -408,7 +408,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
           sameAddress(of.subAccount ?? null, account.subAccount) &&
           marketsOf(intent).includes(symbol),
       )
-      .sort((a, b) => b.sentAt!.getTime() - a.sentAt!.getTime() || (a.businessKey < b.businessKey ? 1 : -1))
+      .sort((a, b) => Number(b.sentAt) - Number(a.sentAt) || (a.businessKey < b.businessKey ? 1 : -1))
       .slice(0, limit);
   }
 
