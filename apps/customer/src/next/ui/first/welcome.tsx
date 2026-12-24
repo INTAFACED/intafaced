@@ -118,36 +118,36 @@ export function Welcome({ first, phone = false, beside }: { first: First; phone?
           </button>
         </div>
         {help ? <p>In Hyperliquid, open the account menu and copy the 0x address for the account you trade with.</p> : null}
-        <div className="ft-alt">
-          {looking ? (
-            <small role="status">Finding a public account…</small>
-          ) : book ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                first.open();
-                void copy.read({ book: book.id });
-              }}
-            >
-              <span className="ft-faces" aria-hidden="true">
-                {book.markets.slice(0, 3).map((id) => (
-                  <Face key={id} of={baseOf(plug, id)} />
-                ))}
-              </span>
-              <span className="ft-offer">
-                <b>Borrow a public account</b>
-                <small>
-                  {book.words}
-                  {book.noStop ? ' · ' + book.noStop + ' without a stop' : ''}
-                </small>
-              </span>
-              <span aria-hidden="true">→</span>
-            </button>
-          ) : (
-            <small role="status">No public account available right now.{beside === undefined ? ' Try the chart instead.' : ''}</small>
-          )}
-        </div>
+        {looking || book ? (
+          <div className="ft-alt">
+            {looking ? (
+              <small role="status">Finding a public account…</small>
+            ) : book ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  first.open();
+                  void copy.read({ book: book.id });
+                }}
+              >
+                <span className="ft-faces" aria-hidden="true">
+                  {book.markets.slice(0, 3).map((id) => (
+                    <Face key={id} of={baseOf(plug, id)} />
+                  ))}
+                </span>
+                <span className="ft-offer">
+                  <b>Borrow a public account</b>
+                  <small>
+                    {book.words}
+                    {book.noStop ? ' · ' + book.noStop + ' without a stop' : ''}
+                  </small>
+                </span>
+                <span aria-hidden="true">→</span>
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {now?.at === 'copied' || now?.at === 'read' ? (
           <button type="button" className="ft-link" onClick={first.open}>
             {now.at === 'copied' ? 'Return to the copy' : 'Return to the reading'} ↗

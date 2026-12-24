@@ -378,11 +378,6 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
         <>
           <Scrub />
           {!first.previewing ? <Presses /> : null}
-          {first.available && !first.previewing ? (
-            <button type="button" className="press quiet ft-reopen" onClick={first.back}>
-              First look
-            </button>
-          ) : null}
           {!first.previewing ? <Needs all={need} trades={trades.length > 0} /> : null}
         </>
       )}
