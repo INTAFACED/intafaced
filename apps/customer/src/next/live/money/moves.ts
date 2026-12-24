@@ -40,7 +40,11 @@ export function moveOf(one: Moved, now: Time): Move {
     one.row && 'landing' in one.row ? one.row.landing : null,
     one.row && 'spending' in one.row ? one.row.spending : null,
   ];
-  const inside = one.fee && one.fee.asset === one.asset ? one.fee.amount : ZERO;
+  // a withdrawal's own row says what it costs, also while nobody knows whether it went through
+  const taken = left?.networkFee.known
+    ? add(dec(left.networkFee.value) ?? ZERO, left.fee.known ? (dec(left.fee.value) ?? ZERO) : ZERO)
+    : ZERO;
+  const inside = left ? taken : one.fee && one.fee.asset === one.asset ? one.fee.amount : ZERO;
   const unsaid = left !== null && !left.networkFee.known;
   // what a list tells of a move between two places is what arrived, and of one to somebody else what left
   const told = size(dec(one.amount) ?? ZERO);
@@ -101,8 +105,9 @@ export function moveOf(one: Moved, now: Time): Move {
 
   return {
     id: one.id,
-    kind:
-      one.kind === 'own'
+    kind: lost
+      ? 'deposit'
+      : one.kind === 'own'
         ? to.where === 'trading'
           ? 'deposit'
           : start === 'trading'

@@ -51,6 +51,7 @@ describe('where money is that moves', () => {
       steps: [{ words: 'Left your wallet', state: 'done' }, { words: '3 of 10 confirmations', state: 'now' }, { state: 'next' }],
     });
     expect(first({ passed: way, landings: [landing('not_credited')] })).toMatchObject({
+      kind: 'deposit',
       state: 'not credited',
       arrives: '0',
       now: { where: 'outside' },
@@ -67,7 +68,17 @@ describe('where money is that moves', () => {
       now: { words: expect.stringContaining('Don’t send it again') },
     });
     expect(first({ left: [left({ status: 'failed' })] })).toMatchObject({ state: 'came back', now: { where: 'trading' } });
-    expect(first({ left: [left({ networkFee: { known: false } })] })).toMatchObject({ fee: null, arrives: null });
+  });
+
+  // Catches: a withdrawal whose answer got lost, shown as if it cost nothing and all of it would land.
+  it('says what a withdrawal costs in every state, or that nobody knows it', () => {
+    const states: Partial<Left>[] = [{}, { unanswered: true }, { status: 'failed' }, { status: 'done' }];
+    for (const state of states) {
+      expect(first({ left: [left(state)] })).toMatchObject({ amount: '100', fee: '1', arrives: '99' });
+      const fast = { ...state, fee: { known: true, value: '1.05' }, networkFee: { known: true, value: '0.2' } } as const;
+      expect(first({ left: [left(fast)] })).toMatchObject({ amount: '101.05', fee: '1.25', arrives: '99.8' });
+      expect(first({ left: [left({ ...state, networkFee: { known: false } })] })).toMatchObject({ fee: null, arrives: null });
+    }
   });
 
   it('knows who money was sent to, and doesn’t count a person’s own wallet', () => {
