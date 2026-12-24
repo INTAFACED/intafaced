@@ -346,7 +346,14 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         {held.length ? (
           <div className="v-held list">
             {held.map((s) => (
-              <Held key={s.why + s.words} name={HELD[s.why] ?? s.words} words={s.words} amount={s.amount} parts={s.parts} wide={w > 1500} />
+              <Held
+                key={s.why + s.words}
+                name={HELD[s.why] ?? s.words.replace(/^The exchange keeps it back$/, 'Kept back')}
+                words={s.words}
+                amount={s.amount}
+                parts={s.parts}
+                wide={w > 1500}
+              />
             ))}
           </div>
         ) : null}
