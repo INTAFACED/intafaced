@@ -38,7 +38,7 @@ import { inAndOut, taken, type Depth } from './cost';
 import { positionIn, type Facts } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
 import { carriedBy, evenAt, leaves, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
-import { cents, clock, coinOf, passedWords, shown } from './words';
+import { cents, coinOf, passedWords, shown } from './words';
 
 /** A problem with the stable code it is reported under. */
 export interface Found extends Problem {
@@ -295,14 +295,15 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   else if (market.status === 'limit_only' && draft.kind === 'market')
     stops('market', 'next.market_limit_only', `${coin} takes only limit orders right now.`);
   if (market.kind !== 'perpetual') stops('market', 'next.not_a_future', `${coin} can't be opened as a long or a short.`);
-  if (f.pausedUntil)
-    stops(
-      'account',
-      f.pausedUntil.why === 'pause' ? 'trade.cool_down_active' : 'trade.daily_loss_limit_reached',
-      f.pausedUntil.why === 'pause'
-        ? `You asked for a pause after a loss. It ends ${clock(f.pausedUntil.until)}.`
-        : `You reached your own loss limit for today. New trades open again ${clock(f.pausedUntil.until)}.`,
-    );
+  if (f.ownRule?.holds) stops('account', OWN_RULE[f.ownRule.rule], f.ownRule.words);
+  else if (f.ownRule) problems.push({ field: 'account', code: OWN_RULE[f.ownRule.rule], words: f.ownRule.words, weight: 'warns' });
+  if (f.rulesUnread)
+    problems.push({
+      field: 'account',
+      code: 'next.rules_unread',
+      words: "Your own limits can't be read right now. If one of them is met, this order is turned down.",
+      weight: 'warns',
+    });
   const margins = takenAssets(market);
   if (margins && !margins.includes(quote)) stops('market', 'next.margin_asset', `${coin} doesn't take ${quote} as margin.`);
   const held = positionIn(f);
@@ -820,6 +821,13 @@ export function exitsOn(position: VenuePosition, orders: readonly VenueOrder[], 
   );
 }
 
+/** What our service calls it when a rule of the person's own turns an order down. */
+const OWN_RULE = {
+  done: 'trade.trading_done',
+  dayLoss: 'trade.daily_loss_limit_reached',
+  pause: 'trade.cool_down_active',
+  count: 'trade.trade_limit_reached',
+} as const;
 export const PAST_END = 'next.stop_past_liquidation';
 export const WRONG_SIDE = 'trade.protection_wrong_side';
 /** An order with a price of its own that goes through at once. */
