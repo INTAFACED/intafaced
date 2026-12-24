@@ -32,3 +32,12 @@ it('takes the offer of a refused order away as soon as the next answer is there'
   // What went through stays: from its receipt somebody went on to another trade.
   expect(staysUnder([went, coin, sure], 2, went)).toBe(2);
 });
+
+// Catches: the upper half of a trade's form out of sight on an iPhone with iOS 26, which calls the window as short as what the keyboard leaves
+// while the page stays as tall as it was (read from Mobile Safari 26.5: 695 tall, 358 in sight, moved up by 337).
+it('measures the page and not the window, also when it was moved up for the keyboard', () => {
+  const at = (offsetTop: number, top: number) => keyboardAt(true, 695, 695, ...inSight({ height: 358, scale: 1, offsetTop }, 1, top));
+  expect(at(337, -337)).toEqual({ types: true, lift: 0, pan: 337, see: 358 });
+  expect(at(120, -120)).toEqual({ types: true, lift: 217, pan: 120, see: 358 });
+  expect(at(120, 0)).toEqual({ types: true, lift: 217, pan: 120, see: 358 });
+});
