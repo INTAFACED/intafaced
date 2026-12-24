@@ -57,7 +57,7 @@ async function newDeviceItems(sql: Sql, userId: string, now = new Date()): Promi
     SELECT notice_key FROM (
       SELECT DISTINCT ON (e.trusted_device_id) e.notice_key, e.changed_at, e.created_at, e.id
         FROM security_factor_events e JOIN trusted_devices t ON t.id = e.trusted_device_id AND t.user_id = e.user_id
-       WHERE e.user_id = ${userId} AND e.change = 'new_device' AND e.reviewed_at IS NULL
+       WHERE ${userId}::uuid IS NOT NULL AND e.change = 'new_device' AND e.reviewed_at IS NULL
          AND t.removed_at IS NULL AND (t.trusted_until IS NULL OR t.trusted_until > ${now})
        ORDER BY e.trusted_device_id, e.changed_at DESC, e.created_at DESC, e.id DESC
     ) newest

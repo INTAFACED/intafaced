@@ -68,7 +68,7 @@ export class SavedRecipientService {
       SELECT u.handle::text AS handle, s.label, s.created_at
         FROM saved_recipients s
         JOIN users u ON u.id = s.recipient_id
-       WHERE s.owner_id = ${ownerId}
+       WHERE ${ownerId}::uuid IS NOT NULL
        ORDER BY s.updated_at DESC
        LIMIT ${page}
     `;
