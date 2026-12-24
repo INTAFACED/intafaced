@@ -15,21 +15,6 @@ import { FRONT, nextVenue, wallet } from './next-venue.mjs';
 const run = nextVenue('transfers');
 const wait = { timeout: 30_000 };
 
-// The control counts painted frames, not wall time. Release once the review has gone to the wallet.
-async function confirm(page, hold) {
-  await expect(hold).toBeEnabled(wait);
-  await hold.scrollIntoViewIfNeeded();
-  await hold.focus();
-  await expect(hold).toBeFocused();
-  await expect(hold).toBeEnabled();
-  await page.keyboard.down('Space');
-  try {
-    await expect(hold).toHaveCount(0, { timeout: 12_000 });
-  } finally {
-    await page.keyboard.up('Space');
-  }
-}
-
 // Catches crediting a deposit twice on reload or taking the network fee from the wrong end of a withdrawal.
 test('move dollars to trading and back once, matching the review to the chain and the exchange', async ({ page }) => {
   test.setTimeout(300_000);
@@ -78,7 +63,7 @@ test('move dollars to trading and back once, matching the review to the chain an
     const hold = page.getByRole('button', { name: inbound ? /^Hold to move \$25\.00/ : /^Hold to move \$11\.00/ });
     for (const risk of await page.getByRole('checkbox').all()) await risk.check();
     await expect(hold).toBeEnabled(wait);
-    await confirm(page, hold);
+    await hold.click({ delay: 1200 });
   };
   await open('$1,000.00');
   await move(true);
@@ -144,14 +129,17 @@ test('send dollars to the checked address once and reconcile both wallets on the
   await button(/^Review\b/).click(wait);
   await expect(page.getByRole('heading', { name: 'Send to this address' })).toBeVisible(wait);
   await expect(page.getByText(new RegExp('^' + friend + '$', 'i'))).toBeVisible();
+  const projection = page.getByText('Dollars in your wallet', { exact: true }).locator('..').locator('b');
+  await expect(projection).toHaveText(/^\$100\.00\s*(?:→\s*)?\$95\.73$/);
   const hold = button(/^Hold to send \$4\.27/);
   const four = page.getByRole('textbox', { name: /last four|last 4/i });
   await expect(four).toBeVisible(wait);
   await expect(hold).toBeDisabled();
   await four.fill(friend.slice(-4));
   for (const risk of await page.getByRole('checkbox').all()) await risk.check();
+  await expect(hold).toBeEnabled(wait);
   expect(browserWallet.sends).toHaveLength(0);
-  await confirm(page, hold);
+  await hold.click({ delay: 1200 });
   await expect.poll(() => browserWallet.sends[0]?.hash, wait).toBeTruthy();
   await mineBlocks(2);
   expect(await chainTransfers(browserWallet.sends[0].hash)).toEqual([{ token: TOKEN_USD.address, to: friend, value: 4_270_000n }]);
