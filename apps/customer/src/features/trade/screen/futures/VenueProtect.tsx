@@ -46,7 +46,7 @@ import {
   type ActionResult,
   type RunAction,
 } from '../../venue/VenueKit';
-import type { SendPreparedOptions } from '../../venue/send-action';
+import type { AroundSend, SendPreparedOptions } from '../../venue/send-action';
 import type { SessionSigning } from '../../venue/session-signer';
 import { becameHere, becameOf, type WaitedOrder } from '../../venue/waited-order';
 import { venueCopy } from '../../venue/venue-copy';
@@ -56,9 +56,12 @@ import { confirmKey, useSendReview } from '../../venue/use-send-review';
 import { smallestWords, underSmallestOrder } from './smallest-order';
 import { samePrice } from './exit-figures';
 import { exitMoved } from './accepted-moves';
-import { runExitMove, type ExitMoveStep } from './exit-move-steps';
+import { signedHere } from './cancel-one';
+import { runExitMove, type ExitMoveEnd, type ExitMoveStep } from './exit-move-steps';
+import { attend, movesUnderWay, useMovesUnderWay, writtenDown } from './moves-under-way';
+import { OldExitKey, useOldExit, type OldExit } from './use-old-exit';
 import { ArmReview, DropReview, MoveReview, RevokeReview, type ArmFacts, type MoveFacts, type RevokeFacts } from './ProtectReview';
-import { isEngineStopOf, isStopOf, sameJudgement, samePosition, stopsLost, stopsResting } from './stop-cover';
+import { isEngineStopOf, isStopOf, sameJudgement, samePosition, stopsLost } from './stop-cover';
 import { exitAnswered, exitUnanswered } from './unanswered-exits';
 import { notSentTwice, protectionNow, signExitOnce, useArmReview, useDropReview } from './exit-reviews';
 import {
@@ -121,6 +124,15 @@ function restsAsSent(p: ProtectionView, venueClientOrderId: string): boolean {
 export type Refusal = { message: string; code: string | null };
 /** A stop that stands now, with the venue's client id where the venue holds it. */
 type Placed = { readonly id: string | null };
+/** `unknown`: no answer came. `no`: the exchange itself turned it down. */
+type NotPlaced = { readonly refusal: Refusal; readonly stands?: 'unknown' | 'no' };
+type StepRefusal = Refusal & { readonly unknown?: true };
+/** What a move that is only half done says, with the old ones that a press takes off. */
+type HalfDone = Refusal & {
+  readonly olds?: readonly OldExit[];
+  /** The move in the desk's list of those under way. Once it is off that list, these words are old. */
+  readonly move?: string | null;
+};
 /** Our service lets no stop go that leaves the position with less of one than before. */
 export const KEPT_BY_US = 'trade.venue_stop_left_open';
 
@@ -144,6 +156,18 @@ export function RefusalAlert({ refusal }: { refusal: Refusal | null }) {
       </div>
       <SessionStartHere code={refusal.code ?? undefined} />
     </>
+  );
+}
+
+/** The presses that take off what a move left behind. */
+function OldOnes({ half, takeOff }: { half: HalfDone | null; takeOff: (old: OldExit, was: HalfDone) => Promise<void> }) {
+  if (!half?.olds?.length) return null;
+  return (
+    <div className="lt-actions">
+      {half.olds.map((old) => (
+        <OldExitKey key={old.id} old={old} takeOff={() => takeOff(old, half)} />
+      ))}
+    </div>
   );
 }
 
@@ -197,7 +221,7 @@ export function ProtectDialog({
   });
   const [typedQuantity, setTypedQuantity] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const [refusal, setRefusal] = useState<HalfDone | null>(null);
   const [readBack, setReadBack] = useState<string | null>(null);
   const [movedNote, setMovedNote] = useState<string | null>(null);
   const [askedOf, setAskedOf] = useState<{ id: string; review: 'move' | 'drop' } | null>(null);
@@ -220,7 +244,11 @@ export function ProtectDialog({
   const shown = position ? ofOpenPosition(position, mine, fills) : mine;
   const readBackRests = readBack !== null && mine.some((p) => restsAsSent(p, readBack));
   const shownOutcome = readBackRests ? t('Armed on venue') : outcome;
-  const shownRefusal = readBackRests ? null : refusal;
+  const underWay = useMovesUnderWay(owner);
+  const stillSo = (half: HalfDone | null | undefined): HalfDone | null =>
+    half && (!half.move || underWay.split(',').includes(half.move)) ? half : null;
+  const shownRefusal = readBackRests ? null : stillSo(refusal);
+  const { takeOff } = useOldExit(owner);
 
   function askArm() {
     if (busy.current || armReview.stage !== 'idle') return;
@@ -271,14 +299,23 @@ export function ProtectDialog({
     send: sendArm,
   });
 
-  /** Until something went out, whatever goes from here is the order that waited. After it, the person asks for something of their own. */
-  const onceWaited = () => (waited?.went() ? null : waited);
+  const lostCancels = useRef(new Set<string>());
+  const wentAs = useRef<string | null>(null);
+  /** Until something went out, whatever goes from here is the order that waited, and so is another try of it. After it, the person asks for something of their own. */
+  const onceWaited = (name: string): WaitedOrder | null => {
+    if (!waited || (waited.went() && wentAs.current !== name)) return null;
+    wentAs.current = name;
+    return waited;
+  };
 
   async function sendArm(reviewed: ArmFacts): Promise<void> {
     busy.current = true;
     setSending(true);
     try {
-      await (reviewed.goes?.length ? takeOver(reviewed, reviewed.goes) : placeArm(reviewed.request, reviewed.where));
+      if (reviewed.goes?.length) return await takeOver(reviewed, reviewed.goes);
+      const put = await placeArm(reviewed.request, reviewed.where);
+      if ('refusal' in put) setRefusal(put.refusal);
+      else setOutcome(t(put.id === null ? 'Armed on engine' : 'Armed on venue'));
     } finally {
       busy.current = false;
       setSending(false);
@@ -286,47 +323,123 @@ export function ProtectDialog({
     }
   }
 
-  /** The new one first. Only once it rests do the ones it takes the place of leave, one by one. */
-  async function takeOver({ request, where: rests, stands, standsAs = null }: ArmFacts, goes: readonly ProtectionView[]): Promise<void> {
+  const priceNow = (p: ProtectionView) => p.triggerPrice ?? p.currentTrigger ?? p.trailingDistance ?? '';
+  const oldIdOf = (p: ProtectionView) => (p.restsOn === 'venue' && p.venueClientOrderId) || p.id;
+
+  /** The new one first. Only once it rests do the ones it takes the place of leave, one by one. What has no answer is asked again. */
+  async function replace({
+    request,
+    where: rests,
+    goes,
+    stands = null,
+    half,
+  }: Pick<ArmFacts, 'request' | 'where'> & {
+    readonly goes: readonly ProtectionView[];
+    readonly stands?: Placed | null;
+    readonly half: (refusal: StepRefusal, placed: boolean, left: readonly ProtectionView[], id: string | null) => void;
+  }): Promise<{ end: ExitMoveEnd<StepRefusal>; left: readonly ProtectionView[]; id: string | null }> {
     const left = [...goes];
-    const to = num.exact(request.triggerPrice);
-    let newer: Placed | null = stands ? { id: standsAs } : null;
-    const from = (some: readonly ProtectionView[]) => ({
-      count: some.length,
-      to,
-      from: some.map((p) => num.exact(p.triggerPrice ?? p.currentTrigger ?? p.trailingDistance)).join(', '),
-    });
-    const stay = (refusal: Refusal | null) => {
-      if (refusal === null) return;
-      setOutcome(null);
-      setRefusal({ message: t('Stops stay', { ...from(left), detail: whyKept(refusal) }), code: refusal.code });
+    const written = {
+      owner,
+      symbol: request.symbol,
+      role: goes[0]!.role,
+      name: request.clientOrderId,
+      to: request.triggerPrice ?? '',
+      old: goes.map((p) => ({ id: oldIdOf(p), price: priceNow(p), on: p.restsOn })),
     };
-    const step = async (): Promise<ExitMoveStep<Refusal | null>> => {
+    let newer = stands;
+    let id = stands?.id ?? null;
+    if (id !== null && !movesUnderWay.has(id)) movesUnderWay.put({ ...written, id, key: null, at: Date.now() });
+    const leaves = (around?: AroundSend | null): AroundSend => {
+      const write = writtenDown(written, around ?? undefined);
+      return (send, proof) => {
+        if (proof.by === 'order') id = proof.id;
+        return write(send, proof);
+      };
+    };
+    const step = async (): Promise<ExitMoveStep<StepRefusal>> => {
       if (!newer) {
-        newer = await placeArm(request, rests);
-        return newer ? { kind: 'more', placed: true } : { kind: 'refused', refusal: null, again: false };
+        const put = await placeArm(request, rests, leaves);
+        if ('refusal' in put)
+          return {
+            kind: 'refused',
+            ...put,
+            refusal: put.stands === 'unknown' ? { ...put.refusal, unknown: true } : put.refusal,
+            again: true,
+          };
+        newer = put;
+        return { kind: 'more', placed: true };
       }
       const [old] = left;
       if (!old) return { kind: 'done' };
       const answer = await cancelExit(old, newer.id);
-      if (answer !== 'gone' && (await stillRests(old))) return { kind: 'refused', refusal: answer.refusal, again: answer.again };
-      if (old.venueClientOrderId && old.triggerPrice) exitMoved(old.venueClientOrderId, old.triggerPrice, request.triggerPrice!);
+      if (answer !== 'gone' && (await stillRests(old))) return { kind: 'refused', ...answer };
+      if (old.venueClientOrderId && old.triggerPrice) exitMoved(old.venueClientOrderId, old.triggerPrice, written.to);
+      movesUnderWay.gone(oldIdOf(old));
       left.shift();
       return { kind: 'more', placed: true };
     };
-    const end = await runExitMove(goes.length + 2, step, stay);
-    if (end.kind === 'refused') return stay(end.refusal);
+    const free = attend('sends', [request.clientOrderId, ...written.old.map((one) => one.id)]);
+    try {
+      return { end: await runExitMove(goes.length + 2, step, (refusal, placed) => half(refusal, placed, left, id)), left, id };
+    } finally {
+      free();
+    }
+  }
+
+  const oldOnes = (left: readonly ProtectionView[], to: string): OldExit[] =>
+    left.map((p) => ({
+      symbol: p.symbol,
+      role: p.role,
+      id: oldIdOf(p),
+      from: priceNow(p),
+      to,
+      ...(p.restsOn === 'engine' ? { onEngine: true } : {}),
+    }));
+
+  async function takeOver({ request, where: rests, stands, standsAs = null }: ArmFacts, goes: readonly ProtectionView[]): Promise<void> {
+    const to = num.exact(request.triggerPrice);
+    const from = (some: readonly ProtectionView[]) => ({
+      count: some.length,
+      to,
+      from: some.map((p) => num.exact(priceNow(p))).join(', '),
+    });
+    const say = (refusal: StepRefusal, placed: boolean, left: readonly ProtectionView[], id: string | null) => {
+      setOutcome(null);
+      const old = from(left);
+      if (placed) {
+        const message = refusal.unknown ? t('Stops may stay', old) : t('Stops stay', { ...old, detail: whyKept(refusal) });
+        return setRefusal({ message, code: refusal.code, olds: oldOnes(left, request.triggerPrice ?? ''), move: id });
+      }
+      setRefusal(refusal.unknown ? { message: t('Stops unknown', old), code: null, move: id } : refusal);
+    };
+    const { end, left, id } = await replace({ request, where: rests, goes, stands: stands ? { id: standsAs } : null, half: say });
+    if (end.kind === 'refused') return say(end.refusal, end.placed, left, id);
     if (end.kind === 'unfinished') return;
     setRefusal(null);
     setOutcome(t('Stops moved', from(goes)));
   }
 
+  /** A person's press on what a move left behind. Null: none of it is left. */
+  async function takeOldOff(old: OldExit, was: HalfDone): Promise<HalfDone | null> {
+    const left = await takeOff(old);
+    const olds = (was.olds ?? []).filter((one) => one.id !== old.id);
+    list.reload();
+    if (left) return { message: left.text, code: left.code, olds: left.old ? (was.olds ?? []) : olds };
+    return olds.length > 0 ? { ...was, olds } : null;
+  }
+  async function takeStopOff(old: OldExit, was: HalfDone): Promise<void> {
+    const left = await takeOldOff(old, was);
+    setRefusal(left);
+    if (!left) setOutcome(t('Stops moved', { count: 1, to: num.exact(old.to), from: num.exact(old.from) }));
+  }
+
   /** Our service's own check is worded for another program. */
   const whyKept = ({ message, code }: Refusal) => (code === KEPT_BY_US ? t('Old one kept by us') : message);
 
-  async function cancelExit(p: ProtectionView, replacedBy: string | null): Promise<'gone' | { refusal: Refusal; again: boolean }> {
-    const once = onceWaited();
-    const lost = { refusal: { message: t('Stop cancel unknown'), code: null }, again: false };
+  async function cancelExit(p: ProtectionView, replacedBy: string | null): Promise<'gone' | { refusal: StepRefusal; again: boolean }> {
+    const once = onceWaited(p.id);
+    const lost = { refusal: { message: t('Stop cancel unknown'), code: null, unknown: true }, again: true } as const;
     try {
       if (p.restsOn === 'engine') {
         const cancel = () => venue.cancelProtection(p.id);
@@ -336,11 +449,18 @@ export function ProtectDialog({
         return answer.reason === 'uncertain' ? lost : { refusal: { message: answer.message, code: answer.code ?? null }, again: true };
       }
       const intent = { kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey! } as const;
-      const answer = await run(intent, {
-        ...(replacedBy ? { replacedBy } : {}),
-        ...(once ? { around: (send, proof) => once.send(p.id, send, becameOf, proof) } : {}),
-      });
-      if (answer.kind === 'unknown') return lost;
+      const answer = await signedHere(() =>
+        run(intent, {
+          // One that had no answer goes out again as what it was.
+          ...(lostCancels.current.has(p.id) ? { resendLostWithSameSignature: true } : {}),
+          ...(replacedBy ? { replacedBy } : {}),
+          ...(once ? { around: (send, proof) => once.send(p.id, send, becameOf, proof) } : {}),
+        }),
+      );
+      if (answer.kind === 'unknown') {
+        lostCancels.current.add(p.id);
+        return lost;
+      }
       const refusal = refusalOf(answer, (r) => outcomeText(v, r));
       return refusal ? { refusal, again: mayPass(answer) } : 'gone';
     } catch {
@@ -352,51 +472,61 @@ export function ProtectDialog({
   async function stillRests(p: ProtectionView): Promise<boolean> {
     const now = await protectionNow(venue, { owner, symbol: p.symbol }, p.id).catch(() => null);
     if (!now?.position) return true;
-    return stopsResting(now.position, now.orders, now.all).ours.some((one) => one.id === p.id);
+    const id = p.venueClientOrderId?.toLowerCase();
+    if (id && p.restsOn === 'venue') return now.orders.some((o) => o.venueClientOrderId?.toLowerCase() === id);
+    return now.protection?.status === 'armed';
   }
 
-  async function placeArm(reviewed: ProtectionRequest, rests: ArmFacts['where']): Promise<Placed | null> {
+  /** Sends the new one. `leaves` goes around the step in which it leaves, when it takes the place of another. */
+  async function placeArm(
+    reviewed: ProtectionRequest,
+    rests: ArmFacts['where'],
+    leaves?: (around?: AroundSend | null) => AroundSend,
+  ): Promise<Placed | NotPlaced> {
     const chosen = rests === 'venue' ? exitSigner() : null;
-    if (chosen && 'refusal' in chosen) return refused(chosen.refusal);
+    if (chosen && 'refusal' in chosen) return chosen;
     const request = chosen ? { ...reviewed, signer: chosen.signer } : reviewed;
+    const unknown: NotPlaced = {
+      refusal: { message: t('Arm unknown', { kind: kindWords(t, request.kind).toLowerCase() }), code: null },
+      stands: 'unknown',
+    };
     try {
       const create = () => connected(() => createThroughHolds(request));
-      const once = onceWaited();
       const name = request.clientOrderId;
+      const once = onceWaited(name);
       const created = await (once && rests !== 'venue'
         ? once.send(name, create, (answer) => ('kind' in answer ? 'not_sent' : becameHere(answer)))
         : create());
-      if (left()) return null;
-      if ('kind' in created) return refused(refusalOf(created, (r) => outcomeText(v, r)));
+      if (left()) return { refusal: { message: t('Arm still waiting'), code: null } };
+      if ('kind' in created) return { refusal: refusalOf(created, (r) => outcomeText(v, r))! };
       if (!created.ok) {
         const held = heldReadSeconds(created) !== null;
-        const unknown = !held && created.reason === 'uncertain' && rests === 'engine';
-        if (unknown) exitUnanswered(request, null);
-        return refused({
-          message: held
-            ? t('Arm still waiting')
-            : unknown
-              ? t('Arm unknown', { kind: kindWords(t, request.kind).toLowerCase() })
-              : created.message,
-          code: created.code ?? null,
-        });
+        if (!held && created.reason === 'uncertain' && rests === 'engine') {
+          exitUnanswered(request, null);
+          return unknown;
+        }
+        return { refusal: { message: held ? t('Arm still waiting') : created.message, code: created.code ?? null } };
       }
       if (created.data.restsOn !== 'venue') {
         exitAnswered(request);
-        setOutcome(t('Armed on engine'));
         return { id: null };
       }
-      const answer = await signExitOnce(sign, created.data, request, once && ((send, proof) => once.send(name, send, becameOf, proof)));
-      if (answer.kind === 'unknown') setReadBack(answer.clientOrderId);
+      const takesTurn: AroundSend | null = once && ((send, proof) => once.send(name, send, becameOf, proof));
+      const answer = await signExitOnce(sign, created.data, request, leaves ? leaves(takesTurn) : takesTurn);
+      // A move isn't done once the new one shows up.
+      if (answer.kind === 'unknown' && !leaves) setReadBack(answer.clientOrderId);
       const refusal = refusalOf(answer, (r) => outcomeText(v, r));
-      if (refusal) return refused(refusal);
-      setOutcome(t('Armed on venue'));
+      if (refusal)
+        return answer.kind === 'unknown'
+          ? { refusal, stands: 'unknown' }
+          : answer.kind === 'outcome'
+            ? { refusal, stands: 'no' }
+            : { refusal };
       return { id: created.data.prepared.venueClientOrderId };
     } catch {
-      return refused({ message: t('Arm unknown', { kind: kindWords(t, request.kind).toLowerCase() }), code: null });
+      return unknown;
     }
   }
-  const refused = (refusal: Refusal | null): null => (setRefusal(refusal), null);
 
   async function createThroughHolds(request: ProtectionRequest) {
     waitStop.current?.abort();
@@ -427,51 +557,49 @@ export function ProtectDialog({
     };
   }
 
-  async function move({ protection: p, request }: MoveFacts): Promise<{ moved: string } | { refusal: Refusal }> {
+  async function move({ protection: p, request }: MoveFacts): Promise<{ moved: string } | { refusal: HalfDone }> {
     const held = { kind: kindWords(t, p.kind).toLowerCase(), from: canonical(p.triggerPrice ?? ''), to: request.triggerPrice };
-    const notPlaced = (detail: string, code: string | null) => ({
-      refusal: { message: t('Move not placed', { detail: detail.replace(/\.$/, ''), ...held }), code },
-    });
     if (busy.current) return { refusal: { message: t('Move busy'), code: null } };
     if (!p.actionKey) return { refusal: { message: t('Move engine'), code: null } };
     const chosen = exitSigner();
     if ('refusal' in chosen) return { refusal: chosen.refusal };
+    const said = (refusal: StepRefusal, placed: boolean, id: string | null): HalfDone => {
+      if (!placed && refusal.unknown) return { message: t('Move unknown', held), code: null, move: id };
+      const detail = (placed ? whyKept(refusal) : refusal.message).replace(/\.$/, '');
+      if (!placed) return { message: t('Move not placed', { detail, ...held }), code: refusal.code };
+      const message = refusal.unknown ? t('Move old unknown', held) : t('Move old kept', { detail, ...held });
+      return { message, code: refusal.code, olds: oldOnes([p], request.triggerPrice), move: id };
+    };
     busy.current = true;
     setSending(true);
     try {
       const crossed = await refusalOnMarkNow(p, request.triggerPrice);
       if (crossed) return { refusal: crossed };
-      const created = await connected(() => createThroughHolds({ ...request, signer: chosen.signer }));
-      if (left()) return notPlaced(t('Arm still waiting'), null);
-      if (!created.ok) return notPlaced(heldReadSeconds(created) !== null ? t('Arm still waiting') : created.message, created.code ?? null);
-      if (created.data.restsOn === 'venue') {
-        const answer = await signExitOnce(sign, created.data, request);
-        if (answer.kind === 'unknown') return { refusal: { message: t('Move unknown', held), code: null } };
-        const placed = refusalOf(answer, (r) => outcomeText(v, r));
-        if (placed) return notPlaced(placed.message, placed.code);
-      }
-      const replacedBy = created.data.restsOn === 'venue' ? created.data.prepared.venueClientOrderId : null;
-      const old = { kind: 'cancel_order', symbol: p.symbol, clientOrderKey: p.actionKey } as const;
-      const cancelled = await run(old, replacedBy ? { replacedBy } : {}).catch(() => null);
-      if (cancelled === null || cancelled.kind === 'unknown') return { refusal: { message: t('Move old unknown', held), code: null } };
-      const notCancelled = refusalOf(cancelled, (r) => outcomeText(v, r));
-      if (notCancelled)
-        return {
-          refusal: { message: t('Move old kept', { detail: whyKept(notCancelled).replace(/\.$/, ''), ...held }), code: notCancelled.code },
-        };
-      if (p.venueClientOrderId && p.triggerPrice) exitMoved(p.venueClientOrderId, p.triggerPrice, request.triggerPrice);
-      return { moved: t('Move done', held) };
+      const { end, id } = await replace({
+        request,
+        where: 'venue',
+        goes: [p],
+        half: (refusal, placed, _left, of) => refuseMove(p.id, said(refusal, placed, of)),
+      });
+      if (end.kind !== 'refused') return { moved: t('Move done', held) };
+      return { refusal: said(end.refusal, end.placed, id) };
     } finally {
       busy.current = false;
       setSending(false);
       list.reload();
     }
   }
+  async function takeMovedOff(id: string, old: OldExit, was: HalfDone): Promise<void> {
+    const left = await takeOldOff(old, was);
+    if (left) return refuseMove(id, left);
+    setMovedOf((was) => without(was, id));
+    setMovedNote(t('Stops moved', { count: 1, to: num.exact(old.to), from: num.exact(old.from) }));
+  }
 
-  const [movedOf, setMovedOf] = useState<Readonly<Record<string, Refusal>>>({});
+  const [movedOf, setMovedOf] = useState<Readonly<Record<string, HalfDone>>>({});
   const [cancelledOf, setCancelledOf] = useState<Readonly<Record<string, string>>>({});
 
-  const refuseMove = (id: string, refusal: Refusal) => setMovedOf((was) => ({ ...was, [id]: refusal }));
+  const refuseMove = (id: string, refusal: HalfDone) => setMovedOf((was) => ({ ...was, [id]: refusal }));
 
   function askMove(p: ProtectionView, trigger: string) {
     if (busy.current || moveReview.stage !== 'idle') return;
@@ -530,8 +658,9 @@ export function ProtectDialog({
     send: async (reviewed) => {
       const { id } = reviewed.protection;
       const result = await move(reviewed).catch(() => ({ refusal: { message: t('No answer'), code: null } }));
-      if ('moved' in result) setMovedNote(result.moved);
-      else refuseMove(id, result.refusal);
+      if ('refusal' in result) return refuseMove(id, result.refusal);
+      setMovedOf((was) => without(was, id));
+      setMovedNote(result.moved);
     },
     noAnswer: t('Review unread'),
   });
@@ -631,6 +760,7 @@ export function ProtectDialog({
             </p>
           ) : null}
           <RefusalAlert refusal={shownRefusal} />
+          <OldOnes half={shownRefusal} takeOff={takeStopOff} />
           {shownOutcome ? (
             <p role="status" data-testid="protection-outcome">
               {shownOutcome}
@@ -661,7 +791,8 @@ export function ProtectDialog({
                     base={deskName(market.baseAsset)}
                     tick={market.tickSize}
                     move={askMove}
-                    moved={movedOf[p.id] ?? null}
+                    moved={stillSo(movedOf[p.id])}
+                    takeOff={(old, was) => takeMovedOff(p.id, old, was)}
                     cancel={askDrop}
                     cancelled={cancelledOf[p.id] ?? null}
                     problem={p.id === askedOf?.id ? askedProblem : null}
@@ -702,6 +833,7 @@ function ProtectionItem({
   tick,
   move,
   moved,
+  takeOff,
   cancel,
   cancelled,
   problem,
@@ -712,7 +844,8 @@ function ProtectionItem({
   base: string;
   tick: string;
   move: (p: ProtectionView, trigger: string) => void;
-  moved: Refusal | null;
+  moved: HalfDone | null;
+  takeOff: (old: OldExit, was: HalfDone) => Promise<void>;
   cancel: (p: ProtectionView) => void;
   cancelled: string | null;
   problem: string | null;
@@ -786,6 +919,7 @@ function ProtectionItem({
         </div>
       ) : null}
       <RefusalAlert refusal={moved} />
+      <OldOnes half={moved} takeOff={takeOff} />
       {problem ? <RefusalAlert refusal={{ message: problem, code: null }} /> : null}
     </li>
   );
