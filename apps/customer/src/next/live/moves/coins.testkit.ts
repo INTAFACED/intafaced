@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import { slippageLimit, type VenueOrder } from '../../../features/trade/plain';
 import type { ConvertQuote } from '../../../features/trade/venue-convert-api';
+import type { Draft, Preview } from '../../plug';
 import { createOrders } from '../orders/engine';
 import { createCoins } from './coins';
 
@@ -57,6 +58,8 @@ export function world() {
     /** What the person agreed to pay us at most, in hundredths of a percent. */
     agreed: '10',
     paused: false,
+    /** Why the orders refuse one that waits for a price of its own. */
+    waits: null as string | null,
     haveUnread: false,
     quote: null as QuoteFault | null,
     accept: null as AcceptFault | null,
@@ -343,6 +346,7 @@ export function world() {
     say: (words: string) => words,
   });
   const have = () => ({ dollars: state.dollars, coin: state.coin, aside: state.aside });
+  const standing = () => ({ equity: '1000', free: '1000', marginUsed: '0' });
 
   /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps and its locks. */
   const tab = () => {
@@ -377,10 +381,31 @@ export function world() {
       },
       missing: () => state.missing,
       offer: (what: string) => ({ words: what, start: async () => undefined }),
-      standing: () => ({ equity: '1000', free: '1000', marginUsed: '0' }),
+      standing,
       box: storage,
       locks,
       noted: orders.lookAgain,
+      // What the orders say about one that waits. How they come to it is `orders/coin.test.ts`.
+      waiting: (draft: Draft): Preview => {
+        if (draft.do !== 'open' || draft.kind !== 'limit') throw new Error('Only an order with a price of its own waits.');
+        const problems = state.waits ? [{ field: 'price' as const, words: state.waits, weight: 'stops' as const }] : [];
+        return {
+          problems,
+          size: '0.0025',
+          value: '100',
+          margin: null,
+          price: draft.price ?? null,
+          slippage: null,
+          worst: draft.price ?? null,
+          fee: '0.04',
+          liquidation: { before: null, after: null },
+          ifStop: null,
+          ifTarget: null,
+          arrives: { asset: 'BTC', amount: '0.002499' },
+          before: standing(),
+          after: standing(),
+        };
+      },
       pause: async () => undefined,
     } as never);
     return { coins, orders };

@@ -2,10 +2,14 @@ import { dec, ZERO } from '../../../data/decimal';
 import { didNothing, type Found, type Held, type Told, type VenueOrder } from '../../../features/trade/plain';
 import type { Draft, Hold } from '../../plug';
 import type { Step } from './plan';
-import { clock, coinOf, shown, type Refusal } from './words';
+import { clock, coinOf, shown, tradesCoins, type Refusal } from './words';
 
-/** What a draft is about, in the words of the memory both fronts share: only an order can be sent twice by asking again. */
+/**
+ * What a draft is about, in the words of the memory both fronts share: only an order can be sent twice by asking again. Selling a coin
+ * is one of those: nothing keeps a second sale from selling more, as a position does that is already closed.
+ */
 export function doesOf(draft: Draft): Held['does'] {
+  if (draft.do === 'close' && tradesCoins(draft.market)) return 'open';
   if (draft.do === 'open' || draft.do === 'flip' || draft.do === 'change order' || draft.do === 'move orders') return 'open';
   return draft.do === 'close' || draft.do === 'close all' ? 'close' : 'other';
 }
@@ -14,7 +18,8 @@ export function doesOf(draft: Draft): Held['does'] {
  * It closes the whole position now and can never do more than that, so nothing unanswered stands in its way. A limit that closes may
  * rest: a second one beside it would be one too many.
  */
-export const closesAll = (draft: Draft): boolean => draft.do === 'close' && draft.kind === 'market' && dec(draft.share) === dec('1');
+export const closesAll = (draft: Draft): boolean =>
+  draft.do === 'close' && draft.kind === 'market' && dec(draft.share) === dec('1') && !tradesCoins(draft.market);
 
 /** Today's desk writes no words with what it sends: it says them on its own screen. */
 const wordsOf = ({ market, since, words }: Held): string =>

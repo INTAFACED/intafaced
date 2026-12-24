@@ -25,7 +25,6 @@ import {
   type Proof,
   type Told,
   type VenueApi,
-  type VenueFeeRates,
   type VenueOrder,
   type VenueUp,
 } from '../../../features/trade/plain';
@@ -53,12 +52,13 @@ import {
   UNSENT,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
+import { isCoin, judgeCoin, ofCoin } from './coin';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { planMoves } from './move-orders';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, leftovers, stillOpen, type Moving, type Plan, type Step } from './plan';
 import { answered, closedAll, isWide, list, onesOf, planOf, refusal, together, type Turned, type Whole, type Wide } from './plans';
-import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, PAST_END } from './rules';
+import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import { EXCHANGE_AWAY, MOVE_UNFINISHED, TRADING_FIRST, clock, coinOf, notSent, refusedAs, shown, type Refusal } from './words';
@@ -304,14 +304,14 @@ export function createOrders(deps: OrdersDeps) {
   };
 
   /** What this account pays moves with a month of trading, so it is asked once a minute, as on today's desk. */
-  let paid: { owner: string; until: number; rates: Promise<VenueFeeRates | null> } | null = null;
+  let paid: { owner: string; until: number; rates: Parameters<typeof readFacts>[0]['rates'] } | null = null;
   const ratesOf = (owner: string) => {
     if (paid?.owner === owner && Date.now() < paid.until) return paid.rates;
     const rates = venue()
       .feeTier(owner)
       .then((answer) => {
         if (!answer.ok && paid?.rates === rates) paid.until = Date.now() + RATES_AGAIN_MS;
-        return answer.ok ? (answer.data.value.account?.perpetual ?? null) : null;
+        return answer.ok ? (answer.data.value.account ?? null) : null;
       });
     paid = { owner, until: Date.now() + RATES_MS, rates };
     return rates;
@@ -420,15 +420,15 @@ export function createOrders(deps: OrdersDeps) {
 
   function judged(draft: Draft, facts: Facts, seen?: Depth | null): Preview {
     // What stops these still leaves figures to show.
+    const offered = ({ problems, preview: figures }: Pick<Judged<unknown>, 'problems' | 'preview'>): Preview => ({
+      ...figures,
+      problems: problems.map(({ allow, ...problem }) => (allow && offer ? { ...problem, next: offer(allow) } : problem)),
+    });
+    const coin = ofCoin(draft, facts);
+    if (coin) return offered(judgeCoin(coin, facts));
     if (draft.do === 'close') return judgeClose(draft, facts).preview;
     if (draft.do === 'protect') return judgeProtect(draft, facts).preview;
-    if (draft.do === 'open') {
-      const { problems, preview: figures } = judgeOpen(draft, facts, seen);
-      return {
-        ...figures,
-        problems: problems.map(({ allow, ...problem }) => (allow && offer ? { ...problem, next: offer(allow) } : problem)),
-      };
-    }
+    if (draft.do === 'open') return offered(judgeOpen(draft, facts, seen));
     const planned = planOf(draft, facts, seen);
     return planned.ok ? planned.plan.preview : stopped(blank(facts), planned.refusal);
   }
@@ -692,7 +692,7 @@ export function createOrders(deps: OrdersDeps) {
     const answer = await read(market, reads);
     if (answer.ok) return { ok: true as const, facts: answer.facts, from: null };
     const last = lastOf(market);
-    return closes && last ? { ok: true as const, facts: last, from: last.at } : answer;
+    return closes && last && !isCoin(last) ? { ok: true as const, facts: last, from: last.at } : answer;
   }
 
   /** `first`: runs when nothing here stands in its way any more, before the last look at the account. What it refuses doesn't go out. */

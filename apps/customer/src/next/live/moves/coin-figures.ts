@@ -3,8 +3,10 @@
  * rounding goes against the person: what they pay goes up, what reaches them goes down.
  */
 import { div, mul } from '@intafaced/money-math';
+import { marketFeeRate } from '@intafaced/venue-contracts';
 import { add, compare, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { ConvertPair, ConvertQuote } from '../../../features/trade/venue-convert-api';
+import type { VenueApi, VenueFeeRates, VenueMarket } from '../../../features/trade/plain';
 import type { Draft } from '../../plug';
 import { taken, type Depth } from '../orders/cost';
 import { shown, type Refusal } from '../orders/words';
@@ -30,6 +32,36 @@ export interface Have {
   readonly coin: Scaled;
   /** Dollars that lie with the futures and can't buy a coin from there. */
   readonly aside: Scaled;
+}
+type Balances = Extract<Awaited<ReturnType<VenueApi['balances']>>, { ok: true }>['data']['value'];
+
+/**
+ * Where the exchange keeps two sides apart, only dollars on the side for coins can buy one. What isn't on a list that was read is none.
+ */
+export function sidesOf(
+  balances: Balances,
+  now: Pick<Extract<Awaited<ReturnType<VenueApi['accountMode']>>, { ok: true }>['data']['value'], 'mode' | 'spot' | 'perps'>,
+  { base, quote }: Pick<ConvertPair, 'base' | 'quote'>,
+): Have {
+  const free = (rows: Balances | null, asset: string) => dec(rows?.find((one) => one.asset === asset)?.free) ?? ZERO;
+  if (now.mode !== 'standard') return { dollars: free(balances, quote), coin: free(balances, base), aside: ZERO };
+  const coins = now.spot ?? balances;
+  return {
+    dollars: free(coins, quote),
+    coin: free(coins, base),
+    aside: now.perps ? free(now.perps, quote) : free(balances, `${quote}-PERP`),
+  };
+}
+
+type Rate = VenueFeeRates['takerFeeBps'];
+/** What this account pays in one market of coins: what the market says itself, or the account's own rate by the market's terms. */
+export function ownRate(listed: Rate, terms: VenueMarket['feeTerms'], own: Rate): Rate {
+  if (listed.known) return listed;
+  if (!own.known || !terms) return own;
+  if (!terms.known) return { known: false };
+  const [feeTimes, rebateTimes] = [dec(terms.value.feeTimes)!, dec(terms.value.rebateTimes)!];
+  const rate = marketFeeRate({ known: true, value: dec(own.value)! }, { known: true, value: { feeTimes, rebateTimes } });
+  return rate.known ? { known: true, value: str(rate.value) } : { known: false };
 }
 export interface Figures {
   readonly side: CoinSide;
