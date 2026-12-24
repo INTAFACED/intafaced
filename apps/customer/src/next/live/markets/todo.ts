@@ -1,6 +1,6 @@
 /** What waits for this person: an order that needs them now, and the first steps of somebody new. */
 import { dec, ZERO } from '../../../data/decimal';
-import type { Account, Fill, Hold, Holding, Known, Live, Past, Position } from '../../plug';
+import type { Account, Fill, Hold, Holding, Known, Live, Past, Position, Who } from '../../plug';
 import type { Alerts, Todo } from '../../plug/markets';
 import type { Wait } from '../../plug/waits';
 import { asKnown } from '../market';
@@ -8,6 +8,7 @@ import { has, live, LOADING, type Answer, type Get, type Store } from '../store'
 
 export interface TodoReads {
   userId: Store<string | null>;
+  who: Store<Known<Who>>;
   /** They are signed in and have no trading account yet: then there is no money, no trade and nothing to read. */
   bare: Store<boolean>;
   account: Store<Known<Account>>;
@@ -54,7 +55,11 @@ export function createTodo(reads: TodoReads): Live<readonly Todo[]> {
   return live<readonly Todo[]>(
     (get) => get(reads.userId) ?? '',
     (get) => {
-      if (get(reads.userId) === null) return { missing: 'unread', why: 'Sign in to see it.' };
+      if (get(reads.userId) === null) {
+        // while the page still finds out who is there, nobody is told to sign in
+        const who = asKnown(get(reads.who));
+        return has(who) ? { missing: 'unread', why: 'Sign in to see it.' } : who;
+      }
       const [held, waits, bare] = [asKnown(get(reads.holds)), asKnown(get(reads.waits)), get(reads.bare)];
       const steps = STEPS.map(({ places, ...step }) => {
         const is: Answer<boolean> = bare && step.id !== 'alert' ? { value: false, at: Infinity } : saysYes(places.map((one) => one(get)));
