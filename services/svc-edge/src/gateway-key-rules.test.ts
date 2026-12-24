@@ -34,15 +34,15 @@ function call(keyEnv: 'live' | 'sandbox', host: string, keyRateLimit: KeyRateLim
 }
 
 // Catches: a test key that works on the live address, or a live key on the test one; only a browser walk sent a key to the wrong address.
-it('a key works only on the address of its own environment', () => {
-  expect(call('live', 'api.example')).toMatchObject({ allow: true, sandbox: false });
-  expect(call('sandbox', HOST)).toMatchObject({ allow: true, sandbox: true });
-  for (const refused of [call('sandbox', 'api.example'), call('live', HOST)]) {
+it('a key works only on the address of its own environment', async () => {
+  expect(await call('live', 'api.example')).toMatchObject({ allow: true, sandbox: false });
+  expect(await call('sandbox', HOST)).toMatchObject({ allow: true, sandbox: true });
+  for (const refused of [await call('sandbox', 'api.example'), await call('live', HOST)]) {
     expect(refused).toMatchObject({ allow: false, status: 403, body: { error: { data: { intafacedCode: 'env.mismatch' } } } });
   }
 });
 
 // Catches: a key running without any limit while its limit is not set.
-it('a key whose limit is not set is refused, never unlimited', () => {
-  expect(call('live', 'api.example', null)).toMatchObject({ allow: false, status: 503, body: { code: 'edge.limits_unset' } });
+it('a key whose limit is not set is refused, never unlimited', async () => {
+  expect(await call('live', 'api.example', null)).toMatchObject({ allow: false, status: 503, body: { code: 'edge.limits_unset' } });
 });

@@ -17,7 +17,7 @@ Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pas
 
 ## Operator controls
 
-- `edge.gateway` in `FLAG_REGISTRY` is `NOT_ENFORCED`; the real kill is `POST /admin/kill-switches` and the `onRequest` guard in `control-plane.ts`. `ws` and `ledger` cannot be armed there; use `/admin/ledger/freeze`. Kill state is process-local: no shared store without product law.
+- `edge.gateway` in `FLAG_REGISTRY` is `NOT_ENFORCED`; the real kill is `POST /admin/kill-switches` and the `onRequest` guard in `control-plane.ts`. `ws` and `ledger` cannot be armed there; use `/admin/ledger/freeze`. With several doors on one host (`src/doors.ts`) the operators' process writes `EDGE_KILL_STATE_PATH` and every other reads it again before its next decision. Another host doesn't share it.
 - Founder `admin:read` with a second factor may look up ledger transactions and traces (owner decision 2026-10-23).
 - `partner_cleared` refuses 409 `refuse.partner_absent` while no screening partner exists.
 
@@ -39,5 +39,5 @@ None.
 ## Configuration
 
 - `JWT_ACCESS_SECRET` must match svc-identity's, or every later request is anonymous. `EDGE_PRINCIPAL_SECRET` must match every mounted service's.
-- `EDGE_RATE_LIMIT_MAX`/`_WINDOW_MS` and `EDGE_BODY_LIMIT_BYTES` are required (owner may set 300, 60000, 1048576); `EDGE_SANDBOX_HOSTS` is an owner value, blank refuses sandbox keys. Rate limiting is per replica on `req.ip`: set `EDGE_TRUST_PROXY` behind a balancer.
+- `EDGE_RATE_LIMIT_MAX`/`_WINDOW_MS` and `EDGE_BODY_LIMIT_BYTES` are required (owner may set 300, 60000, 1048576); `EDGE_SANDBOX_HOSTS` is an owner value, blank refuses sandbox keys. `EDGE_DOORS` processes answer the public port, and `/admin/*` is on the next port alone. They count one limit together (`src/shared-counts.ts`), so rate limiting is per host on `req.ip`: set `EDGE_TRUST_PROXY` behind a balancer.
 - `EDGE_AUTHORITY_POSITIVE_CACHE_MS` is at most 1000 ms. Not built, do not claim: geo topology proof, VPN/Tor partner probe, durable compliance case management.

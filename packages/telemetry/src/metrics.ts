@@ -110,6 +110,24 @@ export class Metrics {
     return this.series.size;
   }
 
+  /** What was counted here, for whoever adds it up with the figures of the same service's other processes. */
+  figures(): readonly Series[] {
+    return [...this.series.values()];
+  }
+
+  add(figures: readonly Series[]): this {
+    for (const { labels, count, sum, buckets } of figures) {
+      const known = this.series.get(labelKey(labels));
+      this.series.set(labelKey(labels), {
+        labels,
+        count: count + (known?.count ?? 0),
+        sum: sum + (known?.sum ?? 0),
+        buckets: buckets.map((one, i) => one + (known?.buckets[i] ?? 0)),
+      });
+    }
+    return this;
+  }
+
   render(): string {
     const lines: string[] = [
       `# HELP ${REQUESTS_TOTAL} ${escapeHelp('Requests answered, by service, module, method, status class and auth outcome.')}`,

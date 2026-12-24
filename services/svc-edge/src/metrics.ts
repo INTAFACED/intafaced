@@ -20,6 +20,8 @@ export interface MetricsOptions {
   readonly service: string;
   readonly path?: string;
   readonly registry?: Metrics;
+  /** With several doors: the figures of all of them, whichever is asked (shared-counts.ts). */
+  readonly everywhere?: (() => Promise<ReturnType<Metrics['figures']>>) | undefined;
 }
 
 export const METRICS_PATH = '/metrics';
@@ -44,7 +46,8 @@ export function registerMetrics(app: FastifyInstance, options: MetricsOptions): 
   });
 
   app.get(path, async (_req, reply) => {
-    return reply.header('content-type', PROMETHEUS_CONTENT_TYPE).send(registry.render());
+    const all = options.everywhere ? new Metrics().add(await options.everywhere()) : registry;
+    return reply.header('content-type', PROMETHEUS_CONTENT_TYPE).send(all.render());
   });
 
   return registry;

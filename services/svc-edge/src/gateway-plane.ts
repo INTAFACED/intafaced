@@ -1,7 +1,7 @@
 import { hasScope, type Principal, type Scope } from '@intafaced/auth';
 import type { KeyRateLimit, RateLimitReason, RouteCost } from '@intafaced/contracts/api-rate-limits';
 import { EDGE_API_KEY_RATE_BUCKET, EDGE_RATE_COST } from './hardening.js';
-import { routeCost, type KeyBuckets } from './rate-bucket.js';
+import { routeCost, type KeyCounts } from './rate-bucket.js';
 import { userCopy } from './user-copy.js';
 
 const GATEWAY_DIALECTS = {
@@ -138,17 +138,17 @@ function envMismatchBody(door: GatewayDoor | null): Record<string, unknown> {
   return { error: userCopy('env.mismatch'), code: 'env.mismatch' };
 }
 
-export function decideGateway(input: {
+export async function decideGateway(input: {
   pathname: string;
   method: string;
   principal: Principal | null;
-  buckets: KeyBuckets;
+  buckets: KeyCounts;
   keyRateLimit?: KeyRateLimit | null | undefined;
   costs: readonly RouteCost[];
   now: number;
   host?: string | null;
   sandboxHosts?: ReadonlySet<string>;
-}): GatewayDecision {
+}): Promise<GatewayDecision> {
   const door = doorForPath(input.pathname);
   const sandbox = sandboxOf(input.principal);
   const verb = input.method.toUpperCase();
@@ -176,7 +176,7 @@ export function decideGateway(input: {
   if (!limit) return { allow: false, status: 503, body: limitsUnsetBody('edge.limits_unset') };
   const cost = routeCost(input.costs, verb, input.pathname);
   if (cost === null) return { allow: false, status: 503, body: limitsUnsetBody('edge.cost_unset') };
-  const taken = input.buckets.take(kid, input.principal!.userId, limit, cost, input.now);
+  const taken = await input.buckets.take(kid, input.principal!.userId, limit, cost, input.now);
   if (!taken.ok) {
     return {
       allow: false,

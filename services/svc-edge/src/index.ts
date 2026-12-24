@@ -26,6 +26,8 @@ import { KillSwitchState, resolvedPathname } from './kill-switch.js';
 import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
+import { sharedCounts } from './shared-counts.js';
+import { Metrics } from '@intafaced/telemetry';
 import { registerRateLimitsDoor } from './rate-limits-door.js';
 import { API_KEY_DENIED, apiKeyRefusalBody } from './api-key-refusal.js';
 import { agentHeldAction, holdAgentKeyAttempt } from './agent-key-hold.js';
@@ -87,11 +89,15 @@ registerCors(app, cors);
 
 await registerSecurityHeaders(app);
 
+const metrics = new Metrics();
+/** Null where this process is the only door. */
+const shared = sharedCounts(() => metrics.figures());
 const rateLimit: RateLimitConfig = {
   enabled: env.EDGE_RATE_LIMIT_ENABLED,
   max: env.EDGE_RATE_LIMIT_MAX,
   windowMs: env.EDGE_RATE_LIMIT_WINDOW_MS,
   trustProxy: trustProxy.enabled,
+  ...(shared ? { sharedBudget: true, store: shared.Addresses } : {}),
 };
 await registerRateLimit(app, rateLimit);
 
@@ -100,7 +106,7 @@ app.log[rateLimitState.level]({ appEnv: env.APP_ENV, ...rateLimit }, rateLimitSt
 
 const envLookup = (name: string): string | undefined => process.env[name];
 
-const keyBuckets = new KeyBuckets();
+const keyBuckets = shared?.keys ?? new KeyBuckets();
 const routeCosts = parseRouteCosts(env.EDGE_RATE_ROUTE_COSTS);
 const sandboxHosts = parseSandboxHosts(env.EDGE_SANDBOX_HOSTS);
 
@@ -121,7 +127,10 @@ const tokenConfig = {
   accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
 };
 
-const killSwitches = new KillSwitchState({ statePath: env.EDGE_KILL_STATE_PATH });
+const killSwitches = new KillSwitchState({
+  statePath: env.EDGE_KILL_STATE_PATH,
+  ...(shared ? { amongDoors: env.EDGE_PART === 'public' ? 'follows' : 'writes' } : {}),
+});
 
 const authorityPositiveCacheMs = process.env.VITEST ? 0 : env.EDGE_AUTHORITY_POSITIVE_CACHE_MS;
 
@@ -147,7 +156,7 @@ const admin = createAdminApi(killSwitches, {
   }),
 });
 
-registerMetrics(app, { service: env.SERVICE_NAME });
+registerMetrics(app, { service: env.SERVICE_NAME, registry: metrics, everywhere: shared?.figures });
 
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 
@@ -168,7 +177,7 @@ app.get('/ready', async () => ({
 registerKillSwitchGuard(app, killSwitches);
 registerGeoBlockGuard(app);
 registerNetworkAccessGuard(app);
-registerAdminRoutes(app, admin);
+if (env.EDGE_PART !== 'public') registerAdminRoutes(app, admin);
 
 registerRateLimitsDoor(app, {
   tokens: tokenConfig,
@@ -325,7 +334,7 @@ await app.register(async (api) => {
       }
     }
 
-    const gate = decideGateway({
+    const gate = await decideGateway({
       pathname: url.pathname,
       method: req.method,
       principal: exchanged.principal,
@@ -437,7 +446,7 @@ await app.register(async (api) => {
 });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
-app.log.info({ port: env.HTTP_PORT, routes: UPSTREAMS.length }, 'svc-edge ready');
+app.log.info({ port: env.HTTP_PORT, routes: UPSTREAMS.length, part: env.EDGE_PART }, 'svc-edge ready');
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {

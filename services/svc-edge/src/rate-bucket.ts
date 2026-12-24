@@ -73,7 +73,15 @@ interface UserBucket {
 
 const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
 
-export class KeyBuckets {
+type Later<T> = T | Promise<T>;
+/** Whoever counts the calls of API keys: this process, or the one that several doors ask (shared-counts.ts). */
+export interface KeyCounts {
+  take(...given: Parameters<KeyBuckets['take']>): Later<Take>;
+  usage(...given: Parameters<KeyBuckets['usage']>): Later<KeyUsageOutput>;
+  accountUsage(...given: Parameters<KeyBuckets['accountUsage']>): Later<AccountUsageOutput>;
+}
+
+export class KeyBuckets implements KeyCounts {
   private readonly buckets = new Map<string, Bucket>();
   private readonly users = new Map<string, UserBucket>();
   private takes = 0;

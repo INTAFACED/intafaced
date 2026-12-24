@@ -38,6 +38,11 @@ const schema = baseEnvSchema
 
       LEDGER_URL: z.string().url().optional(),
 
+      /** How many processes answer the public port side by side (src/doors.ts). */
+      EDGE_DOORS: z.coerce.number().int().min(1).max(64).default(2),
+      /** Which of them this is; `doors.ts` says it. `all`: the one process of a door that runs alone. */
+      EDGE_PART: z.enum(['all', 'public', 'operators']).default('all'),
+
       EDGE_KILL_STATE_PATH: z.string().default('.data/edge-kill-state.json'),
 
       EDGE_COMPLIANCE_QUEUE_PATH: z.string().default('.data/edge-compliance-queue.json'),

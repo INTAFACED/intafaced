@@ -287,12 +287,15 @@ services:
   svc-edge:
     <<: *app
     container_name: intafaced-svc-edge
-    command: ['node', 'services/svc-edge/dist/index.js']
+    # Several processes answer the public port and count their limits together. The operators' part is one more, on 4001 (src/doors.ts).
+    command: ['node', 'services/svc-edge/dist/doors.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-edge.env', required: false }]
     environment:
       <<: *service-env
       SERVICE_NAME: svc-edge
       HTTP_PORT: '4000'
+      # About one for every 300 desks that are open at once.
+      EDGE_DOORS: ${EDGE_DOORS:-2}
       # Asymmetric principal signing: held by svc-edge alone, never given to any receiver.
       EDGE_PRINCIPAL_PRIVATE_KEY: ${EDGE_PRINCIPAL_PRIVATE_KEY:?missing — set the edge Ed25519 private key (PKCS8, base64url); held by svc-edge alone.}
       EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS: ${EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS:?missing — set the maximum forwarded-principal lifetime in whole seconds (1..300).}
@@ -349,7 +352,7 @@ services:
       QUANT_URL: http://svc-quant:4021
       OPS_URL: http://svc-ops:4022
       CAMPAIGNS_URL: http://svc-campaigns:4024
-    ports: ['127.0.0.1:4000:4000']
+    ports: ['127.0.0.1:4000:4000', '127.0.0.1:4001:4001']
     # The kill-switch state file (EDGE_KILL_STATE_PATH, relative to /app) outlives a recreated container, so an
     # incident halt is not lost on a redeploy. A new volume holds no file: the edge halts every module until an operator
     # records `{ "killed": [] }` (docs/runbooks/OPS-KILL-SWITCH-RUNBOOK.md).
@@ -1578,9 +1581,9 @@ services:
       # The outreach overlay re-declares both as required and wins over these lines.
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:-}
       ADMIN_SESSION_SECRET: ${ADMIN_SESSION_SECRET:-}
-      # The control plane this console reaches (§14.6). Container port 4000, not
+      # The control plane this console reaches (§14.6): the operators' own port of the edge. Container port 4001, not
       # the host's — the console calls the edge across the compose network.
-      EDGE_URL: ${EDGE_URL:-http://svc-edge:4000}
+      EDGE_URL: ${EDGE_URL:-http://svc-edge:4001}
       # `admin:write` + MFA — reaches the module kill-switches.
       ADMIN_OPERATOR_TOKEN:
       # `admin:treasury` — reaches the ledger freeze. A SEPARATE authority on

@@ -1,7 +1,7 @@
 import { AuthError, verifyAccessToken, type Principal, type TokenConfig } from '@intafaced/auth';
 import type { EdgeLimit, RouteCost } from '@intafaced/contracts/api-rate-limits';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { KeyBuckets } from './rate-bucket.js';
+import type { KeyCounts } from './rate-bucket.js';
 import { AuthorityUnavailableError, sendAuthorityUnavailable } from './session-live.js';
 
 const RATE_COSTS_PATH = '/api/edge/rate-limits/costs' as const;
@@ -13,7 +13,7 @@ const KEY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export interface RateLimitsDoorDeps {
   readonly tokens: TokenConfig;
   readonly sessionLive: (principal: Principal) => Promise<void>;
-  readonly buckets: KeyBuckets;
+  readonly buckets: KeyCounts;
   readonly costs: readonly RouteCost[];
   readonly edgeLimit: EdgeLimit;
   readonly now?: () => number;
@@ -66,12 +66,15 @@ export function registerRateLimitsDoor(app: FastifyInstance, deps: RateLimitsDoo
     return reply
       .code(200)
       .header('cache-control', 'no-store')
-      .send(deps.buckets.usage(keyId, principal.userId, clock()));
+      .send(await deps.buckets.usage(keyId, principal.userId, clock()));
   });
 
   app.get(ACCOUNT_USAGE_PATH, async (req, reply) => {
     const principal = await signedIn(req.headers.authorization, 'Sign in to read your keys’ usage');
     if ('refused' in principal) return refuse(reply, principal.refused);
-    return reply.code(200).header('cache-control', 'no-store').send(deps.buckets.accountUsage(principal.userId, clock()));
+    return reply
+      .code(200)
+      .header('cache-control', 'no-store')
+      .send(await deps.buckets.accountUsage(principal.userId, clock()));
   });
 }

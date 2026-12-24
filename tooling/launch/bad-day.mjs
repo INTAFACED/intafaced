@@ -153,7 +153,9 @@ export async function badDay({ note, fail, ca }) {
   await scene('the message bus and the cache die', () => kill(['nats', 'redis']));
   await scene('the whole machine goes off and comes back', () => kill(lasting));
 
-  await scene('one of the processes that only read dies', () => run('sudo', ['pkill', '-9', '-n', '-f', 'dist/reader[s].js']));
+  await scene('one of the processes that only read and one of the public doors die', () => {
+    for (const newest of ['dist/reader[s].js', 'dist/door[s].js']) run('sudo', ['pkill', '-9', '-n', '-f', newest]);
+  });
   await scene('svc-trade freezes, a second one takes over, and the first wakes up', () =>
     twoAtOnce(fail, (first) => {
       run('docker', ['pause', first], { quiet: true });

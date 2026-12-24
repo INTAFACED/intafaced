@@ -1,4 +1,4 @@
-import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { MODULE_IDS, isModuleId, type ModuleId } from '@intafaced/config';
 import { notNormalReason } from './path-normal-form.js';
@@ -119,6 +119,11 @@ export interface SharedKillStore {
 export interface KillSwitchStateOptions {
   readonly statePath?: string;
   readonly shared?: SharedKillStore;
+  /**
+   * With several doors on one host (doors.ts) the operators' one `writes` the file, and every other `follows` it: it reads the file again
+   * before the next decision whenever that has changed.
+   */
+  readonly amongDoors?: 'writes' | 'follows';
 }
 
 export interface KillSwitchDurability {
@@ -133,12 +138,29 @@ export class KillSwitchState {
   private readonly audit: KillSwitchAuditEntry[] = [];
   private readonly statePath: string | undefined;
   private readonly shared: SharedKillStore | undefined;
+  private readonly amongDoors: KillSwitchStateOptions['amongDoors'];
+  private fileRead = '';
 
   static readonly AUDIT_LIMIT = 500;
 
   constructor(options: KillSwitchStateOptions = {}) {
     this.statePath = options.statePath?.trim() || undefined;
     this.shared = options.shared;
+    this.amongDoors = options.amongDoors;
+    this.hydrateFromDisk();
+  }
+
+  private follow(): void {
+    if (this.amongDoors !== 'follows' || !this.statePath) return;
+    let file = 'none';
+    try {
+      const { ino, mtimeNs, size } = statSync(this.statePath, { bigint: true });
+      file = `${ino}:${mtimeNs}:${size}`;
+    } catch {}
+    if (file === this.fileRead) return;
+    this.fileRead = file;
+    this.killed.clear();
+    this.reasons.clear();
     this.hydrateFromDisk();
   }
 
@@ -148,6 +170,13 @@ export class KillSwitchState {
         persistence: 'shared',
         multiReplicaShared: true,
         note: 'Shared kill store is re-read on every decision. A replica that cannot read it refuses new holds and still allows a single-order cancel.',
+      };
+    }
+    if (this.statePath && this.amongDoors) {
+      return {
+        persistence: 'file',
+        multiReplicaShared: true,
+        note: 'Every door of this host reads EDGE_KILL_STATE_PATH again whenever it changes. A door on another host does not share it.',
       };
     }
     if (this.statePath) {
@@ -269,6 +298,7 @@ export class KillSwitchState {
   }
 
   private killView(module: ModuleId): 'live' | 'killed' | 'unreadable' {
+    this.follow();
     if (!this.shared) return this.killed.has(module) ? 'killed' : 'live';
     const snap = this.shared.read();
     if (snap === null) return 'unreadable';
@@ -276,6 +306,7 @@ export class KillSwitchState {
   }
 
   disabledModules(): ModuleId[] {
+    this.follow();
     if (!this.shared) return MODULE_IDS.filter((id) => this.killed.has(id));
     const snap = this.shared.read();
     if (snap === null) return [...MODULE_IDS];
@@ -284,6 +315,7 @@ export class KillSwitchState {
   }
 
   reasonFor(module: ModuleId): string | null {
+    this.follow();
     if (this.shared) {
       const snap = this.shared.read();
       if (snap === null) return null;

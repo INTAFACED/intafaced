@@ -31,7 +31,7 @@ Opt-in: `docker compose -f docker-compose.apps.yml -f docker-compose.outreach.ym
 
 ## Traps
 
-- Postgres publishes on 5433, Redis on 6380 (`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`); besides `web` and `admin`, only `svc-edge` (4000) and `svc-ws` (4014) answer on localhost. Changing an app port means changing the matching `*_URL` in the same edit.
+- Postgres publishes on 5433, Redis on 6380 (`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`); besides `web` and `admin`, only `svc-edge` (4000 for the public, 4001 with `/admin` for operators) and `svc-ws` (4014) answer on localhost. Changing an app port means changing the matching `*_URL` in the same edit.
 - svc-trade must wait on `ensure-streams` and svc-identity or exits `NatsError: stream not found`.
 - `EDGE_PRINCIPAL_SECRET` and `INTERNAL_SERVICE_SECRET` must be identical fleet-wide, or the stack reports healthy and 401s everything.
 - `DATABASE_URL` in `.env` is for host processes; containers get theirs from compose. Each service migrates as its own role, never `intafaced_ops`.

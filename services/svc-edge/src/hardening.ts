@@ -1,6 +1,7 @@
 import helmet from '@fastify/helmet';
-import rateLimit from '@fastify/rate-limit';
+import rateLimit, { type FastifyRateLimitStoreCtor } from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { SharedCounts } from './shared-counts.js';
 import { userCopy } from './user-copy.js';
 
 const UNTHROTTLED = new Set(['/health', '/ready']);
@@ -67,6 +68,8 @@ export interface RateLimitConfig {
   readonly enabled: boolean;
   readonly trustProxy: boolean;
   readonly sharedBudget?: boolean;
+  /** Who counts for every door together (shared-counts.ts). Absent: this process counts for itself. */
+  readonly store?: SharedCounts['Addresses'];
 }
 
 export function rateLimitSummary(config: RateLimitConfig): { level: 'info' | 'warn'; summary: string } {
@@ -154,6 +157,7 @@ export async function registerRateLimit(app: FastifyInstance, config: RateLimitC
   await app.register(rateLimit, {
     max: config.max,
     timeWindow: config.windowMs,
+    ...(config.store ? { store: config.store as unknown as FastifyRateLimitStoreCtor } : {}),
     allowList: (req: FastifyRequest) => {
       const pathname = req.url.split('?')[0] ?? req.url;
       return UNTHROTTLED.has(pathname);
