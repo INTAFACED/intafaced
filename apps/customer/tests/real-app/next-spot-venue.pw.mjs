@@ -74,7 +74,7 @@ test('buy a coin and sell part of it from Markets, matching each review and both
     const reviewed = toUnits((await size.innerText()).split(' ')[0]);
     if (!buy) expect(reviewed).toBe(toUnits(typed));
     expect(await history()).toHaveLength(prior);
-    await hold.press('Enter', { delay: 3000 });
+    await hold.click({ delay: 1200 });
     prior++;
     await expect.poll(history, { timeout: 30_000 }).toHaveLength(prior);
     const orders = (await history()).filter((o) => o.side === side);
