@@ -173,6 +173,25 @@ describe('what a review says about a trade that was closed in part', () => {
     expect([first.ifStop, first.ownIfStop]).toEqual(['-5.08525', undefined]);
   });
 
+  // Catches: a review that says "no stop" about a position whose own stop still stands on a part of it.
+  it('an order that adds says which exits stand on the position afterwards', () => {
+    const { market } = facts();
+    const f = facts({
+      market: { ...market, kind: 'perpetual', marginModes: ['cross'], maxLeverageBps: null, makerFeeBps: known('1.5') } as never,
+      capBps: '50',
+    });
+    const now = { do: 'open', market: 'X-PERP', side: 'long', kind: 'market', size: { in: 'base', amount: '1' } } as const;
+    const waits = { ...now, kind: 'limit', price: '110' } as const;
+    const flat = { ...f, positions: [], orders: [], soFar: null };
+    const exits = (draft: object, given = f) => judgeOpen({ stop: 'none', target: 'none', ...draft } as never, given).preview.exits;
+    expect(exits(now)).toEqual({ stop: '95', target: null });
+    // 105 is met before 95 on the way down
+    expect(exits({ ...now, stop: '105', target: '120' })).toEqual({ stop: '105', target: '120' });
+    expect(exits({ ...waits, stop: '105', target: '120' })).toEqual({ stop: '95', target: null });
+    expect(exits({ ...now, stop: '105' }, flat)).toEqual({ stop: '105', target: null });
+    expect(exits({ ...waits, stop: '105' }, flat)).toBeNull();
+  });
+
   it('says nothing for a stop that covers only a part, a fee or a history nobody can read', () => {
     const partly = judgeProtect(protect('keep', '120'), facts({ orders: [{ ...stop, remaining: '0.4' }] as never })).preview;
     expect([partly.ifStop, partly.restIfStop]).toEqual([null, null]);
