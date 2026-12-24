@@ -33,9 +33,9 @@ test('J-identity-02 #4 the passkey added in Account answers only for its owner',
   } finally {
     await other.close();
   }
-  const joined = page.waitForResponse((r) => r.url().includes('auth.signUpFinish'));
+  const joined = page.waitForResponse((r) => r.url().includes('auth.signUpFinish')).then(async (r) => (await r.json()).result.data.userId);
   await signUpInBrowser(page, who);
-  const userId = (await (await joined).json()).result.data.userId;
+  const userId = await joined;
   expect(Boolean(userId)).toBe(true);
   await page.goto('/uc/account');
   await expectFront(page, 'next');
@@ -75,11 +75,13 @@ test('J-identity-02 #4 the passkey added in Account answers only for its owner',
     expect(await used()).toBe(before);
   }
   expect(answers[0]).toBe(answers[1]);
-  const verified = page.waitForResponse((r) => r.url().includes('webauthn.authVerify'));
+  const verified = page
+    .waitForResponse((r) => r.url().includes('webauthn.authVerify'))
+    .then(async (r) => ({ status: r.status(), id: (await r.json()).result.data.userId }));
   expect(await prompt(who.handle)).toBe(true);
   const reply = await verified;
-  expect(reply.status()).toBe(200);
-  expect((await reply.json()).result.data.userId === userId).toBe(true);
+  expect(reply.status).toBe(200);
+  expect(reply.id === userId).toBe(true);
   expect(await used()).toBeGreaterThan(before);
   await expectSignedIn(page, who);
   await page.reload();
