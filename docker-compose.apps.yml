@@ -26,6 +26,12 @@ include:
 
 # ── Shared blocks ────────────────────────────────────────────
 
+# Docker keeps every line a container ever wrote unless it is told not to, and one open desk makes the edge write about ten
+# calls a second: the disk would fill, and with it the database's. 2 GB of lines each, all but the newest packed small.
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 100m, max-file: '20', compress: 'true' }
+
 x-app: &app
   # One image for every service and both apps — see the Dockerfile header for
   # why. All of them declare the same build so `up` works from a clean clone
@@ -36,6 +42,7 @@ x-app: &app
     dockerfile: Dockerfile
     target: runtime
   restart: unless-stopped
+  logging: *logs
 
 # STAGING / PRODUCTION: a service started with APP_ENV other than dev/test refuses to boot on dev
 # material (packages/config/src/production-posture.ts): any `dev-only-` secret from .env.example, the
@@ -206,6 +213,7 @@ services:
       context: .
       dockerfile: crates/svc-ledger/Dockerfile
     restart: unless-stopped
+    logging: *logs
     container_name: intafaced-svc-ledger
     command: ['/app/svc-ledger']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-ledger.env', required: false }]
@@ -789,6 +797,7 @@ services:
       context: .
       dockerfile: crates/svc-bank/Dockerfile
     restart: unless-stopped
+    logging: *logs
     container_name: intafaced-svc-bank
     command: ['/app/svc-bank']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-bank.env', required: false }]
@@ -902,6 +911,7 @@ services:
     container_name: intafaced-litellm
     profiles: ['ai']
     restart: unless-stopped
+    logging: *logs
     command: ['--config', '/etc/litellm/config.yaml', '--port', '4400', '--num_workers', '1']
     volumes:
       # Read-only, and REQUIRED: compose refuses to start rather than run a
@@ -939,6 +949,7 @@ services:
       context: .
       dockerfile: crates/svc-agents/Dockerfile
     restart: unless-stopped
+    logging: *logs
     container_name: intafaced-svc-agents
     command: ['/app/svc-agents']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-agents.env', required: false }]
@@ -1169,6 +1180,7 @@ services:
       context: .
       dockerfile: crates/svc-tax/Dockerfile
     restart: unless-stopped
+    logging: *logs
     container_name: intafaced-svc-tax
     command: ['/app/svc-tax']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-tax.env', required: false }]
@@ -1455,6 +1467,7 @@ services:
     image: intafaced/vendor-shell:dev
     container_name: intafaced-vendor-shell
     restart: unless-stopped
+    logging: *logs
     # 8090 because that is the port every existing doc already claims. Making
     # the docs true is cheaper than correcting all of them.
     # The stack's one web entry point, and the only port here not bound to 127.0.0.1 (#9168,
