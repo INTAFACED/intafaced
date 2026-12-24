@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
-import { add, compare, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, compare, formatAmount, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 
 export interface AutoTopUpPermission {
   readonly userId: string;
@@ -91,6 +91,8 @@ export type AutoTopUpClaimed =
   | { readonly kind: 'stopped'; readonly reason: AutoTopUpStop }
   | { readonly kind: 'none' };
 
+type Whose = Pick<AutoTopUpPermission, 'userId' | 'venueId' | 'owner'>;
+
 export interface AutoTopUpStore {
   permission(userId: string, venueId: string, owner: string): Promise<AutoTopUpPermission | null>;
   permissionsForUser(userId: string): Promise<readonly AutoTopUpPermission[]>;
@@ -101,6 +103,8 @@ export interface AutoTopUpStore {
     readonly owner: string;
     readonly agentAddress: string;
   }): Promise<void>;
+  /** The person agreed to a cap for each trade: the total grows to what those can still add, and never shrinks here. */
+  coverCaps(whose: Whose): Promise<void>;
   setting(position: AutoTopUpPosition): Promise<AutoTopUpSetting | null>;
   listForUser(userId: string): Promise<readonly AutoTopUpSetting[]>;
   enabled(): Promise<readonly AutoTopUpSetting[]>;
@@ -162,6 +166,19 @@ export class InMemoryAutoTopUpStore implements AutoTopUpStore {
     const k = this.pk(input.userId, input.venueId, input.owner);
     const had = this.permissions.get(k);
     if (had) this.permissions.set(k, { ...had, agentAddress: input.agentAddress.toLowerCase() });
+  }
+  async coverCaps({ userId, venueId, owner }: Whose) {
+    const k = this.pk(userId, venueId, owner);
+    const had = this.permissions.get(k);
+    if (!had) return;
+    const mine = <T extends Whose>(one: T) => one.userId === userId && one.venueId === venueId && one.owner === owner;
+    let cap = total(this.rows.filter((a) => mine(a) && counts(a)));
+    for (const s of this.settings.values()) {
+      if (!mine(s) || !s.enabled) continue;
+      const left = sub(s.cap, total(this.rows.filter((a) => a.settingId === s.id && a.run === s.run && counts(a))));
+      if (compare(left, ZERO) > 0) cap = add(cap, left);
+    }
+    if (compare(cap, had.cap) > 0) this.permissions.set(k, { ...had, cap });
   }
   async setting({ userId, venueId, owner, symbol }: AutoTopUpPosition) {
     for (const s of this.settings.values())
@@ -385,6 +402,28 @@ export class SqlAutoTopUpStore implements AutoTopUpStore {
     await this.sql`
       UPDATE trade.user_venue_auto_top_up_permissions SET agent_address = ${input.agentAddress.toLowerCase()}
       WHERE user_id = ${input.userId} AND venue_id = ${input.venueId} AND owner = ${input.owner.toLowerCase()}`;
+  }
+
+  async coverCaps({ userId, venueId, owner }: Whose) {
+    await this.sql.begin(async (tx) => {
+      // Behind the same lock a top-up is claimed under, so none is counted twice or left out.
+      await tx`
+        SELECT 1 FROM trade.user_venue_auto_top_up_permissions
+        WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} FOR UPDATE`;
+      await tx`
+        UPDATE trade.user_venue_auto_top_up_permissions SET cap = GREATEST(cap, (
+          SELECT COALESCE(SUM(amount), 0) FROM trade.user_venue_auto_top_up_adds
+          WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner} AND state IN ('sending', 'added')
+        ) + (
+          SELECT COALESCE(SUM(GREATEST(s.cap - COALESCE((
+            SELECT SUM(a.amount) FROM trade.user_venue_auto_top_up_adds a
+            WHERE a.setting_id = s.id AND a.run = s.run AND a.state IN ('sending', 'added')
+          ), 0), 0)), 0)
+          FROM trade.user_venue_auto_top_ups s
+          WHERE s.user_id = ${userId} AND s.venue_id = ${venueId} AND s.owner = ${owner} AND s.enabled
+        ))
+        WHERE user_id = ${userId} AND venue_id = ${venueId} AND owner = ${owner}`;
+    });
   }
 
   async setting({ userId, venueId, owner, symbol }: AutoTopUpPosition) {
