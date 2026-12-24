@@ -38,6 +38,11 @@ const refusedBy = async ({ coins }: Tab, draft: Draft): Promise<string> => {
   const answer = await coins.review(draft);
   return 'refused' in answer ? answer.refused : 'reviewed';
 };
+/** The button that stands under a refusal. */
+const stepAfter = async ({ coins }: Tab, draft: Draft) => {
+  const answer = await coins.review(draft);
+  return 'refused' in answer ? answer.next : undefined;
+};
 /** Whoever waits for the exchange: our side asks every three seconds. */
 const later = (tab: Tab, ms = 7_000) => {
   const stop = tab.orders.start();
@@ -359,9 +364,11 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     const tab = w.tab();
     w.state.agreed = '9';
     expect(await refusedBy(tab, selling('0.5'))).toBe('next.fee_not_agreed');
+    expect(await stepAfter(tab, selling('0.5'))).toMatchObject({ words: 'fee' });
     expect(await refusedBy(tab, buying('0.002'))).toBe('reviewed');
     w.state.session = 'needed';
     expect(await refusedBy(tab, buying('0.002'))).toBe('trade.venue_session_needed');
+    expect(await stepAfter(tab, buying('0.002'))).toMatchObject({ words: 'trading' });
     w.state.missing = ['trading'];
     expect(tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' })).toMatchObject({
       draft: null,
@@ -376,6 +383,7 @@ describe('what isn’t known, or isn’t allowed, stops it with a reason', () =>
     w.state.quote = 'no connection';
     expect(await refusedBy(tab, buying('0.002'))).toBe('next.confirm_wallet');
     expect(w.state.prompts).toBe(0);
+    expect(await stepAfter(tab, buying('0.002'))).toMatchObject({ words: 'Confirm your wallet' });
     const [problem] = tab.coins.swap({ from: 'USDC', to: 'BTC', give: '100' }).problems;
     await problem!.next!.start();
     expect(w.state.prompts).toBe(1);

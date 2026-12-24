@@ -184,6 +184,13 @@ export function createCoins(deps: CoinsDeps) {
   );
   /** This wallet was asked to confirm itself again: a screen offers it, and a review never opens a wallet by itself. */
   let unconfirmed: string | null = null;
+  const confirm = (owner: string) => ({
+    words: 'Confirm your wallet',
+    start: async () => {
+      const answer = await acting().connect(owner);
+      if (answer.ok && unconfirmed === owner) unconfirmed = null;
+    },
+  });
   /** Two prices asked for in one moment are two prices. */
   let asked = 0;
   let last: { owner: string; draft: string; at: number; figures: Figures } | null = null;
@@ -196,13 +203,7 @@ export function createCoins(deps: CoinsDeps) {
 
   function allowed(side: CoinSide): Problem[] {
     const { owner } = acting();
-    if (owner && unconfirmed === owner) {
-      const start = async () => {
-        const answer = await acting().connect(owner);
-        if (answer.ok && unconfirmed === owner) unconfirmed = null;
-      };
-      return [{ field: 'account', words: CONFIRM_WALLET.words, weight: 'stops', next: { words: 'Confirm your wallet', start } }];
-    }
+    if (owner && unconfirmed === owner) return [{ field: 'account', words: CONFIRM_WALLET.words, weight: 'stops', next: confirm(owner) }];
     const lacks = missing();
     const what = lacks.includes('trading') ? 'trading' : side === 'sell' && lacks.includes('fee') ? 'fee' : null;
     if (!what) return [];
@@ -374,7 +375,7 @@ export function createCoins(deps: CoinsDeps) {
       if (!answer.ok) {
         if (!NO_CONNECTION.has(answer.code ?? '')) return refusedHere(answer);
         unconfirmed = owner;
-        return CONFIRM_WALLET;
+        return { ...CONFIRM_WALLET, next: confirm(owner) };
       }
       if (unconfirmed === owner) unconfirmed = null;
       const quote = answer.data;
@@ -438,7 +439,8 @@ export function createCoins(deps: CoinsDeps) {
     if (!owner) return WALLET_FIRST;
     const up = status();
     if (!up) return AWAY;
-    if ('needs' in chooseSigner('place_order', owner, session())) return TRADING_FIRST;
+    // What has to be allowed first is offered with the refusal: a screen shows no other step beside it.
+    if ('needs' in chooseSigner('place_order', owner, session())) return { ...TRADING_FIRST, next: offer('trading') };
     const listed = await convert().pairs();
     if (!listed.ok) return refusedHere(listed);
     const pairs = listed.data;
@@ -471,7 +473,7 @@ export function createCoins(deps: CoinsDeps) {
       if (agreed && !agreed.ok) return refusedAs(agreed);
       const upTo = agreed?.ok ? dec(agreed.data.value) : null;
       const asks = dec(quote.builderFee.bps);
-      if (asks === null || upTo === null || compare(upTo, asks) < 0) return FEE_FIRST;
+      if (asks === null || upTo === null || compare(upTo, asks) < 0) return { ...FEE_FIRST, next: offer('fee') };
     }
     if (acting().owner !== owner) return refusal('next.other_wallet', 'Another wallet is connected now. Review it again.');
     const words = wordsOf(figures, pair);
