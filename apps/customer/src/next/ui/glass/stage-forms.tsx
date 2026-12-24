@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { abs, cmp, div, isDec, mul, sub, toStep } from '../../base/dec.ts';
 import { did } from '../../base/command/did.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atTarget, sinceAt } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Book, Dec, Draft, Live, MarketId, Position, Preview, Problem, Quote } from '../../plug.ts';
@@ -909,6 +909,7 @@ function One({
   const share = price && mark && isDec(mark) ? abs(sub(div(price, mark, 'half-up'), '1')) : null,
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
+    past = p && !p.coin ? sinceAt(v, what) : null,
     spot = m?.kind === 'spot',
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade',
     dangers = useKnown(plug.dangers),
@@ -996,10 +997,15 @@ function One({
       />
       <div className="f-if">
         <span>{ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : `If it gets there, ${it} makes`}</span>
-        <strong className={tone(brings ?? ahead)}>{(brings ?? ahead) ? makes(brings ?? ahead) : '–'}</strong>
+        <strong className={tone(brings)}>{brings ? makes(brings) : '–'}</strong>
         {ahead ? <small>Counted from the price of now, the fee of leaving paid.</small> : null}
+        {past ? (
+          <small>
+            Counted from where you got in, {priced(m, p.entry)}: {makes(past)}.
+          </small>
+        ) : null}
         {p.coin && v?.arrives ? <small>You get about {cash(v.arrives.amount)}, after fees.</small> : null}
-        {brings && price && mark ? (
+        {brings && !ahead && price && mark ? (
           <>
             <small>
               From now it is {cash(toCent(mul(sub(up ? price : mark, up ? mark : price), p.size, 'half-up'), 'half-up'), true)}.

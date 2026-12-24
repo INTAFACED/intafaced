@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
-import { aheadAt, atStop, endsAt, STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
+import { aheadAt, atStop, endsAt, sinceAt, STOP_SAYS, stopOf, targetOf } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -217,6 +217,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
     near = aheadAt(v, 'target'),
+    past = { stop: sinceAt(v, 'stop'), target: sinceAt(v, 'target') },
     ends = endsAt(v, (x) => priced(m, x)),
     title = TITLE(draft, b, (one) => baseOf(plug, one)),
     red = draft.do === 'cancel' || draft.do === 'close all' || (draft.do === 'protect' && draft.stop === 'none');
@@ -266,8 +267,13 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {stop.at ? (
               <>
                 <Fact name={far ? STOP_SAYS.ahead('stop', priced(m, stop.at)) : STOP_SAYS.at(priced(m, stop.at))}>
-                  <span className={tone(stop.makes ?? far)}>{makes(stop.makes ?? far)}</span>
+                  <span className={tone(stop.makes)}>{makes(stop.makes)}</span>
                 </Fact>
+                {past.stop ? (
+                  <Fact name={STOP_SAYS.since}>
+                    <span className={tone(past.stop)}>{makes(past.stop)}</span>
+                  </Fact>
+                ) : null}
                 {stop.near ? (
                   <Fact name={STOP_SAYS.opened(priced(m, v.price))}>
                     <span className={tone(stop.near)}>{makes(stop.near)}</span>
@@ -291,7 +297,12 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             ) : null}
             {target.at ? (
               <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
-                <span className={tone(target.makes ?? near)}>{makes(target.makes ?? near)}</span>
+                <span className={tone(target.makes)}>{makes(target.makes)}</span>
+              </Fact>
+            ) : null}
+            {past.target ? (
+              <Fact name={STOP_SAYS.since}>
+                <span className={tone(past.target)}>{makes(past.target)}</span>
               </Fact>
             ) : null}
             {tops ? (

@@ -6,7 +6,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atTarget, sinceAt, STOP_SAYS } from '../../base/exits.ts';
 import { AHEAD_SAYS, endAhead, endAt, endMakes } from '../../base/held.ts';
 import { FIRST_LEVER, FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -1087,6 +1087,7 @@ export function ExitForm({
     ready = !!draft && changed && trouble?.weight !== 'stops',
     brings = p ? endMakes(p, what, v) : null,
     ahead = p ? endAhead(p, what, v) : null,
+    past = p && !p.coin ? sinceAt(v, what) : null,
     it = p?.coin ? `your ${a?.symbol ?? id}` : 'this trade';
   const lines = useMemo<readonly Mark[]>(
     () => [
@@ -1170,7 +1171,7 @@ export function ExitForm({
             says={
               brings ? (
                 <>
-                  {stops ? 'if it fires' : 'at the target'} <b className={tone(brings)}>{makes(brings)}</b>
+                  {ahead ? 'from now' : stops ? 'if it fires' : 'at the target'} <b className={tone(brings)}>{makes(brings)}</b>
                 </>
               ) : (
                 <>{far(price, mark)} from now</>
@@ -1182,8 +1183,13 @@ export function ExitForm({
         </div>
         <div className="facts">
           <Fact name={ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}>
-            {(brings ?? ahead) ? <span className={tone(brings ?? ahead)}>{makes(brings ?? ahead)}</span> : '–'}
+            {brings ? <span className={tone(brings)}>{makes(brings)}</span> : '–'}
           </Fact>
+          {past ? (
+            <Fact name={STOP_SAYS.since}>
+              <span className={tone(past)}>{makes(past)}</span>
+            </Fact>
+          ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
           <Fact name="From the price of now">{far(price, mark)}</Fact>
           {now ? <Fact name={stops ? 'Your stop until now' : 'Your target until now'}>{priced(m, now)}</Fact> : null}
@@ -1209,11 +1215,8 @@ export function ExitForm({
             plain(trouble.words)
           ) : brings ? (
             <>
-              {stops ? `If it fires, ${it} makes` : 'If it gets there, you make'} <i className={tone(brings)}>{makes(brings)}</i>
-            </>
-          ) : ahead ? (
-            <>
-              {AHEAD_SAYS[what]} <i className={tone(ahead)}>{makes(ahead)}</i>
+              {ahead ? AHEAD_SAYS[what] : stops ? `If it fires, ${it} makes` : 'If it gets there, you make'}{' '}
+              <i className={tone(brings)}>{makes(brings)}</i>
             </>
           ) : null
         }
