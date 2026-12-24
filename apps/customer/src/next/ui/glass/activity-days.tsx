@@ -1,7 +1,7 @@
 /** The month as a calendar of glass. The tint of a day is what it made; the blocks in it are its trades, each as large as what it brought: up is won, down is lost. */
 import { dateWords } from '../columns/locale.ts';
 import { memo, useMemo, type ComponentProps, type CSSProperties, type JSX } from 'react';
-import { round } from '../../base/dec.ts';
+import { mul, round } from '../../base/dec.ts';
 import type { Dec, Trade } from '../../plug.ts';
 import type { Day } from '../../plug/money.ts';
 import { Face, cash, tone, useKnown, useOpen, usePlug, useSize } from '../columns/kit.tsx';
@@ -128,11 +128,11 @@ const Hours = memo(function Hours({
 });
 
 /** In whole dollars, and it says when that is only near the amount. */
-function nearly(of: Dec): string {
+export function nearly(of: Dec): string {
   const [whole, cents] = cash(round(of, 0, 'half-up'), true).split('.');
-  if (cash(of, true) === `${whole}.${cents}`) return whole!;
-  // six digits and more are read in thousands
-  return `≈${whole!.length > 9 ? `${whole!.slice(0, -4)}k` : whole}`;
+  // six digits and more are read in thousands: beside "Today" there is no room for all of them
+  if (whole!.replace(/\D/g, '').length > 5) return `≈${cash(round(mul(of, '0.001', 'half-up'), 0, 'half-up'), true).split('.')[0]}k`;
+  return cash(of, true) === `${whole}.${cents}` ? whole! : `≈${whole}`;
 }
 /** To the cent as long as that has room, and always for whoever comes to it. */
 const Amount = ({ of }: { of: Dec }): JSX.Element => <Fits of={cash(of, true)} short={nearly(of)} />;

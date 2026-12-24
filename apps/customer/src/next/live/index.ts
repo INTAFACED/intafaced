@@ -6,7 +6,7 @@ import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { arrive, pageSession } from '../../features/session/page-session';
-import { reloadVenueReads } from '../../features/trade/venue/shared-read';
+import { onLookAgain, reloadVenueReads, speaksForNow } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
 import type { ApiResult } from '../../shared/api';
@@ -79,6 +79,8 @@ const orders = createOrders({
   },
   standing,
   whole: account.whole,
+  speaks: speaksForNow,
+  onLookAgain,
   depth: market.depth,
   offer: (what) => offer(what),
   turnedDown: (what) => turnedDown(what),

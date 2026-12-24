@@ -423,7 +423,7 @@ export function NextIs(): JSX.Element {
           ))}
         </Group>
       ) : (
-        <Say>No stop, target, order or alert waits for a price.</Say>
+        <Said what="Your trades and orders" of={[plug.positions, plug.orders]} none="No stop, target, order or alert waits for a price." />
       )}
       {funded.length ? (
         <Group name="What holding brings" more="a day">
