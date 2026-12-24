@@ -24,6 +24,8 @@ export interface LastsDeps {
   readonly preview: (draft: Draft) => Preview;
   /** The leverage and margin that a new trade there would use. */
   readonly setting: (market: MarketId) => OrderAsked['terms'] | null;
+  /** The market that somebody stands at. */
+  readonly front: () => MarketId | null;
 }
 
 /** A draft that somebody is still typing isn't counted. */
@@ -53,7 +55,7 @@ export function toldBy({ now, after }: { readonly now: Replayed; readonly after:
   return starts.length === 0 ? null : { now: said(now), after: said(after), of: Math.min(...starts) };
 }
 
-export function createLasts({ venue, account, preview, setting }: LastsDeps) {
+export function createLasts({ venue, account, preview, setting, front }: LastsDeps) {
   let kept: { readonly key: string; readonly at: number; readonly lasts: Lasts | null } | null = null;
   let going: { readonly key: string; readonly stop: AbortController; readonly done: Promise<void> } | null = null;
   let settling: { readonly key: string; readonly timer: ReturnType<typeof setTimeout> } | null = null;
@@ -121,8 +123,32 @@ export function createLasts({ venue, account, preview, setting }: LastsDeps) {
     void readLasts(venue(), owner, { positions, openOrders, markets }, null, order, AbortSignal.abort()).catch(() => undefined);
   }
 
+  /** Counts a draft that stands on a screen, once it stops changing, so that the answer is there when its review opens. */
+  function soon(draft: Draft): void {
+    const read = account();
+    if (!read || !opens(draft)) return;
+    readAhead(read, draft.market);
+    const key = keyOf(draft, sized(read));
+    const wait = kept?.key === key && Date.now() - kept.at < (kept.lasts ? AGAIN_MS : FAILED_MS);
+    if (wait || going?.key === key || settling?.key === key) return;
+    if (settling) clearTimeout(settling.timer);
+    const timer = setTimeout(() => {
+      settling = null;
+      void count(draft);
+    }, SETTLED_MS);
+    settling = { key, timer };
+  }
+
   return {
     count,
+    soon,
+    /**
+     * The same for a figure that a screen works out. A list works one out for each of its markets, and a past for each of them used up what
+     * the exchange answers in a minute, so that the review found no answer. So only the market that somebody stands at is counted ahead.
+     */
+    shown(draft: Draft): void {
+      if ('market' in draft && draft.market === front()) soon(draft);
+    },
     /** A review with the count beside it. The count never decides whether a review opens, and holds it up for two seconds at most. */
     async beside<T extends object>(draft: Draft, review: Promise<T>): Promise<T> {
       const counted = count(draft).catch(() => undefined);
@@ -132,21 +158,6 @@ export function createLasts({ venue, account, preview, setting }: LastsDeps) {
       await Promise.race([counted, new Promise((go) => (timer = setTimeout(go, HELD_MS)))]);
       clearTimeout(timer);
       return answer;
-    },
-    /** Counts a draft that stands on a screen, once it stops changing, so that the answer is there when its review opens. */
-    soon(draft: Draft): void {
-      const read = account();
-      if (!read || !opens(draft)) return;
-      readAhead(read, draft.market);
-      const key = keyOf(draft, sized(read));
-      const wait = kept?.key === key && Date.now() - kept.at < (kept.lasts ? AGAIN_MS : FAILED_MS);
-      if (wait || going?.key === key || settling?.key === key) return;
-      if (settling) clearTimeout(settling.timer);
-      const timer = setTimeout(() => {
-        settling = null;
-        void count(draft);
-      }, SETTLED_MS);
-      settling = { key, timer };
     },
     /** What is there already. */
     lasts(draft: Draft): Lasts | null {
