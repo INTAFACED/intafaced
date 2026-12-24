@@ -110,7 +110,11 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
                 className={`two${x.is === 'answered' ? ' new' : ''}`}
                 face="mail"
                 name={x.title}
-                more={`${when(x.at)}, ${x.number}`}
+                more={
+                  <>
+                    {when(x.at)}, <span data-open>{x.number}</span>
+                  </>
+                }
                 end={IS[x.is]}
                 press={() => go({ do: 'letter', id: x.id })}
               />
@@ -124,8 +128,12 @@ export function Letters({ phone = false, go }: { phone?: boolean; go: Go }): JSX
 
 const at = (t: number): string => (when(t) === hour(t) ? hour(t) : `${when(t)}, ${hour(t)}`);
 export function Letter({ id, phone = false, go }: { id: string; phone?: boolean; go: Go }): JSX.Element {
-  const letters = usePlug().person?.letters,
+  const { person, daily } = usePlug(),
+    letters = person?.letters,
     all = useKnown(letters?.list),
+    /** Our answer in it, as the notice that is still new. */ fresh = useKnown(daily?.inbox)?.list.find(
+      (m) => m.letter === id && !m.read,
+    )?.id,
     lines = useKnown(letters?.lines(id)),
     one = all?.find((x) => x.id === id),
     box = useRef<HTMLTextAreaElement>(null),
@@ -136,6 +144,10 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
   useOn([n], () => {
     if (n) end.current?.scrollIntoView({ block: 'nearest' });
   });
+  // It stands here in full, so it isn't new any more.
+  useEffect(() => {
+    if (fresh && n) void daily?.inbox.mark([fresh]);
+  }, [fresh, n, daily]);
   if (!letters || !all) return <Why what="Your letter" of={[letters?.list]} />;
   if (!one)
     return (
@@ -148,7 +160,8 @@ export function Letter({ id, phone = false, go }: { id: string; phone?: boolean;
   return (
     <div className="y-form">
       <p className="y-lead">
-        {one.number}.{' '}
+        {/* It is a name and no amount: it stays when amounts are hidden. */}
+        <span data-open>{one.number}</span>.{' '}
         {one.is === 'with us'
           ? 'We have it. The answer comes here.'
           : one.is === 'answered'
