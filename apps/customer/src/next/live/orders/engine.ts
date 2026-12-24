@@ -37,7 +37,20 @@ import { cell } from '../cell';
 import { compare, dec, str, sub, ZERO } from './amounts';
 import { positionIn, readFacts, readResults, readSoFar, shifted, type Facts } from './facts';
 import { guardsOf } from './guards';
-import { arrived, asHold, became, before, besideWords, closesAll, doesOf, heldBack, nameOf, toldWords, UNSENT } from './holds';
+import {
+  arrived,
+  asHold,
+  became,
+  before,
+  besideWords,
+  BOTH_MAY_REST,
+  closesAll,
+  doesOf,
+  heldBack,
+  nameOf,
+  toldWords,
+  UNSENT,
+} from './holds';
 import { asExchange } from './ends';
 import { reviewMemory } from './moved';
 import { batches, cancelStep, leftovers, stillOpen, type Plan, type Step } from './plan';
@@ -122,7 +135,8 @@ type Sent =
       readonly parts?: readonly Part[];
     }
   | { readonly is: 'refused'; readonly refusal: Refusal }
-  | { readonly is: 'unanswered' };
+  /** `beside`: what else may stand until the answer comes. */
+  | { readonly is: 'unanswered'; readonly beside?: string };
 
 const refused = ({ refused: code, words }: Refusal): Outcome => ({ result: 'refused', code, words });
 const NOT_FILLED = refusal('next.not_filled', 'The price moved before the exchange could fill it. Nothing was bought or sold.');
@@ -694,7 +708,7 @@ export function createOrders(deps: OrdersDeps) {
       );
       if (sent.is === 'unanswered') {
         // What was still to come never goes out by itself, so the person hears what isn't there.
-        const left = undone(steps.slice(i + 1)).filter((one) => !hold.words.includes(one));
+        const left = [...(sent.beside ? [sent.beside] : []), ...undone(steps.slice(i + 1))].filter((one) => !hold.words.includes(one));
         hold = { ...hold, words: [hold.words, ...left].join(' '), lost: true };
         try {
           holdsHere.put(hold);
@@ -1024,6 +1038,8 @@ export function createOrders(deps: OrdersDeps) {
     if ('needs' in choice)
       return { is: 'refused', refusal: notSent({ kind: 'refused', code: SESSION_NEEDED, message: '', beforeWallet: true })! };
     let last: Sent = { is: 'taken', filled: '0', price: null, ids: [id] };
+    /** Taking off the old one left, and no answer has said whether it is gone. What a later try hears is about that try alone. */
+    let leaving: Sent | null = null;
     const end = await runExitMove<Sent>(3, async (placed) => {
       const asked = await whenConnected({ connect, owner }, () =>
         venue().moveTrigger({ owner, symbol: order.symbol, venueClientOrderId: id, triggerPrice: at, signer: choice.signer }),
@@ -1050,14 +1066,31 @@ export function createOrders(deps: OrdersDeps) {
       const covers = does === 'place' && size && compare(dec(size)!, dec(order.remaining)!) < 0 ? size : order.remaining;
       const guard: Asked | undefined = does === 'cancel' ? undefined : { kind, trigger: at, covers, id };
       const sent = taken(await actions.sendPrepared(asked.data, { intent: null, onSigned: () => note(proof(), guard) }));
+      // The same name goes out again, so no second one can come of it. In its place it is one order, whatever the answer was.
+      if (sent.is === 'unanswered' && does !== 'move') {
+        const unsure: Sent = { ...sent, beside: BOTH_MAY_REST };
+        if (does === 'cancel') leaving = unsure;
+        return { kind: 'refused', again: true, stands: does === 'cancel' ? 'yes' : 'unknown', refusal: unsure };
+      }
       if (sent.is !== 'taken') return { kind: 'refused', again: sent.is === 'refused', refusal: sent };
       last = sent;
       return next === 'done' ? { kind: 'done' } : { kind: 'more', placed: does === 'place' };
     });
     if (end.kind === 'done') return last;
+    if (leaving) return leaving;
     if (end.kind === 'refused' && (!end.placed || end.refusal.is !== 'refused')) return end.refusal;
     const why = end.kind === 'refused' && end.refusal.is === 'refused' ? ` ${end.refusal.refusal.words}` : '';
     return turnedDown(refusal(MOVE_UNFINISHED, `The new one stands, and the old one is still there too.${why}`));
+  }
+
+  /** The order that a new stop or target was to take the place of, where it still rests beside it. */
+  async function stillBeside(held: Held): Promise<VenueOrder | null | 'unread'> {
+    const own = held.sent.flatMap((proof) => (proof.by === 'order' ? [proof.id] : []));
+    const places = held.asked.flatMap(({ id }) => (own.length > 0 && !own.includes(id) ? [id] : []));
+    if (places.length === 0) return null;
+    const now = await read(held.market);
+    if (!now.ok) return 'unread';
+    return now.facts.orders.find((one) => one.trigger && places.includes(one.venueClientOrderId ?? '')) ?? null;
   }
 
   /** Asks about one hold. It ends when everything that may have gone out is answered for, never because time passed. */
@@ -1066,8 +1099,10 @@ export function createOrders(deps: OrdersDeps) {
     if (found.is === 'waiting') return;
     const mine = holdBook(owner, box);
     if (!mine.list().some((one) => one.review === held.review)) return;
+    const stays = found.is === 'reached' ? await stillBeside(held) : null;
+    if (stays === 'unread') return;
     // Nobody pressed for this answer, so whoever wants the same again hears it first, in either front.
-    mine.settle(held, null, { reached: found.is === 'reached' && !didNothing(found.order), words: became(held, found) });
+    mine.settle(held, null, { reached: found.is === 'reached' && !didNothing(found.order), words: became(held, found, stays) });
     tellHolds();
     moved?.();
     void read(held.market);
