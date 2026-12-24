@@ -50,6 +50,8 @@ test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused an
     expect(await state()).toBe(900);
     const over = await page.request.fetch(accepted.request(), { data: { seconds: 3660 } });
     expect(over.ok()).toBe(false);
+    const { error } = await over.json();
+    expect(error?.data?.intafacedCode ?? error?.data?.cause?.code ?? error?.data?.code).toBe('identity.session_setting_out_of_range');
     expect(await state()).toBe(900);
     await leaveIdle(sql, family, 16);
     await out(page);
@@ -79,6 +81,8 @@ test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused an
         await fresh.getByLabel('The 6 digits', { exact: true }).fill(await nextMailedCode(many.email, seen, 20_000, 'new-device-code'));
       }
       await expectSignedIn(fresh, many);
+      // Put the browser away between logins. A live Home would keep refreshing its session while others sign in.
+      await fresh.goto('about:blank');
       if (i === 2) before = await live();
     }
     expect(before.length).toBe(3);
@@ -87,6 +91,7 @@ test('J-identity-06 #4 shorter idle sign-out applies, a longer one is refused an
     expect(before.map((id) => after.includes(id))).toEqual([false, true, true]);
     await out(pages[0]);
     for (const fresh of pages.slice(1)) {
+      await fresh.goto('/home');
       await fresh.reload();
       await expectFront(fresh, 'next');
       await expectSignedIn(fresh, many);
