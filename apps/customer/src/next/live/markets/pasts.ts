@@ -1,6 +1,6 @@
-/** What each market did before now, as our service keeps it for everybody: the last day by the hour, and three months by the day. */
+/** What each market did before now, as our service keeps it for everybody: the last day by the half hour, and three months by the day. */
 import { TRADE_MARKET_DAYS, type MarketDays } from '@intafaced/contracts/trade-market-days-procedures';
-import type { DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
+import { TRADE_DAY_LINES, type DayLine } from '@intafaced/contracts/trade-day-lines-procedures';
 import { dec, ratio, sub, ZERO, type Scaled } from '../../../data/decimal';
 import { keptDayLines } from '../../../data/venue-day-lines';
 import type { MarketId, Time } from '../../plug';
@@ -13,6 +13,8 @@ export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 /** Days that are over don't change. Often enough to notice the day that just ended, and a market that was read for the first time. */
 const AGAIN_MS = 5 * 60_000;
+/** Our service reads a few markets every minute. */
+const SLICES_AGAIN_MS = 60_000;
 
 /** One market's days, worked out once. The same place in each list is the same day. */
 export interface Days {
@@ -55,9 +57,10 @@ export function closeNear(days: Days, t: Time): Scaled | null {
 
 export interface Pasts {
   days: Readonly<Record<MarketId, MarketDays>>;
-  hours: Readonly<Record<MarketId, DayLine>>;
+  /** The last day in half hours. A line that was read before our service kept those is still by the hour. */
+  slices: Readonly<Record<MarketId, DayLine>>;
 }
-export const NO_PAST: Pasts = { days: {}, hours: {} };
+export const NO_PAST: Pasts = { days: {}, slices: {} };
 /** Of all its markets the first that has one: the one that speaks for its price stands in front. */
 export const pastOf = <T>(all: Readonly<Record<MarketId, T>>, asset: Pick<Asset, 'markets'>): T | null => {
   for (const id of asset.markets) if (all[id]) return all[id];
@@ -71,4 +74,13 @@ const days = polled(
 );
 const hours = polled(keptDayLines, 'The prices of the last day could not be read.');
 export const everyDay: Store<Answer<Pasts['days']>> = derive((get) => map(get(days), (now) => now.markets));
-export const everyHour: Store<Answer<Pasts['hours']>> = derive((get) => map(get(hours), (now) => now.lines ?? {}));
+/** Whole hours, for the lists that count on them. */
+export const everyHour: Store<Answer<Pasts['slices']>> = derive((get) => map(get(hours), (now) => now.lines ?? {}));
+const slices = polled(
+  (env) =>
+    env.poller.source('venue-half-hours', (signal) => env.api.call(TRADE_DAY_LINES, { every: '30m' }, { signal }), {
+      intervalMs: SLICES_AGAIN_MS,
+    }),
+  'The prices of the last day could not be read.',
+);
+export const everySlice: Store<Answer<Pasts['slices']>> = derive((get) => map(get(slices), (now) => now.lines));
