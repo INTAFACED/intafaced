@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from './api';
 import { clearPreferenceEdit, currentPreferences, preferenceEditSeq, savePreferences } from './preferences';
+import { ACCOUNT_DISPLAY_NAMESPACE } from '@intafaced/contracts/customer-shared-language-sync';
 import { AccountViewSync } from '../features/account/ViewSync';
 import { TestSessionProvider } from '../features/session';
 
@@ -165,7 +166,7 @@ describe('AccountViewSync early user preference changes (J-portfolio-02 #6)', ()
       );
     });
     // User A toggles hideBalances and signs out before the 500ms settle push runs.
-    savePreferences({ hideBalances: true });
+    act(() => savePreferences({ hideBalances: true }));
     await act(async () => {
       root.render(
         <TestSessionProvider value={{ session: null, api: a.api }}>
@@ -186,5 +187,37 @@ describe('AccountViewSync early user preference changes (J-portfolio-02 #6)', ()
 
     expect(currentPreferences().hideBalances).toBe(false);
     expect(b.writes).toEqual([]);
+  });
+
+  // Catches: a visitor choosing a language on the sign-in screen before signing in must survive initial account pull and save.
+  it('preserves a visitor language choice made while signed out across sign-in', async () => {
+    const { api, writes } = makeApi((ns) =>
+      Promise.resolve({
+        ok: true,
+        data: { namespace: ns, version: 2, value: ns === ACCOUNT_DISPLAY_NAMESPACE ? { locale: 'en', displayCurrency: null } : {} },
+      }),
+    );
+
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: null, api }}>
+          <AccountViewSync />
+        </TestSessionProvider>,
+      );
+    });
+    act(() => savePreferences({ language: 'es' }));
+    await act(async () => {
+      root.render(
+        <TestSessionProvider value={{ session: { userId: 'u-visitor-1' }, api }}>
+          <AccountViewSync />
+        </TestSessionProvider>,
+      );
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    });
+
+    expect(currentPreferences().language).toBe('es');
+    expect(writes).toMatchObject([{ namespace: ACCOUNT_DISPLAY_NAMESPACE, value: { locale: 'es', displayCurrency: null }, ifVersion: 2 }]);
   });
 });

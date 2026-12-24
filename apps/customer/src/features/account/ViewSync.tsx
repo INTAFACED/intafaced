@@ -43,12 +43,12 @@ const SETTLE_MS = 500;
 type Sync = { view: ViewSync; language: LanguageSync; signal: AbortSignal };
 
 export function AccountViewSync() {
-  const { api, userId, restoring } = useSession();
+  const { api, userId } = useSession();
   const preferences = usePreferences();
   const apiRef = useRef(api);
   apiRef.current = api;
   const previousUser = useRef<string | null>(null);
-  if ((!restoring && !userId) || (previousUser.current !== null && previousUser.current !== userId)) {
+  if (previousUser.current !== null && previousUser.current !== userId) {
     clearAllPreferenceEdits();
   }
   previousUser.current = userId;
