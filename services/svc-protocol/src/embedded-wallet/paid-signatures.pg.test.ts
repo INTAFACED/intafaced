@@ -2,7 +2,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { applyMigrations, assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
+import { createDb } from '@intafaced/db/drizzle';
 import { PostgresPaidSignatureStore } from './paid-signatures.pg.js';
 import { paidSignatureKey } from './paid-signatures.js';
 

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { serviceAuthHeadersForBody } from '@intafaced/contracts';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, expect, it } from 'vitest';

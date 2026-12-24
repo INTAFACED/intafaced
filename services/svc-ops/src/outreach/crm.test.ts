@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { type OutreachCaptureInput } from '@intafaced/contracts';
+import type { OutreachCaptureInput } from '@intafaced/contracts';
 import { migrateOutreach } from '../db/migrate.js';
 import { OutreachCrm } from './crm.js';
 

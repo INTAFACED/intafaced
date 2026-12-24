@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
-import { createEdgeContext } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
 import { createProtocolRouter } from '../router.js';
 import { SessionRelay } from '../session/relay.js';
 import { DEV_CHAIN_ID } from '../../scripts/dev-chain.js';

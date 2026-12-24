@@ -7,7 +7,7 @@ import { verifyAccessToken } from '@intafaced/auth';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { AuthService } from './auth-service.js';
-import { mergeRouters } from '@intafaced/contracts';
+import { mergeRouters } from '@intafaced/contracts/trpc';
 import { createIdentityRouter } from '../router.js';
 import { createDeveloperKeysRouter } from '../developer-keys-router.js';
 import { parseRatePolicy } from './api-rate-limits.js';

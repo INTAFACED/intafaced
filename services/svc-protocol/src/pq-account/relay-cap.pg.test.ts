@@ -2,7 +2,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { applyMigrations, assertTestDatabase, createDb, postgresAvailable } from '@intafaced/db';
+import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
+import { createDb } from '@intafaced/db/drizzle';
 import { PostgresRelaySendStore } from './relay-cap.pg.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';

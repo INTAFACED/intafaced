@@ -3,15 +3,10 @@ import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Address } from 'viem';
 import type { Principal } from '@intafaced/auth';
 import { SANCTIONS_REGIONS_ENV, SANCTIONS_SOURCE_ENV } from '@intafaced/config';
-import {
-  createEdgeContext,
-  createServiceSigner,
-  createServiceVerifier,
-  encodePrincipal,
-  signPrincipalHeader,
-  verifyServiceRequest,
-  type Keyring,
-} from '@intafaced/contracts';
+import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
+import { createServiceSigner, createServiceVerifier } from '@intafaced/contracts/service-keys';
+import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
+import type { Keyring } from '@intafaced/contracts';
 import { embeddedWalletKey, type EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore, createEmbeddedWallet, type EmbeddedWalletDeps } from './embedded.js';

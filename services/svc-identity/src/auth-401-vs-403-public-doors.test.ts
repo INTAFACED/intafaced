@@ -6,12 +6,10 @@ import {
   SERVICE_HEADER,
   SERVICE_SIGNATURE_HEADER,
   SERVICE_TIMESTAMP_HEADER,
-  createEdgeContext,
-  encodePrincipal,
-  rawBodyOf,
-  retainRawBody,
   verifyServiceHeaders,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/service-auth';
+import { createEdgeContext, encodePrincipal } from '@intafaced/contracts/edge';
+import { rawBodyOf, retainRawBody } from '@intafaced/contracts/raw-body';
 import type { AuthService } from './auth/auth-service.js';
 import { BOOT_TIMEOUT_MS, bootIdentity } from './boot.testkit.js';
 import type { RankService } from './rank/rank-service.js';

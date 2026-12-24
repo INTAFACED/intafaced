@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { createDb } from '@intafaced/db';
+import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { checkAccess, edgeTrustFromEnv, urlForLog } from '@intafaced/config';
 import { env } from './env.js';

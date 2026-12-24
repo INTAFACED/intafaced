@@ -1,5 +1,4 @@
 export * from './claim.js';
-export * from './columns.js';
 export * from './connection.js';
 export * from './infra-journal.js';
 export * from './migrate.js';

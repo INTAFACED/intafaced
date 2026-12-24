@@ -1,7 +1,8 @@
 import { createECDH, createPrivateKey, createSign, type KeyObject } from 'node:crypto';
 import { isRecord } from '@intafaced/contracts/guards';
 import type { EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
-import { getAddress, isAddress, type Address } from 'viem';
+import type { Address } from 'viem';
+import { getAddress, isAddress } from 'viem/utils';
 
 const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
 const STAMP_SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
