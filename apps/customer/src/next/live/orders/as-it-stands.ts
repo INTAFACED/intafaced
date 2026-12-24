@@ -5,7 +5,7 @@
 import type { Told as Kept, VenueOrder } from '../../../features/trade/plain';
 import type { Known, Live, Told } from '../../plug';
 import { has, kept, type Answer, type Store } from '../store';
-import { orderWords, type Stands } from './holds';
+import { orderWords, stillWaits, type Stands } from './holds';
 
 export interface Lists {
   readonly open: Answer<readonly VenueOrder[]>;
@@ -24,7 +24,7 @@ export function standsOf({ order, at, since }: Pick<Kept, 'at' | 'since'> & { or
   const { open, placed } = lists;
   const rests = has(open) ? open.value.find(isIt(order.id)) : undefined;
   const ended = (has(placed) ? [...placed.value] : [])
-    .filter((one) => one.order.status !== 'open' && isIt(order.id)(one.order))
+    .filter((one) => !stillWaits(one.order) && isIt(order.id)(one.order))
     .sort((a, b) => Date.parse(b.placedAt) - Date.parse(a.placedAt))[0]?.order;
   // What is over stays over, whichever list was read last. One that was changed keeps its name: then the old one of the two is over, and it rests.
   if (ended && (!rests || rests.venueOrderId === ended.venueOrderId)) return { is: 'over', order: ended };
