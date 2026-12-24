@@ -196,8 +196,10 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
           : [];
   const holds = new Set((known(plug.holdings.read()) ?? []).map((h) => h.asset)),
     open = new Set((known(plug.positions.read()) ?? []).map((p) => idOf(plug, p.market))),
-    his = /^(sell|close|stop|target)$/.test(deed) ? all.filter((x) => open.has(x.id) || (deed === 'sell' && holds.has(x.symbol))) : [],
-    could = his.length ? his : all;
+    ends = /^(sell|close|stop|target)$/.test(deed),
+    his = ends ? all.filter((x) => open.has(x.id) || (deed === 'sell' && holds.has(x.symbol))) : [],
+    // With nothing of it there is nothing to choose between: one line says so, however many markets carry the name.
+    could = his.length ? his : ends && first ? [first] : all;
   return could.length > 1
     ? could
         .slice(0, 5)
@@ -317,8 +319,9 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         return x ? [make(p, x)] : [];
       })
       .map((o) => ({ ...o, deed: d }));
+  /** Said of the coin and not of one exchange: `formsOf` looked at every market that carries the name. */
   const none = (x: Asset, note: string): Opens[] => [
-    of(deed, x, `You have no open trade in ${nameOf(x)}`, note, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`),
+    of(deed, x, `You have no open trade in ${x.name ?? x.symbol}`, note, { k: 'coin', id: x.id }, `Open ${nameOf(x)}`),
   ];
   switch (deed) {
     case 'buy': {
@@ -408,7 +411,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               : of(
                   deed,
                   a,
-                  `You have no ${nameOf(a)} to sell`,
+                  `You have no ${a.name ?? a.symbol} to sell`,
                   'If you think it falls: a short earns when it does.',
                   { k: 'coin', id: a.id },
                   `Open ${nameOf(a)}`,
