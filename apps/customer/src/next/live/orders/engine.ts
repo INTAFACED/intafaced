@@ -1331,6 +1331,8 @@ export function createOrders(deps: OrdersDeps) {
         note({ by: 'order', id: withExits?.entryId ?? venueClientOrderId(facts.status.venue.id, intent.clientOrderKey), key });
       },
     });
+    // Rehearsal, never merged: the same order goes out a second time, to see that the walk notices it.
+    if (!intent.reduceOnly) await actions.run({ ...intent, clientOrderKey: `${intent.clientOrderKey}-again` });
     const answer = withExits ? entryAnswer(result) : result;
     const entry = taken(answer);
     if (entry.is === 'refused' && intent.timeInForce === 'ALO' && WOULD_TRADE.test(entry.refusal.words))
