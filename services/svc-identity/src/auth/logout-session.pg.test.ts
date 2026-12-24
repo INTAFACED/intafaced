@@ -128,20 +128,17 @@ if (!available) {
         await new Promise<void>((resolve) => (release = resolve));
       });
       await holds;
-      const after = await Promise.race([
-        auth.refresh(before.refreshToken),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3_000)),
-      ]);
+      // the old way never comes past this line
+      const after = await auth.refresh(before.refreshToken);
       release();
       await holding;
-      expect(after).not.toBeNull();
       await expect(navigatorStore.readSession(before.sessionId)).resolves.toMatchObject({ status: 'closed' });
-      await expect(navigatorStore.readSession(after!.sessionId)).resolves.toMatchObject({ status: 'open' });
+      await expect(navigatorStore.readSession(after.sessionId)).resolves.toMatchObject({ status: 'open' });
       const noted = () => db.sql<Array<{ session_id: string; status: string }>>`
         SELECT session_id, status FROM navigator_session_projections WHERE user_id = ${before.userId} ORDER BY status`;
       await expect
         .poll(async () => (await noted()).map((row) => [row.session_id, row.status]), { timeout: 3_000 })
-        .toContainEqual([after!.sessionId, 'open']);
+        .toContainEqual([after.sessionId, 'open']);
       expect((await noted()).find((row) => row.session_id === before.sessionId)?.status).not.toBe('open');
     });
   });
