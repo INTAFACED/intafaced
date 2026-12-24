@@ -4,7 +4,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import readline from 'node:readline';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -165,11 +164,12 @@ export function replayedMarket(folder) {
 
   async function run() {
     const tools = await later;
+    // The recorder left before the last bytes were on disk: everything up to there is read, and the line that was cut off is left out.
+    const all = zlib.gunzipSync(fs.readFileSync(path.join(folder, 'wire.jsonl.gz')), { finishFlush: zlib.constants.Z_SYNC_FLUSH });
     const lines = [];
-    const rl = readline.createInterface({ input: fs.createReadStream(path.join(folder, 'wire.jsonl.gz')).pipe(zlib.createGunzip()), crlfDelay: Infinity }); // prettier-ignore
-    for await (const row of rl) {
-      const at = row.indexOf('\t');
-      lines.push([Number(row.slice(0, at)), row.slice(at + 1)]);
+    for (let from = 0, to = all.indexOf(10); to !== -1; from = to + 1, to = all.indexOf(10, from)) {
+      const at = all.indexOf(9, from);
+      lines.push([Number(all.toString('utf8', from, at)), all.toString('utf8', at + 1, to)]);
     }
     // The first seconds hold every market's first whole book: they are told at once, and a later round begins behind them.
     const SETTLED = 20_000;

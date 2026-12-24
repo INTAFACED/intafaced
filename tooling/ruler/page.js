@@ -34,6 +34,14 @@
       for (const one of list.getEntries()) R.long.push([Math.round(one.startTime), Math.round(one.duration)]);
     }).observe({ type: 'longtask', buffered: true });
   } catch {}
+  // From the press to the next picture, as the browser itself measures it.
+  R.events = [];
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries())
+        if (e.interactionId) R.events.push({ what: e.name, at: Math.round(e.startTime), ms: Math.round(e.duration), work: Math.round(e.processingEnd - e.processingStart), waited: Math.round(e.processingStart - e.startTime) }); // prettier-ignore
+    }).observe({ type: 'event', durationThreshold: 16, buffered: true });
+  } catch {}
   // What still loads says so: the words of the screens, and the marks they draw in place of a figure.
   const WAITS =
     /^(…|\.\.\.|—|–|Loading\b.*|Reading\b.*|Still (reading|checking|adding|counting)\b.*|Not answered yet.*|Working it out.*|Looking\b.*|Checking\b.*)$/i;

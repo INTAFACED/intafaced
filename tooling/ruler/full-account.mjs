@@ -3,6 +3,7 @@
  * RULER (branch only, never merged). What the new screens cost and how fast they stand, with a full account and the recorded market, in a real browser.
  *   full-account.mjs setup                          on a stack that is up: signs a person up, fills the account, opens the exchange, allows trading
  *   full-account.mjs measure [--only home/mac,…] [--rest 20] [--times 3] [--out file.json]
+ *   full-account.mjs press --only home/mac,… [--most 12]     how long the page takes to answer a press
  *   full-account.mjs profile home/mac [--rest 15] [--out folder]     where the processor goes, while it opens and at rest
  * LOCAL_STACK_SLOT or LOCAL_STACK_STATE names the stack. Everything is TEST: the person, the wallet, the money.
  */
@@ -183,7 +184,11 @@ async function allow() {
     const next = ticket.locator('.orderAction button.cta[type="button"]').filter({ hasNotText: /^Waiting for your wallet$/ });
     const ready = ticket.locator('button[type="submit"]:enabled');
     for (let asked = 0; asked < 6; asked += 1) {
-      await ready.or(next).first().waitFor({ timeout: 60_000 });
+      const there = await ready.or(next).first().waitFor({ timeout: asked < 4 ? 60_000 : 20_000 }).then(() => true, (e) => { if (asked < 4) throw e; return false; }); // prettier-ignore
+      if (!there) {
+        console.log('everything is allowed, and the ticket still waits:', await ticket.locator('.orderAction').innerText());
+        break;
+      }
       if (await ready.isVisible()) break;
       const words = await next.textContent();
       console.log('allows:', words);
@@ -208,23 +213,38 @@ const spent = (a, b) => ({
 });
 function wire(cdp) {
   const now = { requests: 0, api: 0, bytes: 0, frames: 0, frameBytes: 0, urls: {} };
-  const url = new Map();
-  cdp.on('Network.requestWillBeSent', ({ requestId, request }) => {
+  // Each answer of our services while a screen opens: when it was asked for and when it was there, in ms from the page's own beginning.
+  let [asked, began] = [new Map(), null];
+  cdp.on('Network.requestWillBeSent', ({ requestId, request, timestamp, type }) => {
     now.requests += 1;
     const { pathname } = new URL(request.url);
-    url.set(requestId, pathname);
+    if (type === 'Document') [asked, began] = [new Map(), timestamp];
+    else if (began !== null && pathname.startsWith('/api')) {
+      const name = pathname.replace(/^\/api\//, '').replace(/0x[0-9a-f]{8,}/gi, '0x…');
+      const more = new URL(request.url).search.replace(/0x[0-9a-f]{8,}/gi, '0x…').slice(0, 70);
+      asked.set(requestId, { name: `${name}${more}`, from: Math.round((timestamp - began) * 1000), to: null, kb: 0 });
+    }
     if (pathname.startsWith('/api')) {
       now.api += 1;
       const name = pathname.replace(/0x[0-9a-f]{8,}/gi, '0x…').slice(0, 80);
       now.urls[name] = (now.urls[name] ?? 0) + 1;
     }
   });
-  cdp.on('Network.loadingFinished', ({ encodedDataLength }) => (now.bytes += encodedDataLength));
+  cdp.on('Network.dataReceived', ({ requestId, dataLength }) => {
+    const one = asked.get(requestId);
+    if (one) one.kb += dataLength / 1024;
+  });
+  cdp.on('Network.loadingFinished', ({ requestId, timestamp, encodedDataLength }) => {
+    now.bytes += encodedDataLength;
+    const one = asked.get(requestId);
+    if (one) one.to = Math.round((timestamp - began) * 1000);
+  });
   cdp.on('Network.webSocketFrameReceived', ({ response }) => {
     now.frames += 1;
     now.frameBytes += response.payloadData.length;
   });
-  return { now: () => structuredClone(now) };
+  const waterfall = () => [...asked.values()].map(({ name, from, to, kb }) => [from, to, Math.round(kb), name]);
+  return { now: () => structuredClone(now), waterfall };
 }
 const wireLess = (b, a) => ({
   requests: b.requests - a.requests,
@@ -324,7 +344,7 @@ async function measure() {
       await page.goto(SCREENS[screen], { waitUntil: 'commit' });
       await wait(openS * 1000);
       const frames = await page.evaluate(() => (clearInterval(window.__ruler.timer), window.__ruler.frames));
-      stands.push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy]) });
+      stands.push({ ...standsAt(frames, openS * 1000), frames: frames.map((f) => [f.t, f.digits, f.waits.length, f.busy, f.waits.slice(0, 4).join(' | ')]), waterfall: net.waterfall() }); // prettier-ignore
     }
     await page.evaluate(() => (window.name = ''));
     all[what] = { opened, atRest, stands };
@@ -343,6 +363,92 @@ async function measure() {
   };
   if (given('out', null)) fs.writeFileSync(given('out'), JSON.stringify(out, null, 1));
   if (errors.length) console.log('page errors', errors.slice(0, 5));
+  await context.close();
+}
+
+/** Not pressed by the ruler: what signs out, and what asks for something that isn't about speed. */
+const LEFT_ALONE = /sign out|log out|allow|agree|wallet|download|delete|full ?screen/i;
+/** One visible button of each kind on the page, in the order they stand. */
+const kindsOf = (page) =>
+  page.evaluate((left) => {
+    const seen = new Set(),
+      out = [];
+    for (const el of document.querySelectorAll(
+      '#root button, #root a[href], #root [role="tab"], #root [role="option"], #root [role="row"][tabindex]',
+    )) {
+      const b = el.getBoundingClientRect(),
+        words = (el.getAttribute('aria-label') || el.innerText || el.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (el.disabled || b.width < 6 || b.height < 6 || b.top < 0 || b.left < 0 || b.bottom > innerHeight || b.right > innerWidth) continue;
+      const [x, y] = [b.left + b.width / 2, b.top + b.height / 2],
+        top = document.elementFromPoint(x, y);
+      if (!top || !(el.contains(top) || top.contains(el)) || new RegExp(left, 'i').test(words)) continue;
+      const kind = `${el.tagName}.${String(el.className).split(' ')[0]}<${el.parentElement?.tagName}.${String(el.parentElement?.className).split(' ')[0]}`;
+      if (seen.has(kind)) continue;
+      seen.add(kind);
+      out.push({ kind, words, x, y });
+    }
+    return out;
+  }, LEFT_ALONE.source);
+
+/** How long the page takes to answer a press: the next picture, and the moment everything it brought stands. */
+async function press() {
+  const kept = saved(),
+    one = await open(kept),
+    { page, cdp, context } = one;
+  await page.addInitScript({ path: path.join(HERE, 'page.js') });
+  const most = Number(given('most', '12'));
+  const all = {};
+  for (const what of given('only').split(',')) {
+    const [screen, device] = what.split('/');
+    await as(one, device);
+    await page.goto('/home');
+    await page.evaluate(() => (window.name = 'ruler-time'));
+    const fresh = async () => {
+      await page.goto(SCREENS[screen]);
+      await wait(6_000);
+    };
+    await fresh();
+    const kinds = await kindsOf(page),
+      rows = [];
+    let clean = true;
+    const time = async (name, act) => {
+      const t0 = await page.evaluate(() => ((window.__ruler.events = []), performance.now()));
+      await act();
+      await wait(1_300);
+      const got = await page.evaluate((from) => ({ events: window.__ruler.events, long: window.__ruler.long.filter(([at]) => at >= from), frames: window.__ruler.frames.filter((f) => f.t >= from) }), t0); // prettier-ignore
+      const slow = got.events.sort((a, b) => b.ms - a.ms)[0];
+      const waits = got.frames.filter((f) => f.waits.length + f.busy > 0).at(-1);
+      rows.push({
+        name,
+        ms: slow?.ms ?? 0,
+        work: slow?.work ?? 0,
+        waited: slow?.waited ?? 0,
+        what: slow?.what ?? 'under 16 ms',
+        stands: got.frames.length ? Math.round(got.frames.at(-1).t - t0) : 0,
+        waits: waits?.waits.slice(0, 4) ?? [],
+        long: got.long.map(([at, ms]) => [Math.round(at - t0), ms]),
+      });
+    };
+    for (const { kind, words, x, y } of kinds.slice(0, most)) {
+      if (!clean) await fresh();
+      await time(`${words || '(no name)'} · ${kind}`, async () => {
+        if (!DEVICES[device].mobile) return page.mouse.click(x, y);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await wait(40);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }).catch((e) => rows.push({ name: words, error: String(e).slice(0, 120) }));
+      clean = false;
+    }
+    if (!DEVICES[device].mobile) {
+      await fresh();
+      await time('⌘K', () => page.keyboard.press('Control+k'));
+      for (const key of 'eth long')
+        await time(`⌘K, then ${key === ' ' ? 'space' : key}`, () => page.keyboard.press(key === ' ' ? 'Space' : key));
+    }
+    all[what] = { rows, kinds };
+    for (const r of rows) console.log(`${what} ${String(r.ms).padStart(5)} ms (work ${r.work}, waited ${r.waited}), stands ${r.stands} ${r.waits?.join(' | ') ?? r.error}  ${r.name}`); // prettier-ignore
+  }
+  if (given('out', null)) fs.writeFileSync(given('out'), JSON.stringify(all, null, 1));
   await context.close();
 }
 
@@ -414,9 +520,10 @@ if (command === 'setup') {
 else if (command === 'fill') await fill();
 else if (command === 'allow') await allow();
 else if (command === 'measure') await measure();
+else if (command === 'press') await press();
 else if (command === 'profile') await profile();
 else {
-  console.error('full-account.mjs setup | measure | profile <screen>/<device>');
+  console.error('full-account.mjs setup | measure | press | profile <screen>/<device>');
   process.exitCode = 1;
 }
 process.exit(process.exitCode ?? 0);

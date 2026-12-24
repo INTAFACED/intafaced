@@ -150,6 +150,11 @@ jobs:
                 --out "ruler-out/$name-$first-$device-$turn.json" --pictures "ruler-out/$name" | tee -a "ruler-out/$name.txt"
             done
           done
+          for front in "$HOME"/ruler-fronts/*/; do
+            name=$(basename "$front")
+            node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
+            node tooling/ruler/full-account.mjs press --only "$first/$device,$second/$device" --out "ruler-out/$name-$first-$device-press.json" | tee -a "ruler-out/$name-press.txt"
+          done
           { for one in ruler-out/*.txt; do echo "### $(basename "$one" .txt)"; echo '```'; cat "$one"; echo '```'; done; } >> "$GITHUB_STEP_SUMMARY"
       - name: Where the time goes
         if: matrix.part == 'profile'
@@ -174,4 +179,4 @@ jobs:
           retention-days: 14
       - name: What the stack said
         if: failure()
-        run: tail -n 60 "$LOCAL_STACK_STATE"/logs/*.log | cut -c1-400
+        run: tail -n 60 "$LOCAL_STACK_STATE"/logs/*.log | grep -vE 'incoming request|request completed' | cut -c1-300
