@@ -88,7 +88,7 @@ const history = perKey((range) =>
     (from, one, signal) => from.accountHistory(one, range as VenueHistoryRange, signal),
   ),
 );
-const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
+export const historyOf = (get: Get, range: VenueHistoryRange) => history(range)(get);
 const SLOW_MS = 15_000;
 const TERMS_MS = 60_000;
 export const funding = own<VenueFundingPayment[]>(
