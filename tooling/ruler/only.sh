@@ -6,7 +6,9 @@ what=$1 first=$2 second=$3 device=$4
 fronts=("$HOME"/ruler-fronts/*/)
 back=()
 for front in "${fronts[@]}"; do back=("$front" ${back[@]+"${back[@]}"}); done
-for turn in 1 2 3 4; do
+turns="1 2 3 4"
+[ "$what" != trace ] || turns=''
+for turn in $turns; do
   if [ $((turn % 2)) = 1 ]; then now=("${fronts[@]}"); else now=("${back[@]}"); fi
   for front in "${now[@]}"; do
     name=$(basename "$front")
@@ -25,7 +27,7 @@ for turn in 1 2 3 4; do
   done
 done
 # what the browser itself does while a screen opens, of the oldest and the newest version
-if [ "$what" = open ]; then
+if [ "$what" != press ]; then
   for front in "${fronts[0]}" "${fronts[${#fronts[@]} - 1]}"; do
     node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
     node tooling/ruler/full-account.mjs openings "$first/$device,$second/$device" --out "ruler-out/openings-$(basename "$front")" > /dev/null || true

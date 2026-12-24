@@ -125,7 +125,7 @@ jobs:
       - name: Build each front
         env:
           REFS: ${{ inputs.journeys }}
-          NAMED: ${{ (matrix.part == 'profile' || startsWith(inputs.journeys, 'press:')) && 'named' || '' }}
+          NAMED: ${{ (matrix.part == 'profile' || startsWith(inputs.journeys, 'trace:') || startsWith(inputs.journeys, 'press:')) && 'named' || '' }}
         run: bash tooling/ruler/fronts.sh "$REFS" $NAMED
       - name: Fill the account
         env:
@@ -146,7 +146,7 @@ jobs:
         env:
           PART: ${{ matrix.part }}
           REST_ONLY: ${{ startsWith(inputs.journeys, 'rest:') && '1' || '' }}
-          ONLY: ${{ startsWith(inputs.journeys, 'press:') && 'press' || startsWith(inputs.journeys, 'open:') && 'open' || '' }}
+          ONLY: ${{ startsWith(inputs.journeys, 'press:') && 'press' || startsWith(inputs.journeys, 'open:') && 'open' || startsWith(inputs.journeys, 'trace:') && 'trace' || '' }}
         run: |
           read -r first second device <<<"$PART"
           if [ -n "$ONLY" ]; then exec bash tooling/ruler/only.sh "$ONLY" "$first" "$second" "$device"; fi
@@ -201,7 +201,7 @@ jobs:
             wait
           done
       - name: Where the time goes
-        if: matrix.part == 'profile' && !startsWith(inputs.journeys, 'press:') && !startsWith(inputs.journeys, 'open:')
+        if: matrix.part == 'profile' && !startsWith(inputs.journeys, 'press:') && !startsWith(inputs.journeys, 'open:') && !startsWith(inputs.journeys, 'trace:')
         env:
           REST_ONLY: ${{ startsWith(inputs.journeys, 'rest:') && '1' || '' }}
         run: |
@@ -305,7 +305,7 @@ jobs:
       - name: Build each front
         env:
           REFS: ${{ inputs.journeys }}
-          NAMED: ${{ startsWith(inputs.journeys, 'press:') && 'named' || '' }}
+          NAMED: ${{ startsWith(inputs.journeys, 'trace:') || startsWith(inputs.journeys, 'press:') && 'named' || '' }}
         run: bash tooling/ruler/fronts.sh "$REFS" $NAMED
       - name: Fill the account
         env:
@@ -323,7 +323,7 @@ jobs:
       - name: Measure
         env:
           PART: ${{ matrix.part }}
-          ONLY: ${{ startsWith(inputs.journeys, 'press:') && 'press' || startsWith(inputs.journeys, 'open:') && 'open' || '' }}
+          ONLY: ${{ startsWith(inputs.journeys, 'press:') && 'press' || startsWith(inputs.journeys, 'open:') && 'open' || startsWith(inputs.journeys, 'trace:') && 'trace' || '' }}
         run: |
           read -r first second device <<<"$PART"
           if [ -n "$ONLY" ]; then exec bash tooling/ruler/only.sh "$ONLY" "$first" "$second" "$device"; fi

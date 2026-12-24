@@ -9,6 +9,7 @@ refs=${refs#services:}
 refs=${refs#rest:}
 refs=${refs#press:}
 refs=${refs#open:}
+refs=${refs#trace:}
 for ref in ${refs//,/ }; do
   n=$((n + 1))
   sha=$(git rev-parse --verify -q "origin/$ref^{commit}" || git rev-parse --verify "$ref^{commit}")
