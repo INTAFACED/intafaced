@@ -44,8 +44,13 @@ it('stays the same answer while its time still lies ahead of this computer’s c
 });
 
 describe('an answer that says the same figures with a newer time', () => {
-  afterEach(() => void vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
   const SECOND = 1_000;
+  const FRAME = 17;
+  const LATEST = 50;
   /** What an exchange says each second: its figure, or no answer. */
   const said = (key: string) => {
     const now = { value: 7, down: false };
@@ -77,25 +82,49 @@ describe('an answer that says the same figures with a newer time', () => {
   });
 
   // Catches: a good order refused because the time of a price was held back, and a new price or a silent exchange told late.
-  it('still gives the exact time to whoever asks, and a new figure or a failure at once', async () => {
+  it('still gives the exact time to whoever asks, and a new figure or a failure with the next frame', async () => {
     vi.useFakeTimers();
     const { now, one } = said('test-time-c');
-    const heard: [number | undefined, boolean, number][] = [];
+    const heard: [number | undefined, boolean][] = [];
     const stop = one.watch(() => {
-      const { data, failure, at } = one.read();
-      heard.push([(data as { value: number } | null)?.value, failure !== null, Date.now() - at]);
+      const { data, failure } = one.read();
+      heard.push([(data as { value: number } | null)?.value, failure !== null]);
     });
     await vi.advanceTimersByTimeAsync(4.5 * SECOND);
     expect(heard).toHaveLength(1);
     expect(Date.now() - one.read().at).toBeLessThanOrEqual(SECOND);
 
     now.value = 8;
-    await vi.advanceTimersByTimeAsync(SECOND);
-    expect(heard.slice(1)).toEqual([[8, false, 0]]);
+    await vi.advanceTimersByTimeAsync(0.5 * SECOND);
+    expect(one.read().data).toMatchObject({ value: 8 });
+    await vi.advanceTimersByTimeAsync(FRAME);
+    expect(heard.slice(1)).toEqual([[8, false]]);
 
     now.down = true;
     await vi.advanceTimersByTimeAsync(SECOND);
-    expect(heard.slice(2)).toEqual([[8, true, SECOND]]);
+    expect(heard.slice(2)).toEqual([[8, true]]);
+    stop();
+  });
+
+  // Catches: an account whose five answers come together and make the page do every sum five times, and a window nobody sees that never hears them.
+  it.each(['with frames', 'without any frame'])('wakes the page once for answers that come together, %s', async (how) => {
+    vi.useFakeTimers();
+    if (how === 'without any frame') vi.stubGlobal('requestAnimationFrame', () => 0);
+    const many = [1, 2, 3, 4, 5].map((at) => said(`test-together-${how}-${at}`));
+    let worked = 0;
+    const sum = derive((get) => {
+      worked += 1;
+      return many.reduce((all, { one }) => all + ((get(one).data as { value: number } | null)?.value ?? 0), 0);
+    });
+    const heard = vi.fn(() => sum.read());
+    const stop = sum.watch(heard);
+    await vi.advanceTimersByTimeAsync(0.5 * SECOND);
+    heard.mockClear();
+    worked = 0;
+    for (const { now } of many) now.value = 10;
+    await vi.advanceTimersByTimeAsync(0.5 * SECOND + LATEST);
+    expect(heard.mock.results.map(({ value }) => value as number)).toEqual([50]);
+    expect(worked).toBe(1);
     stop();
   });
 

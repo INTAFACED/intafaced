@@ -54,6 +54,38 @@ function tellLater(tell: () => void) {
   }, TIME_ALONE_MS);
 }
 
+/** Whoever listens hears it after this long at most, also in a window nobody sees, where no frame comes. */
+const FRAME_LATE_MS = 50;
+const unheard = new Set<() => void>();
+let frame: number | undefined;
+let frameLate: ReturnType<typeof setTimeout> | undefined;
+/**
+ * Answers that come within one frame wake the page once. Nothing can be drawn before that frame anyway, and an account's own reads come
+ * together: each of them alone would have the same sums done again. Whoever reads in the meantime already gets the new answer.
+ */
+function tellWithFrame(tell: () => void) {
+  unheard.add(tell);
+  if (unheard.size === 1) waitForFrame();
+}
+function waitForFrame() {
+  if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(tellAll);
+  frameLate = setTimeout(tellAll, FRAME_LATE_MS);
+}
+function tellAll() {
+  if (frame !== undefined) cancelAnimationFrame(frame);
+  clearTimeout(frameLate);
+  frame = undefined;
+  try {
+    for (const one of unheard) {
+      unheard.delete(one);
+      one();
+    }
+  } finally {
+    // one that failed keeps nobody else from hearing it
+    if (unheard.size > 0) waitForFrame();
+  }
+}
+
 /**
  * One read of our services, repeated for as long as somebody watches it. The old front's desk uses the same reads under
  * the same keys, so both fronts ask the same question in the same way.
@@ -87,6 +119,7 @@ export function read<T>(
       let told = readingNow();
       const tell = () => {
         untold.delete(tell);
+        unheard.delete(tell);
         told = readingNow();
         onChange();
       };
@@ -94,7 +127,7 @@ export function read<T>(
         const now = readingNow();
         if (now === told) return;
         if (now.data === told.data && now.failure === told.failure) tellLater(tell);
-        else tell();
+        else tellWithFrame(tell);
       };
       const follow = () => {
         const { data } = one.getSnapshot();
@@ -105,11 +138,14 @@ export function read<T>(
       };
       const stop = one.subscribe(() => {
         follow();
-        tell();
+        // what an exchange pushes comes with a frame already (`paint-pace.ts`)
+        if (one.getSnapshot().live) tell();
+        else tellWithFrame(tell);
       });
       follow();
       return () => {
         untold.delete(tell);
+        unheard.delete(tell);
         stop();
         clock();
       };
