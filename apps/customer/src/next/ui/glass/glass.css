@@ -1116,6 +1116,89 @@ body {
     flex-basis: 104px;
   }
 }
+/* In a narrow card a name stays whole: first what a coin made today steps back (the card of the last 24 hours says it), and of a trade the way to its ends. */
+.home .own {
+  container: own/inline-size;
+}
+.home .mid {
+  container: mid/size;
+}
+@container own (max-width: 400px) {
+  .home .coins .have .made {
+    width: 70px;
+  }
+}
+@container own (max-width: 374px) {
+  .home .coins .have .made {
+    display: none;
+  }
+}
+@container mid (max-width: 386px) {
+  .home .trades .track {
+    display: none;
+  }
+  .home .trades .trade > .name {
+    flex: 1 1 0;
+  }
+}
+/* Two rows of small charts under the trades only where both fit: none is cut off by the window. */
+@media (max-width: 1560px) {
+  @container mid (max-height: 440px) {
+    .home .trades:has(.trade:nth-child(3)) ~ .watch {
+      flex: 1 0 92px;
+      & > :nth-child(n + 3) {
+        display: none;
+      }
+    }
+  }
+  @container mid (max-height: 395px) {
+    .home .trades:has(.trade:nth-child(2)) ~ .watch {
+      flex: 1 0 92px;
+      & > :nth-child(n + 3) {
+        display: none;
+      }
+    }
+  }
+  @container mid (max-height: 345px) {
+    .home .trades ~ .watch {
+      flex: 1 0 92px;
+      & > :nth-child(n + 3) {
+        display: none;
+      }
+    }
+  }
+}
+@media (max-width: 1240px) {
+  .home {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr) 320px;
+  }
+  .home .while .n + .far {
+    display: none;
+  }
+}
+/* Half a screen: the side column lies under the rest instead of taking half of it, and Home scrolls where the window is too low for all three rows. */
+@media (max-width: 1100px) {
+  .home {
+    grid-template: minmax(260px, 33%) minmax(290px, 1fr) minmax(240px, 0.8fr) / minmax(0, 1fr) minmax(0, 1.04fr);
+    grid-template-areas: 'hero hero' 'mid coins' 'aside aside';
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+  .home .aside {
+    flex-direction: row;
+    & > * {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    & > .while {
+      display: none;
+    }
+  }
+  .glass .bar {
+    justify-content: flex-start;
+    padding-left: 84px;
+  }
+}
 .home .watch {
   flex: 1 1 212px;
   min-height: 0;
