@@ -484,6 +484,12 @@ describe('what can’t go this way says so in one sentence', () => {
     }
   });
 
+  it('moves play money like any other where the practice exchange has a TEST network', async () => {
+    const w = world({ wallet: '80' });
+    [w.state.practice, w.state.takesIn] = [true, true];
+    for (const draft of [out(), into()]) expect(await words(w.tab(), draft)).toBe('reviewed');
+  });
+
   it('warns that open positions keep less behind them', () => {
     const w = world();
     w.state.margin = '40';

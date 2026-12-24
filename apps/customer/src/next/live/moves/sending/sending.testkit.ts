@@ -73,6 +73,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     hides: [] as number[],
     limit: true,
     practice: false,
+    /** Where the exchange says it takes dollars in, beside what kind it is. */
+    takesIn: false,
     margin: '0',
     submits: 0,
     prompts: 0,
@@ -398,7 +400,11 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
         session: () => null,
         say: (words: string) => words,
       }),
-      status: () => ({ venue: { id: 'sim', displayName: 'The Exchange', practice: state.practice }, chainId: 84_532 }),
+      status: () => ({
+        venue: { id: 'sim', displayName: 'The Exchange', practice: state.practice },
+        chainId: 84_532,
+        ...(state.takesIn ? { deposit: route() } : {}),
+      }),
       summary: async () => (state.summary ? as(summaryNow()) : lost),
       account: () => ({
         status: async () => (state.node ? ok({ enabled: true, available: true, test: true, chainId: 84_532, deposit: route() }) : lost),

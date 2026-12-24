@@ -27,8 +27,8 @@ export interface Trading {
   readonly leaves: Dec | null;
   /** Of the dollars: those on the exchange's side for coins, where it keeps two sides apart. They buy coins, and leave only from the other side. */
   readonly forCoins?: Dec | undefined;
-  /** Play money never leaves. */
-  readonly practice: boolean;
+  /** Play money that can’t leave (`stays`). */
+  readonly stays: boolean;
   /** What the exchange holds beside the account and we don't count. Null: whether there is any couldn't be read. */
   readonly apart: readonly { readonly asset: string; readonly amount: Dec }[] | null;
   readonly positions: readonly Kept[];
@@ -177,9 +177,9 @@ export function haveOf(seen: Seen, now: number): Have {
       left = sub(left, amount);
     };
     const aside = least(left, dec(own.forCoins ?? '0') ?? ZERO);
-    if (!own.practice && leaves !== null && aside > ZERO)
+    if (!own.stays && leaves !== null && aside > ZERO)
       hold('other', 'On the side for coins: it buys coins, and can’t leave from there', aside);
-    if (own.practice) hold('other', 'Play money. It can’t leave', left);
+    if (own.stays) hold('other', 'Play money. It can’t leave', left);
     else if (leaves === null) {
       hold('check', UNSAID, left);
       gap('leaves-trading', 'trading', 'What may leave your trading account couldn’t be read');

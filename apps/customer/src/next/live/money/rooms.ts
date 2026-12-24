@@ -6,6 +6,7 @@ import type { Dec, Live, Range, Refused, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Fees, Money, MoneyPreview, Move, Rate, Somebody, Way, Year } from '../../plug/money';
 import { dayDate } from '../../../shared/time';
 import * as account from '../account';
+import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get } from '../store';
 import { tradesOf } from '../trades-of';
@@ -179,7 +180,7 @@ const ways = part((get): Answer<readonly Way[]> => {
       route,
       networks,
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
-      practice: up?.venue.practice === true,
+      stays: stays(up),
       dollar: has(now) ? coinName(now.value.asset) : 'USDC',
       terms,
       spending: bank && has(bank) ? { label: bank.value.label, leaves: bank.value.leaves } : null,
