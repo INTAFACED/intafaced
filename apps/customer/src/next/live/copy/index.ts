@@ -51,6 +51,8 @@ const EVERY_MS = 300;
 /** The past comes some seconds behind the copy, or minutes when many people copy. Nobody waits for it. */
 const PAST_EVERY_MS = 2_000;
 const PAST_ASKED_MOST = 150;
+/** The line from the first day comes with the account, or some seconds later while the exchange lets us ask only so much. */
+const LINE_ASKED_MOST = 30;
 /** One answer that got lost says nothing. So many in a row do. */
 const LOST_MOST = 5;
 
@@ -96,6 +98,13 @@ const running = ({ reading, copy, refused }: View): boolean =>
   (reading.state === 'waiting' ||
     reading.state === 'reading' ||
     (reading.state === 'done' && refused === null && copy?.reading !== reading.id));
+
+const comes = (view: View | null): boolean => view?.copy?.past?.state === 'coming';
+/** The account was read and its line isn't here yet. A borrowed one never has any: it would say whose it is. */
+const lacksLine = (view: View | null): boolean => {
+  const found = view?.reading?.found ?? null;
+  return found !== null && found.address !== null && found.history === null;
+};
 
 type Press = 'read' | 'copy' | 'clear' | 'forget';
 
@@ -143,7 +152,7 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
   const notSent = (words: string) => say({ at: 'failed', why: 'not sent', words, others: [], made: view && madeOf(view) });
   const show = (next: View) => {
     const before = view;
-    const [came, waits] = [before, next].map((one) => one?.copy?.past?.state === 'coming') as [boolean, boolean];
+    const [came, waits] = [comes(before), comes(next)];
     view = next;
     coming(waits);
     const state = nowOf(next, pressed);
@@ -166,15 +175,17 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     if (before && (before.stands !== next.stands || (came && !waits))) changed();
   };
 
-  /** Asks for the past of a copy until it is there. */
+  /** Asks for the past of a copy until it is there, and for the line of an account that waits for a yes. */
   async function awaitPast(mine: number, of: string): Promise<void> {
-    for (let asked = 0; asked < PAST_ASKED_MOST && view?.copy?.past?.state === 'coming'; asked++) {
+    const waits = (asked: number) =>
+      (asked < PAST_ASKED_MOST && comes(view)) || (asked < LINE_ASKED_MOST && last.at === 'read' && lacksLine(view));
+    for (let asked = 0; waits(asked); asked++) {
       await new Promise((go) => setTimeout(go, PAST_EVERY_MS));
       if (mine !== turn) return;
       const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
       if (mine !== turn) return;
-      if (!answer.ok || answer.data.copy?.past?.state === 'coming') continue;
-      show(answer.data);
+      const came = answer.ok && ((comes(view) && !comes(answer.data)) || (lacksLine(view) && !lacksLine(answer.data)));
+      if (came) show(answer.data);
     }
   }
 
