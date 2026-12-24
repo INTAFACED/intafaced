@@ -80,7 +80,7 @@ const NO_SCREEN = /\.md$|\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\
 const NEXT_FRONT = 'apps/customer/src/next/';
 export const NEXT_SHARD = 'next';
 export const onlyNextFront = (files, early = building) =>
-  early && files.some((f) => f.startsWith(NEXT_FRONT)) && files.every((f) => f.startsWith(NEXT_FRONT) || isDoc(f));
+  early && files.some((f) => f.startsWith(NEXT_FRONT)) && files.every((f) => f.startsWith(NEXT_FRONT) || f.endsWith('.md'));
 export const reachesMoneyScreens = (files, early = building) =>
   files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f) && !(early && f.startsWith(NEXT_FRONT)));
 /** Which of those checks this run makes. Every version of main runs them all. */
