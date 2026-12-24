@@ -547,7 +547,7 @@ for (const phone of [false, true]) {
     ).toBeVisible({ timeout: 30000 });
     await expect(
       page
-        .getByText(/0\.02 BTC at 49,99(?:5|4\.5)/)
+        .getByText(/0\.02 BTC at 49,994\.5/)
         .filter({ visible: true })
         .first(),
     ).toBeVisible({ timeout: 24000 });
@@ -561,5 +561,9 @@ for (const phone of [false, true]) {
     const total = await line(page, 'Worth');
     log(layout + ' worth', total);
     expect(total).toContain('$999.89');
+    const alone = await line(page, 'This close alone');
+    log(layout + ' closing result', alone);
+    expect(alone).toContain('−$0.28');
+    await expect(page.getByText('−$0.51', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   });
 }
