@@ -45,6 +45,8 @@ export interface House {
   out?: ProductProps['out'];
   /** The house has this place in another product. */
   elsewhere?: ProductProps['elsewhere'];
+  /** The address of a place, for what the browser loads next once the sign-in here has ended. */
+  href?: ProductProps['href'];
   /** What the line at the top found. */
   finds: { use(): State; pick(at: number): void; say(text: string): void };
   /** The one line through time and prices. A house without it always shows now. */

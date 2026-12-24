@@ -9,8 +9,6 @@ use crate::door::inputs;
 use crate::errors::Refusal;
 
 const ROUTES: [(&str, &str); 2] = [("/fund", "testPartner.fund"), ("/set", "testPartner.set")];
-/// `own_moves::standing`: what a person has in Spending while money moves. Read by the stack's tools and by nobody else.
-const STANDING: &str = "/standing";
 
 fn refusal(status: u16, code: &str, message: &str) -> Response {
     Response {
@@ -33,16 +31,12 @@ pub fn answer(
     req: &Request<'_>,
     peer: &str,
     service: impl FnOnce() -> Option<String>,
-    standing: impl FnOnce(&TestPartner, &str, bool) -> Result<Json, Refusal>,
     now: Instant,
 ) -> Option<Response> {
     let partner = partner?;
     let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
     let below = path.strip_prefix(BASE)?;
-    let call = ROUTES.iter().find(|(p, _)| *p == below).map(|(_, c)| *c);
-    if call.is_none() && below != STANDING {
-        return None;
-    }
+    let (_, call) = ROUTES.iter().find(|(p, _)| *p == below)?;
     if req.method != "POST" {
         return None;
     }
@@ -76,28 +70,14 @@ pub fn answer(
     if !is_uuid(&owner) {
         return Some(refusal(400, "test_partner.invalid", "owner: a person's id"));
     }
-    let out = if let Some(call) = call {
-        let input = match inputs::parse(call, Some(&Json::Object(fields))) {
-            Ok(Ok(v)) => v,
-            Ok(Err(refused)) => {
-                return Some(refusal(400, "test_partner.invalid", &refused.message()));
-            }
-            Err(broken) => return Some(refusal(500, "test_partner.broken", &broken)),
-        };
-        match call {
-            "testPartner.fund" => fund_own(partner, &owner, &input, now),
-            _ => Ok(set_switches(partner, &owner, &input)),
-        }
-    } else {
-        let open = matches!(fields.as_slice(), [(k, Json::Bool(true))] if k == "open");
-        if !open && !fields.is_empty() {
-            return Some(refusal(
-                400,
-                "test_partner.invalid",
-                "open: true, or nothing",
-            ));
-        }
-        standing(partner, &owner, open)
+    let input = match inputs::parse(call, Some(&Json::Object(fields))) {
+        Ok(Ok(v)) => v,
+        Ok(Err(refused)) => return Some(refusal(400, "test_partner.invalid", &refused.message())),
+        Err(broken) => return Some(refusal(500, "test_partner.broken", &broken)),
+    };
+    let out = match *call {
+        "testPartner.fund" => fund_own(partner, &owner, &input, now),
+        _ => Ok(set_switches(partner, &owner, &input)),
     };
     Some(match out {
         Ok(body) => Response {

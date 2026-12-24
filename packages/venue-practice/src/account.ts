@@ -74,6 +74,8 @@ export interface AccountState {
   putIn: Amount;
   /** The coins the person owns here, beside the dollars. No order stands behind them, and none of them is margin. */
   readonly coins: Map<string, Amount>;
+  /** The person placed, moved or cancelled something here, or moved money. A leverage or a trading key alone doesn't count. */
+  used: boolean;
   seq: number;
   readonly positions: Map<string, Position>;
   readonly orders: Map<string, PlacedOrder>;
@@ -98,6 +100,7 @@ export function newAccount(no: number, owner: string, createdAt: Date): AccountS
     granted: ZERO,
     putIn: ZERO,
     coins: new Map(),
+    used: false,
     seq: 0,
     positions: new Map(),
     orders: new Map(),

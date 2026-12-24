@@ -32,6 +32,7 @@ import {
   when,
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
+import { brought } from '../columns/trade-line.ts';
 import { Did, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
@@ -41,7 +42,8 @@ import { SmallOf } from './small.tsx';
 import { told, useSince } from './since.ts';
 import { gainOf, useGo } from './stage-own.tsx';
 import { Group, Line, Say, Tell } from './stage-parts.tsx';
-import { Slip } from './stage-sure.tsx';
+import { OrderSlip, Slip } from './stage-sure.tsx';
+import { useRecordOf } from '../columns/made.ts';
 import { useKept } from '../columns/kept.ts';
 
 const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' },
@@ -464,10 +466,11 @@ export function ToldIs({ words, good }: { words: string; good: boolean }): JSX.E
 /** One line of what happened, as a slip of paper: what it was, what it did to his money, and the whole trade it belongs to. */
 export function LineIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
-    l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id) ?? null,
+    l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id || x.parts?.includes(id)) ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
     t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
+    made = useRecordOf(id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
   if (!x) return <Head name="What happened" more="Reading…" />;
@@ -476,39 +479,43 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     away = t ? (Number(t.exit) / Number(t.entry) - 1) * (t.side === 'long' ? 1 : -1) : 0;
   return (
     <div className="form receipt">
-      <div className="slip">
-        <i className="mark plain">{b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}</i>
-        <h2>{plain(x.words)}</h2>
-        {swap ? <strong>{swap}</strong> : x.amount ? <strong className={tone(x.amount)}>{cash(x.amount, true)}</strong> : null}
-        <small>
-          {day(x.at)}, {hour(x.at)}
-        </small>
-        <hr />
-        {more ? (
-          <Tell name={`At ${priced(m, more[2]!)}`}>
-            {many(more[1]!)} {b}
-          </Tell>
-        ) : l?.more ? (
-          <Say>{plain(l.more)}</Say>
-        ) : null}
-        {x.did && !more ? (
-          <Tell name={`At ${priced(m, x.did.price)}`}>
-            {many(x.did.size)} {b}
-          </Tell>
-        ) : null}
-        {l ? (
-          <>
-            <Tell name="Changed what you have by">
-              <Did of={l.effect} />
+      {made ? (
+        <OrderSlip made={made} title={plain(x.words)} />
+      ) : (
+        <div className="slip">
+          <i className="mark plain">{b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}</i>
+          <h2>{plain(x.words)}</h2>
+          {swap ? <strong>{swap}</strong> : brought(x) ? <strong className={tone(brought(x))}>{cash(brought(x), true)}</strong> : null}
+          <small>
+            {day(x.at)}, {hour(x.at)}
+          </small>
+          <hr />
+          {more ? (
+            <Tell name={`At ${priced(m, more[2]!)}`}>
+              {many(more[1]!)} {b}
             </Tell>
-            {l.fee === null ? (
-              <Tell name="Fee inside it">not known</Tell>
-            ) : !isZero(l.fee) ? (
-              <Tell name="Fee inside it">{cash(l.fee)}</Tell>
-            ) : null}
-          </>
-        ) : null}
-      </div>
+          ) : l?.more ? (
+            <Say>{plain(l.more)}</Say>
+          ) : null}
+          {x.did && !more ? (
+            <Tell name={`At ${priced(m, x.did.price)}`}>
+              {many(x.did.size)} {b}
+            </Tell>
+          ) : null}
+          {l ? (
+            <>
+              <Tell name="Changed what you have by">
+                <Did of={l.effect} />
+              </Tell>
+              {l.fee === null ? (
+                <Tell name="Fee inside it">not known</Tell>
+              ) : !isZero(l.fee) ? (
+                <Tell name="Fee inside it">{cash(l.fee)}</Tell>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      )}
       {t ? (
         <Group
           name={
@@ -606,7 +613,7 @@ export function AwayIs(): JSX.Element {
               to={{ k: 'line', id: e.id }}
               face={e.market ? <Coin m={e.market} plug={plug} /> : <Sign of={KIND[e.what] ?? 'line'} />}
               name={plain(e.words)}
-              a={<Made what={e.what} words={e.words} amount={e.amount} />}
+              a={<Made what={e.what} words={e.words} amount={brought(e)} />}
               b={when(e.at)}
             />
           ))}

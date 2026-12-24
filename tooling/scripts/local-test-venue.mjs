@@ -353,7 +353,8 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
     coins: null,
     dexs: HL_TESTNET_PERP_DEXS,
     noStart: practiceNoStart(),
-    ...(market ? { reader: market.reader } : {}),
+    // The made-up market has no people, so no public account can be copied from it.
+    ...(market ? { reader: market.reader, addresses: null } : {}),
   });
   if (market) movePricesAt(started.server, market);
   for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => void started.close().finally(() => process.exit(0)));

@@ -13,12 +13,17 @@ import {
   isTriggerEntry,
   triggerChangeRule,
   venueClientOrderId,
+  type AccountCopyMade,
+  type AccountCopyUndo,
+  type AccountCopyWanted,
+  type AccountFound,
   type AsOf,
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
   type UserVenue,
   type UserVenueAccount,
+  type UserVenueAccountCopy,
   type UserVenueAccountHistory,
   type UserVenueAccountMode,
   type UserVenueAccountSummary,
@@ -108,6 +113,8 @@ import {
 import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
+import { AccountCopies, type AddressReads, type Standing } from './copies.js';
+import { keptOf, writeCopy, type CopySource } from './copy.js';
 import {
   ASSET,
   BUILDER_FEE_CAP_BPS,
@@ -133,9 +140,19 @@ export interface PracticeVenueOptions extends PracticeOptions {
   readonly chainId: number;
   /** Where dollars come in from a wallet and go out to one, on a TEST chain. Null: none can. */
   readonly deposit?: UserVenueDepositRoute | null;
+  /** Reads a public account of the real exchange, for whoever wants it as play money. Null: nobody can copy one here. */
+  readonly addresses?: AddressReads | null;
 }
 
 const DAY_MS = 86_400_000;
+/** What a person allows or sets before they trade. None of it makes an account one they have traded on. */
+const SETS_ONLY: ReadonlySet<VenueIntent['kind']> = new Set([
+  'approve_agent',
+  'approve_builder_fee',
+  'revoke_agent',
+  'schedule_cancel',
+  'update_leverage',
+]);
 const NONCE_WINDOW_MS = 2 * DAY_MS;
 const NONCE_AHEAD_MS = DAY_MS;
 const ACTIONS_FORGOTTEN_AFTER_MS = NONCE_WINDOW_MS + 2 * NONCE_AHEAD_MS;
@@ -199,6 +216,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private readonly paysOn: UserVenueWithdrawalNetwork | null;
   private lastNonce = 0;
   private listing: AsOf<readonly UserVenueMarket[]> | null = null;
+  private readonly copies: AccountCopies | null;
   private forgottenAt = 0;
 
   constructor(options: PracticeVenueOptions) {
@@ -234,6 +252,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       ...(this.paysOn ? { withdrawalChainId: this.paysOn.chainId, withdrawalNetworks: [this.paysOn] } : {}),
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
+    this.copies = options.addresses
+      ? new AccountCopies(options.addresses, {
+          now: () => this.clock().getTime(),
+          standing: (owner) => this.standing(owner),
+          look: (no, source) => this.writeCopy(this.successor(no), source),
+          take: (standing, source, reading) => this.takeCopy(standing, source, reading),
+          undo: (no, before) => this.goBack(no, before),
+          warn: (message) => options.warn?.(message),
+        })
+      : null;
   }
 
   override tick(): void {
@@ -910,6 +938,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   private act(tx: AccountChange, intent: VenueIntent, nonce: string): VenueSubmitOutcome {
     this.checkIntent(tx.state, intent, true);
+    if (!SETS_ONLY.has(intent.kind)) tx.state.used = true;
     const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, this.holdsIn(tx.state));
     switch (intent.kind) {
       case 'place_order':
@@ -1373,8 +1402,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   /** Dollars the chain shows at the exchange's address. The same transfer is credited once, whatever happens in between. */
   credit(account: UserVenueAccount, paid: Parameters<ChainAccounts['credit']>[1]): boolean {
-    const { no } = this.of(account);
-    if (this.store.arrived(no, paid.ref)) return false;
+    const { no, owner } = this.of(account);
+    if (this.store.arrived(owner, paid.ref)) return false;
     this.change(no, (tx) => payIn(tx, paid));
     return true;
   }
@@ -1418,6 +1447,53 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (now?.status !== 'pending') return false;
     this.change(no, (tx) => settle(tx, now, end));
     return true;
+  }
+
+  // A public account of the real exchange, as play money
+
+  private standing(owner: string): Standing {
+    const { no, used } = this.accountOf(owner);
+    const copy = this.store.copyOf<AccountCopyMade>(no);
+    return {
+      no,
+      traded: used || this.store.hasPast(no),
+      moving: this.store.moving(no),
+      copy: copy?.body ?? null,
+      before: copy?.before ?? null,
+    };
+  }
+
+  private writeCopy(tx: AccountChange, source: CopySource): AccountFound | null {
+    const { epoch } = this.store;
+    const cloidOf = (id: string) => venueClientOrderId(this.venue.id, `copy:${epoch}-${tx.state.no}:${id}`);
+    return writeCopy(tx, source, { epoch, cloidOf, marketOf: (symbol) => this.traded.get(symbol), markOf: this.markOf });
+  }
+
+  private takeCopy({ no, traded, before }: Standing, source: CopySource, reading: string): void {
+    const tx = this.successor(no);
+    const found = this.writeCopy(tx, source);
+    // A copy nobody touched is not what a person wants back.
+    if (found) this.succeed(no, tx, { before: traded ? no : (before ?? no), body: keptOf(found, reading, tx.now) });
+  }
+
+  private copying(): AccountCopies {
+    return this.copies ?? this.refuse('not_offered', 'no public account can be copied here');
+  }
+
+  async accountCopy(account: UserVenueAccount): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().view(this.of(account).owner));
+  }
+
+  async readForCopy(account: UserVenueAccount, address: string): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().read(this.of(account).owner, address));
+  }
+
+  async copyAccount(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().copy(this.of(account).owner, wanted));
+  }
+
+  async undoCopy(account: UserVenueAccount, undo: AccountCopyUndo): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().undo(this.of(account).owner, undo));
   }
 
   // What practice money never does

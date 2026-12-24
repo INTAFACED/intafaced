@@ -175,64 +175,71 @@ const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: nul
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
 
-function trades(fills: readonly VenueFill[], paid: readonly VenueFundingPayment[]): Moved[] {
-  return [
-    ...fills.map((one): Moved => {
-      const [size, price, cost] = [of(one.amount), of(one.price), add(of(one.venueFee), of(one.builderFee))];
-      const fee: Leg | null = cost === ZERO ? null : { where: 'trading', asset: coinName(one.feeAsset), amount: cost };
-      const perp = isPerp(one.symbol);
-      const [base = one.symbol, quote = 'USDC'] = one.symbol.split('-');
-      const [got, gave] = one.side === 'buy' ? [size, -times(size, price)] : [-size, times(size, price)];
-      return {
-        id: one.fillId,
-        at: Date.parse(one.filledAt),
-        kind: perp ? 'perp' : 'spot',
-        what: 'trade',
-        state: 'done',
-        words: `${one.symbol} ${one.side === 'buy' ? 'bought' : 'sold'}`,
-        more: `${one.amount} at ${one.price}`,
-        market: one.symbol,
-        asset: perp ? 'USDC' : coinName(base),
-        amount: one.realisedPnl,
-        where: 'trading',
-        legs: perp
-          ? []
-          : legs(
-              { where: 'trading', asset: coinName(base), amount: got },
-              { where: 'trading', asset: coinName(quote), amount: gave },
-              ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
-            ),
-        fee,
-        ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
-        // what a coin made by its price is told by the coins, not a second time by the trade
-        closed: perp ? of(one.realisedPnl) : ZERO,
-        funding: ZERO,
-        ...(perp ? { traded: { market: one.symbol, size: got, paid: -gave } } : {}),
-        other: null,
-        to: null,
-      };
-    }),
-    ...paid.map((one): Moved => ({
-      ...plain,
-      id: one.paymentId,
-      at: Date.parse(one.periodAt),
-      kind: 'funding',
-      what: 'funding',
-      state: 'done',
-      words: `${one.symbol} funding`,
-      more: null,
-      market: one.symbol,
-      asset: coinName(one.asset),
-      amount: one.amount,
-      where: 'trading',
-      legs: [],
-      funding: of(one.amount),
-    })),
-  ];
+/** What one row of the exchange says never changes, so it is worked out once for that row: months of trades are thousands of them. */
+function ofRow<T extends object>(work: (row: T) => Moved): (row: T) => Moved {
+  const made = new WeakMap<T, Moved>();
+  return (row) => {
+    const known = made.get(row);
+    if (known) return known;
+    const one = work(row);
+    made.set(row, one);
+    return one;
+  };
 }
+const tradeOf = ofRow((one: VenueFill): Moved => {
+  const [size, price, cost] = [of(one.amount), of(one.price), add(of(one.venueFee), of(one.builderFee))];
+  const fee: Leg | null = cost === ZERO ? null : { where: 'trading', asset: coinName(one.feeAsset), amount: cost };
+  const perp = isPerp(one.symbol);
+  const [base = one.symbol, quote = 'USDC'] = one.symbol.split('-');
+  const [got, gave] = one.side === 'buy' ? [size, -times(size, price)] : [-size, times(size, price)];
+  return {
+    id: one.fillId,
+    at: Date.parse(one.filledAt),
+    kind: perp ? 'perp' : 'spot',
+    what: 'trade',
+    state: 'done',
+    words: `${one.symbol} ${one.side === 'buy' ? 'bought' : 'sold'}`,
+    more: `${one.amount} at ${one.price}`,
+    market: one.symbol,
+    asset: perp ? 'USDC' : coinName(base),
+    amount: one.realisedPnl,
+    where: 'trading',
+    legs: perp
+      ? []
+      : legs(
+          { where: 'trading', asset: coinName(base), amount: got },
+          { where: 'trading', asset: coinName(quote), amount: gave },
+          ...(fee ? [{ ...fee, amount: -fee.amount }] : []),
+        ),
+    fee,
+    ...(!perp && isDollar(coinName(quote)) && price > ZERO ? { each: { asset: coinName(base), price } } : {}),
+    // what a coin made by its price is told by the coins, not a second time by the trade
+    closed: perp ? of(one.realisedPnl) : ZERO,
+    funding: ZERO,
+    ...(perp ? { traded: { market: one.symbol, size: got, paid: -gave } } : {}),
+    other: null,
+    to: null,
+  };
+});
+const fundingOf = ofRow((one: VenueFundingPayment): Moved => ({
+  ...plain,
+  id: one.paymentId,
+  at: Date.parse(one.periodAt),
+  kind: 'funding',
+  what: 'funding',
+  state: 'done',
+  words: `${one.symbol} funding`,
+  more: null,
+  market: one.symbol,
+  asset: coinName(one.asset),
+  amount: one.amount,
+  where: 'trading',
+  legs: [],
+  funding: of(one.amount),
+}));
 
 export function movedOf(all: Lists): Moved[] {
-  const out: Moved[] = trades(all.fills, all.funding);
+  const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf)];
   const used = new Set<string>();
   const wallet = all.passed.filter((one) => !one.failed);
   const byHash = (hash: string, way: Passed['way']) =>

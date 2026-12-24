@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -38,7 +38,8 @@ import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn } from './kept.ts';
 import { useHeard } from './left.ts';
-import { countsWords, useMade } from './made.ts';
+import { closed, countsWords, useMade } from './made.ts';
+import { GuardedNow, OrderRows, figureOf, idleTitle } from './record.tsx';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -228,9 +229,16 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {v.fee ? <Fact name="Fee">{costs(v.fee)}</Fact> : null}
             {v.arrives ? <Fact name="You get">{arrives(v.arrives)}</Fact> : null}
             {v.exits?.stop ? (
-              <Fact name={`Stop at ${priced(m, v.exits.stop)}`}>
-                <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
-              </Fact>
+              <>
+                <Fact name={`Stop at ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`}>
+                  <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
+                </Fact>
+                {atStopNear(v) ? (
+                  <Fact name={`The same, filled at ${priced(m, v.price)}`}>
+                    <span className={tone(atStopNear(v))}>{makes(atStopNear(v))}</span>
+                  </Fact>
+                ) : null}
+              </>
             ) : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
               <Fact name="Stop">
                 <span className="warn">none</span>
@@ -401,7 +409,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
   const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
-    made = useMade(out, market);
+    made = useMade(draft, out),
+    r = made.record;
   if (out.result === 'unanswered') return <Lost market={market} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
@@ -414,13 +423,20 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         </div>
       </>
     );
-  const filled = cmp(out.filled, '0') > 0,
+  /** One that waited may have filled since, so the exchange's record goes before the answer. */
+  const got = r ?? { size: out.filled, price: out.price },
+    filled = cmp(got.size, '0') > 0,
     buys = draft.do === 'open',
     trade = m?.kind === 'perp',
     need = needs(plug)[0],
-    /** Against a trade that was open: it took a part of that one away, or all of it. */ less =
-      draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side),
-    /** It closed something, so what that made is said. */ closes = trade && filled && !ofAll && (less || draft.do === 'close');
+    /** Against a trade that was open: it took a part of that one away, or all of it. */ less = r?.did
+      ? closed(r) && r.did !== 'turned'
+      : draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side),
+    /** Nothing of it is left. */ gone = r?.did ? r.did === 'closed' : !p,
+    /** It closed something, so what that made is said. */ closes =
+      trade && filled && !ofAll && (r?.did ? closed(r) : less || draft.do === 'close');
+  /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
+  const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const title =
     ofAll ??
     (draft.do === 'protect'
@@ -430,26 +446,20 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         : draft.do === 'change order'
           ? 'Changed'
           : filled
-            ? less
-              ? p
-                ? `${b} is smaller now`
-                : `${b} is closed`
+            ? less || (draft.do === 'close' && trade)
+              ? gone
+                ? `${b} is closed`
+                : `${b} is smaller now`
               : buys
                 ? trade
                   ? `${b} ${draft.side} is open`
                   : draft.side === 'long'
                     ? `${b} is yours`
                     : 'Sold'
-                : draft.do === 'close' && trade
-                  ? p
-                    ? `${b} is smaller now`
-                    : `${b} is closed`
-                  : draft.do === 'close'
-                    ? 'Sold'
-                    : 'Done'
-            : buys || (draft.do === 'close' && draft.kind === 'limit')
-              ? 'It waits for your price'
-              : 'Done');
+                : draft.do === 'close'
+                  ? 'Sold'
+                  : 'Done'
+            : (idleTitle(r) ?? (buys || (draft.do === 'close' && draft.kind === 'limit') ? 'It waits for your price' : 'Done')));
   const next = (id: string, face: string, name: string, page: Page): JSX.Element => (
     <Row id={id} to={page} face={<Sign of={face} />} name={name} />
   );
@@ -461,24 +471,16 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         sub={timeWords(made.at ?? at, { hour: '2-digit', minute: '2-digit' })}
       />
       <div className="body">
-        <p className="lead">
-          {filled && b ? `${many(out.filled, 8)} ${b}${out.price ? ` at ${priced(m, out.price)}` : ''}.` : plain(words)}
-        </p>
+        {/* What the engine said at the press is only true as long as the order still waits. */}
+        {filled || (r?.state && r.state !== 'waits') ? null : <p className="lead">{plain(words)}</p>}
         {out.earned ? (
           <Fact name="It brought">
             <b className={tone(out.earned)}>{cash(out.earned, true)}</b>
           </Fact>
         ) : null}
-        {closes ? (
-          <Fact name={made.amount ? `It made, ${countsWords(made)}` : 'What it made'}>
-            {made.amount ? <b className={tone(made.amount)}>{cash(made.amount, true)}</b> : 'being read'}
-          </Fact>
-        ) : null}
-        {closes && made.alone ? <Fact name="This close alone">{cash(made.alone, true)}</Fact> : null}
-        {made.arrives ? <Fact name="You got">{arrives(made.arrives)}</Fact> : null}
-        {made.fee ? (
-          <Fact name="Fee">{made.fee.asset === 'USDC' ? costs(made.fee.amount) : `${many(made.fee.amount, 8)} ${made.fee.asset}`}</Fact>
-        ) : null}
+        {closes && made.amount ? <Fact name={`It made, ${countsWords(made)}`}>{figureOf(made)}</Fact> : null}
+        {r?.arrives?.asset === 'USDC' ? <Fact name="You got">{figureOf(made)}</Fact> : null}
+        {market && (filled || r) ? <OrderRows market={market} made={made} got={got} closes={closes} as={Fact} /> : null}
         <div role="status">
           {told.map((x) => (
             <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
@@ -486,7 +488,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Words>
           ))}
         </div>
-        {left.map((x) => (
+        {parts.map((x) => (
           <Fact key={`${x.market}:${x.words}`} name={plain(x.words)}>
             {x.result ? (
               <span className={tone(x.result)}>{cash(x.result, true)}</span>
@@ -497,18 +499,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             )}
           </Fact>
         ))}
-        {p && trade ? (
-          <>
-            {p.stop ? (
-              <Fact name="Stop, at the exchange">{priced(m, p.stop.trigger)}</Fact>
-            ) : p.guardsRead === 'known' ? (
-              <Fact name="Stop">
-                <span className="warn">none</span>
-              </Fact>
-            ) : null}
-            {p.target ? <Fact name="Target">{priced(m, p.target.trigger)}</Fact> : null}
-          </>
-        ) : null}
+        {p && trade && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
         {market ? next('coin', 'chart', `Look at ${m?.name ?? b}`, coinOf(plug, market)) : null}

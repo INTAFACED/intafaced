@@ -2,6 +2,7 @@
  * Money: where it lies and how it flows. The picture stays all the time; the form beside it is always ready, and what is typed there is poured in
  * the picture at once. Money that waits for the person stands above the form and is answered there.
  */
+import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { toPixel } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
@@ -148,23 +149,27 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
 /** The ways to move money, where another product of the house has them. */
 function Doors(): JSX.Element {
   const open = useOpen(),
+    plug = usePlug(),
     all: readonly (readonly [string, string, string, Page])[] = [
       ['in', 'Add money', 'To trade with, or to keep.', { k: 'add' }],
       ['person', 'Send', 'To any address.', { k: 'people' }],
       ['out', 'Withdraw', 'From trading to your wallet.', { k: 'shift', from: 'trading', to: 'wallet' }],
     ];
+  useKnown(plug.money?.ways);
   return (
     <div className="m-doors">
-      {all.map(([sign, name, words, to]) => (
-        <button key={name} type="button" onClick={() => open('', to)}>
-          <Sign of={sign} />
-          <span>
-            <b>{name}</b>
-            <small>{words}</small>
-          </span>
-          <Sign of="go" />
-        </button>
-      ))}
+      {all
+        .filter(([, , , to]) => leads(plug, to))
+        .map(([sign, name, words, to]) => (
+          <button key={name} type="button" onClick={() => open('', to)}>
+            <Sign of={sign} />
+            <span>
+              <b>{name}</b>
+              <small>{words}</small>
+            </span>
+            <Sign of="go" />
+          </button>
+        ))}
     </div>
   );
 }
@@ -299,7 +304,8 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {pct(String(toPixel(x.amount) / sum), 1, false)}, {SAYS[x.is]}
+                  {pct(String(toPixel(x.amount) / sum), 1, false)}, <em className="whole">{SAYS[x.is]}</em>
+                  <em className="brief">{x.is === 'free' ? 'can go' : SAYS[x.is]}</em>
                 </small>
               </button>
             ))}

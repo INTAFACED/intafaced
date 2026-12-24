@@ -33,8 +33,6 @@ struct Watch {
     owners: HashMap<String, String>,
     kept: Vec<Kept>,
     at: HashMap<String, usize>,
-    /// The first block this bank looked at. What was paid in before it, an earlier start of the bank has seen.
-    first: Option<u64>,
     from: Option<u64>,
     head: u64,
     rpc_id: u64,
@@ -50,14 +48,6 @@ pub struct ReconSnapshot {
     pub partner_by_key: HashMap<String, Move>,
     pub app_by_key: HashMap<String, Kept>,
     pub partner_down: bool,
-}
-
-/// What one person paid in, as far as block `head`: `seen` in all, and `waiting` of it not credited yet.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Arriving {
-    pub head: u64,
-    pub seen: Amount,
-    pub waiting: Amount,
 }
 
 pub struct PayInRail {
@@ -193,42 +183,8 @@ impl PayInRail {
 
     pub fn route(&self, user_id: &str) -> String {
         let a = address(user_id);
-        let mut w = self.watch();
-        // money can arrive before this bank has heard of the person, so it looks once more from its first block on
-        if w.owners.insert(a.clone(), user_id.to_owned()).is_none() {
-            w.from = w.first;
-        }
+        self.watch().owners.insert(a.clone(), user_id.to_owned());
         a
-    }
-
-    /// Asks for the person's address too, so nothing they paid in is missed from here on. `None`: it hasn't looked at every block for them
-    /// yet, so what they paid in isn't known.
-    pub fn arriving(
-        &self,
-        user_id: &str,
-        free: impl FnOnce() -> Amount,
-    ) -> Option<(Arriving, Amount)> {
-        self.route(user_id);
-        let w = self.watch();
-        if w.from != Some(w.head.saturating_add(1)) {
-            return None;
-        }
-        // a payment becomes free money only under this lock, so it is never in both figures or in neither
-        let free = free();
-        let sum = |waiting: bool| {
-            w.kept
-                .iter()
-                .filter(|k| k.user_id == user_id && !(waiting && k.available_at.is_some()))
-                .try_fold(Amount::ZERO, |all, k| all.checked_add(k.amount))
-        };
-        Some((
-            Arriving {
-                head: w.head,
-                seen: sum(false)?,
-                waiting: sum(true)?,
-            },
-            free,
-        ))
     }
 
     pub fn credits(&self, user_id: &str) -> (Vec<Kept>, u64) {
@@ -320,8 +276,7 @@ impl PayInRail {
         let (from, owners) = {
             let mut w = self.watch();
             w.head = head;
-            let first = *w.first.get_or_insert(head.saturating_add(1));
-            let from = *w.from.get_or_insert(first);
+            let from = *w.from.get_or_insert(head.saturating_add(1));
             (from, w.owners.keys().cloned().collect::<Vec<_>>())
         };
         if !owners.is_empty() && head >= from {
@@ -407,10 +362,7 @@ impl PayInRail {
                 w.at.insert(key, at);
                 w.kept.push(k);
             }
-            // somebody new came in while the chain was asked: the next look starts from the first block for them
-            if w.owners.len() == owners.len() {
-                w.from = Some(head.saturating_add(1));
-            }
+            w.from = Some(head.saturating_add(1));
         }
         let mut w = self.watch();
         w.last_poll_ok_at = Some(now());

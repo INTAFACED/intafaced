@@ -116,7 +116,8 @@ export interface Setup {
   readonly uri: string;
   readonly key: string;
   readonly codes: readonly string[];
-  confirm(code: string): Promise<Answer>;
+  /** `proof` is the one for this try: the service takes each only once, also with a code that doesn't fit. */
+  confirm(code: string, proof: Approved | null): Promise<Answer>;
   /** The person kept their codes, or gave up. */
   over(): void;
 }
@@ -139,7 +140,7 @@ export async function startAuthenticator(api: ApiClient, owner: string, proof: A
     key: secret,
     codes: recoveryCodes,
     over: () => void finishSecurity(prepared),
-    confirm: async (code) =>
+    confirm: async (code, held) =>
       (await alone(owner, async (): Promise<Answer> => {
         const latest = readSecurity(owner);
         if (latest.failed) return STORAGE;
@@ -147,7 +148,7 @@ export async function startAuthenticator(api: ApiClient, owner: string, proof: A
           return refused('setup_changed', 'It was set up again somewhere else, so this key is no longer the one. Start again.');
         const sent = record(owner, 'confirm', { setupRequest: prepared.requestId });
         if (!saveSecurity(sent)) return STORAGE;
-        const said = await callAs(api, IDENTITY_TOTP_CONFIRM, { secret, code, ...proof }, totpConfirmedSchema, {
+        const said = await callAs(api, IDENTITY_TOTP_CONFIRM, { secret, code, ...held }, totpConfirmedSchema, {
           keepSessionFor: ['auth.mfa_invalid'],
         });
         if (said.ok || isPreEffectRefusal('confirm', said)) finishSecurity(sent);

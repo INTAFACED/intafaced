@@ -1,5 +1,5 @@
 /** The app outside the desk: dark liquid, glass on it, and one line that takes what you type. The desk is another product and looks like one. */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { ProductProps } from '../../base/house.ts';
 import { usePrices } from '../../base/prices.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -19,22 +19,23 @@ import { Pane, Pool } from './pool.tsx';
 import { ActivityRoom } from './activity.tsx';
 import { MarketsRoom } from './markets.tsx';
 import { MoneyRoom } from './money.tsx';
+import { AccountRoom } from '../you/room.tsx';
 import { Me } from './me.tsx';
 import { Dock, Stage, useStageKeys, type RoomProps } from './stage.tsx';
-import { Drop, Tuner, useTuner } from './tuner.tsx';
+import { Tuner, useTuner } from './tuner.tsx';
 import { standAt, useWayBack, visitOf } from './way-back.ts';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
 
 const FORMS = new Set(['swap', 'trade', 'exit', 'alert', 'send', 'shift', 'sure', 'suremoney', 'suresell', 'people', 'move']);
-const ICON: Record<Room, string> = {
+const ICON: Record<Exclude<Room, 'account'>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
   markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
   money: 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2',
   activity: 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3',
 };
-const NAMES: readonly (readonly [Room, string])[] = [
+const NAMES: readonly (readonly [Exclude<Room, 'account'>, string])[] = [
   ['home', 'Home'],
   ['markets', 'Markets'],
   ['money', 'Money'],
@@ -66,6 +67,12 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
         leave(to);
         return;
       }
+      // A change to the account is made beside it, from wherever somebody comes.
+      if (page?.k === 'account') {
+        set(page.act ? [page] : []);
+        go('account');
+        return;
+      }
       if (page?.k === 'activity' || page?.k === 'money' || (page?.k === 'markets' && !page.buy)) {
         set([]);
         go(page.k);
@@ -80,7 +87,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
     (r: Room | 'desk'): void => {
       set([]);
       if (r === 'desk') leave?.({ room: 'desk' });
-      else if (leave && elsewhere?.({ room: r })) leave({ room: r });
+      else if (r !== 'account' && leave && elsewhere?.({ room: r })) leave({ room: r });
       else go(r);
     },
     [leave, elsewhere],
@@ -94,6 +101,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
       open,
       times,
       ...(elsewhere ? { elsewhere } : {}),
+      ...(href ? { href } : {}),
       desk: (market) => leave?.({ room: 'desk', ...(market ? { market } : {}) }),
       finds: {
         use: () => cmd.c.read(),
@@ -104,10 +112,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
         },
       },
     }),
-    [plug, open, times, cmd, leave, elsewhere],
+    [plug, open, times, cmd, leave, elsewhere, href],
   );
   // The strip of colours lies over everything, so Escape takes it away first.
-  const [tuner, tune] = useTuner(false);
+  const [tuner, tune] = useTuner();
   useStageKeys(tuner || trail.length > 0, () => (tuner ? tune(false) : set((t) => t.slice(0, -1))));
   useStageKeys(!tuner && !trail.length, () => times.line.now());
   usePart(plug.holdings, (h) => h.map((x) => x.asset + x.amount).join());
@@ -129,9 +137,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
                 <Mark />
               </span>
               <Palette plug={plug} cmd={cmd} go={(p) => open('home', 0, '', p)} />
-              <Who plug={plug} leave={leave} out={out}>
-                <Drop on={tuner} set={tune} />
-              </Who>
+              <Who plug={plug} leave={leave} out={out} account={plug.person ? () => visit('account') : null} />
             </header>
             <Pane as="nav" className="rail" r={12} edge={16} label="Rooms">
               <Lens<Room>
@@ -168,6 +174,10 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out }: 
               <Guard key="money">
                 <MoneyRoom {...way} />
               </Guard>
+            ) : room === 'account' ? (
+              <Guard key="account">
+                <AccountRoom {...way} />
+              </Guard>
             ) : (
               <Guard key="activity">
                 <ActivityRoom {...way} />
@@ -189,19 +199,18 @@ function Who({
   plug,
   leave,
   out,
-  children,
+  account,
 }: {
   plug: Plug;
   leave: ProductProps['leave'];
   out: ProductProps['out'];
-  children?: ReactNode;
+  account: (() => void) | null;
 }): JSX.Element {
   const open = useOpen(),
     who = known(useLive(plug.who)),
     p = usePrices(useLive(plug.quotes));
   return (
     <div className="who">
-      {children}
       <span className={p.live ? 'live' : p.quiet ? '' : 'warn'}>
         <i />
         {p.live ? 'Live' : p.say}
@@ -225,7 +234,7 @@ function Who({
           Sign in
         </button>
       ) : (
-        <Me name={who?.name ?? null} known={!!who} leave={leave} out={out} />
+        <Me name={who?.name ?? null} known={!!who} leave={leave} out={out} account={account} />
       )}
     </div>
   );

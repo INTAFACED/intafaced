@@ -4,10 +4,10 @@
  */
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
-import { ifMoved } from '../../base/if-moved.ts';
+import { forced, ifMoved } from '../../base/if-moved.ts';
 import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
-import type { Dec, Live, Plug } from '../../plug.ts';
+import type { Dec, Live, Plug, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
 import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
@@ -15,6 +15,7 @@ import { isLeft } from '../columns/left.ts';
 import { baseOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
 import { ifAll, readNow } from '../sheet/rows.ts';
+import { onTheWay } from './sums.tsx';
 import { formsOf, namedIn, type Deed } from './stage-ask.ts';
 
 const DAY = 86_400_000,
@@ -420,6 +421,19 @@ function lists(plug: Plug, t: string): Asked | null {
     return null;
   const s = spanIn(t),
     time = s && s !== 'lost' ? ` ${s.words}` : '';
+  if (/^(what (was|is) |how (was|did) |show( me)? )?(my )?last (closed |ended )?trade( go| do)?$/.test(t)) {
+    const no = notRead('ended trades', everyTrade(plug));
+    if (no) return no;
+    const f = (known(everyTrade(plug)?.read()) ?? []).reduce<Trade | null>((x, y) => (x && x.closedAt >= y.closedAt ? x : y), null);
+    return f
+      ? say(
+          `Your last trade: ${b(f.market)} ${sided(f)}, ${usd(f.result)}`,
+          [says('Closed', when(f.closedAt)), says('Held', long(f.closedAt - f.openedAt)), gain('It made', f.result)],
+          ACTIVITY,
+          'Fees and funding inside.',
+        )
+      : say('No trade of yours ended yet', [], ACTIVITY, '');
+  }
   const top =
     /\b(best|worst|biggest|largest|greatest|top)\b.*\b(trades?|win|wins|winner|loss|losses|loser|losers|winners|mistakes?)\b/.exec(t);
   if (top && s !== 'lost') {
@@ -941,9 +955,14 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
                     : null;
   if (move === null || !Number.isFinite(move) || move <= -1 || !move) return null;
   const way = zero ? 'goes to zero' : `${move < 0 ? 'falls' : 'rises'} ${pct(String(Math.abs(move)), Math.abs(move) < 0.1 ? 1 : 0, false)}`,
-    LOOK = 'Nothing happens to your money. This is only a look.';
+    LOOK = 'Nothing happens to your money. This is only a look, before fees.';
   const ends = (e: string | null): string =>
     e === 'stop' ? ', ends at its stop' : e === 'target' ? ', ends at its target' : e === 'liquidation' ? ', closed by force' : '';
+  /** Who the exchange closes, or that nobody can rule it out, and what is gone if it keeps the rest of their margin as well. */
+  const out = (names: string, unsure: boolean, worst?: number | null): Line[] => [
+    ...(names || unsure ? [says('Closed by force', forced(names ? [names] : [], unsure))] : []),
+    ...(worst == null ? [] : [gain('At worst', worst)]),
+  ];
   const no = noCoins(plug) ?? noTrades(plug);
   if (no) return no;
   const CANT = 'Try again in a moment. Nothing happens to your money by asking.';
@@ -961,9 +980,11 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       [
         gain('Your coins', x.change - x.trades),
         gain('Your trades', x.trades),
-        ...(['stop', 'target', 'liquidation'] as const).flatMap((e) =>
-          of(e) ? [says(e === 'stop' ? 'End at their stop' : e === 'target' ? 'Reach their target' : 'Closed by force', of(e))] : [],
+        ...(['stop', 'target'] as const).flatMap((e) =>
+          of(e) ? [says(e === 'stop' ? 'End at their stop' : 'Reach their target', of(e))] : [],
         ),
+        ...(onTheWay(plug, x.ends) ? [says('Fill on the way', onTheWay(plug, x.ends))] : []),
+        ...out(of('liquidation'), x.unsure, x.worst),
         ...unpriced((known(plug.holdings.read()) ?? []).filter((h) => h.value === null && cmp(h.amount, '0') > 0).map((h) => h.asset)),
       ],
       ['Open everything', { k: 'worth' }],
@@ -974,7 +995,14 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     at = mark * (1 + move),
     traded = x.ps.length > 0,
     w = ifMoved(plug.whatIf, x.ps, x.all, move.toFixed(12)),
-    end = (m: string): string => ends(w.ends.find((q) => q.market === m)?.ends ?? null),
+    end = (m: string): string => {
+      const q = w.ends.find((one) => one.market === m),
+        met = (q?.met ?? []).map((o) => `your ${o.what} at ${priced(marketsBy(plug).get(m) ?? null, o.price)}`);
+      // Where an order fills first, the stop or the target closes only what that one left.
+      return met.length
+        ? `, after ${met.slice(0, -1).join(', ')}${met.length > 1 ? ' and ' : ''}${met.at(-1)}${q?.ends === 'liquidation' ? ', then closed by force' : ''}`
+        : ends(q?.ends ?? null);
+    },
     trade = toPixel(w.trades ?? '0'),
     own = toPixel(w.coins),
     all = trade + own,
@@ -1001,6 +1029,15 @@ function whatWould(plug: Plug, t: string, a: Asset | undefined): Asked | null {
             ...x.ps.filter((p) => end(p.market)).map((p) => says(`The ${p.side} ${p.leverage}×`, end(p.market).slice(2))),
           ]
         : []),
+      ...out(
+        // A trade in another coin on the same margin goes with it, though its own price never moved.
+        w.ends
+          .filter((q) => q.ends === 'liquidation' && !x.ps.some((p) => p.market === q.market))
+          .map((q) => baseOf(plug, q.market))
+          .join(', '),
+        w.unsure,
+        w.worst == null ? w.worst : toPixel(w.worst),
+      ),
     ],
     coin(a!),
     `${LOOK}${/\d|zero|double|hal/.test(t) ? '' : ' You named no number, so this is 20%.'}`,

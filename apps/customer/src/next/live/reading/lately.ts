@@ -96,7 +96,7 @@ function feesOfWeek({ rows, facts, from }: Weeks, now: Time): Finding | null {
   const paid = rows.filter((one) => one.group === 'trades' && one.at >= week.from && one.at < week.to);
   // a fee in a coin whose price then isn't known leaves no sum of them
   if (paid.some((one) => one.uncounted !== null)) return null;
-  const fees = paid.reduce<Scaled>((sum, one) => add(sum, -one.cost), ZERO);
+  const fees = say.paidUp(paid.reduce<Scaled>((sum, one) => add(sum, -one.cost), ZERO));
   if (fees < LEAST) return null;
   const trades = facts
     .filter((one) => one.to >= week.from && one.to < week.to)

@@ -158,6 +158,35 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
   expect(asked(two, risk, false)?.lines.map((l) => l.text)).toEqual(['up to $50,000.00', 'no limit']);
 });
 
+// Catches: a short told as ending at its target for all of the sum, while a buy that waits closes a part of it first, and a forced close that nobody can
+// rule out left unsaid.
+it('names what really fills, says that fees are not in it, and what can’t be ruled out', () => {
+  const at = (then: Partial<ReturnType<Plug['whatIf']>>): Plug => ({
+    ...plugWith('5000', {}),
+    holdings: live([]),
+    positions: live([partial<Position>({ market: 'BTC-PERP', side: 'short', size: '0.4968', mark: '47543', leverage: '2' })]),
+    whatIf: () => partial<ReturnType<Plug['whatIf']>>({ change: '1129.85', ...then }),
+    daily: partial<MarketsPart>({
+      find: (w: string) => (/^(btc|bitcoin)$/i.test(w) ? [partial<Found>({ asset })] : []),
+      asset: () => live(asset),
+      assets: live([asset]),
+    }),
+  });
+  const met = [
+    { what: 'buy', price: '46860' },
+    { what: 'target', price: '45410' },
+  ] as const;
+  const told = asked(
+    at({ positions: [{ market: 'BTC-PERP', profit: '1471.15', ends: 'target', fills: 1, met }] }),
+    'what if btc falls 10%',
+    false,
+  );
+  expect(told?.lines.map((l) => l.words)).toContain('Your short 2×, after your buy at 46,860 and your target at 45,410');
+  expect(told?.foot).toContain('before fees');
+  const unsure = asked(at({ unsure: true, positions: [{ market: 'BTC-PERP', profit: '0', ends: null }] }), 'what if btc rises 30%', false);
+  expect(unsure?.lines).toContainEqual(expect.objectContaining({ words: 'Closed by force', text: 'can’t be ruled out' }));
+});
+
 // Catches: "You are up $0.00" and "The same for everybody" under a person's own sum, and "I don't understand that yet" where the reason was known.
 it('says that nothing changed, what was paid, or why nobody can say it', () => {
   const none = { from: '100', to: '100', deposits: '0', withdrawals: '0', trading: '0', coins: '0', funding: '0', fees: '0' };

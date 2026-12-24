@@ -48,7 +48,10 @@ import { ToReview } from './act.tsx';
 import { Soonest } from './below.tsx';
 import { Made, SinceMoved, SoonRow, soon, swapped } from './home.tsx';
 import { baseOf, coinOf, known } from './trail.ts';
+import { brought } from './trade-line.ts';
 import { useKept } from './kept.ts';
+import { useRecord, useRecordOf, type Made as OrderMade } from './made.ts';
+import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from './record.tsx';
 
 type Sort = 'busy' | 'up' | 'down' | 'yours';
 export function Markets({ buy }: { buy?: true }): JSX.Element {
@@ -277,7 +280,7 @@ export function Activity(): JSX.Element {
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
                 name={x ?? plain(brief(l.words))}
-                b={x ? '' : <Made what={l.what} words={l.words} amount={l.amount} coin={inCoin(l)} />}
+                b={x ? '' : <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />}
                 c={<span className="old">{hour(l.at)}</span>}
               />
             </div>
@@ -293,12 +296,33 @@ export function Activity(): JSX.Element {
     </>
   );
 }
+/** One order of before, from the exchange's record. */
+const OrderFacts = ({ made }: { made: OrderMade }): JSX.Element => (
+  <>
+    <OrderRows market={made.record!.market} made={made} as={Fact} />
+    <GuardedNow market={made.record!.market} since={made.record!.at} as={Fact} />
+  </>
+);
+function OrderHead({ made }: { made: OrderMade }): JSX.Element {
+  const r = made.record!,
+    m = useMarket(r.market),
+    b = baseOf(usePlug(), r.market);
+  return (
+    <Head
+      face={<Face of={b} share={m?.group === 'stock'} />}
+      name={idleTitle(r) ?? `${b} ${r.side === 'buy' ? 'bought' : 'sold'}`}
+      sub={underOf(made, `${day(r.at)}, ${hour(r.at)}`)}
+      figure={figureOf(made)}
+    />
+  );
+}
 export function LineIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
-    l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id) ?? null,
+    l = useKnown(plug.money?.activity({ what: 'all' }))?.lines.find((x) => x.id === id || x.parts?.includes(id)) ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
     t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
+    made = useRecordOf(id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;
   if (!x)
@@ -314,33 +338,49 @@ export function LineIs({ id }: { id: string }): JSX.Element {
       <Head
         face={b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of={KIND[x.what] ?? 'line'} />}
         name={plain(x.words)}
-        sub={`${day(x.at)}, ${hour(x.at)}`}
-        figure={swap ? <span className="old">{swap}</span> : x.amount ? <span className={tone(x.amount)}>{cash(x.amount, true)}</span> : ''}
+        sub={made ? underOf(made, `${day(made.record!.at)}, ${hour(made.record!.at)}`) : `${day(x.at)}, ${hour(x.at)}`}
+        figure={
+          made ? (
+            figureOf(made)
+          ) : swap ? (
+            <span className="old">{swap}</span>
+          ) : brought(x) ? (
+            <span className={tone(brought(x))}>{cash(brought(x), true)}</span>
+          ) : (
+            ''
+          )
+        }
       />
       <div className="body">
-        {l?.more ? (
-          <Words>
-            {/^([\d.]+) at ([\d.]+)$/.exec(l.more)
-              ? l.more.replace(/^([\d.]+) at ([\d.]+)$/, (_, n: string, p: string) => `${many(n)} ${b ?? ''} at ${priced(m, p)}`)
-              : plain(l.more)}
-          </Words>
-        ) : null}
-        {x.did ? (
+        {made ? (
+          <OrderFacts made={made} />
+        ) : (
           <>
-            <Fact name="Size">
-              {many(x.did.size)} {b}
-            </Fact>
-            <Fact name="Price">{priced(m, x.did.price)}</Fact>
+            {l?.more ? (
+              <Words>
+                {/^([\d.]+) at ([\d.]+)$/.exec(l.more)
+                  ? l.more.replace(/^([\d.]+) at ([\d.]+)$/, (_, n: string, p: string) => `${many(n)} ${b ?? ''} at ${priced(m, p)}`)
+                  : plain(l.more)}
+              </Words>
+            ) : null}
+            {x.did ? (
+              <>
+                <Fact name="Size">
+                  {many(x.did.size)} {b}
+                </Fact>
+                <Fact name="Price">{priced(m, x.did.price)}</Fact>
+              </>
+            ) : null}
+            {l ? (
+              <>
+                <Fact name="Changed what you have by">
+                  <Did of={l.effect} />
+                </Fact>
+                <Fact name="Fee inside it">{l.fee === null ? 'not known' : cash(l.fee)}</Fact>
+              </>
+            ) : null}
           </>
-        ) : null}
-        {l ? (
-          <>
-            <Fact name="Changed what you have by">
-              <Did of={l.effect} />
-            </Fact>
-            <Fact name="Fee inside it">{l.fee === null ? 'not known' : cash(l.fee)}</Fact>
-          </>
-        ) : null}
+        )}
         {t ? (
           <>
             <Part name="The whole trade" />
@@ -466,7 +506,7 @@ export function AwayIs(): JSX.Element {
               to={{ k: 'line', id: e.id }}
               face={e.market ? <Face of={baseOf(plug, e.market)} share={e.market.includes(':')} /> : <Sign of={KIND[e.what] ?? 'line'} />}
               name={e.words}
-              b={<Made what={e.what} words={e.words} amount={e.amount} />}
+              b={<Made what={e.what} words={e.words} amount={brought(e)} />}
               c={<span className="old">{when(e.at)}</span>}
             />
           ))}
@@ -490,6 +530,16 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
     m = useMarket(o?.market),
     [text, set] = useState<string | null>(null),
     b = o ? baseOf(plug, o.market) : '';
+  const gone = useRecord(o ? null : id);
+  if (gone)
+    return (
+      <>
+        <OrderHead made={gone} />
+        <div className="body">
+          <OrderFacts made={gone} />
+        </div>
+      </>
+    );
   if (!o)
     return (
       <>

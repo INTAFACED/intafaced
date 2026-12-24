@@ -288,7 +288,7 @@ export const listed: Store<Answer<Listed>> = derive((get) => {
   // without it a payment into Spending would read as money sent to a stranger
   const into = bank ? take(intoSpending(get), 'spending', 'Where Spending takes money in couldn’t be read') : null;
   const filled = bank ? credits(get) : null;
-  const own = !bank ? [] : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
+  const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   if (waits) return LOADING;
   const says = get(venueSays);
   const [week, weekPaid] = [account.readFills(get), account.funding(get)];

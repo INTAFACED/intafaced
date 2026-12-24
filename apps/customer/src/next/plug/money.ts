@@ -119,7 +119,8 @@ export interface Way {
   /** Two when the money rests in the person's own wallet halfway. */
   legs: 1 | 2;
   /** Why it doesn't work now, until when, and the step that opens it. Null: it works. */
-  off: { words: string; until: Time | null; next?: { words: string; start(): Promise<void> } } | null;
+  /** `closed`: it isn't about this moment. It stays so until something else happens first, so a page that offers the ways leaves it out. */
+  off: { words: string; until: Time | null; next?: { words: string; start(): Promise<void> }; closed?: true } | null;
   /** Only from outside. */
   address?: string;
   network?: string; // "Arbitrum"
@@ -342,6 +343,8 @@ export interface Line extends Event {
   where: Where | null;
   move?: string;
   trade?: string;
+  /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */
+  parts?: readonly string[];
   proof?: Move['proof'];
 }
 /** The sums of all lines that answer the ask, also of those not read yet. `net` = the sum of every line's `effect`. */

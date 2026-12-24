@@ -1,0 +1,96 @@
+/** Every sentence about a copied account, in one place. Nothing is left out, scaled or replaced without one. */
+import type { z } from 'zod';
+import type { accountCopyViewSchema } from '@intafaced/contracts/trade-account-copy-procedures';
+import { sign } from '../../base/dec.ts';
+import type { CopyFailed, NotTheSame } from '../../plug/copy.ts';
+import { cents, coinOf, shown } from '../orders/words';
+
+export type View = z.output<typeof accountCopyViewSchema>;
+export type Reading = NonNullable<View['reading']>;
+type Left = NonNullable<View['copy']>['left'][number];
+type Turned = NonNullable<View['copy']>['turned'][number];
+
+const FAILED: Readonly<Record<NonNullable<Reading['failure']>, { readonly why: CopyFailed; readonly words: string }>> = {
+  not_an_address: { why: 'not an address', words: 'That is not an address. One begins with 0x and has 42 characters.' },
+  nothing_there: { why: 'nothing there', words: 'Hyperliquid says there is nothing on this address.' },
+  nothing_to_copy: {
+    why: 'nothing to copy',
+    words: 'What this address holds is in vaults, in staking or in coins we don’t have yet. None of it can be copied.',
+  },
+  no_answer: { why: 'no answer', words: 'Hyperliquid didn’t answer. Nothing has changed here. Try again.' },
+  unreadable: { why: 'unreadable', words: 'Something in this account can’t be read yet. Nothing has changed here.' },
+  too_many_waiting: { why: 'too many people', words: 'Very many people are reading an account right now. Try again in a minute.' },
+};
+export const failed = ({ failure, others }: Reading): { readonly why: CopyFailed; readonly words: string } => {
+  const said = FAILED[failure ?? 'unreadable'];
+  if (failure !== 'nothing_there' || others.length === 0) return said;
+  return { ...said, words: `${said.words} It has ${counted(others.length, 'other account')}: choose one.` };
+};
+export const NOT_SENT = 'We couldn’t ask our own server. Nothing has changed here. Try again.';
+export const NO_WALLET = 'Your account here isn’t ready yet. Try again in a moment.';
+
+export const ASKS = 'You have already traded here. This puts that account aside and opens the copy in its place. “Clear” brings it back.';
+export const CLEAR_ASKS = 'You have traded on this copy. Clearing it takes that back too, and your account from before returns as it was.';
+export const REFUSED: Readonly<Record<'money_on_its_way' | 'read_again', string>> = {
+  money_on_its_way: 'Money is on its way to or from your account here. Try again once that has arrived.',
+  read_again: 'This was read too long ago. Read the account again.',
+};
+export const RESTLESS = 'It was trading while we read it, so something of that second may be missing.';
+export const BY_KEY = 'That is a key that only trades. This is the account it trades for.';
+
+const counted = (many: number, one: string): string => `${shown(String(many))} ${one}${many === 1 ? '' : 's'}`;
+/** The exchange numbers some of its coin markets instead of naming them. */
+const named = (name: string): string => (name.startsWith('@') ? 'a coin' : coinOf(name));
+const worthOf = (worth: string | null): string => (worth === null ? 'Its price isn’t known' : `Worth $${cents(worth)}`);
+
+function leftWords({ what, name, side, size, worth, why }: Left): string {
+  const market = named(name);
+  if (what === 'position')
+    return `Your ${market} ${side} isn’t here: we don’t have that market yet. $${cents(worth ?? '0')} in size. Its result so far is in the dollars.`;
+  if (what === 'coin') return `${shown(size)} ${market} aren’t here: we don’t have that coin yet. ${worthOf(worth)}.`;
+  const order = `Your order to ${side} ${market}`;
+  if (why === 'in_slices') return `${order} in many small pieces isn’t here: we don’t have that kind yet.`;
+  if (why === 'unknown_kind') return `${order} isn’t here: we don’t know that kind yet.`;
+  if (why === 'closes_nothing') return `${order} isn’t here: it only closes, and nothing is open for it to close.`;
+  if (why === 'coin_missing') return `${order} isn’t here: the copy doesn’t hold that much of it.`;
+  if (why === 'too_many') return `${order} isn’t here: an account holds 1,000 orders, and this one is far from the price.`;
+  return `${order} isn’t here: we don’t have that market yet.`;
+}
+export const leftOf = (left: Left): NotTheSame => ({
+  what: left.what === 'position' ? 'trade' : left.what,
+  name: named(left.name),
+  worth: left.worth,
+  words: leftWords(left),
+});
+
+export const turnedOf = ({ coin, amount, dollars, why }: Turned): NotTheSame => {
+  const owed = sign(amount) < 0;
+  const many = `${shown(owed ? amount.slice(1) : amount)} ${coin}`;
+  const words =
+    why === 'other_dollar'
+      ? `${many} became $${cents(dollars)}.`
+      : owed
+        ? `The ${many} you owe there were paid back: $${cents(dollars.replace('-', ''))} less in dollars.`
+        : `${many} became $${cents(dollars)}, because the loan there stood on it.`;
+  return { what: 'coin', name: coin, worth: dollars, words };
+};
+
+/** One quiet line for all of it, or null when everything is here. */
+export function lineOf({ left, leftInAll, turned }: Pick<NonNullable<View['copy']>, 'left' | 'leftInAll' | 'turned'>): string | null {
+  const kinds = [
+    ['position', 'trade'],
+    ['order', 'order'],
+    ['coin', 'coin'],
+  ] as const;
+  const parts = kinds.flatMap(([what, word]) => {
+    const many = left.filter((one) => one.what === what).length;
+    return many === 0 ? [] : [counted(many, word)];
+  });
+  const more = leftInAll - left.length;
+  if (more > 0) parts.push(`${shown(String(more))} more`);
+  const out =
+    parts.length === 0 ? [] : [`${parts.length < 2 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`} left out`];
+  const now = [...new Set(turned.map(({ coin }) => coin))];
+  if (now.length > 0) out.push(`${now.join(', ')} counted as dollars`);
+  return out.length === 0 ? null : out.join('; ');
+}

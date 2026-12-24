@@ -15,6 +15,8 @@ const PEOPLE_LEFT_MS = 120_000;
 const AT_ONCE_WEIGHT = 600;
 const HOLD_MS = 10_000;
 const HOLD_MAX_MS = 60_000;
+/** What the reader of public accounts may ask of it in a minute, a third at most. It waits here like every other read. */
+const BESIDE_WEIGHT = 400;
 /** A chart that nobody asked for again in this time has been passed by: it is not read any more. */
 const WANTED_MS = 15_000;
 const TURNS: readonly ReadTurn[] = ['first', 'person', 'later'];
@@ -34,7 +36,8 @@ function weightOf(request: InfoRequest): number {
 }
 
 interface Waiting {
-  readonly request: InfoRequest;
+  /** Null: the reader beside this one asks, and only its weight is known here. */
+  readonly request: InfoRequest | null;
   readonly weight: number;
   turn: ReadTurn;
   wantedMs: number;
@@ -51,6 +54,7 @@ export interface Asked {
 /** The one line to the exchange. The chart asked for last is read first: it is the one somebody looks at. */
 export class InfoLine {
   private readonly budget: MinuteBudget;
+  private readonly beside: MinuteBudget;
   private readonly waiting = new Set<Waiting>();
   private heldUntilMs = 0;
   private nextPacedMs = 0;
@@ -63,12 +67,32 @@ export class InfoLine {
     private readonly clock: () => number,
   ) {
     this.budget = new MinuteBudget(clock);
+    this.beside = new MinuteBudget(clock);
+  }
+
+  /** The other reader at this internet address asks something of this weight: first its own share has to have room, then the line. */
+  async room(weight: number, turn: ReadTurn): Promise<void> {
+    for (let waitMs = this.beside.waitMs(weight, BESIDE_WEIGHT); waitMs > 0; waitMs = this.beside.waitMs(weight, BESIDE_WEIGHT)) {
+      await new Promise((ready) => setTimeout(ready, waitMs).unref?.());
+      if (this.closed) break;
+    }
+    this.beside.spend(weight);
+    await this.queue(null, weight, turn).answer;
+  }
+
+  /** The exchange turned it away for asking too often. That holds for everybody here. */
+  held(ms: number): void {
+    this.heldUntilMs = Math.max(this.heldUntilMs, this.clock() + Math.min(ms, HOLD_MAX_MS));
   }
 
   ask(request: InfoRequest, turn: ReadTurn): Asked {
+    return this.queue(request, weightOf(request), turn);
+  }
+
+  private queue(request: InfoRequest | null, weight: number, turn: ReadTurn): Asked {
     let one: Waiting;
     const answer = new Promise<Json>((take, refuse) => {
-      one = { request, weight: weightOf(request), turn, wantedMs: this.clock(), take, refuse };
+      one = { request, weight, turn, wantedMs: this.clock(), take, refuse };
       if (this.closed) refuse(new MarketReaderError('closed', 'the reader is closed'));
       else this.waiting.add(one);
     });
@@ -118,7 +142,7 @@ export class InfoLine {
     this.timer = null;
     const now = this.clock();
     for (const one of this.waiting) {
-      if (one.turn !== 'person' || now - one.wantedMs < WANTED_MS) continue;
+      if (one.request === null || one.turn !== 'person' || now - one.wantedMs < WANTED_MS) continue;
       this.waiting.delete(one);
       one.refuse(new MarketReaderError('busy', `nobody asked for ${one.request.type} again`));
     }
@@ -136,12 +160,12 @@ export class InfoLine {
           this.nextPacedMs = now + Math.ceil((one.weight / (MOST_WEIGHT.person - AT_ONCE_WEIGHT)) * 60_000);
       }
       this.budget.spend(one.weight);
-      void this.read(one);
+      if (one.request === null) one.take(null);
+      else void this.read(one, one.request);
     }
   }
 
-  private async read(one: Waiting): Promise<void> {
-    const { request } = one;
+  private async read(one: Waiting, request: InfoRequest): Promise<void> {
     let got: InfoAnswer;
     try {
       got = await askInfo(this.fetchImpl, request);

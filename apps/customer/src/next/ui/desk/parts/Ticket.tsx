@@ -1,4 +1,4 @@
-import { atStop, atTarget } from '../../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../../base/exits.ts';
 import { inAndOut } from './cost';
 import { AccountGlance } from './Glance';
 import { Snapshot } from './Snapshot';
@@ -143,6 +143,7 @@ function OrderTicket({ m }: { m: Market }) {
   const part = t.draft?.do === 'open' && v?.stops && cmp(v.stops.covers, v.stops.of) < 0 ? v.stops : null,
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
+  const near = ifStop != null && !own ? atStopNear(v) : null;
   const ifTarget =
     (selected && !coverage(selected, 'target').full) || !stands('target')
       ? null
@@ -589,6 +590,7 @@ function OrderTicket({ m }: { m: Market }) {
                     <span>
                       <span aria-label="Estimated profit or loss if filled at the stop">At stop</span>
                       <b className={tone(ifStop)}>{cash(ifStop, true)}</b>
+                      {near && <small>{'at most · ' + cash(near, true) + ' if filled at ' + price(v?.price, m)}</small>}
                     </span>
                   )}
                   {ifTarget != null && (

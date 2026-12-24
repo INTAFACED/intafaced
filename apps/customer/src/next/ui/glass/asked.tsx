@@ -12,6 +12,7 @@ import { known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
 import { became, told } from './since.ts';
 import { formsOf, namedIn } from './stage-ask.ts';
+import { ReadSum, readsTrading } from './read-told.tsx';
 import { notKnown, toldOf } from './stage-told.ts';
 import { whatIf } from './sums.tsx';
 
@@ -28,6 +29,7 @@ export type Asked = Told & {
   /** Where its one press leads. */ page?: readonly [string, Page];
   /** The same for everybody. */ common?: boolean;
   /** What stands small under it, when it isn't the usual words. */ foot?: string;
+  /** Its lines come by themselves while the account is being read. */ reads?: true;
 };
 /** "What is btc": what the coin or the company is, and its own page. */
 function whatIs(plug: Plug, t: string): Asked | null {
@@ -205,6 +207,8 @@ function whichMoved(plug: Plug, t: string): Asked | null {
 export function asked(plug: Plug, text: string, known_: boolean): Asked | null {
   const t = text.trim();
   if (whatIf(t) !== null) return null;
+  if (plug.reading && readsTrading(t))
+    return { ...NOTHING, title: 'Your trading', lines: [], go: null, page: ['Open Activity', { k: 'activity' }], foot: '', reads: true };
   const does = DOES.test(t) || (known_ && !ASKS.test(t)) || (!ASKS.test(t) && formsOf(plug, t).length > 0);
   const is =
     whyMoved(plug, t) ??
@@ -282,6 +286,9 @@ function Yours({ of }: { of: string }): JSX.Element | null {
   );
 }
 export function ToldSum({ x }: { x: Asked }): JSX.Element {
+  return x.reads ? <ReadSum /> : <Lines x={x} />;
+}
+function Lines({ x }: { x: Asked }): JSX.Element {
   const days = x.days?.filter((d, i, all) => d.amount !== null || all.some((y, j) => j > i && y.amount !== null)) ?? [],
     far = Math.max(...days.map((d) => Math.abs(toPixel(d.amount ?? '0'))), 1e-9);
   if (!x.lines.length && x.topic)

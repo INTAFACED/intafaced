@@ -1,12 +1,30 @@
-/** One order as the exchange tells it: everything that filled of it, and what that did to the trade. The page that sent it is never asked. */
+/** One order as the exchange tells it: what was asked for, everything that filled of it, and what that did to the trade. The page that sent it is never asked. */
 import { coinName } from '@intafaced/contracts/coin-name';
 import { ratio, sumOf } from '../../../data/decimal';
 import type { VenueFill } from '../../../features/trade/plain';
-import type { Dec, OrderRecord } from '../../plug';
+import type { Dec, Order, OrderRecord, Past } from '../../plug';
 import { add, dec, str, sub, times, ZERO, type Scaled } from './amounts';
+import { endedBy } from './words';
 
 /** What the trade made that ended in this market at this moment. Null: nobody can say. Undefined: it is still being read. */
 export type WholeOf = (market: string, at: number) => Dec | null | undefined;
+/** What the exchange lists of an order beside its fills. */
+export interface Listed {
+  readonly order: Order;
+  readonly state: OrderRecord['state'];
+  readonly why?: string;
+}
+export const openOf = (order: Order): Listed => ({ order, state: 'waits' });
+export const endOf = ({ order, ended, words }: Past): Listed => {
+  const why = ended === 'filled' ? null : endedBy(words);
+  return { order, state: ended, ...(why ? { why } : {}) };
+};
+type Rest = Pick<OrderRecord, 'asked' | 'state' | 'why'>;
+const restOf = (one: Listed | undefined): Rest => {
+  if (!one) return {};
+  const { kind, size: of, price, trigger, closesOnly, at } = one.order;
+  return { asked: { kind, size: of, price, trigger, closesOnly, at }, state: one.state, ...(one.why ? { why: one.why } : {}) };
+};
 const size = (value: Scaled): Scaled => (value < ZERO ? -value : value);
 
 /** What one part of it did to the position. Null: the exchange doesn't say what was open before. */
@@ -22,7 +40,7 @@ function did(one: VenueFill): 'opened' | 'added' | 'made smaller' | 'closed' | '
 /** Of several parts the one that says most: an order that closed the last of it closed the trade, whatever its first part did. */
 const MOST = ['turned', 'closed', 'made smaller', 'opened', 'added'] as const;
 
-function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf): OrderRecord | null {
+function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf, rest: Rest): OrderRecord | null {
   const first = parts[0]!;
   const { symbol: market, side } = first;
   const all = parts.map((one) => ({ amount: dec(one.amount), price: dec(one.price), at: Date.parse(one.filledAt) }));
@@ -41,6 +59,8 @@ function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf): Or
     price: str(price),
     from: Math.min(...all.map((one) => one.at)),
     at: Math.max(...all.map((one) => one.at)),
+    fills: parts.map((one) => one.fillId),
+    ...rest,
     fee: { amount: str(fee), asset: feeIn },
   };
   if (!/-PERP$/i.test(market)) {
@@ -61,8 +81,41 @@ function recordOf(parts: readonly VenueFill[], id: string, wholeOf: WholeOf): Or
   return { ...same, did: said, brings, ...(whole === undefined ? {} : { whole }) };
 }
 
-/** The newest first. An order that can't be read whole is left out: a part of a sum is no sum. */
-export function recordsOf(fills: readonly VenueFill[], wholeOf: WholeOf): OrderRecord[] {
+/** One that filled nothing: it rests, or it is over. */
+const unfilled = (listed: Listed): OrderRecord => {
+  const { id, market, side, at } = listed.order;
+  return {
+    ...restOf(listed),
+    id,
+    market,
+    side,
+    did: null,
+    size: '0',
+    price: null,
+    from: at,
+    at,
+    fills: [],
+    fee: { amount: '0', asset: 'USDC' },
+    brings: null,
+    whole: null,
+  };
+};
+
+/** What somebody did on one day, order by order: the parts of each, the oldest first. One without an id of its own stands alone. */
+export function byOrder(fills: readonly VenueFill[]): readonly [VenueFill, ...VenueFill[]][] {
+  const by = new Map<string, [VenueFill, ...VenueFill[]]>();
+  for (const one of fills) {
+    const key = one.venueClientOrderId ? `${one.venueClientOrderId} ${new Date(one.filledAt).toDateString()}` : one.fillId;
+    const parts = by.get(key);
+    if (parts) parts.push(one);
+    else by.set(key, [one]);
+  }
+  for (const parts of by.values()) parts.sort((a, b) => Date.parse(a.filledAt) - Date.parse(b.filledAt));
+  return [...by.values()];
+}
+
+/** The newest first. An order whose fills can't be read whole is left out: a part of a sum is no sum. */
+export function recordsOf(fills: readonly VenueFill[], listed: readonly Listed[], wholeOf: WholeOf): OrderRecord[] {
   const by = new Map<string, VenueFill[]>();
   for (const one of fills) {
     const id = one.venueClientOrderId ?? `fill:${one.fillId}`;
@@ -70,5 +123,11 @@ export function recordsOf(fills: readonly VenueFill[], wholeOf: WholeOf): OrderR
     if (known) known.push(one);
     else by.set(id, [one]);
   }
-  return [...by].flatMap(([id, parts]) => recordOf(parts, id, wholeOf) ?? []).sort((a, b) => b.at - a.at);
+  const lists = new Map(listed.map((one) => [one.order.id, one]));
+  const filled = [...by].flatMap(([id, parts]) => recordOf(parts, id, wholeOf, restOf(lists.get(id))) ?? []);
+  // One that the exchange calls filled, and whose fills aren't read, says nothing yet.
+  const none = [...lists.values()].filter(
+    (one) => !by.has(one.order.id) && (dec(one.order.filled) ?? ZERO) === ZERO && one.state !== 'filled',
+  );
+  return [...filled, ...none.map(unfilled)].sort((a, b) => b.at - a.at);
 }

@@ -1,5 +1,5 @@
 import { useChange } from './change';
-import { atStop } from '../../base/exits.ts';
+import { atStop, atStopNear } from '../../base/exits.ts';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Market, Step, Draft, Plug } from '../../plug';
 import { type Box, type Place, useCommand } from '../../base/command';
@@ -127,8 +127,13 @@ function Effect({ draft }: { draft: Draft }) {
         </Pair>
       )}
       {atStop(v) != null && (
-        <Pair name={v.ownIfStop != null ? 'Whole position' : 'If stop fills'}>
+        <Pair name={v.ownIfStop != null ? 'Whole position' : atStopNear(v) ? 'At stop, at most' : 'If stop fills'}>
           <span className={tone(atStop(v))}>{cash(atStop(v), true)}</span>
+        </Pair>
+      )}
+      {atStopNear(v) && (
+        <Pair name={'Filled at ' + price(v.price)}>
+          <span className={tone(atStopNear(v))}>{cash(atStopNear(v), true)}</span>
         </Pair>
       )}
       {v.fee != null && <Pair name="Fee">{cash(v.fee)}</Pair>}

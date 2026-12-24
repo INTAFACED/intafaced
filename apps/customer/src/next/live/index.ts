@@ -5,6 +5,7 @@
 import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
+import { arrive, pageSession } from '../../features/session/page-session';
 import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
@@ -16,6 +17,7 @@ import { createAlerts } from './alerts';
 import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
+import { createCopy } from './copy';
 import { createDaily } from './daily';
 import { keeper } from './kept';
 import { createLists, readLists } from './lists';
@@ -24,6 +26,8 @@ import * as money from './money';
 import { moneyWith } from './money/rooms';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
+import { createDoor, type AtDoor } from './door';
+import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
@@ -44,7 +48,7 @@ import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
 import { connect, connected, sign, startWallet, suggested } from './wallet';
-import { createInbox } from './you';
+import { createInbox, createPerson } from './you';
 
 const access = createAccess(
   { userId: () => userId.read(), api: () => api.read(), watch: userId.watch },
@@ -294,6 +298,15 @@ const ownRules = createRules({
 const day = createDay({ lists, alerts, holds: orders.holds, waits: waiting.waits });
 const saying = createSay(typed);
 
+const copied = createCopy({
+  api: () => api.read(),
+  owner,
+  changed() {
+    reloadAllVenueReads();
+    orders.lookAgain();
+  },
+});
+
 /** What stands on the page from the last visit until the newest answers are there. */
 const { remembered, start: remember } = createRemembered({
   userId,
@@ -341,6 +354,10 @@ const plug: Plug = {
   holdings: then.holdings,
   seen,
   money: withMoves(moneyWith(sending.money), sending),
+  /** Only play money can be a copy. */
+  get copy() {
+    return access.status()?.venue.practice ? copied : undefined;
+  },
   positions: account.positions,
   orders: account.orders,
   fills: account.fills,
@@ -373,6 +390,7 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: createDaily({ userId, lists, alerts, swap: coins.swap, inbox: createInbox({ api: () => api.read(), userId, own }), ...day.part }),
+  person: createPerson({ api: () => api.read(), userId, own }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send(reviewed, underway) {
@@ -387,13 +405,23 @@ const plug: Plug = {
   },
 };
 
-/** Opens the contract for whoever is signed in. `stop` ends everything it started. */
-export function openPlug(): { plug: Plug; stop(): void } {
+const door = createDoor({
+  api: () => api.read(),
+  signedIn: () => userId.read() !== null,
+  watch: userId.watch,
+  arrive,
+  look: () => pageSession.retryRestore(),
+  wallet: () => ownWallet(api.read(), () => reloadVenueReads(`next-made-wallet:${userId.read()}`)),
+});
+
+/** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
+export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
   const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
   return {
     plug,
+    door,
     stop() {
       for (const stop of stops) stop();
     },

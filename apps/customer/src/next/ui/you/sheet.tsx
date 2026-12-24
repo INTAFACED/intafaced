@@ -1,0 +1,90 @@
+/** The account on the phone: one tall sheet from the name, with a sheet above it for every change. */
+import type { JSX } from 'react';
+import { useKnown, usePlug } from '../columns/kit.tsx';
+import type { Act } from '../columns/trail.ts';
+import { useOpens } from '../phone/opens.ts';
+import { Press } from './bits.tsx';
+import { AccountForm } from './form.tsx';
+import { News } from './news.tsx';
+import { In, Keys, Log, Others, Safe, Stranger, Trouble, Way, Ways, You } from './parts.tsx';
+import { titleOfAct } from './words.ts';
+import './you.css';
+
+export function AccountSheet({ act, at }: { act: Act | undefined; at: number }): JSX.Element {
+  const open = useOpens(),
+    person = usePlug().person,
+    me = useKnown(person?.me),
+    /** Somebody got in: then the steps stand right under how it is. */ broken = !!useKnown(person?.standing)?.brokenInto,
+    back = (): void => open(null, at - 1),
+    go = (to: Act): void => open({ k: 'account', act: to }, at),
+    /** One change after another: the next takes the place of the one that is done. */ on = (to: Act): void =>
+      open({ k: 'account', act: to }, at - 1);
+  if (act)
+    return (
+      <div className="sh-body you phone">
+        <h2 className="y-head">{titleOfAct(act)}</h2>
+        {act.do === 'news' ? (
+          <News open={(page) => open(page, at)} />
+        ) : act.do === 'way' ? (
+          <Way id={act.id ?? ''} go={on} back={back} />
+        ) : act.do === 'keys' ? (
+          <Keys go={go} />
+        ) : (
+          <AccountForm act={act} phone back={back} go={on} />
+        )}
+        <div className="sh-end" />
+      </div>
+    );
+  const trouble = (
+    <section>
+      <header>
+        <h2>{broken ? 'One thing after another' : 'If something is wrong'}</h2>
+      </header>
+      <Trouble go={go} />
+    </section>
+  );
+  return (
+    <div className="sh-body you phone">
+      <h2 className="y-name">{me?.handle ?? 'Your account'}</h2>
+      <Safe go={go} />
+      {broken ? trouble : null}
+      <Stranger />
+      <section>
+        <header>
+          <h2>What happened</h2>
+          <Press quiet small press={() => go({ do: 'news' })}>
+            All of it
+          </Press>
+        </header>
+        <News most={3} open={(page) => open(page, at)} />
+      </section>
+      <section>
+        <header>
+          <h2>How you get in</h2>
+        </header>
+        <Ways go={go} />
+      </section>
+      <section>
+        <header>
+          <h2>Signed in now</h2>
+          <Others go={go} />
+        </header>
+        <In go={go} />
+      </section>
+      {broken ? null : trouble}
+      <section>
+        <header>
+          <h2>You</h2>
+        </header>
+        <You go={go} />
+      </section>
+      <section>
+        <header>
+          <h2>Sign-ins and changes</h2>
+        </header>
+        <Log most={6} />
+      </section>
+      <div className="sh-end" />
+    </div>
+  );
+}
