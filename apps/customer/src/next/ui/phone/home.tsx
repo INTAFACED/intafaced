@@ -439,7 +439,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           {dollars.map((h) => (
             <Have key={h.asset + h.where} asset={h.asset} where={h.where} name={PLACE[h.where]} />
           ))}
-          {reading ? null : <Beside press={() => open({ k: 'money' })} />}
+          {reading?.snapshot ? null : <Beside press={() => open({ k: 'money' })} />}
         </Pane>
       ) : null}
       <Watch mine={mine} />

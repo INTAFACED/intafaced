@@ -260,7 +260,7 @@ function GlassBody({ first, under }: { first: ReturnType<typeof useFirst>; under
                 )
               ) : null}
             </div>
-            {reading ? null : <Beside press={() => open('', { k: 'money' })} />}
+            {reading?.snapshot ? null : <Beside press={() => open('', { k: 'money' })} />}
           </Pane>
         )}
         {few ? reading ? <Movers busy /> : <Offer has={coins.map((h) => h.asset)} /> : null}
