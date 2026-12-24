@@ -18,6 +18,7 @@ import type {
 import { moneyIn, newAccount, type AccountState, type PlacedOrder } from './account.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
+import { KeptLists } from './kept-lists.js';
 import type { ListedCoin } from './market.js';
 
 const SCHEMA = `
@@ -116,6 +117,10 @@ export class PracticeStore {
   private readonly db: DatabaseSync;
   private readonly prepared = new Map<string, StatementSync>();
   private readonly versions = new Map<number, number>();
+  private readonly fillLists = new KeptLists<UserVenueFill>();
+  private readonly fundingLists = new KeptLists<UserVenueFundingPayment>();
+  private readonly liquidationLists = new KeptLists<UserVenueLiquidation>();
+  readonly orderLists = new KeptLists<UserVenueOrderRecord>();
   /** Told apart from every other file, so an id is never used again after a fresh start. */
   readonly epoch: string;
 
@@ -317,6 +322,7 @@ export class PracticeStore {
       if (change.point) this.point(no, at, change.point);
     });
     this.versions.set(no, version + 1);
+    for (const lists of [this.fillLists, this.fundingLists, this.liquidationLists, this.orderLists]) lists.forget(no);
   }
 
   action(no: number, nonce: string): { digest: string; outcome: VenueSubmitOutcome } | null {
@@ -340,20 +346,22 @@ export class PracticeStore {
     });
   }
 
-  fills(no: number, since: number): UserVenueFill[] {
-    return this.rows('SELECT body FROM fills WHERE account = ? AND at >= ? ORDER BY seq', no, since).map((r) => thaw(text(r, 'body')));
+  fills(no: number, since: number): readonly UserVenueFill[] {
+    const all = () =>
+      this.rows('SELECT body FROM fills WHERE account = ? ORDER BY seq', no).map((r) => thaw<UserVenueFill>(text(r, 'body')));
+    return this.fillLists.since(no, since, { at: (f) => f.filledAt, all });
   }
 
-  fundings(no: number, since: number): UserVenueFundingPayment[] {
-    return this.rows('SELECT body FROM fundings WHERE account = ? AND at >= ? ORDER BY at, ref', no, since).map((r) =>
-      thaw(text(r, 'body')),
-    );
+  fundings(no: number, since: number): readonly UserVenueFundingPayment[] {
+    const sql = 'SELECT body FROM fundings WHERE account = ? ORDER BY at, ref';
+    const all = () => this.rows(sql, no).map((r) => thaw<UserVenueFundingPayment>(text(r, 'body')));
+    return this.fundingLists.since(no, since, { at: (f) => f.periodAt, all });
   }
 
-  liquidations(no: number, since: number): UserVenueLiquidation[] {
-    return this.rows('SELECT body FROM liquidations WHERE account = ? AND at >= ? ORDER BY at, id', no, since).map((r) =>
-      thaw(text(r, 'body')),
-    );
+  liquidations(no: number, since: number): readonly UserVenueLiquidation[] {
+    const sql = 'SELECT body FROM liquidations WHERE account = ? ORDER BY at, id';
+    const all = () => this.rows(sql, no).map((r) => thaw<UserVenueLiquidation>(text(r, 'body')));
+    return this.liquidationLists.since(no, since, { at: (l) => l.startedAt, all });
   }
 
   arrivals(no: number): UserVenueArrival[] {
