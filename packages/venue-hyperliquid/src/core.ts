@@ -101,7 +101,16 @@ export const FILLS_GRID_MS = 3_600_000;
 const READ_HOLD_MS = 10_000;
 const READ_HOLD_MAX_MS = 60_000;
 export const parseJson = (text: string): Json => JSON.parse(text);
-const PER_ITEM_READS = new Set(['recentTrades', 'historicalOrders', 'userFills', 'userFillsByTime', 'fundingHistory', 'userFunding']);
+// External: each of these weighs 1 more per 20 entries answered (Hyperliquid's rate limits, which call the last one `nonUserFundingUpdates`).
+const PER_ITEM_READS = new Set([
+  'recentTrades',
+  'historicalOrders',
+  'userFills',
+  'userFillsByTime',
+  'fundingHistory',
+  'userFunding',
+  'userNonFundingLedgerUpdates',
+]);
 const BACKGROUND_SPENT = "the box's background share of the venue's weight is spent";
 const baseWeight = (type: string): number => (LIGHT_READS.has(type) ? 2 : 20);
 function readWeight(type: string, answer: Json | undefined): number {
