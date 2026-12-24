@@ -180,8 +180,7 @@ export function Row({
 export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
-    mail = useKnown(p?.me)?.email,
-    acting = useActing();
+    mail = useKnown(p?.me)?.email;
   if (!s) return <Why what="How you get in" of={[p?.security]} />;
   const has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
     keys = has('passkey'),
@@ -237,15 +236,6 @@ export function Ways({ go }: { go: Go }): JSX.Element {
           name="Ask for my passkey at every sign-in"
           end={<Switch on={s.asksForPasskey} />}
           press={() => go({ do: 'ask for my passkey' })}
-        />
-      ) : null}
-      {p?.keys ? (
-        <Row
-          face="key"
-          name="Who may act for you"
-          more="this app, your stops, programs with a key"
-          end={acting === null ? '…' : acting || 'nobody'}
-          press={() => go({ do: 'keys' })}
         />
       ) : null}
       <Row
@@ -554,11 +544,22 @@ const toldOf = ({ ways, about }: Told): string => {
 export function You({ go }: { go: Go }): JSX.Element {
   const look = useLook(),
     hidden = useHidden(),
-    telling = useKnown(usePlug().person?.telling);
+    acting = useActing(),
+    p = usePlug().person,
+    telling = useKnown(p?.telling);
   return (
     <div className="y-rows">
       <Name go={go} />
       <Wallet />
+      {p?.keys ? (
+        <Row
+          face="key"
+          name="Who may act for you"
+          more="this app, your stops, programs with a key"
+          end={acting === null ? '…' : acting || 'nobody'}
+          press={() => go({ do: 'keys' })}
+        />
+      ) : null}
       {hidden ? (
         <Row
           face={hidden.on ? 'closed' : 'eye'}
