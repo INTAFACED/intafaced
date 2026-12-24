@@ -26,9 +26,11 @@ import {
   ordersShown,
   positionsShown,
   review,
+  secondDesk,
   send,
   signOutThere,
   theTrade,
+  windowsAway,
 } from './next-front.mjs';
 
 // The new front (apps/customer/src/next) in a real browser, before it replaces today's screens: a person gets it only by the
@@ -90,7 +92,10 @@ async function atTheExchange(owner) {
   const falls = (one) => (one.waitsForEntry ? ' waits' : toUnits(one.remaining) < open ? ' covers a part' : '');
   return {
     positions: positions.map((one) => `${one.side} ${plain(one.size)} ${one.symbol}`),
-    stops: orders.filter((one) => one.trigger).map((one) => `${one.trigger.role} ${plain(one.trigger.price)}${falls(one)}`),
+    stops: orders
+      .filter((one) => one.trigger)
+      .map((one) => `${one.trigger.role} ${plain(one.trigger.price)}${falls(one)}`)
+      .sort(),
     orders: orders.filter((one) => !one.trigger).map((one) => `${one.side} ${plain(one.remaining)} at ${plain(one.price)}`),
   };
 }
@@ -378,4 +383,84 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
   await fillTicket(page, trade);
   expect((await review(theTrade(page))).sends, 'a trade that can’t be checked isn’t reviewed').toBe(false);
   expect(await entries(owner)).toBe(0);
+});
+
+// Catches: a lost acknowledgement leading to another short, or a changed exit protecting the wrong side. The happy path only buys.
+test('a short survives a lost answer, reload and second tab with one entry, and both exits can move and leave', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(300_000);
+  const trade = { market: 'BTC-PERP', side: 'short', size: '0.01', stop: '62000', target: '57000' };
+  const { privateKey, owner } = await wallet(trade.market);
+  await openToTrade(page, run.read().listed, privateKey);
+  await fillTicket(page, trade);
+  await reviewed(page, theTrade(page), [trade.size, trade.stop, trade.target]);
+  let sent = 0;
+  const submitted = '**/api/v1/venue/submit';
+  await page.route(submitted, async (route) => {
+    sent++;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    await route.abort('connectionreset');
+  });
+  await send(theTrade(page));
+  const shown = async (tab, stop, target) => {
+    const exits = tab.getByRole('button', { name: 'Edit BTC exits', exact: true });
+    const row = tab.getByRole('row').filter({ has: exits });
+    await expect(row).toContainText('Short', { timeout: 30_000 });
+    await expect(row.getByRole('cell').filter({ hasText: /^0\.010*\s*BTC$/ })).toBeVisible();
+    const price = (n) => BigInt(n).toLocaleString('en-US');
+    await expect(exits).toHaveText((stop ? price(stop) : 'No stop') + ' / ' + (target ? price(target) : 'None'), { timeout: 30_000 });
+  };
+  const protectedAt = async (stop, target) => {
+    const expected = [];
+    if (stop) expected.push('stop_loss ' + stop);
+    if (target) expected.push('take_profit ' + target);
+    await stands(
+      owner,
+      { positions: ['short 0.01 BTC-PERP'], stops: expected, orders: [] },
+      'only the reviewed short and its exits remain',
+    );
+    for (const order of await record(owner, '/open-orders')) {
+      expect(order).toMatchObject({ symbol: trade.market, reduceOnly: true, side: 'buy', trigger: { source: 'mark', state: 'waiting' } });
+      expect(toUnits(order.remaining)).toBe(toUnits(trade.size));
+    }
+  };
+  await protectedAt(trade.stop, trade.target);
+  await expect(page.getByRole('dialog', { name: /^(Unconfirmed|Receipt|Exchange answered)$/ })).toBeVisible({ timeout: 30_000 });
+  await page.reload();
+  await expectFront(page, 'next');
+  await shown(page, trade.stop, trade.target);
+  const second = await context.newPage();
+  try {
+    await secondDesk(second, privateKey);
+    await shown(second, trade.stop, trade.target);
+    await honestAccount(second, owner);
+    await protectedAt(trade.stop, trade.target);
+    expect(await entries(owner)).toBe(1);
+    expect(sent).toBe(1);
+  } finally {
+    await second.close();
+  }
+  await page.unroute(submitted);
+
+  for (const [stop, target] of [
+    ['61000', '58000'],
+    ['61000', ''],
+    ['', ''],
+  ]) {
+    const move = await anotherStop(page, trade.market, stop, target);
+    await reviewed(page, move, target ? [stop, target] : []);
+    if (!target) await expect(page.getByRole('dialog')).toContainText(/Remove/);
+    await send(move);
+    await protectedAt(stop, target);
+    await windowsAway(page);
+    await shown(page, stop, target);
+  }
+  const close = closeAll(page, trade.market);
+  await reviewed(page, close, [trade.size]);
+  await send(close);
+  await stands(owner, { positions: [], stops: [], orders: [] }, 'the short closed once');
+  expect(await entries(owner)).toBe(1);
 });
