@@ -72,14 +72,21 @@ const outside = (files) => files.map(posix).filter((f) => isOutside(f) && !FULL_
 
 // The money, sign-in and trading desk screens' own browser checks. A room with a test page of its own loads 700 to 950 of
 // the app's files, from nearly every other room, and the others open the whole app. So all of them run on any change here,
-// except to what none of them loads: the walks and the unit tests.
+// except to what none of them loads: the walks, the unit tests and the notes.
 const MONEY_SCREENS = /^(?:apps\/customer|packages\/(?:ui|i18n|exchange-contract|contracts))\//;
-const NO_SCREEN = /\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\/[^/]+\.(?:pw|playwright\.config)\.mjs$/;
-export const reachesMoneyScreens = (files) => files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f));
+const NO_SCREEN = /\.md$|\.test\.[cm]?[jt]sx?$|^apps\/customer\/tests\/real-app\/[^/]+\.(?:pw|playwright\.config)\.mjs$/;
+// The new front. Today's app reaches it only through the door (app/next-door.ts, held by next/wall.test.ts), so until the
+// launch a change in there waits for its own tests and not for today's screens (project-state decision PR #5549).
+const NEXT_FRONT = 'apps/customer/src/next/';
+export const NEXT_SHARD = 'next';
+export const onlyNextFront = (files, early = building) =>
+  early && files.some((f) => f.startsWith(NEXT_FRONT)) && files.every((f) => f.startsWith(NEXT_FRONT) || f.endsWith('.md'));
+export const reachesMoneyScreens = (files, early = building) =>
+  files.some((f) => MONEY_SCREENS.test(f) && !NO_SCREEN.test(f) && !(early && f.startsWith(NEXT_FRONT)));
 /** Which of those checks this run makes. Every version of main runs them all. */
 export function screenChecks({ files, event, early = building }) {
   const pull = event === 'pull_request';
-  const reached = !pull || reachesMoneyScreens(files);
+  const reached = !pull || reachesMoneyScreens(files, early);
   return { rooms: !reached ? [] : pull && early ? KEPT_ROOMS : ALL_ROOMS, desk: reached && !(pull && early) };
 }
 
@@ -287,6 +294,7 @@ export function baseRef(env = process.env) {
 
 export function bareShards(matrix, list = getShardList()) {
   return matrix.filter((id) => {
+    if (id === NEXT_SHARD) return true;
     const m = /^(\d+)\/(\d+)$/.exec(id);
     return m !== null && Number(m[2]) === list.length && !needsServices(list[Number(m[1]) - 1]);
   });
@@ -295,6 +303,7 @@ export function bareShards(matrix, list = getShardList()) {
 // `tested`: what the one job of a small change tests, or null when nobody could say.
 export function evmShards(matrix, list = getShardList(), tested = null) {
   return matrix.filter((id) => {
+    if (id === NEXT_SHARD) return false;
     const m = /^(\d+)\/(\d+)$/.exec(id);
     if (m === null) return tested === null || needsEvm({ names: tested });
     return Number(m[2]) !== list.length || needsEvm(list[Number(m[1]) - 1]);
@@ -318,14 +327,14 @@ function gitChangedFiles() {
   }
 }
 
-function githubOutput(flags, tested = []) {
+function githubOutput(flags, tested = [], nextOnly = false) {
   const lines = Object.entries(flags).map(([k, v]) => `${k}=${v ? 'true' : 'false'}`);
   const dest = process.env.GITHUB_OUTPUT;
   if (dest) writeFileSync(dest, `${lines.join('\n')}\n`, { flag: 'a' });
   for (const line of lines) console.log(line);
   if (tested === null) console.log('turbo could not list the tested packages: all the shards run');
   else if (tested.length) console.log(`tested packages (${tested.length}): ${tested.join(' ')}`);
-  const matrix = shardMatrix(flags, tested);
+  const matrix = nextOnly ? [NEXT_SHARD] : shardMatrix(flags, tested);
   const shards = `shards=${JSON.stringify(matrix)}`;
   const bare = `bare=${JSON.stringify(bareShards(matrix))}`;
   const evm = `evm=${JSON.stringify(evmShards(matrix, undefined, tested))}`;
@@ -374,7 +383,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     const tested =
       flags.affected && !flags.full ? affectedPackagesForTask(files, { ws, task: 'test', crossReads, extraDirs }).packages : [];
     flags.customer = buildsCustomer(flags, built);
-    githubOutput(flags, tested);
+    githubOutput(flags, tested, process.env.GITHUB_EVENT_NAME === 'pull_request' && onlyNextFront(files));
     console.log(`${rustCratesLine}\n${roomsLine}`);
   } else console.log(JSON.stringify({ files, flags, rooms, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
 }
