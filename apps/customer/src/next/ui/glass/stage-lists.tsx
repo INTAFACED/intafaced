@@ -7,7 +7,7 @@ import type { Asset } from '../../plug/markets.ts';
 import type { Where } from '../../plug/money.ts';
 import { buysWith } from '../columns/can.ts';
 import { booked } from '../columns/cents.ts';
-import { Made, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
+import { Brings, Made, sharesOf, soon, swapped, type Soon } from '../columns/home.tsx';
 import {
   Away,
   Face,
@@ -380,7 +380,9 @@ function Then({ x }: { x: Soon }): JSX.Element {
       {x.face}
       <span className="name">{x.name}</span>
       <em>{x.at ? priced(m, x.at) : ''}</em>
-      <b>{x.brings ? <span className={tone(x.brings)}>{cash(x.brings, true)}</span> : ''}</b>
+      <b>
+        <Brings x={x} />
+      </b>
       <small>{x.until ? <Left to={x.until} /> : x.market && x.at ? <Away id={x.market} to={x.at} /> : ''}</small>
     </button>
   );
@@ -415,7 +417,7 @@ export function NextIs(): JSX.Element {
         </Group>
       ) : null}
       {near.length ? (
-        <Group name="At a price, the nearest first" more="how far">
+        <Group name="At a price, the nearest first" more="from now, and how far">
           {near.map((x) => (
             <Then key={x.id} x={x} />
           ))}
@@ -469,7 +471,7 @@ export function ToldIs({ words, good, title }: { words: string; good: boolean; t
         </div>
       )}
       {all.length ? (
-        <Group name="Comes next" more="how far">
+        <Group name="Comes next" more="from now, and how far">
           {all.map((x) => (
             <Then key={x.id} x={x} />
           ))}

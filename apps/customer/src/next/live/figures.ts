@@ -221,6 +221,9 @@ export function exitTold(
   const size = dec(position.size) ?? ZERO;
   const entry = dec(position.entryPrice) ?? ZERO;
   const makes = bare > ZERO || bps === null ? null : sumOf(parts.map((one) => leaves(position, one.size, one.at, bps)));
+  const mark = dec(position.markPrice);
+  const made =
+    mark === null ? null : sumOf(parts.map((one) => times(position.side === 'long' ? sub(mark, entry) : sub(entry, mark), dec(one.size)!)));
   const moved = sumOf(parts.map((one) => times(sub(dec(one.at)!, entry), dec(one.size)!)));
   return {
     orderId: first.order.venueClientOrderId ?? first.order.venueOrderId ?? '',
@@ -228,6 +231,7 @@ export function exitTold(
     result: makes === null || !sum ? null : str(add(dec(sum.net)!, makes)),
     open: str(position.side === 'long' ? moved : -moved),
     ...(makes !== null && sum?.parted ? { rest: str(makes) } : {}),
+    ...(makes !== null && made !== null ? { ahead: str(sub(makes, made)) } : {}),
     // rounded down: never said to cover more than it does
     ...(bare > ZERO ? { covers: str((sub(size, bare) * SCALE) / size) } : {}),
   };
