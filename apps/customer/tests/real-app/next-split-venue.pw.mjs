@@ -3,7 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { nextVenue, wallet } from './next-venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
-import { venueRecord } from './venue.mjs';
+import { testVenue, venueRecord } from './venue.mjs';
 import { toUnits } from './stack.mjs';
 import { expectFront, openToTrade } from './next-front.mjs';
 const run = nextVenue('split');
@@ -56,29 +56,47 @@ test('J-portfolio-18 #5 Activity divides one sale between the long it closed and
   const long = toUnits(flip.realisedPnl) - fee(entered) - part;
   const turned = toUnits(closed.realisedPnl) - fee(closed) - (fee(flip) - part);
   expect(cash(long)).not.toBe(cash(turned));
-  await openToTrade(page, run.read().listed, privateKey);
-  await page.goto('/money/activity');
-  await expectFront(page, 'next');
-  const list = page.getByRole('region', { name: 'What happened', exact: true });
-  await list.getByRole('tab', { name: 'Trades', exact: true }).click();
-  const results = list.getByRole('button').filter({ hasText: 'ETH' });
-  const sold = async (net, size, effect) => {
-    const row = results.filter({ hasText: cash(net) });
-    await expect(row).toHaveCount(1, wait);
-    await row.click();
-    const at = page
-      .getByText(/^Sold/)
-      .filter({ hasText: size + ' at ' })
-      .locator('..');
-    await expect(at).toContainText(size + ' at ', wait);
-    await expect(at).toContainText(cash(effect), wait);
-    const when = await at.locator('em').innerText();
-    await row.click();
-    return when;
+  // J-portfolio-18 #8. Both closes are single fills. Put each fill on its own exchange page, including the one shared by the trades.
+  const pageSize = async (fillsPage) => {
+    const response = await testVenue('/test/account-switches', { owner: owner.toLowerCase(), fillsPage });
+    expect(response.status).toBe(200);
+    expect(response.body.fillsPage).toBe(fillsPage);
   };
-  const end = await sold(long, '0.1', toUnits(flip.realisedPnl) - part);
-  const start = await sold(turned, '0.3', -(fee(flip) - part));
-  expect(end).toMatch(/\d+:\d\d/);
-  expect(start).toBe(end);
-  expect(await fills()).toHaveLength(3);
+  const original = await fills();
+  expect(original).toHaveLength(3);
+  try {
+    await pageSize(1);
+    const first = await venueRecord(owner, '/fills', { since: new Date(0).toISOString() });
+    expect(first.more).toBe(true);
+    expect(first.value).toHaveLength(1);
+    expect(first.value[0].fillId === entered.fillId).toBe(true);
+    await openToTrade(page, run.read().listed, privateKey);
+    await page.goto('/money/activity');
+    await expectFront(page, 'next');
+    const list = page.getByRole('region', { name: 'What happened', exact: true });
+    await list.getByRole('tab', { name: 'Trades', exact: true }).click();
+    const results = list.getByRole('button').filter({ hasText: 'ETH' });
+    const sold = async (net, size, effect) => {
+      const row = results.filter({ hasText: cash(net) });
+      await expect(row).toHaveCount(1, wait);
+      await row.click();
+      const at = page
+        .getByText(/^Sold/)
+        .filter({ hasText: size + ' at ' })
+        .locator('..');
+      await expect(at).toContainText(size + ' at ', wait);
+      await expect(at).toContainText(cash(effect), wait);
+      const when = await at.locator('em').innerText();
+      await row.click();
+      return when;
+    };
+    const end = await sold(long, '0.1', toUnits(flip.realisedPnl) - part);
+    const start = await sold(turned, '0.3', -(fee(flip) - part));
+    expect(end).toMatch(/\d+:\d\d/);
+    expect(start).toBe(end);
+    await expect(results).toHaveCount(2, wait);
+  } finally {
+    await pageSize(null);
+  }
+  expect(await fills()).toEqual(original);
 });
