@@ -79,7 +79,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         [
           'account',
           'Your account',
-          'security safe devices password notices notifications settings profile who is signed in',
+          'security safe devices password notices notifications settings profile who is signed in sub-accounts subaccounts',
           { k: 'account' },
         ],
       ] as [string, string, string, Page][]

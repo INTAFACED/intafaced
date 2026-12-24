@@ -500,6 +500,7 @@ export function You({ go }: { go: Go }): JSX.Element {
     <div className="y-rows">
       <Name go={go} />
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
+      <Row face="under" name="Sub-accounts" end="Open" press={() => location.assign('/uc/sub-accounts#subaccount-list-heading')} />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
     </div>
   );

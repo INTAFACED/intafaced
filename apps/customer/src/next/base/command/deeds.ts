@@ -710,10 +710,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
         (v) => ({ do: 'change phone', to: v['to'] || null }),
       );
       one('id', 'Copy my account number', 'id support', { to: 'copy', text: who.id });
-      one('sub-accounts', 'Sub-accounts', 'subaccounts sub accounts second account strategy', {
-        to: 'go',
-        run: () => location.assign('/uc/sub-accounts'),
-      });
     }
     // Getting in, and proving it
     by('change password', 'password', 'Change my password', 'sign in security', 'password');
