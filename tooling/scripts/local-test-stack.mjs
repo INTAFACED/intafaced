@@ -2248,6 +2248,8 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
         const impersonateAddrs = [...new Set([cache.record.feeRelayer, ...CHAIN_IMPERSONATE].filter(Boolean))];
         for (const addr of impersonateAddrs) await rpcCall('anvil_impersonateAccount', [addr]);
         await rpcCall('evm_setAutomine', [false]);
+        // The copy brings the time it was made with it, so what a person sends now would say it was sent then.
+        await rpcCall('evm_setTime', [Math.floor(Date.now() / 1000)]);
         await rpcCall('evm_setIntervalMining', [1]);
         if (await chainHasCode(cache.record.factory)) {
           fs.writeFileSync(recordFile, `${JSON.stringify({ ...cache.record, rpcUrl: GATE_URL }, null, 2)}\n`);
