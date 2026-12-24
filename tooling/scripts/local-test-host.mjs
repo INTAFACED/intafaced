@@ -532,7 +532,7 @@ function runHost(stateDir) {
       } else if (kind === 'helper') {
         const { stack, rail, wallet, venue, chain } = await loadHelperModules();
         await svcAls.run(ctx, async () => {
-          if (name === 'customer' || name === 'invitation' || name === 'apex') {
+          if (name === 'invitation' || name === 'apex') {
             const server = stack.serveCustomer(helperArgs.port, stack.SITES[name]);
             ctx.customClose = () => closeServer(server);
           } else if (name === 'rail-statements') {
