@@ -29,6 +29,7 @@ import {
   type UserVenueBuilderClaim,
   type UserVenueDeleverage,
   type UserVenueDeparture,
+  type UserVenueOwnMove,
   type UserVenueDeposit,
   type UserVenueDescriptor,
   type UserVenueFill,
@@ -1195,6 +1196,11 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
+    this.of(account);
+    return this.asOf([]);
+  }
+
+  async ownMoves(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOwnMove[]>> {
     this.of(account);
     return this.asOf([]);
   }
