@@ -80,6 +80,25 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
   });
   const who = await signUp(page, 'deskwalk', { landing: '/verification' });
   await signOutBrowser(context);
+  // What somebody whose session ended meets in a browser that knows the new front, once it is open for everyone.
+  await page.goto('/login?redirect=%2Fverification');
+  const enter = page.getByRole('button', { name: 'Sign in', exact: true }).first();
+  await enter.waitFor({ timeout: 30_000 });
+  say(
+    `== ${file} · signed out, at the sign-in page:`,
+    await nf.frontShown(page),
+    '| a field for the password:',
+    await page.locator('input[name=password]').count(),
+  );
+  if ((await nf.frontShown(page)) === 'next') {
+    await enter.click();
+    say('   its Sign in card:', (await page.getByRole('dialog').first().innerText()).replace(/\s*\n\s*/g, ' · '));
+    await page
+      .screenshot({ path: `${process.env.WALK_OUT ?? '/tmp/intafaced-real-app/results/walk'}/${file}-00-signed-out.png` })
+      .catch(() => {});
+  }
+  // The walk goes on as a new browser does: without the memory of the new front, today's sign-in page answers.
+  await page.evaluate(() => localStorage.removeItem('intafaced.front.v1'));
   const privateKey = testWalletKey();
   const owner = privateKeyToAccount(privateKey).address.toLowerCase();
   let shot = 0;
@@ -121,11 +140,19 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
       say(
         `!! ${name}:`,
         String(error?.message ?? error)
+          .split(String.fromCharCode(27))
+          .join('')
           .replace(/\[\d+m/g, '')
+          .replace(/\s+/g, ' ')
           .slice(0, 700),
       );
       say('   windows:', await me.windows().catch(() => []));
       say('   ticket:', await me.ticket());
+      // Without trading allowed there is nothing to walk.
+      if (/allow.* trading/.test(name)) {
+        await me.pic('not-allowed');
+        throw error;
+      }
     }
     await me.pic(name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40));
     say('   exchange:', await held(owner).catch((e) => String(e).slice(0, 200)));
