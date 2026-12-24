@@ -7,7 +7,7 @@ import { stopOf, targetOf } from '../../base/exits.ts';
 import type { Dec, Draft, Outcome, Preview, Refused, Reviewed } from '../../plug.ts';
 import type { SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
-import { closed, useMade, worthOf, type Made } from '../columns/made.ts';
+import { becameOf, becameWords, closed, useMade, worthOf, type Made } from '../columns/made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle, underOf } from '../columns/record.tsx';
 import { useMarks } from '../columns/coin.tsx';
 import { Face, Sign, cash, day, many, plain, priced, tone, useAsset, useKnown, useMarket, usePlug, useStep } from '../columns/kit.tsx';
@@ -564,12 +564,9 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
     buys = draft.do === 'open',
     trade = m?.kind === 'perp',
     worth = worthOf(got.size, got.price),
-    /** Against a trade that was open: it took a part of that one away, or all of it. */ less = r?.did
-      ? closed(r) && r.did !== 'turned'
-      : draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side),
-    /** Nothing of it is left. */ gone = r?.did ? r.did === 'closed' : !p,
+    /** What it did to the trade in that market. Null: not known yet. */ became = trade && filled ? becameOf(draft, out, r, p) : null,
     /** It closed something, so its figure is what that made. What it was worth stands under it. */ closes =
-      trade && filled && !ofAll && (r?.did ? closed(r) : less || draft.do === 'close');
+      trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const title =
@@ -581,16 +578,12 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
           : draft.do === 'change order'
             ? 'Changed'
             : filled
-              ? less || (draft.do === 'close' && trade)
-                ? gone
-                  ? `${b} is closed`
-                  : `${b} is smaller now`
+              ? trade && (buys || draft.do === 'close')
+                ? becameWords(became, b, buys ? draft.side : '')
                 : buys
-                  ? trade
-                    ? `${b} ${draft.side} is open`
-                    : draft.side === 'long'
-                      ? `${b} is yours`
-                      : 'Sold'
+                  ? draft.side === 'long'
+                    ? `${b} is yours`
+                    : 'Sold'
                   : draft.do === 'close'
                     ? 'Sold'
                     : 'Done'
@@ -623,7 +616,7 @@ export function Receipt({ draft, out, words, since }: { draft: Draft; out: Outco
             priced(m, set.trigger)
           ) : null
         }
-        foot={p && trade && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
+        foot={p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Tell} /> : null}
       >
         {/* What the engine said at the press is only true as long as the order still waits. */}
         {filled || (r?.state && r.state !== 'waits') ? null : <Say>{plain(words)}</Say>}

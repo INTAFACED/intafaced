@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
+import type { VenuePosition } from '../../../features/trade/venue-api';
 import type { Orders } from './engine';
 import { exchange, type Exchange, type Fault } from './exchange.testkit';
+import { openAfter } from './facts';
 
 const [BTC, ETH, SOL] = ['BTC-PERP', 'ETH-PERP', 'SOL-PERP'] as const;
 const T0 = Date.parse('2026-12-13T00:00:00.000Z');
@@ -558,6 +560,31 @@ describe('a limit for all of a position whose stop and target both rest', () => 
     const sent = x.state.submits;
     expect(await running(tab.send(made))).toMatchObject({ result: 'refused', code: 'next.whole_close_taken' });
     expect(x.state.submits).toBe(sent);
+  });
+});
+
+// Catches: "SOL is closed" over a long that had just opened, because the list of trades was still the one from before the order.
+describe('what an accepted order leaves open', () => {
+  it('is read after it, for a half, for the rest and for one that turns nothing round', async () => {
+    const x = exchange();
+    const tab = x.tab();
+    const close = (share: string): Draft => ({ do: 'close', market: BTC, share, kind: 'market' });
+    expect(await press(tab, open(BTC, 'long', '0.4', '48000'))).toMatchObject({ left: { side: 'long', size: '0.4' } });
+    expect(await press(tab, close('0.5'))).toMatchObject({ filled: '0.2', left: { side: 'long', size: '0.2' } });
+    expect(await press(tab, close('1'))).toMatchObject({ filled: '0.2', left: null });
+  });
+  it('is not said by an account that doesn’t show the order yet, nor of a coin', () => {
+    const long = (size: string) => ({ side: 'long', size }) as VenuePosition;
+    const bought = { side: 'buy', filled: '2.46' } as const;
+    expect(openAfter(null, bought, null)).toBeUndefined();
+    expect(openAfter(long('1'), bought, long('1'))).toBeUndefined();
+    expect(openAfter(long('1'), bought, long('3.46'))).toEqual({ side: 'long', size: '3.46' });
+    expect(openAfter(long('2.46'), { side: 'sell', filled: '2.46' }, null)).toBeNull();
+    expect(openAfter(long('2.46'), { side: 'sell', filled: '2.46' }, long('2.46'))).toBeUndefined();
+    expect(openAfter(long('1'), { side: 'sell', filled: '3' }, { side: 'short', size: '2' } as VenuePosition)).toEqual({
+      side: 'short',
+      size: '2',
+    });
   });
 });
 

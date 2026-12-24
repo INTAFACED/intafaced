@@ -748,6 +748,11 @@ export type Outcome =
       price: Dec | null;
       orders: readonly string[];
       protected: boolean;
+      /**
+       * What is open in its market once it filled: read afterwards, and exactly what was open before and what filled of it make. Null: nothing.
+       * Absent: it isn't known yet, and that never means that nothing is open.
+       */
+      left?: { side: Side; size: Dec } | null;
       /** When one press was several orders, each with its own answer. "All clear" only when every part is done. */
       parts?: readonly {
         market: MarketId;

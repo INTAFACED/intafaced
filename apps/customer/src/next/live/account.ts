@@ -277,6 +277,17 @@ function guardsOf(position: VenuePosition, orders: readonly VenueOrder[]): Guard
   );
 }
 
+/**
+ * By market, the time of the orders that were on the page when this page last sent one there: the exchange's own time, because this computer's clock may be
+ * wrong. Until newer ones are read they say nothing about what stands there now, and a trade without a stop among them may have one.
+ */
+const sentAfter = new Map<string, number>();
+export function orderSent(market: string): void {
+  const seen = openOrders((one) => one.read());
+  if (has(seen)) sentAfter.set(market, seen.at);
+}
+const mayMiss = (market: string, orders: { readonly at: number }): boolean => orders.at <= (sentAfter.get(market) ?? -1);
+
 function positionOf(
   one: VenuePosition,
   open: Answer<VenueOrder[]>,
@@ -295,6 +306,7 @@ function positionOf(
     ...(one.liquidationPrice.known || one.liquidationPrice.none ? [] : (['liquidation'] as const)),
     ...(paid ? [] : (['paid'] as const)),
   ];
+  const stop = orders ? exitTold(one, orders, 'stop_loss', trade) : null;
   return {
     market: one.symbol,
     side: one.side,
@@ -311,10 +323,10 @@ function positionOf(
     ...(!one.liquidationPrice.known && one.liquidationPrice.none ? { noLiquidation: true } : {}),
     ...(sum && market && trade.bps !== null ? { breakEven: evenAt(one, sum, market, trade.bps) } : {}),
     room: gap === null ? null : decOrNull(ratio(gap < ZERO ? -gap : gap, mark)),
-    stop: orders ? exitTold(one, orders, 'stop_loss', trade) : null,
+    stop,
     target: orders ? exitTold(one, orders, 'take_profit', trade) : null,
     guards: orders ? guardsOf(one, orders) : [],
-    guardsRead: !has(open) ? 'unknown' : open.late ? 'old' : 'known',
+    guardsRead: !has(open) || (!stop && mayMiss(one.symbol, open)) ? 'unknown' : open.late ? 'old' : 'known',
     paid,
     ...(sum?.parted ? { taken: sum.realised } : {}),
     openedAt: sum?.from ?? null,
@@ -368,8 +380,12 @@ const kept = own(
 export const atRisk = (get: Get): Answer<HurtAccount> => {
   const [how, now] = [orNull(mode(get)), orNull(summary(get))];
   const [stops, markets] = [orNull(kept(get)), orNull(get(ownListing))];
-  return all([heldPositions(get), openOrders(get)], (held, orders) => ({
-    positions: held.filter((one) => (dec(one.size) ?? ZERO) > ZERO),
+  const open = openOrders(get);
+  // A trade that has just opened is told once its orders are read too: until then it would stand there without the stop it was sent with.
+  const told = (one: VenuePosition): boolean =>
+    !has(open) || !mayMiss(one.symbol, open) || restingExits(one, open.value, 'stop_loss').length > 0;
+  return all([heldPositions(get), open], (held, orders) => ({
+    positions: held.filter((one) => (dec(one.size) ?? ZERO) > ZERO && told(one)),
     orders,
     protections: stops,
     markets,

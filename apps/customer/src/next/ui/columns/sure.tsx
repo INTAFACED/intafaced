@@ -39,7 +39,7 @@ import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn } from './kept.ts';
 import { useHeard } from './left.ts';
-import { closed, countsWords, useMade } from './made.ts';
+import { becameOf, becameWords, closed, countsWords, useMade } from './made.ts';
 import { GuardedNow, OrderRows, figureOf, idleTitle } from './record.tsx';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
@@ -441,12 +441,9 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     buys = draft.do === 'open',
     trade = m?.kind === 'perp',
     need = needs(plug)[0],
-    /** Against a trade that was open: it took a part of that one away, or all of it. */ less = r?.did
-      ? closed(r) && r.did !== 'turned'
-      : draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side),
-    /** Nothing of it is left. */ gone = r?.did ? r.did === 'closed' : !p,
+    /** What it did to the trade in that market. Null: not known yet. */ became = trade && filled ? becameOf(draft, out, r, p) : null,
     /** It closed something, so what that made is said. */ closes =
-      trade && filled && !ofAll && (r?.did ? closed(r) : less || draft.do === 'close');
+      trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
   const title =
@@ -458,16 +455,12 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
         : draft.do === 'change order'
           ? 'Changed'
           : filled
-            ? less || (draft.do === 'close' && trade)
-              ? gone
-                ? `${b} is closed`
-                : `${b} is smaller now`
+            ? trade && (buys || draft.do === 'close')
+              ? becameWords(became, b, buys ? draft.side : '')
               : buys
-                ? trade
-                  ? `${b} ${draft.side} is open`
-                  : draft.side === 'long'
-                    ? `${b} is yours`
-                    : 'Sold'
+                ? draft.side === 'long'
+                  ? `${b} is yours`
+                  : 'Sold'
                 : draft.do === 'close'
                   ? 'Sold'
                   : 'Done'
@@ -511,7 +504,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             )}
           </Fact>
         ))}
-        {p && trade && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
+        {p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />
         {plug.deal && deal ? next('deal', 'line', 'This trade, from its first order on', deal) : null}
