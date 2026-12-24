@@ -8,6 +8,7 @@ import {
   type UserVenueOrder,
   type VenueMarginMode,
 } from '@intafaced/venue-contracts';
+import { coinOf, heldOf } from './coins.js';
 import { firstSetting, type PracticeMarket } from './market.js';
 
 export const HOUR_MS = 3_600_000;
@@ -218,13 +219,37 @@ export interface Risk {
 
 type MarketOf = (symbol: string) => PracticeMarket;
 
-/** What each resting order keeps aside: the margin of the part that would open, never of the part that closes. */
+/** An order for a coin itself, and not for its future. */
+export const isForCoin = ({ order }: Pick<PlacedOrder, 'order'>): boolean => coinOf(order.symbol) !== null;
+
+/** What each resting sale of a coin keeps aside, in that coin: what is still to be sold (Hyperliquid's spot `hold`, read 24 Dec 2026). */
+export function coinHoldsOf(s: AccountState): Map<string, Amount> {
+  const holds = new Map<string, Amount>();
+  for (const [cloid, o] of s.orders) if (o.order.side === 'sell' && isForCoin(o)) holds.set(cloid, o.order.remaining);
+  return holds;
+}
+
+/** How much of a coin no resting sale stands on. */
+export function freeCoin(s: AccountState, coin: string): Amount {
+  let free = heldOf(s.coins, coin);
+  for (const [cloid, amount] of coinHoldsOf(s)) if (coinOf(s.orders.get(cloid)!.order.symbol) === coin) free = sub(free, amount);
+  return free;
+}
+
+/**
+ * The dollars each resting order keeps aside. For a future that is the margin of the part that would open, never of the part that closes.
+ * External: a purchase of a coin holds its whole price, and a sale holds the coin and no dollars (Hyperliquid's spot `hold`).
+ */
 export function holdsOf(s: AccountState, marketOf: MarketOf): Map<string, Amount> {
   const holds = new Map<string, Amount>();
   const closable = new Map<string, Amount>();
   for (const [cloid, o] of [...s.orders].sort((a, b) => a[1].seq - b[1].seq)) {
     const { symbol, side, reduceOnly, remaining, price } = o.order;
     if (reduceOnly || isWaiting(o)) continue;
+    if (isForCoin(o)) {
+      if (side === 'buy') holds.set(cloid, mul(remaining, price, 'ceil'));
+      continue;
+    }
     const size = s.positions.get(symbol)?.size ?? ZERO;
     const opposes = size !== ZERO && size > ZERO === (side === 'sell');
     const left = closable.get(symbol) ?? abs(size);
