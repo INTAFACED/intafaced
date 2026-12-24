@@ -643,8 +643,9 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
     // With balances hidden (the eye, the account's own choice) the quantity inside that sentence is masked too, as every
     // figure on the page is. The eye is pressed on Home, where a venue account's wallet stays connected (as
     // J-home-ia-01-venue does); on Money with the venue door on it was redrawn under the click (run 43613224113). Home too
-    // swaps the eye until the wallet's total is there, and a press that meets a swap does nothing (#17517): press after it.
-    const eye = async (name) => {
+    // swaps the eye while it loads, now and then also after the wallet's total is there, and a press that meets a swap does
+    // nothing (#17517, #17593). So it is pressed until the eye has turned, as a person does, and never once it has.
+    const eye = async (name, turned) => {
       await page.goto('/');
       await expect(page.getByTestId('home-standing')).toBeVisible({ timeout: 30_000 });
       const button = page.getByRole('button', { name }).first();
@@ -652,17 +653,20 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
       const written = page.waitForResponse((res) => res.url().includes('preferences.set') && res.request().method() === 'POST', {
         timeout: 30_000,
       });
-      await button.click({ timeout: 30_000 });
+      await expect(async () => {
+        if (await button.isVisible()) await button.click({ timeout: 5_000 });
+        await expect(page.getByRole('button', { name: turned }).first()).toBeVisible({ timeout: 4_000 });
+      }).toPass({ timeout: 30_000 });
       expect((await written).status()).toBe(200);
     };
-    await eye('Hide balances');
+    await eye('Hide balances', 'Show balances');
     try {
       const hidden = await pnl(page);
       await expect(hidden.locator('tr[data-sale]').filter({ hasText: 'BTC' }).first().locator('[data-effect="unknown-share"]')).toHaveText(
         'Unknown share: •••• BTC sold with no cost',
       );
     } finally {
-      await eye('Show balances');
+      await eye('Show balances', 'Hide balances');
     }
 
     // The venue's own record is untouched by any of it: the price is the person's note in the indicator, nothing moved.

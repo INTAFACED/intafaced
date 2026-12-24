@@ -11,6 +11,7 @@ import type { Found } from './habits';
 import { foundLately, lastTrade } from './lately';
 import { foundOpen, type Open } from './open';
 import { inPieces } from './index';
+import { everythingWords } from './words';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const NOW = new Date(2026, 11, 24, 18).getTime();
@@ -81,6 +82,13 @@ describe('what stands open', () => {
     expect(second?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
     expect(asked[0]).toBe('{"BTC-PERP":"47250"}');
   });
+  // Catches: "a 5% rise costs about $4,500" twice, once for the trade without a stop and once for the same trade alone.
+  it('says what a move costs once', () => {
+    const ids = (more: Partial<Position>) =>
+      foundOpen(open({ coins: [], whatIf: whatIf('-4500'), atEntry: () => null, trades: [{ ...short, ...more }] })).map((one) => one.id);
+    expect(ids({})).toEqual(['no stop']);
+    expect(ids({ stop: partial<NonNullable<Position['stop']>>({}) })).toEqual(['if it moves']);
+  });
   // Catches: the ending of another open trade told as this one's, and a cost where the exchange may close it on the way.
   it('looks at the ending of the trade it speaks of, and says no cost where a forced close can’t be ruled out', () => {
     const long = { ...short, market: 'ETH-PERP', side: 'long', value: '900' } as Position;
@@ -123,6 +131,13 @@ describe('what stands open', () => {
     );
     const gone = all({ worst: '-1000', positions: two.map(({ market }) => ({ market, profit: '-450', ends: 'liquidation' })) });
     expect(gone?.words).toBe('If everything falls 10%, you’d lose about $900. Of your trades, two would be liquidated.');
+    const some = { way: 'falls', percent: 10, lost: dec('-900')!, unsure: false } as const;
+    expect(everythingWords({ ...some, gone: 1, stops: 2, targets: 1 })).toMatch(
+      / Of your trades, one would be liquidated, two would end at their stop and one at its target\.$/,
+    );
+    expect(everythingWords({ ...some, gone: 1, stops: 0, targets: 2 })).toMatch(
+      /one would be liquidated and two would end at their target\.$/,
+    );
     expect(gone?.figures.at(-1)).toMatchObject({ name: 'If the exchange keeps the rest of the margin', amount: '-1000' });
   });
 });

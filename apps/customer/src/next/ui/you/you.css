@@ -33,23 +33,23 @@
 }
 .you.room {
   & .y-ways {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-height: 120px;
     animation-delay: 0.08s;
   }
   & .y-you {
-    flex: 1 1 auto;
-    min-height: 96px;
+    flex: 0 1 auto;
+    min-height: 200px;
     animation-delay: 0.12s;
   }
   & .y-wrong-pane {
     flex: 0 0 auto;
     animation-delay: 0.16s;
   }
-  /* as tall as there are devices, and never more than half */
+  /* as tall as there are devices, and never more than a third */
   & .y-in {
     flex: 0 1 auto;
-    max-height: 52%;
+    max-height: 34%;
     animation-delay: 0.12s;
   }
   & .y-log {
@@ -379,6 +379,14 @@
   }
   &.did .name {
     color: var(--w3);
+  }
+  &.two {
+    padding-block: 6px;
+    & .name small {
+      display: block;
+      margin: 0;
+      white-space: normal;
+    }
   }
 }
 .you button:is(.y-row, .y-one) {

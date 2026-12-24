@@ -80,7 +80,7 @@ export function useCommand({ plug, go, room, here, away }: Props) {
         [
           'account',
           'Your account',
-          'security safe devices password notices notifications settings profile who is signed in',
+          'security safe devices password notices notifications settings profile who is signed in sub-accounts subaccounts',
           { k: 'account' },
         ],
       ] as [string, string, string, Page][]
@@ -584,7 +584,7 @@ function found(
 
 /** What stays free between the card and the picture that answers, and how narrow the card may get before it lies over it after all. */
 const GAP = 14,
-  LEAST = 330;
+  LEAST = 290;
 export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd: ReturnType<typeof useCommand> }): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
     s = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),

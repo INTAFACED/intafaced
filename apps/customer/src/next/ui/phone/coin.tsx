@@ -1,12 +1,12 @@
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
 import { cmp, neg, toPixel } from '../../base/dec.ts';
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
 import { atExit } from '../../base/exits.ts';
 import { short } from '../../base/format.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Draft } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
-import type { Span } from '../columns/chart.tsx';
+import type { Mark, Span } from '../columns/chart.tsx';
 import { inWallet } from '../columns/can.ts';
 import { Moves, Yours, useMarks } from '../columns/coin.tsx';
 import { Face, Moved, Price, Sign, cash, pct, plain, priced, tone, useAsset, useKnown, useMarket, usePlug } from '../columns/kit.tsx';
@@ -19,6 +19,7 @@ import { Finger } from './finger.tsx';
 import { useOpens, type Any } from './opens.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
+import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
 
 const SPANS: readonly (readonly [Span, string])[] = [
   ['1D', 'Day'],
@@ -40,8 +41,8 @@ const GROUP: Record<string, string> = {
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
     m = useMarket(a?.main),
-    marks = useMarks(a),
     [span, set] = useState<Span>('1D'),
+    [spot] = useState(makeSpot),
     [more, turn] = useState(false),
     open = useOpens(),
     plug = usePlug(),
@@ -158,10 +159,9 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         </div>
         <Risk a={a} at={at} />
         <div className="c-chart">
-          <Finger m={m} marks={marks} span={span}>
-            <PhoneCandles market={a.main} m={m} span={span} marks={marks} height={HIGH} />
-          </Finger>
+          <Picture a={a} market={future} span={span} spot={spot} />
         </div>
+        <There a={a} market={future} spot={spot} />
         <div className="spans">
           <Lens<Span> of={SPANS} on={span} set={set} label="How far back" />
         </div>
@@ -202,11 +202,17 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           </div>
         ) : null}
         <div className="c-bar float">
-          {acts.map(([w, page, k]) => (
-            <button key={w} type="button" className={k ?? ''} onClick={() => go(page)}>
-              {w}
-            </button>
-          ))}
+          <ThereActs
+            a={a}
+            market={future}
+            at={at}
+            spot={spot}
+            or={acts.map(([w, page, k]) => (
+              <button key={w} type="button" className={k ?? ''} onClick={() => go(page)}>
+                {w}
+              </button>
+            ))}
+          />
           <button type="button" className={`dots${more ? ' on' : ''}`} aria-label="More" aria-expanded={more} onClick={() => turn(!more)}>
             {more ? (
               <svg viewBox="0 0 16 16" aria-hidden>
@@ -221,6 +227,18 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         </div>
       </div>
     </>
+  );
+}
+/** The chart with what is his on it, and the price he points at. Only this is drawn again while the finger moves. */
+function Picture({ a, market, span, spot }: { a: Asset; market: string | null; span: Span; spot: Spot }): JSX.Element {
+  const m = useMarket(a.main),
+    own = useMarks(a),
+    at = useSpot(spot),
+    marks = useMemo<readonly Mark[]>(() => (at ? [...own, { price: at, word: '', kind: 'new' }] : own), [own, at]);
+  return (
+    <Finger m={m} marks={marks} span={span} point={spot.set} says={<ThereSays a={a} market={market} spot={spot} />}>
+      <PhoneCandles market={a.main} m={m} span={span} marks={marks} grip height={HIGH} />
+    </Finger>
   );
 }
 /** What may go wrong with his trade here, in words, and the one press that makes it smaller. Nothing is sent before its review. */

@@ -40,6 +40,7 @@ import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
 import { useBox } from './Lines';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
+import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
 import { useFinish } from '../look/finish';
 
@@ -1018,9 +1019,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
   const r = live ? plug.whatIf({ [m.id]: card.price }) : null,
     here = r?.positions.find((p) => p.market === m.id);
   const change = r && a && r.equity !== null ? sub(r.equity, a.equity) : null;
-  const between = (p: Dec) =>
-    now ? (cmp(card.price, now) < 0 ? cmp(p, card.price) >= 0 && cmp(p, now) <= 0 : cmp(p, card.price) <= 0 && cmp(p, now) >= 0) : false;
-  const fills = orders.filter((o) => o.market === m.id && o.kind === 'limit' && o.price && !o.closesOnly && between(o.price));
+  const fills = now ? onTheWay(orders, m.id, now, card.price) : [];
   const fired = here?.ends ?? null,
     ends = fired ? here!.whole : undefined;
   const room = mine?.liquidation && !fired ? div(abs(sub(card.price, mine.liquidation)), card.price, 'half-up') : null;
@@ -1069,13 +1068,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
                 : fills.length + ' of your orders fill on the way'}
             </p>
           )}
-          {fired !== 'liquidation' && (
-            <PointActions
-              row={mine!}
-              price={card.price}
-              waiting={fills.filter((o) => o.side === (mine!.side === 'long' ? 'buy' : 'sell'))}
-            />
-          )}
+          {fired !== 'liquidation' && <PointActions row={mine!} price={card.price} waiting={growing(fills, mine!)} />}
         </>
       )}
       {!mine && positions.is === 'known' && roomy && away && now && <Untaken m={m} at={card.price} now={now} away={away} />}

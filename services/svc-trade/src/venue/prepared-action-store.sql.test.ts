@@ -92,6 +92,43 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     });
   });
 
+  it('lists what one person signed in one market, the newest first, and nobody else', async () => {
+    const store = new SqlPreparedActionStore(db!.sql);
+    const base = prepared('9301', '60000');
+    const one = base.intent as Extract<PreparedVenueAction['intent'], { kind: 'place_order' }>;
+    const put = async (who: string, name: string, minute: number, intent: PreparedVenueAction['intent']) => {
+      const at = new Date(Date.UTC(2026, 11, 24, 12, minute));
+      const key = `order:${who}:market:${name}`;
+      await store.insertOnce(who, key, { ...base, intent, digest: `0x${name}` }, at);
+      await store.signOnce(who, key, { digest: `0x${name}`, signature: '0xsig', signedBy: OWNER }, at);
+    };
+    const other = '11111111-1111-4111-8111-1111111111b9';
+    const several = [
+      { ...one, symbol: 'SOL-PERP' },
+      { ...one, symbol: 'XRP-PERP' },
+    ];
+    await put(USER, 'together', 1, { kind: 'place_orders', orders: several, actionKey: 'together' });
+    await put(USER, 'alone', 2, { ...one, symbol: 'SOL-PERP' });
+    await put(USER, 'elsewhere', 3, { ...one, symbol: 'XRP-PERP' });
+    await put(other, 'theirs', 4, { ...one, symbol: 'SOL-PERP' });
+    const ask = {
+      userId: USER,
+      account: { venueId: base.venueId, owner: OWNER.toUpperCase().replace('0X', '0x'), subAccount: null },
+      symbol: 'SOL-PERP',
+      since: new Date('2026-12-24T12:00:00.000Z'),
+      until: null,
+      kinds: ['place_order', 'place_orders'],
+      limit: 10,
+    } as const;
+    const read = await store.signedInMarket(ask);
+    expect(read.map((row) => row.businessKey.split(':').at(-1))).toEqual(['alone', 'together']);
+    expect(read[0]!.sentAt).toEqual(new Date('2026-12-24T12:02:00.000Z'));
+    expect(await store.signedInMarket({ ...ask, limit: 1 })).toHaveLength(1);
+    const early = await store.signedInMarket({ ...ask, until: new Date('2026-12-24T12:01:30.000Z') });
+    expect(early.map((row) => row.businessKey.split(':').at(-1))).toEqual(['together']);
+    expect(await store.signedInMarket({ ...ask, kinds: ['place_order'] })).toHaveLength(1);
+  });
+
   it("#13295: each order's undiscounted builder fee is kept with the key, read back exactly, and never rewritten", async () => {
     const store = new SqlPreparedActionStore(db!.sql);
     const key = `order:${USER}:sql:fee-bases`;

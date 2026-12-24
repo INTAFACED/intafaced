@@ -43,6 +43,8 @@ export type Page =
       at?: Dec;
       stop?: Dec;
       target?: Dec;
+      /** In dollars, instead of an amount: what it may lose at its stop, which gives its size. Empty: as a share of what they trade with. */ risk?:
+        Dec | '';
     }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
@@ -147,6 +149,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   passkey: { do: 'add passkey' },
   authenticator: { do: 'add authenticator' },
   keys: { do: 'keys' },
+  compromised: { do: 'someone got in' },
 };
 export function pageAt(at: Visit | undefined): Page | null {
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };

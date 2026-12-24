@@ -134,7 +134,10 @@ export interface Account {
   marginUsed: Dec;
   openProfit: Dec;
   today: { change: Dec; share: Dec | null } | null; // share "0.0053" is +0.53 %. The last 24 hours, without deposits and withdrawals
-  /** Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`. */
+  /**
+   * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`. Not there
+   * while a place hasn't answered or doesn't any more: `seen.account` then has the last whole one, with its time.
+   */
   everything?: Dec;
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };

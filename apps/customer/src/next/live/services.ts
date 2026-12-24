@@ -12,6 +12,8 @@ import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueU
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
+import { chosenOf } from './chosen';
+import { keeper } from './kept';
 import { EXCHANGE_AWAY } from './orders/words';
 import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 
@@ -34,6 +36,23 @@ export interface Reading<T> {
 }
 
 const readings = new Map<string, Store<Reading<unknown>>>();
+
+/**
+ * A newer time over the same figures changes nothing anybody can see, and every read brings one every few seconds. So it wakes whoever
+ * watches only this often, and all of them at once. Who asks gets the exact time at any moment: a review or an order judges by that one.
+ */
+export const TIME_ALONE_MS = 10_000;
+const untold = new Set<() => void>();
+let telling: ReturnType<typeof setTimeout> | undefined;
+function tellLater(tell: () => void) {
+  untold.add(tell);
+  telling ??= setTimeout(() => {
+    telling = undefined;
+    const all = [...untold];
+    untold.clear();
+    for (const one of all) one();
+  }, TIME_ALONE_MS);
+}
 
 /**
  * One read of our services, repeated for as long as somebody watches it. The old front's desk uses the same reads under
@@ -65,19 +84,32 @@ export function read<T>(
     watch(onChange) {
       let clock: () => void = () => undefined;
       let of: unknown;
+      let told = readingNow();
+      const tell = () => {
+        untold.delete(tell);
+        told = readingNow();
+        onChange();
+      };
+      const newer = () => {
+        const now = readingNow();
+        if (now === told) return;
+        if (now.data === told.data && now.failure === told.failure) tellLater(tell);
+        else tell();
+      };
       const follow = () => {
         const { data } = one.getSnapshot();
         if (data === of) return;
         of = data;
         clock();
-        clock = clockOf(data as { asOf: string } | null).watch(onChange);
+        clock = clockOf(data as { asOf: string } | null).watch(newer);
       };
       const stop = one.subscribe(() => {
         follow();
-        onChange();
+        tell();
       });
       follow();
       return () => {
+        untold.delete(tell);
         stop();
         clock();
       };
@@ -198,6 +230,17 @@ export const me = derive((get) => {
 export const wallet = createWalletConnection(browserStore());
 export const walletNow: Store<ReturnType<typeof wallet.getState>> = { read: wallet.getState, watch: wallet.subscribe };
 
+const keptChoice = keeper(userId)<string | null>('wallet', null);
+/** The other wallet they chose to trade with on this device, by the name it signs with; null: the one we made. */
+export const choice: Store<string | null> & { set(next: string | null): void } = {
+  read() {
+    const now = keptChoice.read();
+    return 'value' in now ? now.value : null;
+  },
+  watch: keptChoice.watch,
+  set: keptChoice.set,
+};
+
 export const madeWallet = (user: string) =>
   read(
     `next-made-wallet:${user}`,
@@ -224,8 +267,10 @@ export const owner = derive((get): { address: string | null; unknown: boolean } 
   const user = get(userId);
   if (user === null) return { address: null, unknown: get(signIn).restoring };
   // Whatever network it is on: it is the one an order goes out from, and signing asks it to change its network.
-  const { status, address } = get(walletNow);
+  const { status, address, wallets } = get(walletNow);
   if (status === 'connected' && address) return { address: address.toLowerCase(), unknown: false };
+  // Theirs isn't open yet: the money of the one we made isn't what they asked to see.
+  if (chosenOf(wallets, get(choice))) return { address: null, unknown: true };
   const { data } = get(madeWallet(user));
   const own = data?.value.wallet?.address;
   if (own) return { address: own.toLowerCase(), unknown: false };

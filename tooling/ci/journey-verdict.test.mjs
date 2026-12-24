@@ -10,6 +10,7 @@ import {
   passedSteps,
   readReport,
 } from './journey-verdict.mjs';
+import { launchFiles } from '../scripts/journey-shards.mjs';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -196,7 +197,7 @@ test('planted through the verdict itself: a failed step, a lost file, a step wit
 });
 
 // Catches: a launch step, or the reason one waits, leaving the list unseen.
-test('the launch list: 73 journeys, each step numbered once and marked money or not, and four that wait on Hyperliquid', () => {
+test('the launch list: 73 journeys, eight of them after the launch, each step numbered once and marked money or not, and four that wait on Hyperliquid', () => {
   const journeys = journeysAt(fileURLToPath(new URL('../..', import.meta.url)));
   const steps = journeys.flatMap((j) => j.steps.map((s) => ({ key: `${j.id}#${s.n}`, ...s })));
   assert.deepEqual(
@@ -208,4 +209,18 @@ test('the launch list: 73 journeys, each step numbered once and marked money or 
     steps.filter((s) => s.waits).map((s) => s.key),
     ['J-derivatives-07#6', 'J-derivatives-07#7', 'J-derivatives-27#9', 'J-derivatives-27#10'],
   );
+  const later = journeys.filter((j) => j.after === 'launch');
+  assert.equal(
+    later.map((j) => j.id).join(' '),
+    'J-agents-01 J-agents-02 J-agents-08 J-agents-21 J-developer-03 J-developer-05 J-p2p-21 J-wallet-27',
+  );
+  assert.equal(steps.length - later.flatMap((j) => j.steps).length, 487, 'the steps the launch counts');
+  // People can still open those rooms, so main plans their walks, and one that fails, or a step without one, is red.
+  for (const { id, steps: own } of later) {
+    const file = `${id}.pw.mjs`;
+    assert.deepEqual(launchFiles([file]), [file]);
+    const [first, ...rest] = own.map((s) => `${id} #${s.n}`);
+    const got = judgeMain({ report: report(bad(first, file), ...rest.slice(1).map((t) => ok(t, file))), planned: [file], journeys: later });
+    assert.deepEqual([got.failed.map((r) => r.walk), got.untested.includes(`${id}#${own[1].n}`)], [[first], true]);
+  }
 });

@@ -27,6 +27,7 @@ import { moneyWith } from './money/rooms';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
 import { createDoor, type AtDoor } from './door';
+import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
 import { createMoves } from './moves';
@@ -40,7 +41,7 @@ import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
-import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
+import { api, firstStep, madeWallet, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
 import { derive, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
@@ -101,8 +102,19 @@ const who: Live<Who> = derive((get): Known<Who> => {
   if (!('value' in now) || now.value.as === 'visitor' || get(firstStep) === 'verify') return now;
   const { status, address } = get(walletNow);
   if (status !== 'connected') {
-    const one = status === 'disconnected' ? suggested(get) : null;
-    if (!one) return now;
+    if (status !== 'disconnected') return now;
+    const one = suggested(get);
+    if (one === 'choose') {
+      const { wallets } = get(walletNow);
+      return {
+        ...now,
+        value: {
+          ...now.value,
+          blocked: wallets.length > 0 ? 'Say which wallet you trade with.' : 'You have no wallet yet.',
+          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Make your wallet', wallet: true, start: () => take(connect) },
+        },
+      };
+    }
     if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.' } };
     return {
       ...now,
@@ -136,7 +148,7 @@ const opensFirst = (said: Preview): Preview => {
   const now = who.read();
   const next = 'value' in now && now.value.next?.wallet ? now.value.next : null;
   if (!next || !said.problems.some((one) => one.weight === 'stops')) return said;
-  const words = 'Your wallet is not open in this tab yet.';
+  const words = ('value' in now && now.value.blocked) || 'Your wallet is not open in this tab yet.';
   return { ...said, problems: [{ field: 'account', words, weight: 'stops', next }] };
 };
 
@@ -177,6 +189,7 @@ const typed: SayDeps = {
     return 'value' in now ? now.value : null;
   },
   preview: orders.preview,
+  reads: orders.reads,
 };
 const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
 const counted = derive((get): Counted | null => {
@@ -316,7 +329,7 @@ const { remembered, start: remember } = createRemembered({
   },
   venue: (get) => get(venueStatus).up?.venue.id ?? null,
 });
-const seenAccount = remembered('account', money.ownAccount, {
+const seenAccount = remembered('account', money.drawnAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
   fill: (get, now, last) =>
@@ -390,7 +403,18 @@ const plug: Plug = {
   },
   waits: waiting.waits,
   daily: createDaily({ userId, lists, alerts, swap: coins.swap, inbox: createInbox({ api: () => api.read(), userId, own }), ...day.part }),
-  person: createPerson({ api: () => api.read(), userId, own }),
+  person: createPerson({
+    api: () => api.read(),
+    userId,
+    own,
+    changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
+    said: derive((get) => {
+      const user = get(userId);
+      const now = user === null ? null : get(madeWallet(user));
+      return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
+    }),
+    readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
+  }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),
   send(reviewed, underway) {
@@ -412,6 +436,7 @@ const door = createDoor({
   arrive,
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), () => reloadVenueReads(`next-made-wallet:${userId.read()}`)),
+  fromMail: () => takeFromMail(location, (to) => history.replaceState(history.state, '', to)),
 });
 
 /** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */

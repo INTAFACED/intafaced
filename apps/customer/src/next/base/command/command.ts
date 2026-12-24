@@ -496,7 +496,7 @@ export class Command {
     if (
       /^(copy|line|told|save)$/.test(a.do.to) ||
       /^(alias|unword|forget|save|edit|drop|copy)$/.test(a.id) ||
-      /^(step:|money|move:|wish:|waiting:|ready:|hold:|do:(send|move|wait)|more:|look)/.test(r.id)
+      /^(step:|money|move:|wish:|waiting:|ready:|hold:|do:(send|move|wait|use my|clear)|more:|look)/.test(r.id)
     )
       return;
     const t = r.thing;

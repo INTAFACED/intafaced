@@ -35,7 +35,7 @@ export const secondStep = (f: Pick<Facts, 'factors' | 'passkeys'>): 'authenticat
   f.factors.authenticator.on ? 'authenticator' : f.passkeys.secondStep && f.passkeys.passkeys.length > 0 ? 'passkey' : null;
 
 type InSecurity = Pick<Facts, 'factors' | 'methods' | 'passkeys' | 'totp' | 'idle' | 'trusted'>;
-export function security(f: InSecurity): Security {
+export function security(f: InSecurity & Pick<Facts, 'reset'>): Security {
   const second = secondStep(f),
     ways: WayIn[] = [];
   if (f.methods.password) ways.push({ id: 'password', kind: 'password', words: 'Password', added: null, for: ['sign in'] });
@@ -91,7 +91,7 @@ export function security(f: InSecurity): Security {
     knowsDevices: f.trusted.check === 'on',
     lock: { on: false, until: null },
     idle: { seconds: f.idle.own.idleSeconds, range: { from: f.idle.range.minSeconds, to: f.idle.range.maxSeconds } },
-    reset: null,
+    reset: f.reset.waiting ? { until: Date.parse(f.reset.waiting.completesAt) } : null,
     open,
   };
 }
@@ -271,10 +271,21 @@ export function endedAt(key: Pick<OneKey, 'revoked' | 'revokedAt' | 'expiresAt'>
   const ends = time(key.expiresAt);
   return ends !== null && ends <= now ? { at: ends, words: 'Ran out' } : null;
 }
+const AREA: Readonly<Record<string, string>> = {
+  identity: 'your profile',
+  bank: 'your bank',
+  notify: 'your notices',
+  support: 'your letters to us',
+  tax: 'your taxes',
+  campaigns: 'your rewards',
+  ops: 'operations',
+  quant: 'your strategies',
+  p2p: 'your P2P offers',
+};
 /** What a key may do, in words, from the permissions the service wrote on it. */
 export function allowed(scopes: readonly string[]): readonly string[] {
   const more = scopes.filter((one) => !one.endsWith(':read'));
   if (!more.length) return ['only reads'];
   const others = [...new Set(more.filter((one) => one !== 'trade:write').map((one) => one.split(':')[0]!))];
-  return [...(more.includes('trade:write') ? ['places orders'] : []), ...others.map((area) => `makes changes in ${area}`)];
+  return [...(more.includes('trade:write') ? ['places orders'] : []), ...others.map((area) => `changes ${AREA[area] ?? area}`)];
 }

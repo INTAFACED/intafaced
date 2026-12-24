@@ -21,6 +21,7 @@ export function Safe({ go }: { go: Go }): JSX.Element {
     s = useKnown(p?.security),
     st = useKnown(p?.standing),
     d = useKnown(p?.devices),
+    me = useKnown(p?.me),
     now = useNow(30_000),
     why = useWhy('How safe your account is', p?.security, p?.standing);
   if (!s || !st)
@@ -29,7 +30,7 @@ export function Safe({ go }: { go: Go }): JSX.Element {
         <p className="y-say">{why}</p>
       </div>
     );
-  const it = safeOf(s, st, d),
+  const it = safeOf(s, st, d, me?.email ?? null),
     dev = it.device,
     waits = d?.waiting.find((w) => w.until > now);
   if (waits && it.is !== 'now')
@@ -173,6 +174,7 @@ export function Row({
 export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
+    mail = useKnown(p?.me)?.email,
     programs = useKeys();
   if (!s) return <Why what="How you get in" of={[p?.security]} />;
   const has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
@@ -191,6 +193,9 @@ export function Ways({ go }: { go: Go }): JSX.Element {
   };
   return (
     <div className="y-rows">
+      {mail && !mail.proved ? (
+        <Row face="mail" name={mail.shown} more="not confirmed yet" end="Confirm" press={() => go({ do: 'prove email' })} />
+      ) : null}
       {s.ways.map((w) => (
         <Row
           key={w.id}
@@ -241,6 +246,13 @@ export function Ways({ go }: { go: Go }): JSX.Element {
         name="Signed out by itself"
         end={s.idle.seconds ? `after ${spanOf(s.idle.seconds)}` : 'never'}
         press={() => go({ do: 'set idle sign-out' })}
+      />
+      <Row
+        face="what"
+        name="Everything else"
+        more="signing in with a wallet, new recovery codes, closing the account"
+        end="Open"
+        press={() => location.assign('/uc/safe/all')}
       />
     </div>
   );
@@ -311,6 +323,7 @@ export function Keys({ go }: { go: Go }): JSX.Element {
         {list.map((k) => (
           <Row
             key={k.id}
+            className="two"
             face="key"
             name={k.name}
             more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}`}
@@ -498,9 +511,29 @@ export function You({ go }: { go: Go }): JSX.Element {
   return (
     <div className="y-rows">
       <Name go={go} />
+      <Wallet />
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
+      <Row face="under" name="Sub-accounts" end="Open" press={() => location.assign('/uc/sub-accounts#subaccount-list-heading')} />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
     </div>
+  );
+}
+/** The wallet they trade from. What can be done with it stands on a card of its own. */
+function Wallet(): JSX.Element | null {
+  const p = usePlug().person,
+    it = useKnown(p?.wallets);
+  if (!p?.wallets || !p.picking) return null;
+  const { picking } = p,
+    one = it?.here.find((x) => x.used),
+    address = it ? (it.used ?? it.made?.address) : null;
+  return (
+    <Row
+      face="wallet"
+      name="Your wallet"
+      {...(address ? { more: `${address.slice(0, 6)}…${address.slice(-4)}${one && !one.ours ? `, ${one.name}` : ''}` } : {})}
+      end={!it ? '…' : address ? 'Open' : 'Make one'}
+      press={() => picking.set(true)}
+    />
   );
 }
 function Name({ go }: { go: Go }): JSX.Element {

@@ -8,6 +8,7 @@ describe('the form of an order that was typed', () => {
   it('sends that very order', () => {
     const typed = { label: 'Laptop', now: 'the old one', password: 'the new one', handle: 'quiet', reason: 'gone', after: '900' },
       orders: PersonOrder[] = [
+        { do: 'prove email' },
         { do: 'add passkey', label: 'Laptop' },
         { do: 'rename passkey', id: 'key', label: 'Laptop' },
         { do: 'add authenticator' },
@@ -16,6 +17,7 @@ describe('the form of an order that was typed', () => {
         { do: 'change password', now: 'the old one', next: 'the new one' },
         { do: 'renew password', next: 'the new one' },
         { do: 'set idle sign-out', seconds: 900 },
+        { do: 'stop the reset' },
         { do: 'sign out' },
         { do: 'sign out the others' },
         { do: 'sign out device', id: 'one' },

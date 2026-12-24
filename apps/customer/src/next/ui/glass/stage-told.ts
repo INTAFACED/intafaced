@@ -10,7 +10,8 @@ import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug, Trade } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Asked } from './asked.tsx';
-import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, when } from '../columns/kit.tsx';
+import { cash, costOf, day, everyTrade, long, many, marketsBy, pct, plain, priced, seenOf, when } from '../columns/kit.tsx';
+import { hadWords } from '../columns/state.tsx';
 import { isLeft } from '../columns/left.ts';
 import { baseOf, idOf, known, needs, type Need, type Page } from '../columns/trail.ts';
 import { became, spanFrom, told as partsOf } from './since.ts';
@@ -321,10 +322,14 @@ function iHave(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ['Open Money', { k: 'money' }],
     );
   }
+  const drawn = seenOf(plug).account.read(),
+    last = drawn.is === 'old' ? drawn.value.everything : undefined;
   return say(
     account.everything
       ? `You have ${usd(account.everything, false)}`
-      : `You have ${usd(account.equity, false)} in trading. The rest isn’t known now`,
+      : drawn.is === 'old' && last
+        ? `${hadWords(drawn.at)}: ${usd(last, false)}`
+        : `You have ${usd(account.equity, false)} in trading. The rest isn’t known now`,
     [
       ...places.map((p) => says(p.name, usd(p.value, false))),
       ...(account.today ? [gain('Your trading account, in 24 hours', account.today.change)] : []),

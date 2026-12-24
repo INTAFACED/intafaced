@@ -30,10 +30,11 @@ import {
   useMarket,
   usePlug,
   when,
+  seenOf,
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
 import { brought } from '../columns/trade-line.ts';
-import { Did, Why as Said } from '../columns/state.tsx';
+import { Did, useHad, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
 import { Lens } from './parts.tsx';
@@ -178,7 +179,8 @@ export function Everything(): JSX.Element {
   const plug = usePlug(),
     go = useGo(),
     [range, set] = useState<Range>('1W'),
-    a = useKnown(plug.account),
+    a = useKnown(seenOf(plug).account),
+    had = useHad(),
     c = useKnown(plug.change(range, 'everything')),
     points = useKnown(plug.worth(range, 'everything')),
     places = useKnown(plug.money?.places) ?? [],
@@ -208,7 +210,9 @@ export function Everything(): JSX.Element {
       </Head>
       <div className="l-lead">
         <strong>{a?.everything ? cash(a.everything) : '–'}</strong>
-        {made === null ? null : (
+        {had ? (
+          <span>{had}</span>
+        ) : made === null ? null : (
           <span>
             <b className={tone(made.toFixed(2))}>{cash(made.toFixed(2), true)}</b> {UNTIL[range]}
           </span>

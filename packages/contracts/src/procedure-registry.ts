@@ -235,6 +235,7 @@ import * as m_trade_venue_action_procedures from './trade-venue-action-procedure
 import * as m_trade_venue_convert_procedures from './trade-venue-convert-procedures.js';
 import * as m_trade_venue_demo_procedures from './trade-venue-demo-procedures.js';
 import * as m_trade_venue_order_labels_procedures from './trade-venue-order-labels-procedures.js';
+import * as m_trade_venue_own_actions_procedures from './trade-venue-own-actions-procedures.js';
 import * as m_trade_venue_review_procedures from './trade-venue-review-procedures.js';
 
 import type { ProcedureRecord } from './procedure.js';
@@ -1985,6 +1986,8 @@ const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_order_labels_procedures.VENUE_ORDER_LABELS_LIST,
 ];
 
+const part_trade_venue_own_actions_procedures: readonly ProcedureRecord[] = [m_trade_venue_own_actions_procedures.VENUE_OWN_ACTIONS_LIST];
+
 const part_trade_venue_review_procedures: readonly ProcedureRecord[] = [
   m_trade_venue_review_procedures.VENUE_REVIEW_POSITIONS,
   m_trade_venue_review_procedures.VENUE_REVIEW_QUOTE,
@@ -2228,5 +2231,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_venue_convert_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
+  ...part_trade_venue_own_actions_procedures,
   ...part_trade_venue_review_procedures,
 ];

@@ -140,6 +140,10 @@ export function MoneySum({ page }: { page: Extract<Page, { k: 'suremoney' | 'sur
 /** What a move of every price would do, in the same figures as the big line. */
 export function WhatSum({ move }: { move: number }): JSX.Element {
   const plug = usePlug(),
+    owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => h.asset !== 'USDC'),
+    // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
+    bare = owns?.filter((h) => h.value === null) ?? [],
+    unread = !owns || (bare.length > 0 && bare.length === owns.length),
     x = ifAll(plug, readNow(plug), move),
     of = (e: string): string =>
       x.ends
@@ -154,17 +158,19 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     [all, trades] = [Math.round(x.change), Math.round(x.trades)],
     sum = (v: number): string => dollars(v, 0, true);
   useLive(plug.account);
+  useLive((plug.seen ?? plug).holdings);
   return (
     <dl className="a-sum">
-      <Pair name="Everything, before fees" t={tone(String(all))}>
-        {sum(all)}
+      <Pair name="Everything, before fees" t={unread ? '' : tone(String(all))}>
+        {unread ? 'Reading…' : sum(all)}
       </Pair>
       <Pair name="Your trades" t={tone(String(trades))}>
         {sum(trades)}
       </Pair>
-      <Pair name="Your coins" t={tone(String(all - trades))}>
-        {sum(all - trades)}
+      <Pair name="Your coins" t={unread ? '' : tone(String(all - trades))}>
+        {unread ? 'Reading…' : sum(all - trades)}
       </Pair>
+      {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
       {fills ? <Pair name="Fill on the way">{fills}</Pair> : null}

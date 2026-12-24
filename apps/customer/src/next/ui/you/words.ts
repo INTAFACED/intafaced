@@ -1,5 +1,6 @@
 /** What the account room says: how safe somebody is in one sentence, and the words of every change they can make. */
-import type { Device, Devices, PersonOrder, Security, Standing, WayIn } from '../../plug/person.ts';
+import type { Device, Devices, Me, PersonOrder, Security, Standing, WayIn } from '../../plug/person.ts';
+import { dateWords, timeWords } from '../columns/locale.ts';
 import type { Act } from '../columns/trail.ts';
 
 // ---------------------------------------------------------------- how safe
@@ -38,13 +39,20 @@ export const nameOf = (t: Todo, s: Security | null): string =>
         secondWay(s)
       ];
 
-export function safeOf(s: Security, st: Standing | null, d: Devices | null): Safe {
+export function safeOf(s: Security, st: Standing | null, d: Devices | null, mail: Me['email'] = null): Safe {
   const second = secondOf(s),
     has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
     limit = st?.limits[0],
     todo = st?.brokenInto?.todo.filter((x) => !x.done) ?? [],
     unseen = d?.list.find((x) => x.unseen),
     next = s.open[0];
+  if (s.reset)
+    return {
+      is: 'now',
+      title: 'Your second step is being taken away',
+      words: `Somebody asked for it with your password and a code from your mail. Unless you stop it, your authenticator is gone on ${dateWords(s.reset.until, { weekday: 'long', day: 'numeric', month: 'long' })} at ${timeWords(s.reset.until, { hour: '2-digit', minute: '2-digit' })}, and every device is signed out.`,
+      act: { words: 'Stop it', to: { do: 'stop the reset' } },
+    };
   const first = todo[0] ? { words: nameOf(todo[0], s), to: stepOf(todo[0], s) } : null;
   if (st?.is === 'frozen' && first?.to.do === 'change password')
     return {
@@ -68,6 +76,13 @@ export function safeOf(s: Security, st: Standing | null, d: Devices | null): Saf
       act: first,
     };
   if (unseen) return { is: 'now', title: 'Somebody new signed in. Was it you?', words: '', act: null, device: unseen };
+  if (mail && !mail.proved)
+    return {
+      is: 'open',
+      title: 'Confirm your mail address',
+      words: 'New orders wait until you do. We send you 6 digits, and you type them here.',
+      act: { words: 'Send me the code', to: { do: 'prove email' } },
+    };
   if (second) {
     const it = second === 'passkey' ? 'your passkey' : has('passkey') ? 'your authenticator or a passkey' : 'your authenticator';
     return {
@@ -122,6 +137,11 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
     device = d?.list.find((x) => x.id === id),
     here = d?.list.find((x) => x.here && x.signedIn);
   switch (act.do) {
+    case 'prove email':
+      return one('Confirm your mail address', 'Send me the code', () => ({ do: 'prove email' }), {
+        lead: 'With the code we know that the address is yours. Until then new orders wait.',
+        asks: true,
+      });
     case 'renew password':
       return one('Take a new password', 'Send me a code', (v) => ({ do: 'renew password', next: v['password'] ?? '' }), {
         lead: 'We send a code to your mail. Only a password set that way opens your account again, so that nobody can do it who knows the old one.',
@@ -183,6 +203,12 @@ export function deedOf(act: Act, s: Security | null, d: Devices | null, handle: 
     case 'set idle sign-out':
       return one('Sign me out by itself', 'Set it', (v) => ({ do: 'set idle sign-out', seconds: v['after'] ? Number(v['after']) : null }), {
         lead: 'After so long without a touch, a device has to sign in again.',
+      });
+    case 'stop the reset':
+      return one('Stop the reset', 'Stop it', () => ({ do: 'stop the reset' }), {
+        lead: 'Your second step stays as it is. If it wasn’t you who asked, somebody knows your password: take a new one right after.',
+        always: true,
+        next: { words: 'Take a new password', to: { do: 'change password' } },
       });
     case 'sign out':
       return one('Sign out here', 'Sign out', () => ({ do: 'sign out' }), { leaves: 'home', always: true });

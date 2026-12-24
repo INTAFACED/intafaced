@@ -175,6 +175,12 @@
     border-left: 1px solid var(--hair);
     white-space: nowrap;
   }
+  &.beside .a-top .face {
+    display: none;
+  }
+  &.beside h4 {
+    font-size: 14px;
+  }
   &.beside .a-sum {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

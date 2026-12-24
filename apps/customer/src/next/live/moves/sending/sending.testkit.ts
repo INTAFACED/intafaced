@@ -12,6 +12,8 @@ import { rowOf } from './rows';
 import { createSending, gone, outFacts, type Call, type Paid, type Passed, type SendingDeps } from './send';
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
+/** Where Spending takes this person's dollars in. */
+export const TILL = `0x${'5e'.repeat(20)}`;
 export const FRIEND = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed';
 export const DOLLAR = `0x${'11'.repeat(20)}`;
 export const T0 = Date.parse('2026-12-23T02:00:00.000Z');
@@ -61,10 +63,18 @@ export interface Payout {
   status: 'pending' | 'done' | 'failed';
 }
 
-export function world(start: { trading?: string; wallet?: string } = {}) {
+export function world(start: { trading?: string; wallet?: string; spending?: string } = {}) {
   const state = {
     trading: dec(start.trading ?? '1000')! as Scaled,
     wallet: dec(start.wallet ?? '0')! as Scaled,
+    spending: dec(start.spending ?? '0')! as Scaled,
+    /** What Spending keeps of a payment. Null: it doesn't say. */
+    keeps_: '0' as string | null,
+    till: TILL,
+    bank: 'open' as 'open' | 'cut before' | 'cut halfway' | 'cut after' | 'asks who' | 'locked' | 'down',
+    /** How far the network is, and the network that a withdrawal arrives on. */
+    block: 1,
+    outOn: 1,
     gas: 10n ** 18n,
     /** Coins in the wallet that only call themselves a dollar. */
     namesakes: [] as { asset: string; amount: string }[],
@@ -121,6 +131,12 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     sent: [] as { hash: string; units: bigint; count: number; to: string; token: string | null; at: number; failed: boolean }[],
   };
   const seen: VenueDeposit[] = [];
+  /** What Spending paid out, by the id it was asked under, and what it has seen come in. */
+  const bank = {
+    paid: new Map<string, { id: string; amount: string; direction: string; status: 'opening' | 'sent'; deliveryTx: string | null }>(),
+    came: [] as { txHash: string; status: 'pending' | 'available'; amount: Scaled }[],
+    asked: 0,
+  };
   const text = new Map<string, string>();
   const stamp = () => new Date().toISOString();
   const as = <T>(value: T) => ok({ venueId: 'sim', value, asOf: stamp() });
@@ -192,7 +208,15 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       const one = state.shows ? paid.find((each) => each.nonce === row.nonce) : undefined;
       const base = { nonce: row.nonce, asset: 'USDC-PERP', amount: row.amount, destination: row.destination, askedAt: stamp() };
       return one
-        ? [{ ...base, status: one.status, fee: maybe(one.beside), networkFee: maybe(one.networkFee) }]
+        ? [
+            {
+              ...base,
+              ...(one.status === 'done' ? { txHash: word(BigInt(0xeee000) + BigInt(one.nonce)) } : {}),
+              status: one.status,
+              fee: maybe(one.beside),
+              networkFee: maybe(one.networkFee),
+            },
+          ]
         : [{ ...base, status: 'pending' as const, fee: maybe(null), networkFee: maybe(null), unanswered: true as const }];
     }),
     ...elsewhere.map((one) => ({
@@ -212,7 +236,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     fee: maybe(state.beside),
     networkFee: maybe(state.networkFee),
     arrivalSeconds: 300,
-    arrivesOn: { chainId: 1, network: 'Main Net', token: `0x${'11'.repeat(20)}`, tokenDecimals: 6 },
+    arrivesOn: { chainId: state.outOn, network: 'Main Net', token: `0x${'11'.repeat(20)}`, tokenDecimals: 6 },
     fast: state.fast,
   });
   const summaryNow = () => ({
@@ -234,6 +258,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
   const api = {
     call: vi.fn(async (record: { name: string }, input: { actionKey: string; version?: string }) => {
       const { actionKey } = input;
+      if (record.name.startsWith('bank.')) return bankSays(record.name, input as never);
       if (record.name === 'protocol.representation.status') {
         if (state.terms === 'unread') return lost;
         if (state.terms === 'unset') return says('compliance.representation_unset', 'not published');
@@ -257,11 +282,59 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       return ok({ state: 'waiting', detail: null });
     }),
   };
+  interface Ask {
+    moveId: string;
+    amount: string;
+    wallet: string;
+    direction: string;
+    walletSignature: string;
+    stepUpApprovalId?: string;
+  }
+  /** The bank writes a payment down, takes it from its book, and pays it. Under the same id it does each of these once. */
+  function bankSays(name: string, ask: Ask) {
+    if (state.bank === 'down') return lost;
+    if (name === 'bank.ownMoves.message') return ok({ message: `pay ${ask.amount} to ${ask.wallet} for ${ask.moveId}` });
+    if (name === 'bank.ownMoves.list') return ok([...bank.paid.values()]);
+    if (name !== 'bank.ownMoves.toWallet') throw new Error(name);
+    bank.asked += 1;
+    if (ask.wallet !== OWNER) return says('bank.wallet_delivery_unproven', 'another wallet');
+    if (state.bank === 'cut before') return lost;
+    if (state.bank === 'locked') return says('bank.account_locked', 'Your account is locked.');
+    if (state.bank === 'asks who' && !ask.stepUpApprovalId) return says('bank.step_up_missing', 'confirm it');
+    const amount = dec(ask.amount)!;
+    let one = bank.paid.get(ask.moveId);
+    if (one && one.amount !== ask.amount) return says('bank.own_move_conflict', 'other terms');
+    if (!one) {
+      if (amount > state.spending) return says('bank.own_move_above_free', 'TEST partner reports less');
+      bank.paid.set(
+        ask.moveId,
+        (one = { id: ask.moveId, amount: ask.amount, direction: ask.direction, status: 'opening', deliveryTx: null }),
+      );
+      state.spending = sub(state.spending, amount);
+    }
+    if (state.bank === 'cut halfway') return says('bank.partner_reply_lost', 'ask again');
+    if (one.status === 'opening') {
+      Object.assign(one, { status: 'sent', deliveryTx: word(BigInt(0xbbb000 + bank.paid.size)) });
+      state.wallet = add(state.wallet, amount);
+    }
+    return state.bank === 'cut after' ? lost : ok({ ...one });
+  }
+  const tillNow = (rows: Parameters<typeof gone>[1]) => ({
+    coin: 'USDC',
+    may: sub(state.spending, gone('spending', rows, [], Date.now())),
+    fee: state.keeps_ === null ? null : dec(state.keeps_),
+    door: { chainId: 84_532, network: 'Base Sepolia', token: DOLLAR, decimals: 6, address: state.till, blocks: 12 },
+    takes: 60,
+    mined: 5,
+  });
   const node = async (method: string, params: unknown[]): Promise<unknown> => {
+    if (method === 'eth_blockNumber') return word(BigInt(state.block));
     if (method === 'eth_getBalance') return word(state.gas);
     if (method === 'eth_getTransactionCount') return word(BigInt(chain.count));
     if (method === 'eth_getTransactionReceipt') {
       const last = chain.sent.find((one) => one.hash === params[0]);
+      const others = [...[...bank.paid.values()].map((one) => one.deliveryTx), ...listNow().map((one) => 'txHash' in one && one.txHash)];
+      if (!last && others.includes(params[0] as string)) return { status: '0x1', blockNumber: '0x1', logs: [] };
       return last ? { status: last.failed ? '0x0' : '0x1', blockNumber: '0x1', logs: [] } : null;
     }
     if (method === 'eth_call') return word(state.wallet / UNIT);
@@ -306,6 +379,13 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       explorerUrl: null,
     });
     state.trading = add(state.trading, units * UNIT);
+  };
+  /** Spending has seen a payment, and lets it be spent. */
+  const fill = (txHash: string, amount: Scaled, status: 'pending' | 'available') => {
+    const before = bank.came.find((one) => one.txHash === txHash);
+    if (before) before.status = status;
+    else bank.came.push({ txHash, status, amount });
+    if (status === 'available') state.spending = add(state.spending, amount);
   };
   const proofs: { target?: string | undefined; amount?: string | undefined; fields: Record<string, string> }[] = [];
   type Proof = { passkey: true } | { totpCode: string };
@@ -362,7 +442,7 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     },
     removeItem: (key) => void text.delete(key),
   };
-  const place = (where: 'trading' | 'wallet') => ({
+  const place = (where: 'trading' | 'wallet' | 'spending') => ({
     where,
     name: where,
     keptBy: '',
@@ -429,6 +509,10 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
       known: async () => state.known,
       contract: async () => state.contract,
       verified: async () => state.verified,
+      till: async (rows: Parameters<typeof gone>[1]) =>
+        state.bank === 'down' ? { refused: 'x', words: 'Spending is away.' } : tillNow(rows),
+      credits: async () => (state.bank === 'down' ? null : bank.came),
+      pause: async () => undefined,
       passed: async () => (state.lists ? [...state.others, ...chain.sent.filter((one) => !one.failed)] : null),
       glance: {
         purses,
@@ -446,7 +530,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
           may: sub(state.wallet, gone(route(), kept.list(), [], Date.now())),
           gas: { coin: 'ETH', has: state.gas },
         }),
-        places: () => [place('trading'), place('wallet')],
+        till: () => tillNow(kept.list()),
+        places: () => [place('trading'), place('wallet'), place('spending')],
       },
       moved: () => undefined,
       book: () => kept,
@@ -467,6 +552,8 @@ export function world(start: { trading?: string; wallet?: string } = {}) {
     texts,
     text,
     credit,
+    bank,
+    fill,
     kept,
     /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
     tab: () => createSending(deps()),

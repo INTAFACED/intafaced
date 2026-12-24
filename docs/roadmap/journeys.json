@@ -4,6 +4,7 @@
     "title": "Find an agent, check what it may do, and run it once",
     "module": "agents",
     "order": 1,
+    "after": "launch",
     "steps": [
       { "n": 1, "money": false },
       { "n": 2, "money": false },
@@ -19,6 +20,7 @@
     "title": "Set my spending limits and see that a run I cannot pay for never starts",
     "module": "agents",
     "order": 1,
+    "after": "launch",
     "steps": [
       { "n": 1, "money": false },
       { "n": 2, "money": false },
@@ -34,6 +36,7 @@
     "title": "Give an agent an allowance and access I can revoke, and let it place an order I can see",
     "module": "agents",
     "order": 1,
+    "after": "launch",
     "steps": [
       { "n": 1, "money": false },
       { "n": 2, "money": false },
@@ -49,6 +52,7 @@
     "title": "I let my own AI assistant trade on a capped account I can revoke",
     "module": "agents",
     "order": 1,
+    "after": "launch",
     "steps": [
       { "n": 1, "money": false },
       { "n": 2, "money": true },
@@ -696,6 +700,7 @@
     "title": "Create a live trading key with only the permissions it needs",
     "module": "developer",
     "order": 1,
+    "after": "launch",
     "steps": [
       { "n": 1, "money": false },
       { "n": 2, "money": false },
@@ -713,6 +718,7 @@
     "title": "Place an order over the API without ever doubling it",
     "module": "developer",
     "order": 1,
+    "after": "launch",
     "steps": [
       { "n": 1, "money": true },
       { "n": 2, "money": true },
@@ -934,6 +940,7 @@
     "title": "Trade with a contract escrow instead of the ledger escrow",
     "module": "p2p",
     "order": 1,
+    "after": "launch",
     "steps": [
       { "n": 1, "money": true },
       { "n": 2, "money": true },
@@ -1127,6 +1134,7 @@
     "title": "I turn on a post-quantum account, so only my post-quantum signature can move my money out",
     "module": "wallet",
     "order": 2,
+    "after": "launch",
     "steps": [
       { "n": 1, "money": true },
       { "n": 2, "money": false },

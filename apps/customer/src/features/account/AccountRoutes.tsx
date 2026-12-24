@@ -21,7 +21,7 @@ export function AccountRoutes({ path }: { path: string }) {
 function AccountRooms({ path }: { path: string }) {
   const clean = path.split('?')[0];
   if (clean === '/view') return <View />;
-  if (clean === '/uc/safe') return <Security at={securityPart(path.slice(clean.length))} />;
+  if (clean === '/uc/safe' || clean === '/uc/safe/all') return <Security at={securityPart(path.slice(clean.length))} />;
   if (clean === '/uc/safe/post-quantum') return <PostQuantumRoom />;
   if (clean === '/uc/safe/api-keys') return <ApiKeys />;
   if (clean === '/uc/safe/api-keys/new') return <ApiKeyCreate />;

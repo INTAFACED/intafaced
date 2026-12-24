@@ -22,9 +22,29 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin'>, string>> = {
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
 const NEW = '/register';
 const MAKES = new Set([NEW, '/reg', '/invite']);
+/** Every page of the door, at the address it has in today's app. */
+const DOORS: Readonly<Record<string, string>> = {
+  new: NEW,
+  help: '/cannot-sign-in',
+  password: '/findPwd',
+  handle: '/findPwd?at=handle',
+  'second step': '/findPwd?at=second-step',
+  write: '/findPwd?at=locked-out',
+  frozen: '/appeal',
+};
+/** What a link in a mail opens. The door takes what it brings out of the address. */
+const MAILED: Readonly<Record<string, string>> = { '/completePasswordReset': 'password', '/recover-account': 'help' };
+const BACK_IN: Readonly<Record<string, string>> = {
+  handle: 'handle',
+  'second-step': 'second step',
+  'locked-out': 'write',
+  appeal: 'frozen',
+  'recovery-link': 'help',
+};
 const GUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const PARTS: Readonly<Record<string, string>> = {
   'account/security': '/uc/safe',
+  'account/compromised': '/uc/safe/compromised',
   'agents/new': '/agents/new',
   'money/move': '/money/move',
   // The words of shared/move-ask.ts, so that a link from today's app means the same here.
@@ -32,7 +52,7 @@ const PARTS: Readonly<Record<string, string>> = {
   'money/send': '/money/move?do=send',
   'money/withdraw': '/money/move?do=withdraw',
 };
-const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal)(\/|$)/;
+const WAY_IN = /^\/(login|register|reg|invite|findPwd|cannot-sign-in|appeal|completePasswordReset|recover-account)(\/|$)/;
 const ASKED: Readonly<Record<string, string>> = { deposit: 'add', send: 'send', withdraw: 'withdraw' };
 
 /** What this address asks for, in the same words as today's app: both open the same thing. */
@@ -53,8 +73,16 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
   if (path === PATHS.money) return { room: 'money' };
   if (path === PARTS['money/move']) return { room: 'money', part: ASKED[new URLSearchParams(search).get('do') ?? ''] ?? 'move' };
   if (path === PATHS.activity) return { room: 'activity' };
+  if (path === PATHS.account) return { room: 'account' };
+  if (path === PARTS['account/security'])
+    return { room: 'account', part: new URLSearchParams(search).get('at') === 'compromised' ? 'compromised' : 'security' };
+  if (path === PARTS['account/compromised']) return { room: 'account', part: 'compromised' };
   if (path === PATHS.door) return { room: 'door' };
   if (MAKES.has(path)) return { room: 'door', part: 'new' };
+  if (path === DOORS.password) return { room: 'door', part: BACK_IN[new URLSearchParams(search).get('at') ?? ''] ?? 'password' };
+  if (path === DOORS.help) return { room: 'door', part: 'help' };
+  if (path === DOORS.frozen) return { room: 'door', part: 'frozen' };
+  if (MAILED[path]) return { room: 'door', part: MAILED[path] };
   return { room: 'home' };
 }
 
@@ -68,9 +96,17 @@ export function hrefOf(to: Visit): string {
 /** The door, with the way back to where somebody is now. */
 export const signInAt = ({ pathname, search, hash }: Pick<Location, 'pathname' | 'search' | 'hash'>): string =>
   `${PATHS.door}?${new URLSearchParams({ redirect: pathname + search + hash }).toString()}`;
-/** The same door for the other kind of person. Where they were going and who invited them stays in its address. */
-export const otherDoor = ({ pathname, search }: Pick<Location, 'pathname' | 'search'>): string =>
-  (MAKES.has(pathname.replace(/(.)\/+$/, '$1')) ? PATHS.door : NEW) + search;
+/** Another page of the door; none is signing in. Where they were going and who invited them stays in its address. */
+export function otherDoor(part: string | undefined, { pathname, search }: Pick<Location, 'pathname' | 'search'>): string {
+  const to = (part && DOORS[part]) || PATHS.door,
+    [path, asked] = to.split('?'),
+    said = new URLSearchParams(asked),
+    back = new URLSearchParams(search).get('redirect'),
+    invite = inviteIn({ pathname, search });
+  if (back) said.set('redirect', back);
+  if (invite) said.set('invite', invite);
+  return said.size > 0 ? `${path}?${said.toString()}` : path!;
+}
 /** The invitation in this address, or null. */
 export function inviteIn({ pathname, search }: Pick<Location, 'pathname' | 'search'>): string | null {
   const said = new URLSearchParams(search),

@@ -274,14 +274,18 @@ function breakEven({ trades, atEntry }: Open): Finding | null {
  * The first one is what somebody who just arrived reads. The order is what was found on sixty real accounts: most trades have
  * no stop, and hardly any stop has a limit.
  */
-export const foundOpen = (open: Open): Finding[] =>
-  [
+export function foundOpen(open: Open): Finding[] {
+  const stopless = noStop(open);
+  // what the move against them costs is said with it already, in the sentence or right under it
+  const told = stopless?.figures.some((one) => one.in === 'USDC') === true;
+  return [
     nearLiquidation(open),
     weakStop(open, 'late'),
-    noStop(open),
+    stopless,
     ifItMoves(open, true),
     weakStop(open, 'limit'),
     breakEven(open),
-    ifItMoves(open, false),
+    told ? null : ifItMoves(open, false),
     ifEverythingMoves(open),
   ].flatMap((one) => one ?? []);
+}
