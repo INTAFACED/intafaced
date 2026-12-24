@@ -1,0 +1,275 @@
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
+import { pageSize } from '../../base/size';
+import { base, Icon, Pair, useFeed, usePlug, useShell, useStored, val } from './core';
+import { Card, Window } from './Review';
+
+const defaults: Record<string, string> = {
+  'Buy at market': 'B',
+  'Sell at market': 'S',
+  'Buy at limit': 'Shift+B',
+  'Sell at limit': 'Shift+S',
+  'Focus size': 'Shift+Q',
+  'Close market': 'F',
+  'Close half': 'Shift+H',
+  'Reverse position': 'Shift+R',
+  'Close all': 'Shift+F',
+  Settings: ',',
+  Shortcuts: '⌘+/',
+  ...Object.fromEntries(Array.from({ length: 9 }, (_, i) => ['Size ' + (i + 1) * 10 + '%', String(i + 1)])),
+};
+function shortcut(e: KeyboardEvent) {
+  if (e.isComposing || ['Shift', 'Alt', 'Meta', 'Control'].includes(e.key)) return '';
+  return (e.metaKey || e.ctrlKey ? '⌘+' : '') + (e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key.toUpperCase();
+}
+function editing(e: KeyboardEvent) {
+  return (
+    e.repeat ||
+    e.defaultPrevented ||
+    e.isComposing ||
+    !!document.querySelector('.summit dialog[open], .summit :popover-open, .summit [role=menu]') ||
+    (e.target instanceof Element && !!e.target.closest('input,textarea,select,[contenteditable=true],[role=listbox]'))
+  );
+}
+export function Keys() {
+  const [enabled, on] = useStored('keys-enabled', true);
+  const [saved, set] = useStored('keys', defaults),
+    keys = { ...defaults, ...saved };
+  const [rebind, listen] = useState(''),
+    [problem, tell] = useState('');
+  return (
+    <Card title="Shortcuts">
+      <label className="spread">
+        Enable trading keys
+        <input type="checkbox" checked={enabled} onChange={() => on(!enabled)} />
+      </label>
+      {problem && <p className="warn">{problem}</p>}
+      <div className="facts">
+        {Object.entries(keys).map(([action, key]) => (
+          <Pair key={action} name={action}>
+            <button
+              className="shortcut"
+              onClick={() => {
+                listen(action);
+                tell('');
+              }}
+              onBlur={() => listen('')}
+              onKeyDown={(e) => {
+                if (action !== rebind) return;
+                const chord = shortcut(e.nativeEvent);
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.key === 'Escape') {
+                  listen('');
+                  return;
+                }
+                if (!chord) return;
+                if (
+                  e.altKey ||
+                  chord === '⌘+K' ||
+                  chord === '/' ||
+                  e.key === '?' ||
+                  ['TAB', 'ENTER', ' ', 'ESCAPE', 'ARROWUP', 'ARROWDOWN'].includes(chord) ||
+                  (chord.startsWith('⌘+') && action !== 'Shortcuts') ||
+                  Object.entries(keys).some(([k, v]) => k !== action && v === chord)
+                ) {
+                  tell('Choose an unused key without a modifier or with Shift.');
+                  return;
+                }
+                set({ ...keys, [action]: chord });
+                listen('');
+                tell('');
+              }}
+            >
+              <kbd>{rebind === action ? 'Press a key' : key}</kbd>
+            </button>
+          </Pair>
+        ))}
+      </div>
+      <button className="minor" onClick={() => set(defaults)}>
+        Restore defaults
+      </button>
+    </Card>
+  );
+}
+export function DeskKeys() {
+  const { market, review, popup, prepare } = useShell(),
+    p = usePlug(),
+    positions = useFeed(p.positions);
+  const [enabled] = useStored('keys-enabled', true),
+    [saved] = useStored('keys', defaults),
+    keys = { ...defaults, ...saved };
+  const timer = useRef<number | null>(null),
+    [holding, set] = useState<string | null>(null);
+  const stop = useCallback(() => {
+    if (timer.current != null) window.clearTimeout(timer.current);
+    timer.current = null;
+    set(null);
+  }, []);
+  const start = useCallback(
+    (id: string) => {
+      const has = val(p.positions.read())?.some((r) => r.market === id);
+      if (
+        p.mode === 'watching' ||
+        !has ||
+        timer.current != null ||
+        document.querySelector('.summit dialog[open], .summit :popover-open, .summit [role=menu]')
+      )
+        return;
+      set(id);
+      timer.current = window.setTimeout(() => {
+        stop();
+        if (!document.hidden && !document.querySelector('.summit dialog[open], .summit :popover-open, .summit [role=menu]'))
+          review({ do: 'close', market: id, share: '1', kind: 'market', orders: 'cancel' });
+      }, 650);
+    },
+    [p, review, stop],
+  );
+  // The keys, the market and the positions are read when a key is pressed.
+  const down = useEffectEvent((e: KeyboardEvent) => {
+    if (editing(e) || !enabled) return;
+    const chord = shortcut(e),
+      action = Object.keys(keys).find((k) => keys[k] === chord);
+    if (!action || (action !== 'Shortcuts' && (e.ctrlKey || e.altKey || e.metaKey))) return;
+    const id =
+      document.querySelector<HTMLElement>('.summit .chart:hover')?.dataset.market ??
+      document.querySelector<HTMLElement>('.summit .chart:focus-within')?.dataset.market ??
+      market;
+    e.preventDefault();
+    if (action === 'Close market') {
+      start(id);
+      return;
+    }
+    if (action === 'Settings' || action === 'Shortcuts') {
+      popup(action === 'Settings' ? 'settings' : 'keys');
+      return;
+    }
+    if (timer.current != null || p.mode === 'watching') return;
+    if (action === 'Close all') {
+      review({ do: 'close all' });
+      return;
+    }
+    if (action === 'Close half' || action === 'Reverse position') {
+      if (!val(p.positions.read())?.some((r) => r.market === id)) return;
+      review(action === 'Close half' ? { do: 'close', share: '0.5', kind: 'market', market: id } : { do: 'flip', market: id });
+      return;
+    }
+    prepare({ action, market: id });
+  });
+  const keyMap = JSON.stringify(keys);
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => down(e);
+    function release(e: KeyboardEvent) {
+      if (!e.repeat) stop();
+    }
+    window.addEventListener('keydown', press);
+    window.addEventListener('keyup', release);
+    window.addEventListener('blur', stop);
+    document.addEventListener('visibilitychange', stop);
+    return () => {
+      window.removeEventListener('keydown', press);
+      window.removeEventListener('keyup', release);
+      window.removeEventListener('blur', stop);
+      document.removeEventListener('visibilitychange', stop);
+      stop();
+    };
+    // Another market, other keys or a switch lets go of a key that is held.
+  }, [market, keyMap, enabled, start, stop, popup, prepare]);
+  if (p.mode === 'watching' || (!holding && !val(positions)?.some((r) => r.market === market))) return null;
+  return (
+    <button
+      className={'dangerAction ' + (holding ? 'holding warn' : '')}
+      onPointerDown={(e) => {
+        if (e.button === 0) start(market);
+      }}
+      onPointerCancel={stop}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onClick={(e) => {
+        if (!e.detail) review({ do: 'close', market, share: '1', kind: 'market', orders: 'cancel' });
+      }}
+    >
+      {holding
+        ? 'Release to cancel'
+        : (enabled ? 'Hold ' + keys['Close market'] : 'Hold') + ' to review closing ' + base(holding ?? market)}
+    </button>
+  );
+}
+export function KeyGuide() {
+  const { popup } = useShell(),
+    sized = useSyncExternalStore(pageSize.watch, pageSize.read) !== null;
+  const [enabled] = useStored('keys-enabled', true),
+    [saved] = useStored('keys', defaults);
+  const keys = { ...defaults, ...saved };
+  const row = (label: string, chord: string) => (
+    <Pair name={label} key={label}>
+      <kbd>{chord.replace(/Shift ?\+ ?/, '⇧ ').replace('⌘+', '⌘ ')}</kbd>
+    </Pair>
+  );
+  return (
+    <Window title="Shortcuts" kind="keyGuide" close={() => popup(null)}>
+      <div className="keyColumns">
+        <section>
+          <b>Navigate</b>
+          {row('Search', '⌘ K or /')}
+          {row('Next market', '↓')}
+          {row('Previous market', '↑')}
+          {row('Actions in search', '⌘ K')}
+          {row('Use suggestion', 'Tab')}
+          {row('Go back', 'Esc')}
+          {row('Show keys', '?')}
+          {sized && (
+            <>
+              {row('Smaller or bigger', '− =')}
+              {row('First size', '0')}
+            </>
+          )}
+          <b>Change a number</b>
+          {row('One step', '↑ ↓ or wheel')}
+          {row('Ten steps', 'Shift + ↑ ↓')}
+          {row('Drag the label', '← →')}
+          {row('Thousands', '2k')}
+          {row('Available', '0.5%')}
+          {row('Calculate', '=1000/3')}
+        </section>
+        <section>
+          <b>Trading {enabled ? '' : '· Off'}</b>
+          {Object.entries(keys)
+            .filter(([name]) => !name.startsWith('Size '))
+            .map(([name, k]) => row(name, name === 'Close market' ? 'Hold ' + k : k))}
+          {row('Move stop on focused position', 'S')}
+          {row('Stop to break-even', 'E')}
+          {row('Review order', 'Enter')}
+          <small>Each order opens for review.</small>
+        </section>
+        <section>
+          <b>Size {enabled ? '' : '· Off'}</b>
+          {Object.entries(keys)
+            .filter(([name]) => name.startsWith('Size '))
+            .map(([name, k]) => row(name, k))}
+          <button className="minor" onClick={() => popup('keys')}>
+            Change keys <Icon name="right" size={12} />
+          </button>
+        </section>
+        <section>
+          <b>Boxes</b>
+          {row('Find a box', '⌥ arrows')}
+          {row('Move a box', '⌥ ⇧ arrows')}
+          {row('Resize width', '⌥ [ ]')}
+          {row('Resize height', '⌥ ⇧ [ ]')}
+          {row('Fill desk', '⌥ Enter')}
+          {row('Next tab', '⌥ T')}
+          {row('Box menu', '⌥ M')}
+          {row('Add a box', '⌥ N')}
+          {row('Duplicate', '⌥ D')}
+          {row('Close box', '⌥ W')}
+          {row('Pop out', '⌥ O')}
+          {row('Switch desk', '⌥ 1–9')}
+          {row('Save as', '⌥ S')}
+          {row('Back from a trade', '⌥ B')}
+          {row('Undo layout', '⌥ Z')}
+          {row('Redo layout', '⌥ ⇧ Z')}
+        </section>
+      </div>
+    </Window>
+  );
+}

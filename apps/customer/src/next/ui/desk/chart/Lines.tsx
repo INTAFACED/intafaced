@@ -1,0 +1,104 @@
+// The small lines of watchlist and account, and what measures a box.
+import { memo, useId, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import type { Candle, MarketId, Point, Step } from '../../../plug';
+import { State, useFeed, usePlug, val } from '../core';
+
+export function useBox<T extends Element>(ref: RefObject<T | null>) {
+  const [box, set] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    set({ w: el.clientWidth, h: el.clientHeight });
+    const observer = new ResizeObserver((entries) => {
+      const r = entries[0]!.contentRect;
+      set({ w: Math.round(r.width), h: Math.round(r.height) });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return box;
+}
+
+export function useBars(id: MarketId, step: Step) {
+  const plug = usePlug();
+  const source = useMemo(() => plug.candles(id, step), [plug, id, step]);
+  return [useFeed(source), source] as const;
+}
+
+/** A small line beside a day's change wears that change's colour: green next to a red figure reads as a mistake. */
+export const trendInk = (change: string | null | undefined) =>
+  change == null ? undefined : Number(change) < 0 ? 'var(--down)' : 'var(--up)';
+export function Spark({
+  points,
+  fill = false,
+  marker = false,
+  color,
+}: {
+  points: readonly (Candle | Point)[];
+  fill?: boolean;
+  marker?: boolean;
+  color?: string;
+}) {
+  const key = useId();
+  const v = points.map((p) => ('v' in p && !('c' in p) ? p.v : p.c));
+  if (!v.length) return <span className="muted">Unknown</span>;
+  const hi = Math.max(...v),
+    lo = Math.min(...v);
+  const ys = v.map((n) => (hi === lo ? 50 : 92 - (84 * (n - lo)) / (hi - lo)));
+  const path = ys.map((n, i) => (i ? 'L' : 'M') + ((i * 100) / Math.max(1, ys.length - 1)).toFixed(3) + ' ' + n.toFixed(2)).join('');
+  const ink = color ?? (v[0]! <= v[v.length - 1]! ? 'var(--up)' : 'var(--down)');
+  return (
+    <svg
+      className="spark"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      aria-label={v.length < 2 ? 'Single observation' : v[0]! <= v[v.length - 1]! ? 'Rising trend' : 'Falling trend'}
+      style={{ color: ink }}
+    >
+      {fill && (
+        <>
+          <defs>
+            <linearGradient id={key} x2="0" y2="1">
+              <stop stopColor="currentColor" stopOpacity=".2" />
+              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={path + 'V100H0Z'} fill={'url(#' + key + ')'} />
+        </>
+      )}
+      <path
+        d={path}
+        fill="none"
+        stroke="currentColor"
+        vectorEffect="non-scaling-stroke"
+        strokeWidth={marker ? 1.65 : 1.15}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      {(marker || v.length === 1) && (
+        <path
+          d={'M' + (v.length === 1 ? 0 : 100) + ' ' + ys.at(-1) + 'h.001'}
+          vectorEffect="non-scaling-stroke"
+          stroke="currentColor"
+          strokeLinecap="round"
+          strokeWidth="6"
+        />
+      )}
+    </svg>
+  );
+}
+export const Trend = memo(function Trend({ id, step = '1h', count = 25 }: { id: MarketId; step?: Step; count?: number }) {
+  const [state] = useBars(id, step);
+  const bars = val(state);
+  return (
+    <span className={'trend' + (bars?.length ? '' : ' wait')} title={state.is === 'old' ? 'Recorded trend' : undefined}>
+      {bars?.length ? (
+        <Spark points={bars.slice(-count)} />
+      ) : (
+        <span className="screenOnly">
+          <State of={state} />
+        </span>
+      )}
+    </span>
+  );
+});

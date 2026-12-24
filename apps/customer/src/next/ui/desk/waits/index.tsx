@@ -1,0 +1,393 @@
+/** Orders that wait for the market: what one will do while it is typed, its row in the open orders, and the line when it has happened. */
+import { toPixel } from '../../../base/dec.ts';
+import { atStop, atTarget } from '../../../base/exits.ts';
+import { still } from '../../../base/still';
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import type { Danger, Draft, Live, Preview, Step } from '../../../plug';
+import type { Leaving, Wait, WaitLook, When } from '../../../plug/waits';
+import { countdown } from '../../../base/format';
+import {
+  base,
+  Buffered,
+  cash,
+  clock,
+  day,
+  Icon,
+  Pair,
+  price,
+  tone,
+  Tool,
+  units,
+  useFeed,
+  useMarket,
+  useNow,
+  usePlug,
+  useQuote,
+  useShell,
+  val,
+} from '../core';
+import { useBars } from '../chart';
+import { ticketDraft, typedWait } from './typed';
+import './waits.css';
+
+const none: Live<readonly Wait[]> = still({ is: 'known', value: [], at: 0 });
+const LENGTH = { '5m': '5 min', '15m': '15 min', '1h': 'Hour', '4h': '4 h', '1d': 'Day' } as const;
+/** "Hour closes below", "Falls to": what it waits for, in the words of a table. */
+export const waitsOn = (w: When) =>
+  w.is === 'touch' ? (w.way === 'up' ? 'Rises to' : 'Falls to') : `${LENGTH[w.step]} closes ${w.way === 'up' ? 'above' : 'below'}`;
+const big = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
+/** Those that still wait or are ready, the ready ones first. */
+export function useWaits() {
+  const all = val(useFeed(usePlug().waits ?? none));
+  return useMemo(
+    () => (all ?? []).filter((w) => w.state !== 'over').sort((a, b) => +(b.state === 'ready') - +(a.state === 'ready') || b.at - a.at),
+    [all],
+  );
+}
+
+/** The last candles, the line it waits at, and the candle it waits for. */
+function Candles({ market, when }: { market: string; when: When }) {
+  const step: Step = when.is === 'close' ? when.step : '1h',
+    bars = val(useBars(market, step)[0])?.slice(-34),
+    q = val(useQuote(market)),
+    m = useMarket(market);
+  const W = 372,
+    H = 132,
+    right = 62,
+    line = toPixel(when.price),
+    room = 9.1;
+  if (!bars?.length) return <div className="waitChart" />;
+  const lo0 = Math.min(line, ...bars.map((b) => b.l)),
+    hi0 = Math.max(line, ...bars.map((b) => b.h)),
+    pad = (hi0 - lo0) * 0.09 || 1,
+    lo = lo0 - pad,
+    hi = hi0 + pad;
+  const y = (p: number) => Math.round(((hi - p) / (hi - lo)) * (H - 4)) + 2.5,
+    x = (i: number) => W - right - 6 - (bars.length - i) * room;
+  const last = bars.at(-1)!,
+    ly = y(line),
+    now = q ? toPixel(q.mark) : last.c,
+    ny = y(now),
+    beyond = when.way === 'up' ? now > line : now < line;
+  // The two figures at the right never lie on each other.
+  const apart = Math.abs(ly - ny) < 15 ? ((ly <= ny ? -1 : 1) * (15 - Math.abs(ly - ny))) / 2 : 0;
+  return (
+    <svg className="waitChart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${base(market)} with a line at ${price(when.price, m)}`}>
+      <rect
+        className={'zone ' + (when.way === 'up' ? 'over' : 'under')}
+        x="0"
+        width={W - right}
+        y={when.way === 'up' ? 0 : ly}
+        height={when.way === 'up' ? ly : H - ly}
+      />
+      {when.is === 'close' && <rect className="awaited" x={x(bars.length - 1) - 1.5} width={room + 1} y="0" height={H} rx="2" />}
+      {bars.map((b, i) => {
+        const up = b.c >= b.o,
+          top = y(Math.max(b.o, b.c)),
+          foot = y(Math.min(b.o, b.c)),
+          mid = x(i) + 3.5;
+        return (
+          <g key={b.t} className={(up ? 'rise' : 'fall') + (i === bars.length - 1 ? ' open' : '')}>
+            <path d={`M${mid} ${y(b.h)}V${y(b.l)}`} />
+            <rect x={x(i) + 0.5} width="6" y={top} height={Math.max(1, foot - top)} />
+          </g>
+        );
+      })}
+      <path className="at" d={`M0 ${ly}H${W - right}`} />
+      <text className={'now' + (beyond ? ' beyond' : '')} x={W - 2} y={ny - apart + 4}>
+        {price(q?.mark ?? String(last.c), m)}
+      </text>
+      <text className="goal" x={W - 2} y={ly + apart + 4}>
+        {price(when.price, m)}
+      </text>
+    </svg>
+  );
+}
+function Closes({ at, wide }: { at: number; wide?: boolean }) {
+  const now = useNow();
+  return (
+    <>
+      {wide ? 'This candle closes in ' : ''}
+      {countdown(at, now)}
+    </>
+  );
+}
+/** What it does, in figures; the engine worked every one of them out. */
+function Does({ does, market }: { does: Preview; market: string }) {
+  const m = useMarket(market),
+    out = does.effect === 'closes' || does.effect === 'shrinks';
+  return (
+    <>
+      {does.size && (
+        <Pair name={out ? 'Closes' : 'Size'}>
+          {units(does.size)} {base(market)}
+        </Pair>
+      )}
+      {does.earns ? (
+        <Pair name="Result">
+          <b className={tone(does.earns.amount)}>{cash(does.earns.amount, true)}</b>
+        </Pair>
+      ) : null}
+      {!out && does.value && <Pair name="Value">{cash(does.value)}</Pair>}
+      {!out && atStop(does) != null && (
+        <Pair name={does.exits?.stop ? 'At stop ' + price(does.exits.stop, m) + ' · est.' : 'At stop'}>
+          <b className={tone(atStop(does))}>{cash(atStop(does), true)}</b>
+        </Pair>
+      )}
+      {!out && does.ifTarget != null && (
+        <Pair name={does.exits?.target ? 'At target ' + price(does.exits.target, m) + ' · est.' : 'At target'}>
+          <b className={tone(atTarget(does))}>{cash(atTarget(does), true)}</b>
+        </Pair>
+      )}
+      {does.fee != null && <Pair name="Fee">{cash(does.fee)}</Pair>}
+    </>
+  );
+}
+/** Under the line in ⌘K: before Enter everybody sees what will happen, and where. */
+export function WaitCard({ look }: { look: WaitLook }) {
+  useLayoutEffect(() => {
+    typedWait.set(look);
+  }, [look]);
+  useEffect(() => () => typedWait.set(null), []);
+  if (!look.when || !look.market) return null;
+  const { when, market } = look;
+  return (
+    <div className="waitCard">
+      <Candles market={market} when={when} />
+      <div className="waitDoes">
+        <div className="waitHead">
+          <b>{base(market)}</b>
+          <span>
+            {waitsOn(when)} {price(when.price, undefined)}
+          </span>
+        </div>
+        {look.does ? <Does does={look.does} market={market} /> : look.act && look.effect ? <p>{look.effect}</p> : null}
+        <small>
+          {look.closes ? <Closes at={look.closes} wide /> : 'At the trigger'}
+          <br />
+          Until {day(look.until)} {clock(look.until)}, while this page is open
+        </small>
+      </div>
+      {look.warns && <p className="warn">{look.warns}</p>}
+    </div>
+  );
+}
+
+/** In the table of the open orders, in its own columns. */
+export function WaitRow({ wait: w }: { wait: Wait }) {
+  const p = usePlug(),
+    { market, go, popup, review, tell } = useShell(),
+    m = useMarket(w.market),
+    ready = w.state === 'ready',
+    out = w.does?.effect === 'closes' || w.does?.effect === 'shrinks';
+  const drop = () =>
+    void p.waits?.drop(w.id).then((r) => {
+      if (r.words) tell(r.words, !('refused' in r));
+    });
+  return (
+    <tr className={'waitRow' + (market === w.market ? ' selected' : '')} data-state={w.state} title={`When ${w.words}, ${w.act}`}>
+      <td>
+        <button onClick={() => go('desk', w.market)}>
+          <b>{base(w.market)}</b>
+        </button>
+      </td>
+      <td className="waitAct">
+        {w.draft ? big(w.act) : 'Tell me'}
+        {w.does?.earns && <span className={tone(w.does.earns.amount)}> {cash(w.does.earns.amount, true)}</span>}
+      </td>
+      <td>
+        {ready ? <b className="warn">Ready</b> : waitsOn(w.when)}
+        {!ready && w.closes ? (
+          <small>
+            {' '}
+            <Closes at={w.closes} />
+          </small>
+        ) : null}
+      </td>
+      <td>
+        {ready ? (
+          price(w.happened!.price, m)
+        ) : (
+          <button title="Change its price" onClick={() => popup('search', 'waiting ' + base(w.market))}>
+            {price(w.when.price, m)} <Icon name="edit" size={11} />
+          </button>
+        )}
+      </td>
+      <td>{w.does?.size ? units(w.does.size) : '–'}</td>
+      <td>–</td>
+      <td>{w.draft ? (out ? 'Yes' : 'No') : '–'}</td>
+      <td>{clock(w.at)}</td>
+      <td>
+        {ready && w.draft ? (
+          <button className="waitGo" onClick={() => review(w.draft!)}>
+            Review
+          </button>
+        ) : (
+          <span className="waitMode">{w.mode === 'send' ? 'Sends itself' : w.draft ? 'Asks you' : ''}</span>
+        )}
+        <Tool name="close" label={ready ? 'Let it pass' : 'Take away'} click={drop} />
+      </td>
+    </tr>
+  );
+}
+
+/** It has happened: one line that says so, with what was asked for ready behind Enter. */
+export function useReady() {
+  const all = useWaits(),
+    first = all.find((w) => w.state === 'ready' && w.draft);
+  return { first, more: all.filter((w) => w.state === 'ready' && w.draft).length - 1 };
+}
+export function Ready({ wait: w, more }: { wait: Wait; more: number }) {
+  const p = usePlug(),
+    { review, tell, asking } = useShell(),
+    ref = useRef<HTMLDivElement>(null);
+  const drop = () =>
+      void p.waits?.drop(w.id).then((r) => {
+        if (r.words) tell(r.words, !('refused' in r));
+      }),
+    send = () => review(w.draft!);
+  const now = useRef({ drop, send });
+  now.current = { drop, send };
+  useEffect(() => {
+    if (asking) return;
+    const key = (e: KeyboardEvent) => {
+      if (
+        (e.key !== 'Enter' && e.key !== 'Escape') ||
+        e.defaultPrevented ||
+        e.repeat ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey ||
+        document.querySelector('.summit dialog[open], .summit :popover-open')
+      )
+        return;
+      // Enter belongs to whatever button or field somebody stands on.
+      if (
+        e.target instanceof Element &&
+        e.target.closest('input,select,textarea,canvas,button,a,[role=button],[role=slider]') &&
+        !ref.current?.contains(e.target)
+      )
+        return;
+      if (e.key === 'Enter' && e.target instanceof Element && e.target.closest('button')) return;
+      e.preventDefault();
+      if (e.key === 'Enter') now.current.send();
+      else now.current.drop();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [asking]);
+  const h = w.happened!;
+  return (
+    <div className="after waitReady" role="status" aria-label={h.words} ref={ref}>
+      <div className="afterWords">
+        <span>
+          <b>{h.words}</b> <small>{h.late ? `${day(h.at)} ${clock(h.at)}, while you were away` : clock(h.at)}</small>
+        </span>
+        {w.why && <span>{w.why}</span>}
+        {w.does?.earns && (
+          <span>
+            Now it brings <b className={tone(w.does.earns.amount)}>{cash(w.does.earns.amount, true)}</b>
+          </span>
+        )}
+        {more > 0 && <span className="muted">{more} more</span>}
+      </div>
+      <button className="waitGo" onClick={send}>
+        {big(w.act)} <kbd>↵</kbd>
+      </button>
+      <button className="afterDone" aria-label="Let it pass" onClick={drop}>
+        Let it pass <kbd>Esc</kbd>
+      </button>
+    </div>
+  );
+}
+
+/** "Can I walk away?" and what stands at the exchange when the last page closes. The repair is here only when no line below has it. */
+const nothing: Live<Leaving | null> = still({ is: 'known', value: null, at: 0 });
+export function LeavingLine() {
+  const p = usePlug(),
+    { review } = useShell(),
+    l = val(useFeed<Leaving | null>(p.leaving ?? nothing)),
+    all = useFeed(p.dangers);
+  if (!l) return null;
+  const w = l.walk,
+    d = w ? w.fix : l.fix,
+    there = w && d && 'market' in d && val(all)?.some((x) => x.fix?.do === d.do && 'market' in x.fix && x.fix.market === d.market);
+  return (
+    <div className="leaving">
+      <h4>{w ? 'Can I walk away?' : 'When you close this page'}</h4>
+      {w && (
+        <p role="status">
+          <b className={w.is === 'go' ? 'pos' : 'warn'}>{w.words}.</b> {w.line}
+        </p>
+      )}
+      <p className={w && 'muted'}>{w ? l.words.replace(/ ?[^.]* (?:has|have) no stop\.$/, '') : l.words}</p>
+      {d && !there && p.mode !== 'watching' && (
+        <button className="minor" onClick={() => review(d)}>
+          {'market' in d && d.market
+            ? `${d.do === 'protect' ? 'Review a stop' : 'Review closing half'} for ${base(d.market)}`
+            : 'Review cancelling'}
+        </button>
+      )}
+    </div>
+  );
+}
+
+const fixes = (d: Draft) => (d.do === 'protect' ? 'Set a stop' : d.do === 'close' ? (d.share === '1' ? 'Close' : 'Close half') : 'Review');
+/** Everything that is open and the trade in the ticket, the worst first. Each line has its one figure and, where one press helps, that press. */
+export function RiskList() {
+  const p = usePlug(),
+    { review, go } = useShell(),
+    s = useFeed(p.dangers),
+    draft = useSyncExternalStore(ticketDraft.watch, ticketDraft.read);
+  const list: readonly Danger[] | undefined = val(s) && draft && p.mode !== 'watching' && p.dangersWith ? p.dangersWith(draft) : val(s);
+  // The card says once that a stop's figure is an estimate; on six lines the same words hide the figures.
+  const same = ' if filled at the stop',
+    once = !!list?.some((d) => d.words.includes(same));
+  return (
+    <>
+      <LeavingLine />
+      <Buffered of={s}>
+        {once && <small className="muted">Estimated · stops filled at their price</small>}
+        {list?.length ? (
+          <div className="hurts">
+            {list.map((d, i) => {
+              // "BTC 2% lower: −$4,201, 42% of your account": the figure is what the eye should land on.
+              const parts = d.words
+                .replace(same, '')
+                .replace(/≈(?=[−$])/g, '')
+                .split(d.kind === 'weekend' ? /(\$[\d.,]*\d)/ : /(−\$[\d.,]*\d)/);
+              return (
+                <div
+                  className="hurt"
+                  key={d.kind + d.market + (d.draft ?? '') + i}
+                  data-first={d.kind === 'near liquidation' || d.kind === 'late stop' || undefined}
+                >
+                  <button className="hurtWords" disabled={!d.market} onClick={() => go('desk', d.market!)}>
+                    {parts.map((x, k) =>
+                      k % 2 ? (
+                        <b key={k} className="neg">
+                          {x}
+                        </b>
+                      ) : (
+                        <span key={k}>{x}</span>
+                      ),
+                    )}
+                  </button>
+                  {d.fix && p.mode !== 'watching' && (
+                    <button className="minor" onClick={() => review(d.fix!)}>
+                      {fixes(d.fix)}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p>Nothing is open.</p>
+        )}
+      </Buffered>
+    </>
+  );
+}
