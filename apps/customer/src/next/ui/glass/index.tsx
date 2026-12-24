@@ -94,7 +94,9 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
     },
   );
   const visit = useCallback(
-    (r: Room | 'desk'): void => {
+    (r: Room | 'desk' | 'door'): void => {
+      // The door lies over the room they are in, which stays as it is.
+      if (r === 'door') return leave?.({ room: 'door' });
       set([]);
       if (r === 'desk') leave?.({ room: 'desk' });
       else if (r !== 'account' && leave && elsewhere?.({ room: r })) leave({ room: r });
@@ -104,7 +106,7 @@ export default function Glass({ plug, leave, at, ahead, href, elsewhere, out, un
   );
   const would = useMemo(() => new Would(), []),
     asks = useSyncExternalStore(would.watch, () => !!would.read());
-  const cmd = useCommand({ plug, go: (p) => open('home', 0, '', p), room: visit, here: () => null, ...(leave ? { away: leave } : {}) });
+  const cmd = useCommand({ plug, go: (p) => open('home', 0, '', p), room: visit, here: () => null });
   const house = useMemo<House>(
     () => ({
       plug,

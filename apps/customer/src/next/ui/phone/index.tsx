@@ -71,7 +71,9 @@ function begin(at: Visit | undefined): { room: Room; page: Page | null; first: R
     return { room: kept.room, page: pressed && !there ? pressed : over, first: kept.first, have: kept.phone };
   }
   const room = at?.room === 'markets' || at?.room === 'money' || at?.room === 'activity' ? at.room : 'home';
-  return { room, page: pageAt(at), first: room, have: 0 };
+  // The desk needs a big screen: a link to a market of it, as notices carry, opens that coin's page here.
+  const page = at?.room === 'desk' && at.market ? ({ k: 'coin', id: at.market } as const) : pageAt(at);
+  return { room, page, first: room, have: 0 };
 }
 
 export default function Phone({ plug, at, leave, out, href, elsewhere, under = false }: ProductProps): JSX.Element {

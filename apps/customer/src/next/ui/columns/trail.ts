@@ -6,6 +6,7 @@ import { plain as bare } from '../../base/dec.ts';
 import { isHeard, isLeft } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
 import type { Visit } from '../../base/house.ts';
+import { laterOf, type Later } from '../../base/later.ts';
 import type { Dec, Draft, Known, MarketId, Outcome, Plug, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { MoneyDraft, SaleAsk, Where } from '../../plug/money.ts';
@@ -52,7 +53,8 @@ export type Page =
   | { k: 'share'; market: MarketId }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
-  | { k: 'told'; words: string; good: boolean }
+  /** `title`: what it is about, where nothing was done. */
+  | { k: 'told'; words: string; good: boolean; title?: string }
   /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
   | { k: 'lost'; market: MarketId; since: number; words: string }
   /** One trade from its first order until it is flat. `id` null: the one that is open there, else the last one. */
@@ -159,7 +161,11 @@ const ACTS: Readonly<Record<string, Act>> = {
   telling: { do: 'telling' },
   compromised: { do: 'someone got in' },
 };
+/** The sentence for what isn't here yet. */
+export const laterPage = (x: Later): Page => ({ k: 'told', good: true, ...x });
 export function pageAt(at: Visit | undefined): Page | null {
+  const later = at?.room === 'home' ? laterOf(at.part) : null;
+  if (later) return laterPage(later);
   if (at?.room === 'account') return { k: 'account', ...(at.part && ACTS[at.part] ? { act: ACTS[at.part]! } : {}) };
   if (at?.room === 'coin' && at.part) return { k: 'coin', id: at.part };
   if (at?.room === 'deal' && at.market) return { k: 'deal', market: at.market, id: at.part ?? null };

@@ -13,7 +13,7 @@ import { openAgainAt } from './base/open-again';
 import { openSize } from './base/size';
 import { useLive } from './base/use-live';
 import { openWay, type Way } from './desk-way';
-import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt } from './places';
+import { backFrom, behind, doorBefore, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt, whereIs } from './places';
 import type { Live, Plug } from './plug';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
@@ -215,8 +215,8 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
     (to: Visit) => {
       // It leads back to where they are now.
       if (to.room === 'door') return go(to, () => history.pushState(null, '', signInAt(location)));
-      if (!drawn(to)) return location.assign(hrefOf(to));
-      go(to, () => history.pushState(null, '', hrefOf(to)));
+      const at = whereIs(to);
+      go(at, () => history.pushState(null, '', hrefOf(at)));
     },
     [go],
   );

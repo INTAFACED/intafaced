@@ -21,7 +21,8 @@ import { Command, type Place, type Row as Found } from '../../base/command/index
 import type { MarketId, Plug } from '../../plug.ts';
 import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
-import { baseOf, coinOf, idOf, known, pageAt, repairs, type Page } from '../columns/trail.ts';
+import { laterOf, laterPlaces } from '../../base/later.ts';
+import { baseOf, coinOf, idOf, known, laterPage, pageAt, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf, understood } from '../glass/asked.tsx';
 import { GoIs } from '../glass/read-told.tsx';
 import { Track } from '../glass/parts.tsx';
@@ -87,7 +88,7 @@ export function Dock({
       [
         ['worth', 'Everything you have', 'total worth balance account money', { k: 'worth' }],
         ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
-        ['activity', 'Activity', 'history trades what happened', { k: 'activity' }],
+        ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
         ['markets', 'Markets', 'prices coins', { k: 'markets' }],
         ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
         ['people', 'Send money', 'pay transfer', { k: 'people' }],
@@ -98,7 +99,7 @@ export function Dock({
         [
           'account',
           'Your account',
-          'security safe devices password notices notifications settings profile who is signed in sub-accounts subaccounts',
+          'security safe devices password api keys programs alerts notices notifications settings profile who is signed in',
           { k: 'account' },
         ],
       ] as [string, string, string, Page][]
@@ -115,6 +116,7 @@ export function Dock({
         turn(true);
       },
     });
+    places.push(...laterPlaces((it) => to(laterPage(it))));
     const c = new Command(plug, {
       tells: true,
       owns: true,
@@ -133,14 +135,10 @@ export function Dock({
         else if (v.room === 'account') to(pageAt(v) ?? { k: 'account' });
         else if (v.room === 'money') to({ k: 'worth' });
         else if (v.room === 'activity' || v.room === 'markets') to({ k: v.room });
-        else if (v.room !== 'desk' && v.room !== 'home' && house.current.leave) house.current.leave(v);
-        else
-          to({
-            k: 'told',
-            words:
-              v.room === 'desk' ? 'The desk needs a big screen. Here you trade from each coin’s own page.' : 'This has no page here yet.',
-            good: false,
-          });
+        else if (v.room === 'desk')
+          to({ k: 'told', words: 'The desk needs a big screen. Here you trade from each coin’s own page.', good: false });
+        else if (v.room === 'door') house.current.leave?.(v);
+        else to(laterPage(laterOf(v.room) ?? laterOf('nothing')!));
       },
     });
     const lead = (r: Found | undefined): Page | null => {
