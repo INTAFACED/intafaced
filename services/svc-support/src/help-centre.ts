@@ -2,17 +2,13 @@ import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type {
   SupportHelpCentre,
-  SupportHelpCentreChange,
   SupportHelpCentreField,
-  SupportHelpCentreLanguage,
   SupportHelpCentreSetInput,
   SupportHelpCentreTranslation,
   SupportHelpCentreTranslationList,
   SupportHelpCentreTranslationState,
   SupportKbAudience,
-  SupportKbViewer,
 } from '@intafaced/contracts';
-import { kbAudienceVisibleTo } from '@intafaced/contracts/support';
 import {
   SUPPORT_HELP_CENTRE_LIST_LIMIT_MAX,
   SUPPORT_HELP_CENTRE_SETTING_INVALID,
@@ -142,25 +138,9 @@ const sameField = (a: Values, b: Values, field: SupportHelpCentreField): boolean
 
 const sameValues = (a: Values, b: Values): boolean => SUPPORT_HELP_CENTRE_FIELDS.every((field) => sameField(a, b, field));
 
-function helpCentreChangedFields(before: Values, after: Values): SupportHelpCentreField[] {
-  return SUPPORT_HELP_CENTRE_FIELDS.filter((field) => !sameField(before, after, field));
-}
-
 function settingsOf(raw: unknown): SupportHelpCentre {
   const record = raw as Partial<SupportHelpCentre>;
   return supportHelpCentreSchema.parse({ ...record, theme: record.theme ?? null });
-}
-
-function changeRow(row: SettingsLogRow): SupportHelpCentreChange {
-  return {
-    revision: row.after.revision,
-    by: row.by,
-    reason: row.reason,
-    at: row.at,
-    changed: helpCentreChangedFields(row.before, row.after),
-    before: row.before,
-    after: row.after,
-  };
 }
 
 function canonicalHelpCentreAddress(value: string): string {
@@ -174,14 +154,6 @@ function normalizeChanges(changes: Partial<Values>): Partial<Values> {
   if (changes.address === undefined || changes.address === null) return changes;
   const address = canonicalHelpCentreAddress(changes.address);
   return address === changes.address ? changes : { ...changes, address };
-}
-
-const anonymousViewer: SupportKbViewer = { signedIn: false, staff: false };
-
-function audienceVisible(audience: string | null | undefined, viewer: SupportKbViewer): boolean {
-  if (audience === undefined || audience === null || audience === 'public') return kbAudienceVisibleTo(undefined, viewer);
-  if (audience === 'signed_in' || audience === 'staff') return kbAudienceVisibleTo(audience, viewer);
-  return false;
 }
 
 function isAddressCheckViolation(err: unknown): boolean {
@@ -213,20 +185,11 @@ type VersionRef = {
   readonly published: boolean;
 };
 
-export interface HelpCentreLanguageRead {
-  readonly language: string;
-  readonly articleId?: string;
-  readonly version?: number;
-  readonly viewer?: SupportKbViewer;
-}
-
 export interface HelpCentreBook {
   get(): Promise<SupportHelpCentre>;
   set(change: HelpCentreChange): Promise<SupportHelpCentre>;
-  language(input: HelpCentreLanguageRead): Promise<SupportHelpCentreLanguage>;
   setTranslation(change: HelpCentreTranslationChange): Promise<SupportHelpCentreTranslation>;
   listTranslations(limit: number | undefined): Promise<SupportHelpCentreTranslationList>;
-  listChanges(limit: number | undefined): Promise<SupportHelpCentreChange[]>;
 }
 
 type SettingsLogRow = {
@@ -296,22 +259,6 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
     return after;
   }
 
-  async language(input: HelpCentreLanguageRead): Promise<SupportHelpCentreLanguage> {
-    if (this.state.languages === null) throw new HelpCentreLanguagesUnsetError();
-    if (!this.state.languages.includes(input.language)) throw new HelpCentreInvalidError();
-    const translation = await this.translationOf(input.articleId, input.version, input.language, input.viewer ?? anonymousViewer);
-    return {
-      language: input.language,
-      defaultLanguage: this.state.defaultLanguage,
-      languages: [...this.state.languages],
-      published: this.state.published,
-      setupMode: this.state.setupMode,
-      name: this.state.name,
-      address: this.state.address,
-      translation,
-    };
-  }
-
   async setTranslation(change: HelpCentreTranslationChange): Promise<SupportHelpCentreTranslation> {
     const key = supportHelpCentreTranslationKey(change);
     const stored = this.receipts.get(key);
@@ -348,34 +295,9 @@ export class MemoryHelpCentreBook implements HelpCentreBook {
     return { languages: [...languages], total: rows.length, rows: rows.slice(0, limit) };
   }
 
-  async listChanges(limit: number | undefined): Promise<SupportHelpCentreChange[]> {
-    assertLimit(limit);
-    return this.log.slice(-limit!).reverse().map(changeRow);
-  }
-
   private requireOffered(language: string): void {
     if (this.state.languages === null) throw new HelpCentreLanguagesUnsetError();
     if (!this.state.languages.includes(language)) throw new HelpCentreInvalidError();
-  }
-
-  private versionVisible(articleId: string, version: number, viewer: SupportKbViewer): boolean {
-    const history = this.versions.filter((row) => row.articleId === articleId).sort((a, b) => a.version - b.version);
-    const head = history[history.length - 1];
-    if (!head || !head.published || !audienceVisible(head.audience, viewer)) return false;
-    const hit = history.find((row) => row.version === version);
-    return Boolean(hit && audienceVisible(hit.audience, viewer));
-  }
-
-  private async translationOf(
-    articleId: string | undefined,
-    version: number | undefined,
-    language: string,
-    viewer: SupportKbViewer,
-  ): Promise<SupportHelpCentreLanguage['translation']> {
-    if (articleId === undefined || version === undefined) return null;
-    if (!this.versionVisible(articleId, version, viewer)) throw new HelpCentreNotFoundError();
-    const state = this.translations.get(`${articleId}:${version}:${language}`) ?? 'missing';
-    return { articleId, version, state };
   }
 }
 
@@ -476,41 +398,6 @@ export class SqlHelpCentreBook implements HelpCentreBook {
     }
   }
 
-  async language(input: HelpCentreLanguageRead): Promise<SupportHelpCentreLanguage> {
-    const settings = await this.get();
-    if (settings.languages === null) throw new HelpCentreLanguagesUnsetError();
-    if (!settings.languages.includes(input.language)) throw new HelpCentreInvalidError();
-    const viewer = input.viewer ?? anonymousViewer;
-    let translation: SupportHelpCentreLanguage['translation'] = null;
-    if (input.articleId !== undefined && input.version !== undefined) {
-      const [visible] = await this.sql<{ head_audience: string | null; version_audience: string | null }[]>`
-        SELECT head.audience AS head_audience, v.audience AS version_audience
-        FROM support.kb_articles a
-        JOIN support.kb_article_versions head ON head.id = a.id AND head.version = a.revision
-        JOIN support.kb_article_versions v ON v.id = a.id AND v.version = ${input.version} AND NOT v.draft
-        WHERE a.id = ${input.articleId} AND a.published = true
-      `;
-      if (!visible || !audienceVisible(visible.head_audience, viewer) || !audienceVisible(visible.version_audience, viewer)) {
-        throw new HelpCentreNotFoundError();
-      }
-      const [row] = await this.sql<{ state: SupportHelpCentreTranslationState }[]>`
-        SELECT state FROM support.help_centre_translation
-        WHERE article_id = ${input.articleId} AND version = ${input.version} AND language = ${input.language}
-      `;
-      translation = { articleId: input.articleId, version: input.version, state: row?.state ?? 'missing' };
-    }
-    return {
-      language: input.language,
-      defaultLanguage: settings.defaultLanguage,
-      languages: [...settings.languages],
-      published: settings.published,
-      setupMode: settings.setupMode,
-      name: settings.name,
-      address: settings.address,
-      translation,
-    };
-  }
-
   async setTranslation(change: HelpCentreTranslationChange): Promise<SupportHelpCentreTranslation> {
     const key = supportHelpCentreTranslationKey(change);
     return this.sql.begin(async (tx) => {
@@ -584,25 +471,5 @@ export class SqlHelpCentreBook implements HelpCentreBook {
         rows: rows.map((row) => ({ articleId: row.article_id, version: row.version, language: row.language, state: row.state })),
       };
     }) as Promise<SupportHelpCentreTranslationList>;
-  }
-
-  async listChanges(limit: number | undefined): Promise<SupportHelpCentreChange[]> {
-    assertLimit(limit);
-    const rows = await this.sql<{ before: unknown; after: unknown; set_by: string; reason: string; set_at: Date | string }[]>`
-      SELECT before, after, set_by, reason, set_at
-      FROM support.help_centre_log
-      ORDER BY revision_after DESC
-      LIMIT ${limit}
-    `;
-    return rows.map((row) =>
-      changeRow({
-        key: '',
-        before: settingsOf(row.before),
-        after: settingsOf(row.after),
-        by: row.set_by,
-        reason: row.reason,
-        at: new Date(row.set_at).toISOString(),
-      }),
-    );
   }
 }

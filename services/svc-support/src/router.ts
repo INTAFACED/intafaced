@@ -9,12 +9,9 @@ import { accountFreezeProcedures } from './account-freeze-router.js';
 import { MemoryLinkBook, TicketLinks } from './ticket-links.js';
 import { ticketLinkProcedures } from './ticket-links-router.js';
 import { guestProcedures } from './guest-router.js';
-import { chatProcedures } from './chat-router.js';
-import type { SupportChat } from './chat.js';
 import { officialChannelProcedures } from './official-channels.js';
 import type { OfficialChannelList } from '@intafaced/contracts';
 import { safetyRouter } from './safety-router.js';
-import { MemorySafetyBook, SafetyCases } from './safety-cases.js';
 import type { GuestRequests } from './guest-requests.js';
 import { z } from 'zod';
 import type { SupportAttachment } from '@intafaced/contracts';
@@ -23,20 +20,15 @@ import {
   SUPPORT_CATEGORY_GUIDED,
   SUPPORT_GUIDED_CATEGORIES,
   supportTicketCategorySchema,
-  kbAudienceChangesInputSchema,
-  supportKbAudienceChangeListSchema,
   supportViewDeleteInputSchema,
   supportViewSchema,
 } from '@intafaced/contracts/support';
-import { supportAttachmentIdInputSchema, supportAttachmentSchema } from '@intafaced/contracts/support-attachments';
 import { router, scopedProcedure } from '@intafaced/contracts/trpc';
 import { MemoryContactBook, type ContactBook } from './contact-channels.js';
 import { contactProcedures } from './contact-router.js';
 import type { AttachmentMeta } from './store.js';
 import { attachmentProcedures } from './attachment-router.js';
 import { MemoryAttachmentSettingsBook, type AttachmentSettingsBook } from './attachment-settings.js';
-import { MemorySurveyBook, type SurveyBook } from './survey-settings.js';
-import { surveyProcedures } from './survey-router.js';
 import { MemoryHelpCentreBook, type HelpCentreBook } from './help-centre.js';
 import { helpCentreGate, helpCentreProcedures } from './help-centre-router.js';
 import { MemoryFormsStore, RequestFormError, RequestForms } from './request-forms.js';
@@ -49,7 +41,6 @@ import { mapRequestForm, requestFormProcedures } from './request-forms-router.js
 import { MemoryKbLibraryBook, type KbLibraryBook } from './kb-library.js';
 import { kbLibraryProcedures } from './kb-library-router.js';
 import { kbReviewProcedures } from './kb-review-router.js';
-import { kbSegmentProcedures } from './kb-segment-router.js';
 import { KbAuthoring } from './kb-authoring.js';
 import { MemoryKbReviewBook } from './kb-review.js';
 import { MemorySupportStore } from './store.js';
@@ -61,7 +52,6 @@ import {
 } from '@intafaced/contracts/support-settings-approval';
 import { SupportError, SupportService, kbViewerOf, requireSupportOps } from './support-service.js';
 import type { TicketKbLoopObserver } from './ticket-kb-loop-observation.js';
-import { ticketOrderReadSchema } from './ticket-order.js';
 import { userCopy } from './user-copy.js';
 import { supportRefusal, supportTrpcError } from './record-refusal.js';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
@@ -125,12 +115,9 @@ import {
 } from '@intafaced/contracts/support-customer-procedures';
 import { SUPPORT_DESK_ATTACH_OPS, SUPPORT_DESK_ATTACHMENT_DOWNLOAD_OPS } from '@intafaced/contracts/support-desk-settings-procedures';
 import { responseTargetKey, SLA_POLICY_STALE, SLA_TARGETS_UNSET } from './response-targets.js';
-import { queueEntrySchema } from '@intafaced/contracts/support-call-schemas';
 import { SUPPORT_LIST_ALL, SUPPORT_LIST_QUEUE } from '@intafaced/contracts/support-list-queue-procedures';
 import { SUPPORT_VIEWS_LIST } from '@intafaced/contracts/support-views-list-procedures';
-import { SUPPORT_TICKET_CHARTS_LOOKUP } from '@intafaced/contracts/support-ticket-charts-lookup-procedures';
 import { SUPPORT_VIEWS_SAVE } from '@intafaced/contracts/support-views-save-procedures';
-import { SUPPORT_AWAITING_MINE } from '@intafaced/contracts/support-awaiting-mine-procedures';
 
 function principalOf<P>(principal: P | null | undefined): P {
   if (!principal) throw new TRPCError({ code: 'UNAUTHORIZED', message: userCopy('scope.denied') });
@@ -167,7 +154,6 @@ const inlineSchema1 = z
     q: z.string().max(200).optional(),
   })
   .optional();
-const inlineSchema3 = z.object({ ticketId: z.string().guid(), orderId: z.string().guid() }).strict();
 const inlineSchema4 = z.object({
   firstReplyMinutes: z.number().int().min(1).max(525_600).nullable().optional(),
   active: z.boolean().optional(),
@@ -179,17 +165,6 @@ const inlineSchema4 = z.object({
 const inlineSchema5 = z.object({
   act: z.enum(['complete_withdrawal', 'unfreeze_account', 'move_money']),
   ticketId: z.string().guid().optional(),
-});
-const inlineSchema6 = z.object({
-  asOf: z.string(),
-  total: z.number().int(),
-  open: z.number().int(),
-  pending: z.number().int(),
-  onHold: z.number().int(),
-  resolved: z.number().int(),
-  closed: z.number().int(),
-  unassigned: z.number().int(),
-  claimed: z.number().int(),
 });
 const inlineSchema7 = z.object({
   userId: z.string().guid(),
@@ -205,19 +180,16 @@ export function createSupportRouter(
   scope?: DeskScopeReader,
   contact: ContactBook = new MemoryContactBook(),
   attachmentSettings: AttachmentSettingsBook = new MemoryAttachmentSettingsBook(),
-  surveys: SurveyBook = new MemorySurveyBook(),
-  surveyApprovals: ActionApprovalConsumer = unwiredApprovalConsumer(),
+  settingsApprovals: ActionApprovalConsumer = unwiredApprovalConsumer(),
   helpCentre: HelpCentreBook = new MemoryHelpCentreBook(),
   kbLibrary: KbLibraryBook = new MemoryKbLibraryBook(),
   forms: RequestForms = new RequestForms(new MemoryFormsStore(), { forms: null, fields: null }),
   macros: DeskMacros = new DeskMacros(new MemoryMacroBook(), support, null),
   kbAuthoring: KbAuthoring = new KbAuthoring(new MemorySupportStore(), new MemoryKbReviewBook()),
   guests?: GuestRequests,
-  kbSegmentCap: number | null = null,
   checks: VerificationChecks = new VerificationChecks(new MemoryCheckBook(), support, null),
   officialChannels: OfficialChannelList | null = null,
-  safety: SafetyCases = new SafetyCases(new MemorySafetyBook(), support, null),
-  chat?: SupportChat,
+  mulePolicy: string | null = null,
   routing?: DeskRouting,
   freezes: WithdrawalFreezes = new WithdrawalFreezes(support, null),
   links: TicketLinks = new TicketLinks(new MemoryLinkBook(), support),
@@ -226,25 +198,22 @@ export function createSupportRouter(
 ) {
   const helpCentreOpen = helpCentreGate(helpCentre);
   return router({
-    ...chatProcedures(chat, mapError),
     ...withdrawalFreezeProcedures(freezes, mapError),
     ...accountFreezeProcedures(accountFreezes),
-    ...macroProcedures(macros, support, surveyApprovals),
+    ...macroProcedures(macros, support, settingsApprovals),
     ...(routing ? routingProcedures(routing, support) : {}),
-    ...contactProcedures(contact, support, surveyApprovals),
-    ...attachmentProcedures(attachmentSettings, support, surveyApprovals),
-    ...surveyProcedures(surveys, support, surveyApprovals),
-    ...helpCentreProcedures(helpCentre, support, surveyApprovals),
-    ...requestFormProcedures(forms, support, surveyApprovals),
-    ...kbFeedbackProcedures(support, mapError, helpCentreOpen),
+    ...contactProcedures(contact, support, settingsApprovals),
+    ...attachmentProcedures(attachmentSettings, support, settingsApprovals),
+    ...helpCentreProcedures(helpCentre, support, settingsApprovals),
+    ...requestFormProcedures(forms, support, settingsApprovals),
+    ...kbFeedbackProcedures(support, helpCentreOpen),
     ...kbLibraryProcedures(kbLibrary, support, helpCentreOpen, mapError),
     ...kbReviewProcedures(kbAuthoring, kbLibrary),
     ...guestProcedures(guests, mapError),
-    ...kbSegmentProcedures(kbSegmentCap),
     ...verificationCheckProcedures(checks, reads),
     ...ticketLinkProcedures(links),
     ...officialChannelProcedures(officialChannels),
-    safety: safetyRouter(safety),
+    safety: safetyRouter(mulePolicy),
 
     categories: mountRecord(
       SUPPORT_CATEGORIES,
@@ -287,18 +256,6 @@ export function createSupportRouter(
         if (checked) await forms.record(ticket.id, checked);
         loop?.markTicketCreateSuccess();
         return ticket;
-      },
-      supportRefusal,
-    ),
-
-    awaitingMine: mountRecord(
-      SUPPORT_AWAITING_MINE,
-      async ({ ctx }) => {
-        try {
-          return await support.awaitingMine({ userId: ctx.principal!.userId });
-        } catch (err) {
-          mapError(err);
-        }
       },
       supportRefusal,
     ),
@@ -435,41 +392,11 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    ticketOrder: scopedProcedure('support:ops')
-      .input(inlineSchema3)
-      .output(ticketOrderReadSchema)
-      .query(async ({ ctx, input }) => {
-        try {
-          requireSupportOps(ctx.principal!);
-          return await support.readTicketOrder({
-            operatorId: ctx.principal!.userId,
-            ticketId: input.ticketId,
-            orderId: input.orderId,
-          });
-        } catch (err) {
-          mapError(err);
-        }
-      }),
-
     accountState: mountRecord(
       SUPPORT_DESK_ACCOUNT_STATE,
       ({ ctx, input }) => {
         requireSupportOps(ctx.principal);
         return support.readAccountState({ operatorId: ctx.principal.userId, ticketId: input.ticketId });
-      },
-      supportRefusal,
-    ),
-
-    ticketChartsLookup: mountRecord(
-      SUPPORT_TICKET_CHARTS_LOOKUP,
-      async ({ ctx, input }) => {
-        try {
-          const principal = principalOf(ctx.principal);
-          requireSupportOps(principal);
-          return await support.readChartsLookup({ operatorId: principal.userId, ticketId: input.ticketId });
-        } catch (err) {
-          mapError(err);
-        }
       },
       supportRefusal,
     ),
@@ -541,18 +468,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    kbAudienceChanges: scopedProcedure('support:ops')
-      .input(kbAudienceChangesInputSchema)
-      .output(supportKbAudienceChangeListSchema)
-      .query(async ({ ctx, input }) => {
-        try {
-          requireSupportOps(ctx.principal!);
-          return await support.listKbAudienceChanges(input.id);
-        } catch (err) {
-          mapError(err);
-        }
-      }),
-
     unpublishKb: mountRecord(
       SUPPORT_DESK_UNPUBLISH_KB,
       ({ ctx, input }) => {
@@ -610,7 +525,7 @@ export function createSupportRouter(
         requireSupportOps(principal);
         const actor = (await support.listStaff()).find((member) => member.userId === principal.userId);
         if (actor?.role !== 'lead') throw new TRPCError({ code: 'FORBIDDEN', message: userCopy('support.not_lead') });
-        const approval = await consumeSupportApproval(surveyApprovals, {
+        const approval = await consumeSupportApproval(settingsApprovals, {
           input,
           actionType: SUPPORT_RESPONSE_TARGETS_SAVE_ACTION,
           payloadHash: supportResponseTargetsSavePayloadHash(input),
@@ -628,13 +543,6 @@ export function createSupportRouter(
             throw new TRPCError({ code: 'PRECONDITION_FAILED', message: SLA_TARGETS_UNSET });
           mapError(err);
         }
-      }),
-
-    next: scopedProcedure('support:ops')
-      .output(queueEntrySchema.nullable())
-      .query(async ({ ctx }) => {
-        requireSupportOps(ctx.principal!);
-        return support.peekNext(ctx.principal!.userId);
       }),
 
     settle: scopedProcedure('support:ops')
@@ -711,33 +619,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    attachment: scopedProcedure('support:read')
-      .input(supportAttachmentIdInputSchema)
-      .output(supportAttachmentSchema)
-      .query(async ({ ctx, input }) => {
-        try {
-          return attachmentWire(
-            await support.attachment({ userId: ctx.principal!.userId, attachmentId: input.attachmentId, asOperator: false }),
-          );
-        } catch (err) {
-          mapError(err);
-        }
-      }),
-
-    attachmentOps: scopedProcedure('support:ops')
-      .input(supportAttachmentIdInputSchema)
-      .output(supportAttachmentSchema)
-      .query(async ({ ctx, input }) => {
-        try {
-          requireSupportOps(ctx.principal!);
-          return attachmentWire(
-            await support.attachment({ userId: ctx.principal!.userId, attachmentId: input.attachmentId, asOperator: true }),
-          );
-        } catch (err) {
-          mapError(err);
-        }
-      }),
-
     ticketAttachments: mountRecord(
       SUPPORT_TICKET_ATTACHMENTS,
       async ({ ctx, input }) => {
@@ -809,13 +690,6 @@ export function createSupportRouter(
       },
       supportRefusal,
     ),
-
-    queueMetrics: scopedProcedure('support:ops')
-      .output(inlineSchema6)
-      .query(async ({ ctx }) => {
-        requireSupportOps(ctx.principal!);
-        return support.queueMetrics(ctx.principal!.userId);
-      }),
 
     staffList: mountRecord(
       SUPPORT_DESK_STAFF_LIST,
