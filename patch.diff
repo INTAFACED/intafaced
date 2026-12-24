@@ -1,0 +1,119 @@
+diff --git a/services/svc-trade/src/venue/agent-orders.test.ts b/services/svc-trade/src/venue/agent-orders.test.ts
+index de99a3e6..4aeaa2bf 100644
+--- a/services/svc-trade/src/venue/agent-orders.test.ts
++++ b/services/svc-trade/src/venue/agent-orders.test.ts
+@@ -438,6 +438,55 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
+     expect(await orders.confined(assistant(frozenKeyId))).toBe(true);
+   });
+ 
++  // Catches: the assistant's daily-loss cap refusing the order that only closes, so the position stays open (#16480); every type and schema is right either way, and no other test reaches this cap.
++  it('#16480: at the daily-loss cap an opening order is refused, and an order that only closes still fills', async () => {
++    const { account, keyId, sub } = await connected({
++      ...VALUES,
++      limitCeilings: { ...VALUES.limitCeilings, maxDailyLoss: a('100') },
++    });
++    const fee = await door.prepare(person, {
++      owner,
++      subAccount: sub.subAccount,
++      signer: { role: 'owner', address: owner },
++      intent: { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') },
++      actionKey: `approve:${account.accountId}:builder`,
++    });
++    await door.submit(person, fee.actionKey, await sign(fee.prepared));
++    const bot = assistant(keyId);
++    const perp = (clientOrderId: string, side: 'buy' | 'sell', amount: string, terms: { leverage: string } | { reduceOnly: true }) => ({
++      ...buy(clientOrderId, amount, side === 'buy' ? '60100' : '59900'),
++      symbol: 'BTC-PERP',
++      side,
++      ...terms,
++    });
++    const copy = (side: 'buy' | 'sell') =>
++      orders.placeOnAccount(person, account.accountId, `copy:${uuid('c0')}`, {
++        symbol: 'BTC-USDC',
++        side,
++        amount: a('0.0001'),
++        price: a(side === 'buy' ? '60100' : '59900'),
++        timeInForce: 'IOC',
++      });
++    await orders.place(bot, buy('hold', '0.0004'));
++    await orders.place(bot, perp('open', 'buy', '0.0004', { leverage: '2' }));
++    await accounts.setLimits(person, account.accountId, { maxDailyLoss: '0.000001' });
++
++    for (const opening of [
++      () => orders.place(bot, perp('more', 'buy', '0.0001', { leverage: '2' })),
++      () => orders.place(bot, perp('short', 'sell', '0.0005', { leverage: '2' })),
++      () => orders.place(bot, buy('more-spot', '0.0001')),
++      () => copy('buy'),
++    ]) {
++      const e = await refusedAs(opening());
++      expect([e.code, e.status]).toEqual(['agents.daily_loss_cap_reached', 422]);
++    }
++
++    expect((await orders.place(bot, perp('close', 'sell', '0.0004', { reduceOnly: true }))).order?.status).toBe('filled');
++    expect((await sim.positions(sub)).value).toEqual([]);
++    expect((await orders.place(bot, { ...buy('sell-spot', '0.0002', '59900'), side: 'sell' })).order?.status).toBe('filled');
++    expect((await copy('sell')).order?.status).toBe('filled');
++  });
++
+   it('#12651: after a restart, a stored signed order with no definite answer still counts against the cap', async () => {
+     const { keyId, sub } = await connected();
+     sim.deposit(sub, 'USDC', a('200'), 'deposit:test:agent-orders:12651');
+diff --git a/services/svc-trade/src/venue/agent-orders.ts b/services/svc-trade/src/venue/agent-orders.ts
+index 3b2ff181..46b2d99a 100644
+--- a/services/svc-trade/src/venue/agent-orders.ts
++++ b/services/svc-trade/src/venue/agent-orders.ts
+@@ -15,6 +15,7 @@ import {
+   type UpdateLeverageIntent,
+   type UserVenue,
+   type UserVenueAccount,
++  type UserVenueMarket,
+   type UserVenueOrder,
+   type VenueRefusal,
+   type VenueSignature,
+@@ -132,6 +133,10 @@ function amountOf(value: unknown, label: string): Amount {
+   return v;
+ }
+ 
++function onlyCloses(intent: PlaceUserOrderIntent, kind: UserVenueMarket['kind']): boolean {
++  return intent.reduceOnly || (kind === 'spot' && intent.side === 'sell');
++}
++
+ function midOf(book: { bids: readonly { price: Amount }[]; asks: readonly { price: Amount }[] }) {
+   const bid = book.bids[0]?.price;
+   const ask = book.asks[0]?.price;
+@@ -663,7 +668,7 @@ export class AgentOrders {
+       builderFee: null,
+     };
+     this.withinAccountLimits(a, intent, leverageBps);
+-    await this.withinDailyLoss(a, venue, sub);
++    if (!onlyCloses(intent, market.kind)) await this.withinDailyLoss(a, venue, sub);
+     await this.notRevoked(principal, a);
+     const signer = this.signerFor(a, venue, seed);
+     const cap: AgentCap = { account: sub, agentAddress: a.agentAddress, asset: a.asset, cap: a.cap, validUntil: null, revokedAt: null };
+@@ -792,7 +797,7 @@ export class AgentOrders {
+       builderFee: null,
+     };
+     this.withinAccountLimits(account, intent, null);
+-    await this.withinDailyLoss(account, venue, sub);
++    if (!onlyCloses(intent, market.kind)) await this.withinDailyLoss(account, venue, sub);
+     await this.notRevoked(principal, account);
+     const signer = this.signerFor(account, venue, seed);
+     const cap: AgentCap = {
+@@ -867,7 +872,7 @@ export class AgentOrders {
+     if (loss === null) {
+       throw new AgentAccountError(
+         'agents.daily_loss_uncounted',
+-        `this agent account's loss today (UTC) can't be counted in ${a.asset}: a fill paid its fee in an asset with no ${a.asset} price here, so your daily-loss cap of ${formatAmount(cap)} ${a.asset} can't be checked and no further order is placed today; open positions are left as they are`,
++        `this agent account's loss today (UTC) can't be counted in ${a.asset}: a fill paid its fee in an asset with no ${a.asset} price here, so your daily-loss cap of ${formatAmount(cap)} ${a.asset} can't be checked and no new opening order is placed today; orders that only close a position still go through`,
+         422,
+         { cap: formatAmount(cap), since: since.toISOString() },
+       );
+@@ -875,7 +880,7 @@ export class AgentOrders {
+     if (compare(loss, cap) >= 0) {
+       throw new AgentAccountError(
+         'agents.daily_loss_cap_reached',
+-        `this agent account has lost ${formatAmount(loss)} ${a.asset} today (UTC); your daily-loss cap for this assistant is ${formatAmount(cap)} ${a.asset}, so no further order is placed today; open positions are left as they are`,
++        `this agent account has lost ${formatAmount(loss)} ${a.asset} today (UTC); your daily-loss cap for this assistant is ${formatAmount(cap)} ${a.asset}, so no new opening order is placed today; orders that only close a position still go through`,
+         422,
+         { cap: formatAmount(cap), loss: formatAmount(loss), since: since.toISOString() },
+       );

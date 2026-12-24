@@ -1,0 +1,21 @@
+
+   • turbo 2.11.17
+   • Packages in scope: @intafaced/auth, @intafaced/config, @intafaced/connect-data-lake, @intafaced/contracts, @intafaced/db, @intafaced/events, @intafaced/exchange-contract, @intafaced/greeks-adapter, @intafaced/ledger-client, @intafaced/market-data, @intafaced/safe-regex, @intafaced/service-kit, @intafaced/svc-trade, @intafaced/telemetry, @intafaced/venue-adapter, @intafaced/venue-contracts, @intafaced/venue-hyperliquid, @intafaced/venue-sim
+   • Running build in 18 packages
+   • Remote caching disabled
+
+
+ Tasks:    18 successful, 18 total
+Cached:    17 cached, 18 total
+  Time:    12.414s 
+
+
+ RUN  v4.1.12 /home/user/intafaced/services/svc-trade
+
+
+ Test Files  1 passed (1)
+      Tests  10 passed (10)
+   Start at  04:12:40
+   Duration  2.61s (transform 293ms, setup 14ms, import 995ms, tests 1.47s, environment 0ms)
+
+hidden tests exit 0
