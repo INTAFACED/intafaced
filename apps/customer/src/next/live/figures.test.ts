@@ -3,7 +3,7 @@ import { add, dec, str } from '../../data/decimal';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { hurtFixture, stopOrder, waitingOrder } from '../../features/trade/risk/__fixtures__/hurt-fixture';
 import { whatIf } from './act';
-import { coinPrice, exitTold, slippageBps, standsAt } from './figures';
+import { coinPrice, dayMove, exitTold, slippageBps, standsAt } from './figures';
 import type { SoFar } from './orders/so-far';
 import { cents } from './orders/words';
 import { tradesOf } from './trades-of';
@@ -248,4 +248,12 @@ describe('the stop that a position shows', () => {
       '-15.0525',
     ]);
   });
+});
+
+// Catches: the total fell by $190 and "in 24h" by $6, because the price was new and its percentage up to half a minute old (seen on the beta).
+it('counts the day of a price from where it began to that very price', () => {
+  const row = { open: '47000', changePct: '0.057' };
+  expect([dayMove(row, '49820'), dayMove(row, '48880'), dayMove(row, '46530')]).toEqual(['0.06', '0.04', '-0.01']);
+  expect(dayMove({ open: null, changePct: '0.057' }, '49820')).toBe('0.057');
+  expect([dayMove({}, '49820'), dayMove(undefined, '49820')]).toEqual([null, null]);
 });
