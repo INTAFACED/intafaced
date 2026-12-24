@@ -316,6 +316,17 @@ describe('edge principal — only svc-edge can sign (Ed25519)', () => {
     headers[EDGE_SIGNATURE_HEADER] = 'ed25519:' + 'A'.repeat(86);
     expect(second({ headers }).principal).toBeNull();
 
+    // A signature that proved right for one set of words proves nothing about others, on any request
+    const other = signed(principal({ userId: '99999999-9999-4999-8999-999999999999' }), new Date(TEST_NOW_MS), 'DE');
+    expect(second({ headers: { ...headers, [EDGE_SIGNATURE_HEADER]: sig, [EDGE_PRINCIPAL_HEADER]: other.raw } }).principal).toBeNull();
+    expect(second({ headers: { ...headers, [EDGE_SIGNATURE_HEADER]: sig, 'x-intafaced-region': 'FR' } }).principal).toBeNull();
+    const stranger = createEdgeContext({
+      edgePublicKey: generateEdgePrincipalKeyPair().publicKey,
+      principalLimits: LIMITS,
+      serviceName: 'svc-other',
+    });
+    expect(stranger({ headers: { ...headers, [EDGE_SIGNATURE_HEADER]: sig } }).principal).toBeNull();
+
     // Advancing clock past expiry must refuse even on cached headers
     headers[EDGE_SIGNATURE_HEADER] = sig;
     expect(second({ headers }).principal?.userId).toBe(principal().userId);

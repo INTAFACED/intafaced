@@ -57,6 +57,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Server time in Unix milliseconds',
   },
   {
+    name: 'fetchTogether',
+    method: 'GET',
+    path: '/api/v1/together',
+    product: 'general',
+
+    summary: 'Up to 24 of your own reads in one answer, for a signed-in page; an API key is refused',
+  },
+  {
     name: 'fetchCapabilities',
     method: 'GET',
     path: '/api/v1/capabilities',

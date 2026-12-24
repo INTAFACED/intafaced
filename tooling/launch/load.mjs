@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads';
 import { exchange, pause, run } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
-const STAGES = [10, 25, 50, 60, 75, 100, 150];
+const STAGES = [25, 50, 100, 150, 200, 300, 400, 500];
 const LOOK_MS = 45_000;
 const kilobytes = (bytes) => `${Math.round(bytes / 1000)} kB`;
 /** Seconds of processor the whole machine and this rehearsal have used so far. */
