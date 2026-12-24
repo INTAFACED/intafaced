@@ -206,27 +206,28 @@ export async function readFacts(
   { venue, api, status, owner, rates }: Reading,
   symbol: string,
   early?: (facts: Facts) => void,
+  signal?: AbortSignal,
 ): Promise<{ ok: true; facts: Facts } | { ok: false; refusal: Refusal }> {
   const allowed = Promise.all([
-    venue.entryExits(owner),
-    venue.protectionAgent(owner),
-    status.builder ? venue.builderFeeApproval(owner) : null,
+    venue.entryExits(owner, signal),
+    venue.protectionAgent(owner, signal),
+    status.builder ? venue.builderFeeApproval(owner, signal) : null,
     // Without a limit the day isn't counted, so an order costs the exchange nothing extra.
-    api.call(DAILY_LOSS_GET, { owner, terms: true }),
-    api.call(COOL_DOWN_GET, { owner }),
+    api.call(DAILY_LOSS_GET, { owner, terms: true }, { signal }),
+    api.call(COOL_DOWN_GET, { owner }, { signal }),
     rates,
   ]);
   const coin = tradesCoins(symbol);
   const [markets, best, positions, orders, summary, leverage, balances, mode] = await Promise.all([
-    venue.markets(),
-    venue.bestPrices(symbol),
-    venue.positions(owner),
-    venue.openOrders(owner),
-    venue.accountSummary(owner),
+    venue.markets(signal),
+    venue.bestPrices(symbol, signal),
+    venue.positions(owner, signal),
+    venue.openOrders(owner, signal),
+    venue.accountSummary(owner, signal),
     // A coin has no leverage.
-    coin ? null : venue.leverage(owner, symbol),
-    coin ? venue.balances(owner) : null,
-    coin ? venue.accountMode(owner) : null,
+    coin ? null : venue.leverage(owner, symbol, signal),
+    coin ? venue.balances(owner, signal) : null,
+    coin ? venue.accountMode(owner, signal) : null,
   ]);
   for (const needed of [markets, positions, orders]) if (!needed.ok) return { ok: false, refusal: refusedAs(needed) };
   const market = valueOf(markets)?.find((one) => one.symbol === symbol);
