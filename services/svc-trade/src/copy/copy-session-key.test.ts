@@ -90,7 +90,7 @@ describe('trade.copy durable auto-mirror session-key', () => {
   it('grantSessionKey returns key id; store keeps only the hash; list never returns raw', async () => {
     const store: MemoryCopyFollowStore = new MemoryCopyFollowStore();
     const copy = wiredCopy(async () => ({ orderId: 'unused' }), store);
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
 
     const follow = await caller.copy.follow({
       clientRequestId: 'test-request-1',
@@ -132,7 +132,7 @@ describe('trade.copy durable auto-mirror session-key', () => {
       placed.push({ qty: input.qty, price: input.price });
       return { orderId: 'ord-session-1' };
     });
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
 
     const follow = await caller.copy.follow({
       clientRequestId: 'test-request-2',
@@ -203,7 +203,7 @@ describe('trade.copy durable auto-mirror session-key', () => {
 
   it('killSessionKey does not unfollow; missing key names trade.copy_session_key_missing', async () => {
     const copy = wiredCopy(async () => ({ orderId: 'should-not-run' }));
-    const caller = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const caller = createTradeRouter({} as TradeService, copy).createCaller(signed());
     const follow = await caller.copy.follow({
       clientRequestId: 'test-request-3',
       leaderId: LEADER,

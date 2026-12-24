@@ -2,8 +2,6 @@ import { coinFactsReader } from './market-facts/coin-facts.js';
 import { headlinesReader } from './market-facts/headlines.js';
 import { optionQuoteSource, optionsVolumeReader } from './spot/options-outside-quotes.js';
 import Fastify from 'fastify';
-import { createRiskStopService } from './futures/risk-stop.js';
-import { registerRiskStopRest } from './futures/risk-stop-rest.js';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
@@ -13,41 +11,31 @@ import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { createStepUpCheck } from '@intafaced/contracts/step-up-check';
 import { loadBotVerificationPolicy } from './algo/bots-verification.js';
-import { TradingControls, TradingControlError } from './controls/trading-controls.js';
+import { TradingControls } from './controls/trading-controls.js';
 import { createLiveTradingOperator } from './controls/identity-port.js';
 import { createApiKeyRotationClient } from './account/api-key-rotation-rest.js';
-import { JetStreamEventBus } from '@intafaced/events';
+import { JetStreamEventBus, type Subscription } from '@intafaced/events';
 import { busCopyNotices } from './copy/copy-notices.js';
 import { assertNoLocalTestFixtures, edgeTrustFromEnv } from '@intafaced/config';
 import { env } from './env.js';
 import { parseOptionTestQuotes } from './spot/options-test-quotes.js';
+import { registerPaperOptionPreviewRest } from './spot/paper-option-preview-rest.js';
 import { parsePaperOptionTestMarks, parsePaperOptionsStartBalance } from './spot/paper-options.js';
-import { MARKETS_LIMIT_MAX, TradeService } from './spot/trade-service.js';
-import { bookHaltFromBoard, createMatchingClient, MatchingUnavailableError } from './spot/matching-client.js';
-import { createMatchingRulebookReader } from './spot/matching-rulebook.js';
-import { bindMatchingCloseS2s } from './spot/matching-close.js';
+import { TradeService } from './spot/trade-service.js';
 import { readOcoIntents } from './spot/oco-intent.js';
 import { readOrderLinks } from './spot/order-links.js';
 import { readOrderHolds } from './spot/order-holds.js';
 import { createMarketMaintenanceReader } from './market-maintenance-read.js';
-import { createTickerStatsReader } from './spot/ticker-stats.js';
 import { createRankPerksClient } from './spot/rank-perks.js';
-import { createAffiliateAccrueClient } from './spot/affiliate-accrue.js';
-import { createAffiliatePayoutClient } from './spot/affiliate-payout.js';
-import { createSubAccountOwnershipClient } from './spot/sub-account-ownership.js';
-import { createEmailProofClient } from './spot/email-proof.js';
 import { createLedgerClient } from './ledger-client.js';
 import { createLedgerPages } from './statements/ledger-history.js';
 import { VenueStatements } from './venue/venue-statements.js';
 import { VenueMarginSamples } from './venue/venue-margin-samples.js';
 import { StatementExports } from './statements/statement-export.js';
 import { registerClosureCheck } from './closure/closure-check.js';
-import { leadOrderGate, registerLeadCheck } from './copy/lead-api.js';
+import { registerLeadCheck } from './copy/lead-api.js';
 import { readSupportOrder, registerSupportOrderRead } from './support/order-read.js';
-import { subscribeMatchingEvents, type MatchedFillsSink } from './events.js';
 import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
-import { FUTURES_PRICE_BAND_UNSET, parsePriceBand, perpetualFeeRates } from './futures/matched-order-plan.js';
-import { MATCHED_FILL_RETRY_BATCH } from './futures/matched-orders.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
 import { OwnAgentPlans } from './venue/own-agent-plans.js';
 import type { OwnAgentsDoor } from './venue/own-agents-router.js';
@@ -61,24 +49,9 @@ import { createLiveTierClient } from './signals/live-tier.js';
 import { PlatformPauseDesk } from './copy/platform-pauses.js';
 import { bindTradingRestrictApprovals, currentTradingRestrictApprovals } from './admin/trading-restrict.js';
 import { wireTradeOpsAdmin } from './admin/wire.js';
-import { parseSweepEnabled, parseSweepLimit, parseSweepMinAgeSeconds } from './admin/bust.js';
-import { chartOwnerValuesPublicReader, readChartScalars } from './admin/chart-owner-values.js';
+import { chartOwnerValuesPublicReader } from './admin/chart-owner-values.js';
 import { chartFeedCandleGate, parseExportRowLimit, parseFallbackSources } from './admin/chart-feed-controls.js';
-import { readQueuePosition } from './spot/queue-position.js';
-import { orderableForListedMarket, registerPublicRest } from './public-rest.js';
-import { readGatedList } from './futures/gated-list.js';
-import { registerFuturesTickerRest } from './futures/futures-ticker-rest.js';
-import {
-  conditionalTriggerScheduled,
-  createConditionalOrderService,
-  registerConditionalOrdersRest,
-  refuseFuturesRestingLimit,
-  startConditionalOrderJobs,
-} from './futures/conditional-orders/index.js';
-import { createReverseService } from './futures/reverse.js';
-import { listCallerLiquidations, listFundingPayments, loadPositionLiquidation, readFuturesTickerFacts } from './futures/futures-reads.js';
-import { listFuturesExecutions } from './futures/futures-executions.js';
-import { listPayoutsForUser } from './futures/futures-payouts.js';
+import { registerPublicRest } from './public-rest.js';
 import { presentAccountFees, presentCcxtBalances, registerPrivateRest } from './private-rest.js';
 import { registerSupportBalanceRead } from './support/balance-read.js';
 import {
@@ -87,32 +60,12 @@ import {
   registerSupportVenueWithdrawals,
   venueBalances,
 } from './support/venue-reads.js';
-import { bindExpireAt, withGtdGttPlace } from './spot/gtd-gtt-place.js';
-import { bindReduceOnly, withReduceOnlyPlace } from './spot/reduce-only-place.js';
-import { attachBoundClosePosition, withClosePosition } from './spot/close-position.js';
-import { bindPostOnly, withPostOnlyPlace } from './spot/post-only-place.js';
-import { bindIoc, withIocPlace } from './spot/ioc-place.js';
-import { bindFok, withFokPlace } from './spot/fok-place.js';
-import { bindIceberg, withIcebergPlace } from './spot/iceberg-place.js';
-import { sqlIcebergDisplay } from './spot/iceberg-door.js';
 import { sqlStopTrigger } from './spot/stop-trigger-door.js';
-import { bindStopLimit, withStopLimitPlace } from './spot/stop-limit-place.js';
-import { bindTrailingStop, withTrailingStopPlace } from './spot/trailing-stop-place.js';
-import { bindOption, withOptionPlace, withOptionAmend } from './spot/option-place.js';
-import { bindMinQty, withMinQtyPlace } from './spot/min-qty-place.js';
-import { bindAon, withAonPlace } from './spot/aon-place.js';
-import { bindPeg, withPegPlace } from './spot/peg-place.js';
-import { bindAuction, withAuctionPlace } from './spot/auction-place.js';
-import { bindCollar, withCollarPlace } from './spot/collar-place.js';
-import { bindCombo, withComboPlace } from './spot/combo-place.js';
 import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
-import { registerPositionPreviewRest } from './futures/position-preview-rest.js';
-import { riskPass } from './futures/overload.js';
-import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
+import { riskPass } from './controls/risk-pass.js';
 import { registerGreeksWhatIfRest } from './greeks/what-if-rest.js';
 import { registerDeltaHedgeRest } from './greeks/delta-hedge-rest.js';
 import { registerQuantLiveDeployRest } from './quant/live-deploy-rest.js';
-import { registerSpotOrderPreviewRest } from './spot/order-preview-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
 import { endExpiredPasses } from './spot/tier-passes.js';
@@ -176,83 +129,25 @@ import { VipApplicationStore, parseVipProofKey } from './spot/vip-applications.j
 import { assertMakerRebatesPayable, parseFeeScheduleJson } from './spot/fee-schedule.js';
 import { feeScheduleAt } from './spot/fee-schedule-store.js';
 import { feeTierAt } from './spot/fee-tier-store.js';
-import { PositionService } from './futures/position-service.js';
-import { readOpenInterestLimits } from './futures/open-interest-limits.js';
-import {
-  bandInForce,
-  readPriceRangeSettings,
-  runPriceBandTick,
-  sqlPriceBandStore,
-  staticBandInForce,
-  type BandInForce,
-} from './futures/dynamic-price-band.js';
 import { sqlVenueAdlAcks } from './venue/venue-adl-acks.js';
-import { ADL_DISCLOSURE_VERSION, presentAdlDisclosureWire, sqlAdlDisclosureStore } from './futures/adl-disclosure.js';
-import { presentAdlActionDisclosureWire, sqlAdlDisclosureEventStore } from './futures/adl-last-resort.js';
-import { derivativesAccessGate } from './futures/derivatives-access.js';
-import { sqlEligibilityStore } from './futures/derivatives-eligibility.js';
-import { assertOperatorRiskOnPlace, currentRisk, currentRiskForMarkets, operatorSlippageCapBps } from './admin/risk.js';
+import { currentRiskForMarkets } from './admin/risk.js';
 import { presentPairRisk } from './spot/pair-rules.js';
-import { optionalProfitSourceFromConfig } from './futures/profit-source.js';
-import { parseConfiguredMaxLeverage } from './futures/initial-margin.js';
-import { parseConfiguredSettleAssets } from './futures/contract-family.js';
-import { parseFundingMarketIds, startFuturesJobs } from './futures/futures-jobs.js';
-import type { MatchedLiquidationPort } from './futures/matched-liquidation.js';
-import { presentMarginCallWire } from './futures/margin-call-transport.js';
-import { createConfiguredVenueMarkSource, createVenueMarketDataAdapter, parseVenueMarkSymbols } from './futures/mark-from-venue.js';
-import { presentVenueLatencyHealth } from './futures/venue-latency-health.js';
-import { presentInsuranceListingPolicy } from './futures/insurance-listing-gate.js';
-import { presentFuturesJobsHealth } from './futures/futures-jobs-health.js';
-import { futuresJobsHostDeps } from './futures/futures-jobs-host.js';
-import { sqlMarginModeSwitchAudit } from './futures/margin-mode.js';
-import { MaintainedBook } from '@intafaced/venue-adapter';
 import { writeOperatorAudit } from './admin/common.js';
-import { loadLiquidationFeeFraction } from './futures/liquidation-fee.js';
 import { createCopyLeaderFixturesStore } from './agents/copy-leader-fixtures-store.js';
 import { registerCopyLeaderFixturesRoutes } from './agents/copy-leader-fixtures-routes.js';
-import { resolveFundingMaxAbsRateForBoot } from './futures/funding-rate-bound.js';
-import { parseCandleMarketIds, parseCandleTimeframes } from './spot/candles.js';
-import { startCandleJobs } from './spot/candle-jobs.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
 import { startHistoryJobs } from './spot/history-jobs.js';
 import { SqlVenueHistory } from './spot/venue-history.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
-import { startTrailingMarkJobs } from './spot/trailing-mark-jobs.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
-import { markSourceFromDepth } from './futures/mark-from-depth.js';
-import { markBookResolver, parseIndexSpotMarkets } from './futures/mark-from-spot-index.js';
-import { liquidationPriceFor } from './futures/liquidation-price.js';
-import { registerRiskCalculatorRest } from './futures/risk-calculator-rest.js';
-import { registerCollateralRest } from './futures/collateral-rest.js';
-import type { QuotedMarkSource } from './futures/liquidation-tick.js';
-import { startEngineLedgerReconcileJobs } from './spot/engine-ledger-reconcile-jobs.js';
-import { startHoldUnknownSweepJobs } from './spot/hold-unknown-sweep-jobs.js';
-import type { CancelAllAfterHost } from './spot/cancel-all-after.js';
-import { startAlgoJobs } from './algo/algo-jobs.js';
-import { registerBotPassDoor, serialPasses } from './algo/bot-pass-door.js';
-import { recordSchedulerHeartbeat, schedulerInstanceId } from './algo/scheduler-heartbeat.js';
-import { checkEngineSequences, describeRegressions, describeUnavailable, probeEngineSequence } from './spot/sequence-guard.js';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
-import { parseOtcDeskLawJson } from './otc/desk-law.js';
-import { createOtcMidSourceFromConfig } from './otc/venue-mid-source.js';
-import { describeOtcMidFeedWiring } from './otc/mid-feed.js';
-import { OtcDeskService } from './otc/otc-service.js';
-import { loadOtcMakerDirectory } from './otc/maker-directory.js';
-import { NO_OTC_CONVERT_BOUNDS, parseOtcConvertBoundsJson } from './otc/otc-convert-bounds.js';
-import { SqlOtcQuoteStore } from './otc/quote-store.js';
-import { createOtcStakeSource } from './otc/stake-source.js';
-import { createIfcDiscountSource } from './spot/fee-ifc.js';
-import { canonicalizeCopyFillId } from './copy/fee-share.js';
 import { parseCopyFeeShareLawJson, parseCopyJurisdictionLawJson } from './copy/fee-share-law.js';
 import { parseCopyMetricDefinitionsJson } from './copy/leader-profile.js';
 import { parseCopyMinTier } from './copy/follow-gate.js';
 import { parseCopyMinInvestment, parseCopyOwnerDay } from './copy/follow-rules.js';
 import { CopyService } from './copy/copy-service.js';
-import { freeSpotBalance } from './copy/follow-gate.js';
-import { GridService } from './grid/grid-service.js';
+import { CopyError } from './copy/errors.js';
 import { loadGridPolicy } from './grid/policy.js';
-import { SqlGridStore } from './grid/store.js';
 import { VenueGrid } from './grid/venue-grid.js';
 import { SqlVenueGridStore } from './grid/venue-grid-store.js';
 import { RecurringBuys } from './recurring/recurring-buys.js';
@@ -262,75 +157,16 @@ import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
 import { SqlCopyFollowStore } from './copy/follow-store.js';
 import { SqlMirrorEventLog } from './copy/mirror-events.js';
 import { sqlLeaderDirectory } from './copy/leader-directory.js';
-import { createCopyClosePort } from './copy/copy-close.js';
-import { createFollowerFlattenPort } from './copy/follower-flatten-port.js';
-import { sqlCopiedPositions } from './copy/copied-positions.js';
 import { sqlFollowResultMeta } from './copy/follow-result.js';
 import { VenueCopy, SqlVenueFollowStore, isVenueLeaderFillId, sqlPlacedMirrors } from './copy/venue-copy.js';
-import { parseCopyPlaceMirrorFlag, type PlaceFollowerOrderPort } from './copy/auto-mirror-place.js';
+import { parseCopyPlaceMirrorFlag } from './copy/auto-mirror-place.js';
 import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
-import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
-import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
-import { ageOtcQuote, registerTestAgeDoor } from './test-age-door.js';
+import { registerTestAgeDoor } from './test-age-door.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
 import { installTradeErrorHandler } from './error-handler.js';
-import { withPreTradeCreditPlace, withPreTradeCreditOpen } from './futures/pretrade-credit.js';
-import { withPositionModePlace, withPositionModeOpen } from './futures/position-mode.js';
-import { withNativeQtyUpAmend } from './spot/qty-up-amend.js';
-import { withOcoCancel } from './spot/oco-cancel.js';
-import { withBracketPlace } from './spot/bracket-place.js';
-import { withOcoPlace } from './spot/oco-place.js';
-import { withMarketHaltPlace } from './spot/market-halt-place.js';
-import { withVenueHaltPlace } from './spot/venue-halt-place.js';
-import { withMarketReduceOnlyPlace } from './spot/market-reduce-only-place.js';
-import { withMarketPostOnlyPlace } from './spot/market-post-only-place.js';
-import { withMarketPrelaunchPlace } from './spot/market-prelaunch-place.js';
-import { withMarketExpiredPlace } from './spot/market-expired-place.js';
-import { withMarketDelistedPlace } from './spot/market-delisted-place.js';
-import { withSelfTradePlace } from './spot/self-trade-place.js';
-import { withCancelAllAfter } from './spot/cancel-all-after.js';
-import { layered } from './layered.js';
-import { withCollateralHaircutOpen } from './futures/collateral-haircut.js';
-
-const LayeredTradeService = layered(
-  TradeService,
-  withPreTradeCreditPlace,
-  withPositionModePlace,
-  withNativeQtyUpAmend,
-  withGtdGttPlace,
-  withReduceOnlyPlace,
-  withPostOnlyPlace,
-  withIocPlace,
-  withFokPlace,
-  withIcebergPlace,
-  withStopLimitPlace,
-  withOcoCancel,
-  withBracketPlace,
-  withTrailingStopPlace,
-  withOptionPlace,
-  withOptionAmend,
-  withMinQtyPlace,
-  withAonPlace,
-  withPegPlace,
-  withAuctionPlace,
-  withOcoPlace,
-  withMarketHaltPlace,
-  withVenueHaltPlace,
-  withMarketReduceOnlyPlace,
-  withMarketPostOnlyPlace,
-  withMarketPrelaunchPlace,
-  withMarketExpiredPlace,
-  withMarketDelistedPlace,
-  withClosePosition,
-  withSelfTradePlace,
-  withCollarPlace,
-  withComboPlace,
-  withCancelAllAfter,
-);
-const LayeredPositionService = layered(PositionService, withPreTradeCreditOpen, withPositionModeOpen, withCollateralHaircutOpen);
 
 registerProcessHooks(
   startTelemetry({
@@ -342,7 +178,6 @@ registerProcessHooks(
 );
 
 assertNoLocalTestFixtures(process.env);
-const localTestTapeRetime = localTestTapeRetimeEnabled(process.env);
 const testAgeDoor = testAgeDoorOpen(process.env);
 
 const sql = postgres(env.DATABASE_URL, {
@@ -359,7 +194,6 @@ await assertNoLocalTestLifecycleRows(sql, process.env);
 const s2s = s2sFromEnv(env, 'svc-trade');
 const doorS2s = s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined;
 const outS2s = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
-bindMatchingCloseS2s(outS2s);
 const ledger = createLedgerClient(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const ledgerPages = createLedgerPages(env.LEDGER_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 bindTradingRestrictApprovals(identityApprovalBook(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s));
@@ -376,14 +210,9 @@ const tradingControls = new TradingControls(
     s2s: outS2s,
   }),
 );
-const matching = createMatchingClient(env.MATCHING_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const perks = createRankPerksClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const subAccounts = createSubAccountOwnershipClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const emailProof = createEmailProofClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const affiliateAccrue = createAffiliateAccrueClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const affiliatePayout = createAffiliatePayoutClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const marketLifecycleStore = new SqlMarketLifecycleEvidenceStore(sql);
-const marketLifecycle = new SqlMarketLifecycleAuthority(sql, matching, {
+const marketLifecycle = new SqlMarketLifecycleAuthority(sql, {
   spotEnabled: env.TRADE_SPOT_ENABLED,
   futuresEnabled: env.TRADE_FUTURES_ENABLED,
 });
@@ -409,111 +238,24 @@ installAgentKeyConfinement(app, {
 retainRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerSupportOrderRead(app, { read: (orderId) => readSupportOrder(sql, orderId), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
-const trailingMarkSource = markSourceFromDepth(async (marketId) => ({
-  ...(await matching.depth(marketId, 1)),
-  observedAt: new Date(),
-}));
-const trailingMarketIds = new Set(parseCandleMarketIds(env.TRADE_TRAILING_MARK_JOBS_MARKET_IDS));
-const trailingPlacementMarkSource: QuotedMarkSource | undefined =
-  env.TRADE_TRAILING_MARK_JOBS_ENABLED && env.TRADE_TRAILING_MARK_JOBS_INTERVAL_MS
-    ? {
-        ...trailingMarkSource,
-        quote: async (input) => (trailingMarketIds.has(input.marketId) ? trailingMarkSource.quote(input) : null),
-      }
-    : undefined;
 const botVerification = loadBotVerificationPolicy({
   TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
   TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
 });
 const optionsTestQuotes = parseOptionTestQuotes(env.TRADE_OPTIONS_TEST_QUOTES, process.env.APP_ENV);
-const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
-  trailingMarkSource: trailingPlacementMarkSource,
+const trade = new TradeService(sql, {
   accountAdmission: tradingControls,
   marketLifecycle,
-  spotEnabled: env.TRADE_SPOT_ENABLED,
-  futuresEnabled: env.TRADE_FUTURES_ENABLED,
   futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
   optionsSettlementAssetLaw: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW,
   optionsTestQuotes,
   optionsQuoteSource: optionQuoteSource(env.TRADE_OPTIONS_QUOTE_SOURCE),
   paperOptionsStartBalance: parsePaperOptionsStartBalance(env.TRADE_PAPER_OPTIONS_START_BALANCE),
   paperOptionMarks: parsePaperOptionTestMarks(env.TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS, process.env.APP_ENV),
-  optionsSettlementFixing: env.TRADE_OPTIONS_SETTLEMENT_FIXING,
-  futuresSettlementFixing: env.TRADE_FUTURES_SETTLEMENT_FIXING,
-  futuresSettleAssets: parseConfiguredSettleAssets(env.TRADE_FUTURES_SETTLE_ASSETS),
-  marketSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
-  botVerification,
-  convertEnabled: env.TRADE_CONVERT_ENABLED,
-  convertLimitSweepMs: env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS,
-  standingInstructionsEnabled: env.TRADE_STANDING_INSTRUCTION_ENABLED,
-  convertSpreadBps: env.TRADE_CONVERT_SPREAD_BPS,
-  convertQuoteTtlMs: env.TRADE_CONVERT_QUOTE_TTL_MS,
-  algoEnabled: env.TRADE_ALGO_ENABLED,
-  algoJobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
-  algoJobsIntervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS,
+  spotEnabled: env.TRADE_SPOT_ENABLED,
+  futuresEnabled: env.TRADE_FUTURES_ENABLED,
+  bus,
   feeSchedule,
-  subAccounts,
-  emailProof,
-  affiliateAccrue,
-  affiliatePayout,
-  holdUnknownTakerMaxAgeMs: env.TRADE_HOLD_UNKNOWN_TAKER_MAX_AGE_MS,
-  ifcDiscount: createIfcDiscountSource(env.TOKEN_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
-  onHoldUnknownAlert: (a) => app.log.error({ alert: a }, 'order.hold reply lost'),
-});
-const venuePublicAdapter = createVenueMarketDataAdapter(env.TRADE_VENUE_MARK_VENUE);
-const venueMarkSymbols = parseVenueMarkSymbols(env.TRADE_VENUE_MARK_SYMBOLS);
-const otcVenueSymbols = parseVenueMarkSymbols(env.TRADE_OTC_VENUE_SYMBOLS);
-const venueStreamSymbols = new Set([...venueMarkSymbols.values(), ...otcVenueSymbols.values()]);
-const venueMaintainedBooks = new Map<string, MaintainedBook>();
-const venueBookPort =
-  env.TRADE_VENUE_MARK_STREAM && venuePublicAdapter && venueStreamSymbols.size > 0
-    ? (symbol: string) => {
-        const book = venueMaintainedBooks.get(symbol);
-        if (!book) return null;
-        return {
-          get servable() {
-            return book.servable;
-          },
-          top: () => book.top(),
-          observedAt: () => book.tracker.observedAt,
-        };
-      }
-    : undefined;
-const otcDeskLaw = parseOtcDeskLawJson(env.TRADE_OTC_DESK_LAW);
-const otcStakes = createOtcStakeSource(env.TOKEN_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
-const otcMidBuilt = createOtcMidSourceFromConfig({
-  midsEnv: env.TRADE_OTC_MIDS,
-  midFromVenue: env.TRADE_OTC_MID_FROM_VENUE,
-  venueAdapter: venuePublicAdapter,
-  venueSymbols: env.TRADE_OTC_VENUE_SYMBOLS,
-  ...(venueBookPort ? { bookForSymbol: venueBookPort } : {}),
-});
-const otcMidFeedWiring = describeOtcMidFeedWiring({
-  midFromVenue: env.TRADE_OTC_MID_FROM_VENUE,
-  venueAdapterInstalled: venuePublicAdapter != null,
-  venueSymbolsConfigured: env.TRADE_OTC_VENUE_SYMBOLS.trim().length > 0,
-  liveObservationFeed: otcMidBuilt.liveObservationFeed,
-});
-const otcConvertBounds = (() => {
-  try {
-    return parseOtcConvertBoundsJson(env.TRADE_OTC_CONVERT_BOUNDS);
-  } catch (err) {
-    process.stderr.write(`${JSON.stringify({ level: 'error', msg: 'trade.otc.convert_bounds_invalid', message: String(err) })}\n`);
-    return undefined;
-  }
-})();
-const otc = new OtcDeskService(ledger, otcStakes, {
-  accountAdmission: tradingControls,
-  emailProof,
-  law: otcDeskLaw,
-  midSource: otcMidBuilt.source,
-  liveObservationFeed: otcMidBuilt.liveObservationFeed,
-  midFeedWiring: otcMidFeedWiring,
-  convertBounds: otcConvertBounds,
-  store: new SqlOtcQuoteStore(sql),
-  makerDirectory: loadOtcMakerDirectory(env.TRADE_OTC_MAKER_DIRECTORY, (message) =>
-    process.stderr.write(`${JSON.stringify({ level: 'error', msg: 'trade.otc.maker_directory_invalid', message })}\n`),
-  ),
 });
 const copyFeeShareLaw = parseCopyFeeShareLawJson(env.TRADE_COPY_FEE_SHARE_LAW);
 const copyJurisdictionLaw = parseCopyJurisdictionLawJson(env.TRADE_COPY_JURISDICTION_LAW);
@@ -522,31 +264,8 @@ const copyMinTier = parseCopyMinTier(env.TRADE_COPY_MIN_TIER);
 const copyMinInvestment = parseCopyMinInvestment(env.TRADE_COPY_MIN_INVESTMENT);
 const copyOwnerDay = parseCopyOwnerDay(env.TRADE_COPY_DAY_START_UTC_OFFSET_MINUTES);
 const copyStore = new SqlCopyFollowStore(sql);
-const placeFollowerOrder: PlaceFollowerOrderPort = async (principal, input) => {
-  if (!input.followId) throw new TradingControlError('auth.credential_denied');
-  const order = await trade.placeCopyMirror(
-    principal,
-    {
-      symbol: input.symbol,
-      side: input.side,
-      type: 'limit',
-      qty: input.qty,
-      price: input.price,
-      tif: 'GTC',
-      clientOrderId: input.clientOrderId,
-    },
-    input.followId,
-  );
-  return { orderId: order.id };
-};
 const leaderDirectory = sqlLeaderDirectory(sql, { now: () => new Date(), feeShareLaw: copyFeeShareLaw });
 registerLeadCheck(app, { read: (userId) => leaderDirectory.leadListing(userId), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
-const gridStore = new SqlGridStore(sql);
-const copyBestBid = async (marketId: string) => {
-  const depth = await matching.depth(marketId, 1);
-  const best = depth.bids[0];
-  return best ? parseAmount(best[0]) : null;
-};
 const stepUp = createStepUpCheck({
   service: 'svc-trade',
   approvals: env.IDENTITY_URL?.trim()
@@ -889,25 +608,6 @@ const venueCopy =
           trade.admitAccountOperation(principal, riskPass('copy.mirror', 'not_an_order_on_our_book'), businessId, payload, parent),
       })
     : null;
-const onVenue = async (followId: string | undefined) =>
-  venueCopy && followId && (await venueCopy.isVenueFollow(followId)) ? venueCopy : null;
-const engineCopyClose = createCopyClosePort({
-  sql,
-  placeFollowerOrder,
-  slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
-  loadMarket: (symbol) => trade.marketBySymbol(symbol),
-  bestBid: copyBestBid,
-});
-const engineFlatten = createFollowerFlattenPort({
-  sql,
-  ledger,
-  store: copyStore,
-  placeFollowerOrder,
-  slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
-  loadMarket: (symbol) => trade.marketBySymbol(symbol),
-  bestBid: copyBestBid,
-});
-const engineCopiedPositions = sqlCopiedPositions(sql);
 const copy = new CopyService(ledger, {
   ...(venueCopy ? { venueFollows: venueCopy } : {}),
   ...(venueCopy
@@ -921,14 +621,9 @@ const copy = new CopyService(ledger, {
         },
       }
     : {}),
-  copiedPositions: async (input) => {
-    const v = await onVenue(input.followId);
-    return (v ? await v.positions(input) : null) ?? engineCopiedPositions(input);
-  },
   stepUp,
   platformPauses: readPlatformPauses,
   notices: busCopyNotices(bus),
-  gridUnusedReserves: (userId, asset) => gridStore.sumUnusedReserves(userId, asset),
   accountAdmission: tradingControls,
   feeShareLaw: copyFeeShareLaw,
   jurisdictionLaw: copyJurisdictionLaw,
@@ -938,121 +633,25 @@ const copy = new CopyService(ledger, {
   ownerDay: copyOwnerDay,
   store: copyStore,
   directory: leaderDirectory,
-  placeFollowerOrder: async (principal, input) => {
-    const v = await onVenue(input.followId);
-    return v ? v.placeMirror(principal, input) : placeFollowerOrder(principal, input);
-  },
-  flattenCopyPosition: async (principal, input) => {
-    const v = await onVenue(input.followId);
-    return (v ? await v.flatten(principal, input) : null) ?? engineFlatten(principal, input);
-  },
-  copyClose: venueCopy
+  ...(venueCopy
     ? {
-        latest: async (followId, closeKey) =>
-          (await onVenue(followId)) ? venueCopy.closePort().latest(followId, closeKey) : engineCopyClose.latest(followId, closeKey),
-        resume: async (principal, record) =>
-          (await onVenue(record.followId)) ? venueCopy.closePort().resume(principal, record) : engineCopyClose.resume(principal, record),
-        place: async (principal, input) =>
-          (await onVenue(input.followId)) ? venueCopy.closePort().place(principal, input) : engineCopyClose.place(principal, input),
+        placeFollowerOrder: (principal, input) => venueCopy.placeMirror(principal, input),
+        flattenCopyPosition: async (principal, input) => {
+          const flattened = await venueCopy.flatten(principal, input);
+          if (!flattened)
+            throw new CopyError('This follow has no account on the venue, so there is nothing to close', 'trade.copy_unavailable');
+          return flattened;
+        },
+        copyClose: venueCopy.closePort(),
+        copiedPositions: async (input) => (await venueCopy.positions(input)) ?? [],
+        listLeaderFillsSince: (leaderId, after, limit) => venueCopy.leaderFillsSince(leaderId, after, limit),
+        lookupLeaderFill: async (fillId, leaderId) =>
+          isVenueLeaderFillId(fillId) && leaderId ? venueCopy.leaderFill(fillId, leaderId) : null,
+        inspectMarket: (symbol: string) => venueCopy.inspectMarket(symbol).catch(() => null),
       }
-    : engineCopyClose,
-  inspectMarket: async (symbol) => {
-    const market = await trade.marketBySymbol(symbol);
-    if (market) return { paper: market.paper, lotSize: market.lotSize };
-    return venueCopy ? venueCopy.inspectMarket(symbol).catch(() => null) : null;
-  },
-  listLeaderFillsSince: async (leaderId, after, limit, followId) => {
-    const v = await onVenue(followId);
-    if (v) return v.leaderFillsSince(leaderId, after, limit);
-    const rows = await sql<Array<{ id: string; symbol: string; created_at: Date }>>`
-      SELECT f.id, m.symbol, f.created_at
-        FROM trade.fills f
-        INNER JOIN trade.markets m ON m.id = f.market_id
-       WHERE f.user_id = ${leaderId} AND m.kind = 'spot' AND m.paper = false
-         AND (date_trunc('milliseconds', f.created_at), f.id::text) > (${after.at}::timestamptz, ${after.fillId ?? ''}::text)
-       ORDER BY date_trunc('milliseconds', f.created_at) ASC, f.id ASC
-       LIMIT ${limit}
-    `;
-    return rows.map((row) => ({ fillId: row.id, marketId: row.symbol, at: new Date(row.created_at) }));
-  },
-  lookupFollowerFillFee: async (fillId) => {
-    const id = canonicalizeCopyFillId(fillId);
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
-      return null;
-    }
-    const [row] = await sql<
-      Array<{ id: string; user_id: string; fee_asset: string; fee_amount: string; created_at: Date }>
-    >`SELECT id, user_id, fee_asset, fee_amount, created_at FROM trade.fills WHERE id = ${id} LIMIT 1`;
-    if (!row) return null;
-    const createdAt = row.created_at instanceof Date ? row.created_at : new Date(row.created_at);
-    return { fillId: row.id, userId: row.user_id, feeAsset: row.fee_asset, feeAmount: parseAmount(row.fee_amount), createdAt };
-  },
+    : {}),
   sql,
   mirrorEvents: new SqlMirrorEventLog(sql),
-  lookupMark: async (marketId) => {
-    const depth = await matching.depth(marketId, 1);
-    const bid = depth.bids[0] ? parseAmount(depth.bids[0][0]) : null;
-    const ask = depth.asks[0] ? parseAmount(depth.asks[0][0]) : null;
-    if (bid === null || ask === null || bid <= 0n || ask <= 0n) return null;
-    return { marketId, price: (bid + ask) / 2n, asOf: new Date(), quality: 'mid' as const };
-  },
-  lookupLeaderFill: async (fillId, leaderId) => {
-    if (isVenueLeaderFillId(fillId)) return venueCopy && leaderId ? venueCopy.leaderFill(fillId, leaderId) : null;
-    const id = canonicalizeCopyFillId(fillId);
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
-      return null;
-    }
-    const [row] = await sql<
-      Array<{
-        id: string;
-        user_id: string;
-        side: 'buy' | 'sell';
-        qty: string;
-        quote_amount: string;
-        price: string;
-        symbol: string;
-        not_lead: boolean;
-      }>
-    >`
-      SELECT f.id, f.user_id, f.side, f.qty, f.quote_amount, f.price, m.symbol, (l.lead IS FALSE) AS not_lead
-      FROM trade.fills f
-      INNER JOIN trade.markets m ON m.id = f.market_id
-      -- A lead's order marked not a lead trade (the lead switch off, or an iceberg; copy/lead-trading.ts) is never copied.
-      LEFT JOIN trade.copy_lead_orders l ON l.order_id = f.order_id
-      WHERE f.id = ${id}
-      LIMIT 1
-    `;
-    if (!row) return null;
-    if (row.side !== 'buy' && row.side !== 'sell') return null;
-    return {
-      fillId: row.id,
-      userId: row.user_id,
-      marketId: row.symbol,
-      side: row.side,
-      qty: parseAmount(row.qty),
-      notional: parseAmount(row.quote_amount),
-      price: parseAmount(row.price),
-      ...(row.not_lead ? { notLead: true } : {}),
-    };
-  },
-});
-trade.bindCopyMirrorFill((notice) => copy.observeFollowerFill(notice));
-const grid = new GridService({
-  store: gridStore,
-  policy: loadGridPolicy(process.env),
-  verification: () => botVerification,
-  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-  depth: (marketId) => matching.depth(marketId, 1),
-  freeBalance: async (userId, asset) => freeSpotBalance(await ledger.balances('user', userId), asset),
-  copyUnusedReserves: (userId, asset) => copyStore.sumUnusedReserves(userId, asset),
-  admitStart: (principal, businessId, payload) =>
-    trade.admitAccountOperation(principal, riskPass('strategy.start', 'not_an_order_on_our_book'), businessId, payload),
-  placeLevel: (principal, input, botId) => trade.placeGridLevel(principal, input, botId),
-  findOrder: (orderId) => trade.findOrder(orderId),
-  cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
-  fillsForOrder: (principal, orderId) => trade.everyFillOfOrder(principal, orderId),
-  stepUp,
-  platformPauses: readPlatformPauses,
 });
 const venueGridTier = createLiveTierClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
 const venueGrid = userVenue
@@ -1162,26 +761,16 @@ const ownAgentsDoor: OwnAgentsDoor | null =
     : null;
 export const appRouter = createTradeRouter(
   trade,
-  otc,
   copy,
   tradingControls,
   wireTradeOpsAdmin({
     sql,
-    trade,
     approvals: tradeOpsApprovals,
     feeSchedule,
     vipProofKey: parseVipProofKey(env.TRADE_VIP_PROOF_KEY),
     chartFeed: {
       fallbackSources: parseFallbackSources(env.TRADE_CHART_FEED_FALLBACK_SOURCES),
       exportRowLimit: parseExportRowLimit(env.TRADE_CHART_CONTROL_EXPORT_ROW_LIMIT),
-    },
-    sweepLimit: parseSweepLimit(env.TRADE_OPERATOR_SWEEP_LIMIT),
-    sweepMinAgeSeconds: parseSweepMinAgeSeconds(env.TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS),
-    sweepEnabled: parseSweepEnabled(env.TRADE_OPERATOR_SWEEP_ENABLED),
-    convert: {
-      spreadBps: env.TRADE_CONVERT_SPREAD_BPS,
-      quoteTtlMs: env.TRADE_CONVERT_QUOTE_TTL_MS,
-      deskBounds: otcConvertBounds ?? NO_OTC_CONVERT_BOUNDS,
     },
     venueDesk: { venue: userVenue ? () => userVenue.venue() : null, store: venueListings, notices: venueDelistingNotices },
     venueOrders: { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
@@ -1201,7 +790,6 @@ export const appRouter = createTradeRouter(
     },
   }),
   leadDesk,
-  grid,
   platformPauses,
   builderFees,
   { venue: userVenue ? () => userVenue.venue() : null, store: new SqlPreparedActionStore(sql) },
@@ -1257,118 +845,7 @@ const edgeContext = createEdgeContext({
   ...(doorS2s ? { serviceVerifier: doorS2s.verifier, s2sMode: doorS2s.mode } : {}),
   bodyBindMode: 'require',
 });
-if (venueBookPort && venuePublicAdapter) {
-  for (const symbol of venueStreamSymbols) {
-    const book = new MaintainedBook(venuePublicAdapter, symbol);
-    venueMaintainedBooks.set(symbol, book);
-    void book.run().then((status) => {
-      app.log.warn({ symbol, status }, 'venue maintained book ended');
-    });
-  }
-}
-const venueMarkConfigured = createConfiguredVenueMarkSource({
-  venueId: env.TRADE_VENUE_MARK_VENUE,
-  symbols: venueMarkSymbols,
-  adapter: venuePublicAdapter,
-  ...(venueBookPort ? { bookForSymbol: venueBookPort } : {}),
-});
-if (env.TRADE_VENUE_MARK_VENUE.trim() && !venueMarkConfigured) {
-  console.warn(
-    `[svc-trade] TRADE_VENUE_MARK_VENUE=${env.TRADE_VENUE_MARK_VENUE.trim()} is not a known public MarketDataAdapter; venue mark off (never invent). Supported: binance-spot, bybit-spot, okx-spot`,
-  );
-}
-const fundingMarketIds = parseFundingMarketIds(env.TRADE_FUTURES_FUNDING_MARKET_IDS);
-const liquidationFeeFraction = loadLiquidationFeeFraction(process.env);
-const fundingMaxAbsRate = resolveFundingMaxAbsRateForBoot({ fundingMarketIds, maxAbsRateRaw: env.TRADE_FUTURES_FUNDING_MAX_ABS_RATE });
-if (fundingMaxAbsRate) {
-  app.log.info({ fundingMaxAbsRate }, 'futures funding |rate| bound is configured');
-} else if (fundingMarketIds.length === 0) {
-  app.log.info(
-    'TRADE_FUTURES_FUNDING_MAX_ABS_RATE unset — funding markets empty; publish/settle still refuse rates until a max is set (no invented ceiling)',
-  );
-}
-const matchedLiquidation: { current: MatchedLiquidationPort | null } = { current: null };
-const futuresJobs = startFuturesJobs(
-  futuresJobsHostDeps(env, {
-    sql,
-    ledger,
-    matching,
-    bus,
-    venueMarkSource: venueMarkConfigured?.source ?? null,
-    markBookFor: markBookResolver(parseIndexSpotMarkets(env.TRADE_FUTURES_INDEX_SPOT_MARKETS), {
-      byId: (marketId) => trade.marketById(marketId),
-      bySymbol: (symbol) => trade.marketBySymbol(symbol),
-    }),
-    liquidationFeeFraction,
-    fundingMarketIds,
-    fundingMaxAbsRate,
-    onError: (name, err) => app.log.error({ err, job: name }, 'futures job tick failed'),
-    matchedLiquidation,
-  }),
-);
-const profitSource = optionalProfitSourceFromConfig(env.TRADE_FUTURES_PROFIT_SOURCE);
-const maxLeverage = parseConfiguredMaxLeverage(env.TRADE_FUTURES_MAX_LEVERAGE);
-if (profitSource) {
-  app.log.info({ profitSource: profitSource.configured }, 'futures realised profit is bounded by this account');
-} else {
-  app.log.warn(
-    { variable: 'TRADE_FUTURES_PROFIT_SOURCE' },
-    'FUTURES IS DISABLED: no account is named to fund realised profit, so opens are refused and no profit can be paid.',
-  );
-}
-const adlDisclosureAcks = sqlAdlDisclosureStore(sql);
-const adlDisclosureEvents = sqlAdlDisclosureEventStore(sql);
-const derivativesEligibility = sqlEligibilityStore(sql);
-const derivativesGate = derivativesAccessGate({ eligibility: derivativesEligibility });
-const futuresPriceBand = parsePriceBand(env.TRADE_FUTURES_PRICE_BAND);
-const priceBands = sqlPriceBandStore(sql);
-const futuresBandInForce = async (staticBand: Amount, marketId: string): Promise<BandInForce> => {
-  try {
-    const risk = await currentRisk(sql, marketId);
-    return bandInForce({
-      staticBand,
-      settings: readPriceRangeSettings(risk),
-      riskVersion: risk?.version ?? '0',
-      current: await priceBands.current(marketId),
-      now: new Date(),
-      jobIntervalMs: env.TRADE_FUTURES_LIQ_INTERVAL_MS,
-    });
-  } catch (err) {
-    app.log.error({ err, marketId }, 'the futures price band in force could not be read; the static band applies');
-    return staticBandInForce(staticBand, 'unreadable');
-  }
-};
-const futuresSlippageCapBps = async (marketId: string): Promise<number | null> =>
-  (await operatorSlippageCapBps(sql, marketId)) ?? env.TRADE_MARKET_SLIPPAGE_CAP_BPS ?? null;
-const futuresFeeRates = async (userId: string) =>
-  perpetualFeeRates(await feeScheduleAt(sql, feeSchedule, new Date()), (await perks.perksOf(userId)).feeDiscountBps);
-const positions = new LayeredPositionService(sql, ledger, {
-  accountAdmission: tradingControls,
-  emailProof,
-  marks: futuresJobs.marks,
-  profitSource,
-  bus,
-  maxLeverage,
-  ladder: futuresJobs.ladderGate,
-  matchedOrders: {
-    matching,
-    enabled: env.TRADE_FUTURES_MATCHING_ENABLED,
-    priceBand: futuresPriceBand,
-    ...(futuresPriceBand !== null
-      ? {
-          priceBandFor: async (marketId: string) => (await futuresBandInForce(futuresPriceBand, marketId)).fraction,
-        }
-      : {}),
-    lifecycleProof: (marketId) => trade.placeLifecycleProofForMarket(marketId),
-    feeRates: futuresFeeRates,
-    slippageCapBps: futuresSlippageCapBps,
-    openInterestLimits: async (marketId) => readOpenInterestLimits(await currentRisk(sql, marketId)),
-  },
-  assertDerivativesAccess: derivativesGate,
-});
-const matchedFuturesFills: { current: MatchedFillsSink | null } = { current: positions.matchedFills };
-const stopTriggers = sqlStopTrigger(sql);
-const subscriptions = await subscribeMatchingEvents(bus, trade, undefined, matchedFuturesFills, stopTriggers);
+const subscriptions: Subscription[] = [];
 const freezeConsumers = {
   liveRuns,
   agentOrders,
@@ -1383,12 +860,12 @@ const freezeConsumers = {
 subscriptions.push(await subscribeSelfFreeze(bus, freezeConsumers));
 subscriptions.push(await subscribeSupportAccountFreeze(bus, freezeConsumers));
 subscriptions.push(await subscribeStaffAccountFreeze(bus, freezeConsumers));
-matchedLiquidation.current = positions.matchedLiquidation;
-builderFeeWiring.scheduleJobs(futuresJobs.host);
+const venueMoneyJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'venue money job tick failed') });
+builderFeeWiring.scheduleJobs(venueMoneyJobs);
 if (venueCopy && userVenue && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
   const venueFeeShareStore = new SqlVenueFeeShareStore(sql);
   const feeShareBuilder = parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? '';
-  futuresJobs.host.every('copy.venue_fee_shares', env.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, async () => {
+  venueMoneyJobs.every('copy.venue_fee_shares', env.TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, async () => {
     const run = await runVenueFeeShares({
       law: copyFeeShareLaw,
       ledger,
@@ -1402,142 +879,14 @@ if (venueCopy && userVenue && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
       app.log.warn({ job: 'copy.venue_fee_shares', ...run }, 'copy fee shares: some wait for a booked claim or budget');
   });
 }
-futuresJobs.host.every('futures.order_band', env.TRADE_FUTURES_LIQ_INTERVAL_MS, async () => {
-  const sweep = await positions.cancelMatchedOrdersOutsideBand();
-  for (const item of sweep.skipped) {
-    app.log.error(
-      { job: 'futures.order_band', marketId: item.marketId, reason: item.reason },
-      'resting futures orders not checked against the band',
-    );
-  }
-});
-futuresJobs.host.every('futures.price_band', env.TRADE_FUTURES_LIQ_INTERVAL_MS, async () => {
-  const tick = await runPriceBandTick({
-    staticBand: futuresPriceBand,
-    markets: () => sql<{ id: string; symbol: string }[]>`SELECT id, symbol FROM trade.markets WHERE kind = 'futures' ORDER BY id`,
-    limitsFor: async (marketIds) => {
-      const rows = await currentRiskForMarkets(sql, marketIds);
-      return new Map([...rows].map(([id, risk]) => [id, { version: risk.version, settings: readPriceRangeSettings(risk) }]));
-    },
-    mark: async (marketId, symbol) => {
-      const mark = await futuresJobs.publicMark(marketId, symbol);
-      return mark == null ? null : parseAmount(mark.price);
-    },
-    bookMid: async (marketId) => {
-      const mid = await trailingMarkSource.markPrice({ marketId, at: new Date() });
-      return mid == null ? null : parseAmount(mid);
-    },
-    store: priceBands,
-    now: () => new Date(),
-  });
-  for (const item of tick.failed) {
-    app.log.error({ job: 'futures.price_band', marketId: item.marketId, err: item.message }, 'the futures price band was not worked out');
-  }
-  for (const item of tick.worked.filter((w) => w.changed)) {
-    app.log.info(
-      { job: 'futures.price_band', marketId: item.marketId, band: item.band, reason: item.reason },
-      'futures price band changed',
-    );
-  }
-});
-futuresJobs.host.every('futures.fill_waits', env.TRADE_FUTURES_LIQ_INTERVAL_MS, async () => {
-  const retry = await positions.retryWaitingMatchedFills(MATCHED_FILL_RETRY_BATCH);
-  for (const item of retry.failed) {
-    app.log.error({ job: 'futures.fill_waits', sequence: item.sequence, err: item.message }, 'a waiting futures fill failed to settle');
-  }
-});
-futuresJobs.host.every(
-  'futures.margin_adjust_reconcile',
-  PositionService.reconcileIntervalMs(env.TRADE_FUTURES_LIQ_INTERVAL_MS),
-  async () => {
-    const sweep = await positions.reconcilePendingMarginAdjustments();
-    for (const item of sweep.errored) {
-      app.log.error(
-        { job: 'futures.margin_adjust_reconcile', positionId: item.positionId, adjustmentId: item.adjustmentId, err: item.message },
-        'a pending margin adjustment failed to reconcile',
-      );
-    }
-  },
-);
-const reverses = createReverseService({
-  sql,
-  place: (principal, input, context) => positions.placeMatchedOrder(principal, input, context),
-});
-if (env.TRADE_FUTURES_MATCHING_ENABLED) {
-  futuresJobs.host.every('futures.reverse', env.TRADE_FUTURES_LIQ_INTERVAL_MS, async () => {
-    await reverses.reconcile();
-  });
-}
-const conditionalJobsConfig = {
-  enabled: env.TRADE_FUTURES_CONDITIONAL_JOBS_ENABLED,
-  intervalMs: env.TRADE_FUTURES_CONDITIONAL_JOBS_INTERVAL_MS,
-};
-const conditionalOrders = createConditionalOrderService({
-  sql,
-  triggerScheduled: conditionalTriggerScheduled(conditionalJobsConfig),
-  publishedMark: async (marketId, symbol) => {
-    const mark = await futuresJobs.publicMark(marketId, symbol);
-    return mark?.price ?? null;
-  },
-  closeQuantity: (userId, positionId, input) => positions.closeQuantity(userId, positionId, input),
-  placeLimit: refuseFuturesRestingLimit,
-  placeReduce: env.TRADE_FUTURES_MATCHING_ENABLED
-    ? (input, instructionId) => positions.placeMatchedOnInstruction({ ...input, leverage: 0n, reduceOnly: true }, instructionId)
-    : null,
-});
-const riskStops = createRiskStopService({
-  sql,
-  triggerScheduled: conditionalTriggerScheduled(conditionalJobsConfig) && env.TRADE_FUTURES_MATCHING_ENABLED,
-  figures: (userId, positionId, level) => positions.riskStopFigures(userId, positionId, level),
-  fire: (input) => conditionalOrders.fireRiskStop(input),
-  closeOrder: (userId, clientOrderId) => conditionalOrders.getByClientId(userId, clientOrderId),
-  sync: (input) => conditionalOrders.syncRiskStop(input),
-});
-const conditionalJobs = startConditionalOrderJobs({
-  config: conditionalJobsConfig,
-  evaluate: async () => {
-    let failure: unknown = null;
-    try {
-      await conditionalOrders.evaluate({ enabled: true });
-    } catch (err) {
-      failure = err;
-    }
-    try {
-      await riskStops.evaluate({ enabled: true });
-    } catch (err) {
-      failure ??= err;
-    }
-    if (failure != null) throw failure;
-  },
-  onError: (name, err) => app.log.error({ err, job: name }, 'futures conditional job tick failed'),
-});
 const feedWatch = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'feed watch tick failed') });
 feedWatch.every('feed-watch', FEED_WATCH_INTERVAL_MS, async () => {
   const r = await runFeedWatchTick(sql);
   if (r.drops > 0 || r.reconnects > 0) app.log.info({ ...r }, 'feed watch wrote journal rows');
 });
-const candleJobs = startCandleJobs({
-  sql,
-  config: {
-    enabled: env.TRADE_CANDLE_JOBS_ENABLED,
-    intervalMs: env.TRADE_CANDLE_JOBS_INTERVAL_MS,
-    marketIds: parseCandleMarketIds(env.TRADE_CANDLE_JOBS_MARKET_IDS),
-    timeframes: parseCandleTimeframes(env.TRADE_CANDLE_JOBS_TIMEFRAMES),
-    limit: env.TRADE_CANDLE_JOBS_LIMIT,
-  },
-  onError: (name, err) => app.log.error({ err, job: name }, 'candle job tick failed'),
-  onResult: (r) => {
-    if (r.written > 0) {
-      app.log.info(
-        { marketId: r.marketId, timeframe: r.timeframe, candleCount: r.candleCount, written: r.written },
-        'candle materialize ok',
-      );
-    }
-  },
-});
 const historyDatasets = new SqlHistoryDatasets(sql, {
   bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS,
-  source: env.TRADE_SPOT_ENABLED ? 'own_book' : 'venue',
+  source: 'venue',
 });
 const historyJobs = startHistoryJobs({
   history: historyDatasets,
@@ -1551,24 +900,9 @@ const historyJobs = startHistoryJobs({
         },
       }
     : null,
-  markets: () => trade.markets(MARKETS_LIMIT_MAX),
-  depth: (marketId, limit) => matching.depth(marketId, limit),
   bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS,
   buildIntervalMs: env.TRADE_HISTORY_JOBS_INTERVAL_MS,
   onError: (name, err) => app.log.error({ err, job: name }, 'history job tick failed'),
-});
-const trailingMarkJobs = startTrailingMarkJobs({
-  config: {
-    enabled: env.TRADE_TRAILING_MARK_JOBS_ENABLED,
-    intervalMs: env.TRADE_TRAILING_MARK_JOBS_INTERVAL_MS,
-    marketIds: parseCandleMarketIds(env.TRADE_TRAILING_MARK_JOBS_MARKET_IDS),
-  },
-  source: trailingMarkSource,
-  postMark: (marketId, mark) => matching.markTrailingStops(marketId, mark),
-  onError: (name, err) => app.log.error({ err, job: name }, 'trailing mark tick failed'),
-  onResult: (r) => {
-    if (r.applied) app.log.info({ marketId: r.marketId }, 'trailing stops walked with the mark');
-  },
 });
 const feeTierJobs = startFeeTierJobs({
   sql,
@@ -1589,142 +923,23 @@ if (parseCopyPlaceMirrorFlag(process.env.TRADE_COPY_PLACE_MIRROR)) {
     if (result.refused > 0) app.log.warn(result, 'copy mirror sweep — some leader fills were not copied (reasons on the mirror trail)');
   });
 }
-const limitConvertJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'limit convert sweep tick failed') });
-if (env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS !== null) {
-  limitConvertJobs.every('trade.convert_limit_sweep', env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS, async () => {
-    await trade.sweepLimitConverts({
-      onFailed: (id, err) => app.log.error({ err, limitConvertId: id }, 'limit convert sweep — this one is tried again next tick'),
-    });
-  });
-}
-const affiliateAccrualJobs = createJobHost({
-  onError: (name, err) => app.log.error({ err, job: name }, 'affiliate accrual sweep tick failed'),
-});
-affiliateAccrualJobs.every('trade.affiliate_accrual_sweep', 60_000, async () => {
-  const batch = 100;
-  for (;;) {
-    const { handed, failures } = await trade.sweepAffiliateAccruals(batch);
-    if (failures.length > 0) app.log.warn({ failures }, 'affiliate accrual sweep — svc-identity did not take these; they stay owed');
-    if (handed.length < batch) return;
-  }
-});
 const ownAgentPlans = ownAgentsDoor?.plans;
 const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
-const gridPasses = serialPasses(() => grid.tickAll());
-const algoPasses = serialPasses(() => trade.tickAllAlgos());
-registerBotPassDoor(app, {
-  secret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-  jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
-  pass: async () => ({ grids: await gridPasses.pass(), algos: await algoPasses.pass() }),
-});
-if (env.TRADE_ALGO_JOBS_ENABLED) gridJobs.every('trade.grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => gridPasses.tick());
 if (env.TRADE_ALGO_JOBS_ENABLED && venueGrid)
   gridJobs.every('trade.venue_grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => venueGrid.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
   gridJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 if (env.TRADE_ALGO_JOBS_ENABLED && ownAgentPlans)
   gridJobs.every('trade.own_agent_plan_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => ownAgentPlans.tick());
-const algoJobs = startAlgoJobs({
-  trade: { tickAllAlgos: () => algoPasses.tick() },
-  config: { enabled: env.TRADE_ALGO_JOBS_ENABLED, intervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS },
-  recordHeartbeat: () => recordSchedulerHeartbeat(sql, schedulerInstanceId(), new Date()),
-  onError: (name, err) => app.log.error({ err, job: name }, 'algo job tick failed'),
-});
-const holdUnknownSweep = startHoldUnknownSweepJobs({
-  trade,
-  config: {
-    enabled: env.TRADE_HOLD_UNKNOWN_SWEEP_ENABLED,
-    intervalMs: env.TRADE_HOLD_UNKNOWN_SWEEP_INTERVAL_MS,
-    cancelAllAfterIntervalMs: env.TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS,
-  },
-  onError: (name, err) => app.log.error({ err, job: name }, 'hold-unknown sweep tick failed'),
-  onCancelAllAfterAlert: (r) =>
-    app.log.error(r, 'cancel-all-after sweep — a countdown could not cancel (unresolved cancel, or its stored authority lapsed)'),
-  onBracketAlert: (r) => app.log.error(r, 'bracket exit sweep — a filled entry has no exit (grant gone) or an exit could not be placed'),
-  onUnpaidFillAlert: (r) =>
-    app.log.error(
-      { examined: r.examined, paid: r.paid, unpaid: r.unpaid, unclosed: r.unclosed },
-      'UNPAID FILL — a fill is written to trade.fills but the ledger has not paid it, or a paid one left its order unclosed; those orders stay open with their holds',
-    ),
-  onStrandedHoldAlert: (r) =>
-    app.log.error({ examined: r.examined, stranded: r.stranded }, 'STRANDED HOLD — a closed order still has money in its hold account'),
-  onResult: (r) => {
-    if (r.alerts.length === 0) return;
-    app.log.error(
-      {
-        examined: r.examined,
-        booked: r.booked,
-        absent: r.absent,
-        stillUnknown: r.stillUnknown,
-        alerts: r.alerts,
-      },
-      'hold-unknown sweep — order.hold reply was lost',
-    );
-  },
-});
-const reconcileJobs = startEngineLedgerReconcileJobs({
-  sql,
-  ledger,
-  matching,
-  config: { enabled: env.TRADE_RECONCILE_JOBS_ENABLED, intervalMs: env.TRADE_RECONCILE_JOBS_INTERVAL_MS },
-  onError: (name, err) => app.log.error({ err, job: name }, 'engine-ledger reconcile job tick failed'),
-  onResult: (r) => {
-    if (r.marketIdDrift.drifted) {
-      app.log.warn(
-        {
-          tradeCount: r.marketIdDrift.tradeCount,
-          engineCount: r.marketIdDrift.engineCount,
-          onlyInTrade: r.marketIdDrift.onlyInTrade,
-          onlyInEngine: r.marketIdDrift.onlyInEngine,
-        },
-        'engine-ledger market-id DRIFT',
-      );
-    }
-    if (r.plan.refusals.length > 0) {
-      app.log.warn({ checked: r.report.checked, refusals: r.plan.refusals.length }, 'engine-ledger reconcile REFUSE');
-    }
-    if (r.deleted.length > 0) {
-      app.log.info({ deleted: r.deleted }, 'engine-ledger reconcile auto-deleted unfunded pending');
-    }
-  },
-});
-app.get('/health', async () => ({
-  ok: true,
-  service: env.SERVICE_NAME,
-  venueLatency: presentVenueLatencyHealth(venuePublicAdapter, new Date(), { streamEnabled: env.TRADE_VENUE_MARK_STREAM }),
-  futuresJobs: presentFuturesJobsHealth({
-    enabled: env.TRADE_FUTURES_JOBS_ENABLED,
-    fundingMarketCount: fundingMarketIds.length,
-    fundingMaxAbsRateConfigured: fundingMaxAbsRate !== null,
-    fundingIntervalConfigured: env.TRADE_FUTURES_FUNDING_INTERVAL_MS != null,
-    venueMarkConfigured: venueMarkConfigured != null,
-  }),
-  insuranceListing: presentInsuranceListingPolicy(),
-}));
+app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async (_req, reply) => {
-  if (!env.TRADE_SPOT_ENABLED) return reply.code(503).send({ ready: false, reason: 'trade.spot flag is off' });
-  const sequences = await checkEngineSequences({
-    sql,
-    markets: () => trade.markets(MARKETS_LIMIT_MAX),
-    engineSequence: (marketId) => probeEngineSequence((id) => matching.depth(id, 1), marketId),
-  });
-  if (sequences.regressions.length > 0) {
-    const reason = describeRegressions(sequences.regressions);
-    app.log.error({ regressions: sequences.regressions, unavailable: sequences.unavailable }, reason);
-    return reply.code(503).send({
-      ready: false,
-      reason,
-      markets: sequences.regressions.map((r) => r.symbol),
-      unavailable: sequences.unavailable.map((u) => u.symbol),
-    });
+  try {
+    await sql`SELECT 1 FROM trade.markets LIMIT 1`;
+  } catch (err) {
+    app.log.warn({ err }, 'not ready: the trade database did not answer');
+    return reply.code(503).send({ ready: false, reason: 'the trade database did not answer' });
   }
-  if (sequences.unavailable.length > 0) {
-    const reason = describeUnavailable(sequences.unavailable);
-    app.log.warn({ unavailable: sequences.unavailable }, reason);
-    return reply.code(503).send({ ready: false, reason, markets: sequences.unavailable.map((u) => u.symbol) });
-  }
-  return { ready: true, engineSequences: { checked: sequences.checked, unjudged: sequences.unjudged } };
+  return { ready: true };
 });
 registerPublicRest(app, {
   markets: (limit) => trade.markets(limit),
@@ -1736,18 +951,11 @@ registerPublicRest(app, {
   },
   chartOwnerValues: chartOwnerValuesPublicReader(sql),
   chartFeedGate: chartFeedCandleGate(sql),
-  depth: (marketId, limit) => matching.depth(marketId, limit),
   publicTape: (marketId, limit, sinceMs) => trade.publicTape(marketId, limit, sinceMs),
   candles: (marketId, timeframe, limit, sinceMs) => trade.candles(marketId, timeframe, limit, sinceMs),
   history: historyDatasets,
-  tickerStats: createTickerStatsReader(sql, { ttlMs: 3000 }),
   lifecycleForMarket: (market) => trade.marketLifecycleSnapshot(market),
   maintenanceBoard: createMarketMaintenanceReader({ notifyUrl: env.NOTIFY_URL }),
-  rulebook: createMatchingRulebookReader(env.MATCHING_URL),
-  bookHalt: async (market) => {
-    const board = await matching.listMarkets();
-    return bookHaltFromBoard(board, market.id);
-  },
   pairRiskForMarkets: async (markets) => {
     const risks = await currentRiskForMarkets(
       sql,
@@ -1756,99 +964,8 @@ registerPublicRest(app, {
     return new Map(markets.map((m) => [m.id, presentPairRisk(m, risks.get(m.id) ?? null, env.TRADE_MARKET_SLIPPAGE_CAP_BPS)]));
   },
   onPairRulesReadError: (err) => app.log.warn({ err }, 'GET /api/v1/markets: pair rules read failed; pairRules/pairHalt null'),
-  fundingRateForMarket: async (marketId, _symbol) => {
-    const entry = futuresJobs.getPublishedRate(marketId);
-    if (!entry) return null;
-    return {
-      fundingRate: entry.rate,
-      fundingTimestamp: entry.asOfMs,
-      fundingDatetime: new Date(entry.asOfMs).toISOString(),
-      nextFundingTimestamp: null,
-      markPrice: await futuresJobs.markPrice(marketId),
-      indexPrice: null,
-    };
-  },
   futuresTestSeed: env.TRADE_FUTURES_TEST_SEED,
-  futuresMatchingEnabled: env.TRADE_FUTURES_MATCHING_ENABLED,
   ...(userVenue ? { venueSpotMarkets: async () => (await userVenue.markets()).value } : {}),
-  algo: { createEnabled: env.TRADE_ALGO_ENABLED, jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED },
-  futures: {
-    jobsEnabled: env.TRADE_FUTURES_JOBS_ENABLED,
-    orderableEnabled: env.TRADE_FUTURES_ENABLED,
-    profitSourceConfigured: profitSource != null,
-    fundingMaxAbsRateConfigured: env.TRADE_FUTURES_FUNDING_MAX_ABS_RATE.trim() !== '',
-    fundingMarketCount: fundingMarketIds.length,
-    venueMarkConfigured: venueMarkConfigured != null,
-    fundingIntervalConfigured: env.TRADE_FUTURES_FUNDING_INTERVAL_MS != null,
-    maxLeverage: maxLeverage == null ? null : formatAmount(maxLeverage),
-  },
-});
-registerConditionalOrdersRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  orders: conditionalOrders,
-  restingRefusal: !env.TRADE_FUTURES_MATCHING_ENABLED,
-});
-registerRiskStopRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  stops: riskStops,
-});
-registerFuturesTickerRest(app, {
-  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-  markForMarket: (marketId, symbol) => futuresJobs.publicMark(marketId, symbol),
-  fundingForMarket: (marketId) => futuresJobs.getPublishedRate(marketId),
-  factsForMarket: (marketId, nowMs) => readFuturesTickerFacts(sql, marketId, new Date(nowMs)),
-});
-registerPositionPreviewRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-  markForMarket: (marketId, symbol) => futuresJobs.publicMark(marketId, symbol),
-  leverageCap: maxLeverage,
-  priceBand: futuresPriceBand,
-  ...(futuresPriceBand !== null ? { priceBandInForce: (marketId: string) => futuresBandInForce(futuresPriceBand, marketId) } : {}),
-  slippageCapBps: futuresSlippageCapBps,
-  maxOrder: () => {
-    const resolved = resolveAdmissionLimits();
-    return 'refusal' in resolved ? null : resolved.limits.maxOrder;
-  },
-  takerFeeBps: async (userId) => (await futuresFeeRates(userId)).takerBps,
-  liquidationPriceFor: async ({ market, side, size, markPrice, initialMargin }) => {
-    const { policy, depth } = futuresJobs.ladderGate;
-    if (!policy) return null;
-    try {
-      const depthNotional = await depth.depthNotional({ marketId: market.id, side, symbol: market.symbol });
-      if (depthNotional == null || depthNotional <= 0n) return null;
-      return liquidationPriceFor({ side, size, entryPrice: markPrice, margin: initialMargin, depthNotional, policy }).price;
-    } catch {
-      return null;
-    }
-  },
-  riskTierFor: ({ userId, market, side, size, markPrice }) =>
-    positions.riskTierCrossing({ userId, marketId: market.id, symbol: market.symbol, side, qty: size, mark: markPrice }),
-  openInterestFor: ({ userId, market }) =>
-    positions.openInterestRoom({ userId, marketId: market.id, symbol: market.symbol, lotSize: market.lotSize }),
-});
-registerRiskCalculatorRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-  publishedLadder: () => futuresJobs.ladderGate.policy,
-  depthNotional: (input) => futuresJobs.ladderGate.depth.depthNotional(input),
-  leverageCap: maxLeverage,
-  takerFeeBps: async (userId) => (await futuresFeeRates(userId)).takerBps,
-});
-registerCollateralRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  settleAssets: async () => (await trade.markets(500)).filter((m) => m.kind === 'futures').map((m) => m.quoteAsset),
-  figures: (userId, asset) => positions.collateralFigures(userId, asset),
 });
 registerGreeksWhatIfRest(app, {
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,
@@ -1868,49 +985,6 @@ registerQuantLiveDeployRest(app, {
   edgeTrust: edgeTrustFromEnv(env),
   serviceName: env.SERVICE_NAME,
   pin: env.TRADE_QUANT_LIVE_DEPLOY_PIN,
-});
-registerSpotOrderPreviewRest(app, {
-  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
-  edgeTrust: edgeTrustFromEnv(env),
-  serviceName: env.SERVICE_NAME,
-  now: () => new Date(),
-  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
-  marketLifecycle,
-  stopLimitEnabled: true,
-  matchingHalt: async (marketId) => {
-    const board = await matching.listMarkets();
-    return { market: board.halted?.includes(marketId) === true, venue: board.venueHalted === true };
-  },
-  bestAsk: async (marketId) => {
-    const depth = await matching.depth(marketId, 1);
-    const best = depth.asks[0];
-    return best ? parseAmount(best[0]) : null;
-  },
-  bestBid: async (marketId) => {
-    const depth = await matching.depth(marketId, 1);
-    const best = depth.bids[0];
-    return best ? parseAmount(best[0]) : null;
-  },
-  operatorRisk: (market, userId, input) =>
-    assertOperatorRiskOnPlace(sql, market, userId, input, async () => {
-      const depth = await matching.depth(market.id, 1);
-      const bid = depth.bids[0];
-      const ask = depth.asks[0];
-      return { bid: bid ? parseAmount(bid[0]) : null, ask: ask ? parseAmount(ask[0]) : null };
-    }),
-  spotEnabled: env.TRADE_SPOT_ENABLED,
-  futuresEnabled: env.TRADE_FUTURES_ENABLED,
-  optionsSettlementLawStamped: env.TRADE_OPTIONS_SETTLEMENT_ASSET_LAW.trim().length > 0,
-  slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
-  stopMarketCapBps: futuresSlippageCapBps,
-  feeSchedule,
-  feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date()),
-  feeDiscountBps: async (userId) => (await perks.perksOf(userId)).feeDiscountBps,
-  feeTier: (userId) => trade.feeTierAt(userId),
-  availableBalance: async (userId, assetId) =>
-    (await ledger.balances('user', userId))
-      .filter((row) => row.account.kind === 'available' && row.account.assetId === assetId)
-      .reduce((sum, row) => sum + row.amount, 0n),
 });
 registerFeeTierRest(app, {
   edgeSecret: env.EDGE_PRINCIPAL_SECRET,
@@ -1959,15 +1033,11 @@ registerMarketLifecycleRoutes(app, {
   store: marketLifecycleStore,
   installRawBody: false,
 });
-if (localTestTapeRetime) {
-  registerLocalTestTapeRoutes(app, { internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, sql, installRawBody: false });
-}
 registerTestAgeDoor(app, {
   open: testAgeDoor,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
   subjects: {
-    'otc-quote': ageOtcQuote(sql),
     'recurring-buy': ageRecurringBuy(sql),
     'daily-loss-limit': ageDailyLossLimit(sql),
     'cool-down': ageCoolDown(sql),
@@ -1993,9 +1063,7 @@ registerOutcomesRest(app, {
   installRawBody: false,
   catalogue: memoryOutcomeCatalogue([]),
 });
-attachBoundClosePosition(app);
 registerPrivateRest(app, {
-  ownBookEnabled: env.TRADE_SPOT_ENABLED,
   userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
   userVenueSpreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
   apiKeyRotation: createApiKeyRotationClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
@@ -2009,57 +1077,6 @@ registerPrivateRest(app, {
   orderFills: (principal, orderId, limit) => trade.fillsForOrder(principal, orderId, limit),
   ordersFills: (principal, orderIds) => trade.everyFillOfOrders(principal, orderIds),
   orderAmendments: (principal, orderId) => trade.orderAmendments(principal, orderId),
-  orderQueue: (principal, orderId) =>
-    readQueuePosition(
-      {
-        getOrder: (p, id) => trade.getOrder(p, id),
-        marketById: (marketId) => trade.marketById(marketId),
-        l3Queue: async (marketId, limit) => {
-          if (!matching.l3Queue) throw new MatchingUnavailableError('the matching client has no native L3 read', 'trade.queue_unavailable');
-          return matching.l3Queue(marketId, limit);
-        },
-        queueFillWindowSeconds: async () => (await readChartScalars(sql)).values.queueFillWindowSeconds,
-        tradedThrough: (marketId, side, price, sinceMs) => trade.tradedThrough(marketId, side, price, sinceMs),
-        now: () => new Date(),
-      },
-      principal,
-      orderId,
-    ),
-  placeOrder: (principal, input) =>
-    trade.placeOrder(
-      principal,
-      bindCombo(
-        bindCollar(
-          bindAuction(
-            bindPeg(
-              bindAon(
-                bindMinQty(
-                  bindOption(
-                    bindTrailingStop(bindStopLimit(bindIceberg(bindFok(bindIoc(bindPostOnly(bindReduceOnly(bindExpireAt(input)))))))),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
-  replaceOrder: (principal, orderId, input) => trade.replaceOrder(principal, orderId, input),
-  amendOrder: (principal, orderId, input) => trade.amendOrder(principal, orderId, input),
-  cancelAllOrders: (principal, marketId, kind) => trade.cancelAllOrders(principal, marketId, kind),
-  armCancelAllAfter: (principal, timeoutSec) =>
-    (trade as unknown as CancelAllAfterHost).armCancelAllAfter(
-      principal,
-      timeoutSec,
-      env.TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC,
-      env.TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS * 3,
-    ),
-  readCancelAllAfter: async (principal) => ({
-    ...(await (trade as unknown as CancelAllAfterHost).readCancelAllAfter(principal)),
-    published: env.TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC,
-  }),
-  massCancelOrders: (principal, marketId) => trade.massCancelOrders(principal, marketId),
   myFills: (principal, limit, marketId, sinceMs) => trade.myFills(principal, limit, marketId, sinceMs),
   marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
   marketById: (marketId) => trade.marketById(marketId),
@@ -2070,114 +1087,11 @@ registerPrivateRest(app, {
   feeDiscountBps: async (userId) => (await perks.perksOf(userId)).feeDiscountBps,
   now: () => new Date(),
   lifecycleForMarket: (market) => trade.marketLifecycleSnapshot(market),
+  hasOpenOwnPositions: async (principal) =>
+    (await sql`SELECT 1 FROM trade.positions WHERE user_id = ${principal.userId} AND status IN ('open', 'closing') LIMIT 1`).length > 0,
   userBalances: (userId) => ledger.balances('user', userId),
   subAccountBalances: (subAccountId) => ledger.balances('subaccount', subAccountId),
-  ...(env.TRADE_FUTURES_MATCHING_ENABLED
-    ? {
-        futuresOrders: {
-          place: (principal, input, context) => positions.placeMatchedOrder(principal, input, context),
-          placeSplit: (principal, input, context) => positions.placeMatchedSplit(principal, input, context),
-          cancel: (principal, orderId) => positions.cancelMatchedOrder(principal, orderId),
-          list: (principal, input) => positions.listMatchedOrders(principal.userId, input),
-          get: (principal, orderId) => positions.getMatchedOrder(principal.userId, orderId),
-          executions: (principal, input) => listFuturesExecutions(sql, principal.userId, input),
-          entryProtection: { record: (userId, input) => conditionalOrders.recordEntryProtection(userId, input) },
-          reverse: (principal, input, context) => reverses.reverse(principal, input, context),
-        },
-      }
-    : {}),
-  gatedList: (subject) =>
-    readGatedList(
-      {
-        markets: () => trade.markets(500),
-        planeRefusal: () => positions.futuresExposureRefusal(),
-        orderPathRefusal: () =>
-          !env.TRADE_FUTURES_MATCHING_ENABLED
-            ? { code: 'trade.futures_matching_disabled', message: 'Futures orders through the book are switched off on this deployment.' }
-            : futuresPriceBand === null
-              ? { code: FUTURES_PRICE_BAND_UNSET, message: 'The futures price band is unset on this deployment.' }
-              : null,
-        emailProved: async (userId) => (await emailProof.get(userId)) === 'accepted',
-        orderable: (market) => orderableForListedMarket(market, env.TRADE_FUTURES_ENABLED),
-        checkAccess: (who) => derivativesGate(who),
-      },
-      subject,
-    ),
-  listPositions: (principal, symbol, clientOpenId) => positions.listOpen(principal.userId, symbol, clientOpenId),
-  listClosedPositions: (principal, input) => positions.listClosed(principal.userId, input),
-  getPosition: (principal, positionId) => positions.get(principal.userId, positionId),
-  openPosition: (principal, input) =>
-    positions.open(
-      {
-        userId: principal.userId,
-        symbol: input.symbol,
-        side: input.side,
-        size: parseAmount(input.size),
-        leverage: parseAmount(input.leverage),
-        marginMode: input.marginMode,
-        collateralClass: input.collateralClass,
-        clientOpenId: input.clientOpenId,
-        ...(input.reduceOnly ? { reduceOnly: true as const } : {}),
-        ...(input.positionMode ? { positionMode: input.positionMode } : {}),
-      },
-      principal,
-      { region: input.region ?? null },
-    ),
-  closePosition: (principal, positionId) => positions.close(principal.userId, positionId),
-  marginModeAudit: sqlMarginModeSwitchAudit(sql),
-  closePositionQuantity: (principal, positionId, input) =>
-    positions.closeQuantity(principal.userId, positionId, {
-      quantity: parseAmount(input.quantity),
-      clientCloseId: input.clientCloseId,
-    }),
-  closeAllPositions: (principal, input) => positions.closeAll(principal.userId, input),
-  marginSummary: (principal, asset) => positions.marginSummary(principal.userId, asset),
-  readAccountMode: (principal) => positions.readAccountMode(principal.userId),
-  writeAccountMode: (principal, input) => positions.writeAccountMode(principal.userId, input),
-  setLeverage: (principal, input) =>
-    positions.setLeverage(
-      {
-        userId: principal.userId,
-        symbol: input.symbol,
-        leverage: parseAmount(input.leverage),
-        positionId: input.positionId,
-        clientAdjustmentId: input.clientAdjustmentId,
-      },
-      principal,
-    ),
-  addIsolatedMargin: (principal, input) =>
-    positions.addIsolatedMargin({
-      userId: principal.userId,
-      symbol: input.symbol,
-      amount: parseAmount(input.amount),
-      positionId: input.positionId,
-      clientAdjustmentId: input.clientAdjustmentId,
-      collateralClass: input.collateralClass,
-    }),
-  reduceIsolatedMargin: (principal, input) =>
-    positions.reduceIsolatedMargin({
-      userId: principal.userId,
-      symbol: input.symbol,
-      amount: parseAmount(input.amount),
-      positionId: input.positionId,
-      clientAdjustmentId: input.clientAdjustmentId,
-    }),
-  getOpenMarginCall: async (principal, positionId) => {
-    const row = await futuresJobs.marginCalls.getOpenForPosition(positionId);
-    if (!row || row.userId !== principal.userId) return null;
-    return presentMarginCallWire(row);
-  },
-  getAdlDisclosure: async (principal) => presentAdlDisclosureWire(await adlDisclosureAcks.getAck(principal.userId, ADL_DISCLOSURE_VERSION)),
-  ackAdlDisclosure: async (principal) =>
-    presentAdlDisclosureWire(await adlDisclosureAcks.recordAck(principal.userId, ADL_DISCLOSURE_VERSION, new Date())),
-  listAdlDisclosureEvents: async (principal, limit) =>
-    (await adlDisclosureEvents.listForUser(principal.userId, limit)).map(presentAdlActionDisclosureWire),
-  convertExport: (principal, query) => trade.convertExport(principal, query),
-  convert: trade,
   copyExport: (principal, query) => copy.exportMirrorTrail(principal, query),
-  leadOrderGate: leadOrderGate((userId) => leaderDirectory.leadListing(userId)),
-  leadTrading: leadDesk.trading,
-  grid,
   recurring: recurringBuys,
   userVenue: userVenueRouter,
   agentAccounts,
@@ -2196,20 +1110,23 @@ registerPrivateRest(app, {
   venueMarginSamples: userVenueRouter ? venueMarginSamples : null,
   venueAdlAcks: userVenueRouter ? sqlVenueAdlAcks(sql) : null,
   venueBuilderFees: userVenueRouter ? builderFees.ofUser : null,
-  algo: trade,
-  rfqExport: (principal, query) => trade.rfqExport(principal, query),
   statements: { ledger: ledgerPages, exports: new StatementExports(sql, ledgerPages) },
-  icebergDisplay: sqlIcebergDisplay(sql),
-  stopTriggers,
-  stopMarketCapBps: futuresSlippageCapBps,
+  stopTriggers: sqlStopTrigger(sql),
   ocoExits: (ids) => readOcoIntents(sql, ids),
   orderLinks: (ids) => readOrderLinks(sql, ids),
   orderHolds: (orders) => readOrderHolds(sql, orders),
   findClientOrder: (principal, input) => trade.findClientOrder(principal, input),
-  listFundingPayments: (principal, positionId, cursor) => listFundingPayments(sql, principal.userId, positionId, cursor),
-  listLiquidations: (principal) => listCallerLiquidations(sql, principal.userId),
-  positionLiquidation: (principal, positionId) => loadPositionLiquidation(sql, principal.userId, positionId),
-  listFuturesPayouts: async (principal) => ({ payouts: await listPayoutsForUser(sql, principal.userId) }),
+  placeOrder: (principal, input) => trade.placeOrder(principal, input),
+  cancelOrder: (principal, orderId) => trade.cancelOrder(principal, orderId),
+});
+registerPaperOptionPreviewRest(app, {
+  edgeSecret: env.EDGE_PRINCIPAL_SECRET,
+  edgeTrust: edgeTrustFromEnv(env),
+  serviceName: env.SERVICE_NAME,
+  marketBySymbol: (symbol) => trade.marketBySymbol(symbol),
+  refusals: (market, order) => trade.paperOrders.refusals(market, order),
+  feeScheduleNow: () => feeScheduleAt(sql, feeSchedule, new Date()),
+  feeDiscountBps: async (userId) => (await perks.perksOf(userId)).feeDiscountBps,
 });
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
@@ -2223,24 +1140,9 @@ await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 app.log.info(
   {
     port: env.HTTP_PORT,
-    spotEnabled: env.TRADE_SPOT_ENABLED,
-    futuresEnabled: env.TRADE_FUTURES_ENABLED,
-    futuresJobsEnabled: env.TRADE_FUTURES_JOBS_ENABLED,
-    conditionalJobsEnabled: env.TRADE_FUTURES_CONDITIONAL_JOBS_ENABLED,
-    futuresJobs: futuresJobs.host.list(),
-    venueMark: venueMarkConfigured ? { configured: true, symbolCount: venueMarkConfigured.symbolCount } : null,
-    candleJobsEnabled: env.TRADE_CANDLE_JOBS_ENABLED,
-    candleJobs: candleJobs.host.list(),
-    trailingMarkJobsEnabled: env.TRADE_TRAILING_MARK_JOBS_ENABLED,
-    trailingMarkJobs: trailingMarkJobs.host.list(),
-    algoJobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
-    algoJobs: algoJobs.host.list(),
     copyMirrorJobs: copyMirrorJobs.list(),
     gridJobs: gridJobs.list(),
-    reconcileJobsEnabled: env.TRADE_RECONCILE_JOBS_ENABLED,
-    reconcileJobs: reconcileJobs.host.list(),
-    holdUnknownSweepEnabled: env.TRADE_HOLD_UNKNOWN_SWEEP_ENABLED,
-    holdUnknownSweep: holdUnknownSweep.host.list(),
+    venueMoneyJobs: venueMoneyJobs.list(),
     trpc: true,
   },
   'svc-trade ready',
@@ -2248,21 +1150,12 @@ app.log.info(
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     void (async () => {
-      futuresJobs.stop();
-      conditionalJobs.stop();
-      candleJobs.stop();
+      venueMoneyJobs.stopAll();
       historyJobs.stop();
-      trailingMarkJobs.stop();
       feeTierJobs.stop();
-      algoJobs.stop();
       copyMirrorJobs.stopAll();
       feedWatch.stopAll();
-      limitConvertJobs.stopAll();
-      affiliateAccrualJobs.stopAll();
       gridJobs.stopAll();
-      reconcileJobs.stop();
-      holdUnknownSweep.stop();
-      await Promise.all([...venueMaintainedBooks.values()].map((b) => b.close()));
       await app.close();
       for (const subscription of subscriptions) await subscription.unsubscribe();
       await bus.close();

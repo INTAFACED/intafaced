@@ -30,5 +30,6 @@ export const screens = Object.fromEntries(
 ) as Record<ScreenId, ScreenComponent>;
 
 export function preloadScreen(id: ScreenId): void {
-  void loaders[id]().catch(() => undefined);
+  const load = loaders[id];
+  void (OPENS_ON_A_CHART.has(id) ? withChartEngine(load) : load()).catch(() => undefined);
 }

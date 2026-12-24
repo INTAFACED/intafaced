@@ -8,34 +8,21 @@ import { FeedHealthDesk } from './feed-health.js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
+import { formatAmount } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../spot/hold-account.js';
-import type { ReconcileResult } from '../spot/types.js';
 import {
   consumeApproval,
   decodeCursor,
   encodeCursor,
-  loadRequest,
   payloadHash,
-  requireClientRequestId,
   requireOperator,
   requireOperatorWrite,
   requireReason,
-  storeRequest,
   TradeOpsError,
   writeOperatorAudit,
   type ApprovalBook,
 } from './common.js';
 import { EligibilityRulesAdmin } from './eligibility-rules.js';
-import {
-  BUST_ACTION_TYPE,
-  TRADE_BUST_RECIPE_MISSING,
-  bustApprovalBody,
-  bustAuditId,
-  sweepLog,
-  type SweepLists,
-  type SweepResult,
-} from './bust.js';
 import { ChartOwnerValuesAdmin } from './chart-owner-values.js';
 import { ChartFeedControlsAdmin, type ChartFeedOwnerValues } from './chart-feed-controls.js';
 import { VenueMarketsAdmin } from './venue-markets.js';
@@ -61,29 +48,18 @@ import {
   UNPUBLISHED_FEE_SCHEDULE,
   type OwnerFeeSchedule,
 } from '../spot/fee-schedule.js';
-import { priceBandView, sqlPriceBandStore, type PriceBandView } from '../futures/dynamic-price-band.js';
 import { feeScheduleAt, feeScheduleHistory, latestFeeScheduleVersion, type FeeScheduleVersionRow } from '../spot/fee-schedule-store.js';
 import { BuilderFeeVersionError, assertWithinVenueCaps, parseBuilderFees, sameBuilderFees } from '../venue/builder-fee-versions.js';
 import { VenueRefusalError, type UserVenueMarket } from '@intafaced/venue-contracts';
 import { VipReviewAdmin } from './vip-review.js';
 import { CustomerOrdersAdmin } from './customer-orders.js';
-import { FeesConvertDesk, type ConvertOwnerValues } from './fees-convert-desk.js';
+import { FeesConvertDesk } from './fees-convert-desk.js';
 
 export interface TradeOpsDeps {
   readonly sql: Sql;
   readonly approvals: ApprovalBook;
-  readonly cancelOrder: (orderId: string, userId: string) => Promise<void>;
-  readonly reconcileOrder: (
-    orderId: string,
-    opts?: { leaveLive?: boolean; engineMissFloorSeconds?: number | null; sightedBy?: string },
-  ) => Promise<ReconcileResult>;
-  readonly engineLiveOrderIds?: (marketId: string) => Promise<ReadonlySet<string>>;
-  readonly sweepEnabled?: boolean;
-  readonly sweepLimit?: number | null;
-  readonly sweepMinAgeSeconds?: number | null;
   readonly feeSchedule?: OwnerFeeSchedule;
   readonly vipProofKey?: Buffer | null;
-  readonly convert?: ConvertOwnerValues;
   readonly venueDesk?: {
     readonly venue: (() => Promise<UserVenue>) | null;
     readonly store: VenueListingStore;
@@ -103,8 +79,6 @@ export interface VenueMarketsRead {
   readonly markets: readonly UserVenueMarket[];
   readonly asOf: Date;
 }
-
-const OPEN_FOR_CANCEL = ['open', 'pending', 'recovery_required', 'hold_unknown'] as const;
 
 export interface OrderRow {
   id: string;
@@ -139,7 +113,7 @@ export class TradeOpsAdmin {
 
   constructor(private readonly deps: TradeOpsDeps) {
     this.feedHealth = new FeedHealthDesk({ sql: deps.sql, now: () => nowOf(deps) });
-    this.feesConvert = new FeesConvertDesk({ sql: deps.sql, ...(deps.convert ? { convert: deps.convert } : {}) });
+    this.feesConvert = new FeesConvertDesk({ sql: deps.sql });
     this.customerOrders = new CustomerOrdersAdmin({ sql: deps.sql, now: () => nowOf(deps) });
     this.vipApplications = new VipReviewAdmin({
       sql: deps.sql,
@@ -165,74 +139,6 @@ export class TradeOpsAdmin {
           now: () => nowOf(deps),
         })
       : null;
-  }
-
-  async massCancel(
-    principal: Principal,
-    input: { market?: string | null; accountId?: string | null; reason: string; approvalId: string; clientRequestId: string },
-  ): Promise<{
-    scope: string;
-    results: Array<{ orderId: string; ok: true; status: 'cancelled' } | { orderId: string; ok: false; code: string }>;
-  }> {
-    requireOperatorWrite(principal);
-    const reason = requireReason(input.reason);
-    const clientRequestId = requireClientRequestId(input.clientRequestId);
-    const market = input.market?.trim() || null;
-    const accountId = input.accountId?.trim() || null;
-    if (!market && !accountId) {
-      throw new TradeOpsError('mass_cancel_venue_refused', 'a whole-venue cancel is refused here and stays on the kill-switch path');
-    }
-    const scope = `market:${market ?? ''}|account:${accountId ?? ''}`;
-    const fingerprint = payloadHash({ kind: 'mass_cancel', market, accountId, reason });
-    const prior = await loadRequest(this.deps.sql, clientRequestId, 'mass_cancel', fingerprint);
-    if (prior) return prior as { scope: string; results: [] };
-    const body = { actionType: 'trade.mass_cancel', scope, reason };
-    const consumed = await consumeApproval(this.deps.approvals, {
-      approvalId: input.approvalId,
-      actionType: 'trade.mass_cancel',
-      targetId: scope,
-      expectedVersion: '0',
-      payloadHash: payloadHash(body),
-      operationId: clientRequestId,
-    });
-    const orders = await this.deps.sql<Array<{ id: string; user_id: string }>>`
-      SELECT id, user_id::text FROM trade.orders
-       WHERE status::text = ANY(${OPEN_FOR_CANCEL})
-         ${market ? this.deps.sql`AND market_id = ${market}` : this.deps.sql``}
-         ${accountId ? this.deps.sql`AND user_id = ${accountId}` : this.deps.sql``}
-       ORDER BY created_at ASC, id ASC`;
-    const results: Array<{ orderId: string; ok: true; status: 'cancelled' } | { orderId: string; ok: false; code: string }> = [];
-    for (const order of orders) {
-      try {
-        await this.deps.cancelOrder(order.id, order.user_id);
-        const [after] = await this.deps.sql<
-          Array<{ status: string }>
-        >`SELECT status::text AS status FROM trade.orders WHERE id = ${order.id}`;
-        if (after?.status === 'cancelled') results.push({ orderId: order.id, ok: true, status: 'cancelled' });
-        else if (after?.status === 'open' || after?.status === 'pending' || after?.status === 'recovery_required')
-          results.push({ orderId: order.id, ok: false, code: 'trade.cancel_ahead_of_fill' });
-        else results.push({ orderId: order.id, ok: false, code: 'trade.order_not_open' });
-      } catch (error) {
-        const code = error instanceof Error && 'code' in error ? String((error as { code: string }).code) : 'cancel_failed';
-        results.push({ orderId: order.id, ok: false, code });
-      }
-    }
-    const result = { scope, results };
-    await storeRequest(this.deps.sql, clientRequestId, 'mass_cancel', fingerprint, result);
-    await writeOperatorAudit(
-      this.deps.sql,
-      {
-        kind: 'mass_cancel',
-        operatorId: principal.userId,
-        accountId,
-        objectId: scope,
-        approverId: consumed.approverId,
-        reason,
-        detail: { cancelled: results.filter((row) => row.ok).length, failed: results.filter((row) => !row.ok).length },
-      },
-      nowOf(this.deps),
-    );
-    return result;
   }
 
   async getOrder(
@@ -333,11 +239,6 @@ export class TradeOpsAdmin {
   async riskHistory(principal: Principal, market: string): Promise<RiskVersion[]> {
     requireOperator(principal);
     return riskHistory(this.deps.sql, market);
-  }
-
-  async riskPriceBand(principal: Principal, market: string): Promise<PriceBandView> {
-    requireOperator(principal);
-    return priceBandView(sqlPriceBandStore(this.deps.sql), market);
   }
 
   async riskSet(
@@ -606,269 +507,5 @@ export class TradeOpsAdmin {
       })),
       nextCursor: more && last ? encodeCursor(last.occurred_at.toISOString(), last.id) : null,
     };
-  }
-
-  async reconcile(principal: Principal, input: { orderId: string; clientRequestId: string }): Promise<ReconcileResult> {
-    requireOperatorWrite(principal);
-    const clientRequestId = requireClientRequestId(input.clientRequestId);
-    const fingerprint = payloadHash({ kind: 'reconcile', orderId: input.orderId });
-    const prior = await loadRequest(this.deps.sql, clientRequestId, 'reconcile', fingerprint);
-    if (prior) return prior as ReconcileResult;
-    const [live] = await this.deps.sql<Array<{ status: string; updated_at: Date; in_flight: boolean; seconds_left: string }>>`
-      SELECT status::text AS status,
-             updated_at,
-             (updated_at > now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})) AS in_flight,
-             GREATEST(0, CEIL(${POST_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS seconds_left
-        FROM trade.orders
-       WHERE id = ${input.orderId}`;
-    if (live && (live.status === 'pending' || live.status === 'hold_unknown') && live.in_flight) {
-      const secondsLeft = live.seconds_left;
-      await writeOperatorAudit(this.deps.sql, {
-        kind: 'orders.reconcile_refused',
-        operatorId: principal.userId,
-        accountId: null,
-        objectId: input.orderId,
-        approverId: null,
-        reason: `${secondsLeft}s left`,
-        detail: { code: 'reconcile_order_in_flight', status: live.status, secondsLeft },
-      });
-      throw new TradeOpsError('reconcile_order_in_flight', `order ${input.orderId} hold may still be in flight; ${secondsLeft}s left`);
-    }
-    const verdict = await this.deps.reconcileOrder(input.orderId, {
-      engineMissFloorSeconds: this.deps.sweepMinAgeSeconds ?? null,
-      sightedBy: `reconcile:${clientRequestId}`,
-    });
-    await storeRequest(this.deps.sql, clientRequestId, 'reconcile', fingerprint, verdict);
-    await writeOperatorAudit(this.deps.sql, {
-      kind: 'orders.reconcile',
-      operatorId: principal.userId,
-      accountId: null,
-      objectId: input.orderId,
-      approverId: null,
-      reason: verdict.detail,
-      detail: { case: verdict.case, action: verdict.action },
-    });
-    return verdict;
-  }
-
-  async startReconcileSweep(principal: Principal, input: { clientRequestId: string; reason: string }): Promise<SweepResult> {
-    requireOperatorWrite(principal);
-    const clientRequestId = requireClientRequestId(input.clientRequestId);
-    if (!this.deps.sweepEnabled) {
-      throw new TradeOpsError('reconcile_sweep_disabled', 'TRADE_OPERATOR_SWEEP_ENABLED is off; no sweep runs');
-    }
-    const limit = this.deps.sweepLimit ?? null;
-    const minAge = this.deps.sweepMinAgeSeconds ?? null;
-    const readBook = this.deps.engineLiveOrderIds;
-    if (limit === null || minAge === null || !readBook) {
-      throw new TradeOpsError(
-        'reconcile_sweep_unconfigured',
-        `${limit === null ? 'TRADE_OPERATOR_SWEEP_LIMIT' : minAge === null ? 'TRADE_OPERATOR_SWEEP_MIN_AGE_SECONDS' : 'the engine book read'} is not set; no sweep runs without it`,
-      );
-    }
-    const fingerprint = payloadHash({ kind: 'reconcile_sweep', reason: input.reason });
-    const stored = await loadRequest(this.deps.sql, clientRequestId, 'reconcile_sweep', fingerprint);
-    if (stored) return stored as SweepResult;
-    const lock = await this.deps.sql.reserve();
-    try {
-      const [got] = await lock<
-        Array<{ ok: boolean }>
-      >`SELECT pg_try_advisory_lock(hashtextextended('trade.operator_reconcile_sweep', 0)) AS ok`;
-      if (!got?.ok) throw new TradeOpsError('reconcile_sweep_in_flight', 'a reconcile sweep is running; ask again when it ends');
-      try {
-        const done = await loadRequest(this.deps.sql, clientRequestId, 'reconcile_sweep', fingerprint);
-        if (done) return done as SweepResult;
-        return await this.runSweep(principal, readBook, { clientRequestId, reason: input.reason, fingerprint, limit, minAge });
-      } finally {
-        await lock`SELECT pg_advisory_unlock(hashtextextended('trade.operator_reconcile_sweep', 0))`;
-      }
-    } finally {
-      lock.release();
-    }
-  }
-
-  private async runSweep(
-    principal: Principal,
-    readBook: (marketId: string) => Promise<ReadonlySet<string>>,
-    run: { clientRequestId: string; reason: string; fingerprint: string; limit: number; minAge: number },
-  ): Promise<SweepResult> {
-    const candidates = await this.deps.sql<Array<{ id: string; market_id: string }>>`
-      SELECT o.id, o.market_id::text
-        FROM trade.orders o
-       WHERE o.status = 'open'
-         AND o.type = 'limit'
-         AND o.hold_amount > 0
-         AND NOT o.seeded
-         AND o.updated_at <= now() - make_interval(secs => ${run.minAge})
-         AND NOT EXISTS (SELECT 1 FROM trade.order_stop_trigger t WHERE t.order_id = o.id)
-         AND NOT EXISTS (SELECT 1 FROM trade.order_oco_intent t WHERE t.order_id = o.id)
-         AND NOT EXISTS (SELECT 1 FROM trade.order_bracket_intent t WHERE t.order_id = o.id)
-         AND NOT EXISTS (SELECT 1 FROM trade.order_iceberg_display t WHERE t.order_id = o.id)
-       ORDER BY o.updated_at ASC, o.id ASC
-       LIMIT ${run.limit}`;
-    const out: SweepLists = {
-      released: [],
-      firstSighted: [],
-      waiting: [],
-      keptUnprovenFills: [],
-      terminalizedNoHold: [],
-      otherActions: [],
-      unreadable: [],
-      erroredAfterActing: [],
-    };
-    const books = new Map<string, ReadonlySet<string> | null>();
-    for (const { id: orderId, market_id: marketId } of candidates) {
-      if (!books.has(marketId)) {
-        try {
-          books.set(marketId, await readBook(marketId));
-        } catch (error) {
-          sweepLog('book_unreadable', { marketId, sweep: run.clientRequestId, error });
-          books.set(marketId, null);
-        }
-      }
-      const live = books.get(marketId);
-      if (live === null || live === undefined) {
-        out.unreadable.push(orderId);
-        continue;
-      }
-      if (live.has(orderId)) {
-        await this.deps.sql`DELETE FROM trade.operator_sweep_sightings WHERE order_id = ${orderId}`;
-        continue;
-      }
-      const [sighting] = await this.deps.sql<Array<{ due: boolean; mine: boolean }>>`
-        INSERT INTO trade.operator_sweep_sightings (order_id, first_seen_at, sweep_request_id)
-        VALUES (${orderId}, now(), ${run.clientRequestId})
-        ON CONFLICT (order_id) DO UPDATE SET order_id = EXCLUDED.order_id
-        RETURNING (first_seen_at <= now() - make_interval(secs => ${run.minAge})) AS due,
-                  (sweep_request_id = ${run.clientRequestId}) AS mine`;
-      if (!sighting) {
-        out.unreadable.push(orderId);
-        continue;
-      }
-      if (!sighting.due) {
-        (sighting.mine ? out.firstSighted : out.waiting).push(orderId);
-        continue;
-      }
-      let verdict: ReconcileResult;
-      try {
-        verdict = await this.deps.reconcileOrder(orderId, {
-          leaveLive: true,
-          engineMissFloorSeconds: run.minAge,
-          sightedBy: run.clientRequestId,
-        });
-      } catch (error) {
-        const [row] = await this.deps.sql<Array<{ status: string }>>`SELECT status::text FROM trade.orders WHERE id = ${orderId}`;
-        const acted = row?.status !== 'open';
-        sweepLog(acted ? 'errored_after_acting' : 'not_read', { orderId, status: row?.status ?? null, sweep: run.clientRequestId, error });
-        (acted ? out.erroredAfterActing : out.unreadable).push(orderId);
-        continue;
-      }
-      if (verdict.case === 'open_engine_live_left') {
-        await this.deps.sql`DELETE FROM trade.operator_sweep_sightings WHERE order_id = ${orderId}`;
-      }
-      if (verdict.action === 'released') out.released.push(orderId);
-      else if (verdict.case === 'open_hold_no_engine_unknown') out.keptUnprovenFills.push(orderId);
-      else if (verdict.case === 'open_engine_no_hold') out.terminalizedNoHold.push(orderId);
-      else if (verdict.action !== 'none') out.otherActions.push(orderId);
-      if (verdict.action !== 'none') {
-        await writeOperatorAudit(this.deps.sql, {
-          kind: 'orders.reconcile',
-          operatorId: principal.userId,
-          accountId: null,
-          objectId: orderId,
-          approverId: null,
-          reason: verdict.detail,
-          detail: { case: verdict.case, action: verdict.action, sweep: run.clientRequestId },
-        });
-      }
-    }
-    const at = nowOf(this.deps);
-    const result: SweepResult = {
-      checked: candidates.length,
-      released: out.released.length,
-      releasedOrderIds: out.released,
-      firstSightedOrderIds: out.firstSighted,
-      waitingOrderIds: out.waiting,
-      failedClosedOrderIds: out.keptUnprovenFills,
-      terminalizedNoHoldOrderIds: out.terminalizedNoHold,
-      otherActionOrderIds: out.otherActions,
-      unreadableOrderIds: out.unreadable,
-      erroredAfterActingOrderIds: out.erroredAfterActing,
-      limit: run.limit,
-      minAgeSeconds: run.minAge,
-      ranAt: at.toISOString(),
-    };
-    await this.deps.sql.begin(async (q) => {
-      await q`INSERT INTO trade.operator_reconcile_sweeps (id, client_request_id, occurred_at, result)
-        VALUES (${randomUUID()}, ${run.clientRequestId}, ${at.toISOString()}, ${q.json(result as never)})`;
-      await storeRequest(q, run.clientRequestId, 'reconcile_sweep', run.fingerprint, result);
-      await writeOperatorAudit(q, {
-        kind: 'orders.reconcile_sweep',
-        operatorId: principal.userId,
-        accountId: null,
-        objectId: run.clientRequestId,
-        approverId: null,
-        reason: run.reason,
-        detail: {
-          checked: result.checked,
-          released: result.released,
-          firstSighted: out.firstSighted.length,
-          kept: out.keptUnprovenFills.length,
-          terminalizedNoHold: out.terminalizedNoHold.length,
-          unreadable: out.unreadable.length,
-          erroredAfterActing: out.erroredAfterActing.length,
-        },
-      });
-    });
-    return result;
-  }
-
-  async bust(
-    principal: Principal,
-    input: { orderId: string; approvalId: string; clientRequestId: string; reason: string },
-  ): Promise<never> {
-    requireOperatorWrite(principal);
-    const clientRequestId = requireClientRequestId(input.clientRequestId);
-    const [order] = await this.deps.sql<Array<{ user_id: string; fills: string }>>`
-      SELECT o.user_id::text, (SELECT count(*) FROM trade.fills f WHERE f.order_id = o.id)::text AS fills
-        FROM trade.orders o WHERE o.id = ${input.orderId}`;
-    if (!order) throw new TradeOpsError('order_not_found', `order ${input.orderId} not found`);
-    if (order.fills === '0') throw new TradeOpsError('trade_bust_no_fill', `order ${input.orderId} has no fill to bust`);
-    const body = bustApprovalBody({ orderId: input.orderId, expectedVersion: order.fills, reason: input.reason });
-    const consumed = await consumeApproval(this.deps.approvals, {
-      approvalId: input.approvalId,
-      actionType: BUST_ACTION_TYPE,
-      targetId: input.orderId,
-      expectedVersion: order.fills,
-      payloadHash: payloadHash(body),
-      operationId: clientRequestId,
-    });
-    const selfApproved = consumed.approverId.trim().toLowerCase() === principal.userId.trim().toLowerCase();
-    const code = selfApproved ? 'approval_executor_is_approver' : TRADE_BUST_RECIPE_MISSING;
-    await writeOperatorAudit(this.deps.sql, {
-      id: bustAuditId(clientRequestId),
-      kind: 'orders.bust_refused',
-      operatorId: principal.userId,
-      accountId: order.user_id,
-      objectId: input.orderId,
-      approverId: consumed.approverId,
-      reason: input.reason,
-      detail: { code, fills: order.fills, approvalId: input.approvalId, requesterId: consumed.requesterId },
-    });
-    if (selfApproved) {
-      throw new TradeOpsError('approval_executor_is_approver', 'the operator who approved this bust cannot also carry it out');
-    }
-    throw new TradeOpsError(
-      TRADE_BUST_RECIPE_MISSING,
-      'no ledger-client recipe reverses a fill yet, so the approved bust moved nothing; the fill and both balances stand',
-    );
-  }
-
-  async reconcileStatus(principal: Principal): Promise<{ lastSweepAt: string | null; result: unknown | null }> {
-    requireOperator(principal);
-    const [row] = await this.deps.sql<Array<{ occurred_at: Date; result: unknown }>>`
-      SELECT occurred_at, result FROM trade.operator_reconcile_sweeps ORDER BY occurred_at DESC LIMIT 1`;
-    if (!row) return { lastSweepAt: null, result: null };
-    return { lastSweepAt: row.occurred_at.toISOString(), result: row.result };
   }
 }

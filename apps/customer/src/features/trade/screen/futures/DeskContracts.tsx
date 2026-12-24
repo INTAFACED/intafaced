@@ -63,21 +63,18 @@ import {
 } from './desk-reads';
 import { MarketMarginStep } from './MarketMarginStep';
 import { OwnWait, ReadingRows } from './OwnWait';
+import { ContractStrip } from './VenueContractStrip';
 import { deskName } from '../../venue/desk-name';
 
 const AllVenuesPositions = lazyPart(() => import('../../positions/AllVenuesPositions').then((m) => ({ default: m.AllVenuesPositions })));
 const VenueAccountPanel = lazyPart(() => import('./VenueAccount').then((m) => ({ default: m.VenueAccount })));
-const ContractStrip = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.ContractStrip })));
 const MarketRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.MarketRules })));
 const PublicRules = lazyPart(() => import('./VenueContractRules').then((m) => ({ default: m.PublicRules })));
 
-const preloadAccountParts = () => Promise.all([preloadBlotter(), VenueAccountPanel.preload(), ContractStrip.preload()]);
+const preloadAccountParts = () => Promise.all([preloadBlotter(), VenueAccountPanel.preload()]);
 
 export const preloadDeskParts = () =>
-  Promise.all([
-    ...[AllVenuesPositions, VenueAccountPanel, ContractStrip, MarketRules, PublicRules].map((part) => part.preload()),
-    preloadBlotter(),
-  ]);
+  Promise.all([...[AllVenuesPositions, VenueAccountPanel, MarketRules, PublicRules].map((part) => part.preload()), preloadBlotter()]);
 
 function tellAnswer(events: DeskEvents | undefined, intent: VenueIntent, answer: Promise<ActionResult>): Promise<ActionResult> {
   if (events && (intent.kind === 'place_order' || intent.kind === 'place_orders')) void answer.then(events.answered, () => undefined);
@@ -184,7 +181,7 @@ export function Contracts({
     chartLayersOf(shown, now, { owner, perps, status, breakeven, reloadAccount, look, t, toTicketOn, keys, side, limitTifOn });
   const desktop = useAppProduct() === 'desktop';
   const oneClick = useInstantPlacement('perpetual', desktop && owner !== null);
-  useWhenSet(desktop && !unverified && !owner ? 'before-the-wallet' : null, () => void preloadAccountParts().catch(() => undefined));
+  useWhenSet(desktop && !unverified ? 'desk-parts' : null, () => void preloadAccountParts().catch(() => undefined));
   const preview = (
     <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
   );
@@ -293,9 +290,7 @@ export function Contracts({
       </div>
     ) : (
       <div className="lt-stack">
-        <OwnWait>
-          <ContractStrip market={market} />
-        </OwnWait>
+        <ContractStrip market={market} />
         <GatedList status={status} />
         <OwnWait>
           <MarketRules market={market} venueName={status.venue.displayName} />

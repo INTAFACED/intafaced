@@ -221,7 +221,7 @@ describe('trade.copy flatten (PTX-M26-R05)', () => {
         return { orderIds: ['ord-wire'] };
       },
     });
-    const follower = createTradeRouter({} as TradeService, undefined, copy).createCaller(signed());
+    const follower = createTradeRouter({} as TradeService, copy).createCaller(signed());
     const follow = await follower.copy.follow({
       clientRequestId: 'test-request-1',
       leaderId: LEADER,

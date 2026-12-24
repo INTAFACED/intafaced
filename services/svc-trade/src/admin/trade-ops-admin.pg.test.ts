@@ -2,28 +2,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, orderHoldAccount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
 import { AuthError } from '@intafaced/auth';
-import { TradeService, layeredTradeService } from '../controls/test-admission.js';
-import { TradeError } from '../spot/types.js';
-import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from '../spot/testing.js';
+import { principalFor, readyMarket } from '../spot/testing.js';
+import { insertMarket } from '../spot/__tests__/saga-trade-fixture.js';
 import { TradingControls } from '../controls/trading-controls.js';
 import { MemoryApprovalBook, payloadHash } from './common.js';
 import { TradeOpsAdmin } from './service.js';
-import { BUST_ACTION_TYPE, bustApprovalBody } from './bust.js';
-import { currentRisk, currentRiskForMarkets } from './risk.js';
-import { readOpenInterestLimits } from '../futures/open-interest-limits.js';
-import { readPriceRangeSettings, sqlPriceBandStore } from '../futures/dynamic-price-band.js';
+import { currentRiskForMarkets } from './risk.js';
 import { tradeOpsAdminRouter } from './router.js';
 import { bindTradingRestrictApprovals } from './trading-restrict.js';
-import { withBracketPlace } from '../spot/bracket-place.js';
-import { withOcoPlace } from '../spot/oco-place.js';
-import { tradeLedgerOver } from '../trade-ledger.js';
-
-const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -53,13 +42,9 @@ const BLANK_LIMITS = { collar: null, fatFinger: null, slippageCap: null, throttl
 
 describe('trade operator procedures', () => {
   let db: TestDatabase;
-  let trade: TradeService;
-  let ledger: MemoryLedger;
-  let matching: StubMatching;
   let book: MemoryApprovalBook;
   let admin: TradeOpsAdmin;
   let marketId = '';
-  let otherMarketId = '';
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'trade', url, migrations });
@@ -85,54 +70,15 @@ describe('trade operator procedures', () => {
       trade.positions,
       trade.markets
       RESTART IDENTITY CASCADE`;
-    ledger = new MemoryLedger();
-    matching = new StubMatching();
-    trade = new LayeredTradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 150,
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-    });
-    const btc = await trade.listMarket({
-      symbol: 'BTC/USDT',
-      baseAsset: 'BTC',
-      quoteAsset: 'USDT',
-      tickSize: amt('0.01'),
-      lotSize: amt('0.0001'),
-      minQty: amt('0.0001'),
-      maxQty: amt('1000'),
-      minNotional: amt('1'),
-      makerBps: 10,
-      takerBps: 20,
-    });
-    const eth = await trade.listMarket({
-      symbol: 'ETH/USDT',
-      baseAsset: 'ETH',
-      quoteAsset: 'USDT',
-      tickSize: amt('0.01'),
-      lotSize: amt('0.001'),
-      minQty: amt('0.001'),
-      maxQty: null,
-      minNotional: amt('1'),
-      makerBps: 10,
-      takerBps: 20,
-    });
+    const btc = readyMarket(randomUUID(), { symbol: 'BTC/USDT' });
+    await insertMarket(db.sql, btc);
     marketId = btc.id;
-    otherMarketId = eth.id;
     book = new MemoryApprovalBook();
-    admin = new TradeOpsAdmin({
-      sql: db.sql,
-      approvals: book,
-      reconcileOrder: (orderId) => trade.reconcileOrder(orderId),
-      cancelOrder: async (orderId, userId) => {
-        await trade.cancelOrder(principalFor(userId), orderId);
-      },
-    });
+    admin = new TradeOpsAdmin({ sql: db.sql, approvals: book });
   });
 
   afterEach(() => {
     delete process.env.IDENTITY_TRADING_RESTRICT_REQUIRES_APPROVAL;
-    delete process.env.TRADE_RECONCILE_JOBS_ENABLED;
     bindTradingRestrictApprovals(null);
   });
 
@@ -156,217 +102,6 @@ describe('trade operator procedures', () => {
       approverId: APPROVER,
     });
   }
-
-  async function fund(userId: string, amount: string): Promise<void> {
-    await ledger.post(recipes.deposit({ userId, assetId: 'USDT', amount: amt(amount), rail: 'test', railRef: randomUUID() }));
-  }
-
-  async function held(userId: string, orderId: string): Promise<string> {
-    return formatAmount((await ledger.balance(orderHoldAccount(userId, 'USDT', orderId))).amount);
-  }
-
-  it('cancels one market, releases those holds, and leaves the other market', async () => {
-    await fund(ALICE, '10000');
-    await fund(BOB, '10000');
-    const a = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('100'),
-      clientOrderId: 'a-btc',
-    });
-    const b = await trade.placeOrder(principalFor(BOB), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('90'),
-      clientOrderId: 'b-btc',
-    });
-    const other = await trade.placeOrder(principalFor(ALICE), {
-      marketId: otherMarketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('50'),
-      clientOrderId: 'a-eth',
-    });
-    expect(await held(ALICE, a.id)).toBe('100');
-    expect(await held(BOB, b.id)).toBe('90');
-    const reason = 'clear the btc book';
-    const scope = `market:${marketId}|account:`;
-    allow({
-      approvalId: 'appr-cancel',
-      actionType: 'trade.mass_cancel',
-      targetId: scope,
-      expectedVersion: '0',
-      body: { actionType: 'trade.mass_cancel', scope, reason },
-    });
-    const first = await admin.massCancel(operatorWriter(), {
-      market: marketId,
-      reason,
-      approvalId: 'appr-cancel',
-      clientRequestId: 'cancel-btc',
-    });
-    expect(first.results.map((row) => row.orderId).sort()).toEqual([a.id, b.id].sort());
-    expect(first.results.every((row) => row.ok)).toBe(true);
-    expect(await held(ALICE, a.id)).toBe('0');
-    expect(await held(BOB, b.id)).toBe('0');
-    expect(await held(ALICE, other.id)).toBe('50');
-    const again = await admin.massCancel(operatorWriter(), {
-      market: marketId,
-      reason,
-      approvalId: 'appr-cancel',
-      clientRequestId: 'cancel-btc',
-    });
-    expect(again).toEqual(first);
-    expect((await trade.findOrder(other.id))?.status).toBe('open');
-  });
-
-  it('mass cancel reports an order the engine no longer has as not cancelled, and leaves its hold (#6874)', async () => {
-    await fund(ALICE, '1000');
-    const gone = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('100'),
-      clientOrderId: 'gone-btc',
-    });
-    matching.scriptCancelMiss(gone.id);
-    const reason = 'clear the btc book';
-    const scope = `market:${marketId}|account:`;
-    allow({
-      approvalId: 'appr-cancel-gone',
-      actionType: 'trade.mass_cancel',
-      targetId: scope,
-      expectedVersion: '0',
-      body: { actionType: 'trade.mass_cancel', scope, reason },
-    });
-    const result = await admin.massCancel(operatorWriter(), {
-      market: marketId,
-      reason,
-      approvalId: 'appr-cancel-gone',
-      clientRequestId: 'cancel-gone',
-    });
-    expect(result.results).toEqual([{ orderId: gone.id, ok: false, code: 'trade.cancel_ahead_of_fill' }]);
-    expect(await held(ALICE, gone.id)).toBe('100');
-    expect((await trade.findOrder(gone.id))?.status).toBe('open');
-  });
-
-  it('refuses a missing, reused, or mismatched approval and cancels nothing', async () => {
-    await fund(ALICE, '1000');
-    const order = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('10'),
-      clientOrderId: 'keep',
-    });
-    const reason = 'should not run';
-    await expect(
-      admin.massCancel(operatorWriter(), { market: marketId, reason, approvalId: 'missing', clientRequestId: 'c1' }),
-    ).rejects.toMatchObject({ code: 'approval_missing' });
-    allow({
-      approvalId: 'bad-hash',
-      actionType: 'trade.mass_cancel',
-      targetId: 'somewhere-else',
-      expectedVersion: '0',
-      body: { actionType: 'trade.mass_cancel', scope: 'nope', reason },
-    });
-    await expect(
-      admin.massCancel(operatorWriter(), { market: marketId, reason, approvalId: 'bad-hash', clientRequestId: 'c2' }),
-    ).rejects.toMatchObject({ code: 'approval_mismatch' });
-    const scope = `market:${marketId}|account:`;
-    allow({
-      approvalId: 'once',
-      actionType: 'trade.mass_cancel',
-      targetId: scope,
-      expectedVersion: '0',
-      body: { actionType: 'trade.mass_cancel', scope, reason: 'real clear' },
-    });
-    await admin.massCancel(operatorWriter(), {
-      market: marketId,
-      reason: 'real clear',
-      approvalId: 'once',
-      clientRequestId: 'c3',
-    });
-    await fund(ALICE, '1000');
-    const later = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('10'),
-      clientOrderId: 'later',
-    });
-    await expect(
-      admin.massCancel(operatorWriter(), { market: marketId, reason: 'real clear', approvalId: 'once', clientRequestId: 'c4' }),
-    ).rejects.toMatchObject({ code: 'approval_reused' });
-    expect((await trade.findOrder(later.id))?.status).toBe('open');
-    expect((await trade.findOrder(order.id))?.status).toBe('cancelled');
-  });
-
-  it('reports one failing order and still cancels the rest', async () => {
-    await fund(ALICE, '5000');
-    const ok = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('10'),
-      clientOrderId: 'ok-order',
-    });
-    const bad = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('11'),
-      clientOrderId: 'bad-order',
-    });
-    const local = new TradeOpsAdmin({
-      sql: db.sql,
-      approvals: book,
-      reconcileOrder: (orderId) => trade.reconcileOrder(orderId),
-      cancelOrder: async (orderId, userId) => {
-        if (orderId === bad.id) throw new TradeError('matching refused this one', 'trade.order_not_open');
-        await trade.cancelOrder(principalFor(userId), orderId);
-      },
-    });
-    const reason = 'partial clear';
-    const scope = `market:${marketId}|account:`;
-    allow({
-      approvalId: 'partial',
-      actionType: 'trade.mass_cancel',
-      targetId: scope,
-      expectedVersion: '0',
-      body: { actionType: 'trade.mass_cancel', scope, reason },
-    });
-    const result = await local.massCancel(operatorWriter(), {
-      market: marketId,
-      reason,
-      approvalId: 'partial',
-      clientRequestId: 'partial-1',
-    });
-    expect(result.results.find((row) => row.orderId === ok.id)).toMatchObject({ ok: true });
-    expect(result.results.find((row) => row.orderId === bad.id)).toMatchObject({ ok: false, code: 'trade.order_not_open' });
-    expect(await held(ALICE, ok.id)).toBe('0');
-    expect(await held(ALICE, bad.id)).toBe('11');
-  });
-
-  it('refuses a whole-venue cancel and a session without admin:read', async () => {
-    await expect(
-      admin.massCancel(operatorWriter(), { reason: 'everything', approvalId: 'x', clientRequestId: 'venue' }),
-    ).rejects.toMatchObject({
-      code: 'mass_cancel_venue_refused',
-    });
-    await expect(
-      admin.massCancel(customer(), { market: marketId, reason: 'nope', approvalId: 'x', clientRequestId: 'cust' }),
-    ).rejects.toBeInstanceOf(AuthError);
-  });
 
   it('refuses a stale or unapproved risk write and keeps every version', async () => {
     const reason = 'publish the fat-finger ceiling';
@@ -485,18 +220,16 @@ describe('trade operator procedures', () => {
     }
     const first = await write({ ...BLANK_LIMITS, oiLimit: '1000', oiShareBps: '1000' }, '0', 'oi-1');
     expect(first).toMatchObject({ version: '1', oiLimit: '1000', oiShareBps: '1000' });
-    expect(readOpenInterestLimits(await currentRisk(db.sql, marketId))).toEqual({ limit: amt('1000'), shareBps: 1000 });
 
     const older = await write({ ...BLANK_LIMITS, fatFinger: '50' }, '1', 'oi-2');
     expect(older).toMatchObject({ version: '2', fatFinger: '50', oiLimit: '1000', oiShareBps: '1000' });
 
     const cleared = await write({ ...BLANK_LIMITS, fatFinger: '50', oiLimit: null, oiShareBps: '1000' }, '2', 'oi-3');
     expect(cleared).toMatchObject({ version: '3', oiLimit: null, oiShareBps: '1000' });
-    expect(readOpenInterestLimits(await currentRisk(db.sql, marketId))).toBeNull();
     expect(await admin.riskGet(operator(), marketId)).toMatchObject({ version: '3', oiLimit: null, oiShareBps: '1000' });
   });
 
-  it('writes the dynamic price range, keeps it on a write that leaves it out, and the band record keeps each change (D-instruments-08)', async () => {
+  it('writes the dynamic price range, keeps it on a write that leaves it out, and clears it on null (D-instruments-08)', async () => {
     const reason = 'publish the dynamic price range';
     const write = async (limits: Record<string, string | null>, expectedVersion: string, approvalId: string) => {
       allow({
@@ -531,11 +264,6 @@ describe('trade operator procedures', () => {
     }
     const first = await write({ ...BLANK_LIMITS, ...range }, '0', 'range-1');
     expect(first).toMatchObject({ version: '1', ...range });
-    expect(readPriceRangeSettings(await currentRisk(db.sql, marketId))).toEqual({
-      max: amt('0.2'),
-      trigger: amt('0.001'),
-      cadenceSeconds: 30,
-    });
     expect(await write({ ...BLANK_LIMITS, fatFinger: '50' }, '1', 'range-2')).toMatchObject({ version: '2', ...range });
     await expect(write({ ...BLANK_LIMITS, priceRangeTrigger: null }, '2', 'range-3')).rejects.toMatchObject({
       code: 'risk_limit_not_exact',
@@ -543,40 +271,6 @@ describe('trade operator procedures', () => {
     const none = { priceRangeMax: null, priceRangeTrigger: null, priceRangeCadenceSeconds: null };
     const cleared = await write({ ...BLANK_LIMITS, ...none }, '2', 'range-4');
     expect(cleared).toMatchObject({ version: '3', ...none });
-    expect(readPriceRangeSettings(await currentRisk(db.sql, marketId))).toBeNull();
-
-    const store = sqlPriceBandStore(db.sql);
-    const at = (s: number) => new Date(Date.UTC(2026, 9, 23, 12, 0, s));
-    const working = { marketId, staticBand: amt('0.05'), premium: amt('0.01'), mark: amt('65000'), bookMid: amt('65650') };
-    const raced = await Promise.all([
-      store.record({ ...working, band: amt('0.06'), reason: 'widened', riskVersion: '3', checkedAt: at(0) }),
-      store.record({ ...working, band: amt('0.06'), reason: 'widened', riskVersion: '3', checkedAt: at(0) }),
-    ]);
-    expect(raced.map((r) => r.recorded).sort()).toEqual([false, true]);
-    expect(await store.record({ ...working, band: amt('0.06'), reason: 'widened', riskVersion: '3', checkedAt: at(30) })).toEqual({
-      recorded: true,
-      changed: false,
-    });
-    expect(await store.record({ ...working, band: amt('0.09'), reason: 'widened', riskVersion: '3', checkedAt: at(20) })).toEqual({
-      recorded: false,
-      changed: false,
-    });
-    expect(await store.current(marketId)).toMatchObject({ band: amt('0.06'), checkedAt: at(30), changedAt: at(0), riskVersion: '3' });
-    await store.record({ ...working, band: amt('0.05'), premium: amt('0'), reason: 'within_trigger', riskVersion: '3', checkedAt: at(60) });
-    const changes = await store.changes(marketId, 10);
-    expect(changes.map((c) => [c.band, c.previousBand, c.reason])).toEqual([
-      [amt('0.05'), amt('0.06'), 'within_trigger'],
-      [amt('0.06'), null, 'widened'],
-    ]);
-    expect(await admin.riskPriceBand(operator(), marketId)).toMatchObject({
-      marketId,
-      current: { band: '0.05', reason: 'within_trigger', riskVersion: '3', checkedAt: at(60).toISOString() },
-      changes: [
-        { band: '0.05', previousBand: '0.06' },
-        { band: '0.06', previousBand: null },
-      ],
-    });
-    expect(await admin.riskPriceBand(operator(), randomUUID())).toEqual({ marketId: expect.any(String), current: null, changes: [] });
   });
 
   it('reads the latest version as the newest one past version 9, not by its text', async () => {
@@ -606,47 +300,6 @@ describe('trade operator procedures', () => {
     expect((await admin.riskHistory(operator(), marketId)).map((row) => row.version)).toEqual(
       Array.from({ length: 11 }, (_, i) => String(i + 1)),
     );
-  });
-
-  it('refuses an order past a newly set fat-finger limit and accepts one inside it', async () => {
-    const reason = 'cap the notional';
-    const limits = { ...BLANK_LIMITS, fatFinger: '50' };
-    allow({
-      approvalId: 'risk-order',
-      actionType: 'trade.risk_set',
-      operationId: 'op-risk-order',
-      targetId: marketId,
-      expectedVersion: '0',
-      body: { actionType: 'trade.risk_set', market: marketId, limits, expectedVersion: '0', reason },
-    });
-    await admin.riskSet(operatorWriter(), {
-      market: marketId,
-      limits,
-      expectedVersion: '0',
-      reason,
-      approvalId: 'risk-order',
-      operationId: 'op-risk-order',
-    });
-    await fund(ALICE, '1000');
-    await expect(
-      trade.placeOrder(principalFor(ALICE), {
-        marketId,
-        side: 'buy',
-        type: 'limit',
-        qty: amt('1'),
-        price: amt('100'),
-        clientOrderId: 'too-big',
-      }),
-    ).rejects.toMatchObject({ code: 'trade.operator_fat_finger' });
-    const small = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('0.1'),
-      price: amt('20'),
-      clientOrderId: 'small-enough',
-    });
-    expect(small.status).toBe('open');
   });
 
   it('returns another account terminal order to an operator and writes one audit row', async () => {
@@ -690,23 +343,6 @@ describe('trade operator procedures', () => {
       approvalId: 'feed-risk',
       operationId: 'op-feed-risk',
     });
-    const scope = `market:${marketId}|account:`;
-    const cancelReason = 'clear nothing';
-    allow({
-      approvalId: 'feed-cancel',
-      actionType: 'trade.mass_cancel',
-      targetId: scope,
-      expectedVersion: '0',
-      body: { actionType: 'trade.mass_cancel', scope, reason: cancelReason },
-    });
-    await admin.massCancel(operatorWriter(), {
-      market: marketId,
-      reason: cancelReason,
-      approvalId: 'feed-cancel',
-      clientRequestId: 'feed-cancel',
-    });
-    await trade.setMarketStatus(marketId, 'halted');
-    await trade.setMarketStatus(marketId, 'active');
     const controls = new TradingControls(db.sql, { check: async () => 'enabled' }, null);
     const actor = {
       principal: { ...principalFor(OP, ['admin:read']), mfa: true },
@@ -730,7 +366,7 @@ describe('trade operator procedures', () => {
     await admin.getOrder(operator(), orderId);
     const feed = await admin.auditFeed(operator(), { limit: 50 });
     const kinds = feed.rows.map((row) => row.kind);
-    for (const kind of ['risk_limit.set', 'mass_cancel', 'market_status', 'restriction.apply', 'orders.get']) {
+    for (const kind of ['risk_limit.set', 'restriction.apply', 'orders.get']) {
       expect(kinds).toContain(kind);
     }
     const risk = feed.rows.find((row) => row.kind === 'risk_limit.set');
@@ -738,413 +374,6 @@ describe('trade operator procedures', () => {
     expect(risk?.occurredAt).toMatch(/^\d{4}-/);
     await expect(admin.auditFeed(customer(), { limit: 10 })).rejects.toBeInstanceOf(AuthError);
     await expect(db.sql`UPDATE trade.operator_audit SET reason = 'tamper'`).rejects.toThrow(/append-only/);
-  });
-
-  it('reports a drifted order repair, refuses a sweep while its switch is off, and has no sweep status yet', async () => {
-    expect(await admin.reconcileStatus(operator())).toEqual({ lastSweepAt: null, result: null });
-    await fund(ALICE, '1000');
-    const order = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('2'),
-      price: amt('100'),
-      clientOrderId: 'drift',
-    });
-    matching.scriptCancelMiss(order.id);
-    admin = new TradeOpsAdmin({
-      sql: db.sql,
-      approvals: book,
-      reconcileOrder: (orderId, opts) => trade.reconcileOrder(orderId, opts),
-      cancelOrder: async (orderId, userId) => {
-        await trade.cancelOrder(principalFor(userId), orderId);
-      },
-      sweepMinAgeSeconds: 60,
-    });
-    const first = await admin.reconcile(operatorWriter(), { orderId: order.id, clientRequestId: 'recon-0' });
-    expect(first.case).toBe('open_hold_no_engine_unknown');
-    expect(first.action).toBe('fail_closed');
-    expect(await held(ALICE, order.id)).toBe('200');
-    await db.sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${order.id}`;
-    await db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${order.id}`;
-    const verdict = await admin.reconcile(operatorWriter(), { orderId: order.id, clientRequestId: 'recon-1' });
-    expect(verdict.case).toBe('open_hold_no_engine');
-    expect(verdict.action).toBe('released');
-    expect(await held(ALICE, order.id)).toBe('0');
-    const replay = await admin.reconcile(operatorWriter(), { orderId: order.id, clientRequestId: 'recon-1' });
-    expect(replay).toEqual(verdict);
-    await expect(admin.startReconcileSweep(operatorWriter(), { clientRequestId: 'sweep-1', reason: 'TEST sweep' })).rejects.toMatchObject({
-      code: 'reconcile_sweep_disabled',
-    });
-    expect(process.env.TRADE_RECONCILE_JOBS_ENABLED ?? '').not.toBe('true');
-    expect(await admin.reconcileStatus(operator())).toEqual({ lastSweepAt: null, result: null });
-    await expect(admin.reconcile(customer(), { orderId: order.id, clientRequestId: 'recon-c' })).rejects.toBeInstanceOf(AuthError);
-  });
-
-  describe('operator reconcile sweep (J-cex-spot-18 #3)', () => {
-    let lists: string[] = [];
-    function sweeper(
-      values: {
-        limit?: number | null;
-        minAge?: number | null;
-        enabled?: boolean;
-        reconcile?: (orderId: string, opts?: { leaveLive?: boolean }) => Promise<import('../spot/types.js').ReconcileResult>;
-      } = {},
-    ): TradeOpsAdmin {
-      return new TradeOpsAdmin({
-        sql: db.sql,
-        approvals: book,
-        reconcileOrder: values.reconcile ?? ((orderId, opts) => trade.reconcileOrder(orderId, opts)),
-        engineLiveOrderIds: async (market) => {
-          lists.push(market);
-          return trade.engineLiveOrderIds(market);
-        },
-        cancelOrder: async (orderId, userId) => {
-          await trade.cancelOrder(principalFor(userId), orderId);
-        },
-        sweepEnabled: values.enabled ?? true,
-        sweepLimit: values.limit === undefined ? 100 : values.limit,
-        sweepMinAgeSeconds: values.minAge === undefined ? 60 : values.minAge,
-      });
-    }
-    beforeEach(() => {
-      lists = [];
-    });
-    const restingBuy = (clientOrderId: string, price = '100') =>
-      trade.placeOrder(principalFor(ALICE), { marketId, side: 'buy', type: 'limit', qty: amt('1'), price: amt(price), clientOrderId });
-    const age = (orderId: string) => db.sql`UPDATE trade.orders SET updated_at = now() - interval '10 minutes' WHERE id = ${orderId}`;
-    const ageSighting = (orderId: string) =>
-      db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '10 minutes' WHERE order_id = ${orderId}`;
-    const available = async () => formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount);
-    const sweep = (admin2: TradeOpsAdmin, clientRequestId: string, reason = 'TEST sweep') =>
-      admin2.startReconcileSweep(operatorWriter(), { clientRequestId, reason });
-
-    it('releases an orphan hold only on a second sighting a floor after the first, once, and leaves the live order alone', async () => {
-      await fund(ALICE, '1000');
-      const live = await restingBuy('sweep-live');
-      const orphan = await restingBuy('sweep-orphan', '90');
-      await age(live.id);
-      await age(orphan.id);
-      matching.scriptCancelMiss(orphan.id);
-      const availableBefore = await available();
-      const liveHold = await held(ALICE, live.id);
-      const orphanHold = await held(ALICE, orphan.id);
-      expect(amt(orphanHold) > 0n).toBe(true);
-
-      const first = await sweep(sweeper(), 'sweep-a');
-      expect(first).toMatchObject({ checked: 2, released: 0, firstSightedOrderIds: [orphan.id] });
-      expect(await held(ALICE, orphan.id)).toBe(orphanHold);
-      expect(await sweep(sweeper(), 'sweep-a2')).toMatchObject({ released: 0, waitingOrderIds: [orphan.id] });
-
-      await ageSighting(orphan.id);
-      const second = await sweep(sweeper(), 'sweep-b');
-      expect(second).toMatchObject({ checked: 2, released: 1, releasedOrderIds: [orphan.id], failedClosedOrderIds: [] });
-      expect(await held(ALICE, orphan.id)).toBe('0');
-      expect(amt(await available()) - amt(availableBefore)).toBe(amt(orphanHold));
-      expect(await held(ALICE, live.id)).toBe(liveHold);
-      const [liveRow] = await db.sql<Array<{ status: string }>>`SELECT status::text FROM trade.orders WHERE id = ${live.id}`;
-      expect(liveRow!.status).toBe('open');
-
-      const third = await sweep(sweeper(), 'sweep-c');
-      expect(third).toMatchObject({ released: 0, releasedOrderIds: [] });
-      expect(amt(await available()) - amt(availableBefore)).toBe(amt(orphanHold));
-
-      expect(await sweep(sweeper(), 'sweep-b')).toEqual(second);
-      const runs = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_reconcile_sweeps`;
-      expect(runs[0]!.n).toBe('4');
-      const audit = await db.sql<Array<{ kind: string; object_id: string }>>`
-        SELECT kind, object_id FROM trade.operator_audit WHERE kind IN ('orders.reconcile', 'orders.reconcile_sweep') ORDER BY occurred_at, kind`;
-      expect(audit.filter((row) => row.kind === 'orders.reconcile').map((row) => row.object_id)).toEqual([orphan.id]);
-      expect(audit.filter((row) => row.kind === 'orders.reconcile_sweep').map((row) => row.object_id)).toEqual([
-        'sweep-a',
-        'sweep-a2',
-        'sweep-b',
-        'sweep-c',
-      ]);
-      expect((await admin.reconcileStatus(operator())).lastSweepAt).not.toBeNull();
-    });
-
-    it('keeps the hold of a long-resting order whose fill reached trade.fills after the first look (an unrecorded fill)', async () => {
-      await fund(ALICE, '1000');
-      const filled = await restingBuy('sweep-late-fill', '95');
-      await age(filled.id);
-      const hold = await held(ALICE, filled.id);
-      matching.scriptCancelMiss(filled.id);
-      const first = await sweep(sweeper(), 'sweep-late-1');
-      expect(first).toMatchObject({ released: 0, firstSightedOrderIds: [filled.id] });
-      expect(await held(ALICE, filled.id)).toBe(hold);
-      await db.sql`INSERT INTO trade.fills (
-        id, order_id, counter_order_id, market_id, user_id, side, liquidity, price, qty, quote_amount, fee_asset, fee_amount, fee_bps, sequence
-      ) VALUES (
-        ${randomUUID()}, ${filled.id}, ${randomUUID()}, ${marketId}, ${ALICE}, 'buy', 'maker', 95, 1, 95, 'USDT', 0, 0, 3
-      )`;
-      await ageSighting(filled.id);
-      const second = await sweep(sweeper(), 'sweep-late-2');
-      expect(second).toMatchObject({ released: 0, failedClosedOrderIds: [filled.id] });
-      expect(await held(ALICE, filled.id)).toBe(hold);
-    });
-
-    it('runs one sweep for a request id however often it is sent at once, and refuses the id with another reason', async () => {
-      await fund(ALICE, '1000');
-      const orphan = await restingBuy('sweep-race', '90');
-      await age(orphan.id);
-      matching.scriptCancelMiss(orphan.id);
-      const slow = sweeper({
-        reconcile: async (orderId, opts) => {
-          await new Promise((resolve) => setTimeout(resolve, 300));
-          return trade.reconcileOrder(orderId, opts);
-        },
-      });
-      await sweep(slow, 'sweep-race-0');
-      await ageSighting(orphan.id);
-      const [a, b] = await Promise.allSettled([sweep(slow, 'sweep-race-1'), sweep(slow, 'sweep-race-1')]);
-      const answers = [a, b].filter((r) => r.status === 'fulfilled').map((r) => (r as PromiseFulfilledResult<unknown>).value);
-      const refusals = [a, b].filter((r) => r.status === 'rejected').map((r) => (r as PromiseRejectedResult).reason?.code);
-      expect(answers.length + refusals.length).toBe(2);
-      expect(refusals.every((code) => code === 'reconcile_sweep_in_flight')).toBe(true);
-      expect(answers[0]).toMatchObject({ released: 1, releasedOrderIds: [orphan.id] });
-      const rows = await db.sql`SELECT 1 FROM trade.operator_reconcile_sweeps WHERE client_request_id = 'sweep-race-1'`;
-      expect(rows).toHaveLength(1);
-      expect(await db.sql`SELECT 1 FROM trade.operator_audit WHERE kind = 'orders.reconcile' AND object_id = ${orphan.id}`).toHaveLength(1);
-      expect(await sweep(slow, 'sweep-race-1')).toMatchObject({ released: 1, releasedOrderIds: [orphan.id] });
-      await expect(sweep(slow, 'sweep-race-1', 'TEST another reason')).rejects.toMatchObject({ code: 'client_request_conflict' });
-    });
-
-    it('reports an error thrown after the reconcile acted apart from one that did nothing, and a no-hold terminal as what it did', async () => {
-      await fund(ALICE, '1000');
-      const acted = await restingBuy('sweep-acted', '90');
-      const untouched = await restingBuy('sweep-untouched', '91');
-      const noHold = await restingBuy('sweep-nohold', '92');
-      for (const o of [acted, untouched, noHold]) {
-        await age(o.id);
-        matching.scriptCancelMiss(o.id);
-      }
-      const errors: string[] = [];
-      const spy = vi.spyOn(console, 'error').mockImplementation((line: unknown) => {
-        errors.push(String(line));
-      });
-      const odd = sweeper({
-        reconcile: async (orderId, opts) => {
-          if (orderId === acted.id) {
-            await trade.reconcileOrder(orderId, opts);
-            throw new Error('TEST audit write failed after finalize');
-          }
-          if (orderId === untouched.id) throw new Error('TEST ledger unreachable');
-          return {
-            orderId,
-            case: 'open_engine_no_hold',
-            action: 'fail_closed',
-            holdBefore: '0',
-            engineLive: false,
-            detail: 'TEST terminalized with no hold',
-          };
-        },
-      });
-      await sweep(odd, 'sweep-odd-0');
-      for (const o of [acted, untouched, noHold]) await ageSighting(o.id);
-      const result = await sweep(odd, 'sweep-odd-1');
-      spy.mockRestore();
-      expect(result.erroredAfterActingOrderIds).toEqual([acted.id]);
-      expect(result.unreadableOrderIds).toEqual([untouched.id]);
-      expect(result.terminalizedNoHoldOrderIds).toEqual([noHold.id]);
-      expect(result.failedClosedOrderIds).toEqual([]);
-      expect(errors.some((line) => line.includes('errored_after_acting') && line.includes(acted.id))).toBe(true);
-      expect(errors.some((line) => line.includes('not_read') && line.includes(untouched.id))).toBe(true);
-    });
-
-    it('starts the wait again when the book lists the order between two misses (CI review run 42229413718, finding 1)', async () => {
-      await fund(ALICE, '1000');
-      const order = await restingBuy('sweep-flicker', '90');
-      await age(order.id);
-      const hold = await held(ALICE, order.id);
-      matching.scriptCancelMiss(order.id);
-      expect(await sweep(sweeper(), 'sweep-flicker-1')).toMatchObject({ firstSightedOrderIds: [order.id] });
-      await ageSighting(order.id);
-      matching.scriptLive(order.id, marketId);
-      expect(await sweep(sweeper(), 'sweep-flicker-2')).toMatchObject({ released: 0, firstSightedOrderIds: [], waitingOrderIds: [] });
-      expect(await db.sql`SELECT 1 FROM trade.operator_sweep_sightings WHERE order_id = ${order.id}`).toHaveLength(0);
-      matching.scriptCancelMiss(order.id);
-      expect(await sweep(sweeper(), 'sweep-flicker-3')).toMatchObject({ released: 0, firstSightedOrderIds: [order.id] });
-      expect(await held(ALICE, order.id)).toBe(hold);
-    });
-
-    it('drops the sighting when the reconcile’s own list finds the order live', async () => {
-      await fund(ALICE, '1000');
-      const order = await restingBuy('sweep-left-live', '90');
-      await age(order.id);
-      matching.scriptCancelMiss(order.id);
-      await sweep(sweeper(), 'sweep-left-1');
-      await ageSighting(order.id);
-      const leftLive = sweeper({
-        reconcile: async (orderId) => ({
-          orderId,
-          case: 'open_engine_live_left',
-          action: 'none',
-          holdBefore: '90',
-          engineLive: true,
-          detail: 'TEST listed again by the reconcile',
-        }),
-      });
-      expect(await sweep(leftLive, 'sweep-left-2')).toMatchObject({ released: 0 });
-      expect(await db.sql`SELECT 1 FROM trade.operator_sweep_sightings WHERE order_id = ${order.id}`).toHaveLength(0);
-    });
-
-    it('counts a market whose book list is a full page as not read, and records no sighting there (finding 2)', async () => {
-      await fund(ALICE, '1000');
-      const order = await restingBuy('sweep-full-page', '90');
-      await age(order.id);
-      const full = Array.from({ length: 500 }, (_, i) => ({
-        marketId,
-        orderId: randomUUID(),
-        accountId: '',
-        kind: 'book' as const,
-        side: 'buy' as const,
-        price: '1',
-        remaining: '1',
-        sequence: i + 1,
-        version: 1,
-      }));
-      const spy = vi.spyOn(matching, 'listOrders').mockResolvedValue({ marketId, orders: full });
-      const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const result = await sweep(sweeper(), 'sweep-full');
-      spy.mockRestore();
-      quiet.mockRestore();
-      expect(result).toMatchObject({ checked: 1, released: 0, unreadableOrderIds: [order.id], firstSightedOrderIds: [] });
-      expect(await db.sql`SELECT 1 FROM trade.operator_sweep_sightings WHERE order_id = ${order.id}`).toHaveLength(0);
-    });
-
-    it('does not look at an order changed within the floor, even when the book no longer lists it (finding 3)', async () => {
-      await fund(ALICE, '1000');
-      const fresh = await restingBuy('sweep-fresh', '90');
-      const hold = await held(ALICE, fresh.id);
-      matching.scriptCancelMiss(fresh.id);
-      expect(await sweep(sweeper(), 'sweep-fresh-1')).toMatchObject({ checked: 0, firstSightedOrderIds: [] });
-      expect(await db.sql`SELECT 1 FROM trade.operator_sweep_sightings WHERE order_id = ${fresh.id}`).toHaveLength(0);
-      expect(await held(ALICE, fresh.id)).toBe(hold);
-    });
-
-    it('lists each market’s book once per sweep, not once per order', async () => {
-      await fund(ALICE, '1000');
-      for (const id of ['sweep-one-1', 'sweep-one-2', 'sweep-one-3']) await age((await restingBuy(id, '80')).id);
-      const result = await sweep(sweeper(), 'sweep-one');
-      expect(result.checked).toBe(3);
-      expect(lists).toEqual([marketId]);
-    });
-
-    it('refuses while switched off, with each owner value blank, and for a reader, and records nothing', async () => {
-      await expect(sweep(sweeper({ enabled: false }), 'sweep-off')).rejects.toMatchObject({ code: 'reconcile_sweep_disabled' });
-      for (const values of [{ limit: null }, { minAge: null }]) {
-        await expect(sweep(sweeper(values), 'sweep-u')).rejects.toMatchObject({ code: 'reconcile_sweep_unconfigured' });
-      }
-      await expect(sweeper().startReconcileSweep(operator(), { clientRequestId: 'sweep-r', reason: 'TEST sweep' })).rejects.toBeInstanceOf(
-        AuthError,
-      );
-      const runs = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_reconcile_sweeps`;
-      expect(runs[0]!.n).toBe('0');
-    });
-  });
-
-  describe('trade bust (J-cex-spot-18 #4)', () => {
-    async function filledOrder(): Promise<string> {
-      await fund(ALICE, '1000');
-      const order = await trade.placeOrder(principalFor(ALICE), {
-        marketId,
-        side: 'buy',
-        type: 'limit',
-        qty: amt('1'),
-        price: amt('100'),
-        clientOrderId: 'bust-me',
-      });
-      await db.sql`INSERT INTO trade.fills (
-        id, order_id, counter_order_id, market_id, user_id, side, liquidity, price, qty, quote_amount, fee_asset, fee_amount, fee_bps, sequence
-      ) VALUES (
-        ${randomUUID()}, ${order.id}, ${randomUUID()}, ${marketId}, ${ALICE}, 'buy', 'taker', 100, 0.5, 50, 'USDT', 0, 0, 5
-      )`;
-      return order.id;
-    }
-    const reason = 'TEST customer reported a wrong fill';
-
-    it('with a second operator approval, refuses trade_bust_recipe_missing, moves nothing and audits both operators once', async () => {
-      const orderId = await filledOrder();
-      const holdBefore = await held(ALICE, orderId);
-      const fillsBefore = await db.sql<Array<{ id: string }>>`SELECT id FROM trade.fills WHERE order_id = ${orderId}`;
-      allow({
-        approvalId: 'bust-1',
-        actionType: BUST_ACTION_TYPE,
-        targetId: orderId,
-        expectedVersion: '1',
-        body: bustApprovalBody({ orderId, expectedVersion: '1', reason }),
-        operationId: 'bust-req-1',
-      });
-      await expect(
-        admin.bust(operatorWriter(), { orderId, approvalId: 'bust-1', clientRequestId: 'bust-req-1', reason }),
-      ).rejects.toMatchObject({ code: 'trade_bust_recipe_missing' });
-      expect(await held(ALICE, orderId)).toBe(holdBefore);
-      expect(await db.sql`SELECT id FROM trade.fills WHERE order_id = ${orderId}`).toEqual(fillsBefore);
-      const audit = await db.sql<Array<{ operator_id: string; approver_id: string; account_id: string }>>`
-        SELECT operator_id::text, approver_id::text, account_id::text FROM trade.operator_audit WHERE kind = 'orders.bust_refused'`;
-      expect(audit).toEqual([{ operator_id: OP, approver_id: APPROVER, account_id: ALICE }]);
-      const [detail] = await db.sql<Array<{ detail: { requesterId: string; code: string } }>>`
-        SELECT detail FROM trade.operator_audit WHERE kind = 'orders.bust_refused'`;
-      expect(detail!.detail).toMatchObject({ requesterId: OP, code: 'trade_bust_recipe_missing' });
-      await expect(
-        admin.bust(operatorWriter(), { orderId, approvalId: 'bust-1', clientRequestId: 'bust-req-1', reason }),
-      ).rejects.toMatchObject({ code: 'approval_reused' });
-      expect(await db.sql`SELECT 1 FROM trade.operator_audit WHERE kind = 'orders.bust_refused'`).toHaveLength(1);
-    });
-
-    it('refuses when the operator carrying it out is the one who approved it, and records the proposer', async () => {
-      const orderId = await filledOrder();
-      book.put({
-        approvalId: 'bust-self',
-        actionType: BUST_ACTION_TYPE,
-        targetService: 'svc-trade',
-        targetId: orderId,
-        expectedVersion: '1',
-        payloadHash: payloadHash(bustApprovalBody({ orderId, expectedVersion: '1', reason })),
-        requesterId: BOB,
-        approverId: OP,
-      });
-      await expect(
-        admin.bust(operatorWriter(), { orderId, approvalId: 'bust-self', clientRequestId: 'bust-self-1', reason }),
-      ).rejects.toMatchObject({ code: 'approval_executor_is_approver' });
-      const [row] = await db.sql<Array<{ approver_id: string; detail: { requesterId: string; code: string } }>>`
-        SELECT approver_id::text, detail FROM trade.operator_audit WHERE kind = 'orders.bust_refused'`;
-      expect(row).toMatchObject({ approver_id: OP, detail: { requesterId: BOB, code: 'approval_executor_is_approver' } });
-    });
-
-    it('refuses with no approval, with an approval for another reason, for an order with no fill, and for a reader', async () => {
-      await fund(ALICE, '1000');
-      const unfilled = await trade.placeOrder(principalFor(ALICE), {
-        marketId,
-        side: 'buy',
-        type: 'limit',
-        qty: amt('1'),
-        price: amt('90'),
-        clientOrderId: 'bust-unfilled',
-      });
-      const orderId = await filledOrder();
-      await expect(
-        admin.bust(operatorWriter(), { orderId, approvalId: 'none', clientRequestId: 'bust-req-2', reason }),
-      ).rejects.toMatchObject({ code: 'approval_missing' });
-      allow({
-        approvalId: 'bust-other',
-        actionType: BUST_ACTION_TYPE,
-        targetId: orderId,
-        expectedVersion: '1',
-        body: bustApprovalBody({ orderId, expectedVersion: '1', reason: 'TEST a different reason' }),
-      });
-      await expect(
-        admin.bust(operatorWriter(), { orderId, approvalId: 'bust-other', clientRequestId: 'bust-req-3', reason }),
-      ).rejects.toMatchObject({ code: 'approval_mismatch' });
-      await expect(
-        admin.bust(operatorWriter(), { orderId: unfilled.id, approvalId: 'x', clientRequestId: 'bust-req-4', reason }),
-      ).rejects.toMatchObject({ code: 'trade_bust_no_fill' });
-      await expect(admin.bust(operator(), { orderId, approvalId: 'x', clientRequestId: 'bust-req-5', reason })).rejects.toBeInstanceOf(
-        AuthError,
-      );
-      expect(await db.sql`SELECT 1 FROM trade.operator_audit WHERE kind = 'orders.bust_refused'`).toHaveLength(0);
-    });
   });
 
   it('requires a trading.restrict approval only when the identity flag is on', async () => {
@@ -1196,20 +425,7 @@ describe('trade operator procedures', () => {
   });
 
   it('refuses operator writes that hold only admin:read and changes nothing', async () => {
-    await fund(ALICE, '1000');
-    const order = await trade.placeOrder(principalFor(ALICE), {
-      marketId,
-      side: 'buy',
-      type: 'limit',
-      qty: amt('1'),
-      price: amt('10'),
-      clientOrderId: 'read-only-hold',
-    });
-    expect(await held(ALICE, order.id)).toBe('10');
     const reader = operator();
-    await expect(
-      admin.massCancel(reader, { market: marketId, reason: 'read only', approvalId: 'x', clientRequestId: 'ro-cancel' }),
-    ).rejects.toBeInstanceOf(AuthError);
     await expect(
       admin.riskSet(reader, {
         market: marketId,
@@ -1220,12 +436,6 @@ describe('trade operator procedures', () => {
         operationId: 'op-x',
       }),
     ).rejects.toBeInstanceOf(AuthError);
-    await expect(admin.reconcile(reader, { orderId: order.id, clientRequestId: 'ro-recon' })).rejects.toBeInstanceOf(AuthError);
-    await expect(admin.startReconcileSweep(reader, { clientRequestId: 'ro-sweep', reason: 'TEST sweep' })).rejects.toBeInstanceOf(
-      AuthError,
-    );
-    expect((await trade.findOrder(order.id))?.status).toBe('open');
-    expect(await held(ALICE, order.id)).toBe('10');
     const [risk] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_risk_limits`;
     const [requests] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_requests`;
     expect(risk?.n).toBe('0');
@@ -1257,28 +467,5 @@ describe('trade operator procedures', () => {
       fatFinger: null,
       collar: null,
     });
-  });
-
-  it('refuses reconcile of a pending order still inside the hold in-flight bound', async () => {
-    const orderId = randomUUID();
-    await db.sql`INSERT INTO trade.orders (
-      id, user_id, market_id, client_order_id, side, type, price, qty, status, tif, hold_asset, hold_amount, updated_at
-    ) VALUES (
-      ${orderId}, ${ALICE}, ${marketId}, 'inflight', 'buy', 'limit', 10, 1, 'pending', 'GTC', 'USDT', 10, now()
-    )`;
-    await expect(admin.reconcile(operatorWriter(), { orderId, clientRequestId: 'inflight-1' })).rejects.toMatchObject({
-      code: 'reconcile_order_in_flight',
-      message: expect.stringMatching(/\d+s left/),
-    });
-    const [still] = await db.sql<Array<{ status: string }>>`SELECT status::text FROM trade.orders WHERE id = ${orderId}`;
-    expect(still?.status).toBe('pending');
-    const [requests] = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_requests`;
-    const [refused] = await db.sql<Array<{ n: string }>>`
-      SELECT count(*)::text AS n FROM trade.operator_audit WHERE kind = 'orders.reconcile_refused'`;
-    expect(requests?.n).toBe('0');
-    expect(refused?.n).toBe('1');
-    await db.sql`UPDATE trade.orders SET updated_at = now() - interval '8 minutes' WHERE id = ${orderId}`;
-    const verdict = await admin.reconcile(operatorWriter(), { orderId, clientRequestId: 'inflight-1' });
-    expect(verdict.case).toBe('orphan_pending');
   });
 });

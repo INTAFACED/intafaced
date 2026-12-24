@@ -6,7 +6,6 @@ import {
   HISTORY_PROVENANCE,
   HISTORY_SCHEMA_VERSION,
   HISTORY_VENUE_PROVENANCE,
-  TRADE_HISTORY_BOOK_INTERVAL_UNSET,
   TRADE_HISTORY_DATASET_NOT_FOUND,
   historyGapSchema,
   historyKindSchema,
@@ -17,15 +16,8 @@ import {
   type HistorySchemasResponse,
   type HistorySource,
 } from '@intafaced/contracts/trade-history';
-import { formatAmount, parseAmount } from '@intafaced/ledger-client';
-import { publicTapePrint } from './public-tape.js';
-import type { EngineDepth } from './matching-client.js';
-import type { Market, OrderSide } from './types.js';
+import type { OrderSide } from './types.js';
 import { TradeError } from './types.js';
-
-function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
-  return `history:${symbol}:${kind}:${day}`;
-}
 
 export function utcDayBounds(day: string): { windowStart: Date; windowEnd: Date } {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
@@ -215,8 +207,6 @@ export interface HistoryBookSnapshotRow extends Record<string, unknown> {
 }
 
 const jsonColumn = <T extends z.ZodTypeAny>(schema: T) => z.preprocess((val) => (typeof val === 'string' ? JSON.parse(val) : val), schema);
-
-const bookLevelsSchema = z.array(z.tuple([z.string(), z.string()]));
 const pgBigint = z.union([z.string(), z.number()]).transform((v) => Number(v));
 
 const datasetRecordSchema = z.object({
@@ -251,36 +241,6 @@ const correctionRecordSchema = z.object({
   superseding_sha256: z.string(),
   created_at: z.coerce.date(),
 });
-
-const fillRecordSchema = z.object({
-  id: z.string(),
-  side: z.enum(['buy', 'sell']),
-  price: z.string(),
-  qty: z.string(),
-  quote_amount: z.string(),
-  sequence: pgBigint,
-  ts: z.coerce.date(),
-});
-
-const candleBucketSchema = z.object({
-  bucket_ms: z.string(),
-  open: z.string(),
-  high: z.string(),
-  low: z.string(),
-  close: z.string(),
-  volume: z.string(),
-  first_seq: z.string(),
-  last_seq: z.string(),
-});
-
-const bookSnapSchema = z.object({
-  sequence: pgBigint,
-  captured_at: z.coerce.date(),
-  bids: jsonColumn(bookLevelsSchema),
-  asks: jsonColumn(bookLevelsSchema),
-});
-
-const dayRecordSchema = z.object({ day: z.string() });
 
 const downloadRecordSchema = z.object({
   id: z.string(),
@@ -351,8 +311,6 @@ export interface HistoryDatasetsPort {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const inlineSchema2 = z.object({ day: z.string(), need_trades: z.boolean(), need_candles: z.boolean() }).array();
-
 export class SqlHistoryDatasets implements HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
   readonly source: HistorySource;
@@ -363,285 +321,6 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
   ) {
     this.bookIntervalMs = opts.bookIntervalMs ?? null;
     this.source = opts.source ?? 'own_book';
-  }
-
-  async captureBookSnapshot(market: Pick<Market, 'id' | 'symbol'>, depth: EngineDepth, capturedAt: Date = new Date()): Promise<void> {
-    if (this.bookIntervalMs === null) {
-      throw new TradeError('TRADE_HISTORY_BOOK_INTERVAL_MS is blank — no book snapshot is captured', TRADE_HISTORY_BOOK_INTERVAL_UNSET);
-    }
-    await this.sql`
-      INSERT INTO trade.history_book_snapshots (market_id, symbol, sequence, captured_at, bids, asks)
-      VALUES (
-        ${market.id},
-        ${market.symbol},
-        ${depth.sequence},
-        ${capturedAt},
-        ${JSON.stringify(depth.bids)}::text::jsonb,
-        ${JSON.stringify(depth.asks)}::text::jsonb
-      )
-      ON CONFLICT (market_id, sequence, captured_at) DO NOTHING
-    `;
-  }
-
-  async buildTradesDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
-    const { windowStart, windowEnd } = utcDayBounds(day);
-    const fills = fillRecordSchema.array().parse(
-      await this.sql`
-        SELECT f.id, o.side, f.price::text AS price, f.qty::text AS qty,
-               f.quote_amount::text AS quote_amount, f.sequence, f.ts
-          FROM trade.fills f
-          INNER JOIN trade.orders o ON o.id = f.order_id
-          INNER JOIN trade.orders c ON c.id = f.counter_order_id
-         WHERE f.market_id = ${market.id}
-           AND f.liquidity = 'taker'
-           AND o.seeded = false
-           AND c.seeded = false
-           AND f.ts >= ${windowStart}
-           AND f.ts < ${windowEnd}
-         ORDER BY f.sequence ASC
-      `,
-    );
-    if (fills.length === 0) return null;
-
-    const rows: HistoryTradeRow[] = fills.map((f) => {
-      const pub = publicTapePrint({
-        id: f.id,
-        side: f.side,
-        price: parseAmount(f.price),
-        qty: parseAmount(f.qty),
-        quoteAmount: parseAmount(f.quote_amount),
-        sequence: f.sequence,
-        ts: f.ts,
-      });
-      return {
-        schemaVersion: HISTORY_SCHEMA_VERSION,
-        symbol: market.symbol,
-        id: pub.id,
-        sequence: pub.sequence,
-        side: pub.side,
-        price: formatAmount(pub.price),
-        qty: formatAmount(pub.qty),
-        quoteAmount: formatAmount(pub.quoteAmount),
-        ts: pub.ts.toISOString(),
-      };
-    });
-
-    const stats = computeSequenceCompleteness(
-      rows.map((r) => r.sequence),
-      { expected: fills.map((f) => f.sequence) },
-    );
-    return this.upsertDataset({
-      key: datasetKeyFor(market.symbol, 'trades', day),
-      marketId: market.id,
-      symbol: market.symbol,
-      kind: 'trades',
-      day,
-      windowStart,
-      windowEnd,
-      rows,
-      stats,
-    });
-  }
-
-  async buildCandlesDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
-    const { windowStart, windowEnd } = utcDayBounds(day);
-    const spanMs = 60_000;
-    const buckets = candleBucketSchema.array().parse(
-      await this.sql`
-        SELECT bucket_ms::text                                          AS bucket_ms,
-               (array_agg(price ORDER BY sequence ASC))[1]::text        AS open,
-               max(price)::text                                         AS high,
-               min(price)::text                                         AS low,
-               (array_agg(price ORDER BY sequence DESC))[1]::text       AS close,
-               sum(qty)::text                                           AS volume,
-               min(sequence)::text                                      AS first_seq,
-               max(sequence)::text                                      AS last_seq
-          FROM (
-            SELECT (floor(extract(epoch from f.ts) * 1000 / ${spanMs}::bigint)::bigint * ${spanMs}::bigint) AS bucket_ms,
-                   f.price, f.qty, f.sequence
-              FROM trade.fills f
-              INNER JOIN trade.orders o ON o.id = f.order_id
-              INNER JOIN trade.orders c ON c.id = f.counter_order_id
-             WHERE f.market_id = ${market.id}
-               AND f.liquidity = 'taker'
-               AND o.seeded = false
-               AND c.seeded = false
-               AND f.ts >= ${windowStart}
-               AND f.ts < ${windowEnd}
-          ) AS binned
-         GROUP BY bucket_ms
-         ORDER BY bucket_ms ASC
-      `,
-    );
-    if (buckets.length === 0) return null;
-
-    const rows: HistoryCandleRow[] = buckets.map((b) => {
-      const openTimeMs = Number(b.bucket_ms);
-      return {
-        schemaVersion: HISTORY_SCHEMA_VERSION,
-        symbol: market.symbol,
-        timeframe: '1m',
-        openTimeMs,
-        openTime: new Date(openTimeMs).toISOString(),
-        open: formatAmount(parseAmount(b.open)),
-        high: formatAmount(parseAmount(b.high)),
-        low: formatAmount(parseAmount(b.low)),
-        close: formatAmount(parseAmount(b.close)),
-        volume: formatAmount(parseAmount(b.volume)),
-      };
-    });
-
-    const seqs = buckets.flatMap((b) => [Number(b.first_seq), Number(b.last_seq)]);
-    const stats = computeSequenceCompleteness(seqs);
-    return this.upsertDataset({
-      key: datasetKeyFor(market.symbol, 'candles', day),
-      marketId: market.id,
-      symbol: market.symbol,
-      kind: 'candles',
-      day,
-      windowStart,
-      windowEnd,
-      rows,
-      stats,
-    });
-  }
-
-  async buildBookSnapshotsDataset(market: Pick<Market, 'id' | 'symbol'>, day: string): Promise<HistoryDatasetManifest | null> {
-    if (this.bookIntervalMs === null) {
-      throw new TradeError(
-        'TRADE_HISTORY_BOOK_INTERVAL_MS is blank — no book snapshot dataset is built',
-        TRADE_HISTORY_BOOK_INTERVAL_UNSET,
-      );
-    }
-    const { windowStart, windowEnd } = utcDayBounds(day);
-    const snaps = bookSnapSchema.array().parse(
-      await this.sql`
-        SELECT sequence, captured_at, bids, asks
-          FROM trade.history_book_snapshots
-         WHERE market_id = ${market.id}
-           AND captured_at >= ${windowStart}
-           AND captured_at < ${windowEnd}
-         ORDER BY captured_at ASC, sequence ASC
-      `,
-    );
-    if (snaps.length === 0) return null;
-
-    const rows: HistoryBookSnapshotRow[] = snaps.map((s) => ({
-      schemaVersion: HISTORY_SCHEMA_VERSION,
-      symbol: market.symbol,
-      sequence: s.sequence,
-      capturedAt: s.captured_at.toISOString(),
-      bids: s.bids,
-      asks: s.asks,
-    }));
-
-    const stats = computeSequenceCompleteness(rows.map((r) => r.sequence));
-    return this.upsertDataset({
-      key: datasetKeyFor(market.symbol, 'book_snapshots', day),
-      marketId: market.id,
-      symbol: market.symbol,
-      kind: 'book_snapshots',
-      day,
-      windowStart,
-      windowEnd,
-      rows,
-      stats,
-    });
-  }
-
-  async daysToBuildForMarket(marketId: string, symbol: string): Promise<{ tradeDays: string[]; candleDays: string[]; bookDays: string[] }> {
-    const tradesPrefix = `history:${symbol}:trades:`;
-    const candlesPrefix = `history:${symbol}:candles:`;
-    const booksPrefix = `history:${symbol}:book_snapshots:`;
-    const [rawTrades, rawBooks] = await Promise.all([
-      this.sql`
-        WITH days AS (
-          SELECT to_char(f.ts AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-                 MAX(f.sequence) AS max_seq,
-                 COUNT(*)::int AS cnt
-            FROM trade.fills f
-            INNER JOIN trade.orders o ON o.id = f.order_id
-            INNER JOIN trade.orders c ON c.id = f.counter_order_id
-           WHERE f.market_id = ${marketId}
-             AND f.liquidity = 'taker'
-             AND o.seeded = false
-             AND c.seeded = false
-           GROUP BY 1
-           ORDER BY 1 DESC
-           LIMIT 31
-        )
-        SELECT d.day,
-               (dt.dataset_key IS NULL OR (dt.window_end <= now() AND (dt.last_sequence IS DISTINCT FROM d.max_seq OR dt.row_count IS DISTINCT FROM d.cnt))) AS need_trades,
-               (dc.dataset_key IS NULL OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)) AS need_candles
-          FROM days d
-          LEFT JOIN trade.history_datasets dt ON dt.dataset_key = ${tradesPrefix} || d.day
-          LEFT JOIN trade.history_datasets dc ON dc.dataset_key = ${candlesPrefix} || d.day
-         WHERE dt.dataset_key IS NULL
-            OR dc.dataset_key IS NULL
-            OR (dt.window_end <= now() AND (dt.last_sequence IS DISTINCT FROM d.max_seq OR dt.row_count IS DISTINCT FROM d.cnt))
-            OR (dc.window_end <= now() AND dc.last_sequence IS DISTINCT FROM d.max_seq)
-         ORDER BY d.day DESC
-      `,
-      this.bookIntervalMs !== null
-        ? this.sql`
-            WITH days AS (
-              SELECT to_char(captured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-                     MAX(sequence) AS max_seq,
-                     COUNT(*)::int AS cnt
-                FROM trade.history_book_snapshots
-               WHERE market_id = ${marketId}
-               GROUP BY 1
-               ORDER BY 1 DESC
-               LIMIT 31
-            )
-            SELECT d.day
-              FROM days d
-              LEFT JOIN trade.history_datasets db ON db.dataset_key = ${booksPrefix} || d.day
-             WHERE db.dataset_key IS NULL
-                OR (db.window_end <= now() AND (db.last_sequence IS DISTINCT FROM d.max_seq OR db.row_count IS DISTINCT FROM d.cnt))
-             ORDER BY d.day DESC
-          `
-        : Promise.resolve([]),
-    ]);
-    const tradeRows = inlineSchema2.parse(rawTrades);
-    const bookRows = dayRecordSchema.array().parse(rawBooks);
-    return {
-      tradeDays: tradeRows.filter((r) => r.need_trades).map((r) => r.day),
-      candleDays: tradeRows.filter((r) => r.need_candles).map((r) => r.day),
-      bookDays: bookRows.map((r) => r.day),
-    };
-  }
-
-  async activeDaysForMarket(marketId: string): Promise<{ tradeDays: string[]; bookDays: string[] }> {
-    const [rawTrades, rawBooks] = await Promise.all([
-      this.sql`
-        SELECT DISTINCT to_char(f.ts AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
-          FROM trade.fills f
-          INNER JOIN trade.orders o ON o.id = f.order_id
-          INNER JOIN trade.orders c ON c.id = f.counter_order_id
-         WHERE f.market_id = ${marketId}
-           AND f.liquidity = 'taker'
-           AND o.seeded = false
-           AND c.seeded = false
-         ORDER BY day DESC
-         LIMIT 31
-      `,
-      this.bookIntervalMs !== null
-        ? this.sql`
-            SELECT DISTINCT to_char(captured_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
-              FROM trade.history_book_snapshots
-             WHERE market_id = ${marketId}
-             ORDER BY day DESC
-             LIMIT 31
-          `
-        : Promise.resolve([]),
-    ]);
-    const tradeRows = dayRecordSchema.array().parse(rawTrades);
-    const bookRows = dayRecordSchema.array().parse(rawBooks);
-    return {
-      tradeDays: tradeRows.map((r) => r.day),
-      bookDays: bookRows.map((r) => r.day),
-    };
   }
 
   async listDatasets(filter: { symbol?: string; kind?: HistoryDatasetKind; day?: string } = {}): Promise<HistoryDatasetManifest[]> {

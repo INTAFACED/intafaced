@@ -18,7 +18,6 @@ export const REFUSAL_SPEC_NOTES = {
   'trade.min_fee_recipe_unavailable': 'SP-fees-vip-01 amount-level fee recipe',
   'trade.leverage_too_high': 'DIRECTION §1 sealed 10× cap',
   'trade.insurance_fund_empty': 'DIRECTION:33 empty insurance fund blocks real-money futures list',
-  ProfitSourceConfigError: 'DIRECTION §8 item 6 / DIRECTION §3 TRADE_FUTURES_PROFIT_SOURCE',
   paperListPolicy: 'Nitro product N3 exclude paper markets from the public list',
 } as const;
 

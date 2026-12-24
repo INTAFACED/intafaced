@@ -148,7 +148,7 @@ describe('OTO link', () => {
     expect(orderSchema.parse(got.json()).linked).toEqual({ role: 'close', entryOrderId: 'aaaaaaaa-0000-4000-8000-000000000004' });
   });
 
-  it('answers the placement of an OTO entry with its stored close', async () => {
+  it('refuses an order with a close attached by name, instead of placing it without the close', async () => {
     const app = await buildLinked();
     const res = await app.inject({
       method: 'POST',
@@ -165,7 +165,7 @@ describe('OTO link', () => {
         close: { price: '110' },
       },
     });
-    expect(res.statusCode).toBe(201);
-    expect(res.json().linked).toEqual({ role: 'entry', closePrice: '110', closeOrderId: 'aaaaaaaa-0000-4000-8000-000000000005' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ intafacedCode: 'trade.order_type_unsupported', message: 'an order here takes no oto, close' });
   });
 });

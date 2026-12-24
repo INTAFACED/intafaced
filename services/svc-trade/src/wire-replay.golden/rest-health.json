@@ -1,8 +1,6 @@
 {
   "inputs": {},
-  "bodies": [
-    "{\"ok\":true,\"service\":\"svc-trade\",\"venueLatency\":{\"configured\":false,\"venueId\":null,\"reason\":\"venue_off\",\"measurement\":null,\"samples\":null,\"provisional\":null,\"grade\":null,\"hasScore\":false,\"routingWeight\":0,\"p95Ms\":null,\"streamEnabled\":false,\"streamDefault\":false},\"futuresJobs\":{\"enabled\":false,\"jobsDefault\":false,\"liquidationArmed\":false,\"fundingMarketCount\":0,\"fundingScheduled\":false,\"fundingMaxAbsRateConfigured\":false,\"fundingMaxAbsRateDefault\":false,\"fundingIntervalConfigured\":false,\"fundingIntervalDefault\":false,\"venueMarkConfigured\":false,\"venueMarkDefault\":false,\"reason\":\"jobs_off\",\"alerts\":[{\"name\":\"futures.liquidation\",\"message\":\"futures.liquidation is not scheduled\"}]},\"insuranceListing\":{\"emptyPotBlocksLiveList\":true,\"targetSize\":\"owner_unset\"}}"
-  ],
+  "bodies": ["{\"ok\":true,\"service\":\"svc-trade\"}"],
   "answers": {
     "GET /health": {
       "200 0": "absent anon | absent no-scope | absent trader | absent all | absent all-US | absent svc-trade | absent svc-ops | absent svc-identity | absent svc-campaigns | absent svc-bank | absent svc-token | absent svc-support | absent svc-market | absent svc-agents | absent svc-tax"
