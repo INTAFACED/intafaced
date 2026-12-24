@@ -12,7 +12,7 @@ import type { Page } from '../columns/trail.ts';
 import { AddMoney } from './add.tsx';
 import { CoinSlim, PhoneCoin } from './coin.tsx';
 import { PhoneDeal } from './deal.tsx';
-import { AlertForm, CloseForm, ExitForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
+import { AlertForm, CloseForm, ExitForm, MarginForm, SellForm, SendForm, ShiftForm, SwapForm, TradeForm } from './forms.tsx';
 import { Lens } from './lens.tsx';
 import { useKeyboard, type Any, type Keyboard } from './opens.ts';
 import { MarketsList } from './rooms.tsx';
@@ -533,6 +533,10 @@ function body(p: Any, at: number): JSX.Element {
       return <SwapForm id={p.id} way={p.way} {...(p.at ? { first: p.at } : {})} at={at} />;
     case 'exit':
       return <ExitForm id={p.id} market={p.market} what={p.what} {...(p.at ? { first: p.at } : {})} at={at} />;
+    case 'margin':
+      return (
+        <MarginForm id={p.id} market={p.market} {...(p.way ? { way: p.way } : {})} {...(p.amount ? { amount: p.amount } : {})} at={at} />
+      );
     case 'close':
       return <CloseForm id={p.id} market={p.market} {...(p.share ? { share: p.share } : {})} at={at} />;
     case 'shift':

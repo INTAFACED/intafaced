@@ -39,6 +39,7 @@ import {
 } from '../columns/kit.tsx';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
+import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { known } from '../columns/trail.ts';
 import { lies } from '../glass/sums.tsx';
 import { PhoneCandles } from './candles.tsx';
@@ -1197,6 +1198,138 @@ export function ExitForm({
         }
       >
         {changed ? 'Review' : `Your ${what} stands here`}
+      </GoBar>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the money behind a trade
+const farOf = (e: Ending | null): string => (e?.safe ? 'no price reaches it' : e?.far ? `${pct(e.far, 1, false)} away` : 'not known');
+export function MarginForm({
+  id,
+  market,
+  way,
+  amount,
+  at,
+}: {
+  id: string;
+  market: MarketId;
+  way?: Way;
+  amount?: Dec;
+  at: number;
+}): JSX.Element {
+  const plug = usePlug(),
+    a = useAsset(id),
+    open = useOpens(),
+    all = useMarks(a),
+    f = useMarginForm(market, { way, amount }),
+    { m, p, own, trouble, ends } = f,
+    adds = f.way === 'add',
+    then = ends.after ?? ends.now,
+    line = then.at,
+    [touched, touch] = useState(!!amount);
+  const lines = useMemo<readonly Mark[]>(
+    () => [...all, ...(line ? [{ price: line, word: 'Liquidation', kind: 'new' as const }] : [])],
+    [all, line],
+  );
+  const top = (name: string, sub: string): JSX.Element => (
+    <Top face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />} name={name} sub={sub} market={p ? market : null} />
+  );
+  if (!p)
+    return (
+      <div className="sh-body">
+        {top(a?.name ?? id, known(plug.positions.read()) ? 'This trade is closed' : '')}
+        <Why what="Your trades" of={[plug.positions]} none="There is no open trade here any more." />
+      </div>
+    );
+  const sub = `${a?.name ?? id} ${p.side} ${p.leverage}×`;
+  if (p.marginMode !== 'isolated')
+    return (
+      <>
+        <div className="sh-body">
+          {top('Its margin', sub)}
+          <p className="f-say">
+            This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
+            liquidation away.
+          </p>
+          <div className="sh-end" />
+        </div>
+        <GoBar off={false} press={() => open({ k: 'add' }, at)}>
+          Add money
+        </GoBar>
+      </>
+    );
+  return (
+    <>
+      <div className="sh-body">
+        {top(adds ? 'Add margin' : 'Take margin out', sub)}
+        <Chips
+          of={[
+            ['Add margin', 'add'],
+            ['Take out', 'take'],
+          ]}
+          on={f.way}
+          set={(w) => f.turn(w as Way)}
+        />
+        <Amount
+          label={adds ? 'Put into this trade' : 'Take out of this trade'}
+          unit="$"
+          text={f.text}
+          set={(t) => {
+            touch(true);
+            f.set(t);
+          }}
+          share={null}
+          pick={(x) => {
+            if (!x) return;
+            touch(true);
+            f.set(x);
+          }}
+          shares={f.picks}
+          wrong={trouble?.weight === 'stops' && touched ? plain(trouble.words) : null}
+        />
+        {f.picks.length ? <p className="f-say">How far away its liquidation then is</p> : null}
+        <div className="f-chart">
+          <Finger m={m} marks={lines} drag={f.drag} says={<>liquidation {farOf(then)}</>}>
+            <PhoneCandles market={market} m={m} span="1D" marks={lines} height={190} drag={GRIP} />
+          </Finger>
+        </div>
+        <div className="facts">
+          <Fact name={ends.after ? 'Liquidation then' : 'Liquidation'}>
+            {ends.after ? `${ends.now.safe ? 'No price' : priced(m, ends.now.at)} → ` : ''}
+            {then.safe ? 'No price' : priced(m, then.at)}
+          </Fact>
+          {own ? (
+            <>
+              <Fact name="In this trade">
+                {cash(own.before.margin)}
+                {own.after ? ` → ${cash(own.after.margin)}` : ''}
+              </Fact>
+              <Fact name="Free to use">
+                {cash(own.before.free)}
+                {own.after ? ` → ${cash(own.after.free)}` : ''}
+              </Fact>
+              {adds ? null : <Fact name="The exchange wants kept">{cash(own.keeps)}</Fact>}
+            </>
+          ) : null}
+        </div>
+        <Say of={trouble} />
+        <div className="sh-end" />
+      </div>
+      <GoBar
+        off={!f.ready}
+        step={stepOf(trouble)}
+        press={() => f.draft && f.ready && open({ k: 'sure', draft: f.draft }, at)}
+        note={
+          own ? (
+            <>
+              {cash(own.most)} {adds ? 'is free' : 'can come out'}
+            </>
+          ) : undefined
+        }
+        answer={trouble?.weight === 'stops' ? plain(trouble.words) : ends.after ? <>Liquidation then {farOf(ends.after)}</> : null}
+      >
+        Review
       </GoBar>
     </>
   );

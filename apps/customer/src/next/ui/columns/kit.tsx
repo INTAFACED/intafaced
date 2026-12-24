@@ -20,6 +20,7 @@ export const ACTS: ReadonlySet<string> = new Set([
   'swap',
   'trade',
   'exit',
+  'margin',
   'alert',
   'send',
   'shift',

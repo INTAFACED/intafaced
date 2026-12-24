@@ -7,6 +7,7 @@ import {
   type VenueApi,
   type VenueBestPrices,
   type VenueFeeRates,
+  type VenueIsolatedMargin,
   type VenueLeverage,
   type VenueMarket,
   type VenueOrder,
@@ -52,6 +53,8 @@ export interface Facts {
   readonly coins?: Have | null;
   /** What the open trade in this market made or lost so far. Null: that can't be told. */
   readonly soFar?: SoFar | null;
+  /** Only for a change of the margin of a trade that has its own: what it holds. Null: that can't be read. */
+  readonly ownMargin?: VenueIsolatedMargin | null;
   /** Only for a first look: the permissions, the limits and the account's own fee are still being read. */
   readonly partial?: true;
   readonly at: number;

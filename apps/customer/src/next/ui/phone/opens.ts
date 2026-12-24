@@ -138,6 +138,7 @@ const FORM = new Set<Any['k']>([
   'trade',
   'taken',
   'exit',
+  'margin',
   'close',
   'sell',
   'send',

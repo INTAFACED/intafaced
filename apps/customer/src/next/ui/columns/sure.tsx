@@ -35,6 +35,7 @@ import { Between, Moves, Others, Soonest, Stops } from './below.tsx';
 import { Prices } from './chart.tsx';
 import { MadeOf } from './home.tsx';
 import { personAt } from './called.tsx';
+import { marginDone, marginRows } from './margin.ts';
 import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
@@ -128,6 +129,8 @@ const TITLE = (d: Draft, b: string): string => {
       return 'Close everything';
     case 'leverage':
       return 'Change the leverage';
+    case 'margin':
+      return d.change === 'add' ? `Add margin to ${b}` : `Take margin out of ${b}`;
     default:
       return 'Send it';
   }
@@ -187,6 +190,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
       );
   };
   const v = r?.preview,
+    own = v ? marginRows(m, v) : null,
     stop = stopOf(v),
     target = targetOf(v),
     title = TITLE(draft, b),
@@ -265,16 +269,22 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
-            {v.liquidation.after || v.noLiquidationAfter ? (
-              <Fact name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Fact>
-            ) : null}
-            <BeforeAfter
-              rows={[
-                ['Trading account', v.before.equity, v.after.equity],
-                ['Free to use', v.before.free, v.after.free],
-                ['Set aside', v.before.marginUsed, v.after.marginUsed],
-              ]}
-            />
+            {own ? (
+              <BeforeAfter said rows={own} />
+            ) : (
+              <>
+                {v.liquidation.after || v.noLiquidationAfter ? (
+                  <Fact name="Liquidation">{v.noLiquidationAfter ? 'No price reaches it' : priced(m, v.liquidation.after)}</Fact>
+                ) : null}
+                <BeforeAfter
+                  rows={[
+                    ['Trading account', v.before.equity, v.after.equity],
+                    ['Free to use', v.before.free, v.after.free],
+                    ['Set aside', v.before.marginUsed, v.after.marginUsed],
+                  ]}
+                />
+              </>
+            )}
             {m?.kind === 'spot' ? (
               <MadeOf mine={b} still />
             ) : (
@@ -317,7 +327,14 @@ function Today({ market, rows, price, word }: { market: MarketId; rows: number; 
   );
 }
 const same = (a: Dec | null, z: Dec | null): boolean => (a === null || z === null ? a === z : cmp(a, z) === 0);
-function BeforeAfter({ rows }: { rows: readonly (readonly [string, Dec | null, Dec | null])[] }): JSX.Element {
+function BeforeAfter({
+  rows,
+  said,
+}: {
+  rows: readonly (readonly [string, Dec | null, Dec | null])[];
+  /** They are words already. */ said?: boolean;
+}): JSX.Element {
+  const say = (x: Dec | null): string => (said ? (x ?? '') : cash(x));
   return (
     <>
       <div className="part">
@@ -329,10 +346,10 @@ function BeforeAfter({ rows }: { rows: readonly (readonly [string, Dec | null, D
         <div key={w} className="row bare fact">
           <span className="name">{w}</span>
           <span className="n b" style={{ color: 'var(--dim)' }}>
-            {cash(a)}
+            {say(a)}
           </span>
-          <span className="n b" style={same(a, z) ? { color: 'var(--dim)' } : { color: 'var(--fg)' }}>
-            {cash(z)}
+          <span className="n b" style={(said ? a === z : same(a, z)) ? { color: 'var(--dim)' } : { color: 'var(--fg)' }}>
+            {say(z)}
           </span>
         </div>
       ))}
@@ -455,8 +472,10 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       trade && filled && !ofAll && (r?.did ? closed(r) : draft.do === 'close' || became === 'smaller' || became === 'closed');
   /** What went through stands in the lines of the order itself, in what the engine said of it, and in what is protected now. */
   const parts = market && (filled || r) ? left.filter((x) => x.state !== 'done' || x.result) : left;
+  const moved = marginDone(draft, m, p);
   const title =
     ofAll ??
+    moved?.title ??
     (draft.do === 'protect'
       ? guarded(draft).done
       : draft.do === 'cancel'
@@ -488,7 +507,12 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       />
       <div className="body">
         {/* What the engine said at the press is only true as long as the order still waits. */}
-        {filled || (r?.state && r.state !== 'waits') ? null : <p className="lead">{plain(words)}</p>}
+        {filled || (r?.state && r.state !== 'waits') ? null : <p className="lead">{moved?.words ?? plain(words)}</p>}
+        {moved?.now.map(([name, now]) => (
+          <Fact key={name} name={name}>
+            {now}
+          </Fact>
+        ))}
         {out.earned ? (
           <Fact name="It brought">
             <b className={tone(out.earned)}>{cash(out.earned, true)}</b>
@@ -509,17 +533,24 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
             </Words>
           ))}
         </div>
-        {parts.map((x) => (
-          <Fact key={`${x.market}:${x.words}`} name={plain(x.words)}>
-            {x.result ? (
-              <span className={tone(x.result)}>{cash(x.result, true)}</span>
-            ) : x.state === 'done' ? (
-              'done'
-            ) : (
-              <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
-            )}
-          </Fact>
-        ))}
+        {parts.map((x) =>
+          // A sentence says itself what didn't happen and why: all of it, never cut off at the end of a line.
+          x.state === 'refused' && /[.!]$/.test(x.words) ? (
+            <Words key={`${x.market}:${x.words}`} warn>
+              {plain(x.words)}
+            </Words>
+          ) : (
+            <Fact key={`${x.market}:${x.words}`} name={plain(x.words)}>
+              {x.result ? (
+                <span className={tone(x.result)}>{cash(x.result, true)}</span>
+              ) : x.state === 'done' ? (
+                'done'
+              ) : (
+                <span className="warn">{x.state === 'refused' ? 'not done' : 'no answer yet'}</span>
+              )}
+            </Fact>
+          ),
+        )}
         {p && trade && became !== 'closed' && (filled || !buys) ? <GuardedNow market={p.market} as={Fact} /> : null}
         <Others but={draft.do === 'protect' ? market : null} />
         <Part name="From here" />

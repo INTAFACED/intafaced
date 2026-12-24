@@ -996,13 +996,15 @@ const verb = (e: Entry, plug: Plug): string => {
       ? 'Copy it'
       : p?.k === 'exit'
         ? `Set a ${p.what}`
-        : p?.k === 'move'
-          ? waitsFor(plug, p.id)
-          : p?.k === 'sure' || p?.k === 'suremoney' || p?.k === 'suresell'
-            ? 'Review'
-            : p?.k === 'people'
-              ? 'Choose who'
-              : 'Open';
+        : p?.k === 'margin'
+          ? 'Change it'
+          : p?.k === 'move'
+            ? waitsFor(plug, p.id)
+            : p?.k === 'sure' || p?.k === 'suremoney' || p?.k === 'suresell'
+              ? 'Review'
+              : p?.k === 'people'
+                ? 'Choose who'
+                : 'Open';
 };
 // ---- what the chosen one is, or would do
 const Plain = ({ sign, title, words }: { sign: string; title: string; words: string }): JSX.Element => (
