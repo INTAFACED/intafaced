@@ -215,6 +215,87 @@ describe('the door', () => {
     expect(one.at().at).toBe('name');
   });
 
+  describe('for somebody new', () => {
+    const TICKET = 'proves the address';
+    const ME_NEW = {
+      do: 'tell about you',
+      legalName: ' Ada Lovelace ',
+      born: '10 12 1990',
+      country: 'GB',
+      nationality: 'GB',
+      usPerson: false,
+      password: 'correct horse battery',
+    } as const;
+    const signedUp = () => yes({ ...session(), accountType: 'individual', trading: { state: 'open' } });
+    /** Somebody whose address is new, with the code already right. */
+    async function fresh(finish: Said, invite?: string) {
+      const one = door({
+        loginCodeRequest: CODE_SENT,
+        loginWithCode: () => yes({ next: 'sign_up', flowId: FLOW, ticket: TICKET }),
+        signUpPasswordScreening: () => yes({ breachedList: 'on' }),
+        signUpFinish: finish,
+      });
+      await one.enter({ do: 'open', back: '/money', ...(invite ? { invite } : {}) });
+      await one.enter({ do: 'send a code', to: 'new@example.com' });
+      await one.enter({ do: 'enter the code', code: '123456' });
+      expect(one.at()).toMatchObject({ at: 'about you', email: 'new@example.com' });
+      return { ...one, finished: () => one.sent.filter(({ path }) => path === 'signUpFinish') };
+    }
+
+    it('makes the account with what they said, and says that it is new', async () => {
+      const one = await fresh(signedUp, FLOW);
+      expect(JSON.stringify(one.door.read())).not.toContain(TICKET);
+      await one.enter(ME_NEW);
+      expect(one.finished()).toHaveLength(1);
+      expect(one.finished()[0]!.input).toMatchObject({
+        email: 'new@example.com',
+        flowId: FLOW,
+        ticket: TICKET,
+        legalName: 'Ada Lovelace',
+        dateOfBirth: '1990-12-10',
+        usPerson: false,
+        inviteToken: FLOW,
+      });
+      expect(one.at()).toEqual({ at: 'in', new: true, back: '/money' });
+      expect(one.wallet).toHaveBeenCalledTimes(1);
+    });
+
+    // Catches: an answer that nobody gave sent as one, above all "not a US person".
+    it.each([
+      ['legal name', { legalName: ' ' }],
+      ['born', { born: '31 02 1990' }],
+      ['nationality', { nationality: '' }],
+      ['country', { country: '' }],
+      ['province', { country: 'CA' }],
+      ['us person', { usPerson: null }],
+      ['password', { password: 'too short' }],
+    ])('asks for the %s before anything is sent', async (field, left) => {
+      const one = await fresh(signedUp);
+      expect(await one.enter({ ...ME_NEW, ...left })).toMatchObject({ result: 'refused', field });
+      expect(one.finished()).toHaveLength(0);
+      expect(one.at().at).toBe('about you');
+    });
+
+    it('says at the field what our service refuses, and keeps the card', async () => {
+      const one = await fresh(() => no('auth.password_breached'));
+      expect(await one.enter(ME_NEW)).toMatchObject({ result: 'refused', field: 'password' });
+      expect(one.at().at).toBe('about you');
+      expect(one.who()).toBeNull();
+    });
+
+    // Catches: a second account, or a person told to start again, after an answer that was lost although the account was made.
+    it('looks who this is when the answer was lost, and never sends it twice', async () => {
+      const one = await fresh(() => LOST);
+      one.look.mockImplementation(async () => void one.comesIn());
+      await one.enter(ME_NEW);
+      expect(one.at()).toMatchObject({ at: 'in', new: true });
+      const two = await fresh(() => LOST);
+      await two.enter(ME_NEW);
+      expect(two.at()).toMatchObject({ at: 'name', said: expect.stringContaining('Sign in with your address') });
+      expect(two.finished()).toHaveLength(1);
+    });
+  });
+
   it('says why an account that we stopped doesn’t open, only to whoever proved it is theirs', async () => {
     const one = door({ 'auth.login': () => no('auth.account_frozen', { accountState: 'frozen' }) });
     await one.enter({ do: 'open' });

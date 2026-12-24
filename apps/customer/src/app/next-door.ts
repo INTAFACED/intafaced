@@ -19,7 +19,7 @@ async function askForVisitors(): Promise<void> {
   else if (answer.reason !== 'unreachable' && answer.reason !== 'uncertain') visitorsMay = false;
 }
 /** The ways into an account that the new front has no page for yet, so today's one opens for whoever isn't signed in. */
-const WAY_IN = /^\/(register|reg|invite|findPwd|cannot-sign-in|appeal)(\/|$)/;
+const WAY_IN = /^\/(findPwd|cannot-sign-in|appeal)(\/|$)/;
 function may(): boolean {
   if (FROM_A_LINK.test(location.pathname)) return false;
   return pageSession.getState().session === null ? visitorsMay === true && !WAY_IN.test(location.pathname) : mayOpenNext();
