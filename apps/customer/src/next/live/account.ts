@@ -50,7 +50,8 @@ export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = 
 }
 
 const WEEK_MS = 7 * 24 * 3_600_000;
-const since = new Date(Date.now() - WEEK_MS).toISOString();
+/** What happened to an account is read back to here. */
+export const since = new Date(Date.now() - WEEK_MS).toISOString();
 
 /** What this person pays, for a market whose fee the exchange tells to them alone. */
 export const tier = own(

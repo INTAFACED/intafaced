@@ -773,8 +773,8 @@ export interface Plug {
   person?: Person;
   /** What the person has, what may leave and what is on its way: `plug/money.ts`. */
   money?: Money;
-  /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. */
-  rest?: Rest;
+  /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
+  rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
   /** Practice only: forget everything this person did and begin again. */
   again?(): Promise<void>;
 

@@ -2,7 +2,8 @@
 import type { Candle, Known, Live, Market, MarketId, Position, Quote, Time, Trade } from '../../plug';
 import type { Asset, Back, Board, Facts, MarketsPart, Moved, Paths } from '../../plug/markets';
 import { asKnown } from '../market';
-import { all, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { all, has, live, LOADING, perKey, type Answer, type Get, type Store } from '../store';
+import type { Untold } from '../trades-of';
 import { assetsOf, find } from './assets';
 import { boardOf, factsOf, pathsOf } from './board';
 import { didOf } from './did';
@@ -20,6 +21,7 @@ export interface MarketReads {
   candles(market: MarketId): Store<Known<readonly Candle[]>>;
   positions: Store<Known<readonly Position[]>>;
   trades: Store<Known<readonly Trade[]>>;
+  untold: Store<Known<readonly Untold[]>>;
   now(): Time;
 }
 export type MarketPart = Pick<MarketsPart, 'assets' | 'asset' | 'find' | 'moved'> &
@@ -114,9 +116,9 @@ export function createMarkets(reads: MarketReads): MarketPart {
       () => id,
       (get) => {
         const one = asKnown(get(asset(id)));
-        const mine = all([asKnown(get(reads.positions)), asKnown(get(reads.trades))], (positions, trades) => ({ positions, trades }));
+        const mine = [asKnown(get(reads.positions)), asKnown(get(reads.trades)), asKnown(get(reads.untold))] as const;
         if (!has(one)) return one;
-        return map(mine, ({ positions, trades }) => didOf(one.value.markets, positions, trades));
+        return all(mine, (positions, trades, untold) => didOf(one.value.markets, { positions, trades, untold }));
       },
     ),
   );
