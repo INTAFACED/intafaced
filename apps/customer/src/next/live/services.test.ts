@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { answered, read, type Reading } from './services';
+import { answered, describedBy, read, type Reading } from './services';
+import { LOADING, type Answer, type Store } from './store';
 
 const failed = (retryAfterSeconds?: number): Reading<{ value: number }> => ({
   data: null,
@@ -40,4 +41,26 @@ it('stays the same answer while its time still lies ahead of this computer’s c
   expect(one.read()).toBe(first);
   later.mockRestore();
   stop();
+});
+
+// Catches: a wallet of 14,000 dollars told as "TESTUSD has no price", and the total as that much less, because the exchange was silent or closed
+// for a moment while the page opened.
+it('keeps which dollars the exchange takes while it is closed, and doesn’t guess before it said so', () => {
+  type Said = ReturnType<Parameters<typeof describedBy>[0]>;
+  let now: Said = LOADING;
+  const status: Store<Said> = { read: () => now, watch: () => () => undefined };
+  const says = describedBy((get) => get(status));
+  const say = (value: object): Answer<unknown> => {
+    now = { value: value as Extract<Said, { value: unknown }>['value'], at: 1 };
+    return says.read();
+  };
+  const [closed, open] = [
+    { enabled: true, available: false, refusal: { detail: 'Closed for a moment.' } },
+    { enabled: true, available: true, deposit: { token: '0xdollar' } },
+  ];
+  expect(says.read()).toEqual(LOADING);
+  expect(say(closed)).toEqual({ missing: 'unread', why: 'Closed for a moment.' });
+  expect(say(open)).toEqual({ value: open, at: 1 });
+  expect(say(closed)).toEqual({ value: open, at: 1, late: true });
+  expect(say({ enabled: false })).toEqual({ value: null, at: 1 });
 });

@@ -9,7 +9,7 @@ import * as account from '../account';
 import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, kept, live, LOADING, map, perKey, type Answer, type Get } from '../store';
-import { tradesOf, untoldOf, type Untold } from '../trades-of';
+import { walked, type Untold } from '../trades-of';
 import {
   activityFile,
   activityOf,
@@ -61,10 +61,10 @@ function missing(get: Get, lists: Listed): string[] {
   ];
 }
 // months of trades and funding: each list is made again only when something in it is new, and not at every new price
-const ended = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => ({
-  trades: tradesOf(fills, funding),
-  untold: untoldOf(fills),
-}));
+const counted = kept(({ fills, funding }: Pick<Listed, 'fills' | 'funding'>) => {
+  const { ended, untold } = walked(fills, funding);
+  return { trades: ended.map((one) => one.trade), untold };
+});
 const lined = kept(({ moved, price, trades }: { moved: Listed['moved']; price: Parameters<typeof rowsOf>[1]; trades: readonly Trade[] }) =>
   rowsOf(moved, price, trades),
 );
@@ -74,7 +74,7 @@ const told = derive((get): Answer<Told> => {
   const price = paidAt(get, lists.value.moved);
   if (price === 'loading') return LOADING;
   const { fills, funding, moved } = lists.value;
-  const { trades, untold } = ended({ fills, funding });
+  const { trades, untold } = counted({ fills, funding });
   return {
     ...lists,
     value: {

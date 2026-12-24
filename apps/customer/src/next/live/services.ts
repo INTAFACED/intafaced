@@ -8,12 +8,12 @@ import { createWalletConnection } from '../../features/protocol/wallet/connectio
 import { browserStore } from '../../features/protocol/wallet/remembered';
 import { sessionApi } from '../../features/session/session-api';
 import { pageSession } from '../../features/session/page-session';
-import { heldReadSeconds, venueApi, type VenueApi, type VenueUp } from '../../features/trade/venue-api';
+import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
 import { EXCHANGE_AWAY } from './orders/words';
-import { derive, LOADING, type Answer, type Store } from './store';
+import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from './store';
 
 // ---------------------------------------------------------------- who
 
@@ -144,14 +144,34 @@ export const statusRead = (user: string) =>
     undefined,
     4_000,
   );
-/** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. `asking`: its first answer is on its way. */
-export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null; asking?: true } => {
+/** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. */
+export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null } => {
   const user = get(userId);
   if (user === null) return { up: null, closed: null };
-  const { data, failure } = get(statusRead(user));
-  if (!data) return { up: null, closed: null, ...(failure ? {} : { asking: true }) };
+  const { data } = get(statusRead(user));
+  if (!data) return { up: null, closed: null };
   if (!data.value.enabled) return { up: null, closed: 'Trading is switched off here.' };
   return data.value.available ? { up: data.value, closed: null } : { up: null, closed: data.value.refusal.detail };
+});
+
+/**
+ * What the exchange said of itself last, for what doesn't change because it is silent or closed for a moment: which dollars it takes and pays
+ * out, and where. Null: trading is switched off here. While nobody knows it, the dollars in a wallet can't be told from a coin that calls itself so.
+ */
+export const describedBy = (status: (get: Get) => Answer<VenueStatus>): Store<Answer<VenueUp | null>> => {
+  let last: { value: VenueUp; at: number } | null = null;
+  return derive((get) => {
+    const now = status(get);
+    if (!has(now)) return now;
+    if (!now.value.enabled) return { ...now, value: null };
+    if (now.value.available) return (last = { ...now, value: now.value });
+    return last ? { ...last, late: true } : { missing: 'unread', why: now.value.refusal.detail };
+  });
+};
+const described = perKey((user) => describedBy((get) => answered(get(statusRead(user)))));
+export const venueSays = derive((get): Answer<VenueUp | null> => {
+  const user = get(userId);
+  return user === null ? LOADING : get(described(user));
 });
 
 const meRead = (user: string) =>

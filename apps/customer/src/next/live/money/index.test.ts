@@ -21,7 +21,8 @@ const w = vi.hoisted(() => {
     readings: new Map<string, ReturnType<typeof store<unknown>>>(),
     userId: store<string | null>('ann'),
     listing: store<unknown>(null),
-    venueStatus: store<{ up: unknown; closed: string | null; asking?: true }>({ up: null, closed: null }),
+    venueStatus: store<{ up: unknown; closed: string | null }>({ up: null, closed: null }),
+    venueSays: store<unknown>({ missing: 'loading' }),
     owner: store<{ address: string | null; unknown: boolean }>({ address: '0xann', unknown: false }),
     walletNow: store<unknown>(null),
     tickers: {} as Record<string, unknown>,
@@ -41,6 +42,7 @@ vi.mock('../services', () => {
     venue: w.store({}),
     listing: w.listing,
     venueStatus: w.venueStatus,
+    venueSays: w.venueSays,
     madeWallet: () => w.store({ data: { value: { wallet: null, provider: null } }, failure: null, at: 1 }),
     polled: () => w.store({ value: { value: { ...w.tickers, markets: [] } }, at: 1 }),
     read: (key: string) => {
@@ -97,7 +99,9 @@ beforeEach(() => {
   w.listing.set({ data: null, failure: null, at: 0 });
   w.owner.set({ address: '0xann', unknown: false });
   w.walletNow.set({ connected: null, address: null, chainId: null });
-  w.venueStatus.set({ up: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null }, closed: null });
+  const up = { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit: null };
+  w.venueStatus.set({ up, closed: null });
+  w.venueSays.set({ value: up, at: 1 });
 });
 
 describe('whose money it is', () => {
@@ -116,6 +120,21 @@ describe('whose money it is', () => {
     w.userId.set(null);
     w.owner.set({ address: null, unknown: false });
     for (const one of [money.ownAccount, money.holdings, money.places, money.mayLeave]) expect(one.read()).toMatchObject({ is: 'unknown' });
+  });
+
+  // Catches: the dollars in a wallet told as a coin without a price, and gone from the total, while the exchange hasn't said which coin it takes.
+  it.each([
+    ['is still asked', { missing: 'loading' }, []],
+    ['didn’t answer', { missing: 'unread', why: 'Closed.' }, ['Your wallet on Base Sepolia couldn’t be read']],
+  ])('calls no coin in the wallet a stranger while the exchange %s', async (_what, says, gaps) => {
+    account('0xann', 'ann', '1000');
+    w.answers.set('wallet', ok({ rows: [{ symbol: 'TESTUSD', token: '0xdollar', amount: '14178' }], unread: [] }));
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    w.venueSays.set(says);
+    const money = await import('./index');
+    expect(JSON.stringify([money.holdings.read(), money.gaps.read()])).not.toContain('TESTUSD');
+    const now = money.gaps.read();
+    expect('value' in now ? now.value.map((one) => one.words) : []).toEqual(gaps);
   });
 
   // Catches: the dollar in a wallet under a name of its own, so that none of it can go to the exchange that takes it, and another coin
@@ -152,17 +171,17 @@ describe('whose money it is', () => {
     w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
     const wallets = () => [...w.readings.keys()].filter((key) => key.startsWith('next-wallet:'));
 
-    w.venueStatus.set({ up: null, closed: null, asking: true });
+    w.venueSays.set({ missing: 'loading' });
     const money = await import('./index');
     expect(money.have.read().is).toBe('loading');
     expect(wallets()).toEqual([]);
 
     // the exchange said that it takes nothing now, and then that it does: what was read in between isn't the answer
-    w.venueStatus.set({ up: null, closed: 'Trading is switched off here.' });
+    w.venueSays.set({ value: null, at: 1 });
     money.ownAccount.read();
     w.answers.set('wallet', lies('USDC'));
     const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
-    w.venueStatus.set({ up: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, closed: null });
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1200' } });
     expect(wallets()).toHaveLength(2);
   });
