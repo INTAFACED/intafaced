@@ -30,13 +30,17 @@
   flex-direction: column;
   gap: 11px;
   min-height: 0;
+  /* On a low screen the column is pushed up, so that its last card can be reached. */
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 .you.room {
   /* what can be done is always there in full; the two lists take what is left */
   & .y-ways,
   & .y-you {
     flex: 0 1 auto;
-    min-height: 200px;
+    /* half of a fifth line, so that they see there is more */
+    min-height: 206px;
     animation-delay: 0.08s;
   }
   & .y-wrong-pane {
@@ -50,7 +54,7 @@
   }
   & .y-log {
     flex: 1 1 0;
-    min-height: 120px;
+    min-height: 104px;
     animation-delay: 0.2s;
   }
 }
@@ -182,7 +186,7 @@
 
 /* ---- how far a stranger gets: the line runs as far as the thing in their hand opens the account */
 .you .y-far {
-  --name: 196px;
+  --name: 206px;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -192,7 +196,7 @@
     display: grid;
     grid-template-columns: var(--name) repeat(3, minmax(0, 1fr));
     align-items: end;
-    padding-bottom: 6px;
+    padding-bottom: 5px;
   }
   & h2 {
     font-size: 12px;
@@ -208,12 +212,44 @@
     /* each stands over its own point of the line */
     translate: 0 0;
   }
+  /* What the marks on the lines say, in words. */
+  & .y-key {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+    color: var(--w3);
+    & i {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      border: 1.3px solid rgba(var(--t3), 0.45);
+      &:not(:first-child) {
+        margin-inline-start: 5px;
+      }
+      &.got {
+        border-color: transparent;
+        background: var(--down);
+      }
+      &.held {
+        width: 3px;
+        height: 11px;
+        border: 0;
+        border-radius: 1.5px;
+        background: linear-gradient(var(--w1), var(--up));
+      }
+    }
+  }
 }
 .you .y-run {
   display: grid;
   grid-template-columns: var(--name) minmax(0, 1fr);
   align-items: center;
-  height: 50px;
+  height: 45px;
   border-top: 1px solid var(--hair);
   & .name {
     display: flex;
@@ -232,7 +268,7 @@
     line-height: 15px;
     font-weight: 460;
     color: var(--w3);
-    padding-inline-end: 10px;
+    padding-inline-end: 0;
     white-space: normal;
   }
 }
@@ -381,6 +417,7 @@
     & .name small {
       display: block;
       margin: 0;
+      line-height: 16px;
       white-space: normal;
     }
   }
@@ -531,6 +568,23 @@
     line-height: 15px;
     font-weight: 540;
     color: var(--w3);
+  }
+  & .y-day {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    & button {
+      padding: 6px 10px 4px;
+      font-size: 11.5px;
+      line-height: 15px;
+      color: var(--w2);
+      border-radius: calc(5px * var(--k, 1));
+      @media (hover: hover) {
+        &:hover {
+          color: var(--w1);
+        }
+      }
+    }
   }
   & .y-say {
     padding: 8px 10px;

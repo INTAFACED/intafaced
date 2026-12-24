@@ -1,9 +1,9 @@
 /** The pieces of the account room, the same on the Mac and on the phone: how safe, how far a stranger gets, the ways in, who is in, and the way out of trouble. */
 import { useState, type JSX, type ReactNode } from 'react';
-import type { Device, Gain, Key, Reach, Telling as Told, WayIn } from '../../plug/person.ts';
+import type { Device, Gain, Key, Reach, Telling as Told, Trader, WayIn } from '../../plug/person.ts';
 import { age } from '../../base/format.ts';
 import { useNow } from '../../base/use-live.ts';
-import { day, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { day, hour, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { Why, useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
 import { TONES, useLook } from '../glass/tone.ts';
@@ -65,9 +65,9 @@ export function Safe({ go }: { go: Go }): JSX.Element {
 // ---------------------------------------------------------------- how far a stranger gets
 
 const STOPS: readonly (readonly [Gain, string, string])[] = [
-    ['see', 'Sees everything', 'sees everything'],
-    ['change sign-in', 'Changes your locks', 'changes your locks'],
-    ['trade', 'Trades', 'trades'],
+    ['see', 'Can see everything', 'can see everything'],
+    ['change sign-in', 'Can change sign-in', 'can change how you sign in'],
+    ['trade', 'Can trade', 'can trade'],
   ],
   OF: Partial<Record<Reach['of'], MarkOf>> = { mail: 'mail', password: 'word', device: 'laptop' };
 const holds = (r: Reach, got: number): string =>
@@ -88,9 +88,14 @@ export function Stranger(): JSX.Element | null {
   return (
     <div className="y-far">
       <header>
-        <h2>What a stranger could do with</h2>
+        <span>
+          <h2>What a stranger could do with</h2>
+          <span className="y-key" aria-hidden>
+            <i className="got" /> Yes <i /> No <i className="held" /> Stopped here
+          </span>
+        </span>
         {STOPS.map(([k, w]) => (
-          <small key={k}>{w}</small>
+          <small key={k}>{w.replace('-', '\u2011').replace('everything', 'every\u00ADthing')}</small>
         ))}
       </header>
       {all.map((r) => {
@@ -175,8 +180,7 @@ export function Row({
 export function Ways({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
     s = useKnown(p?.security),
-    mail = useKnown(p?.me)?.email,
-    programs = useKeys();
+    mail = useKnown(p?.me)?.email;
   if (!s) return <Why what="How you get in" of={[p?.security]} />;
   const has = (kind: WayIn['kind']): boolean => s.ways.some((w) => w.kind === kind),
     keys = has('passkey'),
@@ -234,14 +238,6 @@ export function Ways({ go }: { go: Go }): JSX.Element {
           press={() => go({ do: 'ask for my passkey' })}
         />
       ) : null}
-      {p?.keys ? (
-        <Row
-          face="key"
-          name="Programs with a key"
-          end={programs.list ? programs.list.length || 'none' : '…'}
-          press={() => go({ do: 'keys' })}
-        />
-      ) : null}
       <Row
         face="clock"
         name="Signed out by itself"
@@ -250,10 +246,9 @@ export function Ways({ go }: { go: Go }): JSX.Element {
       />
       <Row
         face="what"
-        name="Everything else"
-        more="signing in with a wallet, new recovery codes, closing the account"
-        end="Open"
-        press={() => location.assign('/uc/safe/all')}
+        name="What is still to come"
+        more="signing in with a wallet, new recovery codes by themselves, closing the account"
+        end="not here yet"
       />
     </div>
   );
@@ -310,32 +305,69 @@ const useKeys = (): { list: readonly Key[] | null } => {
   const k = useKnown(usePlug().person?.keys);
   return { list: k ? k.list.filter((x) => !x.over) : null };
 };
-/** Every program with a key that works: what it may do, when it was here last, and the end of it. */
+const TRADER: Readonly<Record<Trader['id'], readonly [name: string, does: string]>> = {
+  app: ['This device', 'sends the orders you confirm'],
+  stops: ['Your stops and targets', 'INTAFACED sets them on each part of an order that fills in parts'],
+};
+/** How many there are, for the line that leads here. Null: something isn't read yet, and then no number is said. */
+const useActing = (): number | null => {
+  const traders = useKnown(usePlug().person?.traders),
+    { list } = useKeys();
+  return traders && list ? traders.length + list.length : null;
+};
+/** Whatever acts without asking them each time: what their wallet allowed, and every program with a key that works. And the end of each. */
 export function Keys({ go }: { go: Go }): JSX.Element {
   const p = usePlug().person,
+    traders = useKnown(p?.traders),
     { list } = useKeys(),
     now = useNow(30_000);
-  if (!list) return <Why what="Your keys" of={[p?.keys]} />;
-  if (!list.length) return <p className="y-say">None. Nobody can act for you with a key.</p>;
   return (
     <div className="y-form">
-      <p className="y-lead">A key lets a program in without you. It can’t withdraw. End each one you don’t know.</p>
-      <div className="y-rows">
-        {list.map((k) => (
-          <Row
-            key={k.id}
-            className="two"
-            face="key"
-            name={k.name}
-            more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}`}
-            end="End it"
-            press={() => go({ do: 'end key', id: k.id })}
-          />
-        ))}
-      </div>
-      {list.length > 1 ? (
+      <p className="y-lead">Each of these acts without asking you every time. None of them can take money out. End what you don’t know.</p>
+      {traders ? (
+        <div className="y-rows y-told">
+          {traders.map((t) => (
+            <Row
+              key={t.id}
+              className="two"
+              face={t.id === 'app' ? 'laptop' : 'lock'}
+              name={TRADER[t.id][0]}
+              more={`${t.here ? TRADER[t.id][1] : 'still allowed, though this browser lost its key'}${t.ends ? `, until ${day(t.ends)}, ${hour(t.ends)}` : ''}`}
+              end="End it"
+              press={() => go({ do: 'stop trading for me', id: t.id })}
+            />
+          ))}
+        </div>
+      ) : (
+        <Why what="What your wallet allowed" of={[p?.traders]} />
+      )}
+      {list ? (
+        <div className="y-rows y-told">
+          {list.map((k) => (
+            <Row
+              key={k.id}
+              className="two"
+              face="key"
+              name={k.name}
+              more={`${k.allows.join(', ')}, ${k.used ? `used ${ago(k.used, now)}` : `never used, made ${day(k.made)}`}`}
+              end="End it"
+              press={() => go({ do: 'end key', id: k.id })}
+            />
+          ))}
+        </div>
+      ) : (
+        <Why what="Your keys" of={[p?.keys]} />
+      )}
+      {traders && !traders.some((t) => t.id === 'app') ? (
+        <p className="y-say">This device sends nothing by itself: your wallet is asked before its first order.</p>
+      ) : null}
+      {list && !list.length ? <p className="y-say">No program has a key.</p> : null}
+      {traders ? (
+        <p className="y-say">Another device that you allowed has a permission of its own. You see it, and end it, there.</p>
+      ) : null}
+      {list && list.length > 1 ? (
         <Press quiet press={() => go({ do: 'end all keys' })}>
-          End all of them
+          End all keys
         </Press>
       ) : null}
     </div>
@@ -516,11 +548,22 @@ const toldOf = ({ ways, about }: Told): string => {
 export function You({ go }: { go: Go }): JSX.Element {
   const look = useLook(),
     hidden = useHidden(),
-    telling = useKnown(usePlug().person?.telling);
+    acting = useActing(),
+    p = usePlug().person,
+    telling = useKnown(p?.telling);
   return (
     <div className="y-rows">
       <Name go={go} />
       <Wallet />
+      {p?.keys ? (
+        <Row
+          face="key"
+          name="Who may act for you"
+          more="this device, your stops, programs with a key"
+          end={acting === null ? '…' : `${acting || 'none'} here`}
+          press={() => go({ do: 'keys' })}
+        />
+      ) : null}
       {hidden ? (
         <Row
           face={hidden.on ? 'closed' : 'eye'}
@@ -532,7 +575,7 @@ export function You({ go }: { go: Go }): JSX.Element {
       ) : null}
       {telling ? <Row face="bell" name="What we tell you" end={toldOf(telling)} press={() => go({ do: 'telling' })} /> : null}
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
-      <Row face="under" name="Sub-accounts" end="Open" press={() => location.assign('/uc/sub-accounts#subaccount-list-heading')} />
+      <Row face="under" name="Sub-accounts" end="not here yet" />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
     </div>
   );

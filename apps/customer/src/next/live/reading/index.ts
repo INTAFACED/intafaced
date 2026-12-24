@@ -4,18 +4,24 @@
  */
 import { sumOf, type Scaled } from '../../../data/decimal';
 import { adds, coverOf, type HurtAccount } from '../../../features/trade/risk/hurt';
+import { resting, withWaits, type Coin } from '../../base/if-moved';
 import type { Holding, Known, Live, MarketId, Plug, Position, Time, Trade } from '../../plug';
 import type { CopiedPast, CopyNow } from '../../plug/copy';
 import type { Reading } from '../../plug/reading';
 import * as account from '../account';
 import { whatIf } from '../act';
+import { quotes } from '../market';
 import { daysOf, everyDay } from '../markets/pasts';
 import { holdings } from '../money';
 import type { Row } from '../money/activity';
 import { everyEnded } from '../money/rooms';
 import { answer } from '../money/then';
+import { stands } from '../moves/coin-stops';
+import { stopsOf } from '../moves/owned';
 import { stillOf, wholeAt } from '../orders/so-far';
-import { derive, has, kept, live, LOADING, map, type Answer, type Store } from '../store';
+import { tradesCoins } from '../orders/words';
+import { listing } from '../services';
+import { derive, has, kept, live, LOADING, map, type Answer, type Get, type Store } from '../store';
 import * as recent from '../trades';
 import type { Ended, Untold } from '../trades-of';
 import { bestOf, ordered, plain } from './choose';
@@ -25,9 +31,13 @@ import { foundLately, lastTrade, type Weeks } from './lately';
 import { foundOpen, type Open } from './open';
 import * as say from './words';
 
-/** What trades and funding came to, the same lines and the same sums as Activity shows. Null: what one of them cost isn't known in dollars. */
+/**
+ * What trades and funding came to, the same lines and the same sums as Activity shows. A coin that was bought or sold is no trade: Activity tells it
+ * apart, and what it made isn't always known. Null: what one of them cost isn't known in dollars.
+ */
 export function bookedOf(rows: readonly Row[]): Booked | null {
-  const own = rows.filter((one) => one.group !== 'money');
+  const isCoin = (one: Row) => one.group !== 'money' && one.market !== null && tradesCoins(one.market);
+  const own = rows.filter((one) => one.group !== 'money' && !isCoin(one));
   if (!own.length || own.some((one) => one.uncounted !== null)) return null;
   const by = new Map<MarketId, Scaled[]>();
   for (const one of own) if (one.market !== null) by.set(one.market, [...(by.get(one.market) ?? []), one.closed, one.paid, one.cost]);
@@ -37,6 +47,7 @@ export function bookedOf(rows: readonly Row[]): Booked | null {
     fees: -sumOf(own.map((one) => one.cost)),
     moving: -sumOf(rows.filter((one) => one.group === 'money').map((one) => one.cost)),
     by: new Map([...by].map(([market, sums]) => [market, sumOf(sums)])),
+    coins: rows.some(isCoin),
   };
 }
 
@@ -143,8 +154,10 @@ export const fromOf = kept(({ cut, came, ...lists }: Listed): From => {
   const known = [cut ? first : null, came?.from ?? null, first !== null && paid !== null && paid > first ? paid : null].filter(
     (one) => one !== null,
   );
-  const start = known.length ? Math.max(...known) : null;
-  return { ...lists, ...(start === null ? {} : fromStart(lists.ended, lists.untold, start)), start, left: (came?.left ?? 0) > 0 };
+  const whole = known.length ? Math.max(...known) : null;
+  // it begins with a fill, so that every sentence names the same day as "1,940 fills since 13 May"
+  const start = whole === null ? null : (firstFill(lists.rows.filter((one) => one.at >= whole)) ?? whole);
+  return { ...lists, ...(whole === null ? {} : fromStart(lists.ended, lists.untold, whole)), start, left: (came?.left ?? 0) > 0 };
 });
 
 // ---------------------------------------------------------------- what stands open
@@ -162,6 +175,18 @@ const weakIn = (risk: HurtAccount, market: MarketId, fills: Parameters<typeof co
 };
 const movesIn = (days: Answer<Readonly<Record<MarketId, Parameters<typeof daysOf>[0]>>>, market: MarketId) =>
   has(days) && days.value[market] ? daysOf(days.value[market]).moves : null;
+/** The coins with the stops and the orders that wait on them, as the search counts them. */
+function lyingIn(get: Get, coins: readonly Holding[]): Coin[] {
+  const listed = get(listing).data?.value ?? [];
+  const [orders, stops, now] = [answer(get(account.orders)), stopsOf(get), answer(get(quotes))];
+  return withWaits(
+    coins,
+    resting(has(orders) ? orders.value : []),
+    (has(stops) ? stops.value : []).filter(stands).map((one) => ({ market: one.symbol, price: one.triggerPrice!, size: one.quantity })),
+    (market) => listed.find((one) => one.symbol === market && one.kind === 'spot' && one.quoteAsset === 'USDC')?.baseAsset ?? null,
+    (market) => (has(now) ? (now.value[market]?.mark ?? null) : null),
+  );
+}
 const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   const orders = account.openOrders(get);
   // whether a trade has a stop comes first of all, so nothing is said before the orders have answered, or didn't
@@ -172,6 +197,7 @@ const open = derive((get): Answer<Open & { readonly settling: boolean }> => {
   return map(answer(get(account.positions)), (trades) => ({
     trades,
     coins: has(coins) ? coins.value : null,
+    ...(has(coins) ? { lying: lyingIn(get, coins.value) } : {}),
     opening: has(risk) ? openingIn(risk.value) : [],
     settling: !has(coins) && coins.missing === 'loading',
     whatIf: (prices) => whatIf(prices),

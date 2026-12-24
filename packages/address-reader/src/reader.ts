@@ -222,11 +222,6 @@ export class AddressReader {
     return this.parsed(this.ask({ of: 'volume', address }), read.volumeOf);
   }
 
-  /** What the exchange counts for the address in all, vaults and staking too. */
-  total(address: string): Promise<Amount> {
-    return this.parsed(this.ask({ of: 'total', address }), read.totalOf);
-  }
-
   /**
    * The fills the exchange still tells of. The past asks after everybody who waits for a price or for the account itself. An order that is
    * worked off in slices is told in a list of its own, and the past begins where both lists tell everything.
@@ -275,9 +270,9 @@ export class AddressReader {
     return null;
   }
 
-  /** What the exchange counted for the address over time. */
-  record(address: string): Promise<RealRecord> {
-    return this.parsed(this.ask({ of: 'total', address }, 'past'), read.recordOf);
+  /** What the exchange counts for the address in all, now and over time. */
+  record(address: string, turn: 'person' | 'past' = 'person'): Promise<RealRecord> {
+    return this.parsed(this.ask({ of: 'total', address }, turn), read.recordOf);
   }
 
   /** The whole account at one moment: read until two readings agree. Two people who ask for the same one get the same reading. */

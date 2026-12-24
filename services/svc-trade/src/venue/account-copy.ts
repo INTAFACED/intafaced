@@ -68,6 +68,7 @@ const sourceOf = ({ address, at, steady, there, here, elsewhere, left, leftInAll
 
 const foundOf = (found: AccountFound) => ({
   ...sourceOf(found),
+  history: found.history?.map(({ at, worth }) => ({ at: at.toISOString(), worth: formatAmount(worth) })) ?? null,
   dollars: formatAmount(found.dollars),
   positions: found.positions.map(({ size, entry, margin, value, result, liquidation, ...p }) => ({
     ...p,

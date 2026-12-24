@@ -15,7 +15,7 @@ const PAID_OUT_TOKEN = '0x75faf114eafb1bdbe2f0316df893fd58ce46aa4d';
 const LEAVES_TO = '0x2000000000000000000000000000000000000000';
 
 /** One question to the exchange. Asked again only while it says it is busy (429), never when it answers something unwanted. */
-async function info(body) {
+export async function info(body) {
   let answer;
   const ask = async () => {
     const res = await fetch(HL_INFO, {

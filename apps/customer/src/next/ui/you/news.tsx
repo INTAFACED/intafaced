@@ -1,18 +1,20 @@
 /**
- * What happened while they were away: every notice, newest first, day by day. What stands open for two seconds counts as read, and keeps its mark
- * for this visit, so that nobody loses what was new by looking.
+ * What happened while they were away: every notice, newest first, day by day. A notice counts as read once it stood in sight for two seconds: one that
+ * is filtered out, or further down, stays new. It keeps its mark for this visit, so that nobody loses what was new by looking.
  */
-import { memo, useContext, useEffect, useRef, useState, type JSX } from 'react';
+import { memo, useContext, useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import { usePart } from '../../base/use-live.ts';
 import type { Message } from '../../plug/markets.ts';
 import type { Plug } from '../../plug.ts';
 import { Face, HouseIs, day, hour, useKnown, usePlug } from '../columns/kit.tsx';
+import { noticeWords } from '../columns/made.ts';
 import { Why } from '../columns/state.tsx';
 import { baseOf, coinOf, known, type Page } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
 import { Mark, Press, type MarkOf } from './bits.tsx';
 
-const READ_MS = 2000;
+const READ_MS = 2000,
+  LOOK_MS = 500;
 /** With fewer there is nothing further back. */
 const PAGE = 20;
 type Kind = 'all' | 'trades' | 'money' | 'account';
@@ -42,6 +44,43 @@ function pageOf(plug: Plug, m: Message): Page | null {
   return m.about === 'money' ? { k: 'activity' } : null;
 }
 
+type Inbox = NonNullable<Plug['daily']>['inbox'];
+/** Marks what was really seen, and each notice only once: one that the service didn't take stays new. */
+function useSeen(box: RefObject<HTMLElement | null>, inbox: Inbox | undefined, unread: string): void {
+  const told = useRef(new Set<string>());
+  useEffect(() => {
+    if (!unread || !inbox || !box.current) return;
+    const since = new Map<string, number>(),
+      eyes = new IntersectionObserver(
+        (all) => {
+          for (const { target, isIntersecting } of all) {
+            const id = target.getAttribute('data-new')!;
+            if (isIntersecting) since.set(id, Date.now());
+            else since.delete(id);
+          }
+        },
+        { threshold: 0.6 },
+      );
+    for (const one of box.current.querySelectorAll('[data-new]')) eyes.observe(one);
+    const look = setInterval(() => {
+      const now = Date.now();
+      // In another tab, or under a sheet that lies over it, nobody reads it.
+      if (document.visibilityState !== 'visible' || box.current?.closest('[inert]')) {
+        for (const id of since.keys()) since.set(id, now);
+        return;
+      }
+      const seen = [...since].filter(([id, at]) => now - at >= READ_MS && !told.current.has(id)).map(([id]) => id);
+      if (!seen.length) return;
+      for (const id of seen) told.current.add(id);
+      void inbox.mark(seen);
+    }, LOOK_MS);
+    return () => {
+      eyes.disconnect();
+      clearInterval(look);
+    };
+  }, [box, inbox, unread]);
+}
+
 /** `most`: only the first few, for a page that has more to say. */
 export function News({ most, open }: { most?: number; open(page: Page): void }): JSX.Element {
   const plug = usePlug(),
@@ -49,33 +88,55 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
     box = useKnown(inbox),
     [kind, pick] = useState<Kind>('all'),
     [more, setMore] = useState<'?' | 'busy' | 'none'>('?'),
-    fresh = useRef(new Set<string>());
+    [, wiped] = useState(0),
+    fresh = useRef(new Set<string>()),
+    page = useRef<HTMLDivElement>(null);
   for (const m of box?.list ?? []) if (!m.read) fresh.current.add(m.id);
-  const unread = !!box && (box.unread > 0 || box.list.some((m) => !m.read)),
-    whole = most === undefined;
-  useEffect(() => {
-    if (!unread || !inbox || !whole) return;
-    const t = setTimeout(() => {
-      if (document.visibilityState === 'visible') void inbox.mark('all');
-    }, READ_MS);
-    return () => clearTimeout(t);
-  }, [unread, inbox, whole]);
+  const whole = most === undefined,
+    list = (box?.list ?? []).filter((m) => kind === 'all' || IN[kind].has(m.about)).slice(0, most);
+  useSeen(
+    page,
+    whole ? inbox : undefined,
+    list
+      .filter((m) => !m.read)
+      .map((m) => m.id)
+      .join(' '),
+  );
+  // Read only where a close stands here: what its whole trade made is in the exchange's record of the order.
+  const records = useKnown(list.some((m) => m.closes) ? plug.records : undefined);
   if (!inbox || !box) return <Why what="What happened" of={[inbox]} />;
-  const list = box.list.filter((m) => kind === 'all' || IN[kind].has(m.about)).slice(0, most);
+  const readAll = (): void => {
+    void inbox.mark('all').then((a) => {
+      if (!('done' in a)) return;
+      fresh.current.clear();
+      wiped((n) => n + 1);
+    });
+  };
   let last = '';
   return (
-    <div className="y-news">
+    <div className="y-news" ref={page}>
       {whole ? <Lens<Kind> label="What to show" of={KINDS} on={kind} set={pick} /> : null}
       <div className={whole ? 'list' : ''}>
         {list.map((m) => {
           const d = dayOf(m.at),
-            head = whole && d !== last ? d : null;
+            head = whole && d !== last ? d : null,
+            top = !last;
           last = d;
           return (
-            <div key={m.id}>
-              {head ? <h3>{head}</h3> : null}
+            <div key={m.id} data-new={m.read ? undefined : m.id}>
+              {head ? (
+                <div className="y-day">
+                  <h3>{head}</h3>
+                  {top && box.unread > 0 ? (
+                    <button type="button" onClick={readAll}>
+                      Mark all {box.unread} read
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
               <One
                 m={m}
+                words={noticeWords(m, records)}
                 fresh={fresh.current.has(m.id)}
                 page={pageOf(plug, m)}
                 base={m.market ? baseOf(plug, m.market) : null}
@@ -112,12 +173,14 @@ export function News({ most, open }: { most?: number; open(page: Page): void }):
 }
 const One = memo(function One({
   m,
+  words,
   fresh,
   page,
   base,
   open,
 }: {
   m: Message;
+  words: string;
   fresh: boolean;
   page: Page | null;
   /** The coin it is about. */ base: string | null;
@@ -135,7 +198,8 @@ const One = memo(function One({
       </span>
       <span>
         <b>{m.title}</b>
-        <small>{m.words}</small>
+        {/* A minus stays with its amount at the end of a line. */}
+        <small>{words.replace(/−(?=[$\d])/g, '−\u2060')}</small>
       </span>
       <time dateTime={new Date(m.at).toISOString()}>{hour(m.at)}</time>
     </>

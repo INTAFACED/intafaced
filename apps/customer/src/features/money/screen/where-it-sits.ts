@@ -162,13 +162,14 @@ export function venueRows(
   balances: VenueBalanceRow[],
   orders: VenueOrderLock[],
   summary?: { asset: string; withdrawable?: string } | null,
+  worth?: { asset: string; amount: string } | null,
 ): VenueRow[] {
   const practice = isPractice();
   /** An account with one USDC balance has no `USDC-PERP` row: what its perp orders lock is locked in that USDC. */
   const heldIn = ({ lockedAsset }: VenueOrderLock) =>
     balances.some((row) => row.asset === lockedAsset) ? lockedAsset : (collateralPar(lockedAsset) ?? lockedAsset);
   return balances
-    .filter((row) => !isZero(row.total))
+    .filter((row) => !isZero(row.total) || (worth?.asset === row.asset && !isZero(worth.amount)))
     .map(({ lockedBy, ...row }) => ({
       ...row,
       withdrawable: practice ? '0' : summary?.asset === row.asset && summary.withdrawable !== undefined ? summary.withdrawable : row.free,

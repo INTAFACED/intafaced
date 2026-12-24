@@ -17,6 +17,7 @@ import type {
   RealRole,
   RealSubAccount,
   RealSlicedOrder,
+  RealTotal,
 } from './types.js';
 
 type Answer = Json | undefined;
@@ -199,11 +200,13 @@ export const volumeOf = (data: Json): ReadonlyMap<string, Amount> =>
     }),
   );
 
-/** What the exchange counts for the address in all, with what stands in vaults and in staking. */
-export function totalOf(data: Json): Amount {
-  const day = arr(data, 'the portfolio').find((row) => arr(row, 'a time of the portfolio')[0] === 'day');
-  const line = arr(obj(arr(day, 'a time of the portfolio')[1], 'a time of the portfolio').accountValueHistory, 'the worth over time');
-  return line.length === 0 ? ZERO : amountOf(arr(line.at(-1), 'the worth now')[1], 'the worth now');
+function totalOf(data: Json): RealTotal {
+  const spans = arr(data, 'the portfolio').map((row) => arr(row, 'a time of the portfolio'));
+  const last = (span: string, of: 'accountValueHistory' | 'pnlHistory'): Amount => {
+    const drawn = arr(obj(spans.find(([name]) => name === span)?.[1], 'a time of the portfolio')[of], 'the worth over time');
+    return drawn.length === 0 ? ZERO : amountOf(arr(drawn.at(-1), 'the worth now')[1], 'the worth now');
+  };
+  return { worth: last('day', 'accountValueHistory'), futures: last('perpAllTime', 'pnlHistory') };
 }
 
 /** The newest fills, the oldest first. The exchange sends them the other way round, and those of an order it works off in slices each in a wrapper. */
@@ -269,6 +272,7 @@ export function recordOf(data: Json): RealRecord {
     return made.map(([atMs, so]) => ({ atMs, made: so - now }));
   };
   return {
+    now: totalOf(data),
     points: over(SPANS, (span) => {
       const made = new Map(madeIn(span).map((one) => [one.atMs, one.made]));
       return line(obj(span, 'a time of the portfolio').accountValueHistory).flatMap(([atMs, worth]) => {

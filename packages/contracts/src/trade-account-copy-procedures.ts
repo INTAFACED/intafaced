@@ -51,6 +51,8 @@ const source = {
 /** Everything the copy will hold, worked out by the play-money exchange's own rules before anything is saved. */
 export const accountFoundSchema = z.object({
   ...source,
+  /** What the exchange counted for it from its first day until it was read, with vaults, staking and what came in and went out. Null: not known, or not yet. */
+  history: z.array(z.object({ at: z.string(), worth: amount })).nullable(),
   /** Without the open results. */
   dollars: amount,
   positions: z.array(

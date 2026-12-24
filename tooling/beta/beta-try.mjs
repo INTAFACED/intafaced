@@ -66,7 +66,8 @@ function pushedBranch(cwd) {
 function build(branch, beta) {
   if (!fs.existsSync(path.join(BUILD, '.git')))
     run('git', ['worktree', 'add', '--force', '--detach', '--quiet', BUILD], { cwd: path.dirname(SELF) });
-  git('fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${branch}:${BRANCH}`, `+refs/heads/main:${MAIN}`);
+  // an empty refmap: main's own ref belongs to every worktree here, and two that move it in the same second refuse each other
+  git('fetch', '--quiet', '--no-tags', '--refmap=', 'origin', `+refs/heads/${branch}:${BRANCH}`, `+refs/heads/main:${MAIN}`);
   git('checkout', '--quiet', '--force', '--detach', BRANCH);
   const notes = [];
   if (!gitSays('merge-base', '--is-ancestor', beta, 'HEAD')) {

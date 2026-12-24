@@ -116,8 +116,19 @@ interface AccountCopySource {
   readonly turned: readonly AccountCopyTurned[];
 }
 
+/** What the exchange counted for the account at an earlier moment. */
+export interface AccountWorthThen {
+  readonly at: Date;
+  readonly worth: Amount;
+}
+
 /** Everything the copy would hold, before anything is saved. */
 export interface AccountFound extends AccountCopySource {
+  /**
+   * What it was worth from its first day until it was read, the oldest first: with vaults, staking and what came in and went out. Null: a borrowed
+   * book, or not known, or not yet, as with `elsewhere`.
+   */
+  readonly history: readonly AccountWorthThen[] | null;
   /** Without the open results. */
   readonly dollars: Amount;
   readonly positions: readonly AccountCopyPosition[];

@@ -14,6 +14,8 @@ body {
 /* A page that never moves under the thumb: what scrolls is inside it. Safari asks the root, not the body, whether a pull reloads the page. */
 html[data-phone] {
   overscroll-behavior: none;
+  /* Two fingers enlarge the page, two quick taps don't. */
+  touch-action: manipulation;
 }
 html[data-phone] body {
   position: fixed;

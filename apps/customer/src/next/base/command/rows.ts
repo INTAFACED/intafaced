@@ -24,7 +24,7 @@ import { amountOf, describe, meaning } from './words.ts';
 export interface Place {
   id: string;
   title: string;
-  kind: 'room' | 'setting' | 'help';
+  kind: 'room' | 'setting' | 'help' | 'later';
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -286,7 +286,7 @@ const wordRow = (s: Seen, w: Word): Row => ({
   word: w.word,
 });
 
-const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what' } as const;
+const PLACES = { room: 'room go page', setting: 'setting settings', help: 'help how what', later: '' } as const;
 const GONE = 'Not there any more.';
 
 /** Everything of the box itself that isn't about one thing. */
@@ -496,12 +496,18 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     return names.own.has(k) || names.said.has(k);
   });
   let said = s.plug.say(line, s.here);
-  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures.
+  // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
+  // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.
   if (s.host.owns && !said.draft && /^\s*(buy|get|purchase)\b/i.test(line)) {
-    const own = said.next.find((n) => /\bcoin\b/i.test(n));
+    const asked = line.trimEnd(),
+      // "Get" is said of many things; before an amount it is a purchase.
+      buys = line.replace(/^\s*(?:get|purchase)\s+(?=\$?\d)/i, 'buy ');
+    if (buys !== line) said = s.plug.say((line = buys), s.here);
+    const own = said.next.find((n) => n.split(/\s+/).some((w) => names.by.get(w)?.kind === 'spot' && !line.includes(w)));
     if (own) {
       line = own;
       said = s.plug.say(line, s.here);
+      said = { ...said, next: said.next.map((n) => (n.startsWith(own) ? asked + n.slice(own.length) : n)) };
     }
   }
   // A name people say that the plug doesn't know: "google". One market carries it, or none is taken.
@@ -669,7 +675,14 @@ export function find(s: Seen, raw: string): readonly Group[] {
   for (const next of typedNow?.next ?? [])
     if (next.trim().toLowerCase() !== typed)
       hits.push({ part: 'more', row: row(s, `more:${next}`, next.trim(), '', { is: 'more', line: next }), tier: -2, weight: 0 });
-  if (line) {
+  const offers = deeds(s, names);
+  // Somebody who isn't signed in has no trades that could be read in a moment: there is one step to take.
+  const signIn =
+    line?.off && /can’t be read right now/.test(line.off) && val(s.plug.who.read())?.as === 'visitor'
+      ? offers.find((x) => x.row.id === 'do:in')?.row
+      : undefined;
+  if (signIn) hits.push({ part: 'line', row: { ...signIn, note: 'This needs your account.' }, tier: -2, weight: 0 });
+  else if (line) {
     hits.push({ part: 'line', row: line, tier: -2, weight: 0 });
     const t = line.thing as Line;
     for (const next of t.said.next)
@@ -759,7 +772,7 @@ export function find(s: Seen, raw: string): readonly Group[] {
     if (f !== null || wanted(`place:${p.id}`)) hit('go', placeRow(s, p), f);
   }
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)));
-  for (const x of deeds(s, names)) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
+  for (const x of offers) hit(PART[x.row.id.slice(0, x.row.id.indexOf(':'))] ?? 'do', x.row, fits(q, x.names));
   for (const r of topics(s, text)) if (!typedNow && !line) hits.push({ part: 'help', row: r, tier: GAPPED, weight: 0 });
   if (!typedNow && (!line || line.off)) {
     const acts = actRows(s, names, typed);

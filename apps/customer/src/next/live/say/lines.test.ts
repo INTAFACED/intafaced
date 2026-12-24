@@ -258,6 +258,20 @@ describe('must not act on a misreading', () => {
   refuses('close hype short', /no HYPE.* short/, [], { as: 'owner' });
   refuses('close hype long', /no HYPE.* long/, [], { as: 'owner' });
   reads('close hype', { do: 'close', market: 'HYPE-USDC', share: '1', kind: 'market' }, { as: 'owner' });
+  // The stop of a coin is watched for its owner; its target is an order to sell that waits.
+  for (const line of ['stop on my hype at 60', 'hype stop 60', 'stop hype 60', 'set stop on hype at 60'])
+    reads(line, { do: 'protect', market: 'HYPE-USDC', stop: '60', target: 'keep' }, { as: 'owner' });
+  reads('hype stop to entry', { do: 'protect', market: 'HYPE-USDC', stop: 'entry', target: 'keep' }, { as: 'owner' });
+  reads('hype stop none', { do: 'protect', market: 'HYPE-USDC', stop: 'none', target: 'keep' }, { as: 'owner' });
+  reads('target on hype at 70', { do: 'close', market: 'HYPE-USDC', share: '1', kind: 'limit', price: '70' }, { as: 'owner' });
+  refuses('hype stop 60 target 70', /one after the other/, [], { as: 'owner' });
+  refuses('hype stop', /stop price/, [{ do: 'protect', market: 'HYPE-USDC' }], { as: 'owner' });
+  // Both the coin and a position in it: it asks which.
+  refuses('stop on my hype at 60', /futures or HYPE the coin/, [
+    { do: 'protect', market: 'HYPE-PERP', stop: '60' },
+    { do: 'protect', market: 'HYPE-USDC', stop: '60' },
+  ]);
+  reads('stop on my btc at 44000', { do: 'protect', market: 'BTC-PERP', stop: '44000', target: 'keep' });
   // Cancel takes both sides of a market, so one side alone is refused.
   refuses('cancel shorts', /all of them/i);
   refuses('cancel all longs', /all of them/i);
@@ -866,6 +880,10 @@ describe('is right, and has to stay right', () => {
   reads('half of btc off, stop 44500', { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market', stopTo: '44500' });
   reads('cancel all', { do: 'cancel', orders: 'all' });
   reads('move stop to entry', { do: 'protect', market: 'BTC-PERP', stop: entry, target: 'keep' }, { here: 'BTC-PERP' });
+  // An order that waits stays: only the stop, or only the target, was named.
+  reads('cancel my btc stop', { do: 'protect', market: 'BTC-PERP', stop: 'none', target: 'keep' });
+  reads('cancel the target on btc', { do: 'protect', market: 'BTC-PERP', stop: 'keep', target: 'none' });
+  refuses('cancel my btc stop at 44000', /no stop/i);
   reads('stop to entry', { do: 'protect', market: 'BTC-PERP', stop: entry, target: 'keep' }, { here: 'BTC-PERP' });
   reads('sl 44100 tp 47000', { do: 'protect', market: 'BTC-PERP', stop: '44100', target: '47000' }, { here: 'BTC-PERP' });
   reads('long btc risk 200 stop 44100 no target', {
@@ -1148,5 +1166,27 @@ describe('read against the account the exchange gives', () => {
     const { draft, problems } = createSay({ ...deps, markets: now(open) })('long btc 500 stop 44200', null);
     expect(draft).toBeNull();
     expect(problems[0]?.words).toMatch(/^Dollars or coins\?/);
+  });
+});
+
+// Catches: "sell 1000 XRP over 30 minutes TWAP" read as a sale at a price of 30, or a time read as a second size.
+describe('an order over time, or for later', () => {
+  const plainly = /^An order goes in at once here\. It can’t be spread over time or wait for one\. Leave out “(.+)”\. \.$/;
+  refuses('sell 1000 xrp over 30 minutes TWAP', plainly);
+  refuses('close half sol twap 30m', plainly, [{ do: 'close', market: 'SOL-PERP', share: '0.5' }]);
+  refuses('30m twap long btc $500 stop 44000', plainly, [{ do: 'open', market: 'BTC-PERP', side: 'long' }]);
+  refuses('buy $100 sol every day', plainly);
+  refuses('close sol in the next 2 hours', plainly, [{ do: 'close', market: 'SOL-PERP', share: '1' }]);
+  refuses('long sol $500 stop 55 tomorrow', plainly);
+  refuses('close sol at 15:30', plainly);
+  // A million and a coin stay what they are.
+  reads('long btc for $1m stop 44000', {
+    do: 'open',
+    market: 'BTC-PERP',
+    side: 'long',
+    size: { in: 'quote', amount: '1000000' },
+    kind: 'market',
+    stop: '44000',
+    target: 'none',
   });
 });

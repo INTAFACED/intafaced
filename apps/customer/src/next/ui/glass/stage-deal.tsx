@@ -1,9 +1,11 @@
 /** One trade on the Mac: its picture at the left, and at the right everything that happened to it, from the press on. The same address while it is on its way, open and over. */
 import { useContext, type JSX } from 'react';
 import { timeWords } from '../columns/locale.ts';
+import { neg } from '../../base/dec.ts';
+import { booked } from '../columns/cents.ts';
 import { cash, day, Face, HouseIs, long, many, Sign, tone, type Col } from '../columns/kit.tsx';
 import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
-import { at as priceAt, feesOf, nameOf, type Said } from '../columns/deal-words.ts';
+import { at as priceAt, nameOf, type Said } from '../columns/deal-words.ts';
 import type { DealPage } from '../columns/landed.ts';
 import { GuardedNow } from '../columns/record.tsx';
 import { Why } from '../columns/state.tsx';
@@ -25,15 +27,16 @@ const Lead = ({ t }: { t: Told }): JSX.Element | null =>
 export function DealMain({ market, id }: DealPage): JSX.Element {
   const t = useDeal(market, id),
     { d, m, b, p } = t,
-    house = useContext(HouseIs);
+    house = useContext(HouseIs),
+    line = (name: string) => t.sum.find((x) => x.name === name)?.says;
   const cells: [string, string, string?][] = d
     ? [
         ['In at', d.entry ? priceAt(m, d.entry) : '–'],
         [d.is === 'open' && d.exit ? 'Out so far at' : 'Out at', d.exit ? priceAt(m, d.exit) : '–'],
         [d.side === 'short' ? 'Sold for it' : 'Bought for it', `${many(d.size, 8)} ${b}`],
         d.closedAt !== null && d.openedAt !== null ? ['Held', long(d.closedAt - d.openedAt)] : ['Open now', `${many(d.open, 8)} ${b}`],
-        ['Fees', cash(feesOf(d), true)],
-        ['Funding', cash(d.funding, true), tone(d.funding)],
+        ['Fees', line('Fees') ?? booked(neg(d.fees), true)],
+        ['Funding', line('Funding') ?? booked(d.funding, true), tone(d.funding, 6)],
       ]
     : [];
   return (
@@ -75,7 +78,7 @@ const StepIs = ({ s, date }: { s: Said; date: string | null }): JSX.Element => (
       {s.more ? <small>{s.more}</small> : null}
       {s.typed ? <small>{`“${s.typed}”`}</small> : null}
     </p>
-    {s.figure ? <em className={tone(s.figure)}>{signed(s.figure)}</em> : null}
+    {s.figure ? <em className={tone(s.figure, 6)}>{booked(s.figure, true)}</em> : null}
   </li>
 );
 export const Steps = ({ said }: { said: readonly Said[] }): JSX.Element => (
@@ -129,7 +132,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           <Group name="What it made" className="d-sum">
             {t.sum.map((x) => (
               <Tell key={x.name} name={x.name}>
-                <span className={x.whole ? `${tone(x.value)} whole` : ''}>{signed(x.value)}</span>
+                <span className={x.whole ? `${tone(x.value, 6)} whole` : ''}>{x.says}</span>
               </Tell>
             ))}
           </Group>

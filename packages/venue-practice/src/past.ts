@@ -52,6 +52,8 @@ export interface Unread {
   readonly address: string;
   /** When it was read. Up to here it happened there, and from here on it happens on the copy, however long the person took for their yes. */
   readonly at: Date;
+  /** What trading futures had ever made there by then. Null: not known. */
+  readonly futures: Amount | null;
   /** What the copy was worth when it opened, and what it counted as made then. The line from before ends there. */
   readonly begins: { readonly value: Amount; readonly pnl: Amount } | null;
 }
@@ -140,10 +142,10 @@ export class AccountPasts {
     }
   }
 
-  private async read({ no, address, at, begins }: Unread): Promise<Past> {
-    const record = await this.reads.record(address);
+  private async read({ no, address, at, futures, begins }: Unread): Promise<Past> {
+    const record = await this.reads.record(address, 'past');
     // The record ends with the moment it was asked, so what the copy has made by then is taken before anything else is waited for.
-    const made = this.deps.now() - at.getTime() < SAME_MS ? this.deps.madeNow(no) : null;
+    const [made, soon] = [this.deps.madeNow(no), this.deps.now() - at.getTime() < SAME_MS];
     const [fills, coins, moves] = await Promise.all([
       this.reads.fills(address),
       this.reads.coins(),
@@ -152,7 +154,12 @@ export class AccountPasts {
     // As far back as the trades: what one of them came to is wrong without the funding it paid.
     const since = fills.fromMs ?? fills.lines[0]?.atMs ?? at.getTime() - FUNDING_DAYS * DAY_MS;
     const funding = await this.reads.funding(address, since);
-    return pastOf({ record, fills, coins, funding, moves }, { at, begins, made, cloidOf: (id) => this.deps.cloidOf(no, id) });
+    const traded = fills.lines.some((one) => one.atMs > at.getTime() && !coins.pairs.has(one.coin));
+    const kept = futures === null ? null : sub(futures, record.now.futures);
+    // While nobody traded on either of the two, the copy knows it to the second. After a while a market that isn't here has moved as well.
+    const same = begins === null || made === null || traded ? null : sub(begins.pnl, made);
+    const madeThen = soon ? (same ?? kept) : (kept ?? same);
+    return pastOf({ record, fills, coins, funding, moves }, { at, begins, madeThen, cloidOf: (id) => this.deps.cloidOf(no, id) });
   }
 }
 
@@ -187,7 +194,11 @@ const isSwap = ({ coin }: RealFill, { pairs }: RealCoins): boolean => {
 
 export function pastOf(
   { record, fills, coins, funding, moves: told }: RealPast,
-  into: Pick<Unread, 'at' | 'begins'> & { readonly made: Amount | null; readonly cloidOf: (orderId: string) => string },
+  into: Pick<Unread, 'at' | 'begins'> & {
+    /** What trading futures had made at the reading, counted as the record does: up to its end. Null: not known, and then there is no line. */
+    readonly madeThen: Amount | null;
+    readonly cloidOf: (orderId: string) => string;
+  },
 ): Past {
   const until = into.at.getTime();
   const moves = { ...told, lines: whenLeft(record, told.lines) };
@@ -242,9 +253,10 @@ export function pastOf(
     fills: made,
     fundings: paid,
     moves: came,
-    points: into.begins
-      ? lineTo({ record, fills, coins, moves }, { until, begins: into.begins, made: into.made }, dollarsOf(made, came))
-      : [],
+    points:
+      into.begins && into.madeThen !== null
+        ? lineTo({ record, fills, coins, moves }, { until, begins: into.begins, madeThen: into.madeThen }, dollarsOf(made, came))
+        : [],
   };
 }
 
@@ -317,15 +329,6 @@ function dollarsOf(fills: readonly UserVenueFill[], moves: readonly PastMove[]):
   return [...traded, ...moved].filter(({ amount }) => amount !== ZERO);
 }
 
-/** What was made by then, between two moments of the record in even steps. */
-function madeBy(futures: RealRecord['futures'], atMs: number): Amount {
-  const next = futures.findIndex((one) => one.atMs >= atMs);
-  const [a, b] = [futures[next - 1], futures[next]];
-  if (!b) return futures.at(-1)?.made ?? ZERO;
-  if (!a) return b.made;
-  return a.made + ((b.made - a.made) * BigInt(atMs - a.atMs)) / BigInt(b.atMs - a.atMs);
-}
-
 /** Whether what the exchange counts for the address went from one point to the next by exactly these moves. */
 function explains(moves: readonly RealMove[], a: RealPoint, b: RealPoint): boolean {
   const jump = sub(sub(b.worth, b.made), sub(a.worth, a.made));
@@ -369,7 +372,7 @@ function explainedFrom({ points }: RealRecord, { fromMs, lines }: RealLines<Real
  */
 function lineTo(
   { record, fills, coins, moves }: Pick<RealPast, 'record' | 'fills' | 'coins' | 'moves'>,
-  { until, begins, made }: { readonly until: number; readonly begins: NonNullable<Unread['begins']>; readonly made: Amount | null },
+  { until, begins, madeThen }: { readonly until: number; readonly begins: NonNullable<Unread['begins']>; readonly madeThen: Amount },
   dollars: readonly { readonly atMs: number; readonly amount: Amount }[],
 ): PastPoint[] {
   const traded = fills.lines.filter(({ coin, atMs }) => atMs <= until && coins.pairs.has(coin));
@@ -377,8 +380,6 @@ function lineTo(
   // Who has only dollars and futures needs no older trade told: what those made is in the record.
   const alone = traded.length === 0 && abs(sub(record.points.at(-1)?.worth ?? ZERO, begins.value)) * 100n <= abs(begins.value);
   const from = Math.max(explainedFrom(record, moves), missing ? missing.atMs + 1 : 0, alone ? 0 : (fills.fromMs ?? 0));
-  // The copy has the same trades, so what it made since then is what they made there. Read much later, only the record knows it.
-  const then = made === null ? madeBy(record.futures, until) : sub(begins.pnl, made);
   const line: PastPoint[] = [];
   const later = dollars.toSorted((a, b) => b.atMs - a.atMs);
   let moved = ZERO;
@@ -389,7 +390,7 @@ function lineTo(
       moved += next.amount;
       later.shift();
     }
-    const pnl = begins.pnl + one.made - then;
+    const pnl = begins.pnl + one.made - madeThen;
     const value = begins.value + (pnl - begins.pnl) - moved;
     if (value < ZERO) break;
     line.push({ at: one.atMs, value, pnl });

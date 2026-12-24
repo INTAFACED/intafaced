@@ -32,6 +32,7 @@ import { Called, nameAt, personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
 import { useNumber } from '../columns/number.ts';
 import { useReview } from '../columns/sure.tsx';
+import { dueWords, endWords, feeOf, hasLeft, outcomeOf, short } from '../columns/outcome.ts';
 import { known, type Page } from '../columns/trail.ts';
 import { Hold } from './hold.tsx';
 import { Lens } from './parts.tsx';
@@ -675,7 +676,6 @@ const part = (most: Dec | null | undefined, by: number): Dec => {
   const n = Number(most ?? 0) / by;
   return n ? String(Number(n.toPrecision(6))) : '0';
 };
-export const short = (a: string): string => (a.length > 14 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 export const Dot = ({ name }: { name: string }): JSX.Element => (
   <i className="m-dot">{name.startsWith('0x') ? <Sign of="person" /> : name.slice(0, 1).toUpperCase()}</i>
 );
@@ -965,12 +965,6 @@ function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Rep
     },
   };
 }
-const endName = (e: Move['from'] | Move['to']): string =>
-  e.where === 'outside'
-    ? 'outside'
-    : e.where === 'somebody'
-      ? ('name' in e && e.name) || short((e as { address: string }).address)
-      : AT[e.where];
 /** Money that stands still until the person does something. It is answered right here. */
 export function Waits({ m }: { m: Move }): JSX.Element {
   const plug = usePlug(),
@@ -992,8 +986,8 @@ export function Waits({ m }: { m: Move }): JSX.Element {
           {sumOf(m.asset, m.amount)} waits for {need.what === 'code' ? 'your code' : need.what === 'signature' ? 'your signature' : 'you'}
         </b>
         <small>
-          From {endName(m.from)} to {endName(m.to)}
-          {m.arrives ? `, ${sumOf(m.asset, m.arrives)} arrives` : ''}
+          From {endWords(m.from)} to {endWords(m.to)}
+          {m.arrives ? `, ${sumOf(m.asset, m.arrives)} should arrive` : ''}
         </small>
       </button>
       {need.what === 'code' ? (
@@ -1061,31 +1055,24 @@ export function MoveCard({ id }: { id: string }): JSX.Element {
         <p className="m-lead">Reading…</p>
       </div>
     );
-  const title =
-    m.state === 'needs you'
-      ? 'It waits for you'
-      : m.state === 'moving'
-        ? 'On its way'
-        : m.state === 'arrived'
-          ? 'It arrived'
-          : m.state === 'came back'
-            ? 'It came back'
-            : m.state === 'stopped'
-              ? 'Called back'
-              : m.state === 'asking'
-                ? 'We are finding out'
-                : 'Not credited';
+  const o = outcomeOf(m);
   return (
     <div className="m-form review">
-      <h3>{title}</h3>
-      <strong className="m-sum">{sumOf(m.asset, m.amount)}</strong>
-      <p className="m-lead">{plain(m.now.words)}</p>
+      <h3>{o.lead}</h3>
+      <strong className="m-sum">{o.figure}</strong>
+      <p className="m-lead">{o.under}</p>
+      {m.state === 'arrived' ? null : <p className="m-lead">{m.state === 'moving' ? dueWords(m) : plain(m.now.words)}</p>}
       {m.problem ? <Trouble>{m.problem}</Trouble> : null}
       {bad ? <Trouble>{bad}</Trouble> : null}
       <div className="m-facts">
-        <Fact name="From">{cap(endName(m.from))}</Fact>
-        <Fact name="To">{cap(endName(m.to))}</Fact>
-        <Fact name="Costs">{m.fee === null ? 'Not known' : !isZero(m.fee) ? sumOf(m.asset, m.fee) : 'Nothing'}</Fact>
+        <Fact name="From">{cap(endWords(m.from))}</Fact>
+        <Fact name="To">{cap(endWords(m.to))}</Fact>
+        {m.from.where === 'outside' ? null : (
+          <>
+            <Fact name={hasLeft(m) ? 'Left' : 'Leaves'}>{sumOf(m.asset, m.amount)}</Fact>
+            <Fact name="Fee">{feeOf(m)}</Fact>
+          </>
+        )}
         <Fact name={m.state === 'arrived' ? 'Arrived' : 'Arrives'}>
           <strong>{sumOf(m.asset, m.arrives)}</strong>
         </Fact>
