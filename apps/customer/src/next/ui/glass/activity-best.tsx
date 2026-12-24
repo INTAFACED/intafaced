@@ -1,6 +1,6 @@
 /** What the shown weeks made: the one figure with its way there, what it came from, and the best and the worst of it. */
 import { useMemo, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
-import type { Dec, Trade } from '../../plug.ts';
+import type { Dec, Plug, Trade } from '../../plug.ts';
 import { add } from '../../base/dec.ts';
 import type { Day, Sums } from '../../plug/money.ts';
 import { Face, Sign, cash, day, everyTrade, tone, usePlug, useSize } from '../columns/kit.tsx';
@@ -157,6 +157,16 @@ export function Lead({
   );
 }
 
+/** Trades that ended in these weeks and that no figure of a single trade can hold, because the exchange no longer lists all of them. */
+export type LeftOut = readonly { market: string; at: number }[];
+/** Their coins, each once: "SKHY and BTC", "SKHY, BTC and 2 more". */
+function coinsOf(plug: Plug, left: LeftOut): string {
+  const all = [...new Set(left.map((one) => baseOf(plug, one.market)))],
+    [shown, more] = all.length > 3 ? [all.slice(0, 2), all.length - 2] : [all, 0];
+  const names = more ? [...shown, `${more} more`] : shown;
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '');
+}
+
 type By = 'coin' | 'end' | 'side';
 interface Group {
   key: string;
@@ -166,7 +176,7 @@ interface Group {
   all: readonly Trade[];
   sum: Dec;
 }
-export function Sources({ trades, days }: { trades: readonly Trade[]; days: readonly Day[] }): JSX.Element {
+export function Sources({ trades, days, left }: { trades: readonly Trade[]; days: readonly Day[]; left: LeftOut }): JSX.Element {
   const plug = usePlug(),
     { look, put, lamp } = useRoom(),
     [by, turn] = useState<By>('coin'),
@@ -291,12 +301,18 @@ export function Sources({ trades, days }: { trades: readonly Trade[]; days: read
             </button>
           );
         })}
-        {groups.length ? null : <p className="words">No trade ended in these weeks.</p>}
+        {left.length ? (
+          <p className="words">
+            {`Without ${left.length > 1 ? `${left.length} trades of ` : ''}${coinsOf(plug, left)}: the exchange no longer lists all of ${left.length > 1 ? 'them' : 'it'}.`}
+          </p>
+        ) : groups.length ? null : (
+          <p className="words">No trade ended in these weeks.</p>
+        )}
       </div>
     </Pane>
   );
 }
-export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element {
+export function Extremes({ trades, left }: { trades: readonly Trade[]; left: LeftOut }): JSX.Element {
   const plug = usePlug(),
     [box, { h }] = useSize<HTMLDivElement>(),
     n = Math.max(1, Math.floor(h / 30)),
@@ -306,11 +322,13 @@ export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element 
       .filter((t) => Number(t.result) < 0)
       .reverse()
       .slice(0, n),
-    top = Math.max(1, ...[won[0], lost[0]].map((t) => Math.abs(Number(t?.result ?? 0))));
+    top = Math.max(1, ...[won[0], lost[0]].map((t) => Math.abs(Number(t?.result ?? 0)))),
+    // one of them could have been the best or the worst
+    without = left.length ? `without ${coinsOf(plug, left)}` : null;
   return (
     <>
       <Pane className="a-best" label="The best trades">
-        <Title>The best</Title>
+        <Title more={without}>The best</Title>
         <div className="a-rows" ref={box}>
           {won.map((t) => (
             <One key={t.id} t={t} top={top} />
@@ -319,7 +337,7 @@ export function Extremes({ trades }: { trades: readonly Trade[] }): JSX.Element 
         </div>
       </Pane>
       <Pane className="a-worst" label="The worst trades">
-        <Title>The worst</Title>
+        <Title more={without}>The worst</Title>
         <div className="a-rows">
           {lost.map((t) => (
             <One key={t.id} t={t} top={top} />
