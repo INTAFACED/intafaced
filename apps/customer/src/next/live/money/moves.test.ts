@@ -145,6 +145,42 @@ describe('where money is that moves', () => {
   it('knows who money was sent to, and doesn’t count a person’s own wallet', () => {
     expect(peopleOf(moved)).toEqual([{ id: '0xsomebody', name: null, address: '0xsomebody', lastSent: ago(2), times: 1, opens: null }]);
   });
+
+  // Catches: the exchange's own way out offered as somebody to send to again, where money would be lost; and one withdrawal told as money that went
+  // out and other money that came in. Hyperliquid lists 1.49 with a fee of 0.0026, and 1.29 reached the wallet (its test network, 24 Dec 2026).
+  it('knows the exchange’s own way out, which is nobody, and finds what came of it', () => {
+    const out = (days: number, amount: string, destination = `0x2${'0'.repeat(39)}`): Departed => ({
+      departureId: `d${days}`,
+      kind: 'transfer_out',
+      asset: 'USDC-PERP',
+      amount,
+      accountFee: '0.0026',
+      destination,
+      leftAt: iso(ago(days)),
+    });
+    const made = (days: number, amount: string, n: string) => passed('in', 'USDC', amount, days, hash(n), { with: `0x${'0'.repeat(40)}` });
+    const departed = [out(1, '1.49'), out(1.2, '1.49'), out(1.4, '200')];
+    // the newest first, as the network lists them
+    const all = movedOf({ ...none, departed, passed: [made(0.99, '1.29', 'a'), made(1.19, '1.29', 'b'), made(1.39, '199.8', 'c')] });
+    expect(all.map((one) => [one.kind, one.to, one.amount, one.fee && str(one.fee.amount), one.proof?.value])).toEqual([
+      ['own', 'wallet', '1.29', '0.2026', hash('a')],
+      ['own', 'wallet', '1.29', '0.2026', hash('b')],
+      ['own', 'wallet', '199.8', '0.2026', hash('c')],
+    ]);
+    expect(peopleOf(all)).toEqual([]);
+
+    // nothing came: it went to another address, and nobody says to which
+    const gone = movedOf({ ...none, departed, passed: [made(1.39, '150', 'd'), passed('in', 'USDC', '1.29', 0.99, hash('e'))] });
+    expect(gone.filter((one) => one.kind === 'out')).toMatchObject([
+      { amount: '-1.49', other: null, more: null },
+      { amount: '-1.49', other: null },
+      { amount: '-200', other: null },
+    ]);
+    expect(peopleOf(gone)).toEqual([]);
+    // a person whose address only looks like one of those stays a person
+    const somebody = `0x20${'0'.repeat(20)}${'1'.repeat(18)}`;
+    expect(peopleOf(movedOf({ ...none, departed: [out(1, '5', somebody)] }))).toMatchObject([{ address: somebody, times: 1 }]);
+  });
 });
 
 const route = {
