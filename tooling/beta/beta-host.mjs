@@ -13,7 +13,7 @@ import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
 import { downIssuePath, downPass } from './beta-down.mjs';
-import { REPORT_REPO, ghDeps } from './beta-reports.mjs';
+import { ghDeps } from './beta-reports.mjs';
 import { isMainRun } from '../ci/journey-verdict.mjs';
 import { betaMayPass, building } from '../ci/phase.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -23,6 +23,7 @@ import { processRecordMatches, readProcessIdentity } from '../scripts/local-test
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
 const PHASE_FILE = path.join(HERE, '..', 'ci', 'phase.mjs');
+const APP_REPO = 'INTAFACED/intafaced';
 // The switch is read when this file starts, so a change of it brings the new copy up too.
 const selfHash = () => `${fileHash(SELF)} ${fileHash(PHASE_FILE)}`;
 
@@ -729,10 +730,10 @@ function ghApi(...args) {
     );
   return r.stdout;
 }
-const actionsAt = (p) => `repos/${REPORT_REPO}/actions/${p}`;
+const actionsAt = (p) => `repos/${APP_REPO}/actions/${p}`;
 
 // Which runs count as main's is the merge check's own rule.
-const ofMain = (answer) => answer.workflow_runs.filter((r) => isMainRun(r, REPORT_REPO));
+const ofMain = (answer) => answer.workflow_runs.filter((r) => isMainRun(r, APP_REPO));
 const mainRuns = (judge, more) => actionsAt(`workflows/${judge}/runs?branch=main&${more}`);
 const judgesOf = async (more, ask) =>
   Object.fromEntries(
@@ -912,7 +913,7 @@ export async function takeTestedBuild(paths, sha, { runWith = run, walksOf = wal
     fs.rmSync(from, { recursive: true, force: true });
     const passed = builtBy(walksOf(sha), early);
     if (!passed) throw new Error('no walks of main hold one');
-    const get = ['run', 'download', String(passed.id), '-n', 'real-app-journeys-build', '-R', REPORT_REPO, '-D', from];
+    const get = ['run', 'download', String(passed.id), '-n', 'real-app-journeys-build', '-R', APP_REPO, '-D', from];
     await step('its download', 'timeout', '300', 'gh', ...get);
     if (readJson(path.join(from, 'build-stamp.json'), {})?.head !== sha) throw new Error('it is of another version');
     const inside = BUILT_PARTS.map((part) => `${part}/*/dist`);
@@ -949,7 +950,7 @@ export async function takeTestedFronts(paths, sha, { runWith = run, walksOf = wa
     fs.rmSync(from, { recursive: true, force: true });
     const passed = builtBy(walksOf(sha), early);
     if (!passed) throw new Error('no walks of main hold them');
-    const get = ['300', 'gh', 'run', 'download', String(passed.id), '-n', 'beta-fronts', '-R', REPORT_REPO, '-D', from];
+    const get = ['300', 'gh', 'run', 'download', String(passed.id), '-n', 'beta-fronts', '-R', APP_REPO, '-D', from];
     if ((await runWith(paths, 'timeout', get, { cwd: paths.root, env: process.env })) !== 0)
       throw new Error('their download failed (round.log)');
     return from;
@@ -1587,7 +1588,7 @@ const BETA_MEMORY_LOW = '2G';
 const BETA_OOM_SCORE_ADJUST = '-500';
 
 function tunnelDropInText() {
-  return `# Written by intafaced tooling/beta/beta-host.mjs (#11062): the beta's public door runs ahead of builders.
+  return `# Written by intafaced tooling/beta/beta-host.mjs (#11062): the beta's public door runs ahead of the chats' own work.
 [Service]
 ${PRIORITY_LINES}`;
 }

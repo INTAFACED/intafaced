@@ -627,14 +627,35 @@ test(`${J} #5 the apex, app and join hosts are checked: a receipt of three serve
 // until the hosts serve their builds; in this mode it refuses a TEST apex, so only the real apex can turn it green.
 /** The hosts the owner named for the deployment. */
 const DEPLOYED_HOSTS = { apex: 'https://intafaced.com', app: 'https://beta.intafaced.com', join: 'https://join.intafaced.com' };
-test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, () => {
+// The beta answers nobody for some minutes while it takes a new version, and says so itself when that lasts longer than this
+// (tooling/beta/beta-down.mjs). A host that isn't served is asked again until then; any other refusal is red at once.
+const BETA_RESTARTS_MS = 10 * 60_000;
+test(`${J} #5 the deployed apex, app and join hosts are served (BLOCKED until a deployment names the hosts)`, async () => {
+  test.setTimeout(BETA_RESTARTS_MS + 90_000);
   const out = path.join(mkdtempSync(path.join(tmpdir(), 'host-dispatch-')), 'host-dispatch.json');
-  const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
-    INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
-    INTAFACED_APP_HOST: DEPLOYED_HOSTS.app,
-    INTAFACED_JOIN_HOST: DEPLOYED_HOSTS.join,
-  });
-  const receipt = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
+  const ask = () => {
+    const deployed = run('apps/customer/deployment/host-dispatch.mjs', ['--out', out], {
+      INTAFACED_APEX_HOST: DEPLOYED_HOSTS.apex,
+      INTAFACED_APP_HOST: DEPLOYED_HOSTS.app,
+      INTAFACED_JOIN_HOST: DEPLOYED_HOSTS.join,
+    });
+    return { deployed, receipt: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
+  };
+  // The hosts nobody serves at the moment, or none when any host refuses for another reason.
+  const dark = ({ receipt }) => {
+    const refused = (receipt?.hosts ?? []).filter((host) => host.result !== 'served');
+    return refused.every((host) => host.result === 'host.not_served') ? refused.map((host) => host.role) : [];
+  };
+  let said = ask();
+  if (dark(said).length && !test.info().retry)
+    await expect
+      .poll(() => dark((said = ask())), {
+        message: 'a deployed host stayed dark for 10 minutes',
+        timeout: BETA_RESTARTS_MS,
+        intervals: [20_000],
+      })
+      .toEqual([]);
+  const { deployed, receipt } = said;
   // Red only for this clause: a refused host is the check's own typed refusal (a dark host, the wrong build, each with
   // its detail), never a crash.
   for (const h of (receipt?.hosts ?? []).filter((x) => x.result !== 'served')) expect(h.result).toMatch(/^host\.[a-z_]+$/);

@@ -1,12 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lastThatSays, mergedIn, message, newlyFailing, redsOf, repairOf, REPAIR, testOf, toJudge } from './main-trust.mjs';
+import {
+  joined,
+  lastThatSays,
+  mergedIn,
+  message,
+  newlyFailing,
+  oldAlarms,
+  pullsOf,
+  redsOf,
+  repairOf,
+  REPAIR,
+  sort,
+  testOf,
+  toJudge,
+  walksFailed,
+} from './main-trust.mjs';
 
 const run = (n, conclusion) => ({
   id: 100 + n,
   run_number: n,
   head_sha: String(n).repeat(40).slice(0, 40),
   html_url: `https://github.com/o/r/actions/runs/${100 + n}`,
+  created_at: `2026-12-24T0${n}:00:00Z`,
   path: '.github/workflows/real-app-journeys.yml',
   status: conclusion ? 'completed' : 'in_progress',
   conclusion,
@@ -26,6 +42,8 @@ test('a red run is judged against the run before it, once both have ended', () =
   assert.deepEqual(judged(3, run(1, 'success'), run(2, 'cancelled'), run(3, 'failure')), [[3, 1]], 'a cancelled run says nothing');
   assert.deepEqual(judged(2, run(1, 'success'), run(2, 'success'), run(3, null)), []);
   assert.deepEqual(judged(1, run(1, 'failure')), [], 'with nothing before it, nobody is blamed');
+  const late = [run(1, 'success'), run(2, 'success'), run(3, 'success'), run(4, 'failure')];
+  assert.deepEqual(judged(1, ...late), [[4, 3]], 'the end of an old run brings back what had to wait for it');
 });
 
 test('only what is newly red is told; a run that could not say what fails still is', () => {
@@ -63,25 +81,180 @@ test('the pull request is read from the squash commit, and never from the words 
 
 test('the message names the walks, both ways out, and nobody by accident', () => {
   const failing = [{ what: 'J-wallet-05.pw.mjs › J-wallet-05 #3', why: 'Error: `@someone` 1.00,\nnot 2.00' }];
-  const say = (others) => message({ red: run(2, 'failure'), before: run(1, 'success'), failing, pull: 12, others, repo: 'o/r' });
+  const say = (others) => message({ red: run(2, 'failure'), before: run(1, 'success'), failing, pull: 12, others, repo: 'o/r', repair: 9 });
   assert.match(say([]), /^<!-- main-broke: 102 -->\n\*\*Main fails since this change came in\.\*\*/);
   assert.match(say([]), /- `J-wallet-05\.pw\.mjs › J-wallet-05 #3`: `Error: {2}?@someone {1,2}1\.00, not 2\.00`/);
   assert.match(say([]), /gh pr revert 12 -R o\/r/);
   assert.match(say([15]), /Main fails since this change and #15 came in/);
 });
 
-// Catches: a break on main that nobody repairs because no builder sees it, and one that opens a new issue with every run.
-test('a red main opens one repair for each cause, with the label the builders look for', () => {
-  const failing = [{ what: 'J-wallet-05.pw.mjs › J-wallet-05 #3 pays @someone -- 1,00', why: 'not 2.00' }, { what: 'Tests' }];
-  const ask = (open, over) =>
-    repairOf({ red: run(2, 'failure'), before: run(1, 'success'), failing, pulls: [12, 15], open, repo: 'o/r', ...over });
-  const first = ask([]);
-  assert.deepEqual([first.labels, REPAIR], [['regression'], 'regression']);
-  assert.match(first.title, /^Main is red: J-wallet-05\.pw\.mjs › J-wallet-05 #3 .* and 1 more$/);
-  assert.match(first.body, /Between the two came #12, #15\./);
-  assert.equal(ask([null, first.body]), null, 'the same failures again');
-  const later = ask([ask([], { failing: failing.slice(0, 1) }).body]);
-  assert.match(later.title, /^Main is red: Tests$/, 'only what no open repair is about');
+// The alarms as GitHub lists them, and what the judge does with a run that fails `failing`.
+const alarmOf = (number, failing, over = {}) => ({
+  number,
+  state: 'open',
+  created_at: '2026-12-24T01:00:00Z',
+  closed_at: null,
+  state_reason: null,
+  body: repairOf({ red: run(1, 'failure'), before: run(0, 'success'), failing, pulls: [number + 1], repo: 'o/r' }).body,
+  ...over,
+});
+const closed = (at, state_reason = 'completed') => ({ state: 'closed', closed_at: `2026-12-24T${at}:00Z`, state_reason });
+const told = (failing, { known = [], alarms = [] } = {}) => {
+  const got = sort({ red: run(3, 'failure'), failing, known, alarms });
+  const names = (rows) => rows.map((f) => f.what);
+  return Object.fromEntries(
+    Object.entries({
+      fresh: names(got.fresh),
+      also: names(got.also),
+      lost: [...got.lost.values()].map(names),
+      old: got.old.map(({ f, was }) => [f.what, was?.number ?? null]),
+      joins: [...got.joins].map(([alarm, rows]) => [alarm.number, ...names(rows)]),
+    }).filter(([, rows]) => rows.length),
+  );
+};
+const fails = (what, why, over) => ({ what, why, file: what.split(' ')[0], money: true, state: 'failed', ...over });
+const PAID = fails('J-wallet-05.pw.mjs › J-wallet-05 #3', 'Error: 1.00, not 2.00', { state: 'flaky' });
+const SIGN_IN = 'Error: auth.loginCodeRequest refused: 502 {"error":"No connection. Check your network."}';
+const RESTART = 'Error: tool local-test-stack.mjs restart trade exit 1';
+
+// Catches: a wrong amount, or an order sent twice, that no alarm tells because a second try passed, or another alarm was there.
+test('a real fault always reaches an alarm', () => {
+  assert.deepEqual(told([PAID]), { fresh: [PAID.what] }, 'one that passed when it was run again');
+  const outage = alarmOf(20, [fails('J-a.pw.mjs › one', SIGN_IN), fails('J-b.pw.mjs › two', RESTART)]);
+  assert.deepEqual(told([PAID], { alarms: [outage] }), { fresh: [PAID.what] }, 'beside an open alarm about something else');
+  const slow = alarmOf(21, [{ ...PAID, why: 'Error: expect(locator).toBeVisible() failed' }]);
+  assert.deepEqual(
+    told([PAID], { alarms: [slow] }),
+    { fresh: [PAID.what] },
+    'nor does an open alarm about the same walk, for another reason',
+  );
+  assert.match(
+    joined(slow, run(3, 'failure'), [PAID]),
+    /Since then also in .*:\n\n- `J-wallet-05\.pw\.mjs › J-wallet-05 #3`: `Error: 1\.00, not 2\.00`/,
+  );
+  const gone = { ...slow, ...closed('04:00') };
+  assert.deepEqual(told([PAID], { alarms: [gone] }), { fresh: [PAID.what] }, 'a repair of something else does not answer for it');
+  const slower = [{ ...PAID, why: 'Error: expect(locator).toBeVisible() failed' }];
+  assert.deepEqual(
+    told([PAID], { known: slower, alarms: [slow] }),
+    { joins: [[21, PAID.what]] },
+    'a walk that never stopped failing says its new reason there',
+  );
+  const stale = alarmOf(24, [PAID], { created_at: '2026-12-23T20:00:00Z' });
+  assert.deepEqual(told([PAID], { alarms: [stale] }), { fresh: [PAID.what] }, 'an alarm left open since yesterday answers for nothing new');
+  assert.deepEqual(told([PAID], { known: slower, alarms: [gone] }), { fresh: [PAID.what] }, 'nor when the walk failed for that already');
+  const before = alarmOf(22, [PAID], closed('02:00'));
+  assert.deepEqual(told([PAID], { alarms: [before] }), { fresh: [PAID.what] }, 'it is back after its repair');
+  assert.deepEqual(
+    told([PAID], { known: [PAID], alarms: [before] }),
+    { old: [[PAID.what, 22]] },
+    'its alarm was closed, and it never stopped',
+  );
+  assert.deepEqual(told([PAID], { known: [PAID] }), { old: [[PAID.what, null]] }, 'the alarm about it was never opened');
+  const twin = { ...PAID, what: 'J-wallet-06.pw.mjs › J-wallet-06 #1' };
+  assert.deepEqual(
+    told([twin], { alarms: [alarmOf(23, [PAID])] }),
+    { fresh: [twin.what] },
+    'the same words in another walk are no proof of one cause',
+  );
+});
+
+// Catches: 24 Dec 2026, 19 of 45 alarms told a cause that already had one, or a walk that never ran (#17255, #17330, #17391, #17440).
+test('a cause that has its alarm opens no second one', () => {
+  const signIn = alarmOf(20, [
+    fails('J-a.pw.mjs › one', 'Error: kyc.bindDocument refused (502): [502]'),
+    fails('J-b.pw.mjs › two', SIGN_IN),
+  ]);
+  const next = fails('J-c.pw.mjs › three', SIGN_IN.replace('No connection', 'Try later'));
+  assert.deepEqual(told([next], { alarms: [signIn] }), { joins: [[20, next.what]] }, 'the walk that ran next on that machine');
+  assert.deepEqual(told([next], { alarms: [{ ...signIn, ...closed('04:00') }] }), {}, 'repaired after this version came in');
+  assert.deepEqual(
+    told([next], { alarms: [{ ...signIn, ...closed('02:00') }] }),
+    { fresh: [next.what] },
+    'and told again when it is back after that',
+  );
+  assert.deepEqual(told([PAID], { alarms: [alarmOf(20, [PAID])] }), {}, 'the same run, judged twice');
+  assert.deepEqual(
+    told([PAID], { known: [PAID], alarms: [alarmOf(20, [PAID], closed('02:00', 'duplicate'))] }),
+    {},
+    'closed as a duplicate',
+  );
+  const hangs = fails('J-d.pw.mjs › four', 'Test timeout of 480000ms exceeded.', { machine: 7 });
+  const behind = fails('J-e.pw.mjs › five', '', { state: 'skipped', skipped: true, machine: 7 });
+  assert.deepEqual(told([hangs, behind]), { fresh: [hangs.what], also: [behind.what] });
+  assert.deepEqual(told([hangs, behind], { alarms: [alarmOf(20, [hangs])] }), { also: [behind.what] });
+  const both = { red: run(1, 'failure'), before: run(0, 'success'), failing: [hangs], also: [behind], pulls: [], repo: 'o/r' };
+  const hung = alarmOf(20, [hangs], { body: repairOf(both).body });
+  const ran = (why) => told([{ ...PAID, what: behind.what, why }], { known: [hangs, behind], alarms: [hung] });
+  assert.deepEqual(ran(PAID.why), { fresh: [behind.what] }, 'once it runs, what it finds is its own');
+  assert.deepEqual(ran(hangs.why), { joins: [[20, behind.what]] }, 'unless that is what the others met');
+  assert.deepEqual(
+    told([hangs, { ...behind, machine: 8 }]),
+    { fresh: [hangs.what, behind.what] },
+    'on another machine nothing explains it',
+  );
+});
+
+test('a walk that never ran is told by the step its machine stopped at, and a short walk by the test that failed', () => {
+  const step = 'Start the local test stack (TEST funds only)';
+  const job = (n, name) => ({ name: `Journeys (shard ${n} of 3)`, conclusion: 'failure', steps: [{ name, conclusion: 'failure' }] });
+  const said = {
+    failed: [],
+    missing: ['J-a.pw.mjs', 'J-b.pw.mjs', 'J-c.pw.mjs'],
+    shards: ['J-a.pw.mjs J-b.pw.mjs', 'J-d.pw.mjs', 'J-c.pw.mjs'],
+  };
+  const failing = walksFailed({ said, jobs: [job(1, step), job(3, 'Journeys in the running app (this shard)')] });
+  const lost = { lost: [['J-a.pw.mjs did not run', 'J-b.pw.mjs did not run'], ['J-c.pw.mjs did not run']] };
+  assert.deepEqual(told(failing), lost, 'one that stopped among the walks stands alone');
+  const again = walksFailed({ said: { ...said, missing: ['J-d.pw.mjs'] }, jobs: [job(2, step)] });
+  assert.deepEqual(told(again, { alarms: [alarmOf(20, failing)] }), { joins: [[20, 'J-d.pw.mjs did not run']] });
+
+  const spec = {
+    title: 'signs in again',
+    tests: [{ status: 'unexpected', results: [{ status: 'failed', error: { message: 'Error: late' } }] }],
+  };
+  const short = [{ suites: [{ file: 'front.pw.mjs', specs: [spec] }] }];
+  const [named, ...rest] = walksFailed({
+    said: { failed: [{ file: 'front.pw.mjs', walk: 'signs in again', state: 'flaky', why: 'Error: late' }], missing: [] },
+    short,
+  });
+  assert.deepEqual([named.what, rest], ['front.pw.mjs › signs in again', []], 'the short walk and the long one are one failure');
+  assert.equal(walksFailed({ said: null, short })[0].what, named.what);
+});
+
+// Catches: a failure pinned on the changes an old alarm named, or one judged while the run it began in still works.
+test('what is not new is told with the changes that came in where it began', async () => {
+  const runs = [run(5, 'failure'), run(4, 'failure'), run(3, 'failure'), run(2, 'success'), run(1, 'success')];
+  const ask = (was, line = runs) =>
+    oldAlarms({
+      old: [{ f: PAID, was }],
+      red: line[0],
+      earlier: line.slice(1),
+      failing: async (r) => (r.conclusion === 'success' ? [] : [PAID]),
+      between: async (from, to) => [from.run_number, to.run_number],
+    });
+  const [never] = await ask(null);
+  assert.deepEqual([never.pulls, never.red, never.again], [[2, 3], runs[2], undefined]);
+  const [other] = await ask(alarmOf(20, [PAID], closed('02:30')));
+  assert.deepEqual(other.pulls, [2, 3], 'the old alarm closed before this began');
+  const [still] = await ask(alarmOf(20, [PAID], closed('04:30')));
+  assert.deepEqual([still.pulls, still.red, still.again.number], [[21], runs[0], 20], 'it closed, and this went on');
+  assert.match(repairOf({ ...still, repo: 'o/r' }).body, /came in after #20 about them was closed:[^]*Between the two came #21\./);
+  assert.deepEqual(await ask(null, [runs[0], runs[1], run(3, null), runs[3]]), []);
+});
+
+// Catches: 24 Dec 2026, 04:24: 507 walks failed at once, GitHub refused the long text, and nobody heard of it.
+test('an alarm names every walk of an outage in a text GitHub takes, and the numbers project-state looks for', () => {
+  const all = Array.from({ length: 600 }, (_, i) =>
+    fails(`J-${i}.pw.mjs › J-${i} #1 ${'long '.repeat(60)}`, `Error: ${i} ${'x'.repeat(300)}`),
+  );
+  const issue = repairOf({ red: run(2, 'failure'), before: run(1, 'success'), failing: all, pulls: [12, 15], repo: 'o/r' });
+  assert.ok(issue.body.length < 65_536, `${issue.body.length}`);
+  assert.deepEqual(told(all, { alarms: [{ ...alarmOf(1, all), body: issue.body }] }), {});
+  assert.deepEqual([issue.labels, REPAIR], [['regression'], 'regression']);
+  assert.match(issue.title, /^Main is red: J-0\.pw\.mjs › J-0 #1 .* and 599 more$/);
+  assert.match(issue.body, /\nBetween the two came #12, #15\. Find out first/);
+  assert.deepEqual(pullsOf(issue), [12, 15]);
 });
 
 test('a browser check of a screen is named by its test, not by the machine it ran on', () => {

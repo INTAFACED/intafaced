@@ -46,7 +46,7 @@ if (isEntry(import.meta.url)) {
       body: JSON.stringify({ expected_head_sha: pr.head.sha }),
     });
     if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on updating #${pr.number}: stopping`);
-    return res.ok ? 'brought up to date with main' : `GitHub did not update it (${res.status}): its builder merges main`;
+    return res.ok ? 'brought up to date with main' : `GitHub did not update it (${res.status}): whoever opened it merges main`;
   };
   const lines = await refresh({ repo, io: reader(repo, githubToken()), update });
   console.log(lines.length ? lines.join('\n') : 'main crossed no waiting pull request');
