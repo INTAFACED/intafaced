@@ -2,6 +2,7 @@ import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
 import { useCallback, useMemo, useState } from 'react';
 import { OPS_VALUATION_PRICES } from '@intafaced/contracts/ops-public-procedures';
 import type { ValuationPrices } from '@intafaced/contracts/valuation-prices';
+import type { ApiResult } from '../../../shared/api';
 import { useApi, useSession } from '../../session';
 import { createProtocolApi } from '../../protocol';
 import { APP_CHAIN_ID, nativeCurrency, networkLabel } from '../../protocol';
@@ -31,13 +32,66 @@ import { PAR_ASSETS, quoteFromCandles, standing, type PartRead, type VenueMarket
 export const READ_EVERY_MS = 3_000;
 export const VALUATION_REFRESH_MS = READ_EVERY_MS * 10;
 const OTHER_NETWORK_EVERY_MS = READ_EVERY_MS * 5;
+const AMM_PAIRS_CACHE_MS = 60_000;
 const NO_POOLS_HERE = 'protocol.amm_factory_unset';
+
+type AmmPairsData = Extract<Awaited<ReturnType<ReturnType<typeof createProtocolApi>['ammPairs']>>, { ok: true }>['data'];
+interface SharedAmmPairs {
+  inFlight: Promise<ApiResult<AmmPairsData>> | null;
+  result: ApiResult<AmmPairsData> | null;
+  at: number;
+}
+const sharedAmmPairs = new WeakMap<object, SharedAmmPairs>();
+
+interface SharedValuation {
+  inFlight: Promise<ApiResult<ValuationPrices>> | null;
+  data: ValuationPrices | null;
+  at: number;
+}
+const sharedValuation = new WeakMap<object, SharedValuation>();
+
+function awaitWithSignal<T>(flight: Promise<ApiResult<T>>, signal?: AbortSignal): Promise<ApiResult<T>> {
+  if (!signal) return flight;
+  if (signal.aborted) return Promise.resolve({ ok: false, reason: 'aborted', message: 'Request cancelled.' });
+  return new Promise((resolve) => {
+    const onAbort = () => resolve({ ok: false, reason: 'aborted', message: 'Request cancelled.' });
+    signal.addEventListener('abort', onAbort, { once: true });
+    void flight.then((result) => {
+      signal.removeEventListener('abort', onAbort);
+      if (!signal.aborted) resolve(result);
+    });
+  });
+}
+
+function readSharedAmmPairs(
+  transport: ReturnType<typeof useApi>,
+  protocol: ReturnType<typeof createProtocolApi>,
+  signal?: AbortSignal,
+): Promise<ApiResult<AmmPairsData>> {
+  const entry = sharedAmmPairs.get(transport);
+  if (entry?.result && Date.now() - entry.at < AMM_PAIRS_CACHE_MS) {
+    return Promise.resolve(entry.result);
+  }
+  if (entry?.inFlight) return awaitWithSignal(entry.inFlight, signal);
+  const next: SharedAmmPairs = entry ?? { inFlight: null, result: null, at: 0 };
+  const flight = protocol.ammPairs().then((result) => {
+    if (next.inFlight === flight) next.inFlight = null;
+    if ((result.ok || result.code === NO_POOLS_HERE) && sharedAmmPairs.get(transport) === next) {
+      next.result = result;
+      next.at = Date.now();
+    }
+    return result;
+  });
+  next.inFlight = flight;
+  sharedAmmPairs.set(transport, next);
+  return awaitWithSignal(flight, signal);
+}
 
 function usePoolTokens() {
   const transport = useApi();
   const protocol = useMemo(() => createProtocolApi(transport), [transport]);
   return useResource(
-    (signal) => protocol.ammPairs(signal),
+    (signal) => readSharedAmmPairs(transport, protocol, signal),
     'assets:pairs',
     (failure) => (failure.code === NO_POOLS_HERE ? null : OTHER_NETWORK_EVERY_MS),
   ).resource;
@@ -215,7 +269,25 @@ export function usePartnerRead(): PartnerRead {
 function useValuationPrices(): { prices: ValuationPrices | null; failed: boolean } {
   const { api } = useSession();
   const read = usePolled(
-    (signal) => api.call(OPS_VALUATION_PRICES, undefined, { signal }),
+    (signal) => {
+      const entry = sharedValuation.get(api);
+      if (entry?.data && Date.now() - entry.at < VALUATION_REFRESH_MS) {
+        return Promise.resolve({ ok: true as const, data: entry.data });
+      }
+      if (entry?.inFlight) return awaitWithSignal(entry.inFlight, signal);
+      const next: SharedValuation = entry ?? { inFlight: null, data: null, at: 0 };
+      const flight = api.call(OPS_VALUATION_PRICES, undefined).then((result) => {
+        if (next.inFlight === flight) next.inFlight = null;
+        if (result.ok && sharedValuation.get(api) === next) {
+          next.data = result.data;
+          next.at = Date.now();
+        }
+        return result;
+      });
+      next.inFlight = flight;
+      sharedValuation.set(api, next);
+      return awaitWithSignal(flight, signal);
+    },
     'standing:prices',
     VALUATION_REFRESH_MS,
     'foreground',

@@ -388,4 +388,53 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       status: 400,
     });
   });
+
+  it('reuses page-1 orderHistory snapshot for cursor pagination and reads fresh on page 1', async () => {
+    const d = door();
+    const account = await d.account(owner);
+    let reads = 0;
+    const orig = sim.orderHistory.bind(sim);
+    sim.orderHistory = async (acc) => {
+      reads += 1;
+      const base = await orig(acc);
+      const mk = (i: number) => ({
+        placedAt: new Date(Date.parse('2026-12-24T00:00:00.000Z') - i * 1000),
+        order: {
+          venueOrderId: `v-${i}`,
+          venueClientOrderId: `0x${String(i).padStart(32, '0')}`,
+          symbol: 'BTC-USDC',
+          side: 'buy' as const,
+          type: 'limit' as const,
+          timeInForce: 'GTC' as const,
+          price: a('100000'),
+          amount: a('1'),
+          filled: a('0'),
+          remaining: a('1'),
+          averagePrice: null,
+          locked: a('0'),
+          lockedAsset: 'USDC',
+          reduceOnly: false,
+          status: 'canceled' as const,
+          origin: 'user' as const,
+          originRef: null,
+          label: null,
+        },
+      });
+      return { ...base, value: Array.from({ length: 25 }, (_, i) => mk(i + 1)) };
+    };
+    try {
+      const p1 = await d.orderHistory(principal, account, { limit: '20' });
+      expect(p1.orders).toHaveLength(20);
+      expect(p1.next).toBe(`0x${'20'.padStart(32, '0')}`);
+      expect(reads).toBe(1);
+      const p2 = await d.orderHistory(principal, account, { limit: '20', before: p1.next ?? undefined });
+      expect(p2.orders).toHaveLength(5);
+      expect(p2.next).toBeNull();
+      expect(reads).toBe(1);
+      await d.orderHistory(principal, account, { limit: '20' });
+      expect(reads).toBe(2);
+    } finally {
+      sim.orderHistory = orig;
+    }
+  });
 });

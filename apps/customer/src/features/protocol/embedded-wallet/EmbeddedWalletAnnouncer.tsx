@@ -1,14 +1,15 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { useEventListener, useTimeout } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
-import { createEmbeddedWalletApi } from './embedded-wallet-api';
+import { forgetAllEmbeddedWalletStatuses, readSharedEmbeddedStatus } from './embedded-wallet-api';
 import { embeddedWalletCopy } from './embedded-wallet-copy';
 import { announce } from './embedded-provider';
 
 let madeCount = 0;
 const madeListeners = new Set<() => void>();
 export function noteEmbeddedWalletMade(): void {
+  forgetAllEmbeddedWalletStatuses();
   madeCount += 1;
   for (const listener of madeListeners) listener();
 }
@@ -23,9 +24,8 @@ export function EmbeddedWalletAnnouncer() {
   const { t } = embeddedWalletCopy.useCopy();
   const { api, userId } = useSession();
   const made = useSyncExternalStore(subscribeMade, readMade, readMade);
-  const embedded = useMemo(() => createEmbeddedWalletApi(api), [api]);
   const status = useResource(
-    (signal) => (userId ? embedded.status(signal) : Promise.resolve({ ok: true as const, data: null })),
+    (signal) => (userId ? readSharedEmbeddedStatus(api, signal) : Promise.resolve({ ok: true as const, data: null })),
     `embedded-wallet-announce:${userId ?? 'out'}:${made}`,
   );
   const read = status.resource.status === 'ready' ? status.resource.data : null;
