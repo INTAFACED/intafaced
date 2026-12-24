@@ -3271,13 +3271,14 @@ describe("public market data: best prices, prints and candles, no account (the d
 // nothing else sees it. The ratios to the account's rate are those of public fills of 23 December 2026.
 describe('the fee of a spot pair follows the coins it trades', () => {
   const COINS = ['USDC', 'USDE', 'USDT0', 'USDH', 'HYPE', 'XAUT0'];
+  const TOKEN_IDS: Record<string, string> = { USDC: '0x6d1e7cde53ba9467b783cb7c530ce054', USDT0: '0x25faedc3f054130dbb4e4203aca63567' };
   const PAIRS = ['HYPE-USDC', 'USDE-USDC', 'USDT0-USDC', 'USDH-USDC', 'HYPE-USDE', 'HYPE-USDT0', 'XAUT0-USDT0', 'HYPE-USDH'];
   const at = (fees: Record<string, string>) => {
     const fake = fakeVenue();
     fake.info.userFees = () => fees;
     fake.info.l2Book = () => ({ coin: 'X', time: NOW, levels: [[{ px: '1', sz: '500', n: 1 }], []] });
     fake.info.spotMeta = () => ({
-      tokens: COINS.map((name, index) => ({ name, szDecimals: 2, weiDecimals: 8, index })),
+      tokens: COINS.map((name, index) => ({ name, szDecimals: 2, weiDecimals: 8, index, tokenId: TOKEN_IDS[name] ?? `0x${index}` })),
       universe: PAIRS.map((pair, i) => ({ name: `@${i + 1}`, tokens: pair.split('-').map((c) => COINS.indexOf(c)), index: i + 1 })),
     });
     return venueWith(fake);
