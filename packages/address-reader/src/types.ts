@@ -42,7 +42,8 @@ export interface RealList {
 }
 
 export interface RealCoin {
-  readonly token: number;
+  /** The exchange's own number of it. Null: it gives none, so nobody knows what this is or what it is worth. */
+  readonly token: number | null;
   readonly name: string;
   /** Below zero when it is owed. The open profit of positions paid in it is inside, unless money stands `by list`. */
   readonly total: Amount;
@@ -94,7 +95,7 @@ export interface RealAccount {
 }
 
 export interface RealCoins {
-  /** Dollars for one of each token. A token without a price is not there. */
+  /** Dollars for one of each token, a side of a prediction market too. A token without a price is not there. */
   readonly prices: ReadonlyMap<number, Amount>;
   readonly pairs: ReadonlyMap<string, { readonly token: number; readonly paidIn: number }>;
   /** The number of a token by its name, which is all that a list of moves tells. Anybody may take a name: null where two tokens have it. */
