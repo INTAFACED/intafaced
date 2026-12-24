@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accountTurn, ofStandingAccount } from '../../../shared/account-stands';
+import { accountChanged, accountStanding, accountTurn, ofStandingAccount } from '../../../shared/account-stands';
 import type { ApiResult } from '../../../shared/api';
 import { attachRead, forgetLastAnswers, readAhead, readFreshAnswer, readSnapshot, type Load } from './shared-read';
 
@@ -112,6 +112,25 @@ describe('another account comes to stand behind an address', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await never).toMatchObject({ ok: false });
     expect(seen.every((accounts) => accounts.length <= 1)).toBe(true);
+  });
+
+  // Catches: the total of a copy standing as the person's own for a second after they cleared it.
+  it('and the tab that changed it empties everything before the next answer is there', async () => {
+    const there = exchange();
+    follow(NEWEST, there.load(OWNER), EVERY_MS);
+    await vi.advanceTimersByTimeAsync(10);
+    const turn = accountTurn(OWNER);
+    there.stand('2');
+    there.hold();
+    accountChanged(OWNER.toUpperCase(), '2');
+    expect([rowsOf(NEWEST), accountStanding(OWNER), accountTurn(OWNER)]).toEqual([null, '2', turn + 1]);
+    there.letGo();
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    expect([rowsOf(NEWEST), accountTurn(OWNER)]).toEqual([['2:btc'], turn + 1]);
+    // the same once more, and an address nobody has heard of, change nothing
+    accountChanged(OWNER, '2');
+    accountChanged(OTHER, '7');
+    expect([rowsOf(NEWEST), accountTurn(OWNER), accountTurn(OTHER)]).toEqual([['2:btc'], turn + 1, 0]);
   });
 
   it('and nothing of it waits for whoever comes back to a page', async () => {

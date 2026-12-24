@@ -58,3 +58,8 @@ export function endMakes(h: Pick<Held, 'coin' | 'entry'>, what: 'stop' | 'target
   if (!h.coin) return atTarget(v);
   return v?.arrives && v.size && h.entry ? sub(v.arrives.amount, mul(v.size, h.entry, 'ceil')) : null;
 }
+/** Where nobody can read how the trade began: what it still gains or loses from the price of now to there. Null where `endMakes` says it, or nobody knows. */
+export const endAhead = (h: Pick<Held, 'coin' | 'entry'>, what: 'stop' | 'target', v: Preview | null | undefined): Dec | null =>
+  h.coin || endMakes(h, what, v) ? null : ((what === 'stop' ? v?.aheadIfStop : v?.aheadIfTarget) ?? null);
+/** Its name on the screen: never "this trade makes", because what it made until now isn't in it. */
+export const AHEAD_SAYS = { stop: 'If it fires, from now on', target: 'If it gets there, from now on' } as const;

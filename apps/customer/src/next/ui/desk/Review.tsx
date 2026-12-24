@@ -225,8 +225,15 @@ function Confirm({
   const [acknowledged, acknowledge] = useState(false);
   const quote = market ? p.quote(market).read() : null;
   const online = useOnline();
+  // Protection on an owned coin reads the stops on that coin. Only futures have positions.
+  const listed = useFeed(p.markets);
+  const spot = d.do === 'protect' && listed.is === 'known' && listed.value.some((m) => m.id === market && m.kind === 'spot');
+  const owned = useFeed(spot && p.owned ? p.owned : NOCOINS);
+  const guardsMissing = spot
+    ? owned.is !== 'known' || owned.value.find((o) => o.market === market)?.stopsRead !== 'known'
+    : !current || current.guardsRead === 'old' || current.guardsRead === 'unknown';
   const stale =
-    (d.do === 'protect' && (!online || !current || current.guardsRead === 'old' || current.guardsRead === 'unknown')) ||
+    (d.do === 'protect' && (!online || guardsMissing)) ||
     ((d.do === 'open' || d.do === 'flip') && (!online || account.is !== 'known' || quote?.is !== 'known' || now - quote.at > 15000));
   const held = val(holds)?.find((h) => h.market === market);
   const [holding, arm] = useState(!!hold && !hold.signal.aborted);
@@ -636,6 +643,8 @@ function Receipt({
     holds = useFeed(p.holds);
   const d = sealed.draft,
     market = 'market' in d ? d.market : null;
+  const listed = useFeed(p.markets);
+  const coinStop = d.do === 'protect' && val(listed)?.some((m) => m.id === market && m.kind === 'spot');
   const fresh = positions.is === 'known' && positions.at >= since;
   const pos = fresh ? positions.value.find((r) => r.market === market) : null;
   const status = pos ? coverage(pos) : null;
@@ -721,9 +730,13 @@ function Receipt({
               ? 'No open positions or orders'
               : 'Check remaining positions'
             : d.do === 'protect'
-              ? fresh && pos
-                ? 'Exit change accepted'
-                : 'Check exits'
+              ? coinStop
+                ? d.stop === 'none'
+                  ? 'Stop removal accepted'
+                  : 'Stop change accepted'
+                : fresh && pos
+                  ? 'Exit change accepted'
+                  : 'Check exits'
               : d.do === 'cancel'
                 ? 'Cancellation accepted'
                 : d.do === 'withdraw'
@@ -746,7 +759,10 @@ function Receipt({
         ? sealed.preview.exits?.stop
         : null;
   const missing =
-    ((d.do === 'open' && filled) || d.do === 'protect' || d.do === 'flip') && !checked && !parted && sealed.preview.effect !== 'closes';
+    ((d.do === 'open' && filled) || (d.do === 'protect' && !coinStop) || d.do === 'flip') &&
+    !checked &&
+    !parted &&
+    sealed.preview.effect !== 'closes';
   // A moved line or a cancelled order is on the chart already: the word stands long enough to read and leaves by itself.
   const plain = !failed && !missing && !out.parts && ['protect', 'change order', 'cancel', 'leverage', 'margin'].includes(d.do);
   if (missing && asked && pos && status && /^(No|Lost) stop/.test(status.status))
@@ -772,7 +788,7 @@ function Receipt({
   if (d.do === 'close all' && out.parts?.length) return <Cleared out={out} flat={!!flat} since={since} close={close} />;
   return (
     <div className="receipt" role="status">
-      {plain && <Leaves close={close} />}
+      {plain && !coinStop && <Leaves close={close} />}
       {!failed && !missing && <Icon name="check" size={22} />}
       <h2>{title}</h2>
       {d.do === 'flip' && market && p.trades && <Turned id={market} since={since} />}
@@ -784,7 +800,9 @@ function Receipt({
           {out.price ? ' at ' + price(out.price) : ''}
         </p>
       )}
-      {!filled && !out.parts && <p>{d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words}</p>}
+      {!filled && !out.parts && !(coinStop && d.do === 'protect' && d.stop === 'none') && (
+        <p>{d.do === 'cancel' ? sealed.words.replace(/^Cancel /, 'Cancelled: ') : sealed.words}</p>
+      )}
       {partial && <p className="warn">{rest ? 'The rest is still open.' : 'Remainder unconfirmed.'}</p>}
       {less && (
         <Rest
@@ -796,7 +814,7 @@ function Receipt({
           records={!!p.records}
         />
       )}
-      {!less && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
+      {!less && !coinStop && ((d.do === 'open' && sealed.preview.effect !== 'closes') || d.do === 'protect' || d.do === 'flip') && (
         <div className="facts">
           <Pair name="Stop">
             {waiting ? (
@@ -923,6 +941,7 @@ function Leaves({ close }: { close: () => void }) {
 /** Where the engine keeps no such list. One answer for good: a new one at every look would draw the page without end. */
 const NOTHING = { is: 'known', value: [], at: 0 } as const,
   none = { read: () => NOTHING, watch: () => () => {} };
+const NOCOINS: NonNullable<Plug['owned']> = none;
 const NORECORDS: NonNullable<Plug['records']> = none;
 const NOTRADES: NonNullable<Plug['trades']> = none;
 /** Out of everything: what it all earned, then each market by itself. */

@@ -3,7 +3,7 @@
  * What a move did is written in amounts, so that going back from today's balance through these moves gives the balance of an earlier day.
  */
 import { coinName } from '@intafaced/contracts/coin-name';
-import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
+import { add, compare, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec, Event, MarketId, Time } from '../../plug';
 import type { Move, Where } from '../../plug/money';
 import type { VenueFill, VenueFundingPayment } from '../../../features/trade/venue-api';
@@ -34,6 +34,8 @@ export interface Moved {
   readonly where: Where | null;
   /** What it added to and took from each place, its fee included. Empty for `perp` and `funding`, and for what never happened. */
   readonly legs: readonly Leg[];
+  /** The network on which the wallet's part of it moved, where a list says it. */
+  readonly on?: string;
   /** What it cost, above zero, and where that was taken. Below zero was given back. */
   readonly fee: Leg | null;
   /** What it cost isn't told. `never answered`: nobody knows either whether it left, and the exchange books nothing until it did. */
@@ -173,6 +175,13 @@ export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, stri
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
 const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;
+/**
+ * External: where Hyperliquid's coins go on their way to a network ("System addresses" in its docs): `0x20` and the number of the coin, or
+ * HYPE's own. That is the way out of the exchange, never a person. The list doesn't say where it ended.
+ */
+const EXIT = /^0x(20{31}[0-9a-f]{8}|2{40})$/;
+/** Dollars that come out of an exit are made anew on the network, and come from nobody. A bigger gap than this isn't its fee. */
+const [MADE_ANEW, EXIT_COSTS] = [`0x${'0'.repeat(40)}`, dec('2')!];
 /** A leg for each amount that isn't zero. */
 const legs = (...all: readonly Leg[]): Leg[] => all.filter((one) => one.amount !== ZERO);
 
@@ -236,6 +245,7 @@ export function movedOf(all: Lists): Moved[] {
   const wallet = all.passed.filter((one) => !one.failed);
   const byHash = (hash: string, way: Passed['way']) =>
     wallet.find((one) => !used.has(one.id) && one.sure && one.way === way && one.hash === low(hash));
+  const net = (one: Passed | undefined) => (one ? { on: one.network } : {});
   const proof = (one: Passed | undefined, value?: string) =>
     one
       ? { proof: { words: `On ${one.network}`, value: one.hash, link: one.link } }
@@ -276,6 +286,7 @@ export function movedOf(all: Lists): Moved[] {
         { where: 'trading', asset, amount },
         ...(from ? [{ where: 'wallet' as const, asset: from.asset, amount: -of(from.amount) }] : []),
       ),
+      ...net(from),
       ...proof(from, one.kind === 'deposit' ? hash : undefined),
     });
   }
@@ -304,6 +315,7 @@ export function movedOf(all: Lists): Moved[] {
         ...(from && !lost ? [{ where: 'trading' as const, asset, amount }] : []),
       ),
       row: { landing: one },
+      ...net(from),
       ...proof(from, low(one.txHash)),
     });
   }
@@ -322,6 +334,7 @@ export function movedOf(all: Lists): Moved[] {
       state: one.status,
       asking: one.unanswered === true && one.status === 'pending',
       ref: one.txHash ?? null,
+      exits: false,
       row: { row: { left: one } },
     })),
     ...all.departed
@@ -331,40 +344,50 @@ export function movedOf(all: Lists): Moved[] {
         const paidIn = coinName(one.accountFeeAsset ?? one.asset);
         // a withdrawal's fee came out of what was asked for, as it does for one signed here; a transfer's was taken on top
         const inside = one.kind === 'withdrawal' && paidIn === asset ? paid : ZERO;
+        const exits = EXIT.test(low(one.destination));
         return {
           id: one.departureId,
           asset,
           gross: add(lands, inside),
           lands,
           fee: { asset: paidIn, inside, beside: sub(paid, inside) },
-          to: one.destination,
+          to: exits ? null : one.destination,
           at: Date.parse(one.leftAt),
           state: 'done' as const,
           asking: false,
           ref: null,
+          exits,
           row: {},
         };
       }),
   ];
   for (const one of both.sort((a, b) => a.at - b.at)) {
     // the network's own list says the same move again, with what arrived
-    const came = wallet.find(
-      (line) =>
-        !used.has(line.id) &&
-        line.sure &&
-        line.way === 'in' &&
-        line.asset === one.asset &&
-        of(line.amount) === one.lands &&
-        line.at >= one.at - HOUR / 12 &&
-        line.at <= one.at + 48 * HOUR &&
-        (one.to === null || low(one.to) === all.address),
-    );
+    const costs = (line: Passed): Scaled => sub(one.lands ?? ZERO, of(line.amount));
+    // the network's fee of an exit isn't in the exchange's list, so there a little less may come than left. A move tells one fee, so where
+    // the exchange took its own in another coin the two stay apart: gone out, and come in
+    const less = one.exits && isDollar(one.asset) && one.fee.asset === one.asset;
+    const came = wallet
+      .filter(
+        (line) =>
+          !used.has(line.id) &&
+          line.sure &&
+          line.way === 'in' &&
+          line.asset === one.asset &&
+          one.lands !== null &&
+          (costs(line) === ZERO || (less && low(line.with) === MADE_ANEW && costs(line) > ZERO && costs(line) <= EXIT_COSTS)) &&
+          line.at >= one.at - HOUR / 12 &&
+          line.at <= one.at + 48 * HOUR &&
+          (one.to === null || low(one.to) === all.address),
+      )
+      // of the same amounts the first: a later one belongs to a later withdrawal
+      .sort((a, b) => compare(costs(a), costs(b)) || a.at - b.at)[0];
     if (came) used.add(came.id);
     const spent = !!all.till && low(one.to) === low(all.till);
     const own = spent || came !== undefined || low(one.to) === all.address;
     const end: Where = spent ? 'spending' : 'wallet';
     const never = one.state === 'failed' || one.asking;
-    const paid = add(one.fee.inside, one.fee.beside);
+    const paid = add(add(one.fee.inside, one.fee.beside), came && less ? costs(came) : ZERO);
     const lands = came ? of(came.amount) : (one.lands ?? one.gross);
     const state =
       one.state === 'failed' ? 'failed' : one.state === 'pending' || (spent && waiting.has(low(one.ref))) ? 'on its way' : 'done';
@@ -394,6 +417,7 @@ export function movedOf(all: Lists): Moved[] {
       fee: never || paid === ZERO ? null : { where: 'trading', asset: one.fee.asset, amount: paid },
       other: own ? null : one.to,
       ...one.row,
+      ...net(came),
       ...proof(came, one.ref ?? undefined),
     });
   }
@@ -452,6 +476,7 @@ export function movedOf(all: Lists): Moved[] {
       ...(sent && kept === null ? { unsaid: 'cost' as const } : {}),
       fee: sent && paid !== ZERO ? { where: 'spending', asset: one.assetId, amount: paid } : null,
       row: { spending: one },
+      ...net(line),
       ...proof(line, one.deliveryTx ?? undefined),
     });
   }
@@ -496,6 +521,7 @@ export function movedOf(all: Lists): Moved[] {
           one.failed || !one.sure
             ? []
             : legs({ where: 'wallet', asset: one.asset, amount }, ...(to ? [{ where: to, asset: one.asset, amount: -amount }] : [])),
+        ...net(one),
         ...proof(one),
       });
     }

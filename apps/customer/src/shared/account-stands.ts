@@ -25,16 +25,23 @@ export function accountHeard(owner: string, { venueId = '', account, asOf }: Acc
   const another = known !== undefined && known.account !== account;
   if (another && !(at > known.at)) return 'before';
   stands.set(key, { account, at: Math.max(at, known?.at ?? at) });
-  if (!another) {
-    if (!known) tellAll();
-    return 'now';
-  }
+  if (another) becomesAnother(who);
+  else if (!known) tellAll();
+  return 'now';
+}
+/** Our service has just put another account behind this address, or brought one back: what was read before that is over, also before the next answer. */
+export function accountChanged(owner: string, account: string): void {
+  const who = owner.toLowerCase();
+  const changed = [...stands].filter(([key, one]) => key.endsWith(` ${who}`) && one.account !== account);
+  for (const [key, { at }] of changed) stands.set(key, { account, at });
+  if (changed.length > 0) becomesAnother(who);
+}
+function becomesAnother(who: string): void {
   // first all of it is empty, then it counts as another one, and only then somebody looks
   const tells = Array.from(clears, (clear) => clear(who));
   turns.set(who, accountTurn(who) + 1);
   for (const tell of tells) tell();
   tellAll();
-  return 'now';
 }
 function tellAll(): void {
   for (const watcher of Array.from(watchers)) watcher();

@@ -40,11 +40,12 @@ import {
   type VenueUp,
 } from '../../../../features/trade/plain';
 import { PREPARE_UNREAD } from '../../../../features/trade/venue/send-action';
+import { accountStanding } from '../../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug';
 import type { MoneyDraft, MoneyGiven, MoneyOutcome, MoneyPreview, MoneyReviewed, Must, Place, Reply } from '../../../plug/money';
 import { refusedAs, shown, type Refusal } from '../../orders/words';
-import { begun, BookUnread, open, type Book, type Entry } from './book';
+import { begun, BookUnread, ofAccount, open, type Book, type Entry } from './book';
 import {
   AGAIN,
   callOf,
@@ -203,6 +204,7 @@ export const UNVERIFIED = no('next.unverified', 'Until your identity is verified
 const NO_GAS_PRICE = no('next.fee_unknown', 'The network doesn’t say what it takes right now. Nothing left. Try again in a moment.');
 export const UNANSWERED = 'We didn’t hear back. We are asking the exchange, and nothing sends it again.';
 const LOOK_AGAIN = 'Look again. Nothing left.';
+const ELSE = `Another account stands here now. ${LOOK_AGAIN}`;
 
 /** What an answer of our own services says to a person: their code in front of the sentence is for us. */
 const said = (answer: Parameters<typeof refusedAs>[0]): Refusal =>
@@ -461,7 +463,11 @@ export function createSending(deps: SendingDeps) {
     const [cost, list] = await Promise.all([account().withdrawalTerms(owner, asset), listed(owner)]);
     if (!cost.ok) return said(cost);
     if ('refused' in list) return list;
-    const waits = gone('trading', book(owner).list(), list, now());
+    const stands = accountStanding(owner);
+    const its = book(owner)
+      .list()
+      .filter((one) => ofAccount(one, stands));
+    const waits = gone('trading', its, list, now());
     const facts = outFacts(sum.data.value, cost.data.value, { waits, exchange: exchange(), hides: deps.hides });
     return facts ? { facts, list, asset, terms: cost.data.value } : NO_LIMIT;
   }
@@ -595,6 +601,7 @@ export function createSending(deps: SendingDeps) {
       passed: null,
       signature: null,
       owner,
+      account: accountStanding(owner),
       asset: coin,
       coin,
       amount: view.amount!,
@@ -1053,6 +1060,7 @@ export function createSending(deps: SendingDeps) {
 
   /** Whether the exchange still does what the person read. Null: it does. */
   function moreNow(one: Entry, { facts, list, terms, asset }: Exclude<Awaited<ReturnType<typeof outNow>>, Refusal>): string | null {
+    if (!ofAccount(one, accountStanding(one.owner))) return ELSE;
     const { way } = one;
     const now = withdrawWays(terms).find((each) => each.id === way!.id);
     const cost = now && costOf(now);
@@ -1170,6 +1178,7 @@ export function createSending(deps: SendingDeps) {
     const { door } = one;
     const told = await inNow(one.owner);
     if (isRefusal(told)) return waits(kept, one.id, told);
+    if (!ofAccount(one, accountStanding(one.owner))) return ends(kept, one.id, no('next.changed', ELSE));
     const { facts, funds, read } = told;
     const { route } = facts;
     const elsewhere =

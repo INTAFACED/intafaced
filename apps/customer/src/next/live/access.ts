@@ -24,7 +24,7 @@ import {
   type VenueUp,
 } from '../../features/trade/plain';
 import type { Refused } from '../plug';
-import { notSent, refusedAs } from './orders/words';
+import { feeFirst, notSent, refusedAs } from './orders/words';
 import { cell } from './cell';
 import type { ApiClient } from '../../shared/api';
 import type { SignRequest, SignResult } from '../../features/protocol/plain';
@@ -43,7 +43,11 @@ export interface Wallet {
 /** What a person still has to allow before an order can go out, each asked for once. */
 export type Allow = 'trading' | 'fee' | 'stops';
 /** What can be offered where something stops. `balance`: their dollars for coins and those behind trades become one balance. Never missing by itself. */
-export type Offered = Allow | 'balance';
+export type Offered = Allow | 'balance' | Both;
+/** Two in one press: the wallet is asked for one after the other, because the exchange wants each signed by itself. */
+export type Both = 'trading and fee' | 'stops and fee';
+export const partsOf = (what: Allow | Both): readonly Allow[] =>
+  what === 'trading and fee' ? ['trading', 'fee'] : what === 'stops and fee' ? ['stops', 'fee'] : [what];
 /** What was allowed and can place orders without asking the wallet each time, as the exchange says it. */
 export interface Given {
   readonly what: Exclude<Allow, 'fee'>;
@@ -73,9 +77,8 @@ export interface Access {
   readonly elsewhere: readonly Elsewhere[] | null;
 }
 
-export const ALLOW: Readonly<Record<Allow, string>> = {
+export const ALLOW: Readonly<Record<Exclude<Allow, 'fee'>, string>> = {
   trading: 'Allow this tab to trade for you. Your wallet signs once; it can trade, and never withdraw.',
-  fee: 'Agree to the INTAFACED fee. Your wallet signs once.',
   stops:
     'Allow INTAFACED to run your stops: on each part of an order that fills in parts, and on coins you own. Your wallet signs once; it can trade, and never withdraw.',
 };
@@ -212,7 +215,10 @@ export function createAccess(person: Person, wallet: Wallet) {
       given: { trading, stops },
       elsewhere,
     } = of;
-    const missing = ALL.filter((what) => has[what] === false).map((what) => ({ what, words: ALLOW[what] }));
+    const missing = ALL.filter((what) => has[what] === false).map((what) => ({
+      what,
+      words: what === 'fee' ? feeFirst(status()).words : ALLOW[what],
+    }));
     const given = trading === undefined || stops === undefined ? null : [trading, stops].filter((one) => one !== null);
     now.set({
       is: 'known',
@@ -266,9 +272,21 @@ export function createAccess(person: Person, wallet: Wallet) {
   const asking = new Map<Offered, Promise<Refused | null>>();
   /** Two presses ask the wallet once: a second session would end the first. */
   function allow(what: Offered): Promise<Refused | null> {
-    const now = asking.get(what) ?? (what === 'balance' ? oneBalance() : ask(what)).finally(() => asking.delete(what));
+    const now =
+      asking.get(what) ??
+      (what === 'balance' ? oneBalance() : what === 'trading and fee' || what === 'stops and fee' ? each(what) : ask(what)).finally(() =>
+        asking.delete(what),
+      );
     asking.set(what, now);
     return now;
+  }
+  /** Whoever turns the first one down isn't asked for the second. */
+  async function each(both: Both): Promise<Refused | null> {
+    for (const what of partsOf(both)) {
+      const no = await allow(what);
+      if (no) return no;
+    }
+    return null;
   }
 
   /**

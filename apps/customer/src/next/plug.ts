@@ -749,6 +749,10 @@ export interface Preview {
    * `earns` and this don't add up to `ifStop`: the whole trade also holds what was paid before, and what closed before. */
   restIfStop?: Dec | null;
   restIfTarget?: Dec | null;
+  /** Only for `protect`: from the price of now to there, the fee of leaving paid, the same as `Exit.ahead` afterwards. Known also where nobody can read how
+   * the trade began, and then `ifStop` is null. Never say it as what the whole trade makes. */
+  aheadIfStop?: Dec | null;
+  aheadIfTarget?: Dec | null;
   before: Short;
   after: Short;
 }

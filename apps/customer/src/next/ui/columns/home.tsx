@@ -3,6 +3,7 @@ import type { Move } from '../../plug/money.ts';
 import { leads } from './can.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
+import { whyFirst } from '../../base/who.ts';
 import { add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import type { Dec, Live, MarketId, Order, Owned, Plug, Position } from '../../plug.ts';
@@ -344,7 +345,15 @@ export function Home(): JSX.Element {
             ))
           )
         ) : null}
-        {who?.next ? <Row id="who" press={() => void who.next!.start()} face={<Sign of="person" />} name={who.next.words} /> : null}
+        {who?.next ? (
+          <Row
+            id="who"
+            press={() => void who.next!.start()}
+            face={<Sign of="person" />}
+            name={who.next.words}
+            {...(whyFirst(who) ? { more: whyFirst(who) } : {})}
+          />
+        ) : null}
         {was && aways > 0 ? (
           <>
             <Part

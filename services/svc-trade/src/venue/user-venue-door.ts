@@ -1034,7 +1034,7 @@ function assertCancelsIntent(intent: CancelUserOrdersIntent): void {
   for (const o of orders as { symbol?: unknown; venueClientOrderId?: unknown }[]) {
     if (!o || typeof o.symbol !== 'string' || !/^\S{1,64}$/.test(o.symbol)) invalid('each order cancelled names its market');
     if (typeof o.venueClientOrderId !== 'string' || !CLIENT_ID_RE.test(o.venueClientOrderId))
-      invalid("each order cancelled is named by the venue's client id");
+      invalid("each order cancelled is named by the venue's client id or its own number");
     ids.add(o.venueClientOrderId);
   }
   if (ids.size !== orders.length) invalid('each order in a batch cancel is named once');
@@ -2577,7 +2577,8 @@ export class UserVenueDoor {
           (o.side === 'sell') === (position.side === 'long'),
       );
       const idOf = (o: UserVenueOrder) => o.venueClientOrderId?.toLowerCase() ?? null;
-      const leaving = (o: UserVenueOrder) => gone.has(idOf(o) ?? '');
+      // A cancel may name an order by the venue's own number: a stop is held to this rule whichever name it goes by.
+      const leaving = (o: UserVenueOrder) => gone.has(idOf(o) ?? '') || gone.has(o.venueOrderId?.toLowerCase() ?? '');
       // A moved stop rests beside the old one for a moment. The two are one stop, so the old one is held against what rested before.
       const newer = replacedBy === null || gone.has(replacedBy) ? null : replacedBy;
       const covered = (orders: readonly UserVenueOrder[]) => {

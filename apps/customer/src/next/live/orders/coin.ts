@@ -25,7 +25,7 @@ import { apartWords, downTo, getsCents, paysCents, sellsAll } from '../moves/coi
 import type { Facts } from './facts';
 import { CHANGED, first, newDraft, unchanged, type Plan, type Planned } from './plan';
 import { blank, CLOSED, onlyCancels, OWN_RULE, PASSED, type Found, type Judged } from './rules';
-import { coinOf, passedWords, shown, type Refusal } from './words';
+import { coinOf, feeFirst, passedWords, shown, type Refusal } from './words';
 
 export type CoinDraft = Extract<Draft, { do: 'open' | 'close' }>;
 export const isCoin = ({ market }: Pick<Facts, 'market'>): boolean => market.kind === 'spot';
@@ -231,7 +231,7 @@ export function judgeCoin(draft: CoinDraft, f: Facts): Judged<CoinOrder> {
     problems.push({
       field: 'account',
       code: 'next.fee_not_allowed',
-      words: 'Agree to the INTAFACED fee first: a sale has one.',
+      words: feeFirst(f.status).words,
       weight: 'stops',
       allow: 'fee',
     });

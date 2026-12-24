@@ -7,6 +7,7 @@ import {
   ACCOUNT_COPY_TAKE,
   ACCOUNT_LOOK_BOOKS,
 } from '@intafaced/contracts/trade-account-copy-procedures';
+import { accountChanged, accountStanding, accountTurn, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
@@ -50,6 +51,8 @@ const EVERY_MS = 300;
 /** The past comes some seconds behind the copy, or minutes when many people copy. Nobody waits for it. */
 const PAST_EVERY_MS = 2_000;
 const PAST_ASKED_MOST = 150;
+/** The line from the first day comes with the account, or some seconds later while the exchange lets us ask only so much. */
+const LINE_ASKED_MOST = 30;
 /** One answer that got lost says nothing. So many in a row do. */
 const LOST_MOST = 5;
 
@@ -96,6 +99,13 @@ const running = ({ reading, copy, refused }: View): boolean =>
     reading.state === 'reading' ||
     (reading.state === 'done' && refused === null && copy?.reading !== reading.id));
 
+const comes = (view: View | null): boolean => view?.copy?.past?.state === 'coming';
+/** The account was read and its line isn't here yet. A borrowed one never has any: it would say whose it is. */
+const lacksLine = (view: View | null): boolean => {
+  const found = view?.reading?.found ?? null;
+  return found !== null && found.address !== null && found.history === null;
+};
+
 type Press = 'read' | 'copy' | 'clear' | 'forget';
 
 function madeOf({ reading, copy }: View): Copied | null {
@@ -134,14 +144,19 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
   /** A newer press, or another person, makes every older answer late. */
   let turn = 0;
   let watching = 0;
+  /** The last change of the account behind this address that was looked into, and how many presses are on their way. */
+  let changedAt = 0;
+  let pressing = 0;
 
   const say = (value: CopyNow) => now.set({ is: 'known', value: (last = value), at: Date.now() });
   const notSent = (words: string) => say({ at: 'failed', why: 'not sent', words, others: [], made: view && madeOf(view) });
   const show = (next: View) => {
     const before = view;
-    const [came, waits] = [before, next].map((one) => one?.copy?.past?.state === 'coming') as [boolean, boolean];
+    const [came, waits] = [comes(before), comes(next)];
     view = next;
-    coming(waits);
+    // the total of the one before doesn't stand until the exchange answers again
+    if (whose !== null && before && before.stands !== next.stands) accountChanged(whose, next.stands);
+    if (waits) coming(true);
     const state = nowOf(next, pressed);
     // The public read expires independently of the copy. A later poll about the old fills can no longer
     // return the line. Keep it for this copy only, without putting the expired reading back into the API view.
@@ -160,22 +175,26 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     } else say(state);
     // once its past is there, everything that shows it is read again
     if (before && (before.stands !== next.stands || (came && !waits))) changed();
+    // only now: until everything was read again, what stands there is still without that past
+    if (!waits) coming(false);
   };
 
-  /** Asks for the past of a copy until it is there. */
+  /** Asks for the past of a copy until it is there, and for the line of an account that waits for a yes. */
   async function awaitPast(mine: number, of: string): Promise<void> {
-    for (let asked = 0; asked < PAST_ASKED_MOST && view?.copy?.past?.state === 'coming'; asked++) {
+    const waits = (asked: number) =>
+      (asked < PAST_ASKED_MOST && comes(view)) || (asked < LINE_ASKED_MOST && last.at === 'read' && lacksLine(view));
+    for (let asked = 0; waits(asked); asked++) {
       await new Promise((go) => setTimeout(go, PAST_EVERY_MS));
       if (mine !== turn) return;
       const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
       if (mine !== turn) return;
-      if (!answer.ok || answer.data.copy?.past?.state === 'coming') continue;
-      show(answer.data);
+      const came = answer.ok && ((comes(view) && !comes(answer.data)) || (lacksLine(view) && !lacksLine(answer.data)));
+      if (came) show(answer.data);
     }
   }
 
-  /** Asks how far it is until nothing more happens by itself. */
-  async function follow(mine: number, of: string): Promise<void> {
+  /** Asks how far it is until nothing more happens by itself. `most`: so many lost answers in a row are the end of it. */
+  async function follow(mine: number, of: string, most = view ? LOST_MOST : 1): Promise<void> {
     for (let lost = 0; ;) {
       const answer = await api().call(ACCOUNT_COPY_GET, { owner: of });
       if (mine !== turn) return;
@@ -183,7 +202,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
         lost = 0;
         show(answer.data);
         if (!running(answer.data)) return;
-      } else if ((lost += 1) >= LOST_MOST || !view) {
+      } else if ((lost += 1) >= most) {
+        coming(false);
         if (pressed) notSent(NOT_SENT);
         else now.set({ is: 'unknown', why: NOT_SENT });
         return;
@@ -210,10 +230,11 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
       return last;
     }
     const mine = ++turn;
+    pressing += 1;
     const answer = await send(api(), of);
-    if (mine !== turn) return null;
-    if (answer.ok) show(answer.data);
-    if (!answer.ok || ((how === 'read' || how === 'copy') && running(answer.data))) await follow(mine, of);
+    if (mine === turn && answer.ok) show(answer.data);
+    if (mine === turn && (!answer.ok || ((how === 'read' || how === 'copy') && running(answer.data)))) await follow(mine, of);
+    pressing -= 1;
     if (mine !== turn) return null;
     if (!answer.ok && last.at !== 'failed' && !(view && arrived(view))) {
       // What they were asked, or the copy they wanted to clear, still stands there for another press.
@@ -225,18 +246,30 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
     return last;
   }
 
-  /** Another person signed in, or another wallet: what was known belongs to somebody else. */
+  /**
+   * Another person signed in, or another wallet: what was known belongs to somebody else. The same when another tab or device copied an account or
+   * cleared one: until our service has said what stands here now, nobody knows whether its past is still on its way. A press hears that by itself.
+   */
   function look(): void {
     const { address } = owner.read();
-    if (address === whose) return;
-    whose = address;
+    const changes = address === null ? 0 : accountTurn(address);
+    const elsewhere = address === whose;
+    if (elsewhere) {
+      if (address === null || changes === changedAt) return;
+      if (pressing > 0) return coming(true);
+      changedAt = changes;
+      if (view?.stands === accountStanding(address)) return;
+    }
+    [whose, changedAt] = [address, changes];
     view = null;
     pressed = null;
     last = { at: 'none' };
     const mine = ++turn;
-    coming(false);
+    coming(elsewhere);
     now.set({ is: 'loading' } satisfies Known<CopyNow>);
-    if (address !== null) void follow(mine, address).then(() => (mine === turn ? awaitPast(mine, address) : undefined));
+    if (address === null) return;
+    const most = elsewhere ? LOST_MOST : 1;
+    void follow(mine, address, most).then(() => (mine === turn ? awaitPast(mine, address) : undefined));
   }
 
   const books = cell<readonly Book[]>();
@@ -274,7 +307,8 @@ export function createCopy({ api, owner, changed, coming }: CopyDeps): CopyPart 
       read: now.read,
       watch(onChange) {
         if (watching++ === 0) {
-          stop = owner.watch(look);
+          const stops = [owner.watch(look), watchAccountTurns(look)];
+          stop = () => stops.forEach((one) => one());
           look();
         }
         const own = now.watch(onChange);

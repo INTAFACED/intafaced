@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { stillGoes } from '../../base/fired.ts';
 import { cmp, div, isDec, mul, toStep } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
+import { AHEAD_SAYS, endAhead } from '../../base/held.ts';
 import { NOT_YET } from '../../base/still.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Preview, Problem } from '../../plug.ts';
@@ -41,6 +42,7 @@ import {
 import { SellForm } from './sell.tsx';
 import { known, type Page } from './trail.ts';
 import { useKept } from './kept.ts';
+import { withoutStop } from './no-stop.ts';
 import { Why } from './state.tsx';
 
 const worst = (all: readonly Problem[] | undefined): Problem | undefined => all?.find((p) => p.weight === 'stops') ?? all?.[0];
@@ -422,7 +424,9 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
   const share = price && mark && isDec(mark) ? div(price, mark, 'half-up') : null,
     far = share ? String(Number(share) - 1) : null,
     brings = stops ? atStop(v) : atTarget(v),
-    usual = useKnown(plug.daily?.board)?.rows[id]?.usual;
+    ahead = endAhead({ coin: false, entry: null }, what, v),
+    usual = useKnown(plug.daily?.board)?.rows[id]?.usual,
+    dangers = useKnown(plug.dangers);
   const tall = tallOf(col.rows, col.span);
   const top = (
     <>
@@ -458,8 +462,8 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
       />
       {trouble ? <Trouble of={trouble} /> : null}
       {col.next?.k === 'sure' ? null : (
-        <Fact name={stops ? 'If it fires, this trade makes' : 'If it gets there, you make'}>
-          {brings ? <b className={tone(brings)}>{cash(brings, true)}</b> : '–'}
+        <Fact name={ahead ? AHEAD_SAYS[what] : stops ? 'If it fires, this trade makes' : 'If it gets there, you make'}>
+          {(brings ?? ahead) ? <b className={tone(brings ?? ahead)}>{cash(brings ?? ahead, true)}</b> : '–'}
         </Fact>
       )}
       <Fact name="From the price of now">{far ? pct(far, 1) : '–'}</Fact>
@@ -470,7 +474,7 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
           {p.fired
             ? `Its stop fired, and ${stillGoes({ side: p.side, fired: p.fired }, a?.symbol ?? id, (x) => many(x, 8))}. A new stop is for what is left by then.`
             : p.guardsRead === 'known'
-              ? `Without one you can lose all of it: ${cash(p.value)}. A stop stays at the exchange, also when this page is closed.`
+              ? `${withoutStop(dangers, { market, value: p.value, coin: false })} A stop stays at the exchange, also when this page is closed.`
               : 'Its stop can’t be read right now, so it may have one already.'}
         </Words>
       ) : null}

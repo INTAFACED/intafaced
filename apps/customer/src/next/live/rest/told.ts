@@ -2,6 +2,7 @@
  * Questions answered from the person's own account: each figure comes from the field that answers it on every other screen. What
  * couldn't be read isn't told as "none": then nothing of theirs answers, and the general answer stands.
  */
+import { carried } from '../../base/carried';
 import { stillGoes } from '../../base/fired';
 import { compare, dec, ratio, roundScaled, SCALE, str, sub, sumOf, times, toFixedString, ZERO } from '../../../data/decimal';
 import { nearestStep } from '../../../features/trade/screen/futures/ticket-size';
@@ -242,7 +243,7 @@ function moves(reads: ToldReads, topic: Topic | null): Told | null {
   const lines = (coming.length > 0 ? coming : all).slice(0, 5).flatMap((one): Line[] => {
     const lost = one.state === 'not credited' || one.state === 'came back';
     return [
-      { words: `${one.words}, ${day(one.startedAt)}`, text: `${shown(one.amount)} ${one.asset}`, ...(lost ? { bad: true } : {}) },
+      { words: `${one.words}, ${day(one.startedAt)}`, text: `${shown(carried(one))} ${one.asset}`, ...(lost ? { bad: true } : {}) },
       ...(isUnderWay(one) || lost ? [{ words: 'Where it is', text: one.problem ?? one.now.words, ...(lost ? { bad: true } : {}) }] : []),
     ];
   });
