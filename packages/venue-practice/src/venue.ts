@@ -120,7 +120,7 @@ import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
 import { BorrowedBooks, type BookReads } from './books.js';
 import { AccountCopies, type AddressReads, type Standing } from './copies.js';
 import { AccountPasts, type PastReads } from './past.js';
-import { keptOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
+import { keptOf, toldOf, writeCopy, type CopySource, type KeptCopy } from './copy.js';
 import {
   ASSET,
   BUILDER_FEE_CAP_BPS,
@@ -291,7 +291,9 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           missing: () =>
             this.store
               .withoutPast<KeptCopy>()
-              .flatMap(({ no, body: { address, at }, begins }) => (address === null ? [] : [{ no, address, at, begins }])),
+              .flatMap(({ no, body: { address, at, futures = null }, begins }) =>
+                address === null ? [] : [{ no, address, at, futures, begins }],
+              ),
           keep: (no, past) => this.store.keepPast(no, past),
           cloidOf: (no, id) => this.copiedOrder(no, id),
           madeNow: (no) => {
@@ -1510,7 +1512,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       no,
       traded: used || this.store.hasPast(no),
       moving: this.store.moving(no),
-      copy: copy && { ...copy.body, past: this.store.pastOf(no) ?? (copy.body.address === null ? null : this.noPastYet(no)) },
+      copy: copy && { ...toldOf(copy.body), past: this.store.pastOf(no) ?? (copy.body.address === null ? null : this.noPastYet(no)) },
       before: copy?.before ?? null,
     };
   }
@@ -1535,7 +1537,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const found = this.writeCopy(tx, source);
     // A copy nobody touched is not what a person wants back.
     if (!found) return;
-    this.succeed(no, tx, { before: traded ? no : (before ?? no), body: keptOf(found, reading, tx.now) });
+    this.succeed(no, tx, { before: traded ? no : (before ?? no), body: keptOf(found, source, { reading, copiedAt: tx.now }) });
     this.pasts?.wake();
   }
 

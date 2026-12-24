@@ -36,6 +36,7 @@ import {
   type RealRecord,
   type RealRole,
   type RealSubAccount,
+  type RealTotal,
 } from './types.js';
 
 export interface AddressReaderOptions {
@@ -222,8 +223,8 @@ export class AddressReader {
     return this.parsed(this.ask({ of: 'volume', address }), read.volumeOf);
   }
 
-  /** What the exchange counts for the address in all, vaults and staking too. */
-  total(address: string): Promise<Amount> {
+  /** What the exchange counts for the address in all. */
+  total(address: string): Promise<RealTotal> {
     return this.parsed(this.ask({ of: 'total', address }), read.totalOf);
   }
 

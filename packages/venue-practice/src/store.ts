@@ -303,7 +303,7 @@ export class PracticeStore {
 
   private nameless(no: number): void {
     const copy = this.copyOf<object>(no);
-    if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null }), no);
+    if (copy) this.run('UPDATE copies SET body = ? WHERE account = ?', freeze({ ...copy.body, address: null, futures: null }), no);
   }
 
   /** A copy that can't come back any more keeps neither the address nor what happened there: both say whose account it was. */
@@ -322,11 +322,11 @@ export class PracticeStore {
   }
 
   /**
-   * Pasts written before one held the money that came and went begin again: without it their line was off by every such move. One whose address
-   * is forgotten can't be read again and stays as it was.
+   * Pasts whose line was off begin again: until the last change of this name it guessed what had been made by the time of the copy. One whose
+   * address is forgotten can't be read again and stays as it was.
    */
   private readPastsAgain(): void {
-    if (this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'pasts with moves', 'yes') !== 1) return;
+    if (this.run('INSERT OR IGNORE INTO venue (k, v) VALUES (?, ?)', 'pasts to the second', 'yes') !== 1) return;
     for (const r of this.rows('SELECT account FROM pasts')) {
       const no = whole(r, 'account');
       const copy = this.copyOf<{ readonly address: string | null; readonly copiedAt: Date }>(no)?.body;
