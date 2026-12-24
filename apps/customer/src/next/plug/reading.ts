@@ -77,6 +77,11 @@ export interface Finding {
   readonly id: FindingId;
   /** One sentence. */
   readonly words: string;
+  /**
+   * For a screen where the move can be changed right in the sentence: what stands there without the move ("Your BTC long has no stop."), so that it isn't
+   * said twice. Empty: the move is all it says. Absent: `words` hold no move.
+   */
+  readonly stands?: string;
   /** What the figures are made of, or how it was counted, in one short sentence. */
   readonly how: string;
   /** The first ones are those that `words` rest on. */
