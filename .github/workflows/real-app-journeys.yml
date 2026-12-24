@@ -72,10 +72,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(startsWith(inputs.journeys, 'services:') && '["services"]' || '["home desk mac","money activity mac","coin markets mac","home desk phone","money activity phone","coin markets phone","profile"]') }}
+        part: ${{ fromJSON(startsWith(inputs.journeys, 'services:') && '["services"]' || startsWith(inputs.journeys, 'disk:') && '["home desk mac","money activity mac"]' || '["home desk mac","money activity mac","coin markets mac","home desk phone","money activity phone","coin markets phone","profile"]') }}
     env:
       LOCAL_STACK_PROFILE: launch-desk
       LOCAL_STACK_TEST_MARKETS: 'off'
+      LOCAL_STACK_PG_DURABLE: ${{ startsWith(inputs.journeys, 'disk:') && '1' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,7 +89,7 @@ jobs:
           cache: pnpm
       - uses: ./.github/actions/journey-runner
       - name: The services to measure
-        if: startsWith(inputs.journeys, 'services:')
+        if: startsWith(inputs.journeys, 'services:') || startsWith(inputs.journeys, 'disk:')
         env:
           REFS: ${{ inputs.journeys }}
         run: bash tooling/ruler/services-of.sh "$REFS"
@@ -142,8 +143,19 @@ jobs:
           sleep 2
           node tooling/ruler/full-account.mjs setup || { cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/ 2>/dev/null; exit 1; }
           cp "$LOCAL_STACK_STATE/ruler-setup.png" ruler-out/
+      - name: Openings with a quick and with a slow disk
+        if: startsWith(inputs.journeys, 'disk:')
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          read -r first second device <<<"$PART"
+          front=$(ls -d "$HOME"/ruler-fronts/*/ | head -1)
+          node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
+          for turn in 1 2; do node tooling/ruler/full-account.mjs openings "$first/$device,$second/$device" --out "ruler-out/quick-$turn" > /dev/null; done
+          bash tooling/ruler/slow-disk.sh 150
+          for turn in 1 2; do node tooling/ruler/full-account.mjs openings "$first/$device,$second/$device" --out "ruler-out/slow-$turn" > /dev/null; done
       - name: Measure
-        if: matrix.part != 'profile' && matrix.part != 'services'
+        if: matrix.part != 'profile' && matrix.part != 'services' && !startsWith(inputs.journeys, 'disk:')
         env:
           PART: ${{ matrix.part }}
           REST_ONLY: ${{ startsWith(inputs.journeys, 'rest:') && '1' || '' }}
@@ -236,7 +248,7 @@ jobs:
   # The same on a real Mac with a graphics chip: what an open page costs there. Linux machines have no chip and draw with the processor.
   mac:
     name: real mac ${{ matrix.part }}
-    if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:') && !startsWith(inputs.journeys, 'services:') && !startsWith(inputs.journeys, 'rest:')
+    if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:') && !startsWith(inputs.journeys, 'services:') && !startsWith(inputs.journeys, 'disk:') && !startsWith(inputs.journeys, 'rest:')
     runs-on: macos-15
     timeout-minutes: 90
     strategy:

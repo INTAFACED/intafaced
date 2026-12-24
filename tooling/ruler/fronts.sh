@@ -6,6 +6,7 @@ n=0
 refs=${1#mac:}
 refs=${refs#linux:}
 refs=${refs#services:}
+refs=${refs#disk:}
 refs=${refs#rest:}
 refs=${refs#press:}
 refs=${refs#open:}
