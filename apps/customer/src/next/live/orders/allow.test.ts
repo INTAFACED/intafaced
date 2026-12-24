@@ -56,7 +56,7 @@ it.each([
   ['may not', true, { refused: 'trade.venue_session_needed', next: { words: 'trading' } }],
   ['may', false, { draft: { do: 'leverage', leverage: '2' } }],
 ])('waits with the review until it is known that this browser %s trade', async (_, first, is) => {
-  let answer = (_: boolean) => {};
+  let answer: (may: boolean) => void = () => {};
   const tab = exchange().tab({
     offer: (what) => ({ words: what, start: async () => {} }),
     tradingFirst: () => new Promise((go) => (answer = go)),
