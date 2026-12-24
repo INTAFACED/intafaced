@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
 import Fastify from 'fastify';
-import { exchangeErrorSchema, marketSchema, ohlcvSchema, orderBookSchema, tickerSchema, tradeSchema } from '@intafaced/exchange-contract';
+import { exchangeErrorSchema, marketSchema, ohlcvSchema, tradeSchema } from '@intafaced/exchange-contract';
 import { parseAmount } from '@intafaced/ledger-client';
 import {
   bpsToRate,
@@ -8,15 +8,10 @@ import {
   fakeMarket,
   fakePrint,
   presentCcxtMarket,
-  presentOrderBook,
   presentPublicTrade,
-  presentTicker,
   registerPublicRest,
   type PublicRestDeps,
 } from './public-rest.js';
-import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
-import type { TickerStats24h } from './spot/ticker-stats.js';
-import { markSourceFromBook } from './futures/mark-source.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -93,7 +88,7 @@ describe('presenters', () => {
     expect(presentCcxtMarket(fakeMarket({}))).toMatchObject({ optionType: null, strike: null, expiryDatetime: null, contractSize: null });
   });
 
-  it('listed futures stay active and are not orderable until the host enables futures', () => {
+  it('listed futures and options stay active and are not orderable', () => {
     const perp = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }));
     expect(perp.active).toBe(true);
     expect(perp.swap).toBe(true);
@@ -105,23 +100,11 @@ describe('presenters', () => {
     expect(perp.limits.leverage.min).toBeNull();
     expect(marketSchema.safeParse(perp).success).toBe(true);
 
-    const live = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures' }), TEST_NOW_MS, {
-      futuresOrderable: true,
-      futuresMaxLeverage: '4.25',
-    });
-    expect(live.orderable).toBe(true);
-    expect(live.limits.leverage.max).toBe('4.25');
-
-    const halted = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures', status: 'halted' }), TEST_NOW_MS, {
-      futuresOrderable: true,
-      futuresMaxLeverage: '4.25',
-    });
+    const halted = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-PERP', kind: 'futures', status: 'halted' }), TEST_NOW_MS);
     expect(halted.active).toBe(false);
     expect(halted.orderable).toBe(false);
 
-    const opt = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-OPT', kind: 'options' }), TEST_NOW_MS, {
-      futuresOrderable: true,
-    });
+    const opt = presentCcxtMarket(fakeMarket({ symbol: 'BTC/USDT-OPT', kind: 'options' }), TEST_NOW_MS);
     expect(opt.orderable).toBe(false);
   });
 
@@ -208,58 +191,6 @@ describe('presenters', () => {
     }
   });
 
-  it('presents depth as a CCXT order book with decimal-string levels', () => {
-    const wire = presentOrderBook(
-      'BTC/USDT',
-      {
-        bids: [
-          ['100.5', '1.2'],
-          ['100', '3'],
-        ],
-        asks: [['101', '0.5']],
-        sequence: 42,
-      },
-      1_700_000_000_000,
-    );
-    expect(orderBookSchema.safeParse(wire).success).toBe(true);
-    expect(wire.nonce).toBe(42);
-    expect(wire.bids[0]).toEqual(['100.5', '1.2']);
-    expect(typeof wire.bids[0]![0]).toBe('string');
-    expect(typeof wire.bids[0]![1]).toBe('string');
-  });
-
-  it('presents a ticker with BBO + last as decimal strings', () => {
-    const wire = presentTicker(
-      'BTC/USDT',
-      {
-        bids: [['100', '2']],
-        asks: [['101', '1.5']],
-        sequence: 7,
-      },
-      fakePrint({ price: parseAmount('100.25'), qty: parseAmount('0.5'), quoteAmount: parseAmount('50.125') }),
-      1_700_000_000_000,
-    );
-    expect(tickerSchema.safeParse(wire).success).toBe(true);
-    expect(wire.bid).toBe('100');
-    expect(wire.bidVolume).toBe('2');
-    expect(wire.ask).toBe('101');
-    expect(wire.askVolume).toBe('1.5');
-    expect(wire.last).toBe('100.25');
-    expect(wire.close).toBe('100.25');
-    expect(typeof wire.bid).toBe('string');
-    expect(typeof wire.last).toBe('string');
-    expect(wire.high).toBeNull();
-    expect(wire.baseVolume).toBeNull();
-  });
-
-  it('presents a ticker with null last when the tape is empty', () => {
-    const wire = presentTicker('BTC/USDT', { bids: [], asks: [], sequence: 0 }, null, 1_700_000_000_000);
-    expect(tickerSchema.safeParse(wire).success).toBe(true);
-    expect(wire.bid).toBeNull();
-    expect(wire.ask).toBeNull();
-    expect(wire.last).toBeNull();
-  });
-
   it('presents a public trade without user/order/fee leakage', () => {
     const wire = presentPublicTrade(
       'BTC/USDT',
@@ -294,11 +225,6 @@ describe('public REST routes', () => {
     return {
       markets: async () => [market],
       marketBySymbol: async (symbol) => (symbol === 'BTC/USDT' ? market : null),
-      depth: async () => ({
-        bids: [['100', '2']],
-        asks: [['101', '1.5']],
-        sequence: 7,
-      }),
       publicTape: async () => [print],
       candles: async () => [],
       now: () => 1_700_000_000_000,
@@ -312,18 +238,6 @@ describe('public REST routes', () => {
     await app.ready();
     return app;
   }
-
-  it('GET /api/v1/futures/margin-modes names isolated as the one mode offered and refuses portfolio by its code, with no auth', async () => {
-    const app = await build();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/futures/margin-modes' });
-    expect(res.statusCode).toBe(200);
-    const { modes } = res.json() as { modes: Array<{ mode: string; offered: boolean; code: string | null; reason: string | null }> };
-    expect(modes.filter((m) => m.offered).map((m) => m.mode)).toEqual(['isolated']);
-    expect(modes.find((m) => m.mode === 'portfolio')).toMatchObject({ offered: false, code: 'trade.portfolio_margin_unset' });
-    expect(modes.find((m) => m.mode === 'cross')).toMatchObject({ offered: false, code: 'trade.cross_margin_unsupported' });
-    for (const m of modes.filter((row) => !row.offered)) expect(m.reason).toEqual(expect.any(String));
-    await app.close();
-  });
 
   it('GET /api/v1/markets shows the published schedule rates fills charge, not the listing row (#4679)', async () => {
     const asked: string[][] = [];
@@ -364,12 +278,11 @@ describe('public REST routes', () => {
     }
   });
 
-  it('GET /api/v1/markets lists futures as active but not orderable unless the host enables them', async () => {
+  it('GET /api/v1/markets lists futures as active but not orderable', async () => {
     const perp = fakeMarket({ id: 'm-perp', symbol: 'BTC/USDT-PERP', kind: 'futures' });
     const app = await build(
       deps({
         markets: async () => [perp],
-        futures: { jobsEnabled: false },
       }),
     );
     const res = await app.inject({ method: 'GET', url: '/api/v1/markets?limit=50' });
@@ -377,61 +290,6 @@ describe('public REST routes', () => {
     expect(row.symbol).toBe('BTC/USDT-PERP');
     expect(row.active).toBe(true);
     expect(row.orderable).toBe(false);
-    await app.close();
-
-    const live = await build(
-      deps({
-        markets: async () => [perp],
-        futures: { jobsEnabled: false, orderableEnabled: true, maxLeverage: '4.25' },
-      }),
-    );
-    const liveRow = (await live.inject({ method: 'GET', url: '/api/v1/markets?limit=50' })).json()[0] as { orderable: boolean };
-    expect(liveRow.orderable).toBe(true);
-    await live.close();
-  });
-
-  it('GET /api/v1/capabilities reports jobsEnabled when the host passes the live flag', async () => {
-    const app = await build(deps({ algo: { createEnabled: true, jobsEnabled: true } }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
-    expect(res.json().notes.algo).toMatchObject({ jobsEnabled: true, jobsDefault: false, icebergs: 'out' });
-    await app.close();
-  });
-
-  it('GET /api/v1/capabilities reports futures jobsEnabled only when the host passes the live flag', async () => {
-    const app = await build(deps({ futures: { jobsEnabled: true } }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
-    expect(res.json().notes.futures).toMatchObject({ jobsEnabled: true, jobsDefault: false, orderableEnabled: false });
-    await app.close();
-  });
-
-  it('GET /api/v1/capabilities reports futures orderableEnabled only when the host passes the live flag', async () => {
-    const app = await build(deps({ futures: { jobsEnabled: false, orderableEnabled: true } }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
-    expect(res.json().notes.futures).toMatchObject({ orderableEnabled: true, orderableDefault: false });
-    await app.close();
-  });
-
-  it('GET /api/v1/capabilities reports venueMarkConfigured without echoing venue id or symbols', async () => {
-    const app = await build(deps({ futures: { jobsEnabled: false, venueMarkConfigured: true } }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
-    const futures = res.json().notes.futures as Record<string, unknown>;
-    expect(futures).toMatchObject({ venueMarkConfigured: true, venueMarkDefault: false });
-    expect(futures).not.toHaveProperty('venueId');
-    expect(futures).not.toHaveProperty('symbols');
-    expect(JSON.stringify(futures)).not.toMatch(/binance|bybit|okx|BTC\/USDT/i);
-    await app.close();
-  });
-
-  it('GET /api/v1/orderbook/:symbol returns depth with decimal strings', async () => {
-    const app = await build();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orderbook/BTC%2FUSDT?limit=10' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(orderBookSchema.safeParse(body).success).toBe(true);
-    expect(body.symbol).toBe('BTC/USDT');
-    expect(body.nonce).toBe(7);
-    expect(body.bids).toEqual([['100', '2']]);
-    expect(body.asks).toEqual([['101', '1.5']]);
     await app.close();
   });
 
@@ -443,79 +301,11 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  it('GET /api/v1/orderbook/:symbol 502s when the engine is unreachable', async () => {
-    const app = await build(
-      deps({
-        depth: async () => {
-          throw new MatchingUnavailableError('svc-matching down');
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orderbook/BTC%2FUSDT?limit=50' });
-    expect(res.statusCode).toBe(502);
-    expect(res.json().code).toBe('ExchangeNotAvailable');
-    await app.close();
-  });
-
-  it('GET /api/v1/orderbook/:symbol 404s trade.no_book when matching holds no book', async () => {
-    const app = await build(
-      deps({
-        depth: async () => {
-          throw new MatchingNoBookError(market.id);
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orderbook/BTC%2FUSDT?limit=50' });
-    expect(res.statusCode).toBe(404);
-    expect(res.json().intafacedCode).toBe('trade.no_book');
-    expect(res.json().code).toBe('ExchangeError');
-    expect(res.json().code).not.toBe('BadSymbol');
-    await app.close();
-  });
-
-  it('GET /api/v1/orderbook/:symbol 200 empty ladder is a live empty book', async () => {
-    const app = await build(
-      deps({
-        depth: async () => ({ bids: [], asks: [], sequence: 9 }),
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orderbook/BTC%2FUSDT?limit=50' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().bids).toEqual([]);
-    expect(res.json().asks).toEqual([]);
-    expect(res.json().nonce).toBe(9);
-    await app.close();
-  });
-
   it('refuses over-max depth limit (never clamp to 500)', async () => {
-    let seen = 0;
-    const app = await build(
-      deps({
-        depth: async (_id, limit) => {
-          seen = limit;
-          return { bids: [], asks: [], sequence: 1 };
-        },
-      }),
-    );
+    const app = await build();
     const res = await app.inject({ method: 'GET', url: '/api/v1/orderbook/BTC%2FUSDT?limit=99999' });
     expect(res.statusCode).toBe(400);
     expect(res.json().intafacedCode).toBe('trade.orderbook_limit_unset');
-    expect(seen).toBe(0);
-    await app.close();
-  });
-
-  it('GET /api/v1/ticker/:symbol returns BBO + last with no auth', async () => {
-    const app = await build();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(tickerSchema.safeParse(body).success).toBe(true);
-    expect(body.symbol).toBe('BTC/USDT');
-    expect(body.bid).toBe('100');
-    expect(body.ask).toBe('101');
-    expect(body.last).toBe('100.5');
-    expect(typeof body.bid).toBe('string');
-    expect(typeof body.last).toBe('string');
     await app.close();
   });
 
@@ -524,34 +314,6 @@ describe('public REST routes', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/ticker/NOPE%2FUSDT' });
     expect(res.statusCode).toBe(404);
     expect(res.json().code).toBe('BadSymbol');
-    await app.close();
-  });
-
-  it('GET /api/v1/ticker/:symbol 502s when the engine is unreachable', async () => {
-    const app = await build(
-      deps({
-        depth: async () => {
-          throw new MatchingUnavailableError('svc-matching down');
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' });
-    expect(res.statusCode).toBe(502);
-    expect(res.json().code).toBe('ExchangeNotAvailable');
-    await app.close();
-  });
-
-  it('GET /api/v1/ticker/:symbol 404s trade.no_book when matching holds no book', async () => {
-    const app = await build(
-      deps({
-        depth: async () => {
-          throw new MatchingNoBookError(market.id);
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' });
-    expect(res.statusCode).toBe(404);
-    expect(res.json().intafacedCode).toBe('trade.no_book');
     await app.close();
   });
 
@@ -637,220 +399,6 @@ describe('public REST routes', () => {
       expect(res.json().code).toBe('BadRequest');
       expect(called).toBe(false);
     }
-    await app.close();
-  });
-
-  it('GET /api/v1/tickers returns a record of tickers keyed by symbol', async () => {
-    const eth = fakeMarket({ id: 'm-eth', symbol: 'ETH/USDT', baseAsset: 'ETH' });
-    const app = await build(
-      deps({
-        markets: async () => [market, eth],
-        marketBySymbol: async (symbol) => (symbol === 'BTC/USDT' ? market : symbol === 'ETH/USDT' ? eth : null),
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as Record<string, unknown>;
-    expect(Object.keys(body).sort()).toEqual(['BTC/USDT', 'ETH/USDT']);
-    expect(tickerSchema.safeParse(body['BTC/USDT']).success).toBe(true);
-    expect(tickerSchema.safeParse(body['ETH/USDT']).success).toBe(true);
-    expect((body['BTC/USDT'] as { bid: string }).bid).toBe('100');
-    expect(typeof (body['BTC/USDT'] as { last: string }).last).toBe('string');
-    await app.close();
-  });
-
-  describe('24 h stats + sparkline', () => {
-    const stats = (over: Partial<TickerStats24h> = {}): TickerStats24h => ({
-      open: parseAmount('100'),
-      high: parseAmount('110'),
-      low: parseAmount('95'),
-      vwap: parseAmount('102.5'),
-      baseVolume: parseAmount('4'),
-      quoteVolume: parseAmount('410'),
-      windowStart: 1_699_913_600_000,
-      sparkline: [parseAmount('100'), parseAmount('110'), parseAmount('100.5')],
-      ...over,
-    });
-
-    it('GET /api/v1/tickers fills the rollups and a sparkline, from ONE stats call for all markets', async () => {
-      const eth = fakeMarket({ id: 'm-eth', symbol: 'ETH/USDT' });
-      const calls: Array<readonly string[]> = [];
-      const app = await build(
-        deps({
-          markets: async () => [market, eth],
-          tickerStats: async (ids) => {
-            calls.push(ids);
-            return new Map([
-              ['m-btc', stats()],
-              [
-                'm-eth',
-                stats({
-                  open: null,
-                  high: null,
-                  low: null,
-                  vwap: null,
-                  baseVolume: null,
-                  quoteVolume: null,
-                  windowStart: null,
-                  sparkline: [],
-                }),
-              ],
-            ]);
-          },
-        }),
-      );
-      const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
-      const body = res.json() as Record<string, Record<string, unknown>>;
-      expect(calls).toEqual([['m-btc', 'm-eth']]);
-      const btc = body['BTC/USDT']!;
-      expect(tickerSchema.safeParse(btc).success).toBe(true);
-      expect(btc).toMatchObject({
-        open: '100',
-        high: '110',
-        low: '95',
-        vwap: '102.5',
-        baseVolume: '4',
-        quoteVolume: '410',
-        last: '100.5',
-        change: '0.5',
-        percentage: '0.5',
-        windowStart: 1_699_913_600_000,
-        sparkline: ['100', '110', '100.5'],
-      });
-      const quiet = body['ETH/USDT']!;
-      expect(quiet.open).toBeNull();
-      expect(quiet.change).toBeNull();
-      expect(quiet.percentage).toBeNull();
-      expect(quiet.windowStart).toBeNull();
-      expect(quiet.sparkline).toEqual([]);
-      await app.close();
-    });
-
-    it('/tickers and /ticker read the stats after the last print and name its time, so the rollups include it (J-cex-spot-14 #8)', async () => {
-      const seen: Array<ReadonlyMap<string, number> | undefined> = [];
-      const app = await build(
-        deps({
-          tickerStats: async (_ids, _now, newestPrintMs) => {
-            seen.push(newestPrintMs);
-            return new Map([['m-btc', stats()]]);
-          },
-        }),
-      );
-      expect((await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' })).statusCode).toBe(200);
-      expect((await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' })).statusCode).toBe(200);
-      expect(seen.map((m) => (m ? Object.fromEntries(m) : m))).toEqual([{ 'm-btc': print.ts.getTime() }, { 'm-btc': print.ts.getTime() }]);
-      await app.close();
-    });
-
-    it('GET /api/v1/ticker/:symbol carries the rollups and windowStart but no sparkline', async () => {
-      const app = await build(deps({ tickerStats: async () => new Map([['m-btc', stats()]]) }));
-      const res = await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' });
-      const body = res.json() as Record<string, unknown>;
-      expect(body.open).toBe('100');
-      expect(body.high).toBe('110');
-      expect(body.windowStart).toBe(1_699_913_600_000);
-      expect('sparkline' in body).toBe(false);
-      await app.close();
-    });
-
-    it('a failed stats query serves null rollups instead of failing /tickers or /ticker', async () => {
-      const app = await build(
-        deps({
-          tickerStats: async () => {
-            throw new Error('stats query timed out');
-          },
-        }),
-      );
-      const all = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
-      expect(all.statusCode).toBe(200);
-      const row = (all.json() as Record<string, Record<string, unknown>>)['BTC/USDT']!;
-      expect(row.last).toBe('100.5');
-      expect(row.open).toBeNull();
-      expect(row.sparkline).toEqual([]);
-      const one = await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' });
-      expect(one.statusCode).toBe(200);
-      expect((one.json() as Record<string, unknown>).open).toBeNull();
-      await app.close();
-    });
-
-    it('a mount without a stats source keeps null rollups (never invented)', async () => {
-      const app = await build();
-      const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
-      const row = (res.json() as Record<string, Record<string, unknown>>)['BTC/USDT']!;
-      expect(row.open).toBeNull();
-      expect(row.high).toBeNull();
-      expect(row.sparkline).toEqual([]);
-      await app.close();
-    });
-
-    it('percentage is exact and signed: 100 -> 99.72 is -0.28 %', () => {
-      const wire = presentTicker(
-        'BTC/USDT',
-        { bids: [], asks: [], sequence: 0 },
-        fakePrint({ price: parseAmount('99.72') }),
-        1_700_000_000_000,
-        stats(),
-      );
-      expect(wire.change).toBe('-0.28');
-      expect(wire.percentage).toBe('-0.28');
-    });
-  });
-
-  it('GET /api/v1/tickers omits a hop-down market rather than publishing an empty BBO', async () => {
-    const app = await build(
-      deps({
-        depth: async () => {
-          throw new MatchingUnavailableError('svc-matching down');
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({});
-    await app.close();
-  });
-
-  it('GET /api/v1/tickers omits matching 404 no-book rather than an empty live BBO', async () => {
-    const app = await build(
-      deps({
-        depth: async () => {
-          throw new MatchingNoBookError(market.id);
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({});
-    await app.close();
-  });
-
-  it('GET /api/v1/tickers keeps a 200 empty ladder and omits only dead hops', async () => {
-    const live = fakeMarket({ id: 'm-live', symbol: 'ETH/USDT', baseAsset: 'ETH' });
-    const empty = fakeMarket({ id: 'm-empty', symbol: 'SOL/USDT', baseAsset: 'SOL' });
-    const gone = fakeMarket({ id: 'm-gone', symbol: 'XRP/USDT', baseAsset: 'XRP' });
-    const down = fakeMarket({ id: 'm-down', symbol: 'DOGE/USDT', baseAsset: 'DOGE' });
-    const app = await build(
-      deps({
-        markets: async () => [live, empty, gone, down],
-        marketBySymbol: async (symbol) => [live, empty, gone, down].find((m) => m.symbol === symbol) ?? null,
-        depth: async (id) => {
-          if (id === live.id)
-            return { bids: [['100', '1']] as [string, string][], asks: [['101', '1']] as [string, string][], sequence: 4 };
-          if (id === empty.id) return { bids: [], asks: [], sequence: 2 };
-          if (id === gone.id) throw new MatchingNoBookError(id);
-          throw new MatchingUnavailableError('svc-matching down');
-        },
-        publicTape: async () => [],
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as Record<string, { bid: string | null }>;
-    expect(Object.keys(body).sort()).toEqual(['ETH/USDT', 'SOL/USDT']);
-    expect(body['ETH/USDT']!.bid).toBe('100');
-    expect(body['SOL/USDT']!.bid).toBeNull();
-    expect(body['XRP/USDT']).toBeUndefined();
-    expect(body['DOGE/USDT']).toBeUndefined();
     await app.close();
   });
 
@@ -1010,7 +558,6 @@ describe('public REST routes', () => {
     const app = await build(
       deps({
         marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
-        fundingRateForMarket: async () => null,
       }),
     );
     const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
@@ -1022,110 +569,8 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  it('GET /api/v1/funding-rate/:symbol returns published futures rate only', async () => {
-    const perp = fakeMarket({
-      id: '11111111-1111-4111-8111-111111111111',
-      symbol: 'BTC/USDT-PERP',
-      kind: 'futures',
-    });
-    const app = await build(
-      deps({
-        marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
-        fundingRateForMarket: async () => ({
-          fundingRate: '0.0001',
-          fundingTimestamp: 1_700_000_000_000,
-          fundingDatetime: '2023-11-14T22:13:20.000Z',
-          nextFundingTimestamp: null,
-          markPrice: null,
-          indexPrice: null,
-        }),
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.symbol).toBe('BTC/USDT-PERP');
-    expect(body.fundingRate).toBe('0.0001');
-    expect(body.nextFundingTimestamp).toBeNull();
-    await app.close();
-  });
-
-  it('GET /api/v1/funding-rate/:symbol markPrice is null when the mark port only has last-trade', async () => {
-    const perp = fakeMarket({
-      id: '11111111-1111-4111-8111-111111111111',
-      symbol: 'BTC/USDT-PERP',
-      kind: 'futures',
-    });
-    const marks = markSourceFromBook({
-      async readBook() {
-        return { bestBid: null, bestAsk: null, last: '50000', observedAt: new Date(TEST_NOW_MS) };
-      },
-    });
-    const app = await build(
-      deps({
-        marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
-        fundingRateForMarket: async (marketId) => {
-          const markPrice = await marks.markPrice({ marketId, at: new Date(TEST_NOW_MS) });
-          return {
-            fundingRate: '0.0001',
-            fundingTimestamp: 1_700_000_000_000,
-            fundingDatetime: '2023-11-14T22:13:20.000Z',
-            nextFundingTimestamp: null,
-            markPrice,
-            indexPrice: null,
-          };
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    expect(body.fundingRate).toBe('0.0001');
-    expect(body.markPrice).toBeNull();
-    await app.close();
-  });
-
-  it('GET /api/v1/funding-rate/:symbol serves mid markPrice from the same mark port', async () => {
-    const perp = fakeMarket({
-      id: '11111111-1111-4111-8111-111111111111',
-      symbol: 'BTC/USDT-PERP',
-      kind: 'futures',
-    });
-    const marks = markSourceFromBook({
-      async readBook() {
-        return { bestBid: '49900', bestAsk: '50100', last: '48000', observedAt: new Date(TEST_NOW_MS) };
-      },
-    });
-    const app = await build(
-      deps({
-        marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
-        fundingRateForMarket: async (marketId) => {
-          const markPrice = await marks.markPrice({ marketId, at: new Date(TEST_NOW_MS) });
-          return {
-            fundingRate: '0.0001',
-            fundingTimestamp: 1_700_000_000_000,
-            fundingDatetime: '2023-11-14T22:13:20.000Z',
-            nextFundingTimestamp: null,
-            markPrice,
-            indexPrice: null,
-          };
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().markPrice).toBe('50000');
-    await app.close();
-  });
-
   it('answers every public failure in the CCXT error shape', async () => {
-    const app = await build(
-      deps({
-        depth: async () => {
-          throw new MatchingUnavailableError('svc-matching down');
-        },
-      }),
-    );
+    const app = await build();
     for (const url of [
       '/api/v1/ticker/NOPE%2FUSDT',
       '/api/v1/orderbook/NOPE%2FUSDT',
@@ -1144,33 +589,5 @@ describe('public REST routes', () => {
       expect(parsed.success, `${url} → ${res.body}`).toBe(true);
     }
     await app.close();
-  });
-
-  it('does not invent nextFundingTimestamp from TRADE_FUTURES_FUNDING_INTERVAL_MS', async () => {
-    const perp = fakeMarket({ id: '11111111-1111-4111-8111-111111111111', symbol: 'BTC/USDT-PERP', kind: 'futures' });
-    vi.stubEnv('TRADE_FUTURES_FUNDING_INTERVAL_MS', String(8 * 60 * 60 * 1000));
-    try {
-      for (const next of [null, 1_700_000_123_000]) {
-        const app = await build(
-          deps({
-            marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
-            fundingRateForMarket: async () => ({
-              fundingRate: '0.0001',
-              fundingTimestamp: 1_700_000_000_000,
-              fundingDatetime: '2023-11-14T22:13:20.000Z',
-              nextFundingTimestamp: next,
-              markPrice: null,
-              indexPrice: null,
-            }),
-          }),
-        );
-        const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
-        expect(res.statusCode).toBe(200);
-        expect(res.json().nextFundingTimestamp, String(next)).toBe(next);
-        await app.close();
-      }
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 });

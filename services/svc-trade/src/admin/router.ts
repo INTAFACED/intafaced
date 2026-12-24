@@ -10,7 +10,6 @@ const limit = z.number().int().min(1).max(200);
 const id = z.string().guid();
 const reason = z.string().trim().min(3).max(500);
 const clientRequestId = z.string().trim().min(1).max(128);
-const nullableText = z.string().trim().min(1).max(128).nullish();
 const approvalId = z.string().trim().min(1).max(128);
 const versionText = z.string().regex(/^(?:0|[1-9]\d*)$/);
 
@@ -108,23 +107,12 @@ function fail(error: unknown): never {
   throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Request failed', cause: error });
 }
 
-const inlineSchema1 = z.object({
-  market: nullableText,
-  accountId: id.nullish(),
-  reason,
-  approvalId: z.string().trim().min(1).max(128),
-  clientRequestId,
-});
 const inlineSchema2 = z.object({ orderId: id }).strict();
 const inlineSchema3 = z
   .object({ accountId: z.string().trim().min(1).max(128), venueClientOrderId: z.string().trim().min(1).max(66) })
   .strict();
-const inlineSchema5 = z.object({ orderId: id, clientRequestId }).strict();
-const inlineSchema6 = z.object({ clientRequestId, reason }).strict();
-const inlineSchema7 = z.object({ orderId: id, approvalId: z.string().trim().min(1).max(128), clientRequestId, reason }).strict();
 const inlineSchema8 = z.object({ market: id }).strict();
 const inlineSchema9 = z.object({ market: id }).strict();
-const inlineSchema10 = z.object({ market: id }).strict();
 const inlineSchema11 = z.object({
   market: id,
   limits,
@@ -142,7 +130,6 @@ const inlineSchema12 = z.object({
   operationId: z.string().trim().min(1).max(128),
 });
 const inlineSchema13 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
-const inlineSchema14 = z.object({ side: z.enum(['buy', 'sell']), limit: z.number().int().min(1).max(100) }).strict();
 const inlineSchema15 = z.object({ limit: z.number().int().min(1).max(100) }).strict();
 const inlineSchema24 = z.object({
   cursor: z.string().nullish(),
@@ -214,20 +201,12 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
   };
   return router({
     orders: router({
-      massCancel: operatorWrite.input(inlineSchema1).mutation(({ ctx, input }) => ready().massCancel(ctx.principal, input).catch(fail)),
       get: operator.input(inlineSchema2).query(({ ctx, input }) => ready().getOrder(ctx.principal, input.orderId).catch(fail)),
       venueGet: operator.input(inlineSchema3).query(({ ctx, input }) => ready().getVenueOrder(ctx.principal, input).catch(fail)),
-      reconcile: operatorWrite.input(inlineSchema5).mutation(({ ctx, input }) => ready().reconcile(ctx.principal, input).catch(fail)),
-      reconcileStatus: operator.query(({ ctx }) => ready().reconcileStatus(ctx.principal).catch(fail)),
-      startReconcileSweep: operatorWrite
-        .input(inlineSchema6)
-        .mutation(({ ctx, input }) => ready().startReconcileSweep(ctx.principal, input).catch(fail)),
-      bust: operatorWrite.input(inlineSchema7).mutation(({ ctx, input }) => ready().bust(ctx.principal, input).catch(fail)),
     }),
     risk: router({
       get: operator.input(inlineSchema8).query(({ ctx, input }) => ready().riskGet(ctx.principal, input.market).catch(fail)),
       history: operator.input(inlineSchema9).query(({ ctx, input }) => ready().riskHistory(ctx.principal, input.market).catch(fail)),
-      priceBand: operator.input(inlineSchema10).query(({ ctx, input }) => ready().riskPriceBand(ctx.principal, input.market).catch(fail)),
       set: operatorWrite.input(inlineSchema11).mutation(({ ctx, input }) => ready().riskSet(ctx.principal, input).catch(fail)),
     }),
     fees: router({
@@ -239,8 +218,6 @@ export function tradeOpsAdminRouter(admin?: TradeOpsAdmin) {
         .query(({ ctx, input }) => ready().feesConvert.snapshotRuns(ctx.principal, input.limit).catch(fail)),
     }),
     convertDesk: router({
-      settings: operator.query(({ ctx }) => ready().feesConvert.convertSettings(ctx.principal).catch(fail)),
-      quotes: operator.input(inlineSchema14).query(({ ctx, input }) => ready().feesConvert.convertQuotes(ctx.principal, input).catch(fail)),
       venueSellQuotes: operator
         .input(inlineSchema15)
         .query(({ ctx, input }) => ready().feesConvert.venueSellQuotes(ctx.principal, input.limit).catch(fail)),

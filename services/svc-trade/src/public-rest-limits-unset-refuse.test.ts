@@ -18,7 +18,6 @@ function deps(overrides: Partial<PublicRestDeps> = {}): PublicRestDeps {
   return {
     markets: async () => [market],
     marketBySymbol: async (symbol) => (symbol === 'BTC/USDT' ? market : null),
-    depth: async () => ({ bids: [], asks: [], sequence: 0 }),
     publicTape: async () => [],
     candles: async () => [],
     now: () => 1_700_000_000_000,
@@ -54,39 +53,26 @@ describe('public REST query limit parse', () => {
 });
 
 describe('GET public REST refuses unpublished limit', () => {
-  it('blank orderbook refuses and does not call depth', async () => {
-    const seen: number[] = [];
-    const app = await build(
-      deps({
-        depth: async (_id, limit) => {
-          seen.push(limit);
-          return { bids: [], asks: [], sequence: 0 };
-        },
-      }),
-    );
+  it('blank orderbook refuses by its own code', async () => {
+    const app = await build();
     for (const q of ['', '?limit=', '?limit=0', '?limit=501', '?limit=nope', '?limit=50.5']) {
       const res = await app.inject({ method: 'GET', url: `/api/v1/orderbook/BTC%2FUSDT${q}` });
       expect(res.statusCode, q || '(blank)').toBe(400);
       expect(res.json().intafacedCode, q || '(blank)').toBe(TRADE_ORDERBOOK_LIMIT_UNSET);
       expect(res.json().code, q || '(blank)').toBe('BadRequest');
     }
-    expect(seen).toEqual([]);
     await app.close();
   });
 
-  it('owner-explicit orderbook 50 is published (not invented)', async () => {
-    const seen: number[] = [];
-    const app = await build(
-      deps({
-        depth: async (_id, limit) => {
-          seen.push(limit);
-          return { bids: [], asks: [], sequence: 0 };
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orderbook/BTC%2FUSDT?limit=50' });
-    expect(res.statusCode).toBe(200);
-    expect(seen).toEqual([50]);
+  it('a market of ours has no order book and no ticker: both are refused by code, and the ticker list is empty', async () => {
+    const app = await build();
+    for (const url of ['/api/v1/orderbook/BTC%2FUSDT?limit=50', '/api/v1/ticker/BTC%2FUSDT']) {
+      const res = await app.inject({ method: 'GET', url });
+      expect(res.statusCode, url).toBe(503);
+      expect(res.json(), url).toMatchObject({ code: 'ExchangeNotAvailable', intafacedCode: 'trade.matching_unavailable' });
+    }
+    const all = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
+    expect([all.statusCode, all.json()]).toEqual([200, {}]);
     await app.close();
   });
 
@@ -222,35 +208,11 @@ describe('GET public REST refuses unpublished limit', () => {
     await app.close();
   });
 
-  it('owner-explicit tickers 500 is published (not invented)', async () => {
-    const seen: number[] = [];
-    const app = await build(
-      deps({
-        markets: async (limit) => {
-          seen.push(limit);
-          return [market];
-        },
-      }),
-    );
+  it('owner-explicit tickers 500 is taken, and lists nothing: no market of ours has a book to price it', async () => {
+    const app = await build();
     const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
     expect(res.statusCode).toBe(200);
-    expect(seen).toEqual([500]);
-    await app.close();
-  });
-
-  it('ticker still passes depth 1 explicitly', async () => {
-    const seen: number[] = [];
-    const app = await build(
-      deps({
-        depth: async (_id, limit) => {
-          seen.push(limit);
-          return { bids: [['100', '1']], asks: [['101', '1']], sequence: 1 };
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' });
-    expect(res.statusCode).toBe(200);
-    expect(seen).toEqual([1]);
+    expect(res.json()).toEqual({});
     await app.close();
   });
 });

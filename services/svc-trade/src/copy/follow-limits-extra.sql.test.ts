@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { CopyService } from '../controls/test-admission.js';
-import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
+import { truncateTradeExceptOrderEvents } from '../spot/__tests__/saga-trade-fixture.js';
 import { SqlCopyFollowStore } from './follow-store.js';
 import type { CopyFeeShareLaw, CopyJurisdictionLaw } from './fee-share-law.js';
 

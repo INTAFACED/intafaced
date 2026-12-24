@@ -2,11 +2,11 @@ import Fastify from 'fastify';
 import { describe, expect, it, afterEach, beforeEach, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { LedgerError, MemoryLedger, parseAmount, recipes, type PostRequest, type LedgerTx } from '@intafaced/ledger-client';
-import { refusedBeforeEngine } from './ledger-public-code.js';
+import { LedgerError } from '@intafaced/ledger-client';
+import { partial } from '@intafaced/service-kit/testing';
 import { fakeOrder, registerPrivateRest, type PrivateRestDeps } from './private-rest.js';
 import { fakeMarket } from './public-rest.js';
-import type { PlaceOrderInput } from './spot/trade-service.js';
+import type { PlaceOrderInput } from './spot/paper-option-orders.js';
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -39,49 +39,27 @@ function signed(scopes = ['trade:read', 'trade:write']): Record<string, string> 
   };
 }
 
-class FreezableLedger extends MemoryLedger {
-  frozen = false;
-  freezeAfterEngine = false;
-  override async post(request: PostRequest): Promise<LedgerTx> {
-    if (this.frozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
-    return super.post(request);
-  }
-}
-
-async function build() {
-  const ledger = new FreezableLedger();
-  await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: parseAmount('10'), rail: 'test', railRef: 'alice:usdt' }));
+async function build(ledgerFrozen = false) {
   const placed: PlaceOrderInput[] = [];
-  const replaced: string[] = [];
   const app = Fastify();
-  registerPrivateRest(app, {
-    findClientOrder: async () => null,
-    replaceOrder: async (_p: Principal, id: string) => {
-      replaced.push(id);
-      throw new Error('a refused replacement body never reaches the service');
-    },
-    edgeSecret: SECRET,
-    serviceName: 'svc-trade',
-    marketBySymbol: async (s: string) => (s === 'BTC/USDT' ? market : null),
-    marketById: async (id: string) => (id === market.id ? market : null),
-    userBalances: (userId: string) => ledger.balances('user', userId),
-    placeOrder: async (_p: Principal, input: PlaceOrderInput) => {
-      const orderId = `o-${input.clientOrderId}`;
-      try {
-        await ledger.post(recipes.orderHold({ orderId, userId: ALICE, assetId: 'USDT', amount: parseAmount('0.001') }));
-      } catch (err) {
-        throw refusedBeforeEngine(err);
-      }
-      placed.push(input);
-      if (ledger.freezeAfterEngine) {
-        ledger.frozen = true;
-        await ledger.post(recipes.orderHold({ orderId: `${orderId}-fill`, userId: ALICE, assetId: 'USDT', amount: parseAmount('0.001') }));
-      }
-      return fakeOrder({ id: orderId, marketId: market.id, clientOrderId: input.clientOrderId, side: input.side, type: 'limit' });
-    },
-  } as unknown as PrivateRestDeps);
+  registerPrivateRest(
+    app,
+    partial<PrivateRestDeps>({
+      findClientOrder: async () => null,
+      edgeSecret: SECRET,
+      serviceName: 'svc-trade',
+      marketBySymbol: async (s: string) => (s === 'BTC/USDT' ? market : null),
+      marketById: async (id: string) => (id === market.id ? market : null),
+      userBalances: async () => [],
+      placeOrder: async (_p: Principal, input: PlaceOrderInput) => {
+        placed.push(input);
+        if (ledgerFrozen) throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
+        return fakeOrder({ marketId: market.id, clientOrderId: input.clientOrderId, side: input.side, type: 'limit' });
+      },
+    }),
+  );
   await app.ready();
-  return { app, ledger, placed, replaced };
+  return { app, placed };
 }
 
 const order = (clientOrderId: string, extra: Record<string, unknown> = {}) => ({
@@ -96,8 +74,7 @@ const order = (clientOrderId: string, extra: Record<string, unknown> = {}) => ({
 
 describe('J-developer-04 #3: one typed 400 lists every bad field', () => {
   it('lists a bad side and a negative amount together, with the CCXT class, our code, a message and a docs link', async () => {
-    const { app, placed, ledger } = await build();
-    const journal = ledger.journal().length;
+    const { app, placed } = await build();
     const res = await app.inject({
       method: 'POST',
       url: '/api/v1/orders',
@@ -118,7 +95,6 @@ describe('J-developer-04 #3: one typed 400 lists every bad field', () => {
     expect(body.issues.map((i: { path: string[] }) => i.path[0]).sort()).toEqual(['amount', 'side']);
     expect(body).not.toHaveProperty('requestId');
     expect(placed).toHaveLength(0);
-    expect(ledger.journal()).toHaveLength(journal);
     await app.close();
   });
 
@@ -148,22 +124,6 @@ describe('J-developer-04 #3: one typed 400 lists every bad field', () => {
     await app.close();
   });
 
-  it('a batch item with two bad fields carries the same one body', async () => {
-    const { app, placed } = await build();
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/orders/batch',
-      headers: signed(),
-      payload: [order('jd04-3d', { side: 'sideways', price: '-2' })],
-    });
-    expect(res.statusCode, res.body).toBe(200);
-    const [item] = res.json().results;
-    expect(item.status).toBe('refused');
-    expect(item.error.errors.map((e: { field: string }) => e.field).sort()).toEqual(['price', 'side']);
-    expect(placed).toHaveLength(0);
-    await app.close();
-  });
-
   it('a body that is not an object is one entry for the body, not a crash', async () => {
     const { app } = await build();
     const res = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: signed(), payload: '[]' });
@@ -173,78 +133,15 @@ describe('J-developer-04 #3: one typed 400 lists every bad field', () => {
   });
 });
 
-describe('J-developer-04 #6: the platform posting freeze refuses a money call, a read still answers', () => {
-  it('refuses the order posting_frozen with the CCXT class, writes nothing, and the balance read answers', async () => {
-    const { app, ledger, placed } = await build();
-    ledger.frozen = true;
-    const journal = ledger.journal().length;
-    const money = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: signed(), payload: order('jd04-6') });
-    expect(money.statusCode, money.body).toBe(400);
-    expect(money.json()).toMatchObject({ code: 'OnMaintenance', intafacedCode: 'posting_frozen' });
-    expect(placed).toHaveLength(0);
-    expect(ledger.journal()).toHaveLength(journal);
-
-    const read = await app.inject({ method: 'GET', url: '/api/v1/account/balance', headers: signed() });
-    expect(read.statusCode, read.body).toBe(200);
-    expect(read.json().balances.USDT).toMatchObject({ free: '10' });
-
-    ledger.frozen = false;
-    const after = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: signed(), payload: order('jd04-6') });
-    expect(after.statusCode, after.body).toBe(201);
-    expect(placed).toHaveLength(1);
-    await app.close();
-  });
-
-  it('a freeze after the engine took the order is never posting_frozen: 503 settlement pending, the hold stays', async () => {
-    const { app, ledger, placed } = await build();
-    ledger.freezeAfterEngine = true;
+describe('J-developer-04 #6: the platform posting freeze', () => {
+  it('is never told as a refusal: 503 settlement pending, and a read still answers', async () => {
+    const { app, placed } = await build(true);
     const money = await app.inject({ method: 'POST', url: '/api/v1/orders', headers: signed(), payload: order('jd04-6b') });
     expect(money.statusCode, money.body).toBe(503);
     expect(money.json()).toMatchObject({ code: 'ExchangeNotAvailable', intafacedCode: 'trade.settlement_pending' });
-    expect(money.json().intafacedCode).not.toBe('posting_frozen');
     expect(placed).toHaveLength(1);
-    expect(ledger.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(1);
-    await app.close();
-  });
-
-  it('in a batch, a freeze before the engine is refused and a freeze after it is unknown, never refused', async () => {
-    const { app, ledger, placed } = await build();
-    ledger.frozen = true;
-    const before = await app.inject({ method: 'POST', url: '/api/v1/orders/batch', headers: signed(), payload: [order('jd04-6c')] });
-    expect(before.statusCode, before.body).toBe(200);
-    expect(before.json().results[0]).toMatchObject({ status: 'refused', error: { intafacedCode: 'posting_frozen' } });
-    expect(placed).toHaveLength(0);
-
-    ledger.frozen = false;
-    ledger.freezeAfterEngine = true;
-    const after = await app.inject({ method: 'POST', url: '/api/v1/orders/batch', headers: signed(), payload: [order('jd04-6d')] });
-    expect(after.statusCode, after.body).toBe(200);
-    expect(after.json().results[0]).toMatchObject({ status: 'unknown', error: { intafacedCode: 'trade.settlement_pending' } });
-    expect(placed).toHaveLength(1);
-    await app.close();
-  });
-
-  it('a batch cancel whose release post meets the freeze is unknown, not refused', async () => {
-    const { app } = await build();
-    const cancelApp = Fastify();
-    registerPrivateRest(cancelApp, {
-      edgeSecret: SECRET,
-      serviceName: 'svc-trade',
-      marketById: async (id: string) => (id === market.id ? market : null),
-      cancelOrder: async () => {
-        throw new LedgerError('Ledger posting is frozen: TEST freeze', 'ledger.frozen');
-      },
-    } as unknown as PrivateRestDeps);
-    await cancelApp.ready();
-    const res = await cancelApp.inject({
-      method: 'POST',
-      url: '/api/v1/orders/batch-cancel',
-      headers: signed(),
-      payload: ['5f0c8f0e-1d2a-4c55-9e6b-0b7a3c2d1e4f'],
-    });
-    expect(res.statusCode, res.body).toBe(200);
-    expect(res.json().results[0]).toMatchObject({ status: 'unknown', error: { intafacedCode: 'trade.settlement_pending' } });
-    await cancelApp.close();
+    const read = await app.inject({ method: 'GET', url: '/api/v1/account/balance', headers: signed() });
+    expect(read.statusCode, read.body).toBe(200);
     await app.close();
   });
 });

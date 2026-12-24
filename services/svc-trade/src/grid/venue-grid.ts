@@ -19,7 +19,7 @@ import { serverAgentApprovalKey, type NextMode, type ServerAgentKeyStore } from 
 import type { UserVenueDoor } from '../venue/user-venue-door.js';
 import { finalOrderRefusal } from '../venue/door-refusal.js';
 import { GridError } from './errors.js';
-import { assertBoundsInBand, checkGridFields, gridApr, gridBotIdFor, type GridCreateInput } from './grid-service.js';
+import { assertBoundsInBand, checkGridFields, gridApr, gridBotIdFor, type GridCreateInput } from './grid-input.js';
 import { floorTo, levelsBelowMark, markInRange, planGrid } from './plan.js';
 import type { GridPolicy } from './policy.js';
 import { gridClientOrderId } from './types.js';

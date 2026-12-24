@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { ALICE, BOB, openTradeDatabase } from './__tests__/saga-trade-fixture.js';
-import { parseFeeScheduleJson, previewFeeBps } from './fee-schedule.js';
+import { parseFeeScheduleJson } from './fee-schedule.js';
 import { feeTierAt } from './fee-tier-store.js';
 import { endExpiredPasses, grantTierPass } from './tier-passes.js';
 
-// The tier read here is the one every spot order is charged at (order-place.ts). No screen shows a pass today, but
-// svc-campaigns can still grant one, so a wrong tier would charge a real person the wrong fee without anyone seeing it.
+// The tier read here is the one svc-trade tells a person they have. No screen shows a pass today, but svc-campaigns can
+// still grant one.
 const schedule = parseFeeScheduleJson(
   JSON.stringify({
     published: true,
@@ -36,6 +36,8 @@ const schedule = parseFeeScheduleJson(
   }),
 );
 
+const TAKER_BPS: Readonly<Record<string, number>> = { regular: 10, 'test-vip-1': 9, 'test-vip-2': 8 };
+
 let db: TestDatabase | undefined;
 let stop: () => Promise<void> = async () => undefined;
 beforeAll(async () => {
@@ -60,8 +62,7 @@ it('charges the trial pass in force: from its grant, the later one once replaced
       grantedBy: 'svc-campaigns',
       at: at(from),
     });
-  const takerBps = async (seconds: number, userId = ALICE) =>
-    previewFeeBps(schedule, 'taker', 0, { symbol: 'BTC-USDT', tierId: await feeTierAt(sql, schedule, userId, at(seconds)) });
+  const takerBps = async (seconds: number, userId = ALICE) => TAKER_BPS[await feeTierAt(sql, schedule, userId, at(seconds))];
 
   const spring = await grant('spring', 'test-vip-2', 3600, 0);
   expect(spring).toMatchObject({ granted: true, replaced: null });

@@ -2,12 +2,10 @@ import { Badge, KeyValue, PageSection } from '@/components/trade-ops/kit';
 import { requireFounderPage } from '@/lib/founder-page';
 import { KillSwitchAudit } from '@/components/trade-ops/kill-switch-audit';
 import { KillSwitchExplainer } from '@/components/trade-ops/kill-switch-explainer';
-import { KillSwitchMassCancel } from '@/components/trade-ops/kill-switch-mass-cancel';
 import { KillSwitchDesk } from '@/components/trade-ops/kill-switch-desk';
-import { BlockerPanel, ReadProblem } from '@/components/trade-ops/blocker-panel';
+import { ReadProblem } from '@/components/trade-ops/blocker-panel';
 import { DeskPage } from '@/components/trade-ops/desk-page';
-import { tradeAudit, tradeSwitchState, killStateOutcome, MASS_CANCEL_TODAY } from '@/lib/trade-ops/kill-switch-model';
-import { BLOCKERS } from '@/lib/trade-ops/blockers';
+import { tradeAudit, tradeSwitchState, killStateOutcome } from '@/lib/trade-ops/kill-switch-model';
 import { readKillSwitches } from '@/lib/control-plane-client';
 import { readConsoleStatus } from '@/lib/console-status';
 import { moduleKillBlockedReason } from '@/lib/desk/module-kill-model';
@@ -96,14 +94,6 @@ export default async function KillSwitchPage({ searchParams }: { searchParams: P
               ) : (
                 <ReadProblem outcome={snapshot} title="Audit not read" />
               )}
-            </PageSection>
-
-            <PageSection title="Mass cancel">
-              <div className="flex flex-col gap-3">
-                <BlockerPanel blocker={BLOCKERS.mass_cancel_operator_missing} title="No operator cancel exists" size="inline" />
-                <p className="text-sm text-fg-2">{MASS_CANCEL_TODAY}</p>
-                <KillSwitchMassCancel signedInUserId={session.userId} />
-              </div>
             </PageSection>
 
             <PageSection title="What each switch does not do">

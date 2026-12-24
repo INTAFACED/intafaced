@@ -18,7 +18,7 @@ export const TRADE_CONVERT_PAIRS = defineProcedure({
   kind: 'query',
   path: 'convert.pairs',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: NO_INPUT,
   output: convertPairsOutput,
   samples: [{ verdict: 'accept' }],
@@ -30,7 +30,7 @@ export const TRADE_CONVERT_LIMITS = defineProcedure({
   kind: 'query',
   path: 'convert.limits',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: NO_INPUT,
   output: z.array(limitConvertOutput),
   samples: [{ verdict: 'accept' }],
@@ -42,7 +42,7 @@ export const TRADE_CONVERT_LIMIT_PLACE = defineProcedure({
   kind: 'mutation',
   path: 'convert.limitPlace',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: { 'trade.convert_limit_unset': 'BAD_REQUEST' },
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: z.object({
     symbol: z.string().min(3),
     side: z.enum(['buy', 'sell']),
@@ -63,7 +63,7 @@ export const TRADE_CONVERT_LIMIT_CANCEL = defineProcedure({
   kind: 'mutation',
   path: 'convert.limitCancel',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: {},
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: z.object({ id: z.string().uuid() }),
   output: limitConvertOutput,
   samples: [
@@ -78,7 +78,7 @@ export const TRADE_CONVERT_ROUTE = defineProcedure({
   kind: 'query',
   path: 'convert.route',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {},
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: z.object({ from: z.string().regex(/^[A-Z0-9]{2,12}$/), to: z.string().regex(/^[A-Z0-9]{2,12}$/) }),
   output: z.object({ kind: z.literal('direct'), symbol: z.string(), side: z.enum(['buy', 'sell']) }),
   samples: [
@@ -108,7 +108,7 @@ export const TRADE_CONVERT_LIST = defineProcedure({
   kind: 'query',
   path: 'convert.list',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: { 'trade.convert_list_window_unset': 'BAD_REQUEST' },
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: z.object({
     from: z.string().optional(),
     to: z.string().optional(),
@@ -128,12 +128,7 @@ export const TRADE_CONVERT_QUOTE = defineProcedure({
   kind: 'query',
   path: 'convert.quote',
   access: { caller: 'scope', scope: 'trade:read', module: 'trade' },
-  refusals: {
-    'trade.convert_insufficient_depth': 'BAD_REQUEST',
-    'trade.convert_spread_unset': 'BAD_REQUEST',
-    'trade.fx_not_spot': 'FORBIDDEN',
-    'trade.market_closed': 'BAD_REQUEST',
-  },
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: z.object({
     symbol: z.string().min(3),
     side: orderSideSchema,
@@ -153,7 +148,7 @@ export const TRADE_CONVERT_ACCEPT = defineProcedure({
   kind: 'mutation',
   path: 'convert.accept',
   access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
-  refusals: { 'trade.convert_spread_unset': 'BAD_REQUEST' },
+  refusals: { 'trade.convert_disabled': 'SERVICE_UNAVAILABLE' },
   input: convertAcceptInput,
   output: convertTradeOutput,
   samples: [
