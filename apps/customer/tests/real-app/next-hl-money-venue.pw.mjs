@@ -47,7 +47,7 @@ test('on Hyperliquid’s test network a coin is bought and sold again, and its b
       .getByRole('option', { name: new RegExp(`\\b${COIN}\\b`) })
       .click();
     const { hold, size } = await reviewCoin(page, { coin: COIN, buy, typed: buy ? PAYS : SELLS, granted });
-    await expect(hold).toBeEnabled();
+    await expect(hold).toBeEnabled({ timeout: 60_000 });
     await expect(size).toHaveText(new RegExp(`^[0-9.,]+ ${COIN}$`));
     const reviewed = toUnits((await size.innerText()).split(' ')[0].replace(/,/g, ''));
     if (!buy) expect(fromUnits(reviewed)).toBe(SELLS);
@@ -134,8 +134,12 @@ test('on Hyperliquid’s test network dollars leave trading for the person’s o
   const signed = prepared[0].request().postDataJSON().intent.amount;
   const left = async () => sameDecimal((await chain.left(owner, nonce)) ?? '0', signed);
   await expect.poll(left, { timeout: 120_000, intervals: [2_000, 5_000], message: `${signed} left the exchange` }).toBe(true);
+  // Beside the amount the exchange takes its own fee. Live it is known only afterwards, so the page keeps up to a cent aside for it.
+  const gone = exchange.live ? fromUnits(toUnits(signed) + toUnits(await chain.feeOf(owner, nonce))) : WITHDRAWN;
+  expect(toUnits(gone), 'never more than was typed').toBeLessThanOrEqual(toUnits(WITHDRAWN));
+  expect(toUnits(WITHDRAWN) - toUnits(gone), 'and less than a cent under it').toBeLessThan(SCALE / 100n);
   const less = async () => fromUnits(toUnits(inTrading) - toUnits(await exchange.dollars(owner)));
-  await expect.poll(less, { timeout: 60_000, message: 'trading holds that much less, once and with every cost' }).toBe(WITHDRAWN);
+  await expect.poll(less, { timeout: 60_000, message: 'trading holds that much less, once and with every cost' }).toBe(gone);
   if (!exchange.live) expect((await testVenue('/test/settle-withdrawals', {})).body.settled).toBeGreaterThan(0);
   const arrived = async () => toUnits(await chain.inWallet(owner, nonce)) - toUnits(inWallet);
   await expect

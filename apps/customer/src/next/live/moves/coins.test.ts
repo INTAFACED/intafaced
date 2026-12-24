@@ -509,6 +509,26 @@ describe('what a person types', () => {
     expect(dec('1000')! - w.state.dollars <= dec('120')!).toBe(true);
   });
 
+  // Catches: somebody whose coin is worth less than the smallest order, and who is told that it can't be sold although the exchange takes it.
+  it('sells the last of a coin however little it is worth, and says no to a small part of more', async () => {
+    w.state.coin = dec('0.0001567')!;
+    const all = { from: 'BTC', to: 'USDC', give: 'all' } as const;
+    const small = /^The smallest sale is/;
+    expect(swap({ ...all, give: '0.0001' }).problems.map((one) => one.words)).toEqual([expect.stringMatching(small)]);
+    const { draft, problems } = swap(all);
+    expect(problems).toEqual([expect.objectContaining({ weight: 'warns', words: '0.0000067 BTC stays: BTC goes in steps of 0.00001.' })]);
+    const tab = w.tab();
+    const review = await reviewed(tab, draft!);
+    expect(review.preview.size).toBe('0.00015');
+    expect(await tab.coins.send(review)).toMatchObject({ result: 'accepted' });
+    expect(w.went).toEqual([expect.objectContaining({ size: '0.00015' })]);
+    // What another order keeps is still there, so this is a part, and the exchange takes no small one.
+    w = world();
+    w.state.coin = dec('0.0001567')!;
+    w.state.kept = dec('0.5')!;
+    expect(swap(all).problems.map((one) => one.words)).toEqual([expect.stringMatching(small)]);
+  });
+
   it('leaves one that waits for a price of its own to the orders, and shows the size they will review', () => {
     const ask: SwapAsk = { from: 'USDC', to: 'BTC', give: '100', at: '40000' };
     expect(swap(ask)).toMatchObject({

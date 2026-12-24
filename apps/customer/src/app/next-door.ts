@@ -1,5 +1,5 @@
 import { IDENTITY_AUTH_VISITOR_FRONT } from '@intafaced/contracts/identity-auth-procedures';
-import { mayOpenNext, pageSession, signedOut } from '../features/session/page-session';
+import { mayOpenNext, pageSession, questionLeft, signedOut } from '../features/session/page-session';
 import { RETRYABLE_4XX } from '../features/session/session-restore';
 import { createApiClient } from '../shared/api';
 import { couldNotOpen, FOR_EVERYBODY, hadNext, loadPage, rememberNext } from './front';
@@ -36,6 +36,18 @@ function may(): boolean {
 }
 
 const ASK_AGAIN_MS = 2_000;
+/** Another tab that asks at this moment goes first. The files don't wait for that. */
+const FILES_WAIT_MS = 50;
+/**
+ * The new front's files run as soon as they are there, and for that long the page can do nothing else: a tenth of a second on a quick machine,
+ * more than one on a busy one. So the question who this is leaves first, and its answer is on the way meanwhile. The files are fetched already
+ * (`boot.ts`), so nothing comes later for it.
+ */
+async function filesAfterTheQuestion(): Promise<typeof import('../next/boot')> {
+  await Promise.race([questionLeft, new Promise((go) => setTimeout(go, FILES_WAIT_MS))]);
+  return import('../next/boot');
+}
+
 /** Nobody has answered yet: neither who this is, nor what somebody without a sign-in may see. */
 function unsaid(): boolean {
   if (FROM_A_LINK.test(location.pathname)) return false;
@@ -70,10 +82,11 @@ async function untilSaid(standBy: (askNow: () => void) => () => void): Promise<v
  * old front has a page for, or when the server takes the account off its list, the page starts again with the old one.
  */
 export async function askForNext(): Promise<void> {
-  const files = import('../next/boot');
+  const known = pageSession.start();
+  const files = filesAfterTheQuestion();
   // The page that this address opens comes with them. A failed fetch is told below, where it is waited for.
   files.then((next) => next.comeAlong()).catch(() => undefined);
-  await pageSession.start();
+  await known;
   const asked = askForVisitors();
   let stop: () => void = () => undefined;
   try {

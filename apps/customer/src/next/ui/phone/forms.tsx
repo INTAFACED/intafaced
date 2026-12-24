@@ -1283,7 +1283,7 @@ function ByItself({
         />
         <Chips of={WAYS} on="self" set={(w) => turn(w as Way | 'self')} />
         <Amount
-          label="Starts when no more than this is left in it"
+          label="When this is left"
           unit="$"
           text={f.at}
           set={f.put.at}
