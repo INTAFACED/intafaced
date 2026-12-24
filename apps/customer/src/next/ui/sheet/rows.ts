@@ -1,5 +1,5 @@
 /** What stands on the sheet: one line for each thing, and what each of them says at any moment. It reads the plug and draws nothing. */
-import { toPixel } from '../../base/dec.ts';
+import { add, toPixel } from '../../base/dec.ts';
 import { guarding, ifMoved, resting, withWaits, type Coin, type CoinThere } from '../../base/if-moved.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Asset, Board, Figures } from '../../plug/markets.ts';
@@ -62,7 +62,10 @@ function ownOf(all: readonly Holding[]): Map<string, Own> {
 export interface Now {
   quotes: Readonly<Record<MarketId, Quote>>;
   positions: ReadonlyMap<MarketId, Position>;
+  /** One for each thing in each place, with what is on its way there in it. */
   holdings: ReadonlyMap<string, Holding>;
+  /** The same as they were read: what is on its way to a place stands beside what lies there. */
+  each: readonly Holding[];
   /** What they own of each thing, wherever it lies. */
   coins: ReadonlyMap<string, Own>;
   places: ReadonlyMap<string, Place>;
@@ -77,6 +80,24 @@ export interface Now {
 }
 /** The coin that a market buys and sells for dollars. Null: it is a market of futures, or one that is paid in something else. */
 export const coinIn = (m: Market | undefined): string | null => (m?.kind === 'spot' && m.quote === 'USDC' ? m.base : null);
+function inPlaces(holdings: readonly Holding[]): ReadonlyMap<string, Holding> {
+  const by = new Map<string, Holding>();
+  for (const h of holdings) {
+    const key = `${h.asset}|${h.where}`,
+      was = by.get(key);
+    by.set(
+      key,
+      was
+        ? {
+            ...(was.onItsWay ? h : was),
+            amount: add(was.amount, h.amount),
+            value: was.value === null || h.value === null ? null : add(was.value, h.value),
+          }
+        : h,
+    );
+  }
+  return by;
+}
 export function readNow(plug: Plug): Now {
   const { account, holdings: own } = plug.seen ?? plug,
     holdings = held(own.read()) ?? [],
@@ -87,7 +108,8 @@ export function readNow(plug: Plug): Now {
   return {
     quotes,
     positions: new Map((held(plug.positions.read()) ?? []).map((p) => [p.market, p])),
-    holdings: new Map(holdings.map((h) => [`${h.asset}|${h.where}`, h])),
+    holdings: inPlaces(holdings),
+    each: holdings,
     coins: ownOf(holdings),
     places: new Map((held(plug.money?.places.read()) ?? []).map((p) => [p.where, p])),
     orders,
