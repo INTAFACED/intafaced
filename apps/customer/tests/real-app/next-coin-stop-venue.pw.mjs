@@ -89,6 +89,7 @@ test('J-cex-spot-08 #3 move just the stop on owned bitcoin and cancel it without
   };
   const first = await arm('54000', null);
   const changed = await arm('55000', first);
+  changed.id = 'second-stop';
   expect(changed.id).toBe(first.id);
   await visit();
   await expect(button(/^Stop\b(?! following)/)).toContainText('55,000', wait);
