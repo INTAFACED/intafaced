@@ -364,7 +364,9 @@ export function movedOf(all: Lists): Moved[] {
   for (const one of both.sort((a, b) => a.at - b.at)) {
     // the network's own list says the same move again, with what arrived
     const costs = (line: Passed): Scaled => sub(one.lands ?? ZERO, of(line.amount));
-    // the network's fee of an exit isn't in the exchange's list, so there a little less may come than left
+    // the network's fee of an exit isn't in the exchange's list, so there a little less may come than left. A move tells one fee, so where
+    // the exchange took its own in another coin the two stay apart: gone out, and come in
+    const less = one.exits && isDollar(one.asset) && one.fee.asset === one.asset;
     const came = wallet
       .filter(
         (line) =>
@@ -372,8 +374,8 @@ export function movedOf(all: Lists): Moved[] {
           line.sure &&
           line.way === 'in' &&
           line.asset === one.asset &&
-          (costs(line) === ZERO ||
-            (one.exits && isDollar(one.asset) && low(line.with) === MADE_ANEW && costs(line) > ZERO && costs(line) <= EXIT_COSTS)) &&
+          one.lands !== null &&
+          (costs(line) === ZERO || (less && low(line.with) === MADE_ANEW && costs(line) > ZERO && costs(line) <= EXIT_COSTS)) &&
           line.at >= one.at - HOUR / 12 &&
           line.at <= one.at + 48 * HOUR &&
           (one.to === null || low(one.to) === all.address),
@@ -385,7 +387,7 @@ export function movedOf(all: Lists): Moved[] {
     const own = spent || came !== undefined || low(one.to) === all.address;
     const end: Where = spent ? 'spending' : 'wallet';
     const never = one.state === 'failed' || one.asking;
-    const paid = add(add(one.fee.inside, one.fee.beside), came && one.exits ? costs(came) : ZERO);
+    const paid = add(add(one.fee.inside, one.fee.beside), came && less ? costs(came) : ZERO);
     const lands = came ? of(came.amount) : (one.lands ?? one.gross);
     const state =
       one.state === 'failed' ? 'failed' : one.state === 'pending' || (spent && waiting.has(low(one.ref))) ? 'on its way' : 'done';

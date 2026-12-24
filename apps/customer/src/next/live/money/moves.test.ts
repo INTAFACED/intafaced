@@ -177,6 +177,17 @@ describe('where money is that moves', () => {
       { amount: '-200', other: null },
     ]);
     expect(peopleOf(gone)).toEqual([]);
+    // the exchange took its fee in HYPE: the dollars the network kept are never added to those
+    const inHype = [{ ...out(1, '1.49'), accountFee: '0.00002', accountFeeAsset: 'HYPE' }];
+    const [came, went] = movedOf({ ...none, departed: inHype, passed: [made(0.99, '1.29', 'f')] });
+    expect([came, went]).toMatchObject([
+      { kind: 'in', amount: '1.29' },
+      { kind: 'out', amount: '-1.49', other: null, fee: { asset: 'HYPE', amount: dec('0.00002') } },
+    ]);
+    // nobody knows what one signed here costs: an arrival of nothing isn't its end
+    const unknown = { ...left({ status: 'done', networkFee: { known: false } }), nonce: '9' };
+    const both = movedOf({ ...none, left: [unknown], passed: [made(0, '0', 'g')] });
+    expect(both.find((one) => one.id === 'withdrawal:9')).not.toHaveProperty('proof');
     // a person whose address only looks like one of those stays a person
     const somebody = `0x20${'0'.repeat(20)}${'1'.repeat(18)}`;
     expect(peopleOf(movedOf({ ...none, departed: [out(1, '5', somebody)] }))).toMatchObject([{ address: somebody, times: 1 }]);
