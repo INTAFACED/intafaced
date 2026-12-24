@@ -124,6 +124,7 @@ export interface Plan {
   /** The same review where the exchange itself says at which price it would close the position by force afterwards. Null: at none. */
   readonly ending?: (end: string | null) => Pick<Plan, 'preview' | 'words'>;
   /** Only for a coin: the same review with what the exchange itself says it takes, or why it can't go. */
+  readonly coinQuote?: VenuePreview;
   readonly priced?: (its: VenuePreview, now?: Facts) => Pick<Plan, 'preview' | 'words'> | Refusal;
 }
 

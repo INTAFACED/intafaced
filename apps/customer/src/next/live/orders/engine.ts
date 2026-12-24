@@ -1100,7 +1100,7 @@ export function createOrders(deps: OrdersDeps) {
       if (!quote.ok) return refused(notSent({ kind: 'refused', code: quote.code, message: quote.message, beforeWallet: true })!);
       const next = mine.plan.priced(quote.data.value, seen);
       if ('refused' in next) return refused(next);
-      if (!sameCoinTerms(mine.plan.preview, next.preview))
+      if (!sameCoinTerms(mine.plan, next.preview, quote.data.value, step.intent.side))
         return refused({
           refused: 'next.coin_terms_changed',
           words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,

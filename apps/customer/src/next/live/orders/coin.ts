@@ -332,28 +332,56 @@ function wordsOf({ side, size, price, rests }: CoinOrder, made: Preview, coin: s
   ].join(' ');
 }
 
-/** The same limit can rest or fill immediately. Compare what actually reaches the person, before display rounding. */
-export function sameCoinTerms(a: Preview, b: Preview): boolean {
-  if (dec(a.worst) !== dec(b.worst) || dec(a.size) !== dec(b.size) || a.arrives?.asset !== b.arrives?.asset) return false;
-  // An immediately executable limit bounds the price. A tick inside it changes the dollar amounts,
-  // so compare both fee rates by exact cross multiplication, without dividing or rounding them.
-  const was = dec(a.value),
-    now = dec(b.value);
-  if (a.worst != null && was !== null && now !== null && was > ZERO && now > ZERO && was !== now) {
-    const sameRate = (left?: string, right?: string): boolean => {
-      const before = dec(left),
-        after = dec(right);
-      return before !== null && after !== null && before * now === after * was;
-    };
-    return sameRate(a.feeParts?.venue, b.feeParts?.venue) && sameRate(a.feeParts?.platform, b.feeParts?.platform);
+const rateOf = (rate: NonNullable<VenuePreview['rates']>['makerFeeBps'] | undefined) => (rate?.known ? dec(rate.value) : null);
+const chargedIn = (fee: VenuePreview['venueFee']) => (fee?.known ? fee.value.asset : null);
+
+/** The limit and quantity are fixed. Compare the exchange's rates directly: a sale can take several bids,
+ * so dividing its fee by the best bid alone gives the wrong rate. */
+export function sameCoinTerms(plan: Plan, b: Preview, quote: VenuePreview, side: Side): boolean {
+  const { preview: a, coinQuote: before } = plan;
+  if (
+    !before ||
+    before.role !== quote.role ||
+    dec(a.worst) !== dec(b.worst) ||
+    dec(a.size) !== dec(b.size) ||
+    a.arrives?.asset !== b.arrives?.asset ||
+    chargedIn(before.venueFee) !== chargedIn(quote.venueFee) ||
+    chargedIn(before.builderFee) !== chargedIn(quote.builderFee) ||
+    rateOf(before.rates?.makerFeeBps) !== rateOf(quote.rates?.makerFeeBps) ||
+    rateOf(before.rates?.takerFeeBps) !== rateOf(quote.rates?.takerFeeBps) ||
+    dec(before.builderFeeBps) !== dec(quote.builderFeeBps)
+  )
+    return false;
+  // A buyer pays the fee in the coin. Its dollar equivalent moves with the book.
+  if (side === 'buy') return dec(a.arrives?.amount) === dec(b.arrives?.amount);
+  const first = dec(a.fee),
+    next = dec(b.fee);
+  if (first === null || next === null) return false;
+  if (a.worst == null) return first === next && dec(a.arrives?.amount) === dec(b.arrives?.amount);
+  // Two full fills at the same published rates can cost different dollar amounts. Only the
+  // exchange's average includes every level. A changed fill quantity may also change the maker share.
+  if (
+    before.fill?.known &&
+    quote.fill?.known &&
+    rateOf(quote.rates?.takerFeeBps) !== null &&
+    dec(before.fill.value.amount) === dec(a.size) &&
+    dec(quote.fill.value.amount) === dec(b.size)
+  ) {
+    const was = dec(before.fill.value.averagePrice),
+      now = dec(quote.fill.value.averagePrice);
+    if (was !== null && now !== null && was > ZERO && now > ZERO && was !== now && first * now === next * was) return true;
   }
+  // The limit still bounds the sale. A move in one bid can change a fraction of a cent in fees.
+  // Use the very same rounding as the review, including each fee when the exchange names both.
+  const sameCost = (was?: string, now?: string) => {
+    const left = dec(was),
+      right = dec(now);
+    return left !== null && right !== null && paysCents(left) === paysCents(right);
+  };
   return (
-    dec(a.price) === dec(b.price) &&
-    was === now &&
-    dec(a.fee) === dec(b.fee) &&
-    dec(a.feeParts?.venue) === dec(b.feeParts?.venue) &&
-    dec(a.feeParts?.platform) === dec(b.feeParts?.platform) &&
-    dec(a.arrives?.amount) === dec(b.arrives?.amount)
+    paysCents(first) === paysCents(next) &&
+    sameCost(a.feeParts?.venue, b.feeParts?.venue) &&
+    sameCost(a.feeParts?.platform, b.feeParts?.platform)
   );
 }
 
