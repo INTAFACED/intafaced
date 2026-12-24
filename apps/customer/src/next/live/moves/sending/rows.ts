@@ -120,7 +120,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
   };
   const over = state === 'arrived' || state === 'came back' || state === 'stopped' || state === 'not credited';
   const amount = dec(one.amount) ?? ZERO;
-  // a list says it in one line, so that line never says "moving" of what is over, or that something went where it didn't
+  // a list says it in one line, so that line never says "moving" of what is over or still waits for them, or that something went where it didn't
   const verb =
     state === 'not credited'
       ? 'Not credited:'
@@ -130,9 +130,11 @@ export function rowOf(one: Entry, seen: Seen, now: Time): Row {
           ? to === null
             ? 'Moved'
             : 'Sent'
-          : to === null
-            ? 'Moving'
-            : 'Sending';
+          : state === 'needs you'
+            ? `Not ${to === null ? 'moved' : 'sent'} yet:`
+            : to === null
+              ? 'Moving'
+              : 'Sending';
   const costs = dec(one.fee) === ZERO || state === 'stopped' || state === 'came back' ? '' : ` · ${many(one.fee, one.coin)} fee`;
   const called = `${verb} ${what} to ${to === null ? name[there] : short(to)}${costs}`;
   return {
