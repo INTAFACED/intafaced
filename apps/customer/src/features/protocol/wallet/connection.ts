@@ -111,8 +111,10 @@ export function createWalletConnection(
       answered = true;
     }, RESTORE_TIMEOUT_MS);
     try {
-      const accounts = await wallet.provider.request({ method: 'eth_accounts' });
-      const chain = firstAddress(accounts) ? await wallet.provider.request({ method: 'eth_chainId' }) : null;
+      const [accounts, chain] = await Promise.all([
+        wallet.provider.request({ method: 'eth_accounts' }),
+        wallet.provider.request({ method: 'eth_chainId' }).catch(() => null),
+      ]);
       if (over()) return;
       if (firstAddress(accounts)) return adopt(wallet, accounts, chain);
       remember(store, null);
