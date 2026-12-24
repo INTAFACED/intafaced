@@ -29,6 +29,9 @@ export const services = () =>
     .split('\n')
     .filter((name) => name && !NEVER.has(name));
 
+/** Brings in the images that have our names now, the way a host with people does it. */
+export const newVersion = () => run('node', ['tooling/infra/new-version.mjs', ...files], { allow: true }).ok;
+
 /** One line per container: `{ name, state, health, exit, restarts }`. */
 export function containers() {
   const ids = read('ps', '-aq').split('\n').filter(Boolean);

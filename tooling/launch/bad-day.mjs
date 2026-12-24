@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { Person, handOverAgain, onRecord } from './person.mjs';
-import { ROOT, compose, exchange, healthy, pause, run, said, services, start } from './stack.mjs';
+import { ROOT, compose, exchange, healthy, newVersion, pause, run, said, services, start } from './stack.mjs';
 
 const OUTSIDE = ['outside'];
 const units = (text) => {
@@ -182,14 +182,12 @@ export async function badDay({ note, fail, ca }) {
   make('broken', 'ENV LAUNCH_VERSION=broken', 'RUN rm services/svc-campaigns/dist/index.js');
   const put = (version) => {
     run('docker', ['tag', `intafaced/app:${version}`, 'intafaced/app:dev']);
-    return run('node', ['tooling/infra/new-version.mjs', '-f', 'docker-compose.apps.yml', '-f', 'tooling/launch/stand-in.yml'], {
-      allow: true,
-    });
+    return newVersion();
   };
-  await scene('a new version goes in, one service at a time', () => (put('next').ok ? null : fail('the new version did not go in')));
-  await scene('a version that cannot start is turned back', () => (put('broken').ok ? fail('a version that cannot start went in') : null));
+  await scene('a new version goes in, one service at a time', () => (put('next') ? null : fail('the new version did not go in')));
+  await scene('a version that cannot start is turned back', () => (put('broken') ? fail('a version that cannot start went in') : null));
   await scene('the old version comes back, one service at a time', () =>
-    put('before').ok ? null : fail('the old version did not come back'),
+    put('before') ? null : fail('the old version did not come back'),
   );
 
   work.postMessage('stop');

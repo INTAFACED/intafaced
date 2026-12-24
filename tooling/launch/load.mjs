@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { exchange, pause, run } from './stack.mjs';
+import { exchange, newVersion, pause, run } from './stack.mjs';
 import { stranger } from './stranger.mjs';
 
 const STAGES = [25, 50, 100, 150, 200, 300, 400, 500];
@@ -86,5 +86,20 @@ export async function load({ note, fail, ca }) {
     carried = people;
   }
   note(`one machine of this size carries ${carried} people before one order in twenty takes longer than a second`);
+  if (carried > 0) {
+    // A new version while they trade. Whoever was too many goes home first.
+    if (before > carried) await crowds.pop().terminate();
+    await pause(20_000);
+    run('docker', ['build', '-q', '-t', 'intafaced/app:dev', '-'], { input: 'FROM intafaced/app:dev\nENV LAUNCH_VERSION=next\n' });
+    seen = [];
+    const from = Date.now();
+    if (!newVersion()) fail('the new version did not go in while a crowd was there');
+    const seconds = Math.round((Date.now() - from) / 1000);
+    await pause(10_000);
+    const took = seen.flatMap((one) => (one.pressed === undefined ? [] : [one.pressed]));
+    note(
+      `a new version went in under ${carried} people in ${seconds} s: the longest wait for one order was ${(Math.max(...took) / 1000).toFixed(1)} s, and ${took.filter((ms) => ms > 3_000).length} of ${took.length} orders took longer than 3 s`,
+    );
+  }
   for (const crowd of crowds) await crowd.terminate();
 }
