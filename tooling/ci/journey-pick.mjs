@@ -2,7 +2,8 @@
 // Which browser walks a pull request runs before it merges. Until the launch: none, main runs them all after it (phase.mjs).
 // At the launch: those of the critical flows it touches (critical-flows.mjs), the ones it changes, and those of the steps its
 // title says it makes work; every launch walk when it is very wide. Everything else runs on main after the merge
-// (project-state#5091). The repository variable PR_JOURNEYS=all brings every walk back on pull requests.
+// (project-state#5091). At the launch, the repository variable PR_JOURNEYS=all brings every walk back on pull requests; until then
+// their workflow doesn't start there at all (project-state decision PR #5549), so nothing may wait for it.
 import { readdirSync, readFileSync } from 'node:fs';
 import { CRITICAL, flowsOf } from './critical-flows.mjs';
 import { building } from './phase.mjs';
@@ -48,9 +49,9 @@ export function claimedSteps({ title, body }, { early = building } = {}) {
 
 // The walk files to run, of the ones `here`. A change whose files could not be listed whole touches every critical flow.
 export function pickWalks({ files, title = '', body = '', here, every = everyWalk(), early = building }) {
+  if (early) return [];
   const whole = files?.length > 0 && files.length < FILES_MAX;
   if (every && !(whole && files.every((f) => NEVER_RUNS.test(f)))) return here;
-  if (early) return [];
   const launch = new Set(isWide(files ?? []) ? launchFiles(here) : []);
   const journeys = new Set((whole ? flowsOf(files) : CRITICAL).flatMap((flow) => flow.journeys));
   for (const step of claimedSteps({ title, body }, { early })) journeys.add(journeyOf(step));
