@@ -633,6 +633,12 @@ export interface Preview {
   /** Only when it adds to a position: what this order alone makes or loses at the stop, both of its fees included. */
   ownIfStop?: Dec | null;
   ownIfTarget?: Dec | null;
+  /**
+   * Only for a market order that opens or adds: what this order alone makes at its stop and its target if all of it fills at `price`, both of its
+   * fees paid. `ifStop`, `ownIfStop` and the size of a trade by its risk count with `worst`, the most it may pay: say both, because a stop close
+   * by loses far less than that when the price holds.
+   */
+  filled?: { ifStop: Dec | null; ifTarget: Dec | null };
   /** For `close all`: each trade it closes, how much of it, and what that brings after fees. A trade that isn't in it stays as it is. */
   closes?: readonly { market: MarketId; size: Dec; brings: Dec | null }[];
   /** For a close: what it brings, after fees. `whole`: the figure the trade's own line will show, funding and what was closed before included. */

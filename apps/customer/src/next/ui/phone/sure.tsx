@@ -1,7 +1,7 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
 import { useEffect, useRef, useState, type JSX } from 'react';
 import { did, undoAfter, undoOf } from '../../base/command/did.ts';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
@@ -187,10 +187,16 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
           {v.fee ? fact('Fee', costs(v.fee)) : null}
           {v.arrives ? fact('You get', arrives(v.arrives)) : null}
           {v.exits?.stop
-            ? fact(`Stop at ${priced(m, v.exits.stop)}`, <span className={tone(atStop(v))}>{makes(atStop(v))}</span>)
+            ? fact(
+                `Stop at ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`,
+                <span className={tone(atStop(v))}>{makes(atStop(v))}</span>,
+              )
             : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot'
               ? fact('Stop', <span className="warn">none, all of it can go</span>)
               : null}
+          {atStopNear(v)
+            ? fact(`The same, filled at ${priced(m, v.price)}`, <span className={tone(atStopNear(v))}>{makes(atStopNear(v))}</span>)
+            : null}
           {v.exits?.target
             ? fact(`Target at ${priced(m, v.exits.target)}`, <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>)
             : null}

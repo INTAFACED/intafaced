@@ -548,6 +548,11 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const targets = grown('take_profit', null);
   const now = short(f);
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
+  const likely = filled?.average ?? fillAt ?? price;
+  const ifThere = (kind: ExitLeg[0]) => {
+    const at = exitAt(kind);
+    return at === null ? null : own(exitResultAt(at, { ...basis, entry: likely }));
+  };
   const parts = figures?.venueFee && (builderBps === null || figures.builderFee) ? figures : null;
   const plain: Preview = {
     ...preview,
@@ -555,7 +560,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     size,
     value: valueOf(size, fillAt ?? price),
     margin: figures?.margin ?? null,
-    price: filled?.average ?? fillAt ?? price,
+    price: likely,
+    ...(draft.kind === 'market' ? { filled: { ifStop: ifThere('stop_loss'), ifTarget: ifThere('take_profit') } } : {}),
     slippage: filled?.slippage ?? null,
     worst: draft.kind === 'market' ? price : null,
     fee,

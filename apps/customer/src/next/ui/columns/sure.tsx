@@ -1,7 +1,7 @@
 /** The review and the receipt. What stands here is fixed by the engine; one press sends it, once. */
 import { timeWords } from './locale.ts';
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
-import { atStop, atTarget } from '../../base/exits.ts';
+import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
@@ -229,9 +229,16 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
             {v.fee ? <Fact name="Fee">{costs(v.fee)}</Fact> : null}
             {v.arrives ? <Fact name="You get">{arrives(v.arrives)}</Fact> : null}
             {v.exits?.stop ? (
-              <Fact name={`Stop at ${priced(m, v.exits.stop)}`}>
-                <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
-              </Fact>
+              <>
+                <Fact name={`Stop at ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`}>
+                  <span className={tone(atStop(v))}>{makes(atStop(v))}</span>
+                </Fact>
+                {atStopNear(v) ? (
+                  <Fact name={`The same, filled at ${priced(m, v.price)}`}>
+                    <span className={tone(atStopNear(v))}>{makes(atStopNear(v))}</span>
+                  </Fact>
+                ) : null}
+              </>
             ) : v.exits && draft.do !== 'cancel' && m?.kind !== 'spot' ? (
               <Fact name="Stop">
                 <span className="warn">none</span>
