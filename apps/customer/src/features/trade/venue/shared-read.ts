@@ -36,6 +36,8 @@ type Entry = {
   paint: PacedPaint;
   controller: AbortController | null;
   timer: ReturnType<typeof setTimeout> | undefined;
+  /** From when on its next question may go out together with another. Null while it asks, waits for a push or hurries. */
+  joinsFrom: number | null;
   goodAt: number | null;
   expiry: ReturnType<typeof setTimeout> | undefined;
   asOf: string | null;
@@ -59,6 +61,9 @@ const RECONCILE_POLL_MS = 150;
 const MAX_RECONCILE_POLLS = 4;
 const KEPT_MOST = 40;
 const AHEAD_AT_ONCE = 4;
+/** A question goes out this much earlier when another is due, so that an account's answers come together and the page works once. */
+const EARLIER_MS = 250;
+const EARLIER_PART = 8;
 export { READ_STALE };
 
 const entries = new Map<string, Entry>();
@@ -336,6 +341,7 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
       paint: pacedPaint(() => publish(created, newestOf(created), null)),
       controller: null,
       timer: undefined,
+      joinsFrom: null,
       goodAt: null,
       expiry: undefined,
       asOf: null,
@@ -390,15 +396,28 @@ export function attachRead(key: string, subscriber: Subscriber, listener: () => 
   };
 }
 
-function scheduleNext(entry: Entry, waitMs: number) {
+function scheduleNext(entry: Entry, waitMs: number, onItsBeat = false) {
   clearTimeout(entry.timer);
+  entry.joinsFrom = null;
   if (pageHidden()) {
     entry.timer = undefined;
     entry.pausedHidden = true;
     return;
   }
   entry.pausedHidden = false;
-  entry.timer = setTimeout(entry.again, waitMs);
+  if (onItsBeat) entry.joinsFrom = Date.now() + waitMs - Math.min(EARLIER_MS, waitMs / EARLIER_PART);
+  entry.timer = setTimeout(onItsBeat ? () => goTogether(entry) : entry.again, waitMs);
+}
+
+/** Each asks a little earlier than it would alone, and never later. One that was refused waits its own time. */
+function goTogether(first: Entry) {
+  const now = Date.now();
+  first.again();
+  for (const entry of entries.values()) {
+    if (entry.joinsFrom === null || entry.joinsFrom > now) continue;
+    clearTimeout(entry.timer);
+    entry.again();
+  }
 }
 
 function rescheduleCadence(key: string) {
@@ -428,11 +447,13 @@ function start(entry: Entry, firstInMs = 0) {
     }
     if (entry.live?.up && entry.snapshot.data !== null) return park(entry, entry.live);
     const { failure } = entry.snapshot;
-    const waitMs = every(entry, failure === null ? 'everyMs' : 'retryMs');
+    if (failure === null) return scheduleNext(entry, every(entry), true);
+    const waitMs = every(entry, 'retryMs');
     scheduleNext(entry, isNotOffered(failure) ? Math.max(waitMs, NOT_OFFERED_RETRY_MS) : waitMs);
   };
   entry.again = () => {
     entry.timer = undefined;
+    entry.joinsFrom = null;
     entry.parked = false;
     entry.pausedHidden = false;
     void loop();
@@ -444,6 +465,7 @@ function start(entry: Entry, firstInMs = 0) {
 function park(entry: Entry, live: NonNullable<Entry['live']>, firstMs = QUIET_LIVE_MS) {
   entry.parked = true;
   clearTimeout(entry.timer);
+  entry.joinsFrom = null;
   if (pageHidden()) {
     entry.timer = undefined;
     entry.pausedHidden = true;
@@ -472,6 +494,7 @@ function stop(entry: Entry) {
   entry.controller = null;
   clearTimeout(entry.timer);
   entry.timer = undefined;
+  entry.joinsFrom = null;
 }
 
 function restart(entry: Entry) {
@@ -621,6 +644,7 @@ function watchTheLink(): () => void {
         if (entry.timer !== undefined) {
           clearTimeout(entry.timer);
           entry.timer = undefined;
+          entry.joinsFrom = null;
           entry.pausedHidden = true;
         }
       }

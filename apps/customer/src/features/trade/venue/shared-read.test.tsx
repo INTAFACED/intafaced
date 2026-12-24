@@ -154,6 +154,44 @@ it('a refused read is tried again after its own shorter wait, then keeps its int
   expect(load).toHaveBeenCalledTimes(2);
 });
 
+// Catches: the five reads of one account drifting apart until each of them wakes the page alone, or one that is asked later than its interval says.
+it('reads that are due at about the same time are asked together, never later than alone, and a refused one waits its own time', async () => {
+  const asked: Record<string, number[]> = { quick: [], slow: [], refused: [], seldom: [] };
+  const answered: Record<string, number> = {};
+  const later: number[] = [];
+  const everyMs = (name: string) => (name === 'seldom' ? 5_000 : VENUE_POLL_MS);
+  const load = (name: string, takes: number) => async (): Promise<ApiResult<number>> => {
+    const was = answered[name];
+    asked[name]?.push(Date.now());
+    if (was !== undefined) later.push(Date.now() - was - everyMs(name));
+    await new Promise((done) => setTimeout(done, takes));
+    answered[name] = Date.now();
+    return name === 'refused' ? { ok: false, reason: 'error', status: 429, code: 'x', message: 'Not now.' } : { ok: true, data: 1 };
+  };
+  const loads = { quick: load('quick', 20), slow: load('slow', 220), refused: load('refused', 30), seldom: load('seldom', 40) };
+  function One({ name }: { name: keyof typeof loads }) {
+    useVenueRead(loads[name], `beat:${name}`, everyMs(name));
+    return null;
+  }
+  await act(async () =>
+    root.render(
+      <>
+        <One name="quick" />
+        <One name="slow" />
+        <One name="refused" />
+        <One name="seldom" />
+      </>,
+    ),
+  );
+  await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+  expect(asked.slow).toEqual(asked.quick);
+  expect(asked.quick?.length).toBeLessThanOrEqual(Math.ceil(30_000 / (VENUE_POLL_MS + 20)));
+  expect(Math.max(...later)).toBeLessThanOrEqual(0);
+  const waits = (asked.refused ?? []).slice(1).map((at, i) => at - (asked.refused?.[i] ?? 0));
+  expect(new Set(waits)).toEqual(new Set([VENUE_POLL_MS + 30]));
+  expect(Math.min(...(asked.seldom ?? []).slice(1).map((at, i) => at - (asked.seldom?.[i] ?? 0)))).toBeGreaterThanOrEqual(4_750);
+});
+
 describe('an answer too old to show', () => {
   const down = { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'down' } as ApiResult<number>;
   const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
