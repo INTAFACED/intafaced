@@ -38,7 +38,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   expect(print).toMatchObject({ accepted: true, order: { status: 'filled' } });
   await openToTrade(page, run.read().listed, privateKey);
   const size = '0.1',
-    price = '2900',
+    price = '2992',
     stop = '2750';
   const draft = { market, side: 'long', size, price, stop };
   await fillTicket(page, draft);
@@ -61,7 +61,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   await fillTicket(page, draft);
   await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
   const line = (name) => chart.locator('..').getByRole('button', { name });
-  await expect(line(/^Draft 2,900(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
+  await expect(line(/^Draft 2,992(?:\.0+)?\. Arrows/)).toHaveCount(1, wait);
   expect(writes()).toHaveLength(0);
   expect(await entries()).toEqual([]);
   const act = theTrade(page);
@@ -82,7 +82,7 @@ test('J-charts-desk-15 #1–4 choose a price on the chart and move one working o
   };
   page.on('response', capture);
   await confirm();
-  const old = line(/^Buy 2,900(?:\.0+)?\. Arrows/);
+  const old = line(/^Buy 2,992(?:\.0+)?\. Arrows/);
   await expect(old).toHaveCount(1, wait);
   const first = await entries();
   expect(first).toMatchObject([{ symbol: market, side: 'buy', status: 'open' }]);
