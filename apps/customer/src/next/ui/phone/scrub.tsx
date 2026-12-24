@@ -85,7 +85,8 @@ export function Scrub(): JSX.Element {
     asked = useWould((t) => t.total) !== null,
     some = coins !== false || trades !== false || asked,
     // The right side is a sum of everything, so it waits until everything is there. The page keeps its height meanwhile.
-    moves_ = some && useCounted() === 'all',
+    counted = useCounted(),
+    moves_ = some && counted === 'all',
     H = some && !lost ? HIGH : LOW;
   const box = useRef<HTMLDivElement>(null),
     ink = useRef<HTMLCanvasElement>(null),
