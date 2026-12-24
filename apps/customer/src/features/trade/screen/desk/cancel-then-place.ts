@@ -11,6 +11,9 @@ export type CancelThenPlace =
 
 export type ReadOrderBack = (venueClientOrderId: string) => Promise<VenueOrder | null | undefined>;
 
+// External: Hyperliquid's order status can run seconds behind its own accepted cancel (seen 2.5 s behind, intafaced#17118).
+const LOOK_AGAIN_MS = [300, 700, 1_000, 2_000, 2_000, 2_000] as const;
+
 export async function cancelThenPlace(args: {
   ask: RunAction;
   order: VenueOrder;
@@ -35,11 +38,12 @@ export async function cancelThenPlace(args: {
   } else if (cancel.kind !== 'unknown') {
     return { kind: 'not_cancelled', answer: cancel, detail: null };
   }
-  let back: VenueOrder | null | undefined;
-  try {
-    back = await readBack(cloid);
-  } catch {
-    back = undefined;
+  const look = () => readBack(cloid).catch(() => undefined);
+  let back = await look();
+  for (const ms of cancel.kind === 'outcome' ? LOOK_AGAIN_MS : []) {
+    if (back?.status === 'canceled' || back?.status === 'filled') break;
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    back = await look();
   }
   if (back && parseAmount(back.filled) > parseAmount(order.filled)) return { kind: 'filled', filled: back.filled };
   if (back?.status === 'filled') return { kind: 'gone' };
