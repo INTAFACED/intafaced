@@ -66,6 +66,11 @@ const hyperliquid = {
     const held = (asset) => plain(balances.find((one) => one.coin === asset)?.total ?? '0');
     return { coin: held(coin), dollars: held('USDC') };
   },
+  /** Every dollar there, on both sides. With a trade open its result is in it. */
+  async dollars(user) {
+    const [{ equity }, { dollars }] = await Promise.all([hyperliquid.account(user), hyperliquid.coins(user, 'USDC')]);
+    return fromUnits(toUnits(equity) + toUnits(dollars));
+  },
   /** The trades of the coin itself, for dollars. Hyperliquid's test network names that market so only for its first coin, PURR. */
   async coinFills(user, coin, since) {
     return (await info({ type: 'userFillsByTime', user, startTime: since }))
@@ -124,6 +129,7 @@ const simulator = {
     const held = (asset) => plain(all.find((one) => one.asset === asset)?.total ?? '0');
     return { coin: held(coin), dollars: held('USDC') };
   },
+  dollars: async (owner) => (await simulator.coins(owner, 'USDC')).dollars,
   async coinFills(owner, coin, since) {
     return (await venueRecord(owner, '/fills', { since: new Date(since).toISOString() })).value
       .filter((f) => f.symbol === `${coin}-USDC`)

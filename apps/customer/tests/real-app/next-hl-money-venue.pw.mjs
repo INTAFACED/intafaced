@@ -19,7 +19,7 @@ const { run, venue, exchange, pace, trader, quiet } = nextOnHyperliquid('hl-mone
 const SCALE = toUnits('1');
 /** The one coin with buyers and sellers on that network every day, and the simulator's own. TEST: a little over the smallest order (10). */
 const { COIN, PAYS, SELLS } = exchange.live ? { COIN: 'PURR', PAYS: '16', SELLS: '3' } : { COIN: 'BTC', PAYS: '200', SELLS: '0.001' };
-/** TEST: the exchange keeps one dollar of a withdrawal. */
+/** TEST: all that leaves trading. What the way there costs is inside it, so less than that is signed. */
 const WITHDRAWN = '1.5';
 
 // Catches: a purchase that buys the future instead of the coin, another size than the review named, a fee that nobody counted, a second
@@ -96,7 +96,7 @@ test('on Hyperliquid’s test network dollars leave trading for the person’s o
   await quiet();
   await openToTrade(page, run.read().person, privateKey);
   const { secret, step } = await enrolOnAccount(page, totp);
-  const inWallet = await chain.inWallet(owner);
+  const [inWallet, inTrading] = [await chain.inWallet(owner), await exchange.dollars(owner)];
 
   await quiet();
   await page.goto('/money');
@@ -131,15 +131,18 @@ test('on Hyperliquid’s test network dollars leave trading for the person’s o
 
   await expect.poll(() => prepared.length, { timeout: 60_000, message: 'the withdrawal was prepared, once' }).toBe(1);
   const { nonce } = (await prepared[0].json()).prepared;
-  const left = async () => sameDecimal((await chain.left(owner, nonce)) ?? '0', WITHDRAWN);
-  await expect.poll(left, { timeout: 120_000, intervals: [2_000, 5_000], message: `${WITHDRAWN} left the exchange` }).toBe(true);
+  const signed = prepared[0].request().postDataJSON().intent.amount;
+  const left = async () => sameDecimal((await chain.left(owner, nonce)) ?? '0', signed);
+  await expect.poll(left, { timeout: 120_000, intervals: [2_000, 5_000], message: `${signed} left the exchange` }).toBe(true);
+  const less = async () => fromUnits(toUnits(inTrading) - toUnits(await exchange.dollars(owner)));
+  await expect.poll(less, { timeout: 60_000, message: 'trading holds that much less, once and with every cost' }).toBe(WITHDRAWN);
   if (!exchange.live) expect((await testVenue('/test/settle-withdrawals', {})).body.settled).toBeGreaterThan(0);
   const arrived = async () => toUnits(await chain.inWallet(owner, nonce)) - toUnits(inWallet);
   await expect
     .poll(async () => (await arrived()) > 0n, { timeout: 300_000, intervals: [5_000], message: 'the withdrawal is in the wallet' })
     .toBe(true);
   const got = await arrived();
-  expect(got, 'no more arrived than left').toBeLessThanOrEqual(toUnits(WITHDRAWN));
+  expect(got, 'no more arrived than left').toBeLessThanOrEqual(toUnits(signed));
   const receipt = page.getByRole('region', { name: 'Move, send, add' });
   await expect(receipt.getByRole('heading', { name: 'Arrived in your wallet', exact: true })).toBeVisible({ timeout: 120_000 });
   const cent = SCALE / 100n;
