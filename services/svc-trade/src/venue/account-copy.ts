@@ -101,6 +101,11 @@ function viewOf({ value }: AsOf<UserVenueAccountCopy>): z.input<typeof accountCo
       positions: copy.positions,
       orders: copy.orders,
       coins: copy.coins,
+      past: copy.past && {
+        ...copy.past,
+        tradesFrom: copy.past.tradesFrom?.toISOString() ?? null,
+        fundingFrom: copy.past.fundingFrom?.toISOString() ?? null,
+      },
     },
   };
 }

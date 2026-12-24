@@ -48,7 +48,9 @@ const ASKED: Record<Entry['kind'], string> = {
   fill: BY_WALLET,
 };
 
-function stateOf(one: Entry, seen: Seen): State {
+function stateOf(one: Entry, seen: Seen, busy: boolean): State {
+  // the press that began it is still at work, and asks the wallet itself
+  if (busy && one.is === 'sign') return 'moving';
   if (one.is === 'confirm' || one.is === 'sign') return 'needs you';
   if (one.is === 'over') return one.back ? 'came back' : 'stopped';
   if (one.is === 'asking') return 'asking';
@@ -85,8 +87,8 @@ function listedAs({ kind, nonce, tx, key }: Entry): string | null {
   if (kind === 'payout') return `spending:${key}`;
   return kind === 'deposit' ? tx && `deposit:${tx}` : null;
 }
-export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null = null): Row {
-  const state = stateOf(one, seen);
+export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null = null, busy = false): Row {
+  const state = stateOf(one, seen, busy);
   const { to, passed } = one;
   const { from: start, to: there, rests: here } = placesOf(one);
   const name = PLACE;
@@ -167,10 +169,12 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
     moving:
       one.is === 'going'
         ? { where: here, words: ASKED[one.kind] }
-        : {
-            where: 'on its way',
-            words: late ? LATE : due === null ? `On its way to ${to === null ? name[there] : them}.` : lands(due, now),
-          },
+        : one.is === 'sign'
+          ? { where: here, words: 'Your wallet is asked to sign it.' }
+          : {
+              where: 'on its way',
+              words: late ? LATE : due === null ? `On its way to ${to === null ? name[there] : them}.` : lands(due, now),
+            },
     asking: { where: 'not known', words: one.kind === 'payout' ? UNANSWERED.replace('the exchange', 'the bank') : UNANSWERED },
     arrived:
       to === null
@@ -220,7 +224,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       now: told[state],
       steps: stepsOf(steps, behind, over),
       expected: state !== 'moving' || one.is !== 'left' ? null : (due ?? (one.takes === null ? null : since + one.takes * 1000)),
-      needs: needsOf(one),
+      needs: state === 'needs you' ? needsOf(one) : null,
       problem: over || state === 'asking' ? one.why : null,
       canStop: state === 'needs you' && !begun(one),
       proof: tx ? { words: one.network ? `On ${one.network}` : 'On the network', value: tx, link: seen.in?.explorerUrl ?? null } : null,

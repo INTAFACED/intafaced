@@ -130,6 +130,15 @@ export const spotConditionalCopy = defineCopy('trade.spot.venue.conditional', {
     other: '{count} conditional orders run under this permission. Revoking cancels them all.',
   },
   'Revoke none': 'No conditional order runs under this permission now.',
+  'Revoke others': {
+    one: 'The same permission runs {count} exit order on your positions. Revoking cancels it too.',
+    other: 'The same permission runs {count} exit orders on your positions. Revoking cancels them too.',
+  },
+  'Revoke waiting': {
+    one: '{count} stop or target of a futures order waits for that order to fill. Without this permission our engine doesn’t set it, so the position can stand without it.',
+    other:
+      '{count} stops and targets of futures orders wait for those orders to fill. Without this permission our engine doesn’t set them, so a position can stand without them.',
+  },
   'Revoke confirm': 'Confirm revoke',
   Failure: 'Failed: {failure}',
   'Cancel reason entry_filled_nothing': 'The entry filled nothing, so no exit was placed.',

@@ -6,10 +6,19 @@ import { all, derive, has, live, map, type Answer, type Get, type Store } from '
 import { allowed, devices, endedAt, happened, hiddenMail, reach, security, standing } from './facts';
 import { createOrders } from './orders';
 import { createReads, type MakeOwn } from './reads';
+import { createWallets, type MadeBefore } from './wallets';
 
 export { createInbox } from './inbox';
 
-export function createPerson(deps: { api: () => ApiClient; userId: Store<string | null>; own: MakeOwn; changed: () => void }): PersonHere {
+export function createPerson(deps: {
+  api: () => ApiClient;
+  userId: Store<string | null>;
+  own: MakeOwn;
+  changed: () => void;
+  /** What our service says about the wallet it made with them, and "look again". */
+  said: Store<Answer<MadeBefore>>;
+  readAgain(): void;
+}): PersonHere {
   const { api, userId, own, changed } = deps;
   const reads = createReads(own, api, () => userId.read());
   const mine = <T>(work: (get: Get) => Answer<T>): Live<T> => live<T>((get) => get(userId) ?? '', work);
@@ -40,6 +49,7 @@ export function createPerson(deps: { api: () => ApiClient; userId: Store<string 
       return 'value' in now ? now.value : null;
     },
   });
+  const wallets = createWallets({ ...deps, mine });
   return {
     me: mine((get) => {
       const id = get(userId) ?? '',
@@ -84,5 +94,9 @@ export function createPerson(deps: { api: () => ApiClient; userId: Store<string 
       })),
     ),
     ...orders,
+    wallets: wallets.wallets,
+    picking: wallets.picking,
+    can: (what) => orders.can(what) || (wallets.does(what) && userId.read() !== null),
+    do: (order) => wallets.order(order) ?? orders.do(order),
   };
 }

@@ -9,10 +9,10 @@ import { VOLUME_DAYS } from './fees.js';
 import { symbolOf, type PracticeMarket } from './market.js';
 
 /** External: the exchange's own numbers of its tokens (its `spotMeta`, read 24 Dec 2026). A name proves nothing there: anybody may take one. */
-const DOLLAR = 0;
+export const DOLLAR = 0;
 const OTHER_DOLLARS: ReadonlySet<number> = new Set([235, 268, 360]);
 /** The same source: coins that stand for one a person can own here, some of them brought in by two different bridges. */
-const OWNABLE: ReadonlyMap<number, string> = new Map([
+export const OWNABLE: ReadonlyMap<number, string> = new Map([
   [150, 'HYPE'],
   [197, 'BTC'],
   [221, 'ETH'],
@@ -196,8 +196,11 @@ export function writeCopy(
   };
 }
 
+/** What came before the copy is kept beside it, once it is read. */
+export type KeptCopy = Omit<AccountCopyMade, 'past'>;
+
 /** What is kept of it with the account: what was copied and what wasn't. */
-export const keptOf = ({ dollars: _now, ...found }: AccountFound, reading: string, copiedAt: Date): AccountCopyMade => ({
+export const keptOf = ({ dollars: _now, ...found }: AccountFound, reading: string, copiedAt: Date): KeptCopy => ({
   ...found,
   reading,
   copiedAt,

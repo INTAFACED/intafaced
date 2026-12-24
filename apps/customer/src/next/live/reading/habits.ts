@@ -317,12 +317,14 @@ const losersLonger: Kind = (past) => {
 
 const PAUSE = 30;
 /** For each trade the one that closed last before it was opened. The facts stand by the time they closed. */
-function before(facts: readonly Fact[]): Map<Fact, Fact> {
+export function before(facts: readonly Fact[]): Map<Fact, Fact> {
   const last = new Map<Fact, Fact>();
   let at = 0;
-  for (const one of [...facts].sort((a, b) => a.from - b.from)) {
+  for (const [place, one] of [...facts.entries()].sort(([, a], [, b]) => a.from - b.from)) {
     while (at < facts.length && facts[at]!.to <= one.from) at += 1;
-    if (at > 0) last.set(one, facts[at - 1]!);
+    // a trade that closed in the moment it was opened is not the one before itself
+    const was = facts[Math.min(at, place) - 1];
+    if (was) last.set(one, was);
   }
   return last;
 }

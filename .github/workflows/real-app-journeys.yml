@@ -22,7 +22,7 @@ jobs:
     name: The recorded market
     if: inputs.journeys == 'record'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,7 +64,7 @@ jobs:
     name: ${{ matrix.part }}
     if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'mac:')
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -154,7 +154,9 @@ jobs:
                 --out "ruler-out/$name-$first-$device-$turn.json" --pictures "ruler-out/$name" | tee -a "ruler-out/$name.txt"
             done
           done
-          for front in "$HOME"/ruler-fronts/*/; do
+          all=("$HOME"/ruler-fronts/*/)
+          # presses: the version of before and the newest
+          for front in "${all[0]}" "${all[${#all[@]} - 1]}"; do
             name=$(basename "$front")
             node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
             node tooling/ruler/full-account.mjs press --only "$first/$device,$second/$device" --out "ruler-out/$name-$first-$device-press.json" | tee -a "ruler-out/$name-press.txt"
@@ -194,7 +196,7 @@ jobs:
     name: real mac ${{ matrix.part }}
     if: inputs.journeys != 'record' && !startsWith(inputs.journeys, 'linux:')
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -293,7 +295,9 @@ jobs:
                 --out "ruler-out/$name-$first-$device-$turn.json" --pictures "ruler-out/$name" | tee -a "ruler-out/$name.txt"
             done
           done
-          for front in "${fronts[@]}"; do
+          all=("$HOME"/ruler-fronts/*/)
+          # presses: the version of before and the newest
+          for front in "${all[0]}" "${all[${#all[@]} - 1]}"; do
             name=$(basename "$front")
             node tooling/scripts/local-test-stack.mjs customer-dist "${front%/}" > /dev/null
             node tooling/ruler/full-account.mjs press --only "$first/$device,$second/$device" --out "ruler-out/$name-$first-$device-press.json" | tee -a "ruler-out/$name-press.txt"

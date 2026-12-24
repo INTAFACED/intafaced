@@ -105,12 +105,14 @@ export interface TillFacts {
   };
   /** How long those blocks take, in seconds. Null: nobody here can say. */
   readonly takes: number | null;
+  /** The seconds until what it pays out lies in the wallet. */
+  readonly mined: number | null;
 }
 type Off = NonNullable<Way['off']>;
 
 export const wayId = (from: 'trading' | 'wallet', coin: string): string =>
   from === 'trading' ? `trading-wallet-${coin}` : `wallet-trading-${coin}`;
-const plus = (a: number | null, b: number | null): number | null => (a === null || b === null ? null : a + b);
+export const plus = (a: number | null, b: number | null): number | null => (a === null || b === null ? null : a + b);
 const UNSAID_FEE: Off = { words: 'What Spending takes for it isn’t known right now, so nothing can move.', until: null };
 
 export const wayToSomebody = (coin: string): string => `trading-somebody-${coin}`;
@@ -227,7 +229,7 @@ export function fromSpending(till: TillFacts, onward: InFacts | null): Way {
     // the bank pays out all of it
     fee: till.fee === null ? null : '0',
     feeWords: onward ? `The network’s own fee is paid in ${onward.gas.coin}, from your wallet` : 'Spending takes nothing for it',
-    takes: onward ? (onward.route.arrivalSeconds ?? null) : null,
+    takes: onward ? plus(till.mined, onward.route.arrivalSeconds ?? null) : till.mined,
     needs: ['signature'],
     legs: onward ? 2 : 1,
     off: till.fee === null ? UNSAID_FEE : dry,

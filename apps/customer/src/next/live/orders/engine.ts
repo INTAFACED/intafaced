@@ -326,6 +326,8 @@ export function createOrders(deps: OrdersDeps) {
         ? { refused: 'next.exchange_away', words: EXCHANGE_AWAY }
         : null;
 
+  /** How many reads of a market are on their way. */
+  const underway = new Map<string, number>();
   /** `glance`: for a figure on a screen. A review and a send never share an answer; the markets of one press do. */
   const read = async (market: string, glance: boolean | Reads = false) => {
     const up = status();
@@ -338,6 +340,7 @@ export function createOrders(deps: OrdersDeps) {
     };
     // The first figures don't wait for what only a review needs.
     const early = (facts: Facts) => (known.get(market)?.owner === owner ? undefined : show(facts));
+    underway.set(market, (underway.get(market) ?? 0) + 1);
     const answer = await readFacts(
       {
         ...(glance === true ? { venue: once(venue(), owner), api: once(api(), owner) } : glance || { venue: venue(), api: api() }),
@@ -347,7 +350,7 @@ export function createOrders(deps: OrdersDeps) {
       },
       market,
       early,
-    );
+    ).finally(() => underway.set(market, underway.get(market)! - 1));
     if (answer.ok) show(answer.facts);
     return answer;
   };
@@ -1554,6 +1557,8 @@ export function createOrders(deps: OrdersDeps) {
     front: (market: string) => void (fronts = market),
     preview,
     previewAt,
+    /** Its first figures are on their way, so a preview has none yet. Without a wallet, or after a read that failed, this is false. */
+    reads: (market: string): boolean => lastOf(market) === null && (underway.get(market) ?? 0) > 0,
     /** Whoever asks always gets an answer. A review sends nothing, so when it breaks nothing went out. */
     review: (asked: Draft): Promise<Reviewed | Refused> =>
       review(asked).catch(() => ({ refused: 'next.failed', words: 'That went wrong. Nothing was sent.' })),

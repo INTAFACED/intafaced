@@ -2,6 +2,7 @@ import { isPractice } from '../../../shared/practice';
 import type { ApiResult } from '../../../shared/api';
 import type { VenueApi } from '../venue-api';
 import { unpack } from './code';
+import { readIdea, tradeOf } from './idea';
 import { lookUp, type SharedTrade } from './record';
 
 /** What stands behind a link right now. */
@@ -23,7 +24,7 @@ export type Found =
 const KEPT = /^p[\w-]{22}$/;
 
 /** Whether a link can point at a trade at all. */
-export const isLink = (code: string): boolean => KEPT.test(code) || unpack(code) !== null;
+export const isLink = (code: string): boolean => KEPT.test(code) || readIdea(code) !== null || unpack(code) !== null;
 
 export const isMine = (found: Extract<Found, { is: 'trade' }>, address: string | null): boolean =>
   found.own || (found.owner !== null && found.owner === address?.toLowerCase());
@@ -40,6 +41,9 @@ export async function foundOf(
     if (!now.ok) return now;
     return found(now.data.is === 'trade' ? { ...now.data, owner: null } : now.data);
   }
+  // One that names nobody says all of it itself, so nobody's record is asked for.
+  const idea = readIdea(code);
+  if (idea) return found({ is: 'trade', trade: tradeOf(idea), own: false, owner: null, gotOut: false });
   const claim = unpack(code);
   if (claim === null) return found({ is: 'not_on_record' });
   if (claim.venue !== here) return found({ is: isPractice() ? 'old_network' : 'elsewhere' });

@@ -5,13 +5,16 @@ import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { chainUsd, mineBlocks } from './chain-node.mjs';
 import { test, expect, devices } from './journey.mjs';
 import { signIn } from './desk.mjs';
-import { api, restartWithSetting, toUnits } from './stack.mjs';
+import { api, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
 import { installTestWallet } from './test-wallet.mjs';
 import { venueInfo, venueRecord } from './venue.mjs';
-import { expectFront } from './next-front.mjs';
+import { CHOOSE, chooseWallet, expectFront, openWallet, signInThere } from './next-front.mjs';
 import { nextVenue, wallet, START, FRONT } from './next-venue.mjs';
 import { afterClosing } from './next-balances.mjs';
 
+import { coinsOnRecord } from './next-coins.mjs';
+// Unread notices also belong to the button. Check the whole handle separately.
+const namedAccount = (page, handle) => page.getByRole('button').filter({ has: page.getByText(handle, { exact: true }) });
 const phone = devices['iPhone 15'];
 test.use({ ...phone, viewport: { width: 393, height: 852 }, browserName: 'webkit', channel: '', launchOptions: {} });
 const run = nextVenue('phone');
@@ -24,8 +27,8 @@ const coin = async (page) => {
   await button(page.getByRole('region', { name: 'Markets', exact: true }), /^(Bitcoin|BTC)\b/).tap({ timeout: 30_000 });
 };
 
-async function allow(sheet, until, asked) {
-  const names = ['Open your wallet', 'Allow trading', 'Agree to the fee', 'Allow stops'];
+async function allow(sheet, until, asked, browserWallet) {
+  const names = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
   const next = async () => {
     if ((await until.isVisible()) && (await until.isEnabled())) return 'ready';
     for (const name of names) {
@@ -45,11 +48,31 @@ async function allow(sheet, until, asked) {
     if (choice === 'ready') return;
     const grant = button(sheet, choice);
     // A late reply may replace the prompt as it scrolls into view. Only count a tap that was delivered.
+    const before = browserWallet?.requests.length;
     try {
+      // The action bar changes in place as the sheet scrolls. Check actionability without sending a touch.
+      await grant.tap({ trial: true, timeout: 5000 });
       await grant.tap({ timeout: 5000 });
       asked.add(choice);
     } catch (e) {
-      if ((await grant.isVisible()) || (await next()) === null) throw e;
+      // On a slow machine what follows a prompt that is gone comes after more than one look: the page still reads. It has to come, or
+      // this is the failure of the tap.
+      const follows = async () => !(await grant.isVisible()) && (await next()) !== null;
+      await expect
+        .poll(follows, { timeout: 30_000 })
+        .toBe(true)
+        .catch(() => {
+          throw e;
+        });
+      // Only a tap that was performed counts: then a second prompt for the same permission fails.
+      if (!/performing tap action/.test(e.message)) continue;
+      asked.add(choice);
+    }
+    if (choice === CHOOSE) await chooseWallet(until.page(), 'tap');
+    if (choice === 'Agree to the fee' && browserWallet) {
+      await expect
+        .poll(() => browserWallet.requests.length, { timeout: 30_000, message: 'The fee prompt reaches the wallet exactly once' })
+        .toBe(before + 1);
     }
   }
   throw new Error('trading permission did not settle');
@@ -60,14 +83,14 @@ test('on the phone a short keeps its stop and target until closed and the three 
   page.setDefaultTimeout(30_000);
   const { privateKey, owner } = await wallet('BTC-PERP');
   const { chainId } = await venueInfo();
-  await installTestWallet(page, { privateKey, chainId });
+  const browserWallet = await installTestWallet(page, { privateKey, chainId });
   const { listed } = run.read();
   await signIn(page, listed, '/verification');
   await page.goto('/home');
   await expectFront(page, 'next');
-  await expect(button(page, listed.handle)).toBeVisible({ timeout: 30_000 });
+  await expect(namedAccount(page, listed.handle)).toBeVisible({ timeout: 30_000 });
   await page.reload();
-  await expect(button(page, listed.handle)).toBeVisible({ timeout: 30_000 });
+  await expect(namedAccount(page, listed.handle)).toBeVisible({ timeout: 30_000 });
   await coin(page);
   await button(page, 'Short').tap({ timeout: 30_000 });
   const field = (name) => page.getByRole('textbox', { name });
@@ -77,10 +100,10 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await field('Target, a price').blur();
   const asked = new Set();
   const review = button(page, 'Review');
-  await allow(page.getByRole('dialog', { name: 'Short Bitcoin', exact: true }), review, asked);
+  await allow(page.getByRole('dialog', { name: 'Short Bitcoin', exact: true }), review, asked, browserWallet);
   await review.tap();
   const hold = button(page, /^Hold to short BTC$/i);
-  await allow(page.getByRole('dialog', { name: 'Short BTC', exact: true }), hold, asked);
+  await allow(page.getByRole('dialog', { name: 'Short BTC', exact: true }), hold, asked, browserWallet);
   const sheet = page.getByRole('dialog').filter({ has: hold });
   await expect(sheet.getByText(/^Stop at 62,000/)).toBeVisible();
   await expect(sheet.getByText(/^Target at 57,000/)).toBeVisible();
@@ -117,6 +140,61 @@ test('on the phone a short keeps its stop and target until closed and the three 
   await expect.poll(() => record('/open-orders'), { timeout: 30_000 }).toEqual([]);
   await afterClosing(page, owner, START, true);
   expect(await entries()).toBe(1);
+});
+
+async function openAtHome(page) {
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await openWallet(page, 'tap');
+  await expect(page.getByRole('region', { name: 'What you own' }).getByText('Dollars in trading', { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+// Catches a phone sale reducing a future or selling the whole coin balance instead of the quantity in the sheet.
+test('on the phone a coin stays in trading and only the part reviewed is sold', async ({ page }) => {
+  test.setTimeout(300_000);
+  page.setDefaultTimeout(30_000);
+  const { privateKey, owner } = await wallet('BTC-PERP');
+  const browserWallet = await installTestWallet(page, { privateKey, chainId: (await venueInfo()).chainId });
+  const { listed } = run.read();
+  restartWithSetting('identity', FRONT, 'everyone');
+  // First visit records the new front. Keep that preference and expire just the session.
+  await signIn(page, listed, '/verification');
+  await page.goto('/home');
+  await expectFront(page, 'next');
+  await signOutBrowser(page.context());
+  await page.goto('/login?redirect=/home');
+  await expectFront(page, 'next');
+  await signInThere(page, listed);
+  await expect(namedAccount(page, listed.handle)).toBeVisible({ timeout: 30_000 });
+  await openAtHome(page);
+  await coinsOnRecord(
+    page,
+    owner,
+    async (buy, typed) => {
+      await coin(page);
+      const side = buy ? 'Buy' : 'Sell';
+      await button(page.getByRole('dialog', { name: 'Bitcoin', exact: true }), side).tap();
+      const form = page.getByRole('dialog', { name: side + ' Bitcoin', exact: true });
+      const amount = form.getByRole('textbox', { name: buy ? /^You pay/ : /^You sell/ });
+      await amount.fill(typed);
+      await amount.blur();
+      const asked = new Set();
+      const review = button(form, 'Review');
+      await allow(form, review, asked, browserWallet);
+      await review.tap();
+      const sheet = page.getByRole('dialog', { name: buy ? 'Buy BTC' : 'Sell part of your BTC', exact: true });
+      const hold = button(sheet, buy ? /^Hold to buy BTC$/i : /^Hold to sell part of your BTC$/i);
+      await allow(sheet, hold, asked, browserWallet);
+      return { hold, size: sheet.getByText('Size', { exact: true }).locator('..').locator('b') };
+    },
+    async () => {
+      await page.goto('/home');
+      return (owned, shown) => owned.getByText(shown + ' BTC', { exact: true });
+    },
+    '0.000001',
+  );
 });
 
 // Catches a phone review hiding the withdrawal fee, or a deposit leaving the wallet twice while waiting for its receipt.
@@ -166,12 +244,7 @@ test('the phone adds dollars to trading and withdraws to the same wallet once wi
     const sheet = page.getByRole('dialog').filter({ has: page.getByText('It arrived', { exact: true }) });
     await expect(fact(sheet, 'Arrived').getByText(amount, { exact: true })).toHaveText(amount, wait);
   };
-  await page.goto('/home');
-  await expectFront(page, 'next');
-  await page.getByRole('button', { name: /^Open your wallet/ }).tap();
-  await expect(page.getByRole('region', { name: 'What you own' }).getByText('Dollars in trading', { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await openAtHome(page);
   await money('$1,000.00');
   await choose(true);
   await expect.poll(() => browserWallet.sends[0]?.hash, wait).toBeTruthy();

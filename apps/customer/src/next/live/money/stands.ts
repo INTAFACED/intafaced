@@ -13,7 +13,10 @@ function kept<T>(now: Answer<T>, was: Answer<T> | null, forMs = STANDS_MS): Answ
   return !has(now) && was && has(was) && Date.now() - was.at < forMs ? { ...was, late: true } : now;
 }
 
-/** The same object where every place that had answered still does. */
+/**
+ * The same object where every place that had answered still does. What was on its way between two of them isn't kept: it could have arrived since, and
+ * would stand there twice.
+ */
 function filled(now: Seen, was: Seen): Seen {
   const silent = now.wallet.some((one) => !has(one.coins));
   const before = !silent
@@ -27,34 +30,40 @@ function filled(now: Seen, was: Seen): Seen {
   wallet.push(...before.filter((last) => !now.wallet.some((one) => one.chainId === last.chainId)));
   const trading = kept(now.trading, was.trading, Infinity);
   const spending = now.spending && kept(now.spending, was.spending);
-  // beside a trading account that answers it could lie there already, and would stand there twice
-  const between = trading === now.trading ? now.between : kept(now.between, was.between);
   const same =
     trading === now.trading &&
     spending === now.spending &&
-    between === now.between &&
     wallet.length === now.wallet.length &&
     wallet.every((one, i) => one === now.wallet[i]);
-  return same ? now : { ...now, trading, spending, between, wallet };
+  return same ? now : { ...now, trading, spending, wallet };
 }
 
-const PLACE = /^(trading|spending|between)$|^wallet-/;
+const PLACE = /^(trading|spending)$|^wallet-/;
+interface Last {
+  readonly whose: string;
+  readonly seen: Seen;
+  readonly whole: { readonly everything: Dec | null; readonly at: Time };
+  /** When something was last said to be on its way. Null: nothing was. */
+  readonly way: Time | null;
+}
 
 /** Remembers for one person at a time: whoever comes next begins with nothing. */
 export function createStands(): (whose: string, now: Answer<Seen>) => Answer<Have> {
-  let last: { readonly whose: string; readonly seen: Seen; readonly whole: { readonly everything: Dec | null; readonly at: Time } } | null =
-    null;
+  let last: Last | null = null;
   return (whose, now) => {
     if (last?.whose !== whose) last = null;
     if (!has(now)) return now;
     const seen = last ? filled(now.value, last.seen) : now.value;
     const have = haveOf(seen, now.at);
-    if (!last || seen === now.value) {
-      last = { whose, seen, whole: { everything: have.everything, at: now.at } };
+    const { between } = now.value;
+    const lately = last && last.way !== null && Date.now() - last.way < STANDS_MS ? last.way : null;
+    const way = !has(between) ? lately : between.value.length > 0 ? between.at : null;
+    if (!last || (seen === now.value && (has(between) || way === null))) {
+      last = { whose, seen, whole: { everything: have.everything, at: now.at }, way };
       return { ...now, value: have };
     }
     const { whole } = last;
-    last = { whose, seen, whole };
+    last = { whose, seen, whole, way };
     const lost = haveOf(now.value, now.at).gaps.filter((one) => PLACE.test(one.id) && !have.gaps.some((other) => other.id === one.id));
     const value: Have = {
       ...have,

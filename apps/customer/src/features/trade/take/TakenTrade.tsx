@@ -27,6 +27,7 @@ import { venueCopy } from '../venue/venue-copy';
 import { moneyUnit } from '../venue/venue-fill-result';
 import { onStep, sumDecimals, type VenueMarket } from '../venue-api';
 import { foundOf, isLink, isMine, type Found } from './found';
+import { readIdea } from './idea';
 import { samePlace, termsOf, type BestRead } from './plan';
 import type { SharedTrade } from './record';
 import { takeCopy } from './take-copy';
@@ -42,6 +43,8 @@ export function TakenTrade({ code, parts }: { code: string; parts: Parts }) {
   const step = usePublicStep();
   // The mark the desk's own order review carries: with it both windows take the review's look.
   const summit = useSummit() || undefined;
+  // Somebody's record is for who signed in. A link that names nobody has nothing to hide, so everybody sees what it says.
+  const plain = readIdea(code) !== null;
   // The one thing to press stays in view under a long trade on a phone.
   const [foot, setFoot] = useState<HTMLElement | null>(null);
   return (
@@ -58,13 +61,10 @@ export function TakenTrade({ code, parts }: { code: string; parts: Parts }) {
       <div className="lt-stack" data-order-first={summit}>
         {!isLink(code) ? (
           <Said title={t('Not on record')} why={t('Not on record why')} />
+        ) : plain ? (
+          <Checked key={code} code={code} parts={parts} foot={foot} />
         ) : step === 'sign-in' ? (
-          <div className="lt-stack">
-            <p>{t('Sign in why')}</p>
-            <ButtonLink tone="primary" href={`/login?redirect=${encodeURIComponent('/trade/futures')}`}>
-              {t('Sign in')}
-            </ButtonLink>
-          </div>
+          <SignIn why={t('Sign in why')} />
         ) : step !== null ? (
           parts.nextStep
         ) : (
@@ -72,6 +72,18 @@ export function TakenTrade({ code, parts }: { code: string; parts: Parts }) {
         )}
       </div>
     </Sheet>
+  );
+}
+
+function SignIn({ why }: { why: string }) {
+  const { t } = takeCopy.useCopy();
+  return (
+    <div className="lt-stack">
+      <p>{why}</p>
+      <ButtonLink tone="primary" href={`/login?redirect=${encodeURIComponent('/trade/futures')}`}>
+        {t('Sign in')}
+      </ButtonLink>
+    </div>
   );
 }
 
@@ -131,11 +143,17 @@ function Shown({
 }) {
   const { t } = takeCopy.useCopy();
   const best = useVenueBest(market.symbol);
+  const step = usePublicStep();
   const { trade } = found;
+  const plain = readIdea(code) !== null;
   return (
     <>
-      <Theirs found={found} market={market} best={best.data} />
-      {trade.closedAt !== null ? null : isMine(found, parts.owner) ? (
+      <Theirs found={found} market={market} best={best.data} reading={best.data === null && best.failure === null} plain={plain} />
+      {trade.closedAt !== null ? null : step === 'sign-in' ? (
+        <SignIn why={t('Sign in to take')} />
+      ) : step !== null ? (
+        parts.nextStep
+      ) : isMine(found, parts.owner) ? (
         <p className="lt-hint">{t('Own')}</p>
       ) : parts.owner === null ? (
         parts.nextStep
@@ -143,6 +161,7 @@ function Shown({
         <Mine
           code={code}
           trade={trade}
+          plain={plain}
           market={market}
           best={best.data}
           bestFailed={best.failure !== null}
@@ -156,7 +175,20 @@ function Shown({
   );
 }
 
-function Theirs({ found, market, best }: { found: FoundTrade; market: VenueMarket; best: BestRead | null }) {
+/** `plain`: the link holds only prices, so nobody knows its size, when it was opened, or whether it still is. */
+function Theirs({
+  found,
+  market,
+  best,
+  reading,
+  plain,
+}: {
+  found: FoundTrade;
+  market: VenueMarket;
+  best: BestRead | null;
+  reading: boolean;
+  plain: boolean;
+}) {
   const { trade } = found;
   const { t } = takeCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -173,15 +205,24 @@ function Theirs({ found, market, best }: { found: FoundTrade; market: VenueMarke
   const soFar = at === null ? null : ratio(long ? sub(at, entry) : sub(entry, at), entry);
   const open = trade.closedAt === null;
   const rows: KeyValueRow[] = [
-    { label: t('Opened'), value: time(trade.openedAt) },
-    { label: t('Size'), value: amount(trade.size) },
+    ...(plain
+      ? []
+      : [
+          { label: t('Opened'), value: time(trade.openedAt) },
+          { label: t('Size'), value: amount(trade.size) },
+        ]),
     { label: t('Entry'), value: price(trade.entry) },
     ...(open
       ? [
-          { label: t('Price now'), value: now === null ? t('Price unread') : price(now) },
+          { label: t('Price now'), value: now !== null ? price(now) : reading ? '…' : t('Price unread') },
           ...(soFar === null ? [] : [{ label: t('Before fees'), value: fmtPct(str(soFar)) }]),
-          { label: t('Stop'), value: trade.stop ? `${price(trade.stop.price)}${trade.stop.late ? ` · ${late}` : ''}` : t('No stop') },
-          { label: t('Target'), value: trade.target ? price(trade.target) : t('No target') },
+          {
+            label: t('Stop'),
+            value: trade.stop
+              ? `${price(trade.stop.price)}${trade.stop.late ? ` · ${late}` : ''}`
+              : t(plain ? 'No stop in link' : 'No stop'),
+          },
+          { label: t('Target'), value: trade.target ? price(trade.target) : t(plain ? 'No target in link' : 'No target') },
         ]
       : [
           { label: t('Closed'), value: time(trade.closedAt!) },
@@ -195,6 +236,7 @@ function Theirs({ found, market, best }: { found: FoundTrade; market: VenueMarke
         {t('Their trade')}: {word(v, 'side', trade.side)} {deskName(market.symbol)}
       </h3>
       <KeyValue rows={rows} label={t('Their trade')} />
+      {plain ? <p className="lt-note">{t('Only prices')}</p> : null}
       {trade.stop?.part ? (
         <p className="lt-note">{t('Stop part', { covers: displayAmount(trade.stop.part.covers), of: amount(trade.stop.part.of) })}</p>
       ) : null}
@@ -232,6 +274,7 @@ function planOf(trade: SharedTrade, { risk, ownStop }: Terms, market: VenueMarke
 function Mine({
   code,
   trade,
+  plain,
   market,
   best,
   bestFailed,
@@ -242,6 +285,7 @@ function Mine({
 }: {
   code: string;
   trade: SharedTrade;
+  plain: boolean;
   market: VenueMarket;
   best: BestRead | null;
   bestFailed: boolean;
@@ -370,7 +414,7 @@ function Mine({
       <h3 className="lt-panel-title">{t('Your trade')}</h3>
       {trade.stop === null ? (
         <>
-          <p className="lt-note">{t('No stop said')}</p>
+          <p className="lt-note">{t(plain ? 'No stop came' : 'No stop said')}</p>
           <DecimalInput
             label={t('Own stop')}
             value={terms.ownStop}

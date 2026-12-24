@@ -1,7 +1,7 @@
 import { expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { toUnits } from './stack.mjs';
-import { installTestWallet } from './test-wallet.mjs';
+import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
 import { testVenueMinuteHasRoom, venueInfo } from './venue.mjs';
 
 // Where a person presses and reads in the new front (apps/customer/src/next), each thing once. A new screen changes this file and
@@ -55,6 +55,24 @@ export async function signInThere(page, { email, password }) {
 /** Presses what the new front offers a visitor for signing in. */
 export const goToSignIn = (page) => page.getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 
+/** The press that opens a wallet. The first time on a device it asks which one, unless we made them one. */
+export const walletPress = (within) => within.getByRole('button', { name: /^(Open|Choose) your wallet/ }).first();
+export const CHOOSE = 'Choose your wallet';
+/** Says on the wallet card that they trade with the wallet in their own browser. */
+export async function chooseWallet(page, how = 'click') {
+  const card = page.getByRole('dialog', { name: /^(A wallet of your own|Your wallet)$/ });
+  await card.getByRole('button', { name: new RegExp(`^${TEST_WALLET.name}\\b`) })[how]({ timeout: 30_000 });
+  await expect(card, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
+}
+/** Opens the wallet from wherever the page asks for it. */
+export async function openWallet(page, how = 'click') {
+  const press = walletPress(page);
+  await expect(press).toBeVisible({ timeout: 30_000 });
+  const asks = (await press.and(page.getByRole('button', { name: new RegExp(`^${CHOOSE}`) })).count()) > 0;
+  await press[how]({ timeout: 30_000 });
+  if (asks) await chooseWallet(page, how);
+}
+
 /** Room for a whole step: it opens the desk, looks at the money and comes back. The heaviest one spent 7,900 of the TEST venue's 20,000. */
 const STEP_WEIGHT = 10_000;
 const ticket = (page) => page.getByRole('form', { name: /^Order for / });
@@ -99,6 +117,7 @@ export async function readyToTrade(page) {
     expect(granted.has(words), 'a permission granted in this tab is not asked twice').toBe(false);
     granted.add(words);
     await next.click();
+    if (words.startsWith(CHOOSE)) await chooseWallet(page);
     await expect(next.filter({ hasText: words }), `"${words}" is done`).toHaveCount(0, { timeout: 30_000 });
   }
   throw new Error(`the new front still asks for something before this person can trade: ${await ticket(page).innerText()}`);

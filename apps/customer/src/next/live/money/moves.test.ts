@@ -260,12 +260,13 @@ describe('the ways money can go', () => {
   it('knows the way into Spending, with both fees', () => {
     const bank = { label: 'the partner', leaves: [] };
     const id = 'trading-spending-USDC';
-    expect(way(ways({ spending: bank, into: { chainId: 1, fee: '0.5', asset: 'USDC' } }), id)).toMatchObject({
+    expect(way(ways({ spending: bank, into: { chainId: 1, fee: '0.5', asset: 'USDC', takes: 60, mined: 5 } }), id)).toMatchObject({
       fee: '1.75',
+      takes: 80,
       least: '1.76',
       off: null,
     });
-    expect(way(ways({ spending: bank, into: { chainId: 1, fee: null, asset: 'USDC' } }), id)).toMatchObject({
+    expect(way(ways({ spending: bank, into: { chainId: 1, fee: null, asset: 'USDC', takes: null, mined: null } }), id)).toMatchObject({
       fee: null,
       least: null,
       feeWords: expect.stringContaining('isn’t known'),

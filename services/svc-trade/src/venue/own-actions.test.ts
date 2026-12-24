@@ -61,7 +61,8 @@ async function book() {
     if (outcome) await store.recordOutcome(who, key, outcome, at(minute));
     return key;
   };
-  const read = (userId = ME, since = at(0)) => readOwnActions(store, { userId, account, symbol: 'BTC-PERP', since }, at(59));
+  const read = (userId = ME, since = at(0), until: Date | null = null) =>
+    readOwnActions(store, { userId, account, symbol: 'BTC-PERP', since, until }, at(59));
   return { store, signed, read };
 }
 
@@ -107,6 +108,7 @@ describe('everything one person signed in one market', () => {
     expect((await read()).actions).toHaveLength(1);
     expect((await read('person-2')).actions).toEqual([]);
     expect((await read(ME, at(2))).actions).toEqual([]);
+    expect((await read(ME, at(0), at(0))).actions).toEqual([]);
   });
 
   it('never calls an order accepted whose own answer is missing', async () => {

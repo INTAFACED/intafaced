@@ -19,6 +19,7 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createDaily } from './daily';
+import { createDeal } from './deal';
 import { keeper } from './kept';
 import { createLists, readLists } from './lists';
 import * as market from './market';
@@ -41,7 +42,7 @@ import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
 import { createRisk } from './risk';
 import { createSay, seenNow, type SayDeps } from './say';
-import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
+import { api, firstStep, madeWallet, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
 import { derive, LOADING, map, perKey, type Answer } from './store';
 import { records } from './records';
@@ -102,8 +103,19 @@ const who: Live<Who> = derive((get): Known<Who> => {
   if (!('value' in now) || now.value.as === 'visitor' || get(firstStep) === 'verify') return now;
   const { status, address } = get(walletNow);
   if (status !== 'connected') {
-    const one = status === 'disconnected' ? suggested(get) : null;
-    if (!one) return now;
+    if (status !== 'disconnected') return now;
+    const one = suggested(get);
+    if (one === 'choose') {
+      const { wallets } = get(walletNow);
+      return {
+        ...now,
+        value: {
+          ...now.value,
+          blocked: wallets.length > 0 ? 'Say which wallet you trade with.' : 'You have no wallet yet.',
+          next: { words: wallets.length > 0 ? 'Choose your wallet' : 'Make your wallet', wallet: true, start: () => take(connect) },
+        },
+      };
+    }
     if (one === 'unread') return { ...now, value: { ...now.value, blocked: 'Still looking for your wallet.' } };
     return {
       ...now,
@@ -137,7 +149,7 @@ const opensFirst = (said: Preview): Preview => {
   const now = who.read();
   const next = 'value' in now && now.value.next?.wallet ? now.value.next : null;
   if (!next || !said.problems.some((one) => one.weight === 'stops')) return said;
-  const words = 'Your wallet is not open in this tab yet.';
+  const words = ('value' in now && now.value.blocked) || 'Your wallet is not open in this tab yet.';
   return { ...said, problems: [{ field: 'account', words, weight: 'stops', next }] };
 };
 
@@ -178,6 +190,7 @@ const typed: SayDeps = {
     return 'value' in now ? now.value : null;
   },
   preview: orders.preview,
+  reads: orders.reads,
 };
 const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
 const counted = derive((get): Counted | null => {
@@ -364,6 +377,7 @@ const plug: Plug = {
   fills: account.fills,
   trades,
   records,
+  deal: createDeal(orders),
   past: account.past,
   events: account.events,
   dangers: risk.dangers,
@@ -396,6 +410,12 @@ const plug: Plug = {
     userId,
     own,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
+    said: derive((get) => {
+      const user = get(userId);
+      const now = user === null ? null : get(madeWallet(user));
+      return now ? map(told(now, 'Your wallet can’t be read right now.'), ({ value }) => value) : LOADING;
+    }),
+    readAgain: () => reloadVenueReads(`next-made-wallet:${userId.read()}`),
   }),
   rest: { ...createRest(trades, orders.preview), ...ownRules },
   review: (draft) => (coins.isMine(draft) ? coins.review(draft) : lasting.beside(draft, waiting.review(draft))),

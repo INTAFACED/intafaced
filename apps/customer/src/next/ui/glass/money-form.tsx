@@ -37,7 +37,7 @@ import { Hold } from './hold.tsx';
 import { Lens } from './parts.tsx';
 import { sign } from './signs.ts';
 import { useGoing } from './stage-parts.tsx';
-import { useOn } from '../columns/kept.ts';
+import { useOn, useStill } from '../columns/kept.ts';
 
 export const NAME: Record<Where, string> = { trading: 'Trading', wallet: 'Your wallet', spending: 'Spending' };
 export const SIGN: Record<Where, string> = { trading: 'chart', wallet: 'wallet', spending: 'card' };
@@ -145,13 +145,15 @@ function Lands({
   d,
   v,
   sure,
+  still = false,
 }: {
   d: { asset: string; from: Where; to: Where | null };
   v: MoneyPreview | null;
   sure?: boolean;
+  /** It is on its way: what lies there now has it inside already, and it would be counted twice. */ still?: boolean;
 }): JSX.Element | null {
   const plug = usePlug(),
-    all = useKnown(plug.holdings);
+    all = useStill(useKnown(plug.holdings), still);
   if (!all) return null;
   const line = (where: Where, side: 'from' | 'to'): JSX.Element | null => {
     if (where === 'trading') {
@@ -849,7 +851,12 @@ export function Review({ draft }: { draft: MoneyDraft }): JSX.Element {
           </Fact>
           {v.takes ? <Fact name="Takes about">{v.takes < 90 ? `${v.takes} seconds` : `${Math.round(v.takes / 60)} minutes`}</Fact> : null}
           {draft.do === 'send' && v.way?.network ? <Fact name="It goes as">{`${v.way.asset} on ${v.way.network}`}</Fact> : null}
-          <Lands sure d={{ asset: draft.asset, from: draft.from, to: draft.do === 'move' ? draft.to : null }} v={v} />
+          <Lands
+            sure
+            still={state !== 'read'}
+            d={{ asset: draft.asset, from: draft.from, to: draft.do === 'move' ? draft.to : null }}
+            v={v}
+          />
           {v.risk?.after && m ? (
             <Fact name={`${m.base} liquidation moves to`}>
               <i>{priced(m, v.risk.before)}</i> {priced(m, v.risk.after)}

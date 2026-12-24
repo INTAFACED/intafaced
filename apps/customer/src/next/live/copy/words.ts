@@ -2,7 +2,8 @@
 import type { z } from 'zod';
 import type { ACCOUNT_COPY_BOOKS, accountCopyViewSchema } from '@intafaced/contracts/trade-account-copy-procedures';
 import { sign } from '../../base/dec.ts';
-import type { Book, CopyFailed, NotTheSame } from '../../plug/copy.ts';
+import { dayIn, monthShort, yearOf } from '../../base/shared.ts';
+import type { Book, CopiedPast, CopyFailed, NotTheSame } from '../../plug/copy.ts';
 import { cents, coinOf, shown } from '../orders/words';
 
 export type View = z.output<typeof accountCopyViewSchema>;
@@ -102,3 +103,24 @@ export function bookOf({ id, worth, trades, markets, noStop }: z.output<(typeof 
   const words = `${trades} open: ${markets.slice(0, NAMED).map(coinOf).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
   return { id, words, worth, trades, markets, noStop };
 }
+
+type Past = NonNullable<NonNullable<View['copy']>['past']>;
+/** The day where the person is: "29 Oct", and the year when it isn't this one. */
+const day = (at: string): string => {
+  const [when, now] = [Date.parse(at), Date.now()];
+  const year = yearOf(when, 'device');
+  return `${Number(dayIn(when, 'device').slice(8))} ${monthShort(when, 'device')}${year === yearOf(now, 'device') ? '' : ` ${year}`}`;
+};
+function pastWords({ state, trades, tradesFrom, left }: Past): string {
+  if (state === 'coming') return 'Its past trades are still being read.';
+  if (state === 'missing') return 'Hyperliquid didn’t give its past trades.';
+  const since = tradesFrom === null ? '' : `, from ${day(tradesFrom)} on`;
+  const more = left === 0 ? '' : ` ${shown(String(left))} in coins we don’t have yet didn’t.`;
+  return `${trades === 0 ? 'No past trade' : counted(trades, 'past trade')} came along${since}.${more}`;
+}
+export const pastOf = (past: Past): CopiedPast => ({
+  state: past.state,
+  trades: past.trades,
+  from: past.tradesFrom === null ? null : Date.parse(past.tradesFrom),
+  words: pastWords(past),
+});

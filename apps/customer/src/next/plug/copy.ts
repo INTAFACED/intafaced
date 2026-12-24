@@ -134,11 +134,24 @@ export type CopyFailed =
   /** We couldn't ask our own server. */
   | 'not sent';
 
+/** What happened on that account before the copy: Activity, Money and the line of what it was worth hold it too, once it is `here`. */
+export interface CopiedPast {
+  /** It is read behind the copy, some seconds later. `missing`: Hyperliquid didn't give it. */
+  readonly state: 'coming' | 'here' | 'missing';
+  readonly trades: number;
+  /** From here on no trade is missing. Null: there never was an older one, or it isn't here. */
+  readonly from: Time | null;
+  /** The whole sentence: "1,612 past trades came along, from 29 Oct on." */
+  readonly words: string;
+}
+
 export type Copied = Omit<Found, 'dollars' | 'trades' | 'orders' | 'coins'> & {
   readonly copied: Time;
   readonly trades: number;
   readonly orders: number;
   readonly coins: number;
+  /** Null for a borrowed book: what its owner did before is nobody's past here. */
+  readonly past: CopiedPast | null;
 };
 
 /** A real, live book from the public chain, for whoever has no address at hand. */

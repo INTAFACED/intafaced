@@ -76,6 +76,19 @@ test("planted: a journey that leaves order 1 needs the decision, because its wal
   }
 });
 
+test('planted: a journey newly marked as after the launch needs the decision; one that already is does not', async () => {
+  const first = JOURNEYS.find((j) => j.order === 1 && !j.after).id;
+  const head = copy();
+  const own = head.find((x) => x.id === first);
+  own.after = 'launch';
+  const v = await verdict(head);
+  assert.deepEqual([v.ok, v.lines[0].startsWith(`${first} is marked as after the launch`)], [false, true]);
+  assert.ok((await verdict(head, `Journey-retired: ${first} (decision project-state#5610)`)).ok);
+  assert.ok((await judge({ base: head, head, body: '' })).ok);
+  own.after = 'later';
+  assert.equal((await judge({ base: head, head, body: '' })).ok, false, 'a mark nobody reads');
+});
+
 test('planted: a retirement line without a decision fails; with an OWNER number or a decision PR it passes', async () => {
   const head = withoutStep();
   const step = `${target.id} #${target.steps.at(-1).n}`;

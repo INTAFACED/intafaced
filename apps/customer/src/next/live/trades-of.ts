@@ -19,6 +19,19 @@ export interface Step {
   readonly before: Scaled;
   readonly price: Scaled;
   readonly adds: boolean;
+  /** This step's own part of the fill's fee. */
+  readonly fee: Scaled;
+  /** What it made by closing, before its fee. Null: it closed nothing, or the exchange doesn't say. */
+  readonly made: Scaled | null;
+}
+/** A trade that is open: everything since it was flat. `closed` less `fees` plus `funding` is what it made so far, without what is still open. */
+export interface Running {
+  readonly market: string;
+  readonly side: 'long' | 'short';
+  readonly closed: Scaled;
+  readonly fees: Scaled;
+  readonly funding: Scaled;
+  readonly steps: readonly Step[];
 }
 /** A trade with what its result is made of: `closed` less `fees` plus `funding` is `trade.result`. */
 export interface Ended {
@@ -160,9 +173,10 @@ function endedOf(market: string, open: Open, last: VenueFill, fundingIn: (from: 
 export function walked(
   fills: readonly VenueFill[],
   payments: readonly VenueFundingPayment[],
-): { readonly ended: readonly Ended[]; readonly untold: readonly Untold[] } {
+): { readonly ended: readonly Ended[]; readonly running: readonly Running[]; readonly untold: readonly Untold[] } {
   const paid = byMarket(payments, (one) => one.symbol);
   const ended: Ended[] = [];
+  const running: Running[] = [];
   const untold: Untold[] = [];
   // Buying and selling a coin opens and closes nothing. The exchange says a position before a fill only for futures.
   const futures = fills.filter((one) => one.positionBefore !== undefined || /-PERP$/i.test(one.symbol));
@@ -193,18 +207,21 @@ export function walked(
         const fee = add(one.venueFee, one.builderFee);
         // one fill can end a trade and begin the next: its fee is shared by size, and both parts are the whole fee
         const next = over > ZERO ? (fee * over) / one.amount : ZERO;
-        const step = (amount: Scaled, was: Scaled, adds: boolean): Step => ({
+        const realised = dec(one.fill.realisedPnl);
+        const step = (amount: Scaled, was: Scaled, adds: boolean, cost: Scaled): Step => ({
           fill: one.fill,
           at,
           amount,
           before: was,
           price: one.price,
           adds,
+          fee: cost,
+          made: adds ? null : realised,
         });
         const begin = (amount: Scaled, fees: Scaled): Open => ({
           side: one.after > ZERO ? 'long' : 'short',
-          steps: [step(amount, ZERO, true)],
-          closed: dec(one.fill.realisedPnl) ?? ZERO,
+          steps: [step(amount, ZERO, true, fees)],
+          closed: realised ?? ZERO,
           fees,
         });
         held = one.after;
@@ -213,8 +230,8 @@ export function walked(
           continue;
         }
         if (open) {
-          open.steps.push(step(sub(one.amount, over), size(before), size(one.after) > size(before) && over === ZERO));
-          open.closed = add(open.closed, dec(one.fill.realisedPnl) ?? ZERO);
+          open.steps.push(step(sub(one.amount, over), size(before), size(one.after) > size(before) && over === ZERO, sub(fee, next)));
+          open.closed = add(open.closed, realised ?? ZERO);
           open.fees = add(open.fees, sub(fee, next));
         }
         if (!ends(one)) continue;
@@ -224,8 +241,12 @@ export function walked(
         open = over > ZERO ? { ...begin(over, next), closed: ZERO } : null;
       }
     }
+    if (open) {
+      const { side, closed, fees, steps } = open;
+      running.push({ market, side, closed, fees, steps, funding: fundingIn(steps[0]!.at, Infinity) });
+    }
   }
-  return { ended: ended.sort((a, b) => compare(BigInt(b.trade.closedAt), BigInt(a.trade.closedAt))), untold };
+  return { ended: ended.sort((a, b) => compare(BigInt(b.trade.closedAt), BigInt(a.trade.closedAt))), running, untold };
 }
 export const tradesOf = (fills: readonly VenueFill[], payments: readonly VenueFundingPayment[]): Trade[] =>
   walked(fills, payments).ended.map((one) => one.trade);

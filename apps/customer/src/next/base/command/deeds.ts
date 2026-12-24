@@ -291,8 +291,15 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   if (plug.copy && !visitor) {
     const now = val(plug.copy.now.read());
     one('use my trades', 'Use my trades', 'copy hyperliquid account address import paste play money practice', askTrades(plug.copy));
+    const asked = s.host.owns && now?.at === 'copied' ? now.asks : null;
     if (now && now.at !== 'none' && now.made)
-      one('clear the copy', 'Clear the copied account', 'undo copy trades hyperliquid back', takeBack(plug.copy));
+      one(
+        'clear the copy',
+        asked ? 'Clear the copy, and what you did on it' : 'Clear the copied account',
+        'undo copy copied account trades hyperliquid back',
+        takeBack(plug.copy, s.host.owns ? 'line' : 'window', asked !== null),
+        asked ?? '',
+      );
   }
   if (plug.again) {
     const { again } = plug;
@@ -660,19 +667,19 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     const by = (what: PersonOrder['do'], id: string, title: string, also: string, part = 'security'): void => {
       if (can(what)) one(id, title, also, formOf(s, what) ?? room(s, 'account', part));
     };
-    const first = p.first && val(p.first.read()),
-      who = val(p.me.read()),
+    const who = val(p.me.read()),
       safe = val(p.security.read()),
       st = val(p.standing.read()),
       dev = val(p.devices.read()),
       keys = p.keys && val(p.keys.read()),
       tell = p.telling && val(p.telling.read());
     // The first minutes
-    if (first && !first.wallet) {
-      o('wallet', 'Make my wallet', 'create first', { do: 'make a wallet' });
-      o('connect', 'Connect a wallet of my own', 'metamask rabby ledger', { do: 'connect a wallet' });
-    }
-    if (first?.wallet && !first.wallet.backedUp) o('back up', 'Back up my wallet', 'seed key safe', { do: 'back up the wallet' });
+    const { picking } = p;
+    if (picking)
+      one('wallet', 'My wallet', 'make create first connect choose another metamask rabby ledger back up seed key safe address', {
+        to: 'go',
+        run: () => picking.set(true),
+      });
     if (who?.invitedBy?.until) o('invite', 'Say who invited me', 'invite referral friend', { do: 'accept the invite' });
     // Who I am
     if (who) {

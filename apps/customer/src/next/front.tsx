@@ -8,9 +8,10 @@ import { signOut } from '../features/session/page-session';
 import type { Visit } from './base/house';
 import { holdViewport } from './base/larger-text';
 import { openSize } from './base/size';
+import { useLive } from './base/use-live';
 import { openWay, type Way } from './desk-way';
 import { backFrom, drawn, drawnAt, hrefOf, inviteIn, otherDoor, signInAt, visitAt } from './places';
-import type { Plug } from './plug';
+import type { Live, Plug } from './plug';
 import type { AtDoor, DoorPart, In } from './ui/door';
 
 type Product = 'desk' | 'home' | 'phone' | 'door';
@@ -23,7 +24,8 @@ const LOADS = {
 const Desk = lazy(LOADS.desk),
   Home = lazy(LOADS.home),
   Phone = lazy(LOADS.phone),
-  AtTheDoor = lazy(LOADS.door);
+  AtTheDoor = lazy(LOADS.door),
+  WalletCard = lazy(() => import('./ui/wallet'));
 
 /** The sizes the owner picked: of the desk on his laptop and on his wide monitor, and of everything else. */
 const FIRST = { desk: { sharp: 0.76, plain: 0.84 }, home: { sharp: 1, plain: 1 } };
@@ -55,6 +57,17 @@ export function takeDown(): void {
 
 // ---------------------------------------------------------------- the page
 
+const NOBODY: Live<boolean> = { read: () => NOT_ASKED, watch: () => () => undefined };
+const NOT_ASKED = { is: 'known', value: false, at: 0 } as const;
+/** Which wallet is theirs can be asked on every page, so the card with that question belongs to none. */
+function Picking({ plug }: { plug: Plug }) {
+  const asked = useLive(plug.person?.picking ?? NOBODY);
+  return 'value' in asked && asked.value ? (
+    <Suspense fallback={null}>
+      <WalletCard plug={plug} />
+    </Suspense>
+  ) : null;
+}
 /** The door hears it and takes this front away. */
 const leaveAccount = (): void => void signOut();
 /** Whether today's app has the place: nothing here draws it yet. */
@@ -168,6 +181,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
       ) : (
         <Home {...house} at={now.at} href={hrefOf} elsewhere={elsewhere} ahead={ahead} />
       )}
+      {now.is === 'door' ? null : <Picking plug={plug} />}
     </Suspense>
   );
 }

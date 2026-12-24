@@ -110,3 +110,36 @@ it('says whose account a trading key trades for, and which other accounts somebo
   expect(await reader.role(ADDRESS)).toEqual({ is: 'never used' });
   expect(await reader.others(ADDRESS)).toEqual([]);
 });
+
+// Catches: an order worked off in slices is told in a list of its own, so without it every trade after one begins with a size nobody bought.
+it('tells every fill from the moment on at which both lists are whole, and counts what long lists cost', async () => {
+  const usual = { coin: 'BTC', side: 'B', px: '100.0', sz: '1.0', startPosition: '0.0', dir: 'Open Long', closedPnl: '0.0', crossed: true };
+  const fill = (n: number, time: number, extra: object = {}) => ({
+    ...usual,
+    fee: '0.01',
+    feeToken: 'USDC',
+    tid: n,
+    oid: n,
+    time,
+    ...extra,
+  });
+  const { exchange, allowance, reader } = reading();
+  // the newest first, as the exchange sends them, and full: older ones may be missing
+  exchange.answers.userFills = Array.from({ length: 2_000 }, (_, i) => fill(i, 9_000 - i));
+  exchange.answers.userTwapSliceFills = [
+    { twapId: 1, fill: fill(5_001, 8_500, { side: 'A', dir: 'Close Long', closedPnl: '3.5' }) },
+    { twapId: 1, fill: fill(5_000, 6_000) },
+  ];
+  const { fromMs, lines } = await reader.fills(ADDRESS);
+  expect(fromMs).toBe(7_002);
+  expect(lines).toHaveLength(2_000);
+  expect(lines.map(({ atMs }) => atMs)).toEqual(lines.map(({ atMs }) => atMs).sort((a, b) => a - b));
+  expect(lines.find(({ id }) => id === '5001')).toMatchObject({ side: 'sell', made: 3_500_000_000_000_000_000n });
+  // a question costs 20, and every twenty lines of its answer one more
+  expect(allowance.room.mock.calls).toEqual([
+    [20, 'later'],
+    [100, 'later'],
+    [20, 'later'],
+    [1, 'later'],
+  ]);
+});
