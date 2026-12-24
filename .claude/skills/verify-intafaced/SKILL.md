@@ -5,7 +5,7 @@ description: Drive INTAFACED's customer app on this checkout's own test stack, t
 
 # See your change work in the running app
 
-What you see here helps you, but it is never proof. A step counts when it passes in the Real-app journeys run on `main`. Never start a journey run yourself.
+What you see here helps you, but it is never proof. A step counts when it passes in the Real-app journeys run on `main`.
 
 Run these from the top of the checkout. Each one says what it does, and prints the fix when it refuses:
 
