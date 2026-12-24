@@ -418,10 +418,10 @@ function runHost(stateDir) {
   } catch {}
   let idleGcTimer = null;
   let settledGcTimer = null;
-  const compactHeap = () => {
+  const compactHeap = (passes = 1) => {
     if (!runGc || shuttingDown) return;
     try {
-      runGc();
+      for (let i = 0; i < passes; i++) runGc();
     } catch {}
   };
   const scheduleIdleGc = () => {
@@ -429,25 +429,25 @@ function runHost(stateDir) {
     if (idleGcTimer) realClearTimeout(idleGcTimer);
     idleGcTimer = realSetTimeout(() => {
       idleGcTimer = null;
-      compactHeap();
+      compactHeap(1);
     }, 2_000);
     idleGcTimer.unref?.();
     if (settledGcTimer) realClearTimeout(settledGcTimer);
     settledGcTimer = realSetTimeout(() => {
       settledGcTimer = null;
-      compactHeap();
+      compactHeap(2);
     }, 10_000);
     settledGcTimer.unref?.();
   };
 
   const loadHelperModules = () => {
     helperModulesPromise ??= Promise.all([
-      import('./local-test-stack.mjs'),
+      import('./local-test-site.mjs'),
       import('./local-test-rail-statements.mjs'),
       import('./local-test-wallet-provider.mjs'),
       import('./local-test-venue.mjs'),
       import('./local-test-chain.mjs'),
-    ]).then(([stack, rail, wallet, venue, chain]) => ({ stack, rail, wallet, venue, chain }));
+    ]).then(([site, rail, wallet, venue, chain]) => ({ site, rail, wallet, venue, chain }));
     return helperModulesPromise;
   };
 
@@ -558,10 +558,10 @@ function runHost(stateDir) {
         const url = `${pathToFileURL(entry).href}?svc=${encodeURIComponent(name)}&gen=${gen}`;
         await svcAls.run(ctx, () => import(url));
       } else if (kind === 'helper') {
-        const { stack, rail, wallet, venue, chain } = await loadHelperModules();
+        const { site, rail, wallet, venue, chain } = await loadHelperModules();
         await svcAls.run(ctx, async () => {
           if (name === 'invitation' || name === 'apex') {
-            const server = await listening(stack.serveCustomer(helperArgs.port, stack.SITES[name]));
+            const server = await listening(site.serveCustomer(helperArgs.port, site.SITES[name]));
             ctx.customClose = () => closeServer(server);
           } else if (name === 'rail-statements') {
             const server = await listening(rail.serveRailStatements(helperArgs));
