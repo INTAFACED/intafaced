@@ -1,0 +1,139 @@
+import { describe, expect, it, vi } from 'vitest';
+import { add, dec, ZERO } from '../../../data/decimal';
+import type { Holding, Position, Trade, WhatIf } from '../../plug';
+import type { Row } from '../money/activity';
+import type { Answer } from '../store';
+import type { Ended } from '../trades-of';
+import { factsOf } from './facts';
+import { foundLately, lastTrade } from './lately';
+import { foundOpen, type Open } from './open';
+import { inPieces } from './index';
+
+const partial = <T>(one: Partial<T>): T => one as T;
+const NOW = new Date(2026, 11, 24, 18).getTime();
+const on = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime();
+const ended = (id: string, at: number, result: string): Ended => {
+  const trade = partial<Trade>({ id, market: 'XRP-PERP', side: 'long', openedAt: at - 60_000, closedAt: at, result, ended: 'by hand' });
+  return { trade, closed: add(dec(result)!, dec('1.5')!), fees: dec('1.5')!, funding: ZERO, steps: [] };
+};
+const fill = (at: number, cost: string) =>
+  partial<Row>({ group: 'trades', at, cost: dec(cost)!, closed: ZERO, paid: ZERO, market: 'XRP-PERP', uncounted: null });
+
+describe('what stands open', () => {
+  const short = partial<Position>({
+    market: 'BTC-PERP',
+    side: 'short',
+    size: '2',
+    entry: '50000',
+    mark: '45000',
+    value: '90000',
+    stop: null,
+    guardsRead: 'known',
+    liquidation: '60000',
+    room: '0.33',
+    breakEven: '49950',
+    paid: { fees: '40', funding: '-15' },
+  });
+  const coins = [partial<Holding>({ asset: 'BTC', amount: '3', value: '135000', where: 'wallet' })];
+  const whatIf =
+    (change?: string): Open['whatIf'] =>
+    (prices) =>
+      partial<WhatIf>({ change, positions: Object.keys(prices).map((market) => ({ market, profit: '0', ends: 'target' as const })) });
+  const open = (part: Partial<Open>): Open => ({
+    trades: [short],
+    coins,
+    whatIf: whatIf('6000'),
+    weak: () => null,
+    atEntry: () => dec('-70')!,
+    moves: () => null,
+    ...part,
+  });
+
+  // Catches: an amount that doesn't add up, or that says a different thing than the search line does with the same move.
+  it('says what a fall does to the coins and the short together, and what closing at the entry really costs', () => {
+    const all = foundOpen(open({}));
+    const [moves, even] = ['if it moves', 'break even'].map((id) => all.find((one) => one.id === id));
+    expect(all.map((one) => one.id)).toEqual(['if it moves', 'break even']);
+    expect(moves?.words).toBe('If BTC falls 10%, you’d lose about $7,500 on it, even if your short fills at its target.');
+    expect(moves?.figures.map((one) => [one.name, one.amount])).toEqual([
+      ['3 BTC held', '-13500'],
+      ['Short, at its target', '6000'],
+      ['Together', '-7500'],
+    ]);
+    expect(even?.words).toBe('Close your BTC short at its entry and you’d still be down $70.00.');
+    expect(even?.figures.map((one) => one.amount)).toEqual(['-70', '-40', '15', '-45', '49950']);
+  });
+  // Catches: a sentence made from something that isn't known now, and "no stop" where a stop only couldn't be read.
+  it('says nothing about what isn’t known now', () => {
+    const none = foundOpen(open({ whatIf: whatIf(), coins: null, atEntry: () => null, trades: [{ ...short, guardsRead: 'unknown' }] }));
+    expect(none).toEqual([]);
+  });
+  // Catches: what can cost them most standing behind something else, and a cost in the direction that brings a short money.
+  it('puts a near liquidation first, then the trade without a stop with what the move against it costs', () => {
+    const asked: string[] = [];
+    const moved: Open['whatIf'] = (prices) => (asked.push(JSON.stringify(prices)), whatIf('-4500')(prices));
+    const [first, second] = foundOpen(open({ coins: [], whatIf: moved, trades: [{ ...short, room: '0.084', liquidation: '48780' }] }));
+    expect([first?.words, first?.urgent]).toEqual(['BTC is 8.4% from your liquidation.', true]);
+    expect(second?.words).toBe('Your BTC short has no stop. A 5% rise costs about $4,500.');
+    expect(asked[0]).toBe('{"BTC-PERP":"47250"}');
+  });
+  // Catches: a loss of all trades together that leaves out a liquidation, because each was held against its own price alone.
+  it('says nothing about everything falling while trades share their margin', () => {
+    const two = [short, { ...short, market: 'ETH-PERP' }].map((one) => ({ ...one, marginMode: 'cross' }) as Position);
+    const ids = (trades: Position[]) => foundOpen(open({ trades, whatIf: whatIf('-900') })).map((one) => one.id);
+    expect(ids(two)).not.toContain('if everything moves');
+    expect(ids(two.map((one) => ({ ...one, marginMode: 'isolated' })))).toContain('if everything moves');
+  });
+});
+
+describe('the last weeks', () => {
+  const facts = factsOf([ended('a', on(3), '20'), ended('b', on(9), '1576.19'), ended('c', on(15), '-40'), ended('d', on(22), '12')]);
+  const rows = [fill(on(20), '-100'), fill(on(21, 0), '-4.51'), fill(on(23), '-3'), fill(on(24), '0.25')];
+  const weeks = { facts, untold: [], rows, from: 0 };
+  it('tells the best trade of the month with its costs, and what the days since Monday cost', () => {
+    const [best, fees] = foundLately(weeks, NOW);
+    expect([best?.words, best?.at, best?.trades]).toEqual(['Your best trade this month: XRP long, +$1,576.19.', on(9), ['b']]);
+    expect(best?.figures.map((one) => one.amount)).toEqual(['1576.19', '1577.69', '-1.5', '0']);
+    expect(fees?.words).toBe('You paid $7.26 in fees this week.');
+  });
+  // Catches: "your best trade" while the best one may be among those that nobody can tell or that the exchange no longer lists.
+  it('names no best trade of a month that wasn’t read whole', () => {
+    const ids = (part: Partial<typeof weeks>) => foundLately({ ...weeks, ...part }, NOW).map((one) => one.id);
+    expect(ids({ untold: [{ market: 'BTC-PERP', at: on(5) }] as never })).toEqual(['fees this week']);
+    expect(ids({ from: on(2) })).toEqual(['fees this week']);
+    expect(ids({ from: on(22) })).toEqual([]);
+  });
+});
+
+// Catches: "your last trade" about an older one, while the one that really ended last can't be told.
+it('names the last trade only when no other one ended after it', () => {
+  const trades = [ended('a', on(23), '-12.22'), ended('b', on(20), '5')].map((one) => one.trade);
+  expect(lastTrade(trades, [], NOW)?.words).toBe('No trade open now. Your last one: XRP long, closed yesterday, −$12.22.');
+  expect(lastTrade(trades, [{ market: 'BTC-PERP', at: on(24) }], NOW)).toBeNull();
+});
+
+// Catches: somebody who signs in on the same page being shown what was read from the trades of the person before them.
+it('never shows one person what another one’s trades say', async () => {
+  type From = Parameters<typeof inPieces>[0] extends { read(): Answer<infer F> } ? F : never;
+  const of = (whose: string): Answer<From> => ({
+    at: NOW,
+    value: { whose, ended: [ended(whose, on(3), '20')], untold: [], rows: [fill(on(3), '-1')], cut: false },
+  });
+  let now = of('one');
+  const watchers = new Set<() => void>();
+  const made = inPieces({ read: () => now, watch: (tell) => (watchers.add(tell), () => void watchers.delete(tell)) });
+  const seen: string[] = [];
+  const look = () => {
+    const is = made.read();
+    if ('value' in is) seen.push(`${('value' in now && now.value.whose) || ''} sees ${is.value.weeks.facts.map((one) => one.id).join()}`);
+  };
+  const stop = made.watch(look);
+  look();
+  await vi.waitFor(() => expect(seen).toContain('one sees one'));
+  now = of('two');
+  for (const tell of watchers) tell();
+  look();
+  await vi.waitFor(() => expect(seen).toContain('two sees two'));
+  stop();
+  expect([...new Set(seen)]).toEqual(['one sees one', 'two sees two']);
+});

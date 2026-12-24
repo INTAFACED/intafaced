@@ -1,7 +1,7 @@
 /** What a line is read against: the markets, and this person's own positions, orders and money. Nothing here sends or decides. */
 import { abs, div, formatAmount, max, min, mul, parseAmount, SCALE, ZERO, type Amount } from '@intafaced/money-math';
 import { roundScaled } from '../../../data/decimal';
-import type { Dec, Market, MarketId } from '../../plug';
+import type { Dec, Draft, Market, MarketId, Preview } from '../../plug';
 
 export { abs, div, max, min, mul, ZERO, type Amount };
 export const ONE = SCALE;
@@ -38,6 +38,8 @@ export interface Look {
   mark(id: MarketId): Amount | null;
   /** The best prices, where they are known. */
   best(id: MarketId): { readonly bid: Amount | null; readonly ask: Amount | null };
+  /** What a draft would do, by the engine that reviews it. Missing: a target in R is then as many times the way to the stop, before fees. */
+  preview?(draft: Draft): Pick<Preview, 'ifStop' | 'ifTarget' | 'ownIfStop' | 'ownIfTarget'>;
 }
 
 export const parse = (one: string): Amount => parseAmount(one);
@@ -63,4 +65,33 @@ export function num(one: Amount, places = 8): string {
 export function usd(one: Amount, quote = 'USDC'): string {
   const [whole = '0', part = ''] = formatAmount(abs(round(one, 2))).split('.');
   return `${one < ZERO ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part.padEnd(2, '0')} ${quote}`;
+}
+
+/**
+ * "target 2r": the first price on the market's step at which the trade makes at least that many times what it loses at its stop. Both are the
+ * engine's own results with every fee in them, so 200 at risk is 400 made and not 317. `at` says where to begin and is the answer as long
+ * as the engine can't say what the stop costs, or nothing is lost there.
+ */
+export function targetOf(look: Look, m: Market, at: Dec, up: boolean, r: Amount, aim: (target: Dec) => Draft): Dec {
+  const from = parse(at);
+  const results = (price: Amount): { lost: Amount; made: Amount } | null => {
+    const p = look.preview?.(aim(text(price)));
+    const [stop, target] = p?.ownIfTarget !== undefined ? [p.ownIfStop, p.ownIfTarget] : [p?.ifStop, p?.ifTarget];
+    return stop && target && parse(stop) < ZERO ? { lost: abs(parse(stop)), made: parse(target) } : null;
+  };
+  const next = toStep(m, up ? from + from / 100n : from - from / 100n);
+  const [a, b] = [results(from), results(next)];
+  if (!a || !b || a.made === b.made) return at;
+  const wanted = mul(a.lost, r, 'ceil');
+  // What a trade makes goes up evenly with its price, so two of them give the third.
+  let price = toStep(m, from + div(mul(wanted - a.made, next - from), b.made - a.made));
+  const one = parse(m.priceStep(text(price)));
+  // On the step to the nearest it can lie one short, and the promise is "at least".
+  for (let i = 0; i < 4 && price > ZERO; i++) {
+    const now = results(price);
+    if (!now) return at;
+    if (now.made >= wanted) return text(price);
+    price += up ? one : -one;
+  }
+  return at;
 }

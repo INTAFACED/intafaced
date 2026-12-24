@@ -141,13 +141,15 @@ export function Scrub(): JSX.Element {
     const y = (v: number): number => TOP + (1 - (v - lo) / (hi - lo)) * (H - FOOT - TOP);
     return { now, lo, hi, y, end: y(now) };
   });
-  const away = m.is !== 'now'; // the words under the thumb stand where the lowest figure stood
+  const away = m.is !== 'now', // the words under the thumb stand where the lowest figure stood
+    /** On the side where the thumb is, the figure over the line says it, and the rule would run through the one at its end. */
+    under = m.is === 'if' ? Math.sign(m.move) : 0;
   const l = useLook(),
     [inked, ready] = useState(false);
   useEffect(() => {
     void document.fonts?.load('500 11px Glass').then(() => ready(true));
   }, []);
-  useOn([w, then, past, pts, plug, inked, turn, away, l], () => {
+  useOn([w, then, past, pts, plug, inked, turn, away, under, l], () => {
     const cv = ink.current;
     if (!cv || !w || total === null) return;
     const s = devicePixelRatio || 1;
@@ -258,6 +260,7 @@ export function Scrub(): JSX.Element {
         [40, true],
         [0, false],
       ] as const) {
+        if (under === (right ? 1 : -1)) continue;
         const v = moves[i]!.change;
         g.fillStyle = v < 0 ? DOWN : UP;
         g.textAlign = right ? 'right' : 'left';
@@ -421,15 +424,21 @@ export function Scrub(): JSX.Element {
     };
   }, []);
   const x = xOf(m);
-  const cur =
-    m.is === 'if'
-      ? (curve.current[Math.round(((m.move + REACH) / (2 * REACH)) * 40)] ?? (total === null ? null : ifAll(plug, readNow(plug), m.move)))
-      : null;
-  const dotY = m.is === 'if' ? bend.current(cur?.change ?? 0) : m.is === 'then' ? (was === null ? H / 2 : past.y(was)) : past.end;
+  const cur = m.is === 'if' && total !== null ? ifAll(plug, readNow(plug), m.move) : null;
+  /** The height of the drawn line there, also between two of its points. */
+  const onLine = (move: number): number => {
+    const at = ((move + REACH) / (2 * REACH)) * 40,
+      a = curve.current[Math.floor(at)]?.change ?? 0,
+      b = curve.current[Math.ceil(at)]?.change ?? a;
+    return a + (b - a) * (at % 1);
+  };
+  const dotY = m.is === 'if' ? bend.current(onLine(m.move)) : m.is === 'then' ? (was === null ? H / 2 : past.y(was)) : past.end;
+  /** So wide the words under the thumb may be: further right stands what the end of the line would bring. */
+  const beside = then + ROOM - 28;
   const ends = cur ? endsOf(plug, cur, m.is === 'if' ? m.move : 0) : '';
   return (
     <div className="total">
-      <Words m={m} span={span} change={cur?.change ?? null} leave={() => line.now()} />
+      <Words m={m} span={span} leave={() => line.now()} />
       <div
         className="scrub nodrag"
         style={{ height: H }}
@@ -448,9 +457,11 @@ export function Scrub(): JSX.Element {
           </>
         ) : null}
         {m.is === 'if' && ends ? (
-          <em className={/without a stop|force/.test(ends) ? 'warn' : ''}>{ends}</em>
+          <em className={/without a stop|force/.test(ends) ? 'warn' : ''} style={{ maxWidth: beside }}>
+            {ends}
+          </em>
         ) : m.is === 'then' ? (
-          <em>What you have now, at the prices of then</em>
+          <em style={{ maxWidth: beside }}>What you have now, at the prices of then</em>
         ) : null}
       </div>
       <div className="s-foot">
@@ -477,17 +488,7 @@ export function Scrub(): JSX.Element {
   );
 }
 /** What stands over the line. It alone is drawn again with every price, and of the figure only the digits that changed. */
-function Words({
-  m,
-  span,
-  change,
-  leave,
-}: {
-  m: Moment;
-  span: Span;
-  /** What a move of every price would make. */ change: number | null;
-  leave(): void;
-}): JSX.Element {
+function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JSX.Element {
   const plug = usePlug(),
     read = usePart(seenOf(plug).account, whole),
     lost = read.is === 'unknown',
@@ -499,7 +500,11 @@ function Words({
     gap = useGap(plug.account),
     total = all === null ? null : Number(all),
     would = useWould((t) => t.total),
-    soon = would !== null && all !== null && m.is === 'now';
+    soon = would !== null && all !== null && m.is === 'now',
+    bent = useWould((t) => t.bend);
+  // Worked out from the prices of this very moment, as the answer under a typed "what if" is: one sum, and the two never differ.
+  useKnown(m.is === 'if' ? plug.account : undefined);
+  const change = m.is === 'if' && total !== null ? ifAll(plug, readNow(plug), m.move).change + (bent?.(m.move) ?? 0) : null;
   const [was = null, made = null, added = null] =
     useAt((t) => {
       const v = t.whole(),
@@ -606,9 +611,10 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
   const list = (l: string[]): string => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : (l[0] ?? ''));
   if (Math.abs(move) < 0.0005) return 'Nothing changes';
   const count = (k: number, w: string): string => `${k} ${w}${k > 1 ? 's' : ''}`;
-  if (!gone.length && !stops.length && !targets.length && !bare.length) return 'No stop and no target is reached';
+  if (!gone.length && !i.unsure && !stops.length && !targets.length && !bare.length) return 'No stop and no target is reached';
   return [
     gone.length ? `${list(gone)} closed by force` : '',
+    i.unsure ? 'a forced close can’t be ruled out' : '',
     stops.length ? `${count(stops.length, 'stop')} hit` : '',
     targets.length ? `${count(targets.length, 'target')} hit` : '',
     bare.length ? `${list(bare)} without a stop` : '',

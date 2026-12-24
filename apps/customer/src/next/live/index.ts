@@ -5,6 +5,7 @@
 import { everyAlertWay } from '../../features/notifications/screen/alert-ways';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
+import { arrive, pageSession } from '../../features/session/page-session';
 import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { reloadAllVenueReads } from '../../features/trade/venue/venue-reads';
 import { venueApi } from '../../features/trade/venue-api';
@@ -24,12 +25,15 @@ import * as money from './money';
 import { moneyWith } from './money/rooms';
 import * as then from './money/then';
 import { createLasts, type Counted } from './lasts';
+import { createDoor, type AtDoor } from './door';
+import { ownWallet } from './door/own-wallet';
 import { createDay } from './markets/day';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { createOrders } from './orders/engine';
 import { coinOf } from './orders/words';
 import { createRest } from './rest';
+import { reading } from './reading';
 import { createRemembered } from './remembered';
 import * as keptRules from './rest/kept-rules';
 import { createRules } from './rest/rules';
@@ -38,6 +42,7 @@ import { createSay, seenNow, type SayDeps } from './say';
 import { api, firstStep, owner, read, userId, venue, venueStatus, walletNow, type Reading } from './services';
 import { createShared } from './shared';
 import { derive, LOADING, map, perKey, type Answer } from './store';
+import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
@@ -170,6 +175,7 @@ const typed: SayDeps = {
     const now = lastRisk.read();
     return 'value' in now ? now.value : null;
   },
+  preview: orders.preview,
 };
 const risk = createRisk({ holds: orders.holds, preview: orders.preview, setting: (id) => orders.seen(id)?.leverage ?? null });
 const counted = derive((get): Counted | null => {
@@ -342,6 +348,7 @@ const plug: Plug = {
   orders: account.orders,
   fills: account.fills,
   trades,
+  records,
   past: account.past,
   events: account.events,
   dangers: risk.dangers,
@@ -350,6 +357,7 @@ const plug: Plug = {
   shared,
   holds: orders.holds,
   told: orders.told,
+  became: orders.became,
   watchlist,
   kept,
   preview(draft) {
@@ -359,6 +367,7 @@ const plug: Plug = {
   },
   lasts: lasting.lasts,
   usualStop,
+  reading,
   whatIf: (prices, draft) => whatIf(prices, risk.after(draft)),
   say(text, here, how) {
     const said = saying(text, here, how);
@@ -381,13 +390,23 @@ const plug: Plug = {
   },
 };
 
-/** Opens the contract for whoever is signed in. `stop` ends everything it started. */
-export function openPlug(): { plug: Plug; stop(): void } {
+const door = createDoor({
+  api: () => api.read(),
+  signedIn: () => userId.read() !== null,
+  watch: userId.watch,
+  arrive,
+  look: () => pageSession.retryRestore(),
+  wallet: () => ownWallet(api.read(), () => reloadVenueReads(`next-made-wallet:${userId.read()}`)),
+});
+
+/** Opens the contract for whoever is signed in, and the door for who isn't yet. `stop` ends everything it started. */
+export function openPlug(): { plug: Plug; door: AtDoor; stop(): void } {
   // A link to somebody's trade leaves the address before anything else reads it.
   watchSharedTrades();
   const stops = [remember(), startWallet(), access.start(), orders.start(), waiting.start(), day.start(), sending.start()];
   return {
     plug,
+    door,
     stop() {
       for (const stop of stops) stop();
     },

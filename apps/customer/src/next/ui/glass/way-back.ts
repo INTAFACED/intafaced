@@ -11,7 +11,7 @@ export interface Stand {
 }
 const REVIEW: ReadonlySet<string> = new Set(['sure', 'suremoney', 'suresell']);
 /** A review, an answer or a slip is never opened again by a reload or a link: what was looked at then is no longer so. */
-const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told']);
+const ONCE: ReadonlySet<string> = new Set([...REVIEW, 'done', 'sold', 'told', 'lost']);
 const ROOMS: ReadonlySet<string> = new Set(['markets', 'money', 'activity']);
 /** Where a stand is, for the address: the coin that lies open, or else the room. */
 export function visitOf(s: Stand): Visit {

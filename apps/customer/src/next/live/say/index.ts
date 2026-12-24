@@ -20,6 +20,8 @@ export interface SayDeps {
   readonly setting: (id: MarketId) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
   /** What the last trade sized by its risk could lose. */
   readonly lastRisk: () => string | null;
+  /** The engine's own answer to a draft: a target in R is measured by it. */
+  readonly preview?: Look['preview'];
 }
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
@@ -73,6 +75,7 @@ export function seenNow(deps: SayDeps): { readonly mine: Mine; readonly look: Lo
     market: (id) => by.get(id) ?? null,
     mark: (id) => dec(quotes[id]?.mark ?? null),
     best: (id) => ({ bid: dec(quotes[id]?.bid ?? null), ask: dec(quotes[id]?.ask ?? null) }),
+    ...(deps.preview ? { preview: deps.preview } : {}),
   };
   return { mine: mineOf(deps, all), look, all };
 }

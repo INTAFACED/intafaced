@@ -3,7 +3,7 @@
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
 import { plain as bare } from '../../base/dec.ts';
-import { isLeft } from './left.ts';
+import { isHeard, isLeft } from './left.ts';
 import { dateWords } from './locale.ts';
 import type { Visit } from '../../base/house.ts';
 import type { Dec, Draft, Known, MarketId, Outcome, Plug } from '../../plug.ts';
@@ -41,6 +41,8 @@ export type Page =
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
   | { k: 'told'; words: string; good: boolean }
+  /** An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it. */
+  | { k: 'lost'; market: MarketId; since: number; words: string }
   | { k: 'add' }
   | { k: 'people'; asset?: string }
   | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
@@ -159,11 +161,47 @@ export interface Need {
   cost: Dec | null;
   /** In what case it costs that, after "$4,094.39": "if it falls 50%". A price can always go farther, so it is never "up to". */
   when?: string;
+  /** What stands under it where it costs nothing. */
+  says?: string;
   /** What pressing it leads to, in words. */
   act: string;
   page: Page;
 }
-export function needs(plug: Plug): Need[] {
+/** For this long Home says what became of an order, unless somebody read it before. */
+const TOLD_FOR = 86_400_000;
+/** An order without an answer, and what became of one, also after a reload and when it never left. Home only says that there is an answer: its page tells it. */
+export function sent(plug: Plug): Need[] {
+  const one = (id: string, market: MarketId, words: string, says: string, since: number, waits = ''): Need => ({
+    id: `need:${id}`,
+    market,
+    words: `${baseOf(plug, market)}: ${words}`,
+    cost: null,
+    says,
+    act: 'Look at it',
+    page: { k: 'lost', market, since, words: waits },
+  });
+  return [
+    ...(known(plug.holds.read()) ?? []).map((x) =>
+      one(`held:${x.market}:${x.since}`, x.market, 'no answer yet', 'We are asking the exchange', x.since, x.words),
+    ),
+    ...(known(plug.became?.read() ?? NEVER) ?? [])
+      .filter((x) => x.at > Date.now() - TOLD_FOR && !isHeard(x))
+      .map((x) =>
+        one(
+          `told:${x.market}:${x.at}`,
+          x.market,
+          x.reached ? 'your order did arrive' : 'it didn’t go through',
+          'See what became of it',
+          x.at,
+        ),
+      ),
+  ];
+}
+const NEVER: Known<never> = { is: 'loading' };
+/** First what became of an order: until somebody knows it, they may send it again. */
+export const needs = (plug: Plug): Need[] => [...sent(plug), ...repairs(plug)];
+/** What can be done about the trades and the money themselves. */
+export function repairs(plug: Plug): Need[] {
   const out: Need[] = [];
   for (const d of known(plug.dangers.read()) ?? []) {
     if (!d.fix || !d.market || isLeft(d)) continue;

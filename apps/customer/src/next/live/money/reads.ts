@@ -180,11 +180,47 @@ export function wallet(get: Get): Network[] {
 
 // ---------------------------------------------------------------- Spending
 
+/** So long an account that held money can't have become none: a partner that has just started again knows nobody for a minute or two, and says so. */
+const FORGOT_MS = 10 * 60_000;
+type Kept = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+/**
+ * Money somebody had a moment ago doesn't vanish because its account does. Such an answer counts as none at all, so the last one stands and is called old.
+ * An account that says zero by itself is believed: it was emptied. Kept in the browser, so that a page loaded again in that minute says the same.
+ */
+export function partnerMemory(user: string, box: Kept = localStorage) {
+  const name = `if.next.partner-held.${user}`;
+  let forgot = false;
+  const heldAt = (): number => {
+    try {
+      return Number(box.getItem(name)) || 0;
+    } catch {
+      return 0;
+    }
+  };
+  return (now: ApiResult<BankSpace[]>): ApiResult<BankSpace[]> => {
+    if (!now.ok) return now;
+    const held = partnerReadOf(now.data, null);
+    const money = held.state === 'read' && held.rows.length > 0;
+    forgot = !money && (forgot || held.state !== 'read') && Date.now() - heldAt() < FORGOT_MS;
+    if (forgot) return { ok: false, reason: 'unreachable', message: 'Spending couldn’t be read.' };
+    try {
+      if (money) box.setItem(name, String(Date.now()));
+      else box.removeItem(name);
+    } catch {
+      // full, or a private window: then only this page's own last answer stands
+    }
+    return now;
+  };
+}
+const memoryOf = perKey((user) => partnerMemory(user));
+
 /** The accounts at the payment partner. Null: this person can't have one before they are verified. */
 const spaces = mine<BankSpace[] | null>(
   'money-spaces',
   async (signal) => {
-    const now = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    const user = userId.read();
+    const said = await api.read().call(BANK_SPACES_LIST, { limit: 200 }, { signal });
+    const now = user === null ? said : memoryOf(user)(said);
     if (now.ok) return now;
     const failed = partnerReadOf(null, now);
     return failed.state === 'unread' && failed.verify ? { ok: true, data: null } : now;

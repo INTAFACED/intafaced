@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { atStop, atTarget } from '../../base/exits.ts';
 import { add, cmp, sub, isZero } from '../../base/dec.ts';
 import { useNow } from '../../base/use-live.ts';
-import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told } from '../../plug.ts';
+import type { Dec, Draft, MarketId, Outcome, Preview, Refused, Reviewed, Told, Underway } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, MoneyReviewed, Where } from '../../plug/money.ts';
 import {
   Face,
@@ -37,6 +37,8 @@ import { useMust } from './must.ts';
 import { baseOf, coinOf, known, needs, type Page } from './trail.ts';
 import { renew } from '../../base/use-hold.ts';
 import { askReview, useOn } from './kept.ts';
+import { useHeard } from './left.ts';
+import { countsWords, useMade } from './made.ts';
 
 /** An order against a trade he has already, up to its size, only makes that one smaller, and says so. Read once, so the words don't turn when it has gone through. */
 export function useCuts(draft: Draft, v: Preview | undefined): string | null {
@@ -126,12 +128,17 @@ const TITLE = (d: Draft, b: string): string => {
   }
 };
 
+/** Between the press and the answer: it is checked once more, then it leaves. Until it leaves nothing is said to be sent. */
+export type Going = 'read' | 'checking' | 'sending' | 'sent';
+export const GOING = { checking: 'Checking…', sending: 'Sending…', sent: 'Sent' } as const;
+/** Nobody stops it from here, and `left` says when it goes. */
+export const leaving = (left: () => void): Underway => ({ stop: new AbortController().signal, left });
 export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
     step = useStep(),
     open = useOpen(),
     { from } = useCol(),
-    [state, turn] = useState<'read' | 'sending' | 'sent'>('read'),
+    [state, turn] = useState<Going>('read'),
     sent = useRef<string | null>(null);
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
@@ -146,28 +153,33 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
-    turn('sending');
+    turn('checking');
     const since = Date.now();
-    plug.send(r).then(
-      (out) => {
-        turn('sent');
-        open('done', { k: 'done', draft: r.draft, out, words: r.words, since }, true);
-      },
-      () => {
-        turn('sent');
-        open(
-          'done',
-          {
-            k: 'done',
-            draft: r.draft,
-            out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
-            words: r.words,
-            since,
-          },
-          true,
-        );
-      },
-    );
+    plug
+      .send(
+        r,
+        leaving(() => turn('sending')),
+      )
+      .then(
+        (out) => {
+          turn('sent');
+          open('done', { k: 'done', draft: r.draft, out, words: r.words, since }, true);
+        },
+        () => {
+          turn('sent');
+          open(
+            'done',
+            {
+              k: 'done',
+              draft: r.draft,
+              out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
+              words: r.words,
+              since,
+            },
+            true,
+          );
+        },
+      );
   };
   const v = r?.preview,
     title = TITLE(draft, b),
@@ -193,7 +205,7 @@ export function Sure({ draft }: { draft: Draft }): JSX.Element {
           </Words>
         ))}
         <Go press={go} off={!r || !awake || state !== 'read'} step={no ? step : undefined} kind={red ? 'red' : ''}>
-          {state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent' : title}
+          {state === 'read' ? title : GOING[state]}
         </Go>
         {v ? (
           <>
@@ -312,9 +324,10 @@ function BeforeAfter({ rows }: { rows: readonly (readonly [string, Dec | null, D
 export function useLost(market: MarketId | null, since: number): { all: boolean; told: readonly Told[]; name: string; sub: string } {
   const plug = usePlug(),
     holds = useKnown(plug.holds),
-    told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since),
+    told = (useKnown(plug.told) ?? []).filter((x) => x.at >= since && (!market || x.market === market)),
     waits = !holds || holds.some((x) => (market ? x.market === market : x.since >= since)),
-    all = !waits && told.some((x) => !market || x.market === market);
+    all = !waits && told.length > 0;
+  useHeard(told);
   return {
     all,
     told,
@@ -337,6 +350,7 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
     // A market that its review left out is in no part, only in the words of the press. So "every" is said of the trades that are open, not of the parts.
     every = clear && draft.do === 'close all' && open?.length === 0,
     several = !('market' in draft && draft.market);
+  useHeard(told);
   return {
     told,
     clear,
@@ -355,15 +369,16 @@ export function useParts(draft: Draft, out: Outcome, since: number | undefined) 
           : null,
   };
 }
-function Lost({ market, b, words, since }: { market: MarketId | null; b: string; words: string; since: number }): JSX.Element {
+export function Lost({ market, words, since }: { market: MarketId | null; words: string; since: number }): JSX.Element {
   const plug = usePlug(),
+    b = market ? baseOf(plug, market) : '',
     { all, told, name, sub } = useLost(market, since);
   return (
     <>
       <Head face={all && b ? <Face of={b} /> : <Sign of={all ? 'clock' : 'warn'} />} name={name} sub={sub} />
       <div className="body">
         <div role="status">
-          {all ? null : <Words warn>{plain(words)}</Words>}
+          {all || !words ? null : <Words warn>{plain(words)}</Words>}
           {told.map((x) => (
             <Words key={`${x.market}:${x.at}`} warn={!x.reached}>
               {plain(x.words)}
@@ -385,8 +400,9 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     p = (useKnown(plug.positions) ?? []).find((x) => x.market === market);
   useKnown(plug.dangers);
   useKnown(plug.money?.moves);
-  const { told, left, clear, every, title: ofAll } = useParts(draft, out, since);
-  if (out.result === 'unanswered') return <Lost market={market} b={b} words={out.words} since={since ?? Infinity} />;
+  const { told, left, clear, every, title: ofAll } = useParts(draft, out, since),
+    made = useMade(out, market);
+  if (out.result === 'unanswered') return <Lost market={market} words={out.words} since={since ?? Infinity} />;
   if (out.result === 'refused')
     return (
       <>
@@ -403,7 +419,8 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
     trade = m?.kind === 'perp',
     need = needs(plug)[0],
     /** Against a trade that was open: it took a part of that one away, or all of it. */ less =
-      draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side);
+      draft.do === 'open' && trade && filled && (draft.closesOnly || !p || p.side !== draft.side),
+    /** It closed something, so what that made is said. */ closes = trade && filled && !ofAll && (less || draft.do === 'close');
   const title =
     ofAll ??
     (draft.do === 'protect'
@@ -441,7 +458,7 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
       <Head
         face={<Sign of={!clear && !market ? 'warn' : 'check'} />}
         name={title}
-        sub={timeWords(at, { hour: '2-digit', minute: '2-digit' })}
+        sub={timeWords(made.at ?? at, { hour: '2-digit', minute: '2-digit' })}
       />
       <div className="body">
         <p className="lead">
@@ -451,6 +468,16 @@ export function Done({ draft, out, words, since }: { draft: Draft; out: Outcome;
           <Fact name="It brought">
             <b className={tone(out.earned)}>{cash(out.earned, true)}</b>
           </Fact>
+        ) : null}
+        {closes ? (
+          <Fact name={made.amount ? `It made, ${countsWords(made)}` : 'What it made'}>
+            {made.amount ? <b className={tone(made.amount)}>{cash(made.amount, true)}</b> : 'being read'}
+          </Fact>
+        ) : null}
+        {closes && made.alone ? <Fact name="This close alone">{cash(made.alone, true)}</Fact> : null}
+        {made.arrives ? <Fact name="You got">{arrives(made.arrives)}</Fact> : null}
+        {made.fee ? (
+          <Fact name="Fee">{made.fee.asset === 'USDC' ? costs(made.fee.amount) : `${many(made.fee.amount, 8)} ${made.fee.asset}`}</Fact>
         ) : null}
         <div role="status">
           {told.map((x) => (

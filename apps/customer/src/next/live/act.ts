@@ -1,10 +1,11 @@
 import { add, compare, dec, decOrNull, ratio, str, sub, sumOf, ZERO } from '../../data/decimal';
 import { exitsOf, type HurtAccount } from '../../features/trade/risk/hurt';
 import type { Account, Known, MarketId, Short, WhatIf } from '../plug';
-import { account, heldPositions, leaveBps, openOrders, orNull, positions, soFars } from './account';
+import { account, atRisk, heldPositions, leaveBps, openOrders, orNull, positions, soFars } from './account';
 import { standsAt, standsWith, type Standing } from './figures';
 import { wholeAt } from './orders/so-far';
-import type { Get } from './store';
+import { marginOnTheWay } from './risk/margin';
+import { derive, type Get } from './store';
 
 const valueOf = <T>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
 export const standing = (): Short => {
@@ -38,19 +39,35 @@ const rowsOf = ({ account: own }: After): Row[] =>
   }));
 
 const read: Get = (one) => one.read();
+/** The same answer as long as nothing in it changed: a line asks for many moves of one account. */
+const risked = derive(atRisk);
 
-/** The open positions at other prices, each up to where it ends, with the orders that fill on the way. Their margin is left as it is now. */
+/**
+ * The open positions at other prices, each up to where it ends, with the orders that fill on the way. Whether they are closed by force is
+ * worked out for all that share a margin together: each one's own liquidation price only holds while nothing else moves.
+ */
 export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After | null = null): WhatIf {
   const held: readonly Row[] = after ? rowsOf(after) : (valueOf(positions.read()) ?? []);
   const now = after?.sums ?? standing();
   const sums = valueOf(soFars.read());
   const own = after?.account ?? { positions: orNull(heldPositions(read)), orders: orNull(openOrders(read)) };
+  const risk = after?.account ?? orNull(risked.read());
+  const margins = risk && marginOnTheWay(risk, prices);
   const then = held.map((one) => {
-    const asked = prices[one.market];
-    const position = own.positions?.find((x) => x.symbol === one.market);
+    const margin = margins?.get(one.market);
+    const gone = margin?.is === 'runs out';
+    // Where the margin runs out every price stops there, also that of a trade whose own market never moved.
+    const asked = gone ? margin.at.get(one.market) : prices[one.market];
+    const held = own.positions?.find((x) => x.symbol === one.market);
+    // What all of them together say goes before the price at which this one alone would be closed.
+    const judged = margin !== undefined && margin.is !== 'unknown';
+    const position = held && judged ? { ...held, liquidationPrice: { known: false } as const } : held;
     const met = asked === undefined || !position ? null : standsWith(position, own.orders ?? [], asked);
-    const there =
-      asked === undefined ? { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false } : (met ?? standsAt(one, asked));
+    const stood =
+      asked === undefined
+        ? { price: one.mark, profit: dec(one.profit) ?? ZERO, ends: null, parted: false }
+        : (met ?? standsAt(judged ? { ...one, liquidation: null } : one, asked));
+    const there = gone && stood.ends === null ? { ...stood, ends: 'liquidation' as const } : stood;
     const sum = sums?.get(one.market);
     const bps = leaveBps(read, one.market);
     // A sum that was counted for another size or entry is another trade's, and one that leaves at several prices has no one price.
@@ -61,10 +78,13 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
         : null;
     const stop = there.ends === null ? nearestStop(one) : null;
     const gap = stop === null ? null : ratio(distance(there.price, stop), dec(there.price) ?? ZERO);
-    return { market: one.market, there, whole, toStop: decOrNull(gap), fills: met?.fills };
+    return { market: one.market, there, whole, toStop: decOrNull(gap), met };
   });
   const openProfit = sumOf(then.map((row) => row.there.profit));
   const change = sub(openProfit, sumOf(held.map((one) => dec(one.profit) ?? ZERO)));
+  const all = [...new Set(margins?.values() ?? [])];
+  const kept = all.flatMap((one) => (one.is === 'runs out' ? [one.kept] : []));
+  const unsure = margins ? all.some(({ is }) => is === 'unknown') : change < ZERO;
   const [equity, free] = [now.equity, now.free].map((one) => {
     const was = dec(one);
     return was === null ? null : add(was, change);
@@ -72,13 +92,17 @@ export function whatIf(prices: Readonly<Record<MarketId, string>>, after: After 
   return {
     equity: decOrNull(equity),
     change: str(change),
+    ...(unsure ? { unsure } : {}),
+    ...(kept.length > 0
+      ? { worst: kept.some((one) => one === null) ? null : str(sub(change, sumOf(kept.flatMap((one) => one ?? [])))) }
+      : {}),
     free: free === null ? null : str(free < ZERO ? ZERO : free),
     openProfit: str(openProfit),
-    positions: then.map(({ market, there, whole, toStop, fills }) => ({
+    positions: then.map(({ market, there, whole, toStop, met }) => ({
       market,
       profit: str(there.profit),
       ...(whole === null ? {} : { whole: str(whole) }),
-      ...(fills === undefined ? {} : { fills }),
+      ...(met ? { fills: met.fills, met: met.met } : {}),
       ends: there.ends,
       price: there.price,
       toStop,

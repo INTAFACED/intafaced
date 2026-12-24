@@ -19,6 +19,7 @@ import {
   parse,
   posOf,
   round,
+  targetOf,
   text,
   toStep,
   usd,
@@ -1046,6 +1047,11 @@ export function say(
     }
     return text(a.n);
   };
+  /** The same trade with its target in R where that much is really made, fees paid. */
+  const paid = <D extends Draft>(draft: D, at: Dec | 'none' | 'keep', dir: Dir, aim: (target: Dec) => D): D =>
+    typeof targetAim === 'object' && targetAim?.unit === 'r' && at !== 'none' && at !== 'keep'
+      ? aim(targetOf(look, m!, at, dir === 1, targetAim.n, aim))
+      : draft;
   const nothing = (): Said =>
     no('market', lacks(m!.kind === 'spot' ? `You have no ${m!.base} here.` : `You have no ${shortName(m!.id)} position.`));
   if (verb === 'flip') {
@@ -1154,7 +1160,9 @@ export function say(
         targetAim === undefined
           ? 'keep'
           : price(targetAim, 'target', p.dir, typeof targetAim === 'object' && targetAim.unit === 'r' ? div(p.cost, p.size) : mark, at);
-      return done(st && tg ? { do: 'protect', market: m.id, stop: st, target: tg } : null);
+      if (!st || !tg) return done(null);
+      const guard = (target: Dec | 'none' | 'keep') => ({ do: 'protect', market: m!.id, stop: st, target }) as const;
+      return done(paid(guard(tg), tg, p.dir, guard));
     }
     if ((lev !== null || mode) && spare('lev mode')) {
       // Half of it was said. The other half is what stands there now, and while that isn't read nothing is made up.
@@ -1274,17 +1282,19 @@ export function say(
   }
   if (targetAim === undefined && st !== 'none') on('target 2r');
   if (limit === null && !atMarket) on(`at ${num(toStep(m, dir === 1 ? start - start / 200n : start + start / 200n)).replace(/,/g, '')}`);
-  return done({
-    do: 'open',
-    market: m.id,
-    side: side!,
-    size: how,
-    kind: limit !== null ? 'limit' : 'market',
-    ...(limit !== null ? { price: text(limit) } : {}),
-    ...(lev !== null ? { leverage: text(lev) } : {}),
-    stop: st,
-    target: tg,
-  });
+  const trade = (target: Dec | 'none') =>
+    ({
+      do: 'open',
+      market: m.id,
+      side: side!,
+      size: how,
+      kind: limit !== null ? 'limit' : 'market',
+      ...(limit !== null ? { price: text(limit) } : {}),
+      ...(lev !== null ? { leverage: text(lev) } : {}),
+      stop: st,
+      target,
+    }) as const;
+  return done(paid(trade(tg), tg, dir, trade));
 }
 
 /** Two percent away, on the market's step, written as it is typed. */

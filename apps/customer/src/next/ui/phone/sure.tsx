@@ -11,7 +11,7 @@ import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePl
 import { leave } from '../columns/left.ts';
 import { personAt } from '../columns/called.tsx';
 import { useMust } from '../columns/must.ts';
-import { arrives, guarded, priceIs, useCuts } from '../columns/sure.tsx';
+import { GOING, arrives, guarded, leaving, priceIs, useCuts, type Going } from '../columns/sure.tsx';
 import { baseOf, known } from '../columns/trail.ts';
 import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
@@ -56,6 +56,12 @@ const StepBar = ({ step }: { step: Step }): JSX.Element => (
     {step.words}
   </button>
 );
+/** Under the title, from the press on. */
+const SAYS = {
+  checking: 'Checking the price and your account once more',
+  sending: 'On its way, no second press needed',
+  sent: 'Sent',
+} as const;
 export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Element {
   const plug = usePlug(),
     step = useStep(),
@@ -68,7 +74,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     [no, refuse] = useState<string | null>(null),
     [awake, wake] = useState(false),
     [turn, again] = useState(0),
-    [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
+    [state, put] = useState<Going>('read'),
     sent = useRef<string | null>(null);
   const key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
@@ -104,35 +110,40 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
   const go = (): void => {
     if (!r || !awake || state !== 'read' || sent.current === r.id) return;
     sent.current = r.id;
-    put('sending');
+    put('checking');
     navigator.vibrate?.(12);
     const undo = undoOf(plug, r.draft),
       since = Date.now();
-    plug.send(r).then(
-      (out) => {
-        if (out.result === 'accepted') {
-          did(plug, { words: title, ...undoAfter(plug, r.draft, out, undo) });
-          if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
-        }
-        put('sent');
-        afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
-      },
-      () => {
-        put('sent');
-        afterLift(() =>
-          open(
-            {
-              k: 'done',
-              draft: r.draft,
-              out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
-              words: r.words,
-              since,
-            },
-            at,
-          ),
-        );
-      },
-    );
+    plug
+      .send(
+        r,
+        leaving(() => put('sending')),
+      )
+      .then(
+        (out) => {
+          if (out.result === 'accepted') {
+            did(plug, { words: title, ...undoAfter(plug, r.draft, out, undo) });
+            if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
+          }
+          put('sent');
+          afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
+        },
+        () => {
+          put('sent');
+          afterLift(() =>
+            open(
+              {
+                k: 'done',
+                draft: r.draft,
+                out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
+                words: r.words,
+                since,
+              },
+              at,
+            ),
+          );
+        },
+      );
   };
   const v = r?.preview,
     cuts = useCuts(draft, v),
@@ -151,9 +162,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{title}</b>
-          <small>
-            {state === 'sent' ? 'Sent' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to send'}
-          </small>
+          <small>{state === 'read' ? 'Look once, then hold to send' : SAYS[state]}</small>
         </span>
       </div>
       {no ? <p className="lead warn">{no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the price and the rules…'}</p>}
@@ -209,7 +218,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
           <StepBar step={step} />
         ) : (
           <Hold thumb off={!r || !awake || state !== 'read'} red={red} go={go}>
-            {state === 'sending' ? 'Sending…' : state === 'sent' ? 'Sent' : `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}`}
+            {state === 'read' ? `Hold to ${title.charAt(0).toLowerCase()}${title.slice(1)}` : GOING[state]}
           </Hold>
         )}
       </div>

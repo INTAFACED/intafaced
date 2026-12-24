@@ -474,6 +474,15 @@ export function batches(ids: readonly string[], { status }: Pick<Facts, 'status'
   return ids.length === 0 ? [] : [ids.slice(0, most), ...batches(ids.slice(most), { status })];
 }
 
+/** The dollars that waiting purchases of a coin keep aside are free again once they are cancelled. */
+function givesBack(f: Facts, orders: readonly VenueOrder[]): Pick<Preview, 'before' | 'after'> {
+  const now = { ...blank(f).before, free: f.coins ? str(f.coins.dollars) : null };
+  const [free, aside] = [dec(now.free), dec(now.marginUsed)];
+  const locked = orders.filter((o) => o.side === 'buy').reduce((sum, o) => add(sum, dec(o.locked) ?? ZERO), ZERO);
+  if (free === null || aside === null) return { before: now, after: now };
+  return { before: { ...now, marginUsed: str(add(aside, locked)) }, after: { ...now, free: str(add(free, locked)) } };
+}
+
 function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned {
   const { market } = f;
   const coin = coinOf(market.symbol);
@@ -520,7 +529,7 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
     ok: true,
     plan: {
       market: market.symbol,
-      preview: { ...blank(f), removes },
+      preview: { ...blank(f), ...(market.kind === 'spot' ? givesBack(f, wanted) : {}), removes },
       words,
       ...(keeps.length > 0 ? { keeps } : {}),
       steps: [

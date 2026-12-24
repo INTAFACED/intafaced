@@ -73,6 +73,10 @@ export const USER_VENUE_READS = {
   subAccounts: { path: '/sub-accounts', args: ['account'] },
   transfer: { path: '/transfer', args: ['account', 'nonce'] },
   subAccountOpening: { path: '/sub-account-opening', args: ['account'] },
+  accountCopy: { path: '/account-copy', args: ['account'] },
+  readForCopy: { path: '/read-for-copy', args: ['account', 'address'] },
+  copyAccount: { path: '/copy-account', args: ['account', 'wanted'] },
+  undoCopy: { path: '/undo-copy', args: ['account', 'undo'] },
 } as const satisfies { readonly [K in UserVenueReadName]: UserVenueReadSpec<NonNullable<Calls[K]>> };
 
 export type UserVenueReads = { readonly [K in UserVenueReadName]-?: NonNullable<Calls[K]> };

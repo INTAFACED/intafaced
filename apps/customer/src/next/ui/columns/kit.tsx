@@ -102,9 +102,7 @@ export function cash(of: Dec | null | undefined, plus = false): string {
 export const costOf = (n: Need): string =>
   n.cost
     ? `${cash(n.cost)}${n.when ? ` ${n.when}` : ''}`
-    : n.market
-      ? 'What that can cost isn’t known right now'
-      : 'It stays where it is until then';
+    : (n.says ?? (n.market ? 'What that can cost isn’t known right now' : 'It stays where it is until then'));
 /** An amount of a coin, in at most `most` figures: nobody reads the eighth digit in a list. */
 export function many(of: Dec, most = 6): string {
   const a = seen(of);

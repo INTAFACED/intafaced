@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { parseAmount } from '@intafaced/ledger-client/money';
+import { AddressReader, type AddressReaderOptions } from '@intafaced/address-reader';
 import { MarketReader, type MarketReaderOptions, type RealMarket } from '@intafaced/market-reader';
 import type { UserVenueDepositRoute } from '@intafaced/venue-contracts';
 import { userVenueHandler } from '@intafaced/venue-hyperliquid';
@@ -38,6 +39,8 @@ export interface PracticeServerOptions {
   readonly noStart?: readonly string[];
   readonly log?: (line: Record<string, unknown>) => void;
   readonly reader?: Omit<MarketReaderOptions, 'events' | 'dexs' | 'warn' | 'kept'>;
+  /** How a public account of the real exchange is read. Null: none can be copied here. */
+  readonly addresses?: Omit<AddressReaderOptions, 'allowance'> | null;
 }
 
 const listedOf = (m: RealMarket): ListedCoin => ({ ...m, dex: m.dex?.fullName ?? null });
@@ -67,6 +70,8 @@ export async function startPracticeServer(
       },
     },
   });
+  // It asks at the same internet address as the prices, so what it asks is counted with them and has a share of its own.
+  const addresses = options.addresses === null ? null : new AddressReader({ ...options.addresses, allowance: reader });
   const venue = new PracticeVenue({
     id: PRACTICE_VENUE_ID,
     displayName: 'Practice',
@@ -80,6 +85,7 @@ export async function startPracticeServer(
     history: reader,
     start: parseAmount(options.start),
     noStart: options.noStart ?? [],
+    addresses,
     warn,
   });
 
@@ -134,6 +140,7 @@ export async function startPracticeServer(
     clearInterval(reporter);
     clearInterval(copier);
     if (again) clearTimeout(again);
+    addresses?.close();
     reader.close();
     candles?.close();
     server.closeAllConnections();
