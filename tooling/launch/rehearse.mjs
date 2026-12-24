@@ -75,7 +75,7 @@ async function load() {
   await open(({ env, own }) => {
     env.EDGE_RATE_LIMIT_MAX = '10000000';
     for (const name of ['WS_MAX_CONNECTIONS', 'WS_PER_IP_MAX_CONNECTIONS', 'WS_MUX_MAX_SEATS']) env[name] = '20000';
-    own['svc-identity'].IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX = '100000';
+    own['svc-identity'].IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX = '10000';
   });
   await play({ note, fail, ca: readFileSync(`${ROOT}/.env.d/ca.pem`, 'utf8') });
 }

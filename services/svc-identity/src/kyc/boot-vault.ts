@@ -17,6 +17,19 @@ export type KycVaultBoot = {
 
 export const KYC_VAULT_UNWIRED = 'kyc_doc.unwired';
 
+export const SIGN_UP_NEEDS_KYC_KEY =
+  'IDENTITY_KYC_DOC_KEY is required in prod and staging while REGISTRATION_OPEN is on: without it nobody who signs up can ever trade';
+
+/** A new person's birth date is kept under this key, and their checks for trading read it. Blank, people sign up and stay shut out. */
+export function assertSignUpCanLeadToTrading(env: {
+  APP_ENV?: string | undefined;
+  IDENTITY_KYC_DOC_KEY: string;
+  REGISTRATION_OPEN: boolean;
+}): void {
+  if (env.APP_ENV !== 'prod' && env.APP_ENV !== 'staging') return;
+  if (env.REGISTRATION_OPEN && !parseKycDocKey(env.IDENTITY_KYC_DOC_KEY)) throw new Error(SIGN_UP_NEEDS_KYC_KEY);
+}
+
 function keyMaterialPresent(keyMaterial: string | undefined): boolean {
   return Boolean(keyMaterial?.trim());
 }
