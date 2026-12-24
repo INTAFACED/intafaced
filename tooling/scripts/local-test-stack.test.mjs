@@ -677,6 +677,6 @@ try {
   const { loadProfile, profileEnvFor } = await import('./owner-settings.mjs');
   assert.equal(TEST_CHAIN_ID, 84532, "a TEST signature never counts on Base's real network, 8453");
   const { values } = loadProfile();
-  const others = Object.keys(profileEnvFor('dex', 'dev')).filter((key) => values[key].service !== 'dex');
+  const others = Object.keys(profileEnvFor('bank', 'dev')).filter((key) => values[key].service !== 'bank');
   assert.deepEqual(others, [], "a service gets no other service's owner values");
 }

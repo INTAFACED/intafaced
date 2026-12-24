@@ -35,9 +35,17 @@ export const agentsInvite = (token) => {
 
 export const PARTNER_FUND_ID = 'beta-invite:v2';
 
-export function planPartner({ granted, tokens }) {
+export function readBankInstance(gates) {
+  const stateDir = gates?.gatePaths?.()?.stateDir;
+  if (!stateDir) return null;
+  const bank = readJson(path.join(stateDir, 'run', 'processes.json'), null)?.bank;
+  if (!bank || !Number.isSafeInteger(bank.pid) || typeof bank.startedAt !== 'string' || !bank.startedAt) return null;
+  return `${bank.pid}:${bank.kernelStart ?? bank.startedAt}`;
+}
+
+export function planPartner({ granted, tokens, bankInstance = null }) {
   return Object.entries(granted)
-    .filter(([, g]) => tokens.has(g.token))
+    .filter(([, g]) => tokens.has(g.token) && !(bankInstance && g.partnerAt && g.partnerInstance === bankInstance))
     .map(([userId, g]) => ({ userId, first: !g.partnerAt }));
 }
 
@@ -302,24 +310,45 @@ function partnerToolDoor(ctx) {
   };
 }
 
-export async function keepAtPartner({ gates, tokens, files, door = partnerToolDoor, log = (l) => console.log(l) }) {
+export async function keepAtPartner({
+  gates,
+  tokens,
+  files,
+  door = partnerToolDoor,
+  log = (l) => console.log(l),
+  bankInstance = readBankInstance(gates),
+}) {
   const granted = readJson(files.granted, {});
-  const plan = planPartner({ granted, tokens });
+  const plan = planPartner({ granted, tokens, bankInstance });
   if (plan.length === 0) return;
   const ctx = await gates.makeContext({ log: () => {} });
   const call = door(ctx);
-  for (const p of plan) {
-    const why = await keepGrantAtPartner(call, p.userId);
-    if (why) {
-      log(`invited ${p.userId}: TEST funds NOT kept at the TEST partner: ${why}`);
-      continue;
+  let latest = null;
+  let dirty = false;
+  try {
+    for (const p of plan) {
+      const why = await keepGrantAtPartner(call, p.userId);
+      if (why) {
+        log(`invited ${p.userId}: TEST funds NOT kept at the TEST partner: ${why}`);
+        continue;
+      }
+      if (!p.first && !bankInstance) continue;
+      latest ??= readJson(files.granted, {});
+      const prev = latest[p.userId] ?? granted[p.userId];
+      latest[p.userId] = {
+        ...prev,
+        partnerAt: prev?.partnerAt ?? new Date().toISOString(),
+        ...(bankInstance ? { partnerInstance: bankInstance } : {}),
+      };
+      dirty = true;
+      if (!p.first) continue;
+      writePrivate(files.granted, latest);
+      dirty = false;
+      markChanged(files.changed, granted[p.userId]?.token);
+      log(`invited ${p.userId}: ${GRANT.amount} TEST ${GRANT.asset} kept in their TEST partner account (fund ${PARTNER_FUND_ID})`);
     }
-    if (!p.first) continue;
-    const now = readJson(files.granted, {});
-    now[p.userId] = { ...now[p.userId], partnerAt: new Date().toISOString() };
-    writePrivate(files.granted, now);
-    markChanged(files.changed, granted[p.userId]?.token);
-    log(`invited ${p.userId}: ${GRANT.amount} TEST ${GRANT.asset} kept in their TEST partner account (fund ${PARTNER_FUND_ID})`);
+  } finally {
+    if (dirty && latest) writePrivate(files.granted, latest);
   }
 }
 

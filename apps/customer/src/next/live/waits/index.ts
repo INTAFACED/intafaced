@@ -28,7 +28,7 @@ import {
   type WaitRow,
 } from '../../../features/trade/plain';
 import type { ApiClient, ApiResult } from '../../../shared/api';
-import type { Draft, Known, Live, Market, MarketId, Outcome, Preview, Refused, Reviewed } from '../../plug';
+import type { Draft, Known, Live, Market, MarketId, Outcome, Preview, Refused, Reviewed, Underway } from '../../plug';
 import type { Wait, WaitAsk, WaitLook, Waits } from '../../plug/waits';
 import { clock, MOVE_UNFINISHED } from '../orders/words';
 import { text, type Look, type Mine } from '../say/seen';
@@ -58,7 +58,12 @@ export interface WaitsDeps {
   readonly previewAt: (draft: Draft, market: MarketId, price: string) => Preview;
   readonly review: (draft: Draft) => Promise<Reviewed | Refused>;
   /** `first` runs right before it leaves. What it refuses doesn't go out. `leaves` hears what the exchange shows of it if it arrives. */
-  readonly send: (reviewed: Reviewed, first?: () => Promise<Refused | null>, leaves?: (proof: Proof) => void) => Promise<Outcome>;
+  readonly send: (
+    reviewed: Reviewed,
+    first?: () => Promise<Refused | null>,
+    leaves?: (proof: Proof) => void,
+    underway?: Underway,
+  ) => Promise<Outcome>;
   /** What `does` is worked out from, so that it is worked out again when that changes. */
   readonly from: readonly Store<unknown>[];
 }
@@ -316,9 +321,9 @@ export function createWaits(deps: WaitsDeps) {
    * Our service gives the order to this one try, whichever tab or device asks, and without its answer nothing goes out. What became of the
    * try is written down before it leaves and after, so that a lost connection or a reload never loses an order of which nothing went out.
    */
-  async function send(reviewed: Reviewed): Promise<Outcome> {
+  async function send(reviewed: Reviewed, underway?: Underway): Promise<Outcome> {
     const id = reviewed.draft.wait;
-    if (id === undefined) return deps.send(reviewed);
+    if (id === undefined) return deps.send(reviewed, undefined, undefined, underway);
     const user = userId();
     if (user === null) return { result: 'refused', code: 'next.sign_in', words: 'Sign in first. Nothing was sent.' };
     const all = waitTries(user);
@@ -338,6 +343,7 @@ export function createWaits(deps: WaitsDeps) {
         (proof) => {
           if (mine) all.put({ ...mine, is: 'out', proof: { owner: owner() ?? '', name: id, proof } satisfies WaitProof });
         },
+        underway,
       );
       if (!mine) return said;
       const out = all.of(mine.by);

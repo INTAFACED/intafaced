@@ -206,21 +206,6 @@ export const CUSTOMER_STEP_UP_DOORS: readonly CustomerStepUpDoor[] = [
     },
   },
   {
-    scope: 'token.step_up.governance.setRole',
-    purpose: 'governance.setRole',
-    clientFields: ['userId', 'role', 'expectedRevision'],
-    targetField: 'userId',
-    targetRequired: true,
-    emptyOk: ['role'],
-    decimalFields: [],
-    fixed: {},
-    shapes: {
-      userId: (value) => /^[A-Za-z0-9._:-]{1,128}$/.test(value),
-      role: (value) => ['controller', 'admin', 'moderator', 'author'].includes(value),
-      expectedRevision: (value) => /^(?:0|[1-9]\d{0,8})$/.test(value),
-    },
-  },
-  {
     scope: 'pay.step_up.payoutDestination.set',
     purpose: 'payoutDestination.set',
     clientFields: ['merchantId', 'railId', 'kind', 'ref'],

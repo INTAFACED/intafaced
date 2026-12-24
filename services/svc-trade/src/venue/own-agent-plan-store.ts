@@ -125,8 +125,13 @@ const planOf = (r: z.infer<typeof PlanRow>): PlanRecord => ({
 });
 
 const DUE_LIMIT = 200;
+const EMPTY_CACHE_MS = 10_000;
 
 export class SqlPlanStore implements PlanStore, AgentEventStore {
+  private dueEmptyUntil = 0;
+  private dueEmptyAtMs = 0;
+  private earliestNextAtMs: number | null = null;
+
   constructor(private readonly sql: Sql) {}
 
   async find(userId: string, agentId: string) {
@@ -136,15 +141,33 @@ export class SqlPlanStore implements PlanStore, AgentEventStore {
   }
 
   async due(now: Date) {
+    const nowMs = now.getTime();
+    const wall = Date.now();
+    if (this.earliestNextAtMs !== null && nowMs >= this.earliestNextAtMs) {
+      this.earliestNextAtMs = null;
+      this.dueEmptyUntil = 0;
+    } else if (
+      this.earliestNextAtMs === null &&
+      wall < this.dueEmptyUntil &&
+      nowMs >= this.dueEmptyAtMs &&
+      nowMs - this.dueEmptyAtMs < EMPTY_CACHE_MS
+    ) {
+      return [];
+    }
     const rows = await this.sql`
       SELECT * FROM trade.user_venue_own_agent_plans WHERE status = 'running' AND next_at <= ${now}
       ORDER BY next_at LIMIT ${DUE_LIMIT}`;
+    if (rows.length === 0 && this.earliestNextAtMs === null) {
+      this.dueEmptyUntil = wall + EMPTY_CACHE_MS;
+      this.dueEmptyAtMs = nowMs;
+    }
     return PlanRow.array()
       .parse([...rows])
       .map(planOf);
   }
 
   async put(p: PlanRecord) {
+    this.dueEmptyUntil = 0;
     const rows = await this.sql`
       INSERT INTO trade.user_venue_own_agent_plans AS plan
         (user_id, agent_id, plan_id, rules, region, status, state, created_at)
@@ -161,6 +184,13 @@ export class SqlPlanStore implements PlanStore, AgentEventStore {
 
   async swap(read: PlanRecord, patch: PlanPatch) {
     const p = { ...read, ...patch };
+    if (p.status === 'running') {
+      this.dueEmptyUntil = 0;
+      if (p.nextAt) {
+        const nextMs = p.nextAt.getTime();
+        this.earliestNextAtMs = this.earliestNextAtMs === null ? nextMs : Math.min(this.earliestNextAtMs, nextMs);
+      }
+    }
     const rows = await this.sql`
       UPDATE trade.user_venue_own_agent_plans
       SET status = ${p.status}, state = ${this.sql.json(p.state)}, next_at = ${p.nextAt}, last_code = ${p.lastCode},

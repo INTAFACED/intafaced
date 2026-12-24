@@ -184,6 +184,7 @@ export interface ChainDepositsOptions {
   readonly route: UserVenueDepositRoute;
   readonly rpcUrl: string;
   readonly intervalMs?: number;
+  readonly maxIdleMs?: number;
   readonly settleAfterMs?: number;
   readonly clock?: () => Date;
   readonly log?: (line: Record<string, unknown>) => void;
@@ -243,13 +244,27 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
   };
   const clock = opts.clock ?? (() => new Date());
   const log = opts.log ?? (() => undefined);
+  const baseMs = opts.intervalMs ?? 1000;
+  const maxIdleMs = opts.maxIdleMs ?? (opts.intervalMs !== undefined ? baseMs : Math.max(baseMs, 4_000));
+  let delayMs = baseMs;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
   const paid = new Map<string, WithdrawalPayment>();
   let fromBlock = 0n;
   const waiting = new Map<string, DepositLog>();
   let running = false;
+  const schedule = () => {
+    if (stopped) return;
+    timer = setTimeout(() => {
+      timer = null;
+      void tick().then(schedule);
+    }, delayMs);
+    timer.unref?.();
+  };
   const tick = async () => {
     if (running) return;
     running = true;
+    let active = false;
     try {
       if (!chainReady) {
         await prepareChain();
@@ -264,6 +279,7 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
           fromBlock,
           toBlock: head,
         });
+        if (logs.length > 0 || waiting.size > 0) active = true;
         const { complete, nextFromBlock } = completeLogs(logs, fromBlock, head);
         const fresh: DepositLog[] = complete.map((l) => ({
           transactionHash: l.transactionHash as string,
@@ -283,22 +299,30 @@ export async function startChainDeposits(opts: ChainDepositsOptions): Promise<()
           if (still.has(ref)) waiting.set(ref, l);
           else waiting.delete(ref);
         }
+        if (waiting.size > 0) active = true;
         if (result.credited.length) log({ msg: 'test-venue.deposit_credited', label: 'TEST', refs: result.credited });
         if (result.notCredited.length) log({ msg: 'test-venue.deposit_below_minimum', label: 'TEST', refs: result.notCredited });
         fromBlock = nextFromBlock;
       }
-      const settled = await payPendingWithdrawals(opts.sim, opts.route, payer, paid, clock(), opts.settleAfterMs ?? 4000, (nonce, err) =>
-        log({ msg: 'test-venue.withdrawal_payment_error', label: 'TEST', nonce, detail: (err as Error).message }),
-      );
-      if (settled.done.length || settled.failed.length) log({ msg: 'test-venue.withdrawals_settled', label: 'TEST', ...settled });
+      if (opts.sim.pendingWithdrawals().length > 0) {
+        active = true;
+        const settled = await payPendingWithdrawals(opts.sim, opts.route, payer, paid, clock(), opts.settleAfterMs ?? 4000, (nonce, err) =>
+          log({ msg: 'test-venue.withdrawal_payment_error', label: 'TEST', nonce, detail: (err as Error).message }),
+        );
+        if (settled.done.length || settled.failed.length) log({ msg: 'test-venue.withdrawals_settled', label: 'TEST', ...settled });
+      }
     } catch (err) {
       log({ msg: 'test-venue.chain_unreachable', label: 'TEST', detail: (err as Error).message });
     } finally {
       running = false;
+      delayMs = active ? baseMs : Math.min(delayMs * 2, maxIdleMs);
     }
   };
   await tick();
-  const timer = setInterval(() => void tick(), opts.intervalMs ?? 1000);
-  timer.unref?.();
-  return () => clearInterval(timer);
+  schedule();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
 }

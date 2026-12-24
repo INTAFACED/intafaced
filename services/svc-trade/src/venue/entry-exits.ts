@@ -237,7 +237,7 @@ export class VenueEntryExits {
       } else if (row.unprotected !== ZERO) await this.deps.store.setUnprotected(row.id, ZERO, this.deps.now());
     }
     if (open.length > 1) {
-      const market = (await venue.markets(account)).value.find((m) => m.symbol === open[0]?.row.symbol);
+      const market = (await venue.markets(null)).value.find((m) => m.symbol === open[0]?.row.symbol);
       open.sort((x, y) => Number(passedMark(y.row, market) !== null) - Number(passedMark(x.row, market) !== null));
     }
     let approved = true;
@@ -361,7 +361,7 @@ export class VenueEntryExits {
     if (!signing) return 'unapproved';
     const admitted = await admitEngineOrder(this.deps, row);
     if ('refusal' in admitted) return fail(admitted.refusal);
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === row.symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
     if (!market) return fail(`${venue.venue.displayName} no longer lists ${row.symbol}`);
     const mark = passedMark(row, market);
     const passed = mark !== null;

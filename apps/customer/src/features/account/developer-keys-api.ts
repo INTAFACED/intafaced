@@ -229,7 +229,6 @@ const REFUSALS = new Set<string>([
   'identity.key_expiry_invalid',
   'identity.key_cap_unset',
   'identity.key_signing_unset',
-  'identity.key_lead_not_approved',
   'identity.key_cap_reached',
   'identity.key_request_conflict',
   'identity.key_account_required',

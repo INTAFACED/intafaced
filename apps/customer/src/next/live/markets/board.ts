@@ -165,13 +165,18 @@ type Slice = Required<Pick<PathPoint, 'at' | 'p'>> & Pick<PathPoint, 'h' | 'l' |
 function slicesOf(line: DayLine): Slice[] {
   const read = Date.parse(line.readAt);
   const opened = line.openAt.map((at) => Date.parse(at));
-  // a time in which nobody traded has no slice, so the closest two say how long one is
+  // a time in which nobody traded has no candle, so the closest two say how long one is
   const long = opened.reduce((least, at, i) => Math.min(least, (opened[i + 1] ?? Infinity) - at), HOUR);
   return opened.flatMap((at, i) => {
     const [close, high, low, volume] = [line.close[i], line.high[i], line.low[i], line.volume[i]];
     if (close === undefined || high === undefined || low === undefined || volume === undefined) return [];
+    const p = chartValue(close);
     // the one that was running when it was read ends there
-    return { at: Math.min(at + long, read), p: chartValue(close), h: chartValue(high), l: chartValue(low), n: chartValue(volume) };
+    const slices: Slice[] = [{ at: Math.min(at + long, read), p, h: chartValue(high), l: chartValue(low), n: chartValue(volume) }];
+    // until the next one nobody traded, so the price stood still: that is known, and no gap
+    for (let quiet = at + long; quiet < Math.min(opened[i + 1] ?? read, read); quiet += long)
+      slices.push({ at: Math.min(quiet + long, read), p, h: p, l: p, n: 0 });
+    return slices;
   });
 }
 const closesOf = (one: MarketDays, from: Time): Slice[] =>

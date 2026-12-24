@@ -17,13 +17,12 @@ We have no order book of our own: its server left the code on 23 December 2026 (
 
 ## Services
 
-One Postgres schema and role per service. Five are Rust under `crates/`: `svc-dex`, `svc-bank`, `svc-agents`, `svc-ledger` (the only balance store), `svc-tax`. The others are TypeScript under `services/`. The beta starts only the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`.
+One Postgres schema and role per service. Four are Rust under `crates/`: `svc-bank`, `svc-agents`, `svc-ledger` (the only balance store), `svc-tax`. The others are TypeScript under `services/`. The beta starts only the `launch-desk` profile of `tooling/scripts/local-stack-profile.mjs`.
 
 | Service         | Owns (extend, do not copy)                                                                                                                               |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `svc-identity`  | Accounts, sessions, passkeys, API keys, KYC, rank.                                                                                                       |
 | `svc-edge`      | Turns a bearer token into the signed principal every service requires.                                                                                   |
-| `svc-token`     | IFC staking and the trading-fee discount a stake gives; the stake value lives in the ledger.                                                             |
 | `svc-trade`     | Listings, the order lifecycle, the door to outside venues, and fees; matches nothing.                                                                    |
 | `svc-ws`        | Public depth and trade stream, plus the authenticated private channels.                                                                                  |
 | `svc-pay`       | Merchant payments and settlement into the ledger.                                                                                                        |

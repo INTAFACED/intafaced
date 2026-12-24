@@ -40,12 +40,12 @@ const STOPPED_GRACE_MS = 10 * 60_000;
 
 export async function sweepFillAlerts(deps: SweepDeps): Promise<number> {
   const now = deps.now ?? (() => Date.now());
+  let page: readonly StoredAlert[] = await deps.notify.sweepAlerts({ after: null, limit: PAGE });
+  if (page.length === 0) return 0;
   const publish = await deps.sink();
   if (!publish) return 0;
   let published = 0;
-  let after: string | null = null;
   for (;;) {
-    const page: readonly StoredAlert[] = await deps.notify.sweepAlerts({ after, limit: PAGE });
     for (const alert of page) {
       try {
         published += await sweepOne(deps, alert, publish, now());
@@ -54,7 +54,9 @@ export async function sweepFillAlerts(deps: SweepDeps): Promise<number> {
       }
     }
     if (page.length < PAGE) return published;
-    after = page[page.length - 1]!.id;
+    const after = page[page.length - 1]!.id;
+    page = await deps.notify.sweepAlerts({ after, limit: PAGE });
+    if (page.length === 0) return published;
   }
 }
 

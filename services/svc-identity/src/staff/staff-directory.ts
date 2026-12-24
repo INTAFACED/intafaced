@@ -11,7 +11,7 @@ import {
   type StaffInvitation,
   type StaffInviteInput,
 } from '@intafaced/contracts/identity-staff';
-import { ActionApprovalError, type ActionApprovalService } from '../auth/action-approval-service.js';
+import { ActionApprovalError, spendFirst, type ActionApprovalService } from '../auth/action-approval-service.js';
 import type { PasswordResetMail } from '../auth/password-reset.js';
 
 export class StaffDirectoryError extends Error {
@@ -107,6 +107,16 @@ export class StaffDirectory {
     const expiresAt = new Date(this.now().getTime() + ttl * 1000);
     const { sql } = this.deps;
 
+    const approval = await spendFirst(
+      this.deps.approvals.consume('svc-identity', {
+        approvalId: input.approval.approvalId,
+        operationId: input.approval.operationId,
+        payloadHash,
+        targetService: subject.targetService,
+        targetId: subject.targetId,
+        expectedVersion: '1',
+      }),
+    );
     const result = await sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`identity.staff_invite:${input.email}`}))`;
       const [replay] = await tx.unsafe<StaffRow[]>(`SELECT ${STAFF_COLUMNS} FROM staff_members WHERE request_id = $1`, [input.requestId]);
@@ -117,14 +127,7 @@ export class StaffDirectory {
       if (already) throw new StaffDirectoryError('that person is already invited', 'identity.staff_already_invited');
       let approved;
       try {
-        approved = await this.deps.approvals.consume('svc-identity', {
-          approvalId: input.approval.approvalId,
-          operationId: input.approval.operationId,
-          payloadHash,
-          targetService: subject.targetService,
-          targetId: subject.targetId,
-          expectedVersion: '1',
-        });
+        approved = approval();
       } catch (err) {
         if (err instanceof ActionApprovalError) throw new StaffDirectoryError(err.message, err.code);
         throw err;

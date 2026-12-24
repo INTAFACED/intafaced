@@ -1,0 +1,384 @@
+/** What led to a line. For a trade: the way of the price while it was open, every step with its cost, and what its stop had said. */
+import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { isZero, neg, toPixel } from '../../base/dec.ts';
+import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
+import type { Line } from '../../plug/money.ts';
+import { Did, summed } from '../columns/state.tsx';
+import { Face, cash, day, hour, long, many, plain, priced, tone, useKnown, useMarket, useOpen, usePlug, useSize } from '../columns/kit.tsx';
+import { baseOf, coinOf } from '../columns/trail.ts';
+import { ENDED, keyDay } from './activity-look.ts';
+
+const STEPS: readonly (readonly [Step, number])[] = [
+  ['5m', 3e5],
+  ['15m', 9e5],
+  ['1h', 36e5],
+  ['4h', 144e5],
+  ['1d', 864e5],
+];
+/** About as far as one answer reaches back. A finer step that surely ends before the beginning isn't even asked for. */
+const REACH: Readonly<Partial<Record<Step, number>>> = { '5m': 1.8e8, '15m': 3.4e8, '1h': 2.1e9 };
+/** The finest candles that reach back to the beginning. Null: they aren't read, or can't be. */
+function usePath(market: MarketId, from: number, to: number): readonly Candle[] | null {
+  const plug = usePlug(),
+    most = (to - from) / 160,
+    [i, coarser] = useState(() =>
+      Math.max(
+        0,
+        STEPS.findIndex((s) => s[1] >= most && Date.now() - from < (REACH[s[0]] ?? Infinity)),
+      ),
+    ),
+    [step, ms] = STEPS[i]!,
+    all = useKnown(plug.candles(market, step)),
+    short = !!all?.length && all[0]!.t > from - ms && i < STEPS.length - 1;
+  useEffect(() => {
+    if (short) coarser((n) => Math.min(STEPS.length - 1, n + 1));
+  }, [short]);
+  if (!all?.length || short) return null;
+  const pad = Math.max((to - from) * 0.28, ms * 7);
+  return all.filter((c) => c.t >= from - pad && c.t <= to + pad);
+}
+interface Course {
+  market: MarketId;
+  side: Side;
+  entry: Dec;
+  exit: Dec;
+  from: number;
+  to: number;
+  stop: Dec | null;
+  running?: boolean;
+}
+function Path({ c }: { c: Course }): JSX.Element {
+  const m = useMarket(c.market),
+    path = usePath(c.market, c.from, c.to),
+    [box, { w, h }] = useSize<HTMLDivElement>(),
+    E = Number(c.entry),
+    O = Number(c.exit),
+    S = c.stop ? Number(c.stop) : null;
+  let art: ReactNode = null,
+    tags: ReactNode = null;
+  if (w) {
+    // Without the prices between them, the way in and the way out still stand there: a dashed line says that the rest isn't known.
+    const read = !!path && path.length > 1,
+      pad = (c.to - c.from) * 0.28,
+      all = read ? path : [],
+      t0 = all[0]?.t ?? c.from - pad,
+      t1 = Math.max(all.at(-1)?.t ?? c.to + pad, c.to),
+      vs = [...all.flatMap((x) => [x.h, x.l]), E, O],
+      lo0 = Math.min(...vs),
+      hi0 = Math.max(...vs),
+      near = S !== null && S > lo0 - (hi0 - lo0) * 0.6 && S < hi0 + (hi0 - lo0) * 0.6,
+      lo = near ? Math.min(lo0, S!) : lo0,
+      hi = near ? Math.max(hi0, S!) : hi0;
+    const X = (t: number): number => ((t - t0) / (t1 - t0 || 1)) * w,
+      Y = (v: number): number => 16 + (1 - (v - lo) / (hi - lo || 1)) * (h - 32),
+      P = (list: readonly { t: number; c: number }[]): string =>
+        list.map((x, i) => `${i ? 'L' : 'M'}${X(x.t).toFixed(1)} ${Y(x.c).toFixed(1)}`).join('');
+    const mid = [{ t: c.from, c: E }, ...all.filter((x) => x.t > c.from && x.t < c.to), { t: c.to, c: O }],
+      y = Y(E),
+      won = (O - E) * (c.side === 'long' ? 1 : -1) >= 0,
+      good = c.side === 'long' ? 'over' : 'under',
+      id = `s${c.from}${c.market.replace(/\W/g, '')}`;
+    art = (
+      <svg width={w} height={h} aria-hidden>
+        <defs>
+          <clipPath id={`${id}over`}>
+            <rect width={w} height={Math.max(0, y)} />
+          </clipPath>
+          <clipPath id={`${id}under`}>
+            <rect y={y} width={w} height={Math.max(0, h - y)} />
+          </clipPath>
+        </defs>
+        {read ? <path className="rest" d={P(all)} /> : null}
+        {!read ? (
+          <path className="guess" d={P(mid)} />
+        ) : (
+          (['over', 'under'] as const).map((k) => (
+            <g key={k} clipPath={`url(#${id}${k})`} className={k === good ? 'up' : 'down'}>
+              <path className="f" d={`${P(mid)}V${y}H${X(c.from)}Z`} />
+              <path className="l" d={P(mid)} />
+            </g>
+          ))
+        )}
+        <path className="in" d={`M${X(c.from)} ${y}H${X(c.to)}`} />
+        {near ? <path className="stop" d={`M${X(c.from)} ${Y(S!)}H${X(c.to)}`} /> : null}
+        <circle cx={X(c.from)} cy={y} r="3" />
+        <circle className={won ? 'up' : 'down'} cx={X(c.to)} cy={Y(O)} r="4" />
+      </svg>
+    );
+    // Each name stands on the side where the price didn't go near it.
+    const end = X(c.to),
+      left = X(c.from),
+      way = [...all.map((x) => ({ t: x.t, c: x.c })), { t: c.to, c: O }],
+      over = (from: number, to: number, v: number): boolean => {
+        const near = way.filter((x) => X(x.t) >= from && X(x.t) <= to);
+        return near.length ? near.filter((x) => x.c > v).length > near.length / 2 : O > E;
+      },
+      inR = left > w - 120,
+      outR = end > w - 110;
+    const inTop = over(inR ? left - 90 : left, inR ? left : left + 90, E) ? y + 6 : y - 20,
+      outTop = over(outR ? end - 90 : end, outR ? end : end + 90, O) ? Y(O) + 7 : Y(O) - 20;
+    tags = (
+      <>
+        <span style={{ ...(inR ? { right: w - left } : { left: Math.max(0, left) }), top: Math.max(-2, Math.min(h - 14, inTop)) }}>
+          In at {priced(m, c.entry)}
+        </span>
+        <span
+          className={won ? 'up' : 'down'}
+          style={{ ...(outR ? { right: Math.max(0, w - end) } : { left: end + 8 }), top: Math.max(-2, Math.min(h - 14, outTop)) }}
+        >
+          {c.running ? 'Now' : 'Out at'} {priced(m, c.exit)}
+        </span>
+        {near && Math.abs(Y(S!) - Y(O)) > 16 && Math.abs(Y(S!) - y) > 16 ? (
+          <span className="warn" style={{ left: Math.max(0, left), top: S! > hi0 ? Y(S!) - 15 : Y(S!) + 3 }}>
+            Stop {priced(m, c.stop)}
+          </span>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <div className="s-path" ref={box}>
+      {art}
+      {tags}
+    </div>
+  );
+}
+const stamp = (at: number, near: number): string => (keyDay(at) === keyDay(near) ? hour(at) : `${day(at)}, ${hour(at)}`);
+const Fact = ({ n, v, more, t }: { n: ReactNode; v?: ReactNode; more?: ReactNode; t?: string }): JSX.Element => (
+  <div className={`s-fact ${t ?? ''}`}>
+    <span>
+      {n}
+      {more ? <small>{more}</small> : null}
+    </span>
+    <b>{v}</b>
+  </div>
+);
+/** Every step of a trade in the order in which it happened, and their sum: the same figure as everywhere else. */
+function Steps({
+  market,
+  from,
+  to,
+  m,
+  sum,
+  last,
+  open,
+}: {
+  market: MarketId;
+  from: number;
+  to: number;
+  m: Market | null;
+  sum: Dec;
+  last: string;
+  /** It goes on: the last figure is one more part of it, not the sum. */ open?: boolean;
+}): JSX.Element {
+  const plug = usePlug(),
+    all = [...(useKnown(plug.money?.activity({ what: 'all', market, from: from - 1000, to: to + 1000 }))?.lines ?? [])]
+      .filter((l) => l.at >= from - 1000 && !(Math.abs(l.at - from) < 1000 && / closed /.test(`${l.words} `)))
+      .reverse(),
+    funding = all.filter((l) => l.what === 'funding'),
+    rest = all.filter((l) => l.what !== 'funding'),
+    shown = rest.length > 6 ? [...rest.slice(0, 3), ...rest.slice(-3)] : rest;
+  const at = (l: Line): string => {
+      const x = /^([\d.]+) at ([\d.]+)$/.exec(l.more ?? '');
+      return x ? `${many(x[1]!, 5)} at ${priced(m, x[2]!)}` : l.more ? plain(l.more) : '';
+    },
+    word = (l: Line): string => {
+      const x = plain(l.words).replace(/^\S+ (?:(?:long|short) |(?=bought$|sold$))/, '');
+      return x.charAt(0).toUpperCase() + x.slice(1);
+    };
+  const line = (l: Line): JSX.Element => (
+    <Fact
+      key={l.id}
+      n={word(l)}
+      more={at(l)}
+      v={
+        <>
+          <Did of={l.effect} />
+          <em>{stamp(l.at, to)}</em>
+        </>
+      }
+    />
+  );
+  // The way out comes last, after what holding it cost.
+  const over = (l: Line): boolean => / closed/.test(l.words) || (!open && / (bought|sold)$/.test(l.words) && Math.abs(l.at - to) < 1000),
+    ends = shown.filter(over),
+    before = shown.filter((l) => !over(l));
+  return (
+    <div className="s-steps">
+      {before.map(line)}
+      {funding.length ? (
+        <Fact
+          n="Funding"
+          more={funding.length > 1 ? `${funding.length} times` : undefined}
+          v={
+            <>
+              <Did of={summed(funding)} />
+              <em />
+            </>
+          }
+        />
+      ) : null}
+      {ends.map(line)}
+      <Fact
+        {...(open ? {} : { t: 'sum' })}
+        n={last}
+        v={
+          <>
+            <span className={tone(sum)}>{cash(sum, true)}</span>
+            <em />
+          </>
+        }
+      />
+    </div>
+  );
+}
+function OfTrade({ t }: { t: Trade }): JSX.Element {
+  const m = useMarket(t.market),
+    s = t.said,
+    parts: string[] = [];
+  if (s) {
+    if (!isZero(s.price))
+      parts.push(
+        `${cash(s.price, true)} because it ended ${t.ended === 'by hand' ? 'by hand' : t.ended === 'target' ? 'at its target' : 'elsewhere'}`,
+      );
+    if (Math.abs(Number(s.slippage)) >= 0.01) parts.push(`${cash(s.slippage, true)} because the price slipped`);
+    if (Math.abs(Number(s.funding)) >= 0.01) parts.push(`${cash(s.funding, true)} funding`);
+    if (Math.abs(toPixel(s.fees)) >= 0.01) parts.push(`${cash(s.fees, true)} other fees`);
+  }
+  return (
+    <>
+      <Path c={{ market: t.market, side: t.side, entry: t.entry, exit: t.exit, from: t.openedAt, to: t.closedAt, stop: s?.stop ?? null }} />
+      <Steps market={t.market} from={t.openedAt} to={t.closedAt} m={m} sum={t.result} last="The whole trade" />
+      {s ? (
+        <p className="s-said">
+          Its stop at {priced(m, s.stop)} would have {toPixel(s.amount) < 0 ? 'cost' : 'kept'} <b>{cash(s.amount).replace('−', '')}</b>.
+          {parts.length ? ` The difference: ${parts.join(', ')}.` : ''}
+        </p>
+      ) : s === null ? (
+        <p className="s-said">It had no stop.</p>
+      ) : null}
+      <Foot
+        market={t.market}
+        more={`Open for ${long(t.closedAt - t.openedAt)}, ended ${t.ended === 'stop' ? 'by its stop' : t.ended === 'target' ? 'at its target' : ENDED[t.ended]}`}
+      />
+    </>
+  );
+}
+function OfOpen({ p }: { p: Position }): JSX.Element {
+  const m = useMarket(p.market),
+    [now] = useState(() => Date.now()),
+    from = p.openedAt ?? now;
+  return (
+    <>
+      <Path
+        c={{ market: p.market, side: p.side, entry: p.entry, exit: p.mark, from, to: now, stop: p.stop?.trigger ?? null, running: true }}
+      />
+      <Steps market={p.market} from={from} to={now} m={m} sum={p.profit} last="The price since then" open />
+      <Foot market={p.market} more={`Open for ${long(now - from)}${p.stop ? '' : p.guardsRead === 'unknown' ? '' : ', without a stop'}`} />
+    </>
+  );
+}
+function Foot({ market, more }: { market: MarketId; more: string }): JSX.Element {
+  const plug = usePlug(),
+    open = useOpen(),
+    b = baseOf(plug, market);
+  return (
+    <footer>
+      <span>{more}</span>
+      <button type="button" onClick={() => open('', coinOf(plug, market))}>
+        <Face of={b} share={market.includes(':')} />
+        Go to {b}
+      </button>
+    </footer>
+  );
+}
+
+export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undefined }): JSX.Element {
+  const plug = usePlug(),
+    l = of[0]!,
+    trades = useKnown(plug.trades) ?? [],
+    positions = useKnown(plug.positions) ?? [],
+    moves = useKnown(plug.money?.moves) ?? [];
+  const inside = (): JSX.Element => {
+    if (of.length > 1)
+      return (
+        <div className="s-steps">
+          {of.map((x) => {
+            const b = baseOf(plug, x.market!),
+              p = positions.find((q) => q.market === x.market);
+            return (
+              <div key={x.id} className="s-fact">
+                <span>
+                  <Face of={b} share={x.market!.includes(':')} />
+                  {b}
+                  {p ? (
+                    <small>
+                      {p.side}, worth {cash(p.value)}
+                    </small>
+                  ) : null}
+                </span>
+                <b>
+                  <Did of={x.effect} />
+                </b>
+              </div>
+            );
+          })}
+          <p className="s-said">
+            Long and short pay each other every hour, so that the price here stays close to the price everywhere else.
+          </p>
+        </div>
+      );
+    const t =
+      trade ?? (l.market ? trades.find((x) => x.market === l.market && x.openedAt - 1000 <= l.at && l.at <= x.closedAt + 1000) : undefined);
+    if (t) return <OfTrade t={t} />;
+    const p = l.market ? positions.find((x) => x.market === l.market && x.openedAt && l.at >= x.openedAt - 1000) : undefined;
+    if (p) return <OfOpen p={p} />;
+    const move = l.move ? moves.find((x) => x.id === l.move) : undefined;
+    return (
+      <div className="s-steps">
+        {move ? (
+          <>
+            <p className="s-said">{plain(move.now.words)}</p>
+            {move.steps.map((s, i) => (
+              <Fact
+                key={i}
+                t={s.state}
+                n={plain(s.words)}
+                v={
+                  <>
+                    <span />
+                    <em>{s.state === 'now' ? 'now' : s.at ? stamp(s.at, l.at) : ''}</em>
+                  </>
+                }
+              />
+            ))}
+          </>
+        ) : l.more ? (
+          <p className="s-said">{plain(l.more)}</p>
+        ) : null}
+        <Fact n="On" v={`${day(l.at)}, ${hour(l.at)}`} />
+        {l.amount ? <Fact n="Amount" v={cash(l.amount)} /> : null}
+        <Fact n="Fee" v={l.fee === null ? 'Not known' : !isZero(l.fee) ? cash(neg(l.fee), true) : 'Nothing'} />
+        <Fact
+          n="What it changed in all you have"
+          v={l.effect === null ? 'Not known' : isZero(l.effect) ? 'Nothing' : cash(l.effect, true)}
+        />
+        {l.proof ? (
+          <Fact
+            n={l.proof.words}
+            v={
+              l.proof.link ? (
+                <a href={l.proof.link} target="_blank" rel="noreferrer">
+                  Look it up
+                </a>
+              ) : (
+                `${l.proof.value.slice(0, 8)}…${l.proof.value.slice(-6)}`
+              )
+            }
+          />
+        ) : null}
+      </div>
+    );
+  };
+  return <div className="a-story">{inside()}</div>;
+}

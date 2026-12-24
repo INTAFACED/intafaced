@@ -13,7 +13,7 @@ export const parts: Part[] = [
   panel('trades', 'Trades', true, 185, 90, 220, 550),
   panel('ticket', 'Order', true, 254, 190, 282, 840),
   panel('watchlist', 'Watchlist', false, 196, 105, 226, 380),
-  panel('account', 'Equity', false, 170, 130, 226, 183),
+  panel('account', 'Trading', false, 170, 130, 226, 183),
   panel('positions', 'Positions', false, 300, 98, 1100, 236),
   panel('orders', 'Open orders', false, 280, 98, 780, 236),
   panel('history', 'History', false, 240, 90, 560, 236),

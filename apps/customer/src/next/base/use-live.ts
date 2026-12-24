@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Known, Live } from '../plug.ts';
-import { unseen } from './windows.ts';
+import { away, onAway, unseen } from './windows.ts';
 
 const asleep = new Set<() => void>();
 if (typeof document !== 'undefined')
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
+  onAway(() => {
+    if (away()) return;
     const all = [...asleep];
     asleep.clear();
     for (const f of all) f();
   });
 const watches = new WeakMap<Live<unknown>['watch'], Live<unknown>['watch']>();
-/** Listens for a screen: in a tab nobody sees nothing is drawn, and coming back it hears at once of whatever changed. Never for money. */
+/** Listens for a screen: in a tab nobody sees, or behind the other screen, nothing is drawn, and coming back it hears at once of whatever changed. Never for money. */
 export function whileSeen(watch: Live<unknown>['watch']): Live<unknown>['watch'] {
   let mine = watches.get(watch);
   if (!mine)
@@ -72,10 +72,10 @@ export function useNow(ms = 1000): number {
       if (!unseen()) set(Date.now());
     };
     const timer = setInterval(tell, ms);
-    document.addEventListener('visibilitychange', tell);
+    const off = onAway(tell);
     return () => {
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', tell);
+      off();
     };
   }, [ms]);
   return now;

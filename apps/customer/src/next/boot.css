@@ -11,3 +11,10 @@ body {
   background: #080909;
   overflow: hidden;
 }
+/* A page that never moves under the thumb: what scrolls is inside it. */
+html[data-phone] body {
+  position: fixed;
+  inset: 0;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}

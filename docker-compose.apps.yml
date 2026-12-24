@@ -269,53 +269,6 @@ services:
   # Deliberately holds no DATABASE_URL and no INTERNAL_SERVICE_SECRET. The
   # internet-facing component gets the smallest blast radius in the fleet, and
   # that is a property of what it is allowed to hold.
-  # ── Protocol Plane: the DEX (§8.6, §17.5) ──────────────────────────
-  #
-  # Non-custodial by construction, and the environment is part of the proof:
-  # no DATABASE_URL (a position we hold is custody) and no
-  # INTERNAL_SERVICE_SECRET (that secret is what reaches ledger.post).
-  # custody-scan covers the source; this covers the deployment.
-  # The Rust binary (crates/svc-dex), its own image, like svc-tax's. Its orders, spent nonces and sign-outs are files
-  # in the container's temporary directory (DEX_ORDER_STORE_DIR unset), as the TypeScript service kept them.
-  svc-dex:
-    image: intafaced/svc-dex:dev
-    build:
-      context: .
-      dockerfile: crates/svc-dex/Dockerfile
-    restart: unless-stopped
-    container_name: intafaced-svc-dex
-    command: ['/app/svc-dex']
-    environment:
-      <<: [*service-env, *edge-verify]
-      SERVICE_NAME: svc-dex
-      HTTP_PORT: '4010'
-      # Indexer is 4013 (protocol owns 4012).
-      # Wrong ports here were latent until dex starts calling them (audit L5-1/2).
-      INDEXER_URL: http://svc-indexer:4013
-      # Where the hide list is read (svc-ops protocolListing.hidden). Read-only; no credential.
-      OPS_URL: http://svc-ops:4022
-      # Quote freshness + per-venue fetch timeout — pass-through, no compose default.
-      # Host must set QUOTE_MAX_AGE_MS (explicit 2000 allowed). Never invent 2000.
-      QUOTE_MAX_AGE_MS: ${QUOTE_MAX_AGE_MS:-}
-      # Book levels — pass-through, no compose default. Blank stays refuse-closed.
-      # Host must set DEX_QUOTE_DEPTH (explicit 50 allowed). Never invent 50.
-      DEX_QUOTE_DEPTH: ${DEX_QUOTE_DEPTH:-}
-      # CLOB fee schedule (S-I3): no default 0 — that understates cost. Set both
-      # from SovereignVenue.takerFeeBps / settlementCostQuote, or omit both.
-      DEX_CLOB_FEE_BPS: ${DEX_CLOB_FEE_BPS:-}
-      DEX_CLOB_SETTLEMENT_COST: '${DEX_CLOB_SETTLEMENT_COST:-}'
-      # The §27 multi-venue fabric, as configuration. EMPTY BY DEFAULT — a
-      # service with no outbound egress does not silently acquire it. Public
-      # depth needs no credentials, so a venue quotes the moment a row is added.
-      DEX_EXTERNAL_VENUES: '${DEX_EXTERNAL_VENUES:-[]}'
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4010']
-    healthcheck:
-      <<: *healthcheck
-      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:4010/health']
-    # No schema and no bus: it reads projections and quotes.
-    depends_on: {}
-
   svc-edge:
     <<: *app
     container_name: intafaced-svc-edge
@@ -366,14 +319,12 @@ services:
       EDGE_ALLOWED_ORIGINS: ${EDGE_ALLOWED_ORIGINS:-}
       IDENTITY_URL: http://svc-identity:4002
       TRADE_URL: http://svc-trade:4004
-      TOKEN_URL: http://svc-token:4003
       LEDGER_URL: http://svc-ledger:4001
       AGENTS_URL: http://svc-agents:4008
       BANK_URL: http://svc-bank:4009
       P2P_URL: http://svc-p2p:4007
       PAY_URL: http://svc-pay:4006
       PROTOCOL_URL: http://svc-protocol:4012
-      DEX_URL: http://svc-dex:4010
       INDEXER_URL: http://svc-indexer:4013
       NOTIFY_URL: http://svc-notify:4015
       SUPPORT_URL: http://svc-support:4017
@@ -506,33 +457,6 @@ services:
     healthcheck: *healthcheck
     depends_on:
       <<: [*needs-schema, *needs-bus]
-
-  svc-token:
-    <<: *app
-    container_name: intafaced-svc-token
-    command: ['node', 'services/svc-token/dist/index.js']
-    environment:
-      <<: [*service-env, *edge-verify, *internal-secret]
-      SERVICE_NAME: svc-token
-      HTTP_PORT: '4003'
-      DATABASE_URL: postgres://svc_token:${SVC_TOKEN_DB_PASSWORD:-svc_token}@postgres:5432/intafaced
-      LEDGER_URL: http://svc-ledger:4001
-      TOKEN_ASSET_ID: ${TOKEN_ASSET_ID:-IFC}
-      # Access-token life + iss/aud (authEnvSchema / identity defaults). Host
-      # `.env` can pin without a rebuild. Do not add JWT_ACCESS_SECRET here —
-      # token authenticates via *edge-verify, not a second signing key.
-      JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}
-      JWT_ISSUER: ${JWT_ISSUER:-intafaced}
-      JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
-    # L5-7: S2S — not published on host (compose network only)
-    expose: ['4003']
-    healthcheck: *healthcheck
-    depends_on:
-      <<: [*needs-schema, *needs-bus]
-      # Not a boot assertion — svc-token connects to the ledger lazily. Ordered
-      # anyway so the first stake after `up` does not race the ledger's own boot.
-      svc-ledger:
-        condition: service_healthy
 
   # ── Phase 2 · TRADE ────────────────────────────────────────
 

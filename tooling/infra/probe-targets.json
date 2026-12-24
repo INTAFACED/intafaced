@@ -36,10 +36,6 @@
     "labels": { "service": "svc-campaigns", "__param_module": "http_2xx" }
   },
   {
-    "targets": ["http://svc-dex:4010/health"],
-    "labels": { "service": "svc-dex", "__param_module": "http_2xx" }
-  },
-  {
     "targets": ["http://svc-edge:4000/health"],
     "labels": { "service": "svc-edge", "__param_module": "http_2xx" }
   },
@@ -86,10 +82,6 @@
   {
     "targets": ["http://svc-tax:4020/health"],
     "labels": { "service": "svc-tax", "__param_module": "http_2xx" }
-  },
-  {
-    "targets": ["http://svc-token:4003/health"],
-    "labels": { "service": "svc-token", "__param_module": "http_2xx" }
   },
   {
     "targets": ["http://svc-trade:4004/health"],

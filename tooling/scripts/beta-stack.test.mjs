@@ -14,7 +14,7 @@ const offOnBeta = (name) => profileOff(name, desk);
 
 test('a misspelled profile starts nothing, and Edge is told which services the beta leaves off', () => {
   assert.throws(() => stackProfile({ LOCAL_STACK_PROFILE: 'launchdesk' }), /all or one of launch-desk/);
-  assert.deepEqual(edgeUpstreamsOff({ BANK_URL: 'bank', DEX_URL: 'dex' }, desk), ['DEX_URL']);
+  assert.deepEqual(edgeUpstreamsOff({ BANK_URL: 'bank', CAMPAIGNS_URL: 'campaigns' }, desk), ['CAMPAIGNS_URL']);
 });
 
 test("the beta runs every service the launch desk's walks use (#13674)", async () => {

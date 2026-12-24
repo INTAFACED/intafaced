@@ -513,8 +513,11 @@ function refusedApproval(row: StoredVenueAction): boolean {
 }
 const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
-const cancelNotTaken = (row: StoredVenueAction): boolean =>
-  row.signature !== null && !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
+/** The next press of this cancel needs a key of its own: this one went out and wasn't taken, or it can't go out any more. */
+const cancelNotTaken = (row: StoredVenueAction, at: number): boolean =>
+  row.signature === null
+    ? withdrawnOutcome(row) !== null || expired(row.prepared, at)
+    : !(row.lastOutcome?.definite === true && row.lastOutcome.accepted);
 const moveAnswered = (row: StoredVenueAction): boolean => row.signature !== null && row.lastOutcome?.definite === true;
 const personPresses = (caller: DoorCaller): boolean =>
   !caller.agentAccount && !caller.liveRun && !caller.convert && !caller.protectionEngine;
@@ -527,6 +530,8 @@ const ORDER_KEYS_PAGE = 500;
 const EXITS_SETTLE_MS = 60_000;
 const NONCE_WINDOW_MARGIN_MS = 10 * 60 * 1000;
 const LANDS_WITHIN_MS: Readonly<Record<VenueSigner['role'], number>> = { agent: 60_000, owner: 5 * 60_000 };
+/** A cancel with no answer keeps its market shut until it can't land any more, and cancelling again changes nothing: so its time is short. */
+const CANCEL_LANDS_WITHIN_MS: typeof LANDS_WITHIN_MS = { ...LANDS_WITHIN_MS, agent: 20_000 };
 /**
  * External: How long after a signed expiry we wait before an order the venue has no record of is read as refused, on our clock
  * and on the one the venue reports with the account's positions. Hyperliquid's HyperCore overview gives an end-to-end
@@ -542,6 +547,7 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_trigger',
   'move_position',
 ]);
+const CANCEL_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders']);
 const UNSIGNED_HOLD_MS = 15_000;
 /** An action can be given up while it is still being made ready: it is looked for this often, and this long in between. */
 const RELEASE_LOOKS = 5;
@@ -723,6 +729,11 @@ export interface UserVenueDoorDeps {
   readonly walletConnection?: VenueWalletConnectionGate;
   readonly pqAccounts?: Pick<VenueWalletConnectionGate, 'ownPqAccount'>;
   readonly guards?: ActionGuards;
+  readonly readCacheMs?: {
+    readonly markets?: number;
+    readonly tickers?: number;
+    readonly candles?: number;
+  };
 }
 
 export interface BuilderFeeDiscounts {
@@ -1624,11 +1635,56 @@ export class UserVenueDoor {
     });
   }
 
+  private venueMarketsCache: { readonly at: number; readonly read: AsOf<readonly UserVenueMarket[]> } | null = null;
+  private venueMarketsInFlight: Promise<AsOf<readonly UserVenueMarket[]>> | null = null;
+  private publicTickersCache: {
+    readonly at: number;
+    readonly answer: {
+      readonly venueId: string;
+      readonly value: Record<string, VenueTickerRow>;
+      readonly asOf: Date;
+      readonly test: boolean;
+    };
+  } | null = null;
+  private publicTickersInFlight: Promise<{
+    readonly venueId: string;
+    readonly value: Record<string, VenueTickerRow>;
+    readonly asOf: Date;
+    readonly test: boolean;
+  }> | null = null;
+  private readonly candlesCache = new Map<
+    string,
+    { readonly at: number; readonly answer: AsOf<readonly import('@intafaced/venue-contracts').VenueCandle[]> & { readonly test: boolean } }
+  >();
+  private readonly candlesInFlight = new Map<
+    string,
+    Promise<AsOf<readonly import('@intafaced/venue-contracts').VenueCandle[]> & { readonly test: boolean }>
+  >();
+
+  private async readVenueMarkets(venue: UserVenue, nowMs: number): Promise<AsOf<readonly UserVenueMarket[]>> {
+    const ttlMs = this.deps.readCacheMs?.markets ?? 0;
+    if (ttlMs > 0 && this.venueMarketsCache && nowMs >= this.venueMarketsCache.at && nowMs - this.venueMarketsCache.at < ttlMs) {
+      return this.venueMarketsCache.read;
+    }
+    if (this.venueMarketsInFlight) return this.venueMarketsInFlight;
+    const p = venue
+      .markets(null)
+      .then((read) => {
+        if (ttlMs > 0) this.venueMarketsCache = { at: this.deps.now().getTime(), read };
+        return read;
+      })
+      .finally(() => {
+        if (this.venueMarketsInFlight === p) this.venueMarketsInFlight = null;
+      });
+    this.venueMarketsInFlight = p;
+    return p;
+  }
+
   async markets() {
     const venue = await this.venue();
     const now = this.deps.now();
     const [read, shown, board] = await Promise.all([
-      venue.markets(null),
+      this.readVenueMarkets(venue, now.getTime()),
       this.deps.listings.shown(venue.venue.id, now),
       this.deps.maintenanceBoard ? this.deps.maintenanceBoard() : Promise.resolve(null),
     ]);
@@ -1894,9 +1950,34 @@ export class UserVenueDoor {
     const venue = await this.listedVenue(read.symbol);
     if (!venue.candles)
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no candles' });
+    const ttlMs = this.deps.readCacheMs?.candles ?? 0;
+    const key = `${venue.venue.id}|${read.symbol}|${read.interval}|${read.limit}|${read.since?.getTime() ?? ''}|${read.openBefore?.getTime() ?? ''}`;
+    const nowMs = this.deps.now().getTime();
+    if (ttlMs > 0) {
+      const cached = this.candlesCache.get(key);
+      if (cached && nowMs >= cached.at && nowMs - cached.at < ttlMs) return cached.answer;
+    }
+    const pending = this.candlesInFlight.get(key);
+    if (pending) return pending;
     const { limit, since, openBefore } = read;
     const query = since || openBefore ? { limit, ...(since ? { since } : {}), ...(openBefore ? { openBefore } : {}) } : limit;
-    return { ...(await venue.candles(read.symbol, read.interval, query)), test: isTestVenue(venue.venue) };
+    const p = venue
+      .candles(read.symbol, read.interval, query)
+      .then((res) => {
+        const answer = { ...res, test: isTestVenue(venue.venue) };
+        if (ttlMs > 0) {
+          this.candlesCache.delete(key);
+          this.candlesCache.set(key, { at: this.deps.now().getTime(), answer });
+          const oldest = this.candlesCache.keys().next().value;
+          if (this.candlesCache.size > ORDER_HISTORY_CACHE_MAX && oldest !== undefined) this.candlesCache.delete(oldest);
+        }
+        return answer;
+      })
+      .finally(() => {
+        if (this.candlesInFlight.get(key) === p) this.candlesInFlight.delete(key);
+      });
+    this.candlesInFlight.set(key, p);
+    return p;
   }
 
   async chartMarkets() {
@@ -2041,6 +2122,25 @@ export class UserVenueDoor {
    * perpetuals out, and their rows show no price.
    */
   async publicTickers() {
+    const ttlMs = this.deps.readCacheMs?.tickers ?? 0;
+    const nowMs = this.deps.now().getTime();
+    if (ttlMs > 0 && this.publicTickersCache && nowMs >= this.publicTickersCache.at && nowMs - this.publicTickersCache.at < ttlMs) {
+      return this.publicTickersCache.answer;
+    }
+    if (this.publicTickersInFlight) return this.publicTickersInFlight;
+    const p = this.readPublicTickers()
+      .then((answer) => {
+        if (ttlMs > 0) this.publicTickersCache = { at: this.deps.now().getTime(), answer };
+        return answer;
+      })
+      .finally(() => {
+        if (this.publicTickersInFlight === p) this.publicTickersInFlight = null;
+      });
+    this.publicTickersInFlight = p;
+    return p;
+  }
+
+  private async readPublicTickers() {
     const venue = await this.venue();
     const listed = await this.markets();
     const spots = listed.value.filter((m) => m.kind === 'spot');
@@ -2373,7 +2473,7 @@ export class UserVenueDoor {
   private async assertExitsOfEntry(venue: UserVenue, account: UserVenueAccount, group: EntryWithExits | null): Promise<void> {
     if (!group) return;
     const { entry, exits } = group;
-    const market = (await venue.markets(account)).value.find((m) => m.symbol === entry.symbol);
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === entry.symbol);
     if (!market || market.kind !== 'perpetual') invalid(`${entry.symbol} is not a perpetual on ${venue.venue.displayName}`);
     const held = (await venue.positions(account)).value.find((p) => p.symbol === entry.symbol && p.size !== ZERO);
     if (held && (held.side === 'long') === (entry.side === 'sell') && held.size >= entry.amount) {
@@ -2772,7 +2872,9 @@ export class UserVenueDoor {
         : req.retryRefused === true && intent.kind === 'place_order'
           ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), refusedOrder)
           : (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders') && personPresses(caller)
-            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), cancelNotTaken)
+            ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), (row) =>
+                cancelNotTaken(row, this.deps.now().getTime()),
+              )
             : intent.kind === 'move_trigger' && personPresses(caller)
               ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey), moveAnswered)
               : this.businessKey(intent, req.actionKey);
@@ -2968,7 +3070,7 @@ export class UserVenueDoor {
           : eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps)),
         caller.protectionEngine ? Promise.resolve() : eachOrder(finalIntent, (order) => this.assertWithinReach(venue, order)),
         this.assertWithdrawalRouteStands(venue, account, finalIntent),
-        this.landBy(venue, { intent: finalIntent, signer, caller, deadlineAt }).then((by) => {
+        this.landBy(venue, { principal, intent: finalIntent, signer, caller, deadlineAt }).then((by) => {
           landBy = by;
         }),
       ]);
@@ -3249,10 +3351,22 @@ export class UserVenueDoor {
 
   private async landBy(
     venue: UserVenue,
-    of: { readonly intent: VenueIntent; readonly signer: VenueSigner; readonly caller: DoorCaller; readonly deadlineAt: number | null },
+    of: {
+      readonly principal: Principal;
+      readonly intent: VenueIntent;
+      readonly signer: VenueSigner;
+      readonly caller: DoorCaller;
+      readonly deadlineAt: number | null;
+    },
   ): Promise<Date | undefined> {
-    const { intent, signer, caller, deadlineAt } = of;
-    if (!venue.venue.signsExpiry || caller.protectionEngine || !ORDER_INTENTS.has(intent.kind)) return undefined;
+    const { principal, intent, signer, caller, deadlineAt } = of;
+    if (!venue.venue.signsExpiry || caller.protectionEngine) return undefined;
+    if (CANCEL_INTENTS.has(intent.kind)) {
+      // Our engines send the same signed cancel again until it is answered, so theirs keeps the venue's full window.
+      if (!personPresses(caller) || !(await this.signedByThePerson(principal, { signer }))) return undefined;
+      return new Date(Math.min(this.deps.now().getTime() + CANCEL_LANDS_WITHIN_MS[signer.role], deadlineAt ?? Number.POSITIVE_INFINITY));
+    }
+    if (!ORDER_INTENTS.has(intent.kind)) return undefined;
     const symbols = intent.kind === 'place_orders' ? intent.orders.map((o) => o.symbol) : 'symbol' in intent ? [intent.symbol] : [];
     const kinds = await Promise.all([...new Set(symbols)].map((symbol) => this.marketKind(venue, symbol)));
     const ours = kinds.includes('perpetual') ? this.deps.now().getTime() + LANDS_WITHIN_MS[signer.role] : null;
@@ -3457,7 +3571,7 @@ export class UserVenueDoor {
   }
 
   /** Signed by the person's own wallet or trading session. Our engines sign with keys of their own. */
-  private async signedByThePerson(principal: Principal, { signer }: PreparedVenueAction): Promise<boolean> {
+  private async signedByThePerson(principal: Principal, { signer }: Pick<PreparedVenueAction, 'signer'>): Promise<boolean> {
     if (signer.role === 'owner') return true;
     const approvals = await this.deps.store.agentApprovals(principal.userId, signer.address.toLowerCase());
     return approvals.some((row) => row.businessKey.startsWith(SESSION_KEY_PREFIX));

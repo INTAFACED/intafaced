@@ -11,7 +11,7 @@
  * What it starts, all bound to 127.0.0.1, state in ~/.intafaced/local-test-stack/:
  *   Postgres 16 (own data dir) · NATS JetStream · svc-ledger · svc-identity ·
  *   svc-trade · svc-pay · svc-bank · the services behind the Customer's
- *   More door, Notifications and P2P (svc-token, -p2p, -support,
+ *   More door, Notifications and P2P (svc-p2p, -support,
  *   -notify, -agents, -quant, -tax, -campaigns) · svc-ops (the outreach intake and CRM) ·
  *   svc-protocol (the Web3 rooms' read side) · a LOCAL TEST chain (anvil, chain id 84532) when anvil is installed ·
  *   svc-ws (the streams behind /ws) ·
@@ -143,9 +143,7 @@ import quant from './local-stack-services/quant.mjs';
 import support from './local-stack-services/support.mjs';
 import tax from './local-stack-services/tax.mjs';
 import campaigns from './local-stack-services/campaigns.mjs';
-import dex from './local-stack-services/dex.mjs';
 import ws from './local-stack-services/ws.mjs';
-import token from './local-stack-services/token.mjs';
 import trade from './local-stack-services/trade.mjs';
 import { testMoneyLimits } from './test-money-limits.mjs';
 import {
@@ -236,7 +234,6 @@ const SCHEMAS = [
   'trade',
   'pay',
   'bank',
-  'token',
   'agents',
   'p2p',
   'notify',
@@ -422,7 +419,6 @@ export const S2S_SERVICES = [
   'svc-quant',
   'svc-support',
   'svc-tax',
-  'svc-token',
   'svc-trade',
   'svc-ws',
 ];
@@ -961,7 +957,6 @@ const BACKEND_PKGS = [
   'svc-identity',
   'svc-trade',
   'svc-pay',
-  'svc-token',
   'svc-p2p',
   'svc-notify',
   'svc-support',
@@ -1573,7 +1568,6 @@ const EDGE_UPSTREAMS = {
   BANK_URL: 'bank',
   PAY_URL: 'pay',
   LEDGER_URL: 'ledger',
-  TOKEN_URL: 'token',
   AGENTS_URL: 'agents',
   P2P_URL: 'p2p',
   NOTIFY_URL: 'notify',
@@ -1583,7 +1577,6 @@ const EDGE_UPSTREAMS = {
   OPS_URL: 'ops',
   PROTOCOL_URL: 'protocol',
   INDEXER_URL: 'indexer',
-  DEX_URL: 'dex',
   CAMPAIGNS_URL: 'campaigns',
 };
 
@@ -1593,7 +1586,6 @@ const SERVICES = [
   trade,
   pay,
   bank,
-  token,
   p2p,
   support,
   ops,
@@ -1603,7 +1595,6 @@ const SERVICES = [
   tax,
   protocol,
   indexer,
-  dex,
   campaigns,
   ws,
   edge,

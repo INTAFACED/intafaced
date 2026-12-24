@@ -414,6 +414,7 @@ function assertAlertChannels(channels: readonly string[] | null | undefined): re
 
 export class AlertService {
   private labels: { at: number; byId: ReadonlyMap<string, string> } | null = null;
+  private lastPrunedAtMs: number | null = null;
 
   constructor(
     private readonly store: AlertStore,
@@ -842,8 +843,10 @@ export class AlertService {
   async evaluateDueAlerts(at: Date = new Date()): Promise<AlertSweepReport> {
     await this.store.expireDue(at);
     const { triggerLogDays } = await this.ownerLimits();
-    if (triggerLogDays !== null) {
-      await this.triggerLog.prune(new Date(at.getTime() - triggerLogDays * 86_400_000));
+    const atMs = at.getTime();
+    if (triggerLogDays !== null && (this.lastPrunedAtMs === null || atMs < this.lastPrunedAtMs || atMs - this.lastPrunedAtMs >= 60_000)) {
+      this.lastPrunedAtMs = atMs;
+      await this.triggerLog.prune(new Date(atMs - triggerLogDays * 86_400_000));
     }
     await this.endWaitsElsewhere(at);
     const markets = [

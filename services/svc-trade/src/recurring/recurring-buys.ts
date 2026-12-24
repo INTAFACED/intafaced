@@ -210,8 +210,8 @@ export class RecurringBuys {
   }
 
   private async spotMarkets(owner: string): Promise<readonly UserVenueMarket[]> {
-    const { venue, account } = await this.rt.venueOf(owner);
-    return (await venue.markets(account)).value.filter((m) => m.kind === 'spot' && (m.status === null || m.status === 'trading'));
+    const { venue } = await this.rt.venueOf(owner);
+    return (await venue.markets(null)).value.filter((m) => m.kind === 'spot' && (m.status === null || m.status === 'trading'));
   }
 
   private best(symbol: string) {

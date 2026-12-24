@@ -20,13 +20,13 @@ export const SERVICE_NAMES = [
   'svc-quant',
   'svc-support',
   'svc-tax',
-  'svc-token',
+  'svc-token', // left the code, but a deployed keyring still names it (as svc-market)
   'svc-trade',
   'svc-ws',
 ] as const;
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
-export const UNSIGNED_SERVICE_NAMES = ['svc-dex', 'svc-indexer'] as const;
+export const UNSIGNED_SERVICE_NAMES = ['svc-indexer'] as const;
 export type ServingServiceName = ServiceName | (typeof UNSIGNED_SERVICE_NAMES)[number];
 
 export type KeyUse = 's2s' | 'principal';

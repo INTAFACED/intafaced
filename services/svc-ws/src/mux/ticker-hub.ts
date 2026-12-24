@@ -61,6 +61,7 @@ export class TickerHub {
   readonly #options: TickerHubOptions;
   readonly #log: HubLogger;
   readonly #subscriptions = new Set<Subscription>();
+  readonly #connectionListeners = new Set<(count: number) => void>();
   readonly #cache = new Map<string, TickerRow>();
   readonly #sent = new Map<string, { row: TickerRow; at: number }>();
   readonly #dirty = new Set<string>();
@@ -77,6 +78,18 @@ export class TickerHub {
 
   get connections(): number {
     return this.#subscriptions.size;
+  }
+
+  onConnectionsChange(listener: (count: number) => void): () => void {
+    this.#connectionListeners.add(listener);
+    return () => {
+      this.#connectionListeners.delete(listener);
+    };
+  }
+
+  #notifyConnections(): void {
+    const count = this.#subscriptions.size;
+    for (const listener of this.#connectionListeners) listener(count);
   }
 
   get maxConnections(): number | undefined {
@@ -127,6 +140,7 @@ export class TickerHub {
 
     const sub: Subscription = { sink, market, lagTicks: 0, lagging: false, closed: false, primed: false };
     this.#subscriptions.add(sub);
+    this.#notifyConnections();
 
     if (this.#unavailable) this.#write(sub, statusFrame());
     else if (this.#cache.size > 0) this.#sendSnapshot(sub, now);
@@ -134,8 +148,9 @@ export class TickerHub {
 
     return () => {
       sub.closed = true;
-      this.#subscriptions.delete(sub);
+      const removed = this.#subscriptions.delete(sub);
       if (this.#subscriptions.size === 0) this.#forgetAll();
+      if (removed) this.#notifyConnections();
     };
   }
 
@@ -189,6 +204,7 @@ export class TickerHub {
   }
 
   flush(now: number, snapshotted: ReadonlySet<Subscription> = new Set()): void {
+    if (this.#subscriptions.size === 0) return;
     const repaired = new Set<Subscription>(snapshotted);
     const overNow = new Set<Subscription>();
 
@@ -301,11 +317,12 @@ export class TickerHub {
   #evict(sub: Subscription, code: number, reason: string): void {
     if (sub.closed) return;
     sub.closed = true;
-    this.#subscriptions.delete(sub);
+    const removed = this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
     } catch {}
     if (this.#subscriptions.size === 0) this.#forgetAll();
+    if (removed) this.#notifyConnections();
   }
 
   #forgetAll(): void {

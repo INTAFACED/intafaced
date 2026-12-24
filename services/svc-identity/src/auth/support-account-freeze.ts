@@ -35,9 +35,13 @@ class SupportAccountFreezeNotFound extends Error {
   }
 }
 
+const SUPPORT_FREEZE_EMPTY_CACHE_MS = 10_000;
+let supportFreezeDirtyEpoch = 0;
+const supportFreezeEmptyBySql = new WeakMap<Sql, { until: number; epoch: number }>();
+
 export async function freezeAccountForSupport(sql: Sql, input: SupportAccountFreezeInput): Promise<SupportAccountFreezeResult> {
   const userId = input.userId.toLowerCase();
-  return transaction(
+  const out = await transaction(
     sql,
     async (tx) => {
       await lockFounderControls(tx);
@@ -68,6 +72,11 @@ export async function freezeAccountForSupport(sql: Sql, input: SupportAccountFre
     },
     { isolation: 'read committed' },
   );
+  if (out.changed) {
+    supportFreezeDirtyEpoch += 1;
+    supportFreezeEmptyBySql.delete(sql);
+  }
+  return out;
 }
 
 function result(userId: string, row: { id: string; recorded_at: Date }, changed: boolean): SupportAccountFreezeResult {
@@ -137,9 +146,19 @@ export async function relaySupportAccountFreezeEvents(
   deps: { readonly sql: Sql; readonly bus: Pick<EventBus, 'publish'>; readonly now: () => Date },
   limit = 50,
 ): Promise<number> {
+  const cached = supportFreezeEmptyBySql.get(deps.sql);
+  if (cached && cached.epoch === supportFreezeDirtyEpoch && Date.now() < cached.until) return 0;
+  const startEpoch = supportFreezeDirtyEpoch;
   const due = IdRow.array().parse(
     await deps.sql`SELECT id FROM support_account_freezes WHERE published_at IS NULL ORDER BY recorded_at, id LIMIT ${limit}`,
   );
+  if (due.length === 0) {
+    if (startEpoch === supportFreezeDirtyEpoch) {
+      supportFreezeEmptyBySql.set(deps.sql, { until: Date.now() + SUPPORT_FREEZE_EMPTY_CACHE_MS, epoch: startEpoch });
+    }
+    return 0;
+  }
+  supportFreezeEmptyBySql.delete(deps.sql);
   let published = 0;
   let failure: unknown;
   for (const { id } of due) {

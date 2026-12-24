@@ -1,0 +1,540 @@
+/**
+ * The one line that runs through Home: to the left it goes back in time, to the right it moves every price. Its picture stands in Everything, and
+ * the figures beside it follow. Each cell asks for its own figure, so that a moving line draws a few words again and never a page.
+ */
+import { cmp, toPixel, add } from '../../base/dec.ts';
+import { useContext, useLayoutEffect, useRef, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import type { Change, MarketId, Plug } from '../../plug.ts';
+import { Engine, type HeadParts, type Shape } from '../sheet/engine.ts';
+import { dollars, pct, tone as toneOf } from '../sheet/figures.ts';
+import { Line, momentAt, moveWord, placeOf, rangeOf, spanOf, stamp, type Moment } from '../sheet/moment.ts';
+import { markOf, type If, type Row } from '../sheet/rows.ts';
+import { HouseIs, useSize } from './kit.tsx';
+import { known } from './trail.ts';
+import { useOnLayout } from './kept.ts';
+
+/** In the order the play account reads them. */
+const STEPS = [
+  ['1h', 3_600_000],
+  ['1d', 86_400_000],
+  ['4h', 14_400_000],
+] as const;
+const PAD = 13,
+  AXIS = 22,
+  SAID = 43;
+const tone = (n: number | null): string => {
+  const t = toneOf(n);
+  return t === 'dn' ? 'down' : t;
+};
+const share = (n: number): string => pct(n, Math.abs(n) >= 1 ? 0 : 2);
+
+export class Times {
+  readonly line = new Line();
+  readonly engine: Engine;
+  /** The moment the figures on the screen stand for. */
+  at: Moment = { is: 'now' };
+  private readonly plug: Plug;
+  private readonly all = new Set<() => void>();
+  private heads: { parts: HeadParts; shape: Shape }[] = [];
+  private readonly rows = new Map<string, Row>();
+  private key = '';
+  private worth = new Map<string, number | null>();
+  private ready = false;
+  private readonly late: number;
+  constructor(plug: Plug) {
+    this.plug = plug;
+    this.line.span = 'month';
+    this.engine = new Engine(plug, this.line, 'home', 'Columns');
+    this.engine.thenSays = 'This is how things stood. What you bought later wasn’t there yet.';
+    this.engine.drawn.add(() => {
+      this.at = this.line.moment;
+      this.worth = new Map();
+      this.reason = undefined;
+      this.ledger();
+      if (this.ready) this.follow();
+      for (const f of this.all) f();
+    });
+    // The pasts of what is theirs come after the page itself, unless the line is moved before that.
+    this.late = window.setTimeout(this.wake, 2500);
+  }
+  wake = (): void => {
+    if (!this.ready) {
+      this.ready = true;
+      this.engine.go(true);
+    }
+  };
+  close(): void {
+    clearTimeout(this.late);
+    this.engine.close();
+  }
+  watch = (f: () => void): (() => void) => {
+    this.all.add(f);
+    return () => {
+      this.all.delete(f);
+    };
+  };
+  /** Everything may stand there twice for a moment. The latest one is drawn. */
+  show(parts: HeadParts): () => void {
+    const h = { parts, shape: this.engine.shape };
+    this.heads.push(h);
+    this.engine.head(parts);
+    return () => {
+      this.heads = this.heads.filter((x) => x !== h);
+      const last = this.heads.at(-1);
+      this.engine.head(last?.parts ?? null);
+      if (last) this.engine.resize(last.shape);
+    };
+  }
+  size(parts: HeadParts, shape: Shape): void {
+    const h = this.heads.find((x) => x.parts === parts);
+    if (h) h.shape = shape;
+    if (this.heads.at(-1) === h) this.engine.resize(shape);
+  }
+
+  private follow(): void {
+    const n = this.engine.now,
+      asset = (s: string) => known(this.plug.daily?.asset(s).read()) ?? null,
+      rows: Row[] = [];
+    for (const m of n.positions.keys()) {
+      const a = asset(m);
+      rows.push({ id: `trade:${m}`, kind: 'trade', market: m, asset: a, symbol: a?.symbol ?? m, name: '', share: false });
+    }
+    for (const s of n.coins.keys()) {
+      const a = asset(s);
+      rows.push({ id: `coin:${s}`, kind: 'coin', market: a?.main ?? null, asset: a, symbol: s, name: '', share: false });
+    }
+    const key = rows.map((r) => r.id + r.market).join();
+    if (key === this.key) return;
+    this.key = key;
+    this.rows.clear();
+    for (const r of rows) this.rows.set(r.id, r);
+    this.engine.follow(rows);
+  }
+
+  // ---- what they had: what came and went since then is taken back, piece by piece, from what they have now
+  private lots: readonly { asset: string; many: number; paid: number; at: number }[] = [];
+  private came: readonly { t: number; v: number }[] = [];
+  private read: unknown = null;
+  private ledger(): void {
+    const events = known(this.plug.events.read());
+    if (!events || events === this.read) return;
+    this.read = events;
+    const moves = known(this.plug.money?.moves.read()) ?? [],
+      lots: { asset: string; many: number; paid: number; at: number }[] = [],
+      came: { t: number; v: number }[] = [],
+      added: { t: number; v: number }[] = [];
+    for (const e of events) {
+      const b = e.market === null ? /^([\d.,]+) (\S+) (bought|sold) at/.exec(e.words) : null,
+        way = b?.[3] === 'sold' ? -1 : 1;
+      if (b)
+        lots.push({ asset: b[2]!, many: way * Number(b[1]!.replace(/,/g, '')), paid: way * Math.abs(toPixel(e.amount ?? '0')), at: e.at });
+      if (e.what === 'deposit' && e.amount && !/ in transit /.test(e.words)) {
+        added.push({ t: e.at, v: toPixel(e.amount) });
+        if (
+          !moves.some(
+            (m) =>
+              m.kind === 'deposit' &&
+              e.amount !== null &&
+              cmp(m.arrives ?? m.amount, e.amount) === 0 &&
+              Math.abs((m.endedAt ?? m.startedAt) - e.at) < 3_600_000,
+          )
+        )
+          came.push({ t: e.at, v: toPixel(e.amount) });
+      }
+    }
+    // What was bought or sold at the exchange itself.
+    for (const f of known(this.plug.fills.read()) ?? []) {
+      const m = this.engine.now.markets.get(f.market);
+      if (m?.kind === 'spot') lots.push({ asset: m.base, many: (f.side === 'buy' ? 1 : -1) * toPixel(f.size), paid: 0, at: f.at });
+    }
+    this.lots = lots;
+    this.came = came;
+    const news = added.length !== this.engine.added.length;
+    this.engine.added = added;
+    if (news) this.engine.resize(this.engine.shape);
+  }
+  /** How much of a coin they had. */
+  many(asset: string): number {
+    const m = this.at,
+      now = this.engine.now.coins.get(asset)?.amount ?? 0;
+    if (m.is !== 'then') return now;
+    const was = this.lots.reduce((n, x) => (x.asset === asset && x.at > m.t ? n - x.many : n), now);
+    return was < now * 1e-6 ? 0 : was;
+  }
+
+  // ---- what a thing was worth then, or would be worth
+  get ahead(): If | null {
+    return this.engine.ahead;
+  }
+  whole(): number | null {
+    const m = this.at;
+    return m.is === 'then' ? this.engine.worthAtTime(m.t) : this.engine.now.all + (this.ahead?.change ?? 0);
+  }
+  /** The price of then against the price of now. */
+  private back(id: string): number | null {
+    const m = this.at,
+      r = this.rows.get(id);
+    if (m.is !== 'then' || !r) return null;
+    const was = this.engine.priceAt(r, m.t),
+      now = markOf(this.engine.now, r);
+    const then = this.priceOf(r.market!, m.t) ?? was;
+    return then && now ? then / now : null;
+  }
+  /** The same prices, read the same way, as the account's own line of what it was worth. Read at another step, the parts would miss the total. */
+  private priceOf(market: MarketId, t: number): number | null {
+    for (const [step, ms] of STEPS) {
+      const list = known(this.plug.candles(market, step).read()),
+        first = list?.[0],
+        last = list?.at(-1);
+      if (!list || !first || !last || t < first.t || t >= last.t + ms) continue;
+      let lo = 0,
+        hi = list.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (list[mid]!.t <= t) lo = mid;
+        else hi = mid - 1;
+      }
+      const c = list[lo]!,
+        long = Math.max(1, Math.min(c.t + ms, Date.now()) - c.t);
+      return c.o + (c.c - c.o) * Math.min(1, (t - c.t) / long); // the candle of now ends now
+    }
+    return null;
+  }
+  // ---- the past is only known at the moments that were recorded, so the line stands on one of them
+  private seen(): readonly { t: number; v: number }[] {
+    const from = Date.now() - spanOf(this.line.span).ms,
+      all = known(this.plug.worth(rangeOf(this.line.span), 'everything').read()) ?? [];
+    return all.filter((p, i) => p.t >= from && i < all.length - 1 && p.v > 0);
+  }
+  put(moment: Moment, held?: boolean): void {
+    this.wake();
+    if (moment.is === 'then') {
+      const all = this.seen(),
+        t = moment.t;
+      if (all.length) moment = { is: 'then', t: all.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a)).t };
+    }
+    this.line.put(moment, held);
+  }
+  step(way: -1 | 1, far: boolean): void {
+    this.wake();
+    const m = this.line.moment,
+      all = this.seen();
+    if (m.is === 'if' || (m.is === 'now' && way > 0) || !all.length) {
+      this.line.step(way, far);
+      return;
+    }
+    // Every key is a step the eye can see, also where many moments were recorded close together.
+    const from = m.is === 'then' ? m.t : Date.now(),
+      to = from + way * (spanOf(this.line.span).ms / (far ? 15 : 120)),
+      next = way < 0 ? (all.findLast((p) => p.t <= to) ?? all[0]!) : all.find((p) => p.t >= to);
+    if (next) this.line.put({ is: 'then', t: next.t }, true);
+    else this.line.now();
+  }
+  /** Why everything changed from the start of the span until then. */
+  private reason: Change | null | undefined;
+  until(): Change | null {
+    const m = this.at;
+    return m.is !== 'then' ? null : (this.reason ??= this.plug.changeUntil?.(rangeOf(this.line.span), m.t, 'everything') ?? null);
+  }
+  /** What was made from that moment until now, and what was added since: money that came in is no gain. */
+  since(): { made: number; added: number } | null {
+    const u = this.until(),
+      c = known(this.plug.change(rangeOf(this.line.span), 'everything').read());
+    if (!u || !c) return null;
+    const made = (x: Change): number => toPixel(add(x.trading, x.coins, x.funding, x.fees)),
+      put = (x: Change): number => Number(x.deposits) + Number(x.withdrawals);
+    return { made: made(c) - made(u), added: put(c) - put(u) };
+  }
+  private once(key: string, make: () => number | null): number | null {
+    const was = this.worth.get(key);
+    if (was !== undefined) return was;
+    const v = make();
+    this.worth.set(key, v);
+    return v;
+  }
+  coin(asset: string): number | null {
+    return this.once(`coin:${asset}`, () => {
+      const m = this.at,
+        v = this.engine.now.coins.get(asset)?.value;
+      if (v === undefined) return null;
+      if (m.is === 'if') return v * (1 + m.move);
+      const now = this.engine.now.coins.get(asset)!.amount,
+        had = this.many(asset);
+      if (!had) return 0;
+      const b = this.back(`coin:${asset}`);
+      return b === null ? null : v * b * (had / (now || 1));
+    });
+  }
+  /** How far its price has come since then, or would go. */
+  went(asset: string): number | null {
+    const m = this.at;
+    if (m.is === 'if') return m.move;
+    const b = this.back(`coin:${asset}`);
+    return b ? 1 / b - 1 : null;
+  }
+  cash(where: string): number | null {
+    return this.once(`cash:${where}`, () => {
+      const m = this.at,
+        v = Number(this.engine.now.holdings.get(`USDC|${where}`)?.value ?? 0);
+      if (m.is === 'then') {
+        const was = this.engine.dollarsAt(where, v, m.t);
+        if (was === null || where !== 'wallet') return was;
+        return Math.max(
+          0,
+          was + this.lots.reduce((n, x) => (x.at > m.t ? n + x.paid : n), 0) - this.came.reduce((n, x) => (x.t > m.t ? n + x.v : n), 0),
+        );
+      }
+      return v + (where === 'trading' ? (this.ahead?.trades ?? 0) : 0);
+    });
+  }
+  place(where: string): number | null {
+    return this.once(`place:${where}`, () => {
+      let sum = this.cash(where);
+      for (const h of this.engine.now.holdings.values()) {
+        if (h.where !== where || h.asset === 'USDC' || sum === null) continue;
+        const own = this.engine.now.coins.get(h.asset),
+          v = this.coin(h.asset);
+        sum = v === null || !own?.value ? null : sum + v * (Number(h.value ?? 0) / own.value);
+      }
+      return sum;
+    });
+  }
+  /** All of one thing, wherever it lies. Dollars are one thing too. */
+  of(asset: string): number | null {
+    return asset === 'USDC'
+      ? this.once('dollars', () => {
+          let sum: number | null = 0;
+          for (const h of this.engine.now.holdings.values())
+            if (h.asset === 'USDC') {
+              const v = this.cash(h.where);
+              sum = v === null || sum === null ? null : sum + v;
+            }
+          return sum;
+        })
+      : this.coin(asset);
+  }
+  /** What everything is made of, at this moment: the sum and the largest. */
+  made(): { sum: number; most: number } {
+    let sum = 0,
+      most = 0;
+    for (const s of ['USDC', ...this.engine.now.coins.keys()]) {
+      const v = this.of(s) ?? 0;
+      sum += v;
+      most = Math.max(most, v);
+    }
+    return { sum: sum || 1, most: most || 1 };
+  }
+  /** What an open trade had made by then, or would have made, as money and as a share of what was put in. */
+  trade(market: MarketId): { made: number | null; share: number | null; end: string | null } {
+    const p = this.engine.now.positions.get(market),
+      m = this.at,
+      none = { made: null, share: null, end: null };
+    if (!p) return none;
+    const own = (Number(p.entry) * toPixel(p.size)) / Number(p.leverage),
+      say = (v: number, end: string | null = null) => ({ made: v, share: own ? v / own : null, end });
+    if (m.is === 'if') {
+      const e = this.ahead?.ends.find((x) => x.market === market);
+      return e ? say(Number(e.profit), e.ends ?? null) : none;
+    }
+    if (m.is !== 'then') return none;
+    if (p.openedAt !== null && m.t < p.openedAt) return { ...none, end: 'not open' };
+    const b = this.back(`trade:${market}`),
+      q = toPixel(this.engine.now.quotes[market]?.mark ?? p.mark);
+    return b === null ? none : say((q * b - Number(p.entry)) * toPixel(p.size) * (p.side === 'long' ? 1 : -1));
+  }
+  /** Which moment it is, in words. */
+  word(): string {
+    const m = this.at;
+    return m.is === 'then' ? stamp(m.t, this.line.span) : m.is === 'if' ? moveWord(m.move) : '';
+  }
+}
+
+const useTimes = (): Times => useContext(HouseIs).times!,
+  never = (): (() => void) => () => {};
+/** A few words that belong to the moment of the line, as one text. Null as long as it stands at now. */
+export function useAt(of: (t: Times) => string | null): string | null {
+  const t = useContext(HouseIs).times,
+    read = (): string | null => (!t || t.at.is === 'now' ? null : of(t));
+  return useSyncExternalStore(t?.watch ?? never, read, read);
+}
+/** One figure. At another moment than now it says what was, or what would be. */
+export function At({ of, children }: { of: (t: Times) => Cell; children?: ReactNode }): JSX.Element {
+  const s = useAt((t) => {
+    const [text, c = ''] = of(t);
+    return `${c}|${text}`;
+  });
+  if (s === null) return <>{children}</>;
+  const cut = s.indexOf('|');
+  return <span className={s.slice(0, cut)}>{s.slice(cut + 1)}</span>;
+}
+export type Cell = readonly [text: string, tone?: string];
+const NONE: Cell = ['–', 'old'];
+export const money = (v: number | null, plus = false): Cell => (v === null ? NONE : [dollars(v, 0, plus), plus ? tone(v) : '']);
+/** How far the price has come since then, or would go. */
+export const went = (t: Times, asset: string): Cell => {
+  const v = t.at.is === 'then' && !t.many(asset) ? null : t.went(asset);
+  return v === null ? [''] : [share(v), tone(v)];
+};
+/** A coin that was bought later stands there without a figure. */
+export const coinWas = (t: Times, asset: string): Cell => {
+  const v = t.coin(asset);
+  return v === 0 && t.at.is === 'then' ? ['not yet', 'old'] : money(v);
+};
+export const tradeMade = (t: Times, m: MarketId): Cell => {
+  const x = t.trade(m);
+  return x.end === 'not open' ? [x.end, 'old'] : money(x.made, true);
+};
+const ENDS: Record<string, Cell> = { stop: ['stopped', 'down'], target: ['at target', 'up'], liquidation: ['forced', 'down'] };
+export const tradeShare = (t: Times, m: MarketId): Cell => {
+  const x = t.trade(m);
+  return (x.end && ENDS[x.end]) || (x.share === null ? [''] : [pct(x.share, 1), tone(x.share)]);
+};
+/** A word above figures that means something else at another moment. */
+export const Word = ({ now, then, would }: { now: string; then: string; would: string }): JSX.Element => (
+  <At of={(t) => [t.at.is === 'then' ? then : would, 'moment']}>{now}</At>
+);
+
+export function Back(): JSX.Element | null {
+  const t = useTimes(),
+    held = useSyncExternalStore(t.line.watch, () => t.line.held);
+  return held ? (
+    <button
+      type="button"
+      tabIndex={-1}
+      className="back"
+      onClick={(e) => {
+        e.stopPropagation();
+        t.line.now();
+      }}
+    >
+      Back to now<kbd>Esc</kbd>
+    </button>
+  ) : null;
+}
+/** The three things a head says about the moment: which one, how much it was, and how far that is from now. */
+export function useHead(): { word: string; figure: string; tone: string; more: string; past: boolean } | null {
+  const s = useAt((t) => {
+    const v = t.whole(),
+      all = t.engine.now.all,
+      then = t.at.is === 'then',
+      c = v === null ? null : then ? (t.since()?.made ?? all - v) : v - all;
+    return [
+      t.word(),
+      v === null ? 'Not known' : dollars(v, 0),
+      tone(c),
+      c === null ? '' : then ? `${dollars(c, 0, true)} since then` : `${dollars(c, 0, true)}  ${all ? pct(c / all, 1) : ''}`,
+      then ? '1' : '',
+    ].join('|');
+  });
+  if (s === null) return null;
+  const [word = '', figure = '', c = '', more = '', then = ''] = s.split('|');
+  return { word, figure, tone: c, more, past: !!then };
+}
+
+/** The picture itself. Over it the line follows the hand; pressing holds it there, dragging moves it, and with the keys on it ← and → do. */
+export function Stretch({ high }: { high: number }): JSX.Element {
+  const t = useTimes(),
+    [box, size] = useSize<HTMLDivElement>(),
+    lanes = Math.max(0, size.w - 2 * PAD),
+    ahead = Math.min(420, Math.max(210, Math.round(lanes * 0.42))),
+    then = Math.max(1, lanes - ahead),
+    head = high - AXIS - SAID;
+  const canvas = useRef<HTMLCanvasElement>(null),
+    axis = useRef<HTMLCanvasElement>(null),
+    tag = useRef<HTMLSpanElement>(null),
+    rule = useRef<HTMLDivElement>(null),
+    veil = useRef<HTMLDivElement>(null),
+    words = useRef<HTMLSpanElement>(null),
+    parts = useRef<HeadParts | null>(null),
+    down = useRef<{ x: number; moved: boolean } | null>(null);
+  useLayoutEffect(() => {
+    // The heads of the columns say the sum and the change, so here those have no place of their own.
+    const no = (): HTMLElement => document.createElement('i'),
+      p = {
+        total: no(),
+        when: no(),
+        change: no(),
+        split: no(),
+        words: words.current!,
+        canvas: canvas.current!,
+        axis: axis.current!,
+        tag: tag.current!,
+        rule: rule.current!,
+        veil: veil.current!,
+      };
+    parts.current = p;
+    return t.show(p);
+  }, [t]);
+  useOnLayout([t, lanes, then, ahead, head, devicePixelRatio], () => {
+    if (parts.current && lanes) t.size(parts.current, { ...t.engine.shape, past: then, ahead, head });
+  });
+  const is = useSyncExternalStore(t.watch, () => t.at.is),
+    span = useSyncExternalStore(t.line.watch, () => t.line.span),
+    spot = (e: React.PointerEvent): number => e.clientX - box.current!.getBoundingClientRect().left - PAD,
+    line = t.line;
+  const put = (x: number, held?: boolean): void => {
+    t.put(momentAt(Math.max(0, Math.min(lanes, x)), then, ahead, line.span), held);
+  };
+  return (
+    <div
+      ref={box}
+      className="stretch"
+      data-is={is}
+      data-row="line"
+      tabIndex={-1}
+      role="slider"
+      aria-label="The time, or a move of every price"
+      aria-valuetext={t.word() || 'Now'}
+      aria-valuenow={0}
+      style={{ height: high }}
+      onPointerMove={(e) => {
+        const x = spot(e),
+          d = down.current;
+        if (d) {
+          if (!d.moved && Math.abs(e.clientX - d.x) > 4) {
+            d.moved = true;
+            box.current!.setPointerCapture(e.pointerId);
+          }
+          if (d.moved) put(x, true);
+        } else if (!line.held) put(x);
+      }}
+      onPointerLeave={() => {
+        if (!line.held && !down.current) line.now();
+      }}
+      onPointerDown={(e) => {
+        if (!e.button) down.current = { x: e.clientX, moved: false };
+      }}
+      onPointerUp={(e) => {
+        const d = down.current;
+        down.current = null;
+        if (!d) return;
+        if (d.moved ? line.moment.is === 'now' : false) line.now();
+        else if (!d.moved) {
+          const m = momentAt(spot(e), then, ahead, line.span);
+          if (m.is === 'now') line.now();
+          else t.put(m, true);
+        }
+      }}
+      onPointerCancel={() => {
+        down.current = null;
+      }}
+    >
+      <canvas ref={canvas} />
+      <canvas ref={axis} />
+      <div className="over" style={{ height: head + AXIS }}>
+        <div ref={veil} className="veil" hidden />
+        <div className="mid" style={{ left: Math.round(placeOf(0, then, ahead) * devicePixelRatio) / devicePixelRatio }} />
+        <div ref={rule} className="rule">
+          <span ref={tag} className="tag" />
+        </div>
+      </div>
+      <p>
+        <span>
+          Move the line: left goes back {{ day: 'a day', week: 'a week', month: 'a month', quarter: 'three months', year: 'a year' }[span]},
+          right moves every price. The figures here and in the first column go with it.
+        </span>
+        <span ref={words} />
+      </p>
+    </div>
+  );
+}

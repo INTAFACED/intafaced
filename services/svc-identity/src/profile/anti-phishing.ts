@@ -5,7 +5,7 @@ import { ANTI_PHISHING_CODE_PATTERN, ANTI_PHISHING_STEP_UP_SCOPE } from '@intafa
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
-import { ActionApprovalError } from '../auth/action-approval-service.js';
+import { ActionApprovalError, spendFirst } from '../auth/action-approval-service.js';
 import { verifyPassword } from '../auth/passwords.js';
 import { userCopy } from '../user-copy.js';
 
@@ -100,6 +100,7 @@ export class AntiPhishingService {
     const key = this.deps.key;
     if (!clearing && !key) throw new AntiPhishingError('identity.anti_phishing_key_unset');
 
+    const approved = await spendFirst(this.consume(input));
     return transaction(this.deps.sql, async (tx) => {
       const users = await tx<Array<{ handle: string; email: string; password_hash: string }>>`
         SELECT handle::text AS handle, email::text AS email, password_hash FROM users WHERE id = ${input.userId} FOR UPDATE
@@ -115,7 +116,7 @@ export class AntiPhishingService {
       if (clearing ? !stored[0] : current === input.code) {
         return { code: clearing ? null : input.code, updatedAt: stored[0]?.updated_at.toISOString() ?? null, changed: false };
       }
-      await this.consume(input);
+      approved();
       if (!clearing && (await guessable(input.code, user))) throw new AntiPhishingError('identity.anti_phishing_guessable');
       let updatedAt: string | null = null;
       if (clearing) {

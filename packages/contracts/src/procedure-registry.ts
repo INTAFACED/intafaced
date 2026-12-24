@@ -66,7 +66,6 @@ import * as m_campaigns_referral_procedures from './campaigns-referral-procedure
 import * as m_campaigns_rewards_procedures from './campaigns-rewards-procedures.js';
 import * as m_campaigns_risk_procedures from './campaigns-risk-procedures.js';
 import * as m_campaigns_tasks_procedures from './campaigns-tasks-procedures.js';
-import * as m_dex_procedures from './dex-procedures.js';
 import * as m_home_work_items_procedures from './home-work-items-procedures.js';
 import * as m_identity_account_appeal_procedures from './identity-account-appeal-procedures.js';
 import * as m_identity_account_closure_procedures from './identity-account-closure-procedures.js';
@@ -206,7 +205,6 @@ import * as m_support_safety_procedures from './support-safety-procedures.js';
 import * as m_support_views_list_procedures from './support-views-list-procedures.js';
 import * as m_support_views_save_procedures from './support-views-save-procedures.js';
 import * as m_tax_procedures from './tax-procedures.js';
-import * as m_token_procedures from './token-procedures.js';
 import * as m_trade_account_controls_procedures from './trade-account-controls-procedures.js';
 import * as m_trade_admin_procedures from './trade-admin-procedures.js';
 import * as m_trade_auto_top_up_procedures from './trade-auto-top-up-procedures.js';
@@ -696,17 +694,6 @@ const part_campaigns_risk_procedures: readonly ProcedureRecord[] = [
 const part_campaigns_tasks_procedures: readonly ProcedureRecord[] = [
   m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_LIST,
   m_campaigns_tasks_procedures.CAMPAIGNS_TASKS_WELCOME_CLAIM,
-];
-
-const part_dex_procedures: readonly ProcedureRecord[] = [
-  m_dex_procedures.DEX_HEALTH,
-  m_dex_procedures.DEX_QUOTE,
-  m_dex_procedures.DEX_AUTH_CHALLENGE,
-  m_dex_procedures.DEX_AUTH_VERIFY,
-  m_dex_procedures.DEX_AUTH_REFRESH,
-  m_dex_procedures.DEX_AUTH_LOGOUT,
-  m_dex_procedures.DEX_AUTH_LOGOUT_ALL,
-  m_dex_procedures.DEX_ORDERS_COUNT,
 ];
 
 const part_home_work_items_procedures: readonly ProcedureRecord[] = [
@@ -1845,12 +1832,6 @@ const part_tax_procedures: readonly ProcedureRecord[] = [
   m_tax_procedures.TAX_EXPORT_PACK,
 ];
 
-const part_token_procedures: readonly ProcedureRecord[] = [
-  m_token_procedures.TOKEN_ACCESS_OF,
-  m_token_procedures.TOKEN_LIST_STAKES,
-  m_token_procedures.TOKEN_FEE_DISCOUNT_GET,
-];
-
 const part_trade_account_controls_procedures: readonly ProcedureRecord[] = [
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_HISTORY,
   m_trade_account_controls_procedures.TRADE_ACCOUNT_CONTROLS_GET_STATE,
@@ -2069,7 +2050,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_campaigns_rewards_procedures,
   ...part_campaigns_risk_procedures,
   ...part_campaigns_tasks_procedures,
-  ...part_dex_procedures,
   ...part_home_work_items_procedures,
   ...part_identity_account_appeal_procedures,
   ...part_identity_account_closure_procedures,
@@ -2209,7 +2189,6 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_views_list_procedures,
   ...part_support_views_save_procedures,
   ...part_tax_procedures,
-  ...part_token_procedures,
   ...part_trade_account_controls_procedures,
   ...part_trade_admin_procedures,
   ...part_trade_auto_top_up_procedures,
