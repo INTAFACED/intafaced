@@ -83,7 +83,7 @@ export function estimate(side: CoinSide, size: Scaled, around: Around): Figures 
     const fee = shareOf(size, venueBps);
     const fees = { venue: mul(fee, average, 'ceil'), own: ZERO };
     const slippage = apart(gross, mul(size, best, 'half-up'));
-    return { side, size, gives: gross, gets: sub(size, fee), worst: mul(size, limit, 'ceil'), gross, average, limit, fees, slippage };
+    return { side, size, gives: gross, gets: size, worst: mul(size, limit, 'ceil'), gross, average, limit, fees, slippage };
   }
   return sold({ size, gross, average, limit, best, fees: { venue: shareOf(gross, venueBps), own: shareOf(gross, ownBps) } });
 }
