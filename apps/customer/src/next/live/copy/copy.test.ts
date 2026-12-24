@@ -1,3 +1,4 @@
+import { resting, withWaits, ifMoved } from '../../base/if-moved.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CopyNow } from '../../plug/copy';
 import { createCopy } from './index';
@@ -242,4 +243,44 @@ it('keeps a known absence of a liquidation price distinct from missing margin da
   expect(move.change).toBe('-20');
   expect(move.unsure).toBeUndefined();
   expect(move.positions[0]?.ends).toBeNull();
+});
+
+// An account with a sale resting above the mark keeps only the move up to its sale price for the part sold.
+it('carries the read account’s resting sale into a price scenario before the copy', async () => {
+  const { part, seen } = page([none, { ...none, reading }, { ...none, reading: done, traded: true, refused: 'has_traded' }]);
+  await pass();
+  void part.read({ address: THERE });
+  await pass();
+  const state = seen.find((s) => s.at === 'read');
+  if (!state || state.at !== 'read') throw new Error('no account read');
+  const view = part.view({} as never, {
+    ...state.found,
+    trades: [],
+    coins: [{ coin: 'SOL', size: '3', worth: '300' }],
+    orders: [
+      {
+        id: 'order',
+        market: 'SOL-USDC',
+        side: 'sell',
+        kind: 'limit',
+        trigger: null,
+        price: '105',
+        size: '2',
+        closesOnly: false,
+        placed: state.found.at,
+        behind: null,
+      },
+    ],
+  });
+  const orders = view.orders.read(),
+    holdings = view.holdings.read();
+  if (orders.is !== 'known' || holdings.is !== 'known') throw new Error('missing read orders or holdings');
+  const coins = withWaits(
+    holdings.value,
+    resting(orders.value),
+    [],
+    (market) => (market === 'SOL-USDC' ? 'SOL' : null),
+    () => null,
+  );
+  expect(ifMoved(view.whatIf, [], coins, '0.10').change).toBe('20');
 });
