@@ -35,7 +35,7 @@ import {
   watchRuleSchema,
   webhookAttemptSchema,
 } from '@intafaced/contracts/notify-room';
-import { WAIT_ANSWERED } from '@intafaced/contracts/alert-wait';
+import { WAIT_ANSWERED, WAIT_MOVED } from '@intafaced/contracts/alert-wait';
 import { z } from 'zod';
 import { parsesAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import {
@@ -389,7 +389,7 @@ const announced = <T>(result: ApiResult<T>, answered: string | null = null): Api
  * Takes an order that waited, to send it. Our service gives it to one try only, and `by` is that try's name. Unread: nobody can say who has
  * it, so nothing may go out.
  */
-export async function takeWait(api: ApiClient, id: string, by: string): Promise<'taken' | 'answered' | 'unread'> {
+export async function takeWait(api: ApiClient, id: string, by: string): Promise<'taken' | 'answered' | 'moved' | 'unread'> {
   const input = { id, answer: 'opened', by } as const;
   const taken = announced(
     await api.call(NOTIFY_ANSWER_WAIT, input, { accept: ({ alert }) => alert.wait?.answer === 'opened' && alert.wait.by === by }),
@@ -397,6 +397,7 @@ export async function takeWait(api: ApiClient, id: string, by: string): Promise<
   );
   if (taken.ok) return 'taken';
   const said = `${taken.code ?? ''} ${taken.message}`;
+  if (said.includes(WAIT_MOVED)) return 'moved';
   return said.includes(WAIT_ANSWERED) || said.includes('alert.not_found') ? 'answered' : 'unread';
 }
 /** That try sent nothing, so the order asks again. One that our service keeps no more isn't that try's either. */

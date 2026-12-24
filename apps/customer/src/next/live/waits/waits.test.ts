@@ -1,4 +1,4 @@
-import { WAIT_ANSWERED, type WaitDraft, type WaitPlan } from '@intafaced/contracts/alert-wait';
+import { WAIT_ANSWERED, WAIT_MOVED, type WaitDraft, type WaitPlan } from '@intafaced/contracts/alert-wait';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PriceAlert } from '../../../features/notifications/screen/notify-api';
 import type { Draft, Known, Market, Outcome, Preview, Refused, Reviewed, Side } from '../../plug';
@@ -107,6 +107,7 @@ function world() {
       case 'answerWait': {
         const had = state.rows.find((row) => row.id === id)?.wait;
         if (!had) return { ok: false, reason: 'error', status: 404, message: 'alert.not_found' };
+        if (answer === 'opened' && had.moved) return { ok: false, reason: 'error', status: 409, message: WAIT_MOVED };
         const its = had.answer === 'opened' && had.by === by && by !== null;
         if (answer === 'not_sent') {
           if (its) change(id, ({ wait: { answer: _answer, by: _by, ...wait } }) => ({ wait }));
@@ -199,7 +200,9 @@ function world() {
     }));
   /** The same person in another browser, which keeps a list of its own. */
   const device = (over: Partial<WaitsDeps> = {}) => page({ userId: () => `${state.user} on another device`, ...over });
-  return { state, call, page, device, happens };
+  /** We trade on another exchange now. */
+  const moves = (id = 'w1') => change(id, ({ wait }) => ({ status: 'expired', wait: { ...wait, moved: at(Date.now()) } }));
+  return { state, call, page, device, happens, moves };
 }
 type Page = ReturnType<ReturnType<typeof world>['page']>;
 const listed = (page: Page): readonly Wait[] => {
@@ -756,6 +759,25 @@ describe('when its moment comes', () => {
     expect(await tab.review({ do: 'close', market: 'ETH-PERP', share: '1', kind: 'market', wait: 'w1' })).toMatchObject({
       refused: 'next.wait_changed',
     });
+  });
+});
+
+describe('when we trade on another exchange', () => {
+  // Catches: an order for the old exchange that goes out on the new one from a review that was open already, or that is gone without a word.
+  it('ends, says why, and doesn’t go out, also not from a review that was open', async () => {
+    const { state, page, happens, moves } = world();
+    const tab = page();
+    await typed(tab, HALF);
+    happens();
+    const open = await read(tab);
+    moves();
+    const why = expect.stringContaining('when we traded on another exchange');
+    expect(await tab.send(open)).toMatchObject({ result: 'refused', code: 'next.wait_moved', words: why });
+    expect(await tab.review(open.draft)).toMatchObject({ refused: 'next.wait_moved', words: why });
+    expect(state.sent).toEqual([]);
+    expect(listed(tab)).toMatchObject([{ state: 'over', why, does: null }]);
+    expect(await tab.waits.drop('w1')).toMatchObject({ id: 'w1' });
+    expect(listed(tab)).toEqual([]);
   });
 });
 

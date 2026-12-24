@@ -62,6 +62,8 @@ export const WAIT_ANSWERS = ['opened', 'passed'] as const;
 export type WaitAnswer = (typeof WAIT_ANSWERS)[number];
 /** Somebody answered before, so this order isn't theirs to send. */
 export const WAIT_ANSWERED = 'alert.wait_answered';
+/** It was written on the exchange we traded on before, so it ended and may not go out. */
+export const WAIT_MOVED = 'alert.wait_moved';
 
 export const waitSchema = z.object({
   sentence: z.string(),
@@ -79,5 +81,9 @@ export const waitSchema = z.object({
   answer: z.enum(WAIT_ANSWERS).nullable().optional(),
   /** The try that took it. Only that one may ask for it again, and only that one may say that nothing went out. */
   by: z.string().nullable().optional(),
+  /** The exchange it was written on, filled in by our service. One without it was written before our service kept that. */
+  venue: z.string().nullable().optional(),
+  /** When it ended because we trade on another exchange since: its price and its position were the old one's. */
+  moved: z.string().nullable().optional(),
 });
 export type AlertWait = z.infer<typeof waitSchema>;

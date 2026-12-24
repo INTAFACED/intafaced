@@ -83,3 +83,39 @@ it('Postgres keeps a waiting order until it is settled once, and gives it to one
   expect(await store.answerWait('someone-else', made.id, { answer: 'opened', by: 'a' })).toBeNull();
   expect(await store.answerWait(USER, plain.id, { answer: 'opened', by: 'a' })).toBeNull();
 });
+
+// Catches: the SQL passing over an order that asks or was stopped when we change exchange, or giving one that ended with the old exchange to a try.
+it('Postgres ends every open waiting order of another exchange, and gives out none that ended', async () => {
+  const store = new PostgresAlertStore(db.sql);
+  const make = (sentence: string) =>
+    store.create({
+      userId: USER,
+      marketId: 'BTC-PERP',
+      marketKind: 'venue',
+      direction: 'below',
+      condition: 'less_than',
+      targetPrice: '44000',
+      wait: { ...WAIT, sentence, venue: 'before' },
+      expiresAt: at(9_000),
+    });
+  const [waits, stopped, asks, answered] = [await make('waits'), await make('stopped'), await make('asks'), await make('answered')];
+  await store.setStopped(USER, stopped.id, true, at(100));
+  const fired = { price: '43999.5', at: at(100).toISOString(), late: null };
+  for (const { id } of [asks, answered]) await store.settleWait(id, { status: 'fired', fired, at: at(100), owed: false });
+  await store.answerWait(USER, answered.id, { answer: 'opened', by: 'a' });
+
+  const open = await store.openWaits(at(200));
+  expect(open.map((one) => [one.wait.sentence, one.wait.venue]).sort()).toEqual([
+    ['asks', 'before'],
+    ['stopped', 'before'],
+    ['waits', 'before'],
+  ]);
+  for (const { id } of [waits, stopped, asks])
+    expect(await store.settleWait(id, { status: 'moved', at: at(200) })).toMatchObject({
+      status: 'expired',
+      wait: { moved: at(200).toISOString() },
+    });
+  expect(await store.settleWait(answered.id, { status: 'moved', at: at(200) })).toBeNull();
+  expect(await store.openWaits(at(200))).toEqual([]);
+  expect((await store.answerWait(USER, asks.id, { answer: 'opened', by: 'b' }))?.changed).toBe(false);
+});
