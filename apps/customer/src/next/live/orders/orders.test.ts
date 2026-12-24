@@ -737,6 +737,44 @@ describe('what isn’t known', () => {
     if (apart) expect(await tab.review(draft)).toMatchObject({ refused: 'next.account_changed' });
   });
 
+  // The venue's quote describes the position only. Changing leverage can separately change a resting bid's hold, even without a position.
+  it.each([true, false])('leaves free funds unknown while a resting entry can be repriced (position: %s)', async (hasPosition) => {
+    const w = world();
+    if (hasPosition) w.state.position = { side: 'long', size: '1' };
+    w.state.aside = '1000';
+    w.venue.openOrders.mockResolvedValue(
+      ok({
+        venueId: 'sim',
+        asOf: new Date().toISOString(),
+        value: [
+          {
+            venueOrderId: 'bid',
+            venueClientOrderId: 'my-bid',
+            symbol: 'ETH-PERP',
+            side: 'buy',
+            type: 'limit',
+            timeInForce: 'GTC',
+            price: '2000',
+            amount: '1',
+            filled: '0',
+            remaining: '1',
+            averagePrice: '0',
+            status: 'open',
+            locked: '400',
+            lockedAsset: 'USDC',
+            reduceOnly: false,
+            trigger: null,
+          },
+        ],
+      }),
+    );
+    const tab = w.tab();
+    const { preview } = await reviewed(tab, { do: 'leverage', market: 'ETH-PERP', leverage: '10', marginMode: 'cross' });
+    expect(preview.after).toEqual({ equity: '10000', free: null, marginUsed: hasPosition ? '950' : '1000' });
+    expect(preview.margin).toBe(hasPosition ? '-50' : '0');
+    expect(w.state.submits).toBe(0);
+  });
+
   // A leverage change affects just one trade, and a venue may not publish the difference.
   it('keeps the rest of the account in a leverage review and leaves an unpublished change unknown', async () => {
     const w = world();
