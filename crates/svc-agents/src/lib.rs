@@ -3,8 +3,7 @@
 //! made this one serve; read it in git history; `README.md` holds the port notes).
 //!
 //! The door (`door`) holds every call the TypeScript router served: who may call it, the checks its middleware runs
-//! before the input is read, its input check, and the person checks its handler runs first after it, held to the
-//! TypeScript's recorded answers by `tests/wire_replay.rs`. Past those checks a call is its slice's (`door::Slice`). `env` is
+//! before the input is read, its input check, and the person checks its handler runs first after it. Past those checks a call is its slice's (`door::Slice`). `env` is
 //! the environment, `errors` the refusals and how the router's guard answers them. The store: `db` (the pool),
 //! `migrate` (the `agents` schema's migrations), `boot` (the schema check and the agents' guardrails upserted at boot)
 //! and `timers` (what `index.ts` runs on a period); the binary (`main.rs`) puts them together.
