@@ -137,12 +137,17 @@ export async function badDay({ note, fail, ca }) {
   run('docker', ['tag', 'intafaced/app:dev', 'intafaced/app:before']);
   const next = `FROM intafaced/app:before\nENV LAUNCH_VERSION=next\nRUN echo 'CREATE TABLE trade.launch_rehearsal (id int);' > services/svc-trade/drizzle/29990101000000_launch_rehearsal.sql\n`;
   run('docker', ['build', '-q', '-t', 'intafaced/app:next', '-'], { input: next });
-  const put = (version) => {
+  const put = (version, ...some) => {
     run('docker', ['tag', `intafaced/app:${version}`, 'intafaced/app:dev']);
-    compose(['up', '-d', '--no-build', ...ours], { quiet: true });
+    compose(['up', '-d', '--no-build', ...some], { quiet: true });
   };
-  await scene('a new version goes in', () => put('next'));
-  await scene('the old version comes back', () => put('before'));
+  await scene('a new version goes in, everything at once', () => put('next', ...ours));
+  await scene('the old version comes back, one service at a time', async () => {
+    for (const name of ours.filter((one) => /^svc-/.test(one) && !/migrate/.test(one))) {
+      put('before', '--no-deps', name);
+      await healthy([name], 120, { patient: true });
+    }
+  });
 
   work.postMessage('stop');
   await over;
