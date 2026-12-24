@@ -16,7 +16,7 @@ const row = (more: Partial<Position> = {}) =>
     ...more,
   }) as Position;
 const plug = (answer: (d: Draft) => Partial<Preview>, mode: Plug['mode'] = 'practice') =>
-  ({ mode, preview: (d: Draft) => ({ problems: [], ...answer(d) }) }) as unknown as Plug;
+  ({ mode, preview: (d: Draft) => ({ problems: [], ...answer(d) }) as Preview }) as Plug;
 const makes = (d: Draft): Partial<Preview> => (d.do === 'close' ? { effect: 'shrinks', fromEntry: '40' } : { fromEntry: '90' });
 
 describe('a price that is touched on an open trade', () => {
