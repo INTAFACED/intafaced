@@ -1,11 +1,9 @@
 import {
   book,
-  fillFor,
   fillOf,
   markets,
   orderFor,
   previewFor,
-  quoteFor,
   startingBalances,
   tickers,
   wireBalances,
@@ -53,7 +51,7 @@ export const doorOff = (message) =>
   /\/api\/v1\/venue\/(market-states|tickers)$/.test(new URL(message.location().url).pathname);
 
 export async function mock(page, overrides = {}) {
-  const world = { balances: startingBalances(), quotes: new Map(), orders: [], trades: [], fills: new Map(), counter: 0 };
+  const world = { balances: startingBalances(), orders: [], trades: [], counter: 0 };
   const calls = [];
   const held = [];
   const answer = async (route, value, request) => {
@@ -73,12 +71,6 @@ export async function mock(page, overrides = {}) {
     kycStatus: () => trpc({ tier: 'basic', records: [] }),
     businesses: () => trpc([]),
     venueStatus: () => ({ enabled: false }),
-    convertPairs: () =>
-      trpc({
-        assets: [...new Set(markets.flatMap((market) => [market.base, market.quote]))].map((asset) => ({ asset, maxPerConvert: null })),
-        restricted: [],
-        paused: false,
-      }),
     deskStatus: () => trpc(DESK_UNPUBLISHED),
     convertBounds: () => trpc({ convert: null, oneClickBuy: null }),
     markets: () => markets,
@@ -103,57 +95,6 @@ export async function mock(page, overrides = {}) {
     },
     orders: () => world.orders,
     trades: () => world.trades,
-    quote: ({ input }) => {
-      if (overrides.oldServer && input.quoteQty !== undefined)
-        return {
-          status: 400,
-          json: { error: { message: 'Invalid input: expected string, received undefined', code: -32600, data: { code: 'BAD_REQUEST' } } },
-        };
-      const quote = quoteFor(input);
-      if (!quote)
-        return {
-          status: 400,
-          json: {
-            error: {
-              message: 'convert takes exactly one of qty or quoteQty',
-              code: -32600,
-              data: { intafacedCode: 'trade.convert_invalid_qty' },
-            },
-          },
-        };
-      world.quotes.set(quote.quoteId, quote);
-      return trpc(quote);
-    },
-    convertList: ({ input }) => {
-      const rows = [...world.quotes.values()].reverse().map((quote) => {
-        const taken = world.fills.has(quote.quoteId);
-        return {
-          quoteId: quote.quoteId,
-          inAsset: quote.inAsset,
-          outAsset: quote.outAsset,
-          inAmount: quote.inAmount,
-          outAmount: quote.outAmount,
-          lifecycle: taken ? 'settled' : 'expired',
-          createdAt: input.to,
-          expiresAt: input.to,
-          acceptedAt: taken ? input.to : null,
-          settledAt: taken ? input.to : null,
-        };
-      });
-      return trpc({ rows, nextCursor: null });
-    },
-    accept: ({ body }) => {
-      const quote = world.quotes.get(body.quoteId);
-      if (!quote)
-        return { status: 400, json: { error: { message: 'quote missing', data: { intafacedCode: 'trade.convert_quote_missing' } } } };
-      const fill = world.fills.get(quote.quoteId) ?? fillFor(quote);
-      if (!world.fills.has(quote.quoteId)) {
-        world.fills.set(quote.quoteId, fill);
-        world.balances[quote.inAsset] = sub(world.balances[quote.inAsset] ?? '0', quote.inAmount);
-        world.balances[quote.outAsset] = add(world.balances[quote.outAsset] ?? '0', quote.outAmount);
-      }
-      return trpc(fill);
-    },
   };
   const served = { ...defaults, ...overrides };
 
@@ -162,7 +103,7 @@ export async function mock(page, overrides = {}) {
     const method = route.request().method();
     const path = url.pathname;
     let name;
-    const request = { method, url, body: undefined, input: undefined, symbol: undefined };
+    const request = { method, url, body: undefined, symbol: undefined };
     if (method !== 'GET') {
       try {
         request.body = JSON.parse(route.request().postData() ?? 'null');
@@ -186,18 +127,9 @@ export async function mock(page, overrides = {}) {
     else if (path === '/api/identity/trpc/kyc.status') name = 'kycStatus';
     else if (path === '/api/bank/trpc/business.list') name = 'businesses';
     else if (path === '/api/v1/venue/status') name = 'venueStatus';
-    else if (path === '/api/trade/trpc/convert.pairs') name = 'convertPairs';
     else if (path === '/api/trade/trpc/otc.deskStatus') name = 'deskStatus';
     else if (path === '/api/trade/trpc/otc.convertBounds') name = 'convertBounds';
-    else if (path.endsWith('/convert.quote')) {
-      name = 'quote';
-      request.input = JSON.parse(url.searchParams.get('input') ?? 'null');
-    } else if (path.endsWith('/convert.accept')) name = 'accept';
-    else if (path.endsWith('/convert.list')) {
-      name = 'convertList';
-      request.input = JSON.parse(url.searchParams.get('input') ?? 'null');
-    }
-    calls.push({ name: name ?? path, method, body: request.body, input: request.input });
+    calls.push({ name: name ?? path, method, body: request.body });
     if (!name || !(name in served)) return route.fulfill({ status: 404, json: { error: { message: 'not mocked' } } });
     if (served[name] === 'hang') return void held.push({ route, name, request });
     return answer(route, served[name], request);
