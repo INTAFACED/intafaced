@@ -307,7 +307,7 @@ export function Trade({ id, market, side }: { id: string; market: MarketId; side
         figure={<Price live id={market} />}
         more={
           <>
-            <Moved live id={market} /> today
+            <Moved live id={market} /> in 24h
           </>
         }
       />
@@ -508,7 +508,7 @@ export function Exit({ id, market, what, at }: { id: string; market: MarketId; w
         figure={<Price live id={market} />}
         more={
           <>
-            <Moved live id={market} /> today
+            <Moved live id={market} /> in 24h
           </>
         }
       />
@@ -579,7 +579,7 @@ export function Alarm({ id, market, at }: { id: string; market: MarketId; at?: D
         figure={<Price live id={market} />}
         more={
           <>
-            <Moved live id={market} /> today
+            <Moved live id={market} /> in 24h
           </>
         }
       />

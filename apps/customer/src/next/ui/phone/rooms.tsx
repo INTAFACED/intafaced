@@ -158,14 +158,14 @@ export function MarketsRoom(): JSX.Element {
         </div>
       )}
       {far.length ? (
-        <section className="tiles three" aria-label="Furthest today">
+        <section className="tiles three" aria-label={`Furthest ${WHEN[back]}`}>
           {far.map((id) => (
             <Tile
               key={id}
               id={id}
               back={back}
               far={today ? null : (board?.rows[id]?.[OF[back]] ?? '')}
-              more={today ? timesOf(board?.rows[id]) : `${pct(board?.rows[id]?.day, 1)} today`}
+              more={today ? timesOf(board?.rows[id]) : `${pct(board?.rows[id]?.day, 1)} in 24h`}
             />
           ))}
         </section>
@@ -314,7 +314,7 @@ export function MarketsList({
     </>
   );
 }
-const WHEN = { '1D': 'today', '1W': 'this week', '1M': 'this month', '3M': 'in 3 months' } as const;
+const WHEN = { '1D': 'in 24 hours', '1W': 'in a week', '1M': 'in a month', '3M': 'in 3 months' } as const;
 /** Beside its short name stands what the list is ordered by, so nobody wonders why a line is where it is. */
 /** A small phone has room for fewer letters. */
 const ROOMY = innerWidth > 380 ? 7 : 5;
