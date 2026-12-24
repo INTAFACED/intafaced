@@ -511,10 +511,29 @@ export function You({ go }: { go: Go }): JSX.Element {
   return (
     <div className="y-rows">
       <Name go={go} />
+      <Wallet />
       <Row face="drop" name="Colour of the app" end={TONES.find((t) => t.id === look.tone)?.name ?? 'Your own'} press={() => turn(true)} />
       <Row face="under" name="Sub-accounts" end="Open" press={() => location.assign('/uc/sub-accounts#subaccount-list-heading')} />
       <Row face="out" name="Sign out" press={() => go({ do: 'sign out' })} />
     </div>
+  );
+}
+/** The wallet they trade from. What can be done with it stands on a card of its own. */
+function Wallet(): JSX.Element | null {
+  const p = usePlug().person,
+    it = useKnown(p?.wallets);
+  if (!p?.wallets || !p.picking) return null;
+  const { picking } = p,
+    one = it?.here.find((x) => x.used),
+    address = it ? (it.used ?? it.made?.address) : null;
+  return (
+    <Row
+      face="wallet"
+      name="Your wallet"
+      {...(address ? { more: `${address.slice(0, 6)}…${address.slice(-4)}${one && !one.ours ? `, ${one.name}` : ''}` } : {})}
+      end={!it ? '…' : address ? 'Open' : 'Make one'}
+      press={() => picking.set(true)}
+    />
   );
 }
 function Name({ go }: { go: Go }): JSX.Element {
