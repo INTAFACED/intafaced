@@ -87,7 +87,7 @@ export function Dock({
       [
         ['worth', 'Everything you have', 'total worth balance account money', { k: 'worth' }],
         ['next', 'What comes next', 'orders stops targets waiting', { k: 'next' }],
-        ['activity', 'Activity', 'history trades what happened', { k: 'activity' }],
+        ['activity', 'Activity', 'history trades orders journal results pnl what happened', { k: 'activity' }],
         ['markets', 'Markets', 'prices coins', { k: 'markets' }],
         ['add', 'Add money', 'deposit receive fund', { k: 'add' }],
         ['people', 'Send money', 'pay transfer', { k: 'people' }],
@@ -98,7 +98,7 @@ export function Dock({
         [
           'account',
           'Your account',
-          'security safe devices password notices notifications settings profile who is signed in sub-accounts subaccounts',
+          'security safe devices password api keys programs alerts notices notifications settings profile who is signed in',
           { k: 'account' },
         ],
       ] as [string, string, string, Page][]
