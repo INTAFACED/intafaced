@@ -64,6 +64,9 @@ interface SheetProps {
   /** It is out of sight. */ gone(): void;
   /** What stepped back behind it, or null when that stays back for another sheet. */ under(): HTMLElement | null;
 }
+/** It comes down after the keyboard: the way its style gives it, and no second one over that. */
+const comesDown = (box: HTMLElement): boolean =>
+  box.getAnimations().some((x) => 'transitionProperty' in x && x.transitionProperty === 'max-height');
 /** So far up, and the name at the top of a page is out of sight: from there on it stands in the narrow line. The keyboard likes to stop just past it. */
 const NAME_UP = 22;
 export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, under }: SheetProps): JSX.Element {
@@ -233,7 +236,7 @@ export function SheetIs({ sheet, at, z, next, from, close, top, stay, gone, unde
         was = high,
         by = h - was;
       high = h;
-      if (!by || aside || latest.current.out || box.classList.contains('typing')) return;
+      if (!by || aside || latest.current.out || box.classList.contains('typing') || comesDown(box)) return;
       if (slide.flying) {
         const v = slide.hold();
         slide.set(slide.p + by);

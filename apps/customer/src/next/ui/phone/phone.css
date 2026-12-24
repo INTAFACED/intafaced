@@ -2071,7 +2071,11 @@ body {
   flex-direction: column;
   border-radius: calc(11px * var(--k));
   overflow: hidden;
-  transition: bottom 0.24s var(--ease);
+  overflow: clip;
+  /* After the keyboard it comes down and grows in one move, so that its upper edge never flies past its place. While somebody types it is at once as tall as it stays: the field is looked for in it. */
+  transition:
+    bottom 0.24s var(--ease),
+    max-height 0.24s var(--ease);
   will-change: transform;
   transform-origin: 50% 0;
   isolation: isolate;
@@ -2081,6 +2085,9 @@ body {
   background: linear-gradient(rgba(var(--g2), 0.64), rgba(var(--g1), 0.8) 40%);
   -webkit-backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
   backdrop-filter: blur(30px) saturate(0.85) brightness(0.92);
+}
+.ph .sh.typing {
+  transition-property: bottom;
 }
 .ph .sh.tall {
   left: 0;

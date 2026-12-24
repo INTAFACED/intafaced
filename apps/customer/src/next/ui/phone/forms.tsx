@@ -3,18 +3,7 @@
  * what it can cost and bring right under it; and the button to the review always at the bottom, above the keyboard. Underneath they ask the
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
-import {
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FocusEvent,
-  type JSX,
-  type MouseEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type JSX, type ReactNode } from 'react';
 import { did } from '../../base/command/did.ts';
 import { cmp, div, isDec, min, mul, neg, places, round, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { atStop, atTarget } from '../../base/exits.ts';
@@ -350,8 +339,7 @@ export function End({
   set(t: string | null): void;
   mark: Dec | null | undefined;
 }): JSX.Element {
-  const n = useTyped(text === null || text === 'none' ? value : text, set, nearer(mark)),
-    whole = useWhole();
+  const n = useTyped(text === null || text === 'none' ? value : text, set, nearer(mark));
   return (
     <label className={`f-end${on ? ' on' : ''}`} onPointerDown={pick}>
       <span>
@@ -370,7 +358,6 @@ export function End({
           pick();
           whole.onFocus(e);
         }}
-        onClick={whole.onClick}
         onChange={n.onChange}
         onBlur={() => {
           n.left();
@@ -385,21 +372,28 @@ export function End({
 }
 /**
  * A price that already stands there is replaced by what is typed. Without this the finger lands somewhere in it, and 57,000 becomes 5,700,058.
- * The first touch takes all of it (an iPhone puts its cursor only with the click), a second one puts the cursor where it is wanted.
+ * An iPhone puts its cursor a moment after the click, so all of it stays chosen until something is typed or touched again; the second touch puts
+ * the cursor where it is wanted.
  */
-function useWhole(): { onFocus(e: FocusEvent<HTMLInputElement>): void; onClick(e: MouseEvent<HTMLInputElement>): void } {
-  const fresh = useRef(false);
-  return {
-    onFocus: (e) => {
-      fresh.current = true;
-      e.currentTarget.select();
-    },
-    onClick: (e) => {
-      if (fresh.current) e.currentTarget.select();
-      fresh.current = false;
-    },
-  };
-}
+const whole = {
+  onFocus: (e: FocusEvent<HTMLInputElement>): void => {
+    const el = e.currentTarget,
+      all = (): void => {
+        if (el.value && document.activeElement === el && el.selectionStart === el.selectionEnd) el.select();
+      },
+      done = (): void => {
+        clearTimeout(late);
+        document.removeEventListener('selectionchange', all, true);
+        el.removeEventListener('beforeinput', done);
+        el.removeEventListener('pointerdown', done);
+      },
+      late = setTimeout(done, 700);
+    document.addEventListener('selectionchange', all, true);
+    el.addEventListener('beforeinput', done);
+    el.addEventListener('pointerdown', done);
+    all();
+  },
+};
 /** Now, or once the price is there. The price that is offered is a little better than the one of now. */
 type When = 'now' | 'at';
 function Whens({
@@ -1072,8 +1066,7 @@ export function ExitForm({
   const [text, set] = useState<string | null>(null),
     value = text ?? first ?? now ?? offer.current,
     price = good(value),
-    typed = useTyped(value, set, nearer(mark)),
-    whole = useWhole();
+    typed = useTyped(value, set, nearer(mark));
   const draft: Draft | null = price && p ? endAt(p, what, price) : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems);
@@ -1235,7 +1228,6 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
       refuse(null);
     },
     typed = useTyped(value, put, nearer(mark)),
-    whole = useWhole(),
     look = price ? bells?.look({ market, price, note: note.trim() || null }) : null,
     past = price ? bells?.would?.({ market, price }) : null,
     bad = no ?? look?.problem ?? null,
