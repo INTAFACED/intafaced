@@ -271,10 +271,21 @@ export function endedAt(key: Pick<OneKey, 'revoked' | 'revokedAt' | 'expiresAt'>
   const ends = time(key.expiresAt);
   return ends !== null && ends <= now ? { at: ends, words: 'Ran out' } : null;
 }
+const AREA: Readonly<Record<string, string>> = {
+  identity: 'your profile',
+  bank: 'your bank',
+  notify: 'your notices',
+  support: 'your letters to us',
+  tax: 'your taxes',
+  campaigns: 'your rewards',
+  ops: 'operations',
+  quant: 'your strategies',
+  p2p: 'your P2P offers',
+};
 /** What a key may do, in words, from the permissions the service wrote on it. */
 export function allowed(scopes: readonly string[]): readonly string[] {
   const more = scopes.filter((one) => !one.endsWith(':read'));
   if (!more.length) return ['only reads'];
   const others = [...new Set(more.filter((one) => one !== 'trade:write').map((one) => one.split(':')[0]!))];
-  return [...(more.includes('trade:write') ? ['places orders'] : []), ...others.map((area) => `makes changes in ${area}`)];
+  return [...(more.includes('trade:write') ? ['places orders'] : []), ...others.map((area) => `changes ${AREA[area] ?? area}`)];
 }
