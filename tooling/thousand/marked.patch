@@ -1,0 +1,37 @@
+--- a/apps/customer/src/next/ui/columns/deal-words.ts
++++ b/apps/customer/src/next/ui/columns/deal-words.ts
+@@ -199,8 +199,8 @@
+       ),
+     );
+   if (!open) return written(parts, 2);
+-  // It moves with the price, so its digits stay where they are: the lines are to the nearest cent, and their sum is the sum of these.
+-  const cents = parts.map((x) => ({ ...x, value: cut(x.value, 2) })),
+-    all = add('0', ...cents.map((x) => x.value));
+-  return [...written(cents, 2), { name: 'All of it now', value: all, says: booked(all, true, 6), whole: true }];
+-}
++  // The same unrounded result feeds the headline and the breakdown. Show more digits when cents would hide a difference.
++  const all = add(d.net, open);
++  const least = [2, 4, 6].find((n) => cmp(add(...parts.map((x) => cut(x.value, n))), cut(all, n)) === 0) ?? 6;
++  return written([...parts, { name: 'All of it now', value: all, whole: true }], least);
++}
+--- a/apps/customer/src/next/ui/columns/deal-words.test.ts
++++ b/apps/customer/src/next/ui/columns/deal-words.test.ts
+@@ -103,7 +103,16 @@
+   expect(one('120.355', '114.931')).toEqual(['+$120.355', '−$5.424', '$0.00', '+$114.931']);
+   // While it is open too: seen on the beta as +$1.98, −$2.96 and −$11.19 over −$12.18.
+   const half = deal({ made: '1.9797', fees: '11.1932', funding: '0', net: '-9.2135' });
+-  expect(sumOf(half, '-2.9634').map((x) => x.says)).toEqual(['+$1.98', '−$2.96', '−$11.19', '$0.00', '−$12.17']);
++  expect(sumOf(half, '-2.9634').map((x) => x.says)).toEqual(['+$1.9797', '−$2.9634', '−$11.1932', '$0.00', '−$12.1769']);
+   const small = deal({ made: '0', fees: '0.040124', funding: '0', net: '-0.040124' });
+-  expect(sumOf(small, '0.1531').map((x) => x.says)).toEqual(['+$0.15', '−$0.0401', '$0.00', '+$0.1099']);
++  expect(sumOf(small, '0.1531').map((x) => x.says)).toEqual(['+$0.1531', '−$0.0401', '$0.00', '+$0.113']);
+ });
++
++// Catches: adding the rounded lines changes what a trade has made by a cent after a stop closes half.
++it('keeps the full result and shows the digits needed to add up to it', () => {
++  const half = deal({ made: '-37.7128', fees: '1.252029', funding: '0', net: '-38.964829' });
++  const rows = sumOf(half, '-37.7128');
++  expect(rows.at(-1)!.value).toBe('-76.677629');
++  expect(rows.map((x) => x.says)).toEqual(['−$37.7128', '−$37.7128', '−$1.252', '$0.00', '−$76.6776']);
++  expect(add('0', ...rows.slice(0, -1).map((x) => x.value))).toBe(rows.at(-1)!.value);
++});

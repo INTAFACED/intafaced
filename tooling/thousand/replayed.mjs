@@ -353,7 +353,7 @@ const log = (name, words) =>
       .slice(0, 680),
   );
 const line = async (page, name) => {
-  const anchor = page.getByText(name, { exact: true }).first();
+  const anchor = page.getByText(name, { exact: true }).filter({ visible: true }).last();
   await expect(anchor).toBeVisible({ timeout: 30000 });
   return title(await anchor.locator('..').innerText());
 };
@@ -361,6 +361,11 @@ const dollars = (a) => {
   const [h, d = ''] = a.replace('-', '').split('.');
   const n = (BigInt(h) * 1000n + BigInt(d.padEnd(3, '0').slice(0, 3)) + 5n) / 10n;
   return (a.startsWith('-') ? '−' : '+') + '$' + n / 100n + '.' + String(n % 100n).padStart(2, '0');
+};
+const centsShown = (words) => {
+  const [figure] = words.match(/[+−]\$[\d.,]+/g) ?? [];
+  expect(figure).toBeTruthy();
+  return dollars(figure.replace('−', '-').replace(/[+$,]/g, ''));
 };
 test.afterEach(async ({ page }, info) => {
   if (info.status === info.expectedStatus || page.isClosed()) return;
@@ -423,8 +428,9 @@ for (const phone of [false, true]) {
     const partial = await line(page, 'Closed so far');
     const total = await line(page, 'All of it now');
     log(layout + ' 287', [partial, await line(page, 'Fees'), await line(page, 'Funding'), total].join(' / '));
-    expect.soft(partial).toContain(dollars(fixtures[287].closed));
-    expect.soft(total).toContain(dollars(fixtures[287].marked));
+    expect.soft(centsShown(partial)).toBe(dollars(fixtures[287].closed));
+    expect.soft(centsShown(total)).toBe(dollars(fixtures[287].marked));
+    expect.soft(total).toContain('−$210.9758');
     state.which = 'armed';
     await visit('/deal/BTC-PERP');
     const before = await line(page, 'Protected now');
@@ -434,15 +440,18 @@ for (const phone of [false, true]) {
     await visit('/deal/BTC-PERP');
     const gap = await line(page, 'Protected now');
     log(layout + ' gap', [gap, await line(page, 'Closed so far'), await line(page, 'All of it now')].join(' / '));
-    expect.soft(await line(page, 'All of it now')).toContain(dollars(fixtures.gap.marked));
+    const whole = await line(page, 'All of it now');
+    expect.soft(centsShown(whole)).toBe(dollars(fixtures.gap.marked));
+    expect.soft(whole).toContain('−$76.6776');
     expect.soft(gap).toContain('nothing, it has no stop');
-    expect(await line(page, 'Closed so far')).toContain(dollars(fixtures.gap.closed));
+    expect(centsShown(await line(page, 'Closed so far'))).toBe(dollars(fixtures.gap.closed));
     state.cut = true;
     await visit('/deal/BTC-PERP');
     const down = page
       .getByText(
         /could not be read|can't be read|not available|unavailable|couldn.t|no answer|not read|lost|cannot read|can.t tell|could not get|not known|can.t read|connection|not reachable|try again|didn.t answer|not coming through/i,
       )
+      .filter({ visible: true })
       .first();
     await expect(down).toBeVisible({ timeout: 35000 });
     log(layout + ' offline', await down.innerText());
@@ -457,14 +466,18 @@ for (const phone of [false, true]) {
     await visit('/coin/BTC');
     const action = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
     await action('Short').click();
-    await page.getByRole('textbox', { name: /^Worth/ }).fill('600');
+    await page.getByRole('textbox', { name: /^Worth/ }).fill('1200');
     const stop = page.getByRole('textbox', { name: /^Stop(, a price| price)/ });
     await stop.fill('62000');
     await stop.blur();
     async function permit(name) {
-      const goal = action(name);
+      const dialog = page
+        .getByRole('dialog', { name: /Short (Bitcoin|BTC)/i })
+        .filter({ visible: true })
+        .last();
+      const goal = dialog.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
       for (let i = 0; i < 7; i++) {
-        const more = page
+        const more = dialog
           .getByRole('button', { name: /^(Allow trading|Agree to the fee|Allow stops|Open your wallet)$/ })
           .filter({ visible: true });
         await expect
@@ -489,6 +502,7 @@ for (const phone of [false, true]) {
     const risk = words.split('\n').filter((l) => /slip|stop|reach|further|guarantee|at most|loss|beyond|lose/i.test(l));
     log(layout + ' review', risk.join(' / '));
     expect(risk.length).toBeGreaterThan(0);
+    expect.soft(words).toContain('68,200');
     expect(words).not.toMatch(/lose at most|most you can lose|maximum loss/i);
     await page.route('**/api/v1/venue/submit', async (route) => {
       const response = await route.fetch();
@@ -501,8 +515,18 @@ for (const phone of [false, true]) {
     });
     await hold.click({ delay: 1300 });
     await expect.poll(() => state.reads, { timeout: 35000 }).toBeGreaterThan(0);
-    await expect(page.getByText(/BTC short is open/i).first()).toBeVisible({ timeout: 30000 });
-    await expect(page.getByText(/0\.02 BTC at 49,99/).first()).toBeVisible({ timeout: 24000 });
+    await expect(
+      page
+        .getByText(/BTC short is open/i)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible({ timeout: 30000 });
+    await expect(
+      page
+        .getByText(/0\.02 BTC at 49,99(?:5|4\.5)/)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible({ timeout: 24000 });
     const answer = (await page.locator('body').innerText())
       .split('\n')
       .filter((l) =>
