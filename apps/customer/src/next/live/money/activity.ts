@@ -35,8 +35,14 @@ function uncountedOf(one: Moved, parts: unknown): string | null {
 }
 /** Every move with what it did to the total, in dollars. */
 export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: readonly Trade[] = []): Row[] {
+  const of = new Map<MarketId, Trade[]>();
+  for (const trade of trades) {
+    const known = of.get(trade.market);
+    if (known) known.push(trade);
+    else of.set(trade.market, [trade]);
+  }
   const tradeAt = (one: Moved) =>
-    trades.find((trade) => trade.market === one.market && one.at >= trade.openedAt && one.at <= trade.closedAt)?.id;
+    one.market === null ? undefined : of.get(one.market)?.find((trade) => one.at >= trade.openedAt && one.at <= trade.closedAt)?.id;
   return moved.map((one) => {
     const parts = one.unsaid ? null : partsOf(one, price);
     const put = parts ? add(parts.deposits, parts.withdrawals) : ZERO;

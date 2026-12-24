@@ -18,21 +18,37 @@ interface Step {
   readonly bare: Scaled;
   readonly size: Scaled;
 }
-/** What each move did to this coin in this place, the oldest first: how many came or went, and the dollars that were paid or got for them, with the fee and without. */
-function stepsOf(one: Of, moved: readonly Moved[]): Step[] {
-  return moved
-    .flatMap((move): Step[] => {
-      const here = move.legs.filter((leg) => leg.where === one.where);
-      const many = here.reduce((sum, leg) => (leg.asset === one.asset ? add(sum, leg.amount) : sum), ZERO);
-      if (many === ZERO) return [];
+/** What each move did to each coin in each place, the oldest first: how many came or went, and the dollars that were paid or got for them, with the fee and without. */
+function readSteps(moved: readonly Moved[]): Map<string, Step[]> {
+  const all = new Map<string, Step[]>();
+  for (const move of moved) {
+    for (const key of new Set(move.legs.map(keyOf))) {
+      const own = move.legs.find((leg) => keyOf(leg) === key)!;
+      const here = move.legs.filter((leg) => leg.where === own.where);
+      const many = here.reduce((sum, leg) => (leg.asset === own.asset ? add(sum, leg.amount) : sum), ZERO);
+      if (many === ZERO) continue;
       const dollars = here.reduce((sum, leg) => (isDollar(leg.asset) ? add(sum, leg.amount) : sum), ZERO);
       // a coin that was sent, or exchanged for another coin, has no price here
-      const traded = move.kind === 'spot' && dollars !== ZERO && here.every((leg) => leg.asset === one.asset || isDollar(leg.asset));
-      if (!traded) return [{ at: move.at, many, paid: null, bare: ZERO, size: many }];
-      const [inCoin, fee] = [move.fee?.asset === one.asset, move.fee?.amount ?? ZERO];
-      return [{ at: move.at, many, paid: -dollars, bare: inCoin ? -dollars : sub(-dollars, fee), size: inCoin ? add(many, fee) : many }];
-    })
-    .sort((a, b) => a.at - b.at);
+      const traded = move.kind === 'spot' && dollars !== ZERO && here.every((leg) => leg.asset === own.asset || isDollar(leg.asset));
+      const [inCoin, fee] = [move.fee?.asset === own.asset, move.fee?.amount ?? ZERO];
+      const step: Step = traded
+        ? { at: move.at, many, paid: -dollars, bare: inCoin ? -dollars : sub(-dollars, fee), size: inCoin ? add(many, fee) : many }
+        : { at: move.at, many, paid: null, bare: ZERO, size: many };
+      const steps = all.get(key);
+      if (steps) steps.push(step);
+      else all.set(key, [step]);
+    }
+  }
+  for (const steps of all.values()) steps.sort((a, b) => a.at - b.at);
+  return all;
+}
+const keyOf = (one: Pick<Holding, 'asset' | 'where'>) => `${one.where} ${one.asset}`;
+/** Read once for each list: a price that moves doesn't go through years of trades again. */
+const read = new WeakMap<readonly Moved[], Map<string, Step[]>>();
+function stepsOf(one: Of, moved: readonly Moved[]): readonly Step[] {
+  const known = read.get(moved) ?? readSteps(moved);
+  read.set(moved, known);
+  return known.get(keyOf(one)) ?? [];
 }
 
 /** What it made in 24 hours, with what was paid and got for it since. Null: some of it came or went another way, or a price is missing. */
