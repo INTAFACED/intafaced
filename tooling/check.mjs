@@ -9,6 +9,7 @@ import { builtPackagesOf } from './scripts/ensure-built.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MAX_TESTS = 8;
+const LIMIT_MS = 110_000; // an agent's shell gives up after 120 s, and an answer has to come on a busy machine too; CI runs everything again
 const started = Date.now();
 const lines = (text) => text.split('\n').filter(Boolean);
 const git = (args, env = {}) =>
@@ -21,14 +22,33 @@ const git = (args, env = {}) =>
   });
 const bin = (name) => join(ROOT, 'node_modules', '.bin', name);
 
+class OutOfTime extends Error {}
+const running = new Set();
+const stopAll = () => {
+  for (const { pid } of running)
+    try {
+      process.kill(-pid, 'SIGKILL'); // the group, so nothing it started stays behind
+    } catch {} // it just ended by itself
+};
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => (stopAll(), process.exit(1)));
+let over = false;
+setTimeout(() => ((over = true), stopAll()), LIMIT_MS).unref();
+
 function run(cmd, args, cwd = ROOT) {
-  return new Promise((done) => {
-    const child = spawn(cmd, args, { cwd, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  return new Promise((done, stop) => {
+    if (over) return stop(new OutOfTime());
+    const env = { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' };
+    const child = spawn(cmd, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
+    running.add(child);
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (out += d));
     child.on('error', (e) => done({ code: 1, out: String(e) }));
-    child.on('close', (code) => done({ code: code ?? 1, out }));
+    child.on('close', (code) => {
+      running.delete(child);
+      if (over) stop(new OutOfTime());
+      else done({ code: code ?? 1, out });
+    });
   });
 }
 
@@ -90,19 +110,38 @@ function testsFor() {
 
 const tail = (text, n) => lines(text).slice(-n).join('\n');
 const failures = [];
+const fail = (name, problem) => {
+  failures.push(name);
+  console.log(`✖ ${name}\n${problem}\n`); // at once, so nobody waits for the rest to read it
+};
 const passed = [];
+const notRun = [];
+const late = [];
 async function step(name, work) {
   const at = Date.now();
-  const problem = await work();
-  if (problem) failures.push(`✖ ${name}\n${problem}`);
-  else passed.push(`${name} ${((Date.now() - at) / 1000).toFixed(0)}s`);
+  try {
+    const problem = await work();
+    if (problem) fail(name, problem);
+    else passed.push(`${name} ${((Date.now() - at) / 1000).toFixed(0)}s`);
+  } catch (e) {
+    if (!(e instanceof OutOfTime)) throw e;
+    late.push(name);
+  }
 }
 
 const pretty = files.filter((f) => /\.(?:tsx?|mjs|js|md|json|ya?ml)$/.test(f));
-if (pretty.length) {
-  const { code, out } = await run(bin('prettier'), ['--write', '--log-level', 'warn', ...pretty]);
-  if (code) failures.push(`✖ format\n${tail(out, 20)}`);
-}
+const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))].flatMap((c) => ['-p', c]);
+if (pretty.length || crates.length)
+  await step('format', async () => {
+    const all = await Promise.all([
+      pretty.length ? run(bin('prettier'), ['--write', '--log-level', 'warn', ...pretty]) : { out: '' },
+      crates.length ? run('cargo', ['fmt', ...crates]) : { out: '' },
+    ]);
+    return all
+      .filter((r) => r.code)
+      .map((r) => tail(r.out, 20))
+      .join('\n');
+  });
 
 const { chosen, left } = testsFor();
 const usesVitest = (dir) => /\bvitest\b/.test(manifest(dir).scripts?.test ?? '');
@@ -123,10 +162,7 @@ async function onOldCode(dir, tests, isVitest) {
   const old = mkdtempSync(join(tmpdir(), 'check-old-'));
   try {
     const parts = [dir, 'tooling', 'package.json', 'turbo.json', 'tsconfig.base.json', '.oxlintrc.json'];
-    execFileSync('sh', ['-c', `git archive ${base} -- ${[...new Set(parts)].join(' ')} | tar -x -C '${old}'`], {
-      cwd: ROOT,
-      stdio: 'ignore',
-    });
+    await run('sh', ['-c', `git archive ${base} -- ${[...new Set(parts)].join(' ')} | tar -x -C '${old}'`]);
     for (const at of ['node_modules', `${dir}/node_modules`, `${dir}/dist`])
       if (existsSync(join(ROOT, at)) && !existsSync(join(old, at))) symlinkSync(join(ROOT, at), join(old, at));
     for (const t of changed) {
@@ -146,9 +182,10 @@ async function onOldCode(dir, tests, isVitest) {
       for (const f of testResults)
         if (!f.assertionResults.length)
           oldCode.push(`✖ ${basename(f.name)} didn't load there: ${lines(f.message ?? '')[0]?.slice(0, 300)}`);
+      const ran = testResults.flatMap((f) => f.assertionResults).filter((a) => a.status === 'passed').length;
       if (!oldCode.length)
         oldCode.push(
-          `all ${testResults.reduce((n, f) => n + f.assertionResults.length, 0)} tests of ${changed.map((t) => basename(t)).join(' ')} pass there too, so none of them shows the fault`,
+          `${changed.map((t) => basename(t)).join(' ')}: ${ran ? `all ${ran} tests that run here pass there too, so none of them shows the fault` : 'no test ran here'}`,
         );
     } else {
       const { out } = await run('node', ['--test', '--test-reporter=tap', ...changed], old);
@@ -160,7 +197,7 @@ async function onOldCode(dir, tests, isVitest) {
       );
     }
   } catch (e) {
-    oldCode.push(`couldn't run there: ${String(e.message).slice(0, 200)}`);
+    oldCode.push(e instanceof OutOfTime ? 'no answer in time' : `couldn't run there: ${String(e.message).slice(0, 200)}`);
   } finally {
     rmSync(old, { recursive: true, force: true });
   }
@@ -178,16 +215,13 @@ await Promise.all([
   }),
   (async () => {
     if (needs.length) {
-      const { code, out } = await run(bin('turbo'), [
-        'run',
-        'build',
-        '--output-logs=errors-only',
-        ...new Set(needs.map((n) => `--filter=${n}`)),
-      ]);
-      if (code) {
+      await step('build of what it depends on', async () => {
+        const filters = [...new Set(needs)].map((n) => `--filter=${n}`);
+        const { code, out } = await run(bin('turbo'), ['run', 'build', '--output-logs=errors-only', ...filters]);
         const errors = lines(out).filter((l) => /error TS\d+/.test(l));
-        return failures.push(`✖ build of what it depends on\n${errors.slice(0, 25).join('\n') || tail(out, 25)}`);
-      }
+        return code && (errors.slice(0, 25).join('\n') || tail(out, 25));
+      });
+      if (!passed.some((p) => p.startsWith('build'))) return late.push('types and tests, which need that build');
     }
     await Promise.all([
       ...packages
@@ -203,6 +237,8 @@ await Promise.all([
       ...[...vitests].map(([dir, tests]) =>
         step(`tests ${tests.map((t) => basename(t)).join(' ')}`, async () => {
           const { code, out } = await run(bin('vitest'), ['run', ...tests.map((t) => t.slice(dir.length + 1))], join(ROOT, dir));
+          const skipped = /^\s*Tests .*?(\d+) skipped/m.exec(out)?.[1];
+          if (skipped) notRun.push(`${skipped} in ${dir}`);
           return (
             code &&
             lines(out.slice(Math.max(0, out.search(/ FAIL |Error/))))
@@ -223,29 +259,19 @@ await Promise.all([
       const { code, out } = await run('node', ['--test', '--test-reporter=dot', ...nodeTests]);
       return code && tail(out, 60);
     }),
+  crates.length &&
+    step(`rust ${crates.filter((c) => c !== '-p').join(' ')}`, async () => {
+      const { code, out } = await run('cargo', ['clippy', ...crates, '--all-targets', '--locked', '--quiet', '--', '-D', 'warnings']);
+      return code && tail(out, 50);
+    }),
 ]);
 
-const crates = [...new Set(touched.map((f) => /^crates\/(?!vendor)([^/]+)\//.exec(f)?.[1]).filter(Boolean))];
-if (crates.length)
-  await step(`rust ${crates.join(' ')}`, async () => {
-    await run('cargo', ['fmt', ...crates.flatMap((c) => ['-p', c])]);
-    const { code, out } = await run('cargo', [
-      'clippy',
-      ...crates.flatMap((c) => ['-p', c]),
-      '--all-targets',
-      '--locked',
-      '--quiet',
-      '--',
-      '-D',
-      'warnings',
-    ]);
-    return code && tail(out, 50);
-  });
-
-for (const f of failures) console.log(`${f}\n`);
 if (oldCode.length) console.log(`On the code as it is on main, the changed tests say:\n  ${oldCode.join('\n  ')}\n`);
+if (notRun.length)
+  console.log(`(tests that skipped themselves here, mostly for want of a test database: ${notRun.join(', ')}; CI runs them)`);
 if (left) console.log(`(${left} more test files import what you changed; CI runs them)`);
+if (late.length) console.log(`(not finished in ${LIMIT_MS / 1000} s on this machine, so not checked: ${late.join(' · ')}; CI runs it)`);
 console.log(
-  `${failures.length ? '✖' : '✔'} ${files.length} file(s), formatted · passed: ${passed.join(' · ') || 'nothing'} · ${((Date.now() - started) / 1000).toFixed(0)} s`,
+  `${failures.length ? '✖' : late.length ? '…' : '✔'} ${files.length} file(s) · passed: ${passed.join(' · ') || 'nothing'} · ${((Date.now() - started) / 1000).toFixed(0)} s`,
 );
 process.exitCode = failures.length ? 1 : 0;
