@@ -8,16 +8,15 @@ import { toldOf } from '../glass/stage-told.ts';
 import { leadsTo } from '../glass/asked.tsx';
 import { Risk, Stop } from './risk.tsx';
 import { showLine, type First } from './entry.ts';
-import { readBook } from './read.ts';
 
 type Pane = ComponentType<{ className?: string; label: string; children: ReactNode }>;
 const percent = (n: number) => (n < 0 ? '−' : n > 0 ? '+' : '') + Math.abs(n) + '%';
 
 export function AccountView({ first, Pane, phone = false }: { first: First; Pane: Pane; phone?: boolean }) {
   const plug = usePlug();
-  const state = first.now;
+  const state = first.book ? null : first.now;
   const found = state?.at === 'read' || (state?.at === 'copied' && !first.copied) ? state.found : null;
-  const read = useMemo(() => (found ? readBook(plug, found) : null), [plug, found]);
+  const read = useMemo(() => (found ? first.copy?.view(plug, found) : null), [first.copy, plug, found]);
   if (state?.at === 'copied' && !first.copied && !read && !first.book)
     return (
       <div className="ft-first ft-book">
@@ -99,7 +98,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
     coins = holdings ?? [],
     sample = first.book;
   const snapshot = source !== plug;
-  const state = first.now;
+  const state = sample ? null : first.now;
   const read = state?.at === 'read' ? state : null;
   const made = state?.at === 'copied' ? state.made : null;
   const info = sample ? null : (read?.found ?? made);
@@ -182,7 +181,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
         </div>
         {state?.at === 'copied' && state.refused ? <p role="alert">{state.refused}</p> : null}
         {clear && state?.at === 'copied' && state.asks ? (
-          <div className="ft-row">
+          <div className="ft-row ft-confirm">
             <p>{state.asks}</p>
             <button type="button" className="press quiet" disabled={pending} onClick={() => confirm(false)}>
               Keep
@@ -197,7 +196,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
         {read?.refused ? (
           <p role="alert">{read.refused}</p>
         ) : read?.asks ? (
-          <div className="ft-row">
+          <div className="ft-row ft-confirm">
             <p>{read.asks}</p>
             <button
               type="button"
@@ -215,7 +214,7 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
         ) : !sample && snapshot ? (
           <p role="status">Copying to play money…</p>
         ) : null}
-        {info && (info.line || cmp(info.there, info.here) !== 0) ? (
+        {info && (info.left.length || info.turned.length) ? (
           <details>
             <summary>
               {cash(info.there)} on Hyperliquid · {cash(info.here)} in play money · {info.line ?? 'See details'}
@@ -224,6 +223,12 @@ function Book({ first, source, Pane, phone }: { first: First; source: Plug; Pane
               <p key={i}>{v.words}</p>
             ))}
           </details>
+        ) : info && cash(info.there) !== cash(info.here) ? (
+          <small>
+            {cash(info.there)} on Hyperliquid · {cash(info.here)} in play money
+          </small>
+        ) : info?.line ? (
+          <small>{info.line}</small>
         ) : null}
         {info?.elsewhere && cmp(info.elsewhere, '0') > 0 ? (
           <small>About {cash(info.elsewhere)} in vaults and staking stays on Hyperliquid.</small>

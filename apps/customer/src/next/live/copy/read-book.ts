@@ -1,8 +1,8 @@
 /** The read arrives before the practice exchange has put the copy in place. Feed that one moment to the ordinary scenario reader.
  * It cannot send orders, change the active account, or substitute anything from the trader's previous book. */
 import { abs, add, cmp, div, max, sub } from '../../base/dec.ts';
-import { whatIf, type After } from '../../live/act.ts';
-import { exitTold } from '../../live/figures.ts';
+import { whatIf, type After } from '../act.ts';
+import { exitTold } from '../figures.ts';
 import type { Account, Holding, Known, Live, Plug, Position, Quote } from '../../plug.ts';
 import type { Found } from '../../plug/copy.ts';
 

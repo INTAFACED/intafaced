@@ -3,7 +3,7 @@ import { add, cmp, div, mul, sub, toStep } from '../base/dec.ts';
 import type { Plug } from '../plug.ts';
 import type { Look } from '../ui/first/entry.ts';
 import type { FoundTrade, FoundOrder, FoundCoin } from '../plug/copy.ts';
-import { readBook } from '../ui/first/read.ts';
+import { readBook } from '../live/copy/read-book.ts';
 export function snapshot(plug: Plug): Look | null {
   if (!document.getElementById('beta-try') || plug.mode !== 'practice') return null;
   const quotes = plug.quotes.read(),

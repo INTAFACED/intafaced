@@ -70,6 +70,21 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  & .ft-row > .press {
+    width: auto;
+    flex: 0 0 auto;
+  }
+  & .ft-confirm,
+  & .ft-overview > .ft-row:first-child {
+    flex-wrap: wrap;
+  }
+  & .ft-confirm > p {
+    flex: 1 1 320px;
+    overflow-wrap: normal;
+  }
+  & .ft-modes {
+    flex: none;
+  }
   & select {
     font: inherit;
     color: var(--w1);

@@ -14,6 +14,7 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
   const { copy, now } = first;
   const books = useKnown(copy?.books),
     book = books?.find((b) => b.noStop > 0) ?? books?.[0],
+    looking = copy?.books?.read().is === 'loading',
     reading = now?.at === 'reading';
   const busy = working || reading;
   const sample = async () => {
@@ -127,7 +128,9 @@ export function Welcome({ first, phone = false }: { first: First; phone?: boolea
             </div>
             {help ? <p>In Hyperliquid, open the account menu and copy the 0x address for the account you trade with.</p> : null}
             <div className="ft-alt">
-              {book && copy ? (
+              {looking ? (
+                <small role="status">Finding a public account…</small>
+              ) : book && copy ? (
                 <button
                   type="button"
                   disabled={busy}

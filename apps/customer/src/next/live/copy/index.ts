@@ -11,6 +11,7 @@ import type { Known } from '../../plug';
 import type { Book, Copied, CopyNow, CopyPart, Found } from '../../plug/copy';
 import { cell } from '../cell';
 import type { Store } from '../store';
+import { readBook } from './read-book';
 import {
   ASKS,
   bookOf,
@@ -212,6 +213,7 @@ export function createCopy({ api, owner, changed }: CopyDeps): CopyPart {
 
   let stop: () => void = () => undefined;
   return {
+    view: readBook,
     books: {
       read: books.read,
       watch(onChange) {
