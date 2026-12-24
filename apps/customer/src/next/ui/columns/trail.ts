@@ -164,6 +164,7 @@ const ACTS: Readonly<Record<string, Act>> = {
   support: { do: 'letters' },
   close: { do: 'close account' },
   compromised: { do: 'someone got in' },
+  codes: { do: 'new recovery codes' },
 };
 /** The sentence for what isn't here yet. */
 export const laterPage = (x: Later): Page => ({ k: 'told', good: true, ...x });
