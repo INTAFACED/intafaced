@@ -13,6 +13,7 @@ import {
   otherTraderRun,
   testDeposit,
   testVenue,
+  testVenueMinuteHasRoom,
   venueAccount,
   venueBalance,
   venueForThisFile,
@@ -97,6 +98,7 @@ function proceedsOf(f) {
 }
 
 async function pnl(page, query = '') {
+  await testVenueMinuteHasRoom();
   await page.goto(`/money/pnl${query}`);
   const main = page.locator('main').first();
   await expect(main.getByRole('heading', { name: 'Profit and loss', level: 1, exact: true })).toBeVisible();
