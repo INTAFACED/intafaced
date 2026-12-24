@@ -60,6 +60,21 @@ export async function openToTrade(page, who, privateKey) {
   await testVenueMinuteHasRoom(STEP_WEIGHT);
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
+  await readyToTrade(page);
+  return wallet;
+}
+
+export async function secondDesk(page, privateKey) {
+  const { chainId } = await venueInfo();
+  await installTestWallet(page, { chainId, privateKey });
+  await page.goto('/trade/futures');
+  await expectFront(page, 'next');
+  const connect = ticket(page).getByRole('button', { name: 'Open your wallet', exact: true });
+  await connect.click({ timeout: 30_000 });
+}
+
+export async function readyToTrade(page) {
+  const granted = new Set();
   // Where the review will stand, the ticket puts the one step that is missing. A review that can be pressed is the yes:
   // "Waiting for account" and "Still checking that you can trade" leave it asleep.
   const next = ticket(page)
@@ -69,8 +84,10 @@ export async function openToTrade(page, who, privateKey) {
   // The wallet, trading in this tab, our fee and the stops: a fifth question would be a new one, or one that comes back.
   for (let asked = 0; asked < 5; asked += 1) {
     await expect(ready.or(next).first(), 'the page says that this person can trade, or what comes first').toBeVisible({ timeout: 30_000 });
-    if (await ready.isVisible()) return wallet;
+    if (await ready.isVisible()) return;
     const words = await next.textContent();
+    expect(granted.has(words), 'a permission granted in this tab is not asked twice').toBe(false);
+    granted.add(words);
     await next.click();
     await expect(next.filter({ hasText: words }), `"${words}" is done`).toHaveCount(0, { timeout: 30_000 });
   }
@@ -195,7 +212,7 @@ export async function ordersShown(page) {
 
 const field = (place, name) => place.locator(`.field[data-label="${name}"] input`);
 /** Fills the ticket for a trade of so many coins, with its stop. Nothing is reviewed yet. */
-export async function fillTicket(page, { market, side, size, price = null, stop }) {
+export async function fillTicket(page, { market, side, size, price = null, stop, target }) {
   await atTheDesk(page);
   await windowsAway(page);
   // The group's own button stands before it, and on a narrower screen its words are hidden.
@@ -213,12 +230,16 @@ export async function fillTicket(page, { market, side, size, price = null, stop 
   await field(order, 'Size').fill(size);
   if (price !== null) await field(order, 'Limit price').fill(price);
   await field(order, 'Stop price').fill(stop);
+  if (target) {
+    await order.getByRole('button', { name: '+ Target', exact: true }).click();
+    await order.getByRole('textbox', { name: 'Target price', exact: true }).fill(target);
+  }
 }
 /** The fee the ticket says this trade costs, or null while it doesn't say. */
 export const feeShown = (page) => amountIn(fact(ticket(page), /fee/i).locator('data'));
 
 /** What the desk says about an order lies over it until somebody closes it, as a person does before the next press. */
-async function windowsAway(page) {
+export async function windowsAway(page) {
   for (let open = 0; open < 3 && (await windowOf(page).count()) > 0; open += 1) {
     await page.keyboard.press('Escape');
     await expect
@@ -241,13 +262,14 @@ export const closeHalf = (page, market) =>
   act(page, position(page, market).getByRole('button', { name: /^Close half of / }), { list: 'Positions' });
 export const closeAll = (page, market) =>
   act(page, position(page, market).getByRole('button', { name: 'Close', exact: true }), { list: 'Positions' });
-export async function anotherStop(page, market, stop) {
+export async function anotherStop(page, market, stop, target) {
   await windowsAway(page);
   await listOf(page, 'Positions');
   await position(page, market)
     .getByRole('button', { name: /^Edit .* exits$/ })
     .click();
-  await field(windowOf(page), 'Stop loss').fill(stop);
+  await windowOf(page).getByRole('textbox', { name: 'Stop loss', exact: true }).fill(stop);
+  if (target !== undefined) await windowOf(page).getByRole('textbox', { name: 'Take profit', exact: true }).fill(target);
   return act(page, windowOf(page).getByRole('button', { name: 'Review exits', exact: true }), { inWindow: true });
 }
 export async function anotherPrice(page, from, to) {
