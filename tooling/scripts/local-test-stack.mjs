@@ -2159,6 +2159,23 @@ async function rpcCall(method, params = [], timeoutMs = 15_000) {
   return body.result;
 }
 
+/**
+ * A TEST chain stays up across updates, so one that an earlier start left behind the real time is put right here, not only at
+ * its next restart (#17439). Only ever forward: a chain's blocks can't go back in time.
+ */
+async function catchUpChainClock() {
+  try {
+    const latest = await rpcCall('eth_getBlockByNumber', ['latest', false]);
+    const seconds = Math.floor(Date.now() / 1000);
+    const behind = seconds - Number(latest.timestamp);
+    if (behind <= 5) return;
+    await rpcCall('evm_setTime', [seconds]);
+    say(`  chain: its latest block was ${behind} s old; its clock is set to the current time`);
+  } catch (err) {
+    say(`  chain: its clock could not be checked or set (${err.message}); a wallet may read as stale`);
+  }
+}
+
 async function chainHasCode(address) {
   if (!address) return false;
   try {
@@ -2223,6 +2240,7 @@ async function startTestChain(secrets, { afterPostgres = Promise.resolve() } = {
     runsInHost('chain') ? { start: () => startHostedUnit({ name: 'chain', kind: 'helper', env: chainEnv, secrets }) } : undefined,
   );
   await waitForChain();
+  if (!renewed) await catchUpChainClock();
   const hash = chainSeedHash();
   const recordFile = chainRecordPath(STATE);
   if (!renewed && fs.existsSync(recordFile) && fs.existsSync(P.chainSeedHash)) {
