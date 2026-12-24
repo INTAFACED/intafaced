@@ -28,12 +28,15 @@ for (const [pid] of busy.filter(([pid, share]) => share > 0.02 && isNode(pid)).s
   process.kill(pid, 'SIGUSR1');
   await wait(1_500);
   // each opens a door of its own (`--inspect-port=0`): with one door for all, every profile was the first one's
-  const port = doors(pid).find((one) => !was.includes(one));
-  if (!port) {
+  let door = null;
+  for (const port of doors(pid).sort((a, b) => was.includes(a) - was.includes(b))) {
+    const list = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1_000) }).then((r) => r.json()).catch(() => null); // prettier-ignore
+    if ((door = Array.isArray(list) ? list[0] : null)) break;
+  }
+  if (!door?.webSocketDebuggerUrl) {
     console.log('no door at', names.get(pid) ?? pid);
     continue;
   }
-  const [door] = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const socket = new WebSocket(door.webSocketDebuggerUrl);
   await new Promise((ok, no) => ((socket.onopen = ok), (socket.onerror = no)));
   let last = 0;
@@ -50,8 +53,10 @@ for (const [pid] of busy.filter(([pid, share]) => share > 0.02 && isNode(pid)).s
   await wait(Number(seconds) * 1000);
   const { profile } = await send('Profiler.stop');
   fs.writeFileSync(path.join(folder, `${name}-${names.get(pid) ?? pid}.cpuprofile`), JSON.stringify(profile));
-  // the next one opens the same door
-  await send('Runtime.evaluate', { expression: "process.getBuiltinModule('inspector').close()", includeCommandLineAPI: true }).catch(() => undefined); // prettier-ignore
+  // it closes the line it is asked over, so no answer comes
+  const shut = new Promise((ok) => (socket.onclose = ok));
+  void send('Runtime.evaluate', { expression: "process.getBuiltinModule('inspector').close()", includeCommandLineAPI: true }); // prettier-ignore
+  await Promise.race([shut, wait(1_000)]);
   socket.close();
   await wait(500);
   if (busy.filter(([, share]) => share > 0.02).length > 1) console.log('profiled', names.get(pid) ?? pid);
