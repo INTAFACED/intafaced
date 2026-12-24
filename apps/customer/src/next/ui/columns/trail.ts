@@ -217,7 +217,7 @@ function sent(plug: Plug): Need[] {
         plug,
         `told:${x.market}:${x.at}`,
         x.market,
-        x.reached ? 'its answer came late' : 'it didn’t go through',
+        x.reached ? `an answer came at ${timeWords(x.at, { hour: '2-digit', minute: '2-digit' })}` : 'it didn’t go through',
         'See what became of it',
         x.at,
       ),
