@@ -293,7 +293,7 @@ const { remembered, start: remember } = createRemembered({
   },
   venue: (get) => get(venueStatus).up?.venue.id ?? null,
 });
-const ownAccount = remembered('account', money.ownAccount, {
+const seenAccount = remembered('account', money.ownAccount, {
   stays: true,
   // trading answers first: until the other places did, the sum is still the last one that was whole
   fill: (get, now, last) =>
@@ -303,7 +303,7 @@ const ownAccount = remembered('account', money.ownAccount, {
   // what it did "today" is only true today
   keep: (now) => (now.everything === undefined ? null : { ...now, today: null }),
 });
-const ownHoldings = remembered('holdings', money.holdings, { stays: true });
+const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', money.holdings, { stays: true }) };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
 
 const plug: Plug = {
@@ -322,11 +322,12 @@ const plug: Plug = {
   prints: market.prints,
   candles: market.candles,
   lately: market.lately,
-  account: ownAccount,
+  account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,
   changeUntil: then.changeUntil,
-  holdings: ownHoldings,
+  holdings: money.holdings,
+  seen,
   money: withMoves(moneyWith(sending.money), sending),
   positions: account.positions,
   orders: account.orders,

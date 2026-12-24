@@ -1,6 +1,7 @@
 /**
  * What a person saw last, kept on this device, so that their page stands at once and says from when it is, while the newest answers are on their way.
- * Only what is looked at is kept. An order, a close or a payment is never made from it: those read the services themselves.
+ * It is only for drawing (`plug.seen`). An order, a close or a payment is never made from it: those read `account` and `holdings`, which
+ * don't know about it.
  */
 import { onForgetDeviceSessionKeys } from '../../shared/device-session-key';
 import { keptHere } from '../../shared/kept-here';
@@ -25,7 +26,7 @@ interface How<T> {
   readonly fill?: (get: Get, now: T, last: T) => T | null;
   /** What of an answer is worth keeping. Null: nothing yet. */
   readonly keep?: (now: T) => T | null;
-  /** It also stands while the newest answer can't be read. Without it the screen says why. */
+  /** It also stands while the newest answer can't be read. The screen then says why beside it, from the newest answer itself. */
   readonly stays?: true;
 }
 

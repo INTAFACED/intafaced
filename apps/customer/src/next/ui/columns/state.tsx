@@ -3,7 +3,7 @@ import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
-import { cash, day, hour, tone, useKnown, usePlug } from './kit.tsx';
+import { cash, day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
 import { useKept } from './kept.ts';
 
 type Source = Live<unknown> | undefined;
@@ -62,15 +62,13 @@ export function useGap(...of: readonly Source[]): '…' | '–' {
 
 /** A read that comes a little late is no visit ago. */
 const VISIT_MS = 60_000;
-/** The sum's name while it is the one from the last visit: "What you had at 14:30". Null once it is of now. */
+/** The sum's name while it is the one from the last visit: "What you had at 14:30". Null once it is of now. Beside it stands `useWhy`: that the newest is being read, or why it can't be. */
 export function useHad(): string | null {
-  const now = usePart(usePlug().account, () => true);
+  const now = usePart(seenOf(usePlug()).account, () => true);
   if (now.is !== 'old' || Date.now() - now.at < VISIT_MS) return null;
   const today = new Date(now.at).toDateString() === new Date().toDateString();
   return `What you had ${today ? `at ${hour(now.at)}` : `on ${day(now.at)}`}`;
 }
-/** Under that sum, in place of what it did since: nobody can count that from an old sum. */
-export const COMES = 'Reading what you have now…';
 /** The total's name while a part of it couldn't be read. */
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';

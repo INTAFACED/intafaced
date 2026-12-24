@@ -6,8 +6,8 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Account, Dec, Plug, Point } from '../../plug.ts';
-import { HouseIs, cash, marketsBy, pct, priced, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { COMES, SOME, Why, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
+import { HouseIs, cash, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
+import { SOME, Why, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -50,10 +50,11 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
 /** The one figure that changes with every price. It draws alone. */
 function Total({ span }: { span: Span }): JSX.Element {
   const plug = usePlug(),
-    k = usePart(plug.account, all),
-    whole_ = known(usePart(plug.account, (a) => a.everything !== undefined)),
+    seen = seenOf(plug),
+    k = usePart(seen.account, all),
+    whole_ = known(usePart(seen.account, (a) => a.everything !== undefined)),
     /** Trading is read first. One place's money never stands here as the sum of all while the others are still being read. */
-    part = usePart(plug.holdings, () => true).is === 'loading' && whole_ === false,
+    part = usePart(seen.holdings, () => true).is === 'loading' && whole_ === false,
     has = 'value' in k && !part ? k.value : null,
     at = useHead(),
     then = useWould((t) => t.total),
@@ -90,9 +91,7 @@ function Total({ span }: { span: Span }): JSX.Element {
           <span>now {cash(has)}</span>
         ) : at ? (
           <span className={at.tone}>{at.more}</span>
-        ) : had ? (
-          <span>{COMES}</span>
-        ) : (why ?? out) ? (
+        ) : had || (why ?? out) ? (
           <span>{why ?? out}</span>
         ) : (
           <>
@@ -137,7 +136,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   // The picture is drawn again when its last point would stand half a px higher or lower. A smaller change nobody sees, and prices bring four of them a second.
   const step = useRef(4),
     stood = useRef<number | null>(null),
-    k = usePart(plug.account, (a) => {
+    k = usePart(seenOf(plug).account, (a) => {
       const v = Number(all(a));
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
@@ -146,7 +145,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   const own = usePart(plug.positions, (p) =>
       p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
     ),
-    lie = usePart(plug.holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
+    lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
     base = useRef(0);
   if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0005) base.current = total;
   // Who has been here for five weeks sees five weeks across the whole picture, not a tenth of a year.
