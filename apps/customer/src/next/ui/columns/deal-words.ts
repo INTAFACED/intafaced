@@ -199,8 +199,8 @@ export function sumOf(d: Deal, open: Dec | null): readonly { name: string; value
       ),
     );
   if (!open) return written(parts, 2);
-  // It moves with the price, so its digits stay where they are: the lines are to the nearest cent, and their sum is the sum of these.
-  const cents = parts.map((x) => ({ ...x, value: cut(x.value, 2) })),
-    all = add('0', ...cents.map((x) => x.value));
-  return [...written(cents, 2), { name: 'All of it now', value: all, says: booked(all, true, 6), whole: true }];
+  // The same unrounded result feeds the headline and the breakdown. Show more digits when cents would hide a difference.
+  const all = add(d.net, open);
+  const least = [2, 4, 6].find((n) => cmp(add(...parts.map((x) => cut(x.value, n))), cut(all, n)) === 0) ?? 6;
+  return written([...parts, { name: 'All of it now', value: all, whole: true }], least);
 }
