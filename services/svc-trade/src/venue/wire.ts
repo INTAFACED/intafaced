@@ -55,6 +55,7 @@ import { parseVenueEligibilityLevel } from './venue-eligibility.js';
 import { signerRecoveryThreads } from './signer-recovery.js';
 import { SqlVenueSellQuoteStore, VenueSellQuotes } from './venue-sell-quotes.js';
 import { SqlConvertQuoteStore, VenueConverts } from './venue-convert.js';
+import { readVenueLeft } from '../closure/venue-left.js';
 import { NO_DAY_LINES, parseDayLinesPace, SqlDayLineStore, VenueDayLines, type DayLinesReader } from './venue-day-lines.js';
 
 const SIGNER_RECOVERY_THREADS = 2;
@@ -265,6 +266,16 @@ export function wireUserVenue(deps: {
     }, paceMs).unref();
   }
 
+  /** On a test stack without the wallet service, the wallets they signed with here are all that is known. */
+  const signedWallets = {
+    walletsOf: async (userId: string) => {
+      const signed = await Promise.all(
+        userVenueDoors.map(async (door) => userVenueStore.ownerSignedAccounts(userId, (await door.venue()).venue.id)),
+      );
+      return { made: null, connected: [...new Set(signed.flat().map((account) => account.owner))] };
+    },
+  };
+
   async function startAtBoot(): Promise<void> {
     if (keptDayLines && dayLinesPaceMs !== null) readDayLinesAhead(keptDayLines, dayLinesPaceMs);
     setInterval(() => {
@@ -291,6 +302,7 @@ export function wireUserVenue(deps: {
 
   return {
     userVenueDoors,
+    venueLeft: (userId: string) => readVenueLeft({ doors: userVenueDoors, wallets: walletConnection ?? signedWallets }, userId),
     ownWallets: new OwnWallets({
       doors: userVenueDoors,
       signed: userVenueStore,
