@@ -7,7 +7,7 @@ import type { SaleAsk } from './sale.ts';
 import type { WaitLook } from '../../plug/waits.ts';
 import type { Visit } from '../house.ts';
 import { abs, cmp, div, mul, plain as short, round, sub } from '../dec.ts';
-import { KEEPS, copyIt, useTrades } from './copied.ts';
+import { KEEPS, askedOf, copyIt, useTrades } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, wordProblem, blanksOf } from './lines.ts';
@@ -612,9 +612,7 @@ const seeAccount = (plug: Plug, address: string): Do =>
 const USE = 'step:use ';
 /** The trades of a typed address as play money. Where the box has no window for a question, the line becomes the yes to it once it was asked. */
 function useRow(s: Seen, copy: NonNullable<Plug['copy']>, address: string): Row {
-  const now = val(copy.now.read()),
-    same = now?.at === 'read' && (now.found.byKey !== null || now.found.address === address.toLowerCase()),
-    asks = s.host.owns && same ? now.asks : null;
+  const asks = s.host.owns ? askedOf(copy, val(copy.now.read()), address) : null;
   return asks
     ? { ...step(s, `use ${address}`, 'Copy it in place of your account', asks, copyIt(copy, 'line')), means: asks }
     : step(s, `use ${address}`, 'Use its trades as play money', KEEPS, useTrades(copy, address, s.host.owns ? 'line' : 'window'));

@@ -1,7 +1,7 @@
 /** What Enter opens is what was typed, never what the line before it meant. */
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Account, Draft, Live, Market, Order, Plug, Quote } from '../../plug.ts';
-import type { Copied, CopyNow } from '../../plug/copy.ts';
+import type { Copied, CopyNow, Found } from '../../plug/copy.ts';
 import { Command } from './command.ts';
 import { did } from './did.ts';
 
@@ -213,4 +213,29 @@ it('asks on the line itself where the box has no window, and only the next press
   expect(line()).toMatchObject({ title: 'Clear the copy, and what you did on it', note: 'You have traded on this copy.' });
   box.run(line());
   await vi.waitFor(() => expect(clear.mock.calls).toEqual([[false], [true]]));
+});
+
+// Catches: a pasted key that only trades is read as another address, so the yes to it stood under every address typed after it and copied the wrong one.
+it('offers the yes to a reading only under the address it was sent for', async () => {
+  const [key, other] = [`0x${'5'.repeat(40)}`, `0x${'6'.repeat(40)}`];
+  let now: CopyNow = { at: 'none' };
+  const found = partial<Found>({ address: `0x${'7'.repeat(40)}`, at: 1, byKey: 'That is a key that only trades.' });
+  const read = vi.fn(
+    async (): Promise<CopyNow> => (now = { at: 'read', found, asks: 'You have already traded here.', refused: null, made: null }),
+  );
+  const copy = partial<NonNullable<Plug['copy']>>({
+    now: { read: () => ({ is: 'known', value: now, at: 0 }), watch: () => () => undefined },
+    read,
+  });
+  const box = new Command(partial<Plug>({ ...plug, copy }), { here: () => null, open: () => undefined, owns: true });
+  const titles = () => box.read().rows.map((one) => one.title);
+  box.open();
+  box.type(key);
+  box.run(box.read().rows.find((one) => one.title === 'Use its trades as play money'));
+  await vi.waitFor(() => expect(box.read().hint).toBe('You have already traded here.'));
+  box.type(other);
+  expect(titles()).toContain('Use its trades as play money');
+  expect(titles()).not.toContain('Copy it in place of your account');
+  box.type(key);
+  expect(titles()).toContain('Copy it in place of your account');
 });
