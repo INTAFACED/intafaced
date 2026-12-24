@@ -1147,7 +1147,7 @@ function ByItself({
         <>
           <Picks label="How much of the way to its liquidation the price has gone then" near on={f.at} of={f.picks} set={f.put.at} />
           <p className="big-under">
-            <span>How much of the way to its liquidation the price has gone then</span>
+            <span>of the way to its liquidation</span>
           </p>
         </>
       ) : null}

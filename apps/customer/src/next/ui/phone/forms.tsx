@@ -1292,7 +1292,7 @@ function ByItself({
           shares={f.picks}
           wrong={trouble?.field === 'price' && trouble.weight === 'stops' ? plain(trouble.words) : null}
         />
-        {f.picks.length ? <p className="f-say">How much of the way to its liquidation the price has gone then</p> : null}
+        {f.picks.length ? <p className="f-say">of the way to its liquidation</p> : null}
         <div className="f-ends">
           {(['each', 'most'] as const).map((x) => (
             <End

@@ -52,6 +52,11 @@ const cant = (symbol: MarketId, position: VenuePosition | undefined): Refusal | 
           refused: 'next.margin_shared',
           words: `Your ${coinOf(symbol)} ${position.side} shares the margin of your whole account, so all your free money holds it already.`,
         };
+/** Only said beside it, so what the lists show is enough. */
+const stopOf = (symbol: MarketId): string | null => {
+  const now = account.positions.read();
+  return 'value' in now ? (now.value.find((one) => one.market === symbol)?.stop?.trigger ?? null) : null;
+};
 function tradeOf(
   position: VenuePosition,
   market: VenueMarket,
@@ -67,6 +72,7 @@ function tradeOf(
     margin: position.margin,
     result: position.unrealisedPnl,
     free: margin.free,
+    stop: stopOf(position.symbol),
     step: () => market.tickSize,
     endWith(more): End {
       const end = endWith(margin, { market }, 'add', more);

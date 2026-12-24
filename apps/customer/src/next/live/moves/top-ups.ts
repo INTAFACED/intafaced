@@ -35,6 +35,8 @@ export interface TradeNow {
   readonly margin: string;
   readonly result: string;
   readonly free: string | null;
+  /** Its nearest stop. */
+  readonly stop: Dec | null;
   readonly step: (at: string) => string;
   /** Where the exchange closes it by force with this much more behind it. */
   readonly endWith: (more: string) => End;
@@ -178,6 +180,13 @@ export function createTopUps(deps: TopUpsDeps) {
             weight: 'warns',
           });
       }
+      const guard = dec(now.stop);
+      if (starts !== null && guard !== null && (side === 'long' ? guard >= dec(starts)! : guard <= dec(starts)!))
+        problems.push({
+          field: 'price',
+          words: `Your stop at ${shown(now.stop!)} comes first, before anything is added.`,
+          weight: 'warns',
+        });
       const stops = problems.some((one) => one.weight === 'stops');
       if (!stops && now.allowed === false) {
         const { words, next } = deps.allow();

@@ -12,7 +12,16 @@ type Setting = NonNullable<TopUpView['setting']>;
 function world() {
   const state = {
     /** Longs 2 at 100: 40 behind it, and 10 lost so far. It is closed by force at 82. */
-    trade: { base: 'ETH', side: 'long' as 'long' | 'short', size: '2', mark: '95', margin: '40', result: '-10', free: '500' },
+    trade: {
+      base: 'ETH',
+      side: 'long' as 'long' | 'short',
+      size: '2',
+      mark: '95',
+      margin: '40',
+      result: '-10',
+      free: '500',
+      stop: null as string | null,
+    },
     setting: null as Setting | null,
     allowed: true as boolean | null,
     approved: true,
@@ -109,6 +118,14 @@ describe('what somebody agrees to', () => {
     expect(w.tops.preview(on('16', '20', '20')).topUp?.starts).toBe('107.1');
     Object.assign(w.state.trade, { side: 'long' });
     expect(w.tops.preview(on('16', '20', '20')).topUp?.starts).toBe('93');
+  });
+  it('says when a stop closes the trade before anything is added', async () => {
+    w.state.trade.stop = '90';
+    expect((await review(on('16', '20', '60'))).preview.problems).toEqual([
+      { field: 'price', words: 'Your stop at 90 comes first, before anything is added.', weight: 'warns' },
+    ]);
+    w.state.trade.stop = '87';
+    expect((await review(on('16', '20', '60'))).preview.problems).toEqual([]);
   });
   it('refuses what could never help, or would start at once', async () => {
     expect(await no(on('30', '20', '60'))).toMatch(/has \$30\.00 left now/);
