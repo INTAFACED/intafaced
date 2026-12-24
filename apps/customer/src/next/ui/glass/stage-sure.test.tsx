@@ -3,7 +3,22 @@
 import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Change, Draft, Exit, Hold, Known, Live, Market, OrderRecord, Outcome, Plug, Position, Told, Trade } from '../../plug.ts';
+import type {
+  Account,
+  Change,
+  Draft,
+  Exit,
+  Hold,
+  Known,
+  Live,
+  Market,
+  OrderRecord,
+  Outcome,
+  Plug,
+  Position,
+  Told,
+  Trade,
+} from '../../plug.ts';
 import type { Copied, CopyNow, CopyPart } from '../../plug/copy.ts';
 import { useFirst } from '../first/entry.ts';
 import type { Deal, DealOrder } from '../../plug/deal.ts';
@@ -323,19 +338,29 @@ test('a refusal offers the order again, and a missing step only where nothing wo
 
 // Catches: the first reload after copying silently returns to ordinary Home and hides Clear.
 test('a recent practice copy reopens until dismissed, and a later copy can tell its own story', () => {
-  const saved = cell<boolean | number>(false);
+  const saved = new Map<string, string>();
   const read = (copied: number) => {
     const made = partial<Copied>({ copied });
     const now = cell<CopyNow>({ at: 'copied', made, found: null, asks: null, refused: null });
-    const plug = {
+    const plug: Partial<Plug> = {
       mode: 'practice',
-      who: cell({ as: 'person' }),
-      account: cell({ everything: '57', inTrading: '57' }),
+      who: cell({ as: 'person' as const, blocked: null, name: null }),
+      account: cell(partial<Account>({ everything: '57', inTrading: '57' })),
       holdings: cell([]),
       fills: cell([]),
-      kept: () => saved,
+      kept<T>(name: string, first: T) {
+        const raw = saved.get(name);
+        const one = cell<T>(raw === undefined ? first : JSON.parse(raw));
+        return {
+          ...one,
+          set(next: T) {
+            saved.set(name, JSON.stringify(next));
+            one.set(next);
+          },
+        };
+      },
       copy: partial<CopyPart>({ now, stands: cell(true) }),
-    } as unknown as Plug;
+    };
     function Home() {
       const first = useFirst();
       return first.active ? <button onClick={first.leave}>Close reading</button> : <span>Home</span>;

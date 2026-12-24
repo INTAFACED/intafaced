@@ -115,7 +115,8 @@ it('a signed-in return visit keeps only that copy’s chart, and only until it i
     const view = copyHistory(now, remembered);
     return { now, view, leave: start() };
   };
-  const first = open(10, { history } as Found);
+  const source: Partial<Found> = { history, address: 'public address' };
+  const first = open(10, source as Found);
   first.leave();
   const saved = localStorage.getItem('intafaced.next.ann.last-seen')!;
   expect(saved).not.toContain('public address');
