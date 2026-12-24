@@ -12,7 +12,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, Live, Market, MarketId, Preview, Problem, Quote, Size } from '../../plug.ts';
 import type { MoneyDraft, MoneyPreview, SaleAsk, Where } from '../../plug/money.ts';
 import type { Mark } from '../columns/chart.tsx';
-import { buysWith } from '../columns/can.ts';
+import { buysWith, placesOf } from '../columns/can.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -1435,6 +1435,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
 
 // ---------------------------------------------------------------- money
 const PLACE: Record<Where, string> = { trading: 'trading', wallet: 'your wallet', spending: 'spending' };
+const END: Record<Where, string> = { trading: 'Trading', wallet: 'Wallet', spending: 'Spending' };
 function MoneyFacts({
   v,
   usd,
@@ -1476,9 +1477,8 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
     money = plug.money!,
     open = useOpens(),
     ways = useKnown(money.ways) ?? [],
-    [turned, turn] = useState(false),
-    from = turned ? z : a,
-    to = turned ? a : z,
+    [[from, to], put] = useState<readonly [Where, Where]>([a, z]),
+    ends = placesOf(plug),
     way = ways.find((w) => w.from === from && w.to === to),
     [text, set] = useState(''),
     [share, pick] = useState<string | null>(null);
@@ -1489,6 +1489,14 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
     v = draft ? money.preview(draft) : null,
     bad = worst(v?.problems),
     ready = !!draft && bad?.weight !== 'stops';
+  /** The place that is taken already changes sides with the other one, and an amount counts only for the place it was typed for. */
+  const lead = (x: Where, y: Where): void => {
+    if (x !== from) {
+      pick(null);
+      set('');
+    }
+    put([x, y]);
+  };
   return (
     <>
       <div className="sh-body">
@@ -1497,6 +1505,25 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
           name={to === 'wallet' ? 'Withdraw to your wallet' : `Move to ${PLACE[to]}`}
           sub={`From ${PLACE[from]}`}
         />
+        {ends.length > 2
+          ? (
+              [
+                ['From', from, (x: Where) => lead(x, x === to ? from : to)],
+                ['To', to, (x: Where) => lead(x === from ? to : from, x)],
+              ] as const
+            ).map(([name, on, press]) => (
+              <div key={name} className="f-row two" role="group" aria-label={name}>
+                <span>{name}</span>
+                <div className="f-chips small">
+                  {ends.map((x) => (
+                    <button key={x} type="button" aria-pressed={on === x} onClick={() => press(x)}>
+                      {END[x]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))
+          : null}
         <Amount
           label="Amount"
           unit="$"
@@ -1515,15 +1542,7 @@ export function ShiftForm({ from: a, to: z, at }: { from: Where; to: Where; at: 
         />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
-        <button
-          type="button"
-          className="f-link"
-          onClick={() => {
-            turn(!turned);
-            pick(null);
-            set('');
-          }}
-        >
+        <button type="button" className="f-link" onClick={() => lead(to, from)}>
           <Sign of="between" />
           The other way: {PLACE[to]} to {PLACE[from]}
         </button>

@@ -534,11 +534,13 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         places: () => [place('trading'), place('wallet'), place('spending')],
       },
       moved: () => undefined,
+      works: (id: string | null) => void (busy = id),
       book: () => kept,
       locks,
       page: String((pages += 1)),
     } as never;
   };
+  let busy: string | null = null;
   const kept = () => bookOf(OWNER, box).list();
   return {
     state,
@@ -565,6 +567,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
         one,
         { out: list.find((each) => each.nonce === one.nonce) as never, in: seen.find((each) => each.txHash === one.tx) },
         Date.now(),
+        null,
+        one.id === busy,
       );
     },
   };

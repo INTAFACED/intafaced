@@ -229,11 +229,27 @@ describe('out of Spending', () => {
     },
   );
 
+  it('lets no other move take the place of one that Spending has begun', async () => {
+    const w = start();
+    w.state.bank = 'cut halfway';
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, go('spending', 'wallet')));
+    w.state.bank = 'asks who';
+    await tab.look();
+    const { id } = w.row().move;
+    await tab.send(await reviewed(tab, go('wallet', 'trading', '10')));
+    expect(w.kept().find((one) => one.id === id)).toMatchObject({ is: 'confirm' });
+  });
+
   it('leaves everything where it is when the wallet turns it down', async () => {
     const w = start();
     w.state.wallet_ = 'turns down';
     const tab = w.tab();
+    // Catches: "It waits for your signature. Sign it" beside a press that is asking the wallet at that very moment.
+    const during: unknown[] = [];
+    w.state.onWallet = () => during.push([w.row().move.state, w.row().move.needs, w.row().move.now.words]);
     await tab.send(await reviewed(tab, go('spending', 'wallet')));
+    expect(during).toEqual([['moving', null, 'Your wallet is asked to sign it.']]);
     expect(w.row().move).toMatchObject({ state: 'needs you', canStop: true, now: { where: 'spending' } });
     expect(w.bank.asked).toBe(0);
     await tab.reply(w.row().move.id, 'stop');
