@@ -103,6 +103,18 @@ export async function reviewCoin(page, { coin, buy, typed, granted }) {
   return { hold, size: page.getByText('Size', { exact: true }).locator('..').locator('b') };
 }
 
+/** Types "ETH isolated" where a person says what to do, and holds the review of it. The exchange takes that only while nothing is open there. */
+export async function chooseMargin(page, coin, mode) {
+  await page.goto('/trade');
+  await expectFront(page, 'next');
+  const line = page.getByRole('combobox', { name: 'Search or say what to do', exact: true });
+  await line.fill(`${coin} ${mode}`, { timeout: 30_000 });
+  await line.press('Enter');
+  const hold = page.getByRole('button', { name: 'Hold to change the leverage', exact: true, disabled: false });
+  await allowUntil(page, hold, new Set());
+  await hold.click({ delay: 1_200 });
+}
+
 /** In a coin's own room: opens the margin of the trade that is open in it, and reads the review. `hold` sends it. */
 export async function marginOf(page, { coin, way, amount }) {
   await windowsAway(page);

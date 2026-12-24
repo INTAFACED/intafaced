@@ -32,6 +32,10 @@ const hyperliquid = {
         marginMode: leverage.type,
       }));
   },
+  /** Whether the next trade in a market stands on its own margin (`isolated`) or on the whole account (`cross`). */
+  async mode(user, coin) {
+    return (await info({ type: 'activeAssetData', user, coin })).leverage.type;
+  },
   /** What stands behind a trade that has its own margin, less or more what it cost: it moves with that money and never with the price. */
   async behind(user, symbol) {
     const { assetPositions } = await info({ type: 'clearinghouseState', user });
@@ -106,6 +110,7 @@ const simulator = {
       marginMode: p.marginMode,
     }));
   },
+  mode: async (owner, coin) => (await venueRecord(owner, '/leverage', { symbol: symbolOf(coin) })).value.marginMode,
   behind: async (owner, symbol) => (await venueRecord(owner, '/isolated-margin', { symbol })).value.margin,
   async orders(owner) {
     return (await venueRecord(owner, '/open-orders')).value.map((o) => ({
