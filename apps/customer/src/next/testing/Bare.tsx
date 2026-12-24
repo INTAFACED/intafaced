@@ -914,7 +914,7 @@ function MoneyRooms({ money }: { money: Money }) {
               <ul>
                 {lines.map((one) => (
                   <li key={one.id}>
-                    {one.words} {one.more ?? ''}: {one.unread ? 'not known' : one.effect}
+                    {one.words} {one.more ?? ''}: {orUnknown(one.effect)}
                   </li>
                 ))}
               </ul>

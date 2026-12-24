@@ -58,9 +58,8 @@ export function rowsOf(moved: readonly Moved[], price: PastIn['price'], trades: 
       state: one.state,
       more: one.more,
       asset: one.asset,
-      effect: str(sumOf([put, closed, paid, cost])),
-      ...(parts ? {} : { unread: true as const }),
-      fee: str(-cost),
+      effect: parts ? str(sumOf([put, closed, paid, cost])) : null,
+      fee: parts ? str(-cost) : null,
       where: one.where,
       ...(GROUP[one.kind] === 'money' && one.kind !== 'swap' ? { move: one.id } : {}),
       ...(trade ? { trade } : {}),
@@ -161,7 +160,7 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
       `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.id}`.toLowerCase();
     return words.every((word) => says.includes(word)) && amounts.every((amount) => fits(one, amount));
   });
-  const unread = hits.filter((one) => one.unread).length;
+  const unread = hits.filter((one) => one.effect === null).length;
   return {
     lines: hits.slice(0, many).map(({ group: _g, put: _p, closed: _c, paid: _f, cost: _k, uncounted: _u, ...line }): Line => line),
     sums: sumsOf(hits),
@@ -363,8 +362,8 @@ export const activityFile = ({ lines, sums, gaps }: Activity): string =>
       one.market,
       one.asset,
       one.amount,
-      one.unread ? 'not known' : one.fee,
-      one.unread ? 'not known' : one.effect,
+      one.fee ?? 'not known',
+      one.effect ?? 'not known',
       one.state,
     ]),
     ['', 'Total', '', '', '', '', sums.fees, sums.net, ''],

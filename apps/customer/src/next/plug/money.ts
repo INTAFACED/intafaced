@@ -332,12 +332,13 @@ export interface Line extends Event {
   /** Second line: "Filled at 64,210", "To 0x12ab…9f". */
   more: string | null;
   asset: string;
-  /** What it did to everything the person has, in dollars, fee included. "0" for a move between their own places. */
-  effect: Dec;
-  /** What it was worth that day isn't known: `effect` then holds no answer, and it is in no sum. */
-  unread?: true;
-  /** The fee inside it, positive. */
-  fee: Dec;
+  /**
+   * What it did to everything the person has, in dollars, fee included. "0" for a move between their own places. Null: nobody knows what it
+   * was worth that day or what it cost. Say so, never $0. It is then in no sum, and `gaps` says that too.
+   */
+  effect: Dec | null;
+  /** The fee inside it, positive. Null: not known. */
+  fee: Dec | null;
   where: Where | null;
   move?: string;
   trade?: string;
