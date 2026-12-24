@@ -76,7 +76,11 @@ function setupWorktree(dir, sha) {
       }
     }
   }
-  run('pnpm', ['install', '--frozen-lockfile', '--offline'], { cwd: dir });
+  try {
+    run('pnpm', ['install', '--frozen-lockfile', '--offline'], { cwd: dir });
+  } catch {
+    run('pnpm', ['install', '--frozen-lockfile'], { cwd: dir });
+  }
 }
 
 function startStack(cwd, slot, stateDir) {

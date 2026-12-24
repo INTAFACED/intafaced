@@ -1,8 +1,8 @@
 {
   "oldRef": "0013bb24af1b8ee9b2e0f3f77d1c0b3f413be9cd",
-  "newRef": "neon-speed/chart-draw-no-thrash",
+  "newRef": "5867cad4753f3f99768177526acd579e9f479575",
   "turns": 15,
   "restSeconds": 12,
   "tickHz": 6,
-  "label": "pr1-chart-draw-no-thrash"
+  "label": "wave1-servers-rest-redraws-boot"
 }
