@@ -247,6 +247,21 @@ it('says plainly that no order is spread over time or sent later', () => {
       line,
       [['An order goes in at once here', `It can’t be spread over time or wait for one. Leave out “${left}”.`, { k: 'coin', id: 'SOL' }]],
     ]);
+  // With trades open and no coin named, no close at the price of now is offered either.
+  const open = partial<Position>({
+    market: 'SOL-PERP',
+    side: 'long',
+    leverage: '5',
+    value: '120',
+    profit: '1',
+    size: '2',
+    guardsRead: 'known',
+  });
+  for (const line of ['get me out of everything in 5 minutes', 'get out of all longs tomorrow', 'close everything over the next hour'])
+    expect([line, formsOf(here([open]), line).map(({ title, page }) => [title, page])]).toEqual([
+      line,
+      [['An order goes in at once here', { k: 'trades' }]],
+    ]);
   // Without a time the same words are still a price.
   expect(formsOf(mine, 'sell 2 sol over 70')[0]!.page).toEqual({ k: 'swap', id: 'SOL', way: 'sell', amount: '2', at: '70' });
 });

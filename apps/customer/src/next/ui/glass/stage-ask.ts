@@ -191,18 +191,21 @@ export function formsOf(plug: Plug, text: string): readonly Opens[] {
           .split(' ')
           .filter((w) => w && !AROUND.has(w) && !BESIDE.test(w))
           .join(' ');
-  if (later.length && (first || !t.startsWith('get')))
+  // "Get" alone is said of many things; "get me out of everything" only of his trades.
+  if (later.length && (first || deed !== 'buy' || !t.startsWith('get'))) {
+    const ends = /^(?:sell|close|stop|target)$/.test(deed);
     return [
       {
         deed,
         title: AT_ONCE.title,
         note: AT_ONCE.note(later),
-        page: first ? { k: 'coin', id: first.id } : { k: 'markets' },
+        page: first ? { k: 'coin', id: first.id } : { k: ends ? 'trades' : 'markets' },
         asset: first,
         sign: 'go',
-        verb: first ? `Open ${first.name ?? first.symbol}` : 'Open Markets',
+        verb: first ? `Open ${first.name ?? first.symbol}` : ends ? 'Open your trades' : 'Open Markets',
       },
     ];
+  }
   const all =
     /^(send|withdraw|add)$/.test(deed) || t.startsWith('get ')
       ? []
