@@ -5,7 +5,7 @@ import { atStop, atTarget } from '../../base/exits.ts';
 import { cmp, neg, isZero } from '../../base/dec.ts';
 import { renew } from '../../base/use-hold.ts';
 import { Hold } from '../glass/hold.tsx';
-import type { Dec, Draft, Refused, Reviewed } from '../../plug.ts';
+import type { Dec, Draft, Reviewed } from '../../plug.ts';
 import type { MoneyDraft, MoneyReviewed, SaleAsk, SaleReviewed } from '../../plug/money.ts';
 import { Face, Sign, cash, many, plain, priced, tone, useAsset, useMarket, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { leave } from '../columns/left.ts';
@@ -16,7 +16,7 @@ import { sign } from '../glass/signs.ts';
 import { lies } from '../glass/sums.tsx';
 import { exact } from './forms.tsx';
 import { afterLift, useOpens } from './opens.ts';
-import { useOn } from '../columns/kept.ts';
+import { askReview, useOn } from '../columns/kept.ts';
 
 /** `spot`: it is bought or sold to own, never a long or a short. */
 const TITLE = (d: Draft, b: string, spot: boolean): string => {
@@ -70,26 +70,17 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
   const key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    let on = true;
-    const t = setTimeout(() => {
-      plug.review(draft).then(
-        (x: Reviewed | Refused) => {
-          if (!on) return;
-          if ('refused' in x) {
-            refuse(x.words);
-            set(null);
-          } else {
-            refuse(null);
-            set(x);
-          }
-        },
-        () => on && refuse('No answer. Try again.'),
-      );
-    }, 60);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
+    return askReview(() => plug.review(draft), 60, {
+      got(x) {
+        refuse(null);
+        set(x);
+      },
+      not(words) {
+        refuse(words);
+        set(null);
+      },
+      again: () => again((n) => n + 1),
+    });
   });
   // A review can't be confirmed in its first moment, and is read again when its time is over.
   useEffect(() => {
@@ -102,11 +93,6 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
       end();
     };
   }, [r]);
-  useOn([no, turn], () => {
-    if (!no || state !== 'read') return;
-    const t = setTimeout(() => again((n) => n + 1), 4000);
-    return () => clearTimeout(t);
-  });
   useEffect(() => {
     if (!market) return;
     const off = [plug.book(market).watch(() => {}), plug.quote(market).watch(() => {})];
@@ -251,26 +237,17 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
     key = JSON.stringify(draft);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    let on = true;
-    const t = setTimeout(() => {
-      money.review(draft).then(
-        (x) => {
-          if (!on) return;
-          if ('refused' in x) {
-            refuse(x.words);
-            set(null);
-          } else {
-            refuse(null);
-            set(x);
-          }
-        },
-        () => on && refuse('No answer. Try again.'),
-      );
-    }, 60);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
+    return askReview(() => money.review(draft), 60, {
+      got(x) {
+        refuse(null);
+        set(x);
+      },
+      not(words) {
+        refuse(words);
+        set(null);
+      },
+      again: () => again((n) => n + 1),
+    });
   });
   useEffect(() => {
     wake(false);
@@ -439,26 +416,17 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
     key = JSON.stringify(ask);
   useOn([key, turn, state], () => {
     if (state !== 'read') return;
-    let on = true;
-    const t = setTimeout(() => {
-      sale.review(ask).then(
-        (x) => {
-          if (!on) return;
-          if ('refused' in x) {
-            refuse(x.words);
-            set(null);
-          } else {
-            refuse(null);
-            set(x);
-          }
-        },
-        () => on && refuse('No answer. Try again.'),
-      );
-    }, 60);
-    return () => {
-      on = false;
-      clearTimeout(t);
-    };
+    return askReview(() => sale.review(ask), 60, {
+      got(x) {
+        refuse(null);
+        set(x);
+      },
+      not(words) {
+        refuse(words);
+        set(null);
+      },
+      again: () => again((n) => n + 1),
+    });
   });
   useEffect(() => {
     wake(false);
@@ -470,11 +438,6 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
       end();
     };
   }, [r]);
-  useOn([no, turn], () => {
-    if (!no || state !== 'read') return;
-    const t = setTimeout(() => again((n) => n + 1), 4000);
-    return () => clearTimeout(t);
-  });
   const go = (): void => {
     if (!r || !awake || state !== 'read' || once.current === r.id) return;
     once.current = r.id;
