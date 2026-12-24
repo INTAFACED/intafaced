@@ -5,7 +5,7 @@ import { test, expect } from './journey.mjs';
 import { signIn, signUp } from './desk.mjs';
 import { api, fromUnits, journeyState, restartService, restartWithSetting, signOutBrowser, toUnits } from './stack.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
+import { spendTheMinute, sameDecimal, testDeposit, testVenue, venueForThisFile, venueRecord } from './venue.mjs';
 import { signedOnVenue, venueNow } from './venue-door.mjs';
 import {
   accountShown,
@@ -353,6 +353,7 @@ test('an account that can’t be read is never shown as zero or empty, and no ne
   test.setTimeout(180_000);
   const trade = { market: 'BTC-PERP', side: 'long', size: '0.01', stop: '58000' };
   const { privateKey, owner } = await wallet(trade.market);
+  await spendTheMinute();
   await openToTrade(page, run.read().listed, privateKey);
   await honestAccount(page, owner);
 
