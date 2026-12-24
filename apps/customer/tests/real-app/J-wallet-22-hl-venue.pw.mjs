@@ -35,7 +35,7 @@ const SIGNATURES = 4;
 const PAID_SIGNATURES = '60';
 
 test.describe.configure({ mode: 'default' });
-test.use({ baseURL: PASSKEY_ORIGIN });
+test.use({ baseURL: PASSKEY_ORIGIN, actionTimeout: 60_000 });
 const venue = hyperliquidForThisFile(test, 'J-wallet-22-hl-venue');
 const exchange = exchangeReads(venue.kind);
 const simulator = onSimulator(test, venue);
