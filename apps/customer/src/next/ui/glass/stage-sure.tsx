@@ -190,7 +190,7 @@ export function Review({ draft, back, said }: { draft: Draft; back?: () => void;
     [state, turn] = useState<Going>('read'),
     sent = useRef<string | null>(null);
   const had = useRef(false),
-    first = useStep();
+    first = useStep('wallet');
   useGoing(state === 'checking' || state === 'sending');
   const market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
@@ -508,7 +508,7 @@ function Others({ but }: { but: string | null }): JSX.Element | null {
 
 /** Nothing went out, so the same order can be read again without going out twice. Where something has to be allowed first, that step stands here before it. */
 function AfterStep({ draft }: { draft: Draft }): JSX.Element {
-  const step = useStep(),
+  const step = useStep('wallet'),
     after = useAfter(),
     plug = usePlug(),
     market = 'market' in draft && draft.market ? draft.market : null;

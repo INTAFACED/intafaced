@@ -66,7 +66,7 @@ const SAYS = {
 } as const;
 export function PhoneSure({ draft, at, said }: { draft: Draft; at: number; said?: string | undefined }): JSX.Element {
   const plug = usePlug(),
-    first = useStep(),
+    first = useStep('wallet'),
     open = useOpens(),
     market = 'market' in draft && draft.market ? draft.market : null,
     m = useMarket(market),
