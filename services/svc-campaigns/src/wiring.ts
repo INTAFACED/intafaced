@@ -134,60 +134,37 @@ export function wireCampaigns(deps: {
         })
       : null;
 
-  const caught = (what: string) => (err: unknown) => {
-    log.error({ err }, what);
-    return -1;
-  };
+  const caught = (what: string) => (err: unknown) => log.error({ err }, what);
   const TICK_MS = 5_000;
   const passes: Pass[] = [];
   if (saga && reconcileAfterSeconds) {
     passes.push({
       name: 'reward reconcile pass',
       everyMs: reconcileAfterSeconds * 1000,
-      maxIdleMs: 30_000,
-      hasWork: (result) => Boolean(result),
-      run: async () => {
-        const released = await tasks.releaseHolds().catch(caught('reward hold release failed'));
-        const settled = await tasks.settleLocks().catch(caught('locked reward settle failed'));
-        const reconciled = await saga.reconcile().catch(caught('reward reconcile failed'));
-        if (released !== 0 || settled !== 0) return true;
-        return typeof reconciled === 'number' ? reconciled !== 0 : reconciled.intents > 0 || reconciled.fundings > 0;
-      },
+      run: () =>
+        tasks
+          .releaseHolds()
+          .catch(caught('reward hold release failed'))
+          .then(() => tasks.settleLocks())
+          .catch(caught('locked reward settle failed'))
+          .then(() => saga.reconcile())
+          .catch(caught('reward reconcile failed')),
     });
   }
   if (payer && env.CAMPAIGNS_REWARD_PAY_INTERVAL_MS) {
-    passes.push({
-      name: 'reward payment pass',
-      everyMs: env.CAMPAIGNS_REWARD_PAY_INTERVAL_MS,
-      maxIdleMs: 30_000,
-      hasWork: (result) => Boolean(result),
-      run: async () => {
-        const out = await payer.pass();
-        return out.sent > 0 || out.paid > 0;
-      },
-    });
+    passes.push({ name: 'reward payment pass', everyMs: env.CAMPAIGNS_REWARD_PAY_INTERVAL_MS, run: () => payer.pass() });
   }
   passes.push(
     {
       name: 'voucher expiry',
       everyMs: 15_000,
-      maxIdleMs: 60_000,
-      hasWork: (result) => Boolean(result),
-      run: async () => {
-        const [expired, pruned] = await Promise.all([
+      run: () =>
+        Promise.all([
           vouchers.expire().catch(caught('voucher expiry failed')),
           vouchers.pruneAttempts().catch(caught('voucher attempt prune failed')),
-        ]);
-        return expired !== 0 || pruned !== 0;
-      },
+        ]),
     },
-    {
-      name: 'fee rebate pass',
-      everyMs: TICK_MS,
-      maxIdleMs: 30_000,
-      hasWork: (result) => typeof result === 'number' && result > 0,
-      run: () => feeRebates.tick(),
-    },
+    { name: 'fee rebate pass', everyMs: TICK_MS, run: () => feeRebates.tick() },
   );
 
   const warnings: string[] = [];

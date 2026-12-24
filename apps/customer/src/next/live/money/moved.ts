@@ -48,6 +48,8 @@ export interface Moved {
   readonly to: Where | null;
   /** The other end when that is somebody else, or nobody knows who: their address. */
   readonly other: string | null;
+  /** What the person calls them. */
+  readonly name?: string;
   /** The row of the service that knows how far it is. */
   readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
   readonly proof?: NonNullable<Move['proof']>;
@@ -69,6 +71,8 @@ export interface Landing {
   readonly seenAt: string;
   readonly confirmations?: number;
   readonly required?: number;
+  /** When it is credited, if that is known already. */
+  readonly arrivesAt?: string | undefined;
 }
 export interface Left {
   readonly nonce: string;
@@ -153,6 +157,16 @@ const of = (value: string | null | undefined): Scaled => dec(value) ?? ZERO;
 const known = (one: Known): Scaled => (one.known ? of(one.value) : ZERO);
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
 const short = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
+/** The same moves, each saying the name this person gave to whoever stands at the other end. Its second line keeps the address. */
+export const namedIn = (moved: readonly Moved[], names: ReadonlyMap<string, string>): readonly Moved[] =>
+  names.size === 0
+    ? moved
+    : moved.map((one) => {
+        const name = one.other === null ? undefined : names.get(low(one.other));
+        return one.other === null || name === undefined
+          ? one
+          : { ...one, name, words: `${one.asset} ${one.kind === 'in' ? 'received from' : 'sent to'} ${name}` };
+      });
 const isPerp = (symbol: string) => /-PERP$/i.test(symbol);
 const HOUR = 3_600_000;
 const plain = { market: null, fee: null, closed: ZERO, funding: ZERO, other: null, to: null } as const;
@@ -276,8 +290,8 @@ export function movedOf(all: Lists): Moved[] {
       to: from && !lost ? 'trading' : null,
       what: from && !lost ? 'transfer' : 'deposit',
       state: lost ? 'failed' : 'on its way',
-      words: lost ? `${asset} not credited` : `${asset} on its way to trading`,
-      more: lost ? 'It was under the smallest amount and doesn’t come back' : null,
+      words: lost ? `${asset} not credited` : `${asset} on its way`,
+      more: lost ? 'It was under the smallest amount and doesn’t come back' : 'To trading',
       asset,
       amount: one.amount,
       where: 'trading',
@@ -309,19 +323,25 @@ export function movedOf(all: Lists): Moved[] {
     })),
     ...all.departed
       .filter((one) => one.nonce === undefined || !signed.has(one.nonce))
-      .map((one) => ({
-        id: one.departureId,
-        asset: coinName(one.asset),
-        gross: of(one.amount),
-        lands: of(one.amount),
-        fee: { asset: coinName(one.accountFeeAsset ?? one.asset), inside: ZERO, beside: of(one.accountFee) },
-        to: one.destination,
-        at: Date.parse(one.leftAt),
-        state: 'done' as const,
-        asking: false,
-        ref: null,
-        row: {},
-      })),
+      .map((one) => {
+        const [asset, lands, paid] = [coinName(one.asset), of(one.amount), of(one.accountFee)];
+        const paidIn = coinName(one.accountFeeAsset ?? one.asset);
+        // a withdrawal's fee came out of what was asked for, as it does for one signed here; a transfer's was taken on top
+        const inside = one.kind === 'withdrawal' && paidIn === asset ? paid : ZERO;
+        return {
+          id: one.departureId,
+          asset,
+          gross: add(lands, inside),
+          lands,
+          fee: { asset: paidIn, inside, beside: sub(paid, inside) },
+          to: one.destination,
+          at: Date.parse(one.leftAt),
+          state: 'done' as const,
+          asking: false,
+          ref: null,
+          row: {},
+        };
+      }),
   ];
   for (const one of both.sort((a, b) => a.at - b.at)) {
     // the network's own list says the same move again, with what arrived
@@ -444,12 +464,14 @@ export function movedOf(all: Lists): Moved[] {
         to: door ? 'trading' : null,
         what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',
         state: one.failed ? 'failed' : door ? 'on its way' : 'done',
-        words: `${one.asset} ${door ? 'on its way to trading' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
+        words: `${one.asset} ${door ? 'on its way' : swap ? (one.way === 'in' ? 'got' : 'given') : one.way === 'in' ? 'received' : 'sent'}`,
         more: !one.sure
           ? 'It has no price, so it isn’t in your total'
           : swap
             ? 'Exchanged in your wallet'
-            : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
+            : door
+              ? 'To trading'
+              : `${one.way === 'in' ? 'From' : 'To'} ${short(one.with)}`,
         asset: one.asset,
         amount: str(amount),
         where: 'wallet',

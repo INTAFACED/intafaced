@@ -154,7 +154,8 @@ describe('an account', () => {
     const [second] = w.venue.pendingWithdrawals();
     expect(w.venue.settleWithdrawal(second!.account, second!.nonce, { outcome: 'failed' })).toBe(true);
     expect(await money(w, ann)).toBe('6000');
-    expect((await w.venue.departures(ann.account)).value.map((d) => f(d.amount))).toEqual(['4000']);
+    // Catches: a list of what left that hides the fee in the amount, so the person reads that 4,000 arrived where 3,999 did.
+    expect((await w.venue.departures(ann.account)).value.map((d) => [f(d.amount), f(d.accountFee ?? a('0'))])).toEqual([['3999', '1']]);
   });
 
   // Catches: a screen that can't tell how much may leave and so lets nothing go, or an amount named that the exchange then refuses.
@@ -194,7 +195,7 @@ describe('an account', () => {
     expect([await money(w, ann), await seen()]).toEqual(['12500', ['2500 credited']]);
   });
 
-  // Catches: a coin shown at a price nobody asked, its fee taken twice or in the wrong coin, more sold than is owned, or an order for one left waiting.
+  // Catches: a coin shown at a price nobody asked, its fee taken twice or in the wrong coin, or more sold than is owned.
   it('buys a coin on the real book of its future and sells it again, with the fee where the exchange takes it', async () => {
     const w = btc();
     w.live('BTC', { bid: '99900', ask: '100000' });
@@ -204,13 +205,71 @@ describe('an account', () => {
     expect(await held()).toEqual(['5000 USDC', '0.049965 BTC']);
     expect(refusal(await send(w, ann, market('sell', { amount: '0.05', price: '99000', ...coin })))).toBe('insufficient_balance');
     expect(refusal(await send(w, ann, market('buy', { amount: '0.06', price: '101000', ...coin })))).toBe('insufficient_balance');
-    expect(await codeOf(send(w, ann, order('buy', { amount: '0.01', price: '90000', ...coin })))).toBe('not_offered');
     w.live('BTC', { bid: '110000', ask: '110100' });
     expect(taken(await send(w, ann, market('sell', { amount: '0.04', price: '100000', ...coin })))).toBe(true);
     // 0.04 x 110,000 = 4,400, less 0.07%
     expect(await held()).toEqual(['9396.92 USDC', '0.009965 BTC']);
     const made = (await w.venue.accountHistory(ann.account, 'all')).value.pnl;
     expect(made.known && f(made.value.at(-1)!.value), 'a coin is no futures profit').toBe('0');
+  });
+
+  // Catches: the same dollars or the same coin promised to two orders, a wait that fills at another price or takes the fee of one that didn't
+  // wait, a coin order that a restart or a liquidation of a future forgets, and one that a cancel leaves holding something.
+  it('lets a coin order wait at its price, and holds what it needs until it fills or is cancelled', async () => {
+    const w = btc();
+    w.live('BTC', { bid: '99900', ask: '100000' });
+    const coin = { symbol: 'BTC-USDC' };
+    const held = async () =>
+      (await w.venue.balances(ann.account)).value.map((b) => `${f(b.free)} + ${f(b.locked)} = ${f(b.total)} ${b.asset}`);
+    const waits = async () =>
+      (await openOf(w, ann)).map((o) => `${o.side} ${f(o.remaining)} at ${f(o.price)} holds ${f(o.locked)} ${o.lockedAsset}`);
+    const buy = order('buy', { amount: '0.06', price: '90000', ...coin });
+    expect(taken(await send(w, ann, buy))).toBe(true);
+    expect([await waits(), await held()]).toEqual([['buy 0.06 at 90000 holds 5400 USDC'], ['4600 + 5400 = 10000 USDC']]);
+    // 5,400 are promised already, for a coin and for a future alike.
+    expect(refusal(await send(w, ann, order('buy', { amount: '0.06', price: '90000', ...coin })))).toBe('insufficient_balance');
+    expect(refusal(await send(w, ann, market('buy', { amount: '0.05', price: '101000', ...coin })))).toBe('insufficient_balance');
+    expect(await codeOf(send(w, ann, exit('stop_loss', 'sell', { amount: '0.01', at: '90000', ...coin, reduceOnly: false })))).toBe(
+      'not_offered',
+    );
+    expect(refusal(await send(w, ann, order('buy', { amount: '0.01', price: '100000', timeInForce: 'ALO', ...coin })))).toBe(
+      'venue_rejected',
+    );
+    w.restart();
+    w.now += 1_000;
+    // The real market trades 0.02 through the price: that much fills, at the order's own price, for the fee of one that waited (0.04%).
+    w.live('BTC', { bid: '90010', ask: '90020' });
+    w.trade('BTC', { px: '89990', sz: '0.02', takerSide: 'sell' });
+    expect((await fillsOf(w, ann)).map((x) => [x.symbol, x.role, f(x.price), f(x.amount), f(x.venueFee), x.feeAsset])).toEqual([
+      ['BTC-USDC', 'maker', '90000', '0.02', '0.000008', 'BTC'],
+    ]);
+    expect(await held()).toEqual(['4600 + 3600 = 8200 USDC', '0.019992 + 0 = 0.019992 BTC']);
+    expect(await positionOf(w, ann)).toBeNull();
+    expect(taken(await send(w, ann, { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: buy.clientOrderKey }))).toBe(true);
+    // A coin that waits to be sold can't be sold a second time.
+    expect(taken(await send(w, ann, order('sell', { amount: '0.015', price: '95000', ...coin })))).toBe(true);
+    expect(await held()).toEqual(['8200 + 0 = 8200 USDC', '0.004992 + 0.015 = 0.019992 BTC']);
+    expect(refusal(await send(w, ann, market('sell', { amount: '0.01', price: '80000', ...coin })))).toBe('insufficient_balance');
+    // The best buyer reaches it: 0.015 x 95,000 = 1,425, less 0.04%.
+    w.live('BTC', { bid: '95000', ask: '95010' });
+    expect([await waits(), await held()]).toEqual([[], ['9624.43 + 0 = 9624.43 USDC', '0.004992 + 0 = 0.004992 BTC']]);
+  });
+
+  // Catches: a coin bought with dollars that an open position had come to stand on, or a sale taken away with them.
+  it('takes a coin that waits to be bought off when a future is liquidated, and leaves one that waits to be sold', async () => {
+    const w = btc();
+    const coin = { symbol: 'BTC-USDC' };
+    await send(w, ann, market('buy', { amount: '0.01', price: '101000', ...coin }));
+    await leverage(w, ann, 40);
+    await send(w, ann, market('buy', { amount: '1', price: '101000' }));
+    await send(w, ann, order('buy', { amount: '0.01', price: '50000', ...coin }));
+    await send(w, ann, order('sell', { amount: '0.005', price: '150000', ...coin }));
+    w.live('BTC', { bid: '80000', ask: '80010' });
+    expect(await positionOf(w, ann)).toBeNull();
+    expect((await openOf(w, ann)).map((o) => [o.side, o.symbol])).toEqual([['sell', 'BTC-USDC']]);
+    expect(await money(w, ann)).toBe('0');
+    w.live('BTC', { bid: '150000', ask: '150010' });
+    expect(await money(w, ann)).toBe('749.7');
   });
 
   // Catches: a file whose sum was changed by a fault being served as if it were right.

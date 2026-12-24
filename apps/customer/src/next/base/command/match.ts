@@ -16,6 +16,17 @@ export const plain = (s: string): string =>
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
+/**
+ * Who is meant in what somebody typed: the longest name that stands there in whole words, so "anna k" is never Anna. More than one: two
+ * people are called that, and nobody may be chosen for them.
+ */
+export function whoIn<T extends { readonly name: string | null }>(people: readonly T[], typed: string): T[] {
+  const said = ` ${plain(typed)} `,
+    long = (one: T): number => plain(one.name ?? '').length,
+    hits = people.filter((one) => long(one) > 0 && said.includes(` ${plain(one.name!)} `)),
+    most = Math.max(0, ...hits.map(long));
+  return hits.filter((one) => long(one) === most);
+}
 const tight = (s: string): string => s.replaceAll(' ', '');
 
 /** Something that can be found. Made once, compared on every key press. */

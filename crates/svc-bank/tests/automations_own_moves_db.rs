@@ -248,6 +248,7 @@ struct Options {
     hold: Hold,
     deposits: Option<Chain>,
     refuse_step_up: bool,
+    skip_confirmation: bool,
 }
 
 impl Default for Options {
@@ -259,6 +260,7 @@ impl Default for Options {
             hold: Hold::Open,
             deposits: None,
             refuse_step_up: false,
+            skip_confirmation: false,
         }
     }
 }
@@ -277,6 +279,7 @@ fn wired(db: &TestDb, o: Options) -> Bank {
     let mut transfers = TransfersWiring::none();
     transfers.lock = Box::new(o.hold);
     transfers.approvals = Box::new(identity.clone());
+    transfers.settings.skip_confirmation = o.skip_confirmation;
     let mut automations = AutomationsWiring::none();
     automations.own_moves = own_moves::Wiring {
         deliver: o
@@ -326,7 +329,11 @@ fn wired(db: &TestDb, o: Options) -> Bank {
 }
 
 fn person(user: &str) -> Vec<(String, String)> {
-    let raw = Json::obj([
+    caller(user, None)
+}
+
+fn caller(user: &str, not_the_person: Option<(&str, &str)>) -> Vec<(String, String)> {
+    let mut claims = vec![
         ("sub", Json::str(user)),
         (
             "scopes",
@@ -337,8 +344,9 @@ fn person(user: &str) -> Vec<(String, String)> {
         ("sid", Json::str(SID)),
         ("userId", Json::str(user)),
         ("expiresAt", Json::str("2099-01-01T00:00:00.000Z")),
-    ])
-    .compact();
+    ];
+    claims.extend(not_the_person.map(|(claim, value)| (claim, Json::str(value))));
+    let raw = Json::Object(claims.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()).compact();
     let sig = edge::sign(&raw, SECRET, "DE").unwrap();
     vec![
         ("x-intafaced-principal".to_owned(), raw),
@@ -388,8 +396,11 @@ impl Answer {
 }
 
 fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
+    call_as(b, person(user), path, input)
+}
+
+fn call_as(b: &Bank, mut headers: Vec<(String, String)>, path: &str, input: &str) -> Answer {
     let kind = door::call(path).map(|c| c.kind);
-    let mut headers = person(user);
     let (method, url, body) = match kind {
         Some(Kind::Query) => (
             "GET",
@@ -844,6 +855,47 @@ fn always_asks_a_fresh_second_factor_bound_to_the_move_and_without_one_nothing_i
     assert_eq!(b.sends.count(), 0);
     assert_eq!(balance(&b), Some(amt("1000")));
     assert_eq!(rows(&db), 0);
+}
+
+/// Project-state decision PR #5589.
+#[test]
+fn the_beta_moves_money_to_the_wallet_unasked_and_an_api_key_or_a_sub_account_is_still_refused() {
+    let Some(db) = db() else { return };
+    let b = wired(
+        &db,
+        Options {
+            refuse_step_up: true,
+            skip_confirmation: true,
+            ..Options::default()
+        },
+    );
+    let input = ask("600");
+    let unasked = to_wallet_input(&input, None);
+    for not_the_person in [("kid", "key-1"), ("sub_account", BOB)] {
+        let refused = call_as(
+            &b,
+            caller(ADA, Some(not_the_person)),
+            "ownMoves.toWallet",
+            &unasked,
+        );
+        assert_eq!(
+            refused.code(),
+            "bank.step_up_required",
+            "{not_the_person:?}"
+        );
+    }
+    let wrong = to_wallet_input(&input, Some("approval-1"));
+    let refused = call(&b, ADA, "ownMoves.toWallet", &wrong);
+    assert_eq!(refused.code(), "bank.step_up_required");
+    assert_eq!(b.identity.asked.lock().unwrap().len(), 1);
+    assert_eq!(b.sends.count(), 0);
+    assert_eq!(rows(&db), 0);
+
+    call(&b, ADA, "ownMoves.toWallet", &unasked).ok();
+    assert_eq!(b.sends.count(), 1);
+    assert_eq!(balance(&b), Some(amt("400")));
+    call(&b, ADA, "ownMoves.toWallet", &unasked).ok();
+    assert_eq!(b.sends.count(), 1);
 }
 
 #[test]

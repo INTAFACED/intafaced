@@ -32,8 +32,10 @@ export type Page =
       id: string;
       market: MarketId;
       side: 'long' | 'short';
-      /** What a sentence said already: in dollars, how many times, and where it ends well. */ amount?: string;
+      /** What a sentence said already: in dollars, how many times, the price it waits for, and where it ends. */ amount?: string;
       lever?: number;
+      at?: Dec;
+      stop?: Dec;
       target?: Dec;
     }
   | { k: 'exit'; id: string; market: MarketId; what: 'stop' | 'target'; at?: Dec }
@@ -140,6 +142,12 @@ export function pageAt(at: Visit | undefined): Page | null {
         : null;
 }
 
+/** What a transfer waits for, as the word on its button. One that waits for nobody is only looked at. */
+export function waitsFor(plug: Plug, id: string): string {
+  const what = known(plug.money?.moves.read())?.find((m) => m.id === id && !m.endedAt)?.needs?.what;
+  return what === 'code' ? 'Enter code' : what === 'signature' ? 'Sign it' : 'Look at it';
+}
+
 /** What needs the person, the most pressing first, and the page that repairs it. Home shows these lines, and the first of them is open already. */
 export interface Need {
   id: string;
@@ -198,7 +206,7 @@ export function needs(plug: Plug): Need[] {
             ? `$${bare(m.amount)} waits for your signature`
             : // why it waits is a long sentence, and the page behind it says it whole
               `$${bare(m.amount)} waits for you`,
-      act: m.needs!.what === 'code' ? 'Enter code' : m.needs!.what === 'signature' ? 'Sign it' : 'Look at it',
+      act: waitsFor(plug, m.id),
     }));
   // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
   return [...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];

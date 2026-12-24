@@ -2,7 +2,7 @@ import { userVenueCount, userVenueKind, userVenueSwitchOn } from '../local-test-
 import { loadProfile } from '../owner-settings.mjs';
 import { testOptionQuotes, testUnderlyingMarks } from '../seed-options-test-listing.mjs';
 import { dayLinesPace, venueListings } from '../local-test-listings.mjs';
-import { REMEMBERED, shortWayIn } from '../short-way-in.mjs';
+import { NOT_ASKED_AGAIN, REMEMBERED, shortWayIn } from '../short-way-in.mjs';
 
 function liveOutsideSource(name) {
   return process.env.LOCAL_STACK_DESK_OUTSIDE_SOURCES === 'on' ? name : '';
@@ -26,6 +26,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, PUBLIC_ORIGIN }) => ({
   name: 'trade',
   env: () => ({
     ...c('svc-trade', PORTS.trade),
+    ...(shortWayIn(PUBLIC_ORIGIN) ? NOT_ASKED_AGAIN : {}),
     DATABASE_URL: dbUrl('svc_trade', secrets),
     LEDGER_URL: urlOf('ledger'),
     TRADE_OPTIONS_TEST_QUOTES: testOptionQuotes(),

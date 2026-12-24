@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { signUp, verify } from './desk.mjs';
-import { continueInWallet, openVenueDesk, otherTraderSecret, testVenue, venueForThisFile } from './venue.mjs';
+import { continueInWallet, openVenueDesk, otherTraderSecret, startVenueSession, testVenue, venueForThisFile } from './venue.mjs';
 
 // The one browser walk on our own play-money exchange (packages/venue-practice), at TEST prices this stack makes up. The
 // accounts, fills, fees and stops are the exchange's own; it reads no real price and signs nothing anywhere.
@@ -70,10 +70,14 @@ test('on play money a typed trade keeps its stop, closes half, moves the stop to
   const held = page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
   const cell = (name) => held.locator(`[data-cell="${name}"]`);
 
+  // This exchange shows an account only to the person whose wallet it is, so the wallet is connected first: the session does that.
+  // What was refused until then is asked again by itself, and a typed trade is sized with the person's own fee.
+  await startVenueSession(page);
+  const ownFee = page.getByTestId('venue-my-fees').locator('[data-family="perpetual"] [data-line="family-rates"] [data-cell="taker"]');
+  await expect(ownFee).toHaveAttribute('data-value', /^\d/, { timeout: 30_000 });
+
   // A whole trade in one line: the size comes from what it may lose at its stop.
   await typed(page, 'long eth risk 25 stop 2850', /^Long 0\.\d+ ETH/);
-  const session = page.getByRole('dialog').getByRole('button', { name: 'Start trading session', exact: true });
-  await session.click();
   const review = page.getByTestId('venue-review');
   await signsUntil(page, () => expect(review).toBeVisible({ timeout: 500 }));
   await expect(review.locator('[data-line="stop_loss"]')).toHaveAttribute('data-price', /^2850(\.0+)?$/);

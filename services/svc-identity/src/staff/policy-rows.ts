@@ -92,7 +92,7 @@ export class ConsolePolicyRows {
     this.freshAt = this.clock();
   }
 
-  start(everyMs = 15_000): void {
+  start(everyMs = 5000): void {
     this.timer = setInterval(
       () =>
         void this.refresh().catch((err: unknown) =>

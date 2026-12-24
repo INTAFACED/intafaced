@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { derive, live, type Store } from './store';
+import { describe, expect, it, vi } from 'vitest';
+import { derive, lingering, live, type Store } from './store';
 
 /** A store the test changes by hand. It tells the ones that watch it in the order in which they came. */
 function source<T>(first: T): Store<T> & { set(next: T): void } {
@@ -70,4 +70,23 @@ describe('a figure that something else reads first', () => {
     price.set('101.00');
     expect(page).toEqual({ shows: { shown: '101' }, told: 1 });
   });
+});
+
+// Catches: the desk asking everything again that Home had read a second before, and a read that goes on for good once nobody looks.
+it('keeps a read going from one screen to the next, and ends it once nobody came', () => {
+  vi.useFakeTimers();
+  let open = 0;
+  const one = lingering<number>({ read: () => 1, watch: () => ((open += 1), () => void (open -= 1)) }, 20_000);
+  const home = one.watch(() => undefined);
+  home();
+  vi.advanceTimersByTime(8_000);
+  expect(open).toBe(1);
+  const desk = one.watch(() => undefined);
+  vi.advanceTimersByTime(60_000);
+  expect(open).toBe(2);
+  desk();
+  desk();
+  vi.advanceTimersByTime(20_000);
+  expect(open).toBe(0);
+  vi.useRealTimers();
 });

@@ -58,6 +58,10 @@ const orders = createOrders({
   whole: account.whole,
   depth: market.depth,
   offer: (what) => offer(what),
+  tradingFirst() {
+    const now = access.now.read();
+    return 'value' in now && now.value.wallet === connected() && now.value.missing.some(({ what }) => what === 'trading');
+  },
   soFar: (one) => {
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
@@ -303,7 +307,7 @@ const seenAccount = remembered('account', money.ownAccount, {
   // what it did "today" is only true today
   keep: (now) => (now.everything === undefined ? null : { ...now, today: null }),
 });
-const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', money.holdings, { stays: true }) };
+const seen: Plug['seen'] = { account: seenAccount, holdings: remembered('holdings', then.holdings, { stays: true }) };
 const line = perKey((range) => remembered(`worth ${range}`, then.worth(range as Range, 'everything')));
 
 const plug: Plug = {
@@ -326,7 +330,9 @@ const plug: Plug = {
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,
   changeUntil: then.changeUntil,
-  holdings: money.holdings,
+  changeSince: then.changeSince,
+  began: then.began,
+  holdings: then.holdings,
   seen,
   money: withMoves(moneyWith(sending.money), sending),
   positions: account.positions,

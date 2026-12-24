@@ -296,8 +296,7 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
           key: ${{ steps.bins-key.outputs.release }}
 
-  # The beta runs these files instead of building them on its own busy machine. Nothing waits for this job, and without it
-  # the beta builds them itself.
+  # The short walks and the beta take these same pages. A missing artifact stops the walks.
   fronts:
     name: Build the beta's pages
     needs: [build]
@@ -341,24 +340,24 @@ jobs:
   # moves, and without a second try: a version whose walk failed once is left out.
   short:
     name: Short walk (${{ matrix.walk.on }})
-    needs: [build]
+    needs: [build, fronts]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15 # healthy run: under 2 minutes
-    permissions:
+    permissions: &short-permissions
       contents: read
       actions: read # to download the build job's build
-    strategy:
+    strategy: &short-strategy
       fail-fast: false
       matrix:
         walk:
           - { on: the new front, file: next-front-venue.pw.mjs }
           - { on: the desk, file: J-derivatives-01-hl-orders-venue.pw.mjs }
-    env:
+    env: &short-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
       LOCAL_STACK_TEST_MARKETS: 'off'
-    steps:
+    steps: &short-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -377,6 +376,16 @@ jobs:
         with:
           name: real-app-journeys-build
           path: ${{ runner.temp }}/stack-build
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: beta-fronts
+          path: ${{ runner.temp }}/beta-fronts
+      - name: Serve the beta's Customer files on this TEST stack
+        run: |
+          dir="$RUNNER_TEMP/beta-fronts"
+          jq -e --arg sha "$GITHUB_SHA" '.head == $sha and .customerHead == $sha and .customerBetaVolt == true and .customerBuilt == true' "$dir/build-stamp.json"
+          test -s "$dir/customer/index.html"
+          echo "LOCAL_STACK_CUSTOMER_DIST=$dir/customer" >> "$GITHUB_ENV"
       - name: Start the stack on the run's build (TEST funds only)
         run: |
           tar -xf "$RUNNER_TEMP/stack-build/outputs.tar"
@@ -393,6 +402,15 @@ jobs:
           JOURNEY_FILES: ${{ matrix.walk.file }}
         # Without the new front's three tests that neither buy nor close. A shard runs them too, so a new name there only costs time.
         run: bash tooling/ci/journey-shard.sh journeys --grep-invert "an order that waits gets another price|an account that can.t be read|a browser whose sign-in is gone signs in again"
+      # The alarm names the test that failed from it, as a shard names the same one (tooling/ci/main-trust.mjs).
+      - name: Keep the report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-app-journeys-short-report-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/journeys/report.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Keep the pictures
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -401,6 +419,18 @@ jobs:
           path: /tmp/intafaced-real-app/results
           if-no-files-found: warn
           retention-days: 7
+
+  # A focused branch run proves both short walks against the same artifact before a change to them reaches main.
+  try-short:
+    name: Try short walk (${{ matrix.walk.on }})
+    needs: [build, fronts]
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && inputs.journeys == 'next-front-venue.pw.mjs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: *short-permissions
+    strategy: *short-strategy
+    env: *short-env
+    steps: *short-steps
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})
@@ -726,7 +756,7 @@ jobs:
             ${{ runner.temp }}/journeys/report.json
             ${{ runner.temp }}/journeys/failed.json
           if-no-files-found: warn
-      # Small and apart from the report: the owner's page and the builders' work list read the launch checklist from it.
+      # Small and apart from the report: the owner's page reads the launch checklist from it.
       - name: Keep the steps a whole run of main passed
         if: always() && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

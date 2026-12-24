@@ -9,10 +9,12 @@ import { Between, Moves } from './below.tsx';
 import { PASTE, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
 import { PLACE } from './mine.tsx';
+import { sentTo } from './called.tsx';
 import { Dollars } from './sure.tsx';
 import { Why } from './state.tsx';
 import { Worth } from './chart.tsx';
 import { rangeOf, SPANS, YEAR, type Span } from '../sheet/moment.ts';
+import { useMadeToday } from '../glass/reach.ts';
 import { At, Back, Stretch, Word, money, useAt, useHead, type Cell, type Times } from './times.tsx';
 import {
   Chips,
@@ -201,10 +203,10 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
     ways = useKnown(plug.money?.ways) ?? [],
-    account = useKnown(plug.account),
     [range, set] = useState<Range>('1M'),
     trades = where === 'trading',
-    points = useKnown(plug.worth(range)),
+    points = useKnown(trades ? plug.worth(range, 'place') : undefined),
+    today = useMadeToday(trades ? 'place' : null),
     done = useKnown(plug.trades) ?? [],
     { rows } = useCol();
   if (!p)
@@ -223,9 +225,9 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         sub={`Kept by: ${p.keptBy}`}
         figure={p.read === 'unknown' ? 'Not read' : cash(p.value)}
         more={
-          where === 'trading' && account?.today ? (
+          today ? (
             <>
-              <span className={tone(account.today.change)}>{cash(account.today.change, true)}</span> today
+              <span className={tone(today)}>{cash(today, true)}</span> today
             </>
           ) : (
             ''
@@ -405,7 +407,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
     <>
       <Head face={<Sign of="person" />} name={asset ? `Send ${asset}` : 'Send money'} sub="To somebody you know, or to an address" />
       <div className="body">
-        {people.length ? <Part name="You sent to them before" c="last" /> : null}
+        {people.length ? <Part name="People" c="last" /> : null}
         {people.map((p) => (
           <Row
             key={p.id}
@@ -413,7 +415,7 @@ export function People({ asset }: { asset?: string }): JSX.Element {
             to={{ k: 'send', to: p.address, name: p.name, ...what }}
             face={<Sign of="person" />}
             name={p.name ?? p.address}
-            more={p.times === 1 ? 'once' : `${p.times} times`}
+            more={sentTo(p)}
             c={p.lastSent ? when(p.lastSent) : ''}
           />
         ))}

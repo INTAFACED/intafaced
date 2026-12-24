@@ -18,8 +18,12 @@ const LATE = 1500,
   LOST = 80;
 /** How many buttons a hand is holding now. */
 let holds = 0;
-/** So long before a review is too old it is read again, in ms, and so long before that at the latest. */
-const EARLY = 1200,
+/**
+ * So long before a review is too old it is read again, in ms, and so long before that at the latest. Between the hold and the moment an order leaves, the
+ * exchange is asked once more, which takes seconds on a slow day, and the review has to last that long: at 1.2 seconds an order held near the end of its
+ * review came back as "The exchange is too slow".
+ */
+const EARLY = 6000,
   LAST = 150;
 /**
  * Has a review read again shortly before its time is over, but never under a hand that is already holding: that hold ends well within the time, and

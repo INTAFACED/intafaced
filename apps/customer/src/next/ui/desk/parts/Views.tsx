@@ -12,11 +12,15 @@ import { AfterLine } from '../after';
 
 /** What a box draws when the market it needs isn't there. */
 function Missing() {
-  const markets = useFeed(usePlug().markets);
+  const p = usePlug(),
+    markets = useFeed(p.markets),
+    // The name in an address can take the prices too before it is understood (`asked.ts`): until then nobody knows that it isn't there.
+    prices = useFeed(p.quotes),
+    looking = val(markets) && prices.is === 'loading';
   return (
     <div className="pending">
-      <State of={markets} />
-      {val(markets) && 'Market unavailable'}
+      <State of={looking ? prices : markets} />
+      {val(markets) && !looking && 'Market unavailable'}
     </div>
   );
 }

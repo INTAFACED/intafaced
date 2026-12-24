@@ -31,6 +31,13 @@ export function cents(value: string): string {
   return `${loses ? '-' : ''}${shown(whole)}.${fraction.padEnd(2, '0')}`;
 }
 
+/** Asked for before anything is sent, so these words don't say that nothing was. */
+export const TRADING_FIRST: Refusal = {
+  refused: 'trade.venue_session_needed',
+  words: 'Allow trading in this browser first. Your wallet signs once; it can trade, and never withdraw.',
+  allow: 'trading',
+};
+
 /** A stop or a target that was moved by placing a new one, and whose old one didn't go. Something did go out. */
 export const MOVE_UNFINISHED = 'next.move_unfinished';
 

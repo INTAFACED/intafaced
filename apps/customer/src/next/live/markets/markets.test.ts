@@ -163,11 +163,11 @@ describe('the whole market at once', () => {
     reads.quotes.set(known({ 'BTC-PERP': quote('150'), 'NEW-PERP': quote('5') }));
     expect(valueOf(paths.read())['BTC']).toBe(points);
 
-    // read two and a half hours ago, and nothing since: from there to now nobody knows
-    const cut = (all: string[]) => all.slice(0, 38);
+    // read an hour ago, and nothing since: from there to now nobody knows
+    const cut = (all: string[]) => all.slice(0, 41);
     const [open, high, low, close] = [cut(line.open), cut(line.high), cut(line.low), cut(line.close)];
     const old = {
-      readAt: new Date(NOW - 2.5 * HOUR).toISOString(),
+      readAt: new Date(NOW - HOUR).toISOString(),
       openAt: cut(line.openAt),
       open,
       high,

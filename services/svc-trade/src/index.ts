@@ -15,7 +15,7 @@ import { TradingControls } from './controls/trading-controls.js';
 import { createLiveTradingOperator } from './controls/identity-port.js';
 import { createApiKeyRotationClient } from './account/api-key-rotation-rest.js';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
-import { assertNoLocalTestFixtures, edgeTrustFromEnv } from '@intafaced/config';
+import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv } from '@intafaced/config';
 import { env } from './env.js';
 import { parseOptionTestQuotes } from './spot/options-test-quotes.js';
 import { registerPaperOptionPreviewRest } from './spot/paper-option-preview-rest.js';
@@ -233,6 +233,7 @@ const trade = new TradeService(sql, {
 });
 const stepUp = createStepUpCheck({
   service: 'svc-trade',
+  skip: betaShortcuts().skipConfirm,
   approvals: env.IDENTITY_URL?.trim()
     ? createIdentityApprovalClient({
         service: 'svc-trade',

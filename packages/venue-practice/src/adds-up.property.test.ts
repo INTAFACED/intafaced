@@ -145,7 +145,10 @@ async function play(seed: number) {
       ...['BTC', 'HYPE'].flatMap((coin) => {
         const own = COINS.find((one) => one.coin === coin)!;
         const [amount, one] = [own.size(d.up(12)), { symbol: `${coin}-USDC`, builderFee: side === 'sell' ? more.builderFee : null }];
-        return [() => market(side, { amount, price: price(own, side === 'buy' ? 0.05 : -0.05), ...one })];
+        return [
+          () => market(side, { amount, price: price(own, side === 'buy' ? 0.05 : -0.05), ...one }),
+          () => order(side, { amount, price: price(own, (side === 'buy' ? -1 : 1) * d.next() * 0.01), ...one }),
+        ];
       }),
       () => ({
         kind: 'withdraw',
@@ -211,7 +214,16 @@ async function play(seed: number) {
     }
   }
   expect(w.warnings).toEqual([]);
-  let [fills, liquidated, coinTrades, wentOut] = [0, 0, 0, 0];
+  let [fills, liquidated, coinTrades, coinWaited, wentOut] = [0, 0, 0, 0, 0];
+  for (const who of people) {
+    const waits = (await w.venue.openOrders(who.account)).value.filter((o) => o.symbol.endsWith('-USDC') && o.side === 'sell');
+    for (const { asset, free, locked, total } of (await w.venue.balances(who.account)).value) {
+      expect(f(free + locked), `seed ${seed}: ${asset} free and held`).toBe(f(total));
+      if (asset === 'USDC') continue;
+      const promised = waits.filter((o) => o.symbol === `${asset}-USDC`).reduce((sum, o) => sum + o.remaining, ZERO);
+      expect([free >= ZERO, f(locked)], `seed ${seed}: no ${asset} is promised twice`).toEqual([true, f(promised)]);
+    }
+  }
   const totals = async () => Promise.all(people.map(async (who) => said(await byTheVenue(w, who))));
   const before = await totals();
   expect(
@@ -224,7 +236,9 @@ async function play(seed: number) {
   for (const who of people) {
     const own = (await w.venue.fills(who.account, new Date(0))).value;
     fills += own.length;
-    coinTrades += own.filter((one) => one.symbol.endsWith('-USDC')).length;
+    const coins = own.filter((one) => one.symbol.endsWith('-USDC'));
+    coinTrades += coins.length;
+    coinWaited += coins.filter((one) => one.role === 'maker').length;
     wentOut += (await w.venue.departures(who.account)).value.length;
     // What futures made is what is there now, less all that came in from outside and plus all that went out.
     const { value } = await w.venue.accountHistory(who.account, 'all');
@@ -238,17 +252,17 @@ async function play(seed: number) {
       return one.side === 'buy' ? sum - worth : sum + worth - one.venueFee - one.builderFee;
     }, ZERO);
     const inward = (await w.venue.arrivals(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
-    const outward = (await w.venue.departures(who.account)).value.reduce((sum, one) => sum + one.amount, ZERO);
+    const outward = (await w.venue.departures(who.account)).value.reduce((sum, one) => sum + one.amount + (one.accountFee ?? ZERO), ZERO);
     expect(f(made), `seed ${seed}: what futures made`).toBe(f(equity - a('10000') - inward + outward - moved));
     liquidated += (await w.venue.liquidations(who.account, new Date(0))).value.length;
   }
-  return { acted, fills, liquidated, coinTrades, wentOut };
+  return { acted, fills, liquidated, coinTrades, coinWaited, wentOut };
 }
 
 // Catches: a rounding, a failed step, a restart, a liquidation or a funding hour that makes or loses practice money. The store checks each
 // commit against its own entries; this adds the fills, fees and funding up on their own and must reach the same balance.
 describe('money adds up after any mix of orders, coins, deposits, withdrawals, prices, liquidations, funding and restarts', () => {
-  const total = { fills: 0, liquidated: 0, coinTrades: 0, wentOut: 0 };
+  const total = { fills: 0, liquidated: 0, coinTrades: 0, coinWaited: 0, wentOut: 0 };
   it.each(Array.from({ length: 12 }, (_, i) => i + 1))(
     'seed %i',
     async (seed) => {
@@ -256,6 +270,7 @@ describe('money adds up after any mix of orders, coins, deposits, withdrawals, p
       total.fills += run.fills;
       total.liquidated += run.liquidated;
       total.coinTrades += run.coinTrades;
+      total.coinWaited += run.coinWaited;
       total.wentOut += run.wentOut;
     },
     60_000,
@@ -265,6 +280,7 @@ describe('money adds up after any mix of orders, coins, deposits, withdrawals, p
     expect(total.fills).toBeGreaterThan(200);
     expect(total.liquidated).toBeGreaterThan(2);
     expect(total.coinTrades).toBeGreaterThan(40);
+    expect(total.coinWaited).toBeGreaterThan(20);
     expect(total.wentOut).toBeGreaterThan(20);
   });
 });

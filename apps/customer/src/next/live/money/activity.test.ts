@@ -3,7 +3,7 @@ import { dec, str, sumOf } from '../../../data/decimal';
 import type { Trade } from '../../plug';
 import { activityFile, activityOf, daysOf, resultsOf, rowsOf, statementsOf, sumsOf, uncounted, yearsOf, type Row } from './activity';
 import { ago, fill, hash, month, moved, none, NOW, passed, past, price } from './month.testkit';
-import { movedOf, type Left } from './moved';
+import { movedOf, namedIn, type Left } from './moved';
 import { changeOf } from './past';
 
 const trade = {
@@ -56,6 +56,16 @@ describe('the list of what happened', () => {
     expect(ids('btc-perp 20')).toEqual(['BTC-PERP-10']);
     expect(ids('nothing of that')).toEqual([]);
     expect(ask({ text: '22 dec 2' }).sums.net).toBe('0');
+  });
+
+  // Catches: "mara" read as March, so that nothing she was sent is found.
+  it('finds somebody whose name only begins like a month', () => {
+    const named = rowsOf(
+      namedIn(movedOf({ ...none, passed: [passed('out', 'USDC', '30', 2, hash('d'))] }), new Map([['0xsomebody', 'Mara']])),
+      price,
+    );
+    const lines = (text: string) => activityOf(named, { text }, 100, [], NOW).lines.length;
+    expect(['mara', 'mar', 'dec', 'december', 'sept', '22 dec'].map(lines)).toEqual([1, 0, 1, 1, 0, 1]);
   });
 
   // Catches: a coin that came in on a day without a known price, told as a line that changed nothing.

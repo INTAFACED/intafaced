@@ -27,6 +27,7 @@ import { useKept, useOn } from '../columns/kept.ts';
 
 const PAST = 0.58,
   ROOM = 36,
+  /** So near its dot the thumb is on now. */ NOW = 8,
   END = 16,
   LEAST = 118,
   HIGH = 132,
@@ -104,15 +105,17 @@ export function Scrub(): JSX.Element {
     return () => o.disconnect();
   }, []);
   const then = moves_ ? Math.round(Math.min(w * PAST, w - ROOM - END - LEAST)) : w - ROOM - 2,
-    ahead = moves_ ? w - then - ROOM - END : 0;
+    ahead = moves_ ? w - then - ROOM - END : 0,
+    // Where now stands: the line of the past runs into its dot, so its last hour lies right before it.
+    here = then + ROOM / 2;
   const xOf = (mm: Moment): number =>
     mm.is === 'now'
-      ? then + ROOM / 2
+      ? here
       : mm.is === 'then'
-        ? Math.max(0, then - ((Date.now() - mm.t) / ms) * then)
+        ? Math.max(0, here - ((Date.now() - mm.t) / ms) * here)
         : then + ROOM + ((mm.move + REACH) / (2 * REACH)) * ahead;
   const momentAt = (x: number): Moment => {
-    if (x < then - 2) return { is: 'then', t: Date.now() - ms * (1 - Math.max(0, x) / then) };
+    if (x < here - NOW) return { is: 'then', t: Date.now() - ms * (1 - Math.max(0, x) / here) };
     if (x < then + ROOM || !ahead) return { is: 'now' };
     return { is: 'if', move: Math.max(-REACH, Math.min(REACH, Math.round((((x - then - ROOM) / ahead) * 2 * REACH - REACH) * 200) / 200)) };
   };
@@ -178,7 +181,7 @@ export function Scrub(): JSX.Element {
     g.textBaseline = 'alphabetic';
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    const L = pts.map((p) => [Math.max(0, then - ((Date.now() - p.t) / ms) * then), y(p.v)] as const).concat([[then + ROOM / 2, past.end]]);
+    const L = pts.map((p) => [Math.max(0, here - ((Date.now() - p.t) / ms) * here), y(p.v)] as const).concat([[here, past.end]]);
     if (L.length > 2) {
       const first = [-4, L[0]![1]] as const,
         all_ = [first, ...L],
@@ -187,12 +190,12 @@ export function Scrub(): JSX.Element {
       fill.addColorStop(1, tint('t3', 0));
       g.beginPath();
       path(all_);
-      g.lineTo(then + ROOM / 2, H);
+      g.lineTo(here, H);
       g.lineTo(-4, H);
       g.closePath();
       g.fillStyle = fill;
       g.fill();
-      const line = g.createLinearGradient(0, 0, then, 0);
+      const line = g.createLinearGradient(0, 0, here, 0);
       line.addColorStop(0, tint('t3', 0.42));
       line.addColorStop(1, '#fff');
       g.beginPath();
@@ -205,7 +208,7 @@ export function Scrub(): JSX.Element {
       if (!away)
         for (const e of known(plug.events.read()) ?? []) {
           if (e.what !== 'deposit' || !e.amount || e.at < Date.now() - ms || / in transit /.test(e.words)) continue;
-          const X = then - ((Date.now() - e.at) / ms) * then;
+          const X = here - ((Date.now() - e.at) / ms) * here;
           g.save();
           g.setLineDash([2, 3]);
           g.strokeStyle = tint('t3', 0.34);
@@ -233,7 +236,7 @@ export function Scrub(): JSX.Element {
         [low, false],
       ] as const) {
         if (flat || (away && !up) || Math.abs(p.v - total) < (hi - lo) * 0.05) continue;
-        const X = Math.max(0, then - ((Date.now() - p.t) / ms) * then);
+        const X = Math.max(0, here - ((Date.now() - p.t) / ms) * here);
         const said = dollars(p.v, 0),
           half = g.measureText(said).width / 2,
           mid_ = Math.max(20 + half, X);
@@ -245,7 +248,7 @@ export function Scrub(): JSX.Element {
       g.fillStyle = tint('t3', 0.42);
       g.textAlign = 'left';
       g.fillText('Your line begins here', 16, mid - 10);
-      g.fillRect(16, mid, then + ROOM / 2 - 16, 1 / s);
+      g.fillRect(16, mid, here - 16, 1 / s);
     }
     const X = (i: number): number => then + ROOM + (i / 40) * ahead;
     g.fillStyle = tint('t3', 0.26);

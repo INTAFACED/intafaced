@@ -4,6 +4,7 @@
  */
 import { dateWords } from '../columns/locale.ts';
 import { add, cmp, toPixel } from '../../base/dec.ts';
+import { whoIn } from '../../base/command/match.ts';
 import { numbersIn } from '../../base/command/numbers.ts';
 import type { Dec, Live, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -851,7 +852,7 @@ function person(plug: Plug, t: string): Asked | null {
   if (/^who\b.*\b(send|sent|pay|paid)\b/.test(t)) {
     const no = notRead('people', plug.money?.people);
     if (no) return no;
-    const all = [...(known(plug.money?.people.read()) ?? [])].sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
+    const all = (known(plug.money?.people.read()) ?? []).filter((x) => x.times > 0).sort((x, y) => (y.lastSent ?? 0) - (x.lastSent ?? 0));
     return say(
       all.length ? `You sent money to ${all.length === 1 ? 'one person' : `${all.length} people`}` : 'You sent money to nobody yet',
       all
@@ -866,15 +867,14 @@ function person(plug: Plug, t: string): Asked | null {
     );
   }
   if (!/^(who|when|how (much|often|many)|what|did|show)\b/.test(t)) return null;
-  const p = (known(plug.money?.people.read()) ?? []).find(
-    (x) => x.name && new RegExp(`\\b${x.name.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '')}\\b`, 'u').test(t),
-  );
+  const meant = whoIn(known(plug.money?.people.read()) ?? [], t),
+    p = meant.length === 1 ? meant[0] : undefined;
   if (!p?.name) return null;
   const sent = (known(plug.money?.moves.read()) ?? []).filter(
     (m) => m.to.where === 'somebody' && m.to.address === p.address && m.state !== 'stopped' && m.state !== 'came back',
   );
   return say(
-    `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}`,
+    p.times ? `You sent ${p.name} money ${p.times === 1 ? 'once' : `${p.times} times`}` : `You sent ${p.name} nothing yet`,
     [
       ...sent.slice(0, 4).map((m) => says(day(m.startedAt), m.asset === 'USDC' ? usd(m.amount, false) : `${many(m.amount)} ${m.asset}`)),
       ...(!sent.length && p.lastSent ? [says('Last on', day(p.lastSent))] : []),
@@ -888,17 +888,15 @@ function missed(plug: Plug, t: string): Asked | null {
   if (!/\b(while|since|when) i (was|left|am|'?m)\b|\bdid i miss\b|^what is new$/.test(t)) return null;
   const away = known(plug.daily?.away.read()),
     from = away?.since ?? null,
-    went = new Map((away?.moved ?? []).map((m) => [m.asset.symbol, Number(m.change)])),
-    b = became(plug, from === null ? '1D' : spanFrom(from), from, (x) => went.get(x) ?? null);
+    b = became(plug, from === null ? '1D' : spanFrom(from), from);
   if (!b) return null;
-  const own = new Set((known(plug.holdings.read()) ?? []).filter((h) => h.asset !== 'USDC' && Number(h.value)).map((h) => h.asset)).size,
-    x = partsOf(b, 4, own);
+  const x = partsOf(b, 4);
   return say(
-    `You are ${b.made < 0 ? 'down' : 'up'} ${usd(Math.abs(b.made), false)} ${from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`}`,
+    `You are ${b.made.startsWith('-') ? 'down' : 'up'} ${cash(b.made.replace('-', ''))} ${from === null ? 'in 24 hours' : `since you left, ${long(Date.now() - from)} ago`}`,
     [
       ...x.each.map((c) => gain(c.name, c.made)),
-      ...(x.more > 0 ? [gain(`${x.more} more coins`, x.rest)] : []),
-      ...(b.trades || b.costs ? [gain('Your trades, fees inside', b.trades + b.costs)] : []),
+      ...(x.more > 0 || Number(x.rest) ? [gain(x.name, x.rest)] : []),
+      ...(Number(b.trades) ? [gain('Your trades, fees inside', b.trades)] : []),
     ],
     ['See all that happened', { k: 'away' }],
   );

@@ -1145,12 +1145,22 @@ export function Review({
     const d = sealed.draft;
     if (d.do === 'open' || d.do === 'flip') {
       const q = p.quote(d.market).read();
-      if (!navigator.onLine || q.is !== 'known' || Date.now() - q.at > 15000 || p.account.read().is !== 'known') {
+      const why = !navigator.onLine
+        ? 'you were offline'
+        : q.is !== 'known' || Date.now() - q.at > 15000
+          ? 'the price had stopped updating'
+          : p.account.read().is !== 'known'
+            ? 'your account couldn’t be read'
+            : null;
+      if (why) {
         refresh();
+        // The new review looks like the old one. Without this line the press seems to have sent the order.
+        refuse(`Not sent: ${why}. Check it again.`);
         return;
       }
     }
     lock.current = true;
+    refuse(null);
     sentAt.current = Date.now();
     setBusy(true);
     leaves(false);

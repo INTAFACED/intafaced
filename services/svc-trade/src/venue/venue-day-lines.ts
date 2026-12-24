@@ -21,8 +21,11 @@ const FIRST_DAY_MS = Date.UTC(2023, 0, 1);
 const RETRY_DAYS_MS = 5 * 60_000;
 const LISTED_TTL_MS = 60_000;
 const RETRY_MS = 30_000;
-/** A candle holds half an hour, so a line is read again only after this. */
-const FRESH_FOR_MS = 30 * 60_000;
+/** How often a line is read again, in minutes. Each goes into half an hour: when a new candle begins, every line has its turn. */
+const ROUNDS = [5, 10, 15, 30] as const;
+/** What people look at comes round sooner than the rest: so many of the most traded, and what somebody opened or needed for their own line. */
+const MOST_TRADED = 40;
+const LOOKED_AT_FOR_MS = HOUR_MS;
 /** A line older than this is no longer the last day, so nothing is shown until it is read again. */
 const SHOWN_FOR_MS = 2 * HOUR_MS;
 /** Who asks for half hours leaves the time since the last read open. So a line stays, also when a busy exchange lets us read each market only seldom. */
@@ -95,8 +98,10 @@ export const NO_DAY_LINES: DayLinesReader = {
   sinceClose: () => null,
 };
 
-type Door = Pick<UserVenueDoor, 'markets' | 'publicTickers' | 'marketCandles'>;
+type Door = Pick<UserVenueDoor, 'markets' | 'publicTickers' | 'marketCandles' | 'lookedAt'>;
 type Candle = Awaited<ReturnType<Door['marketCandles']>>['value'][number];
+/** The markets, the most traded first, and when the home exchange of each last closed. */
+type Listed = { readonly at: number; readonly symbols: readonly string[]; readonly closedAt: ReadonlyMap<string, Date> };
 
 type Slice = { -readonly [K in keyof Candle]: K extends 'openAt' ? number : Candle[K] };
 
@@ -187,8 +192,10 @@ export function pastOf(known: Past | undefined, days: readonly Candle[], now: nu
  *
  * External: The candle read of a coin costs about 26 of the 1,200 units a minute Hyperliquid's test network allows
  * the whole box, and the watches that guard a person's position draw on the same background share. So this reads one market
- * a pace: those never read first, the most traded of them first, then those whose home exchange has closed since, then the
- * oldest, and nothing while every line is fresh. The price at that close comes from the same read, which reaches back to it.
+ * a pace: those never read first, the most traded of them first, then those whose home exchange has closed since, then the one
+ * that is longest overdue, and nothing while every line is fresh. The price at that close comes from the same read, which reaches
+ * back to it. A fast pace makes the rounds shorter: what people look at and the rest each take at most a third of the paces.
+ * Play money answers from what it hears live, and its reader keeps the allowance: there a fast pace asks the exchange for nothing more.
  *
  * The same pace reads every market's days: all of them once, in one read of at most about 45 units, and after that only the day that
  * just ended. When a line and the days are both due they take turns, so a pace never costs more than one read.
@@ -199,9 +206,10 @@ export class VenueDayLines implements DayLinesReader {
   private readonly tried = new Map<string, number>();
   private readonly triedDays = new Map<string, number>();
   private daysLast = false;
-  private listed: { at: number; symbols: readonly string[]; closedAt: ReadonlyMap<string, Date> } | null = null;
+  private listed: Listed | null = null;
+  private listing: Promise<Listed> | null = null;
 
-  constructor(private readonly deps: { door: Door; store: DayLineStore; now: () => Date }) {}
+  constructor(private readonly deps: { door: Door; store: DayLineStore; now: () => Date; paceMs: number }) {}
 
   async answer(every: DayLineStep = '1h'): Promise<DayLines> {
     const listed = new Set((this.listed ?? (await this.list())).symbols);
@@ -296,29 +304,41 @@ export class VenueDayLines implements DayLinesReader {
     await this.deps.store.save(this.venueId, next, line);
   }
 
+  /** The one that waits longest for its turn, measured by its round, and what people look at counts twice. */
   private nextOf(symbols: readonly string[], closedAt: ReadonlyMap<string, Date>, now: number): string | null {
-    const closedSince = (symbol: string) => {
-      const closed = closedAt.get(symbol);
-      return closed !== undefined && this.lines.get(symbol)?.atClose?.at !== closed.toISOString();
-    };
-    const turn = (symbol: string) => {
+    const { door, paceMs } = this.deps;
+    const near = new Set(
+      symbols.filter((symbol, place) => place < MOST_TRADED || now - (door.lookedAt.get(symbol) ?? 0) < LOOKED_AT_FOR_MS),
+    );
+    const roundOf = (many: number) => (ROUNDS.find((minutes) => minutes * 60_000 >= 3 * many * paceMs) ?? 30) * 60_000;
+    const soon = roundOf(near.size);
+    const later = Math.max(soon, roundOf(symbols.length - near.size));
+    let best: { symbol: string; waits: number } | null = null;
+    for (const symbol of symbols) {
       const line = this.lines.get(symbol);
       const tried = this.tried.get(symbol) ?? 0;
-      const first = line === undefined ? 0 : closedSince(symbol) ? 1 : null;
-      return first !== null && now - tried >= RETRY_MS ? first : Math.max(tried, line ? Date.parse(line.readAt) : 0);
-    };
-    const due = (symbol: string) => {
-      const line = this.lines.get(symbol);
-      return line === undefined || closedSince(symbol) || now - Date.parse(line.readAt) >= FRESH_FOR_MS;
-    };
-    let best: { symbol: string; turn: number } | null = null;
-    for (const symbol of symbols) if (due(symbol) && (best === null || turn(symbol) < best.turn)) best = { symbol, turn: turn(symbol) };
+      const closed = closedAt.get(symbol);
+      const first = line === undefined || (closed !== undefined && line.atClose?.at !== closed.toISOString());
+      const readAt = first ? 0 : Date.parse(line.readAt);
+      const round = near.has(symbol) ? soon : later;
+      if (now - tried < RETRY_MS || Math.floor(now / round) === Math.floor(readAt / round)) continue;
+      const waits = ((now - Math.max(tried, readAt)) / round) * (near.has(symbol) ? 2 : 1);
+      if (best === null || waits > best.waits) best = { symbol, waits };
+    }
     return best?.symbol ?? null;
   }
 
-  private async list(): Promise<{ symbols: readonly string[]; closedAt: ReadonlyMap<string, Date> }> {
+  private async list(): Promise<Listed> {
+    if (this.listed && this.deps.now().getTime() - this.listed.at < LISTED_TTL_MS) return this.listed;
+    // several reads may be on their way at once, and what is kept is taken in only once
+    this.listing ??= this.readList().finally(() => {
+      this.listing = null;
+    });
+    return this.listing;
+  }
+
+  private async readList(): Promise<Listed> {
     const now = this.deps.now().getTime();
-    if (this.listed && now - this.listed.at < LISTED_TTL_MS) return this.listed;
     const [markets, tickers] = await Promise.all([this.deps.door.markets(), this.deps.door.publicTickers()]);
     if (this.venueId !== markets.venueId) {
       this.lines = new Map(await this.deps.store.all(markets.venueId));

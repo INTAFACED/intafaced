@@ -70,6 +70,37 @@ export function derive<T>(work: (get: Get) => T): Store<T> {
   };
 }
 
+/**
+ * The same, and what it reads goes on for a while after the last one who watched has left: for an answer that the next screen asks for again, so that
+ * the way there doesn't begin every read from nothing.
+ */
+export function lingering<T>(one: Store<T>, forMs: number): Store<T> {
+  let [watching, stop]: [number, (() => void) | null] = [0, null];
+  let ends: ReturnType<typeof setTimeout> | undefined;
+  return {
+    read: one.read,
+    watch(onChange) {
+      clearTimeout(ends);
+      watching += 1;
+      stop ??= one.watch(() => undefined);
+      const own = one.watch(onChange);
+      let gone = false;
+      return () => {
+        if (gone) return;
+        gone = true;
+        own();
+        watching -= 1;
+        if (watching > 0) return;
+        clearTimeout(ends);
+        ends = setTimeout(() => {
+          stop?.();
+          stop = null;
+        }, forMs);
+      };
+    },
+  };
+}
+
 /** Works something out again only when a part of what it is made from is another one: for a list of months, asked for at every new price. */
 export function kept<F extends object, R>(work: (from: F) => R): (from: F) => R {
   let last: { readonly from: [string, unknown][]; readonly is: R } | null = null;

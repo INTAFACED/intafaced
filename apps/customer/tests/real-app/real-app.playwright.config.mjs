@@ -16,7 +16,7 @@ export default defineConfig({
   fullyParallel: false,
   // A run on main retries a failed test once (JOURNEY_RETRIES=1, set by the Real-app journeys workflow): one that then
   // passes holds nobody up, unless it moves money (tooling/ci/journey-verdict.mjs, owner decision 2026-11-07).
-  // Everywhere else, no retry: a builder's run shows a red.
+  // Everywhere else, no retry: your own run shows a red.
   retries: process.env.JOURNEY_RETRIES === '1' ? 1 : 0,
   // A focused test (`.only` in any form) runs alone and drops every other journey test in the run; CI refuses it outright
   // (R3 C6, review 7550-R3), since the test judge reads only the steps a change touches.

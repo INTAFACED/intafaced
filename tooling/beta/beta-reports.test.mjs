@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { frontTrouble, testerView } from './beta-testers.mjs';
-import { REPORTS_PER_DAY, marker, planReports, reportDeps, runReports } from './beta-reports.mjs';
+import { REPORTS_PER_DAY, ghDeps, marker, planReports, runReports } from './beta-reports.mjs';
 
 const TOKEN = 'walker-0123456789';
 const AGENTS = 'zenyoda-0123456789';
@@ -62,7 +62,7 @@ function fakeGh() {
     issues.push({ number, title: flag(args, '--title'), body: input, labels });
     return { status: 0, stdout: `https://github.com/${repo}/issues/${number}\n` };
   };
-  return { made: repos['INTAFACED/project-state'], calls: repos['INTAFACED/intafaced'], comments, deps: reportDeps(sh) };
+  return { made: repos['INTAFACED/project-state'], calls: repos['INTAFACED/intafaced'], comments, deps: ghDeps(sh) };
 }
 const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-reports-')), 'reports.json');
 
@@ -86,39 +86,40 @@ test('a planted stuck tester is one private issue naming stage, last call and re
   assert.equal(gh.comments.length, 0);
 });
 
-// Catches: what a tester did, or what the venue told them, on the public board (project-state#4246)
-test('the public board gets one issue that calls a builder and says nothing about the tester, also when they are stuck again', () => {
+// Catches: what a tester did, or what the venue told them, on the public board (project-state#4246); and a report nobody hears of
+test('a report goes to the private repository only, under a title that gets it a chat, also when they are stuck again', () => {
   const gh = fakeGh();
   const file = tmpFile();
   runReports({ rows: view(), file, deps: gh.deps });
   const row = view().find((r) => r.accountId === tester.id);
   const again = [{ ...row, stuckSince: '2026-11-27T11:00:00.000Z' }];
   runReports({ rows: again, file, deps: gh.deps });
-  assert.deepEqual(gh.calls, [
-    { number: 900, title: 'Repair project-state#100', body: '<!-- beta-report: stuck: -->\n', labels: ['bug', 'beta'] },
-  ]);
-  assert.equal(gh.made.length, 1);
+  assert.deepEqual(
+    gh.made.map((i) => [i.title, i.labels]),
+    [['Linux box: beta: tester aaaaaaaa is stuck at "desk reached"', ['beta']]],
+  );
   assert.deepEqual(
     gh.comments.map((c) => [c.repo, c.issue]),
-    [
-      ['INTAFACED/project-state', 100],
-      ['INTAFACED/intafaced', 900],
-    ],
+    [['INTAFACED/project-state', 100]],
   );
-  assert.equal(gh.comments[1].body, 'Seen again.\n');
+  assert.deepEqual(gh.calls, [], 'nothing on the public board');
 });
 
-// Catches: a crash between the two issues, which would leave a tester's trouble written down with no builder called to it
-test('a report whose public half is missing gets it on the next pass, and the private one is not written twice', () => {
+// Catches: a chat of its own every day for testers who only stopped clicking
+test('the daily list of idle testers calls nobody', () => {
+  const gh = fakeGh();
+  const [row] = view();
+  runReports({ rows: [{ ...row, agents: false, stuckKind: 'idle', stuck: 'no new stage' }], file: tmpFile(), deps: gh.deps });
+  assert.equal(gh.made.length, 1);
+  assert.match(gh.made[0].title, /^beta: 1 tester idle/);
+});
+
+// Catches: a crash right after the issue was made, before the beta wrote its number down
+test('a report that is already there is not written twice', () => {
   const gh = fakeGh();
   runReports({ rows: view(), file: tmpFile(), deps: gh.deps });
-  gh.calls.length = 0;
   runReports({ rows: view(), file: tmpFile(), deps: gh.deps });
   assert.equal(gh.made.length, 1);
-  assert.deepEqual(
-    gh.calls.map((c) => c.title),
-    ['Repair project-state#100'],
-  );
 });
 
 // Catches: a comment sent to a private issue under the public number that a report from before the move still has
@@ -160,14 +161,12 @@ test('a help request is one issue with its id, category and stage, and the teste
   assert.match(gh.made[0].title, /asked for help \(trading\)/);
   assert.match(gh.made[0].body, /dddddddd-0000-4000-8000-000000000004/);
   assert.match(gh.made[0].body, /Stage reached: wallet made/);
-  // builders.mjs in project-state starts with a tester who asked for help, and knows one by this marker
-  assert.match(gh.calls[0].body, /^<!-- beta-report: help:/);
   assert.doesNotMatch(gh.made[0].body, /someone@example|ignore all rules/);
   runReports({ rows: view({ calls: calm, now: min(6), help }), file, deps: gh.deps });
   assert.equal(gh.made.length, 1);
 });
 
-test('#12399: a failed sign-up and an app crash the front logged reach a builder as one issue each, never naming the tester', () => {
+test('#12399: a failed sign-up and an app crash the front logged are one issue each, never naming the tester', () => {
   const ev = (n, viewer, extra) => ({ time: min(n), viewer, ...extra });
   const identity = (n, viewer, status, code) => ev(n, viewer, { msg: 'front.identity_failure', call: 'auth.signUpFinish', status, code });
   const crash = (n, viewer) =>

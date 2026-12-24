@@ -71,9 +71,7 @@ pub fn start(
         )?)
     })?;
     if let Some(r) = rows.first() {
-        let out = view(r)?;
-        crate::timers::wake();
-        return Ok(out);
+        return Ok(view(r)?);
     }
     let existing = db::with_client(pool, |c| {
         Ok(c.query(
@@ -110,8 +108,7 @@ pub fn list(pool: &Pool, owner_id: &str, agent_id: &str, limit: i64) -> Result<J
 }
 
 pub fn advance(pool: &Pool, batch: i64) -> Result<usize, StoreError> {
-    crate::timers::mark_backoff_eligible();
-    let count = db::transaction(pool, IsolationLevel::ReadCommitted, |tx| {
+    db::transaction(pool, IsolationLevel::ReadCommitted, |tx| {
         let running = tx.query(
             "SELECT id::text, agent_id::text, steps_done, steps_total FROM agents.own_agent_background_runs
               WHERE state = 'running'
@@ -142,9 +139,5 @@ pub fn advance(pool: &Pool, batch: i64) -> Result<usize, StoreError> {
             )?;
         }
         Ok(running.len())
-    })?;
-    if count > 0 {
-        crate::timers::note_work();
-    }
-    Ok(count)
+    })
 }

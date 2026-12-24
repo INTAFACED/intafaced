@@ -529,7 +529,7 @@ function People({ lit, who }: { lit: string; who: string | null }): JSX.Element 
             <span>
               <b>{p.name ?? short(p.address)}</b>
               <small>
-                {p.times === 1 ? 'once' : `${p.times} times`}
+                {p.times === 0 ? 'nothing yet' : p.times === 1 ? 'once' : `${p.times} times`}
                 {p.lastSent ? `, ${day(p.lastSent)}` : ''}
               </small>
             </span>

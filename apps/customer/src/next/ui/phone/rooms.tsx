@@ -4,8 +4,8 @@ import { memo, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } 
 import { add, cmp, isZero, min, round, toPixel } from '../../base/dec.ts';
 import { short } from '../../base/format.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Market } from '../../plug.ts';
-import type { Asset, Back, Board, Figures } from '../../plug/markets.ts';
+import type { Dec, Market, Trade } from '../../plug.ts';
+import type { Asset, Back, Board, Figures, PathPoint } from '../../plug/markets.ts';
 import type { ActivityAsk, Line as Told, Where } from '../../plug/money.ts';
 import { Made, sharesOf, swapped } from '../columns/home.tsx';
 import {
@@ -17,6 +17,7 @@ import {
   biggest,
   cash,
   day,
+  everyTrade,
   hour,
   many,
   pct,
@@ -26,12 +27,14 @@ import {
   usePlug,
   when,
 } from '../columns/kit.tsx';
-import { Why, summed, useGap, useWhy } from '../columns/state.tsx';
+import { Did, Why, summed, useGap, useWhy } from '../columns/state.tsx';
+import { lastOf, madeBy, onlyFee, partOf } from '../columns/trade-line.ts';
 import { baseOf, known } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
-import { Lens, Way } from '../glass/parts.tsx';
+import { Lens } from '../glass/parts.tsx';
+import { Small } from '../glass/small.tsx';
 import { came, saidOf } from './add.tsx';
-import { Line, Presses, Tile, Title, Tube, fit, isShare, useLines, whole } from './home.tsx';
+import { Line, Presses, Tile, Title, Tube, fit, isShare, still, useLines, whole } from './home.tsx';
 import { useOpens } from './opens.ts';
 import { apart } from './place.ts';
 import { Pane } from './pool.tsx';
@@ -344,7 +347,7 @@ const MarketRow = memo(function MarketRow({
   a: Asset;
   buy: boolean;
   at: number;
-  path: readonly { t: number; v: number }[] | undefined;
+  path: readonly PathPoint[] | undefined;
   back: Back;
   says: string;
   /** What it did in the week or the month; null while the list shows the day, which moves with the price. */ far: Dec | null;
@@ -358,7 +361,7 @@ const MarketRow = memo(function MarketRow({
       face={<Face of={a.symbol} share={a.group === 'stock'} />}
       name={a.name ?? a.symbol}
       sub={`${a.symbol}${place ? ` ${place}` : ''}${says ? `, ${says}` : ''}`}
-      mid={<Way path={path} w={54} h={20} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
+      mid={<Small path={path} hand={still} {...(back !== '1D' && far ? { tone: tone(far, 4) as 'up' } : {})} />}
       b={<Price id={buy ? (a.own ?? a.main) : a.main} />}
       d={
         far === null ? (
@@ -550,7 +553,7 @@ export function MoneyRoom(): JSX.Element {
         <div className="faces" style={{ gridTemplateColumns: `repeat(${Math.max(4, Math.min(4, people.length) + 1)},minmax(0,1fr))` }}>
           {people.slice(0, 4).map((p) => (
             <button key={p.id} type="button" onClick={() => open({ k: 'send', to: p.address, name: p.name }, -1)}>
-              <i>{(p.name ?? '0x').slice(0, p.name ? 1 : 2).toUpperCase()}</i>
+              {p.name ? <i>{[...p.name][0]!.toUpperCase()}</i> : <Sign of="person" />}
               <b>{p.name ?? `${p.address.slice(0, 6)}…`}</b>
               <small>{p.lastSent ? when(p.lastSent) : ''}</small>
             </button>
@@ -635,7 +638,10 @@ export function ActivityRoom(): JSX.Element {
     [many, more] = useState(40),
     a = useKnown(plug.money?.activity({ what })),
     days = useKnown(plug.money?.days?.('1M', 'day')),
+    trades = useKnown(everyTrade(plug)),
     [on, pick] = useState<number | null>(null);
+  const byId = useMemo(() => new Map((trades ?? []).map((t) => [t.id, t])), [trades]),
+    last = useMemo(() => lastOf(a?.lines ?? [], byId), [a, byId]);
   const lines = a?.lines ?? [],
     shown = lines.slice(0, many),
     cut = lines.length > shown.length || !!a?.more,
@@ -653,7 +659,13 @@ export function ActivityRoom(): JSX.Element {
   return (
     <div className="activity">
       <Lead
-        label={one ? dayName(one.at) : 'Made by your trades, 30 days'}
+        label={
+          one
+            ? dayName(one.at)
+            : days?.length
+              ? `Made by your trades since ${dateWords(days[0]!.at, { day: 'numeric', month: 'long' })}`
+              : 'Made by your trades'
+        }
         figure={figure === null ? gap : <span className={tone(figure)}>{cash(figure, true)}</span>}
       >
         {days && !won && !lost && figure !== null && !Number(figure) ? (
@@ -687,7 +699,7 @@ export function ActivityRoom(): JSX.Element {
       </div>
       {by.map((d, i) => {
         const date = new Date(d.lines[0]!.at).toDateString(),
-          booked = what === 'all' ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
+          booked = what === 'all' || what === 'trades' ? days?.find((x) => new Date(x.at).toDateString() === date)?.booked : undefined,
           whole = !!booked || !(cut && i === by.length - 1),
           sum = booked ?? (what === 'money' ? '0' : summed(d.lines.filter((l) => !MOVED.has(l.what))));
         return (
@@ -704,7 +716,7 @@ export function ActivityRoom(): JSX.Element {
                   }}
                 />
               ) : (
-                <OneLine key={r[0]!.id} l={r[0]!} />
+                <OneLine key={r[0]!.id} l={r[0]!} trade={r[0]!.trade ? byId.get(r[0]!.trade) : undefined} last={last.has(r[0]!.id)} />
               ),
             )}
           </Pane>
@@ -748,11 +760,19 @@ function rowsOf(lines: readonly Told[], alone: boolean): (readonly Told[])[] {
   return out;
 }
 /** What happened, how large and at which price under it; at the right what it brought, and when. An order that only opened cost its fee and lost nothing, so it says that. */
-const OneLine = memo(function OneLine({ l }: { l: Told }): JSX.Element {
+const OneLine = memo(function OneLine({
+  l,
+  trade,
+  last,
+}: {
+  l: Told;
+  trade: Trade | undefined;
+  /** It stands for the whole trade. */ last: boolean;
+}): JSX.Element {
   const plug = usePlug(),
     b = l.market ? baseOf(plug, l.market) : null,
     x = swapped(plug, l),
-    opens = /opened|increased/.test(l.words),
+    part = partOf(l, trade, last),
     at = /^([\d.,]+) at ([\d.,]+)$/.exec(plain(l.more ?? ''));
   const sub = at ? `${many(at[1]!.replace(/,/g, ''), 5)}${b ? ` ${b}` : ''} at ${plainPrice(at[2]!)}` : plain(l.more ?? '');
   return (
@@ -765,8 +785,10 @@ const OneLine = memo(function OneLine({ l }: { l: Told }): JSX.Element {
       b={
         x ? (
           ''
-        ) : opens ? (
+        ) : onlyFee(l, trade, part) ? (
           <span className="dim">{l.fee && !isZero(l.fee) ? `${cash(l.fee)} fee` : ''}</span>
+        ) : l.what === 'trade' ? (
+          <Did of={madeBy(l, trade, part)} />
         ) : (
           <Made what={l.what} words={l.words} amount={l.amount} />
         )

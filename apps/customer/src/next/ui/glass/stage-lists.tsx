@@ -36,7 +36,7 @@ import { Did, Why as Said } from '../columns/state.tsx';
 import { shadeOf, useLook } from './tone.ts';
 import { Copy } from './money-form.tsx';
 import { Lens } from './parts.tsx';
-import { notYet } from './reach.ts';
+import { notYet, useMadeToday } from './reach.ts';
 import { SmallOf } from './small.tsx';
 import { told, useSince } from './since.ts';
 import { gainOf, useGo } from './stage-own.tsx';
@@ -178,7 +178,7 @@ export function Everything(): JSX.Element {
     [range, set] = useState<Range>('1W'),
     a = useKnown(plug.account),
     c = useKnown(plug.change(range, 'everything')),
-    points = useKnown(plug.worth(range)),
+    points = useKnown(plug.worth(range, 'everything')),
     places = useKnown(plug.money?.places) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [];
   useLive(plug.holdings);
@@ -212,7 +212,7 @@ export function Everything(): JSX.Element {
           </span>
         )}
       </div>
-      <Past points={points} range={range} of={plug.worth(range)} />
+      <Past points={points} range={range} of={plug.worth(range, 'everything')} />
       {why.length ? (
         <Group name="What changed it" more={c?.note}>
           <Why of={why} />
@@ -266,9 +266,9 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     [range, set] = useState<Range>('1M'),
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     ways = useKnown(plug.money?.ways) ?? [],
-    account = useKnown(plug.account),
-    points = useKnown(plug.worth(range)),
     trades = where === 'trading',
+    points = useKnown(trades ? plug.worth(range, 'place') : undefined),
+    today = useMadeToday(trades ? 'place' : null),
     mine = (useKnown(plug.holdings) ?? [])
       .filter((h) => h.where === where && !h.onItsWay)
       .sort((a, b) => Number(b.value ?? 0) - Number(a.value ?? 0)),
@@ -293,15 +293,15 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
       <div className="l-lead">
         <strong>{p.read === 'unknown' ? 'Not read' : cash(p.value)}</strong>
         <span>
-          {trades && account?.today ? (
+          {today ? (
             <>
-              <b className={tone(account.today.change)}>{cash(account.today.change, true)}</b> today,{' '}
+              <b className={tone(today)}>{cash(today, true)}</b> today,{' '}
             </>
           ) : null}
           <b>{cash(p.mayLeave).replace(/\.\d+$/, '')}</b> can leave now
         </span>
       </div>
-      {trades ? <Past points={points} range={range} of={plug.worth(range)} /> : null}
+      {trades ? <Past points={points} range={range} of={plug.worth(range, 'place')} /> : null}
       <nav className="s-do" aria-label="What you can do">
         {where === 'wallet' ? act('Add money', { k: 'add' }) : null}
         {others.map((o) => act(o === 'wallet' ? 'To your wallet' : `To ${o}`, { k: 'shift', from: where, to: o }))}
@@ -549,23 +549,23 @@ export function LineIs({ id }: { id: string }): JSX.Element {
 /** The page behind the card on Home: the same sum, and every part of it. */
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
-    { from, away: was, is, why, own } = useSince(),
+    { from, away: was, is, why, of } = useSince(),
     away = useKnown(plug.daily?.away),
     events = useKnown(plug.events) ?? [],
     did = events.filter((e) => e.at > from && (was || e.what !== 'funding')).slice(0, 40),
-    t = is ? told(is, 12, own) : null,
-    sum = (v: number): JSX.Element => <span className={tone(v.toFixed(2))}>{cash(v.toFixed(2), true)}</span>;
+    t = is ? told(is, 12) : null,
+    sum = (v: Dec): JSX.Element => <span className={tone(v)}>{cash(v, true)}</span>;
   return (
     <div className="lists">
       <Head name={was ? 'Since you left' : 'In the last 24 hours'} more={was ? `${day(from)}, ${hour(from)}` : ''} />
       {is && t ? (
         <>
           <div className="l-lead">
-            <strong className={tone(is.made.toFixed(2))}>{cash(is.made.toFixed(2), true)}</strong>
+            <strong className={tone(is.made)}>{cash(is.made, true)}</strong>
             <span>
-              {Math.abs(is.put) >= 0.005 ? (
+              {Number(is.put) ? (
                 <>
-                  <b>{cash(Math.abs(is.put).toFixed(2))}</b> you {is.put > 0 ? 'added' : 'took out'} isn’t in it
+                  <b>{cash(is.put.replace('-', ''))}</b> you {is.put.startsWith('-') ? 'took out' : 'added'} isn’t in it
                 </>
               ) : (
                 'in all'
@@ -580,22 +580,22 @@ export function AwayIs(): JSX.Element {
                 face={<Face of={x.asset} />}
                 name={x.name}
                 a={sum(x.made)}
-                b={<span className={tone(String(x.change), 4)}>{pct(String(x.change), 1)}</span>}
+                b={x.share === null ? '' : <span className={tone(String(x.share), 4)}>{pct(String(x.share), 1)}</span>}
               />
             ))}
-            {t.more > 0 || t.unread.length ? (
+            {t.more > 0 || Number(t.rest) ? (
               <Line to={{ k: 'worth' }} face={<Sign of="line" />} name={t.name} a={sum(t.rest)} b="" />
             ) : null}
-            {is.trades || is.costs ? (
-              <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades, fees inside" a={sum(is.trades + is.costs)} b="" />
+            {Number(is.trades) ? (
+              <Line to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades, fees inside" a={sum(is.trades)} b="" />
             ) : null}
-            {!t.each.length && !is.trades && !is.costs ? <Say>Nothing changed.</Say> : null}
+            {!t.each.length && !Number(t.rest) && !Number(is.trades) ? <Say>Nothing changed.</Say> : null}
           </Group>
         </>
       ) : why ? (
         <Say>{notYet(why)}.</Say>
       ) : (
-        <Said what="What changed" of={[plug.account, plug.change('1D', 'everything')]} />
+        <Said what="What changed" of={[plug.account, of]} />
       )}
       {did.length ? (
         <Group name="What happened" more="at">

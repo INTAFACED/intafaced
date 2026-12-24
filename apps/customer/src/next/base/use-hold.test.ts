@@ -6,10 +6,11 @@ describe('a review is read again when its time is nearly over', () => {
   beforeEach(() => void vi.useFakeTimers({ now: 0 }));
   afterEach(() => void vi.useRealTimers());
 
-  it('in time, when nobody holds the button', () => {
+  // Catches: a hold that ends well within its review and still leaves the order no time to be checked and sent.
+  it('in time for what is held just before to be sent, when nobody holds the button', () => {
     const again = vi.fn();
     renew(30_000, again, () => false);
-    vi.advanceTimersByTime(28_700);
+    vi.advanceTimersByTime(23_900);
     expect(again).not.toHaveBeenCalled();
     vi.advanceTimersByTime(200);
     expect(again).toHaveBeenCalledOnce();

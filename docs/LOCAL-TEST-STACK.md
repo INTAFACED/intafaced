@@ -12,7 +12,7 @@ Open http://localhost:3210 for passkeys (bound to a hostname); http://127.0.0.1:
 
 ## Check your own journey
 
-A builder may run its own stack before pushing. A local pass never counts: a step counts when it passes in the Real-app journeys run on `main`. With `--only` the start lists the services left out as DOWN and exits 1.
+You may run a stack of your own before pushing. A local pass never counts: a step counts when it passes in the Real-app journeys run on `main`. With `--only` the start lists the services left out as DOWN and exits 1.
 
 ## Every Customer door is reachable
 

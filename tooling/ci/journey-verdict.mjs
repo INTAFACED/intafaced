@@ -272,7 +272,8 @@ function passedNow(report, failed) {
 }
 
 function mainVerdict({ report, journeys }) {
-  const planned = JSON.parse(process.env.SHARDS || '[]').flatMap((shard) => shard.split(' '));
+  const shards = JSON.parse(process.env.SHARDS || '[]');
+  const planned = shards.flatMap((shard) => shard.split(' '));
   let before = [];
   let unread = null;
   try {
@@ -285,7 +286,7 @@ function mainVerdict({ report, journeys }) {
   const asked = process.env.JOURNEYS_TARGET ? journeys.filter((j) => mine.has(j.id)) : journeys;
   const { failed, retried, missing, untested } = judgeMain({ report, planned, journeys: asked, before });
   const out = arg('--failed-out');
-  if (out) writeFileSync(out, `${JSON.stringify({ failed, missing, untested }, null, 2)}\n`);
+  if (out) writeFileSync(out, `${JSON.stringify({ failed, missing, untested, shards }, null, 2)}\n`);
   const whole = planned.length > 0 && missing.length === 0 && unread === null;
   if (whole && arg('--passed-out')) writeFileSync(arg('--passed-out'), `${JSON.stringify(passedNow(report, failed))}\n`);
   const row = (r) =>
