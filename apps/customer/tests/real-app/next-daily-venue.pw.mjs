@@ -26,6 +26,7 @@ test('J-derivatives-29 #10 the daily action limit names the refusal and consumes
     expect(mode).toMatchObject({ mode: 'unified', actions: { dailyLimit: 50000, usedToday: 50000 } });
     const initial = await read('/balances');
     await fillTicket(page, { market, side: 'long', price: '2900', size: '0.1', stop: '2800' });
+    await page.getByRole('combobox', { name: 'Leverage', exact: true }).selectOption('5');
     const act = theTrade(page);
     const seen = await review(act);
     expect(seen.sends, seen.words).toBe(true);
