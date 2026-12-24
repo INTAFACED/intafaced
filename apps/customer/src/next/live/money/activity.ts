@@ -257,6 +257,17 @@ function fits(row: Row, { way, than, cents }: Asked['amounts'][number]): boolean
   });
 }
 
+/**
+ * So many lines, newest first, with all the funding between them. It comes every hour for every trade: counted along, a page of a hundred lines
+ * was three days, an older trade had no page, and the story of a long one left out most of what it had paid.
+ */
+function pageOf(hits: readonly Row[], many: number, funding: boolean): readonly Row[] {
+  if (funding) return hits.slice(0, many);
+  let did = 0;
+  const end = hits.findIndex((one) => one.group !== 'funding' && ++did > many);
+  return end < 0 ? hits : hits.slice(0, end);
+}
+
 export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number, gaps: readonly string[], now: Time): Activity {
   const { from, to, amounts, words } = understood(ask.text ?? '', now);
   // The time is asked of each part: an order that began before it counts with what filled since, so the sums stay those of that time.
@@ -268,29 +279,29 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
   const hits = byOrder(inside).filter((one) => {
     const says =
       `${one.words} ${one.more ?? ''} ${one.asset} ${one.amount ?? ''} ${one.market ?? ''} ${one.proof?.value ?? ''} ${one.other ?? ''} ${one.id}`.toLowerCase();
+    if (ask.id && one.id !== ask.id && !one.parts?.includes(ask.id)) return false;
     return words.every((word) => says.includes(word)) && amounts.every((amount) => fits(one, amount));
   });
   const unread = hits.filter((one) => one.effect === null && one.blind === null).length;
-  const blind = blindIn(hits);
+  const blind = blindIn(hits),
+    page = pageOf(hits, many, ask.what === 'funding');
   return {
-    lines: hits
-      .slice(0, many)
-      .map(
-        ({
-          other: _o,
-          group: _g,
-          order: _n,
-          put: _p,
-          apart: _a,
-          closed: _c,
-          sold: _s,
-          blind: _b,
-          paid: _f,
-          cost: _k,
-          uncounted: _u,
-          ...line
-        }): Line => line,
-      ),
+    lines: page.map(
+      ({
+        other: _o,
+        group: _g,
+        order: _n,
+        put: _p,
+        apart: _a,
+        closed: _c,
+        sold: _s,
+        blind: _b,
+        paid: _f,
+        cost: _k,
+        uncounted: _u,
+        ...line
+      }): Line => line,
+    ),
     sums: sumsOf(hits),
     gaps: [
       ...gaps,
@@ -303,7 +314,7 @@ export function activityOf(rows: readonly Row[], ask: ActivityAsk, many: number,
         ? [`What you made on the ${blind.join(', ')} you sold isn’t known: some of it wasn’t bought here. Only the fees are counted`]
         : []),
     ],
-    more: hits.length > many,
+    more: hits.length > page.length,
   };
 }
 
