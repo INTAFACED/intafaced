@@ -132,7 +132,7 @@ export function Coin({ id }: { id: string }): JSX.Element {
         }
         more={
           <>
-            <Moved live id={a.main} /> today{a.own && a.own !== a.main ? ', price to trade it' : ''}
+            <Moved live id={a.main} /> in 24h{a.own && a.own !== a.main ? ', price to trade it' : ''}
           </>
         }
       />
@@ -176,7 +176,7 @@ const Range = memo(function Range({ a }: { a: Asset }): JSX.Element {
     lo = known(usePart(q, (x) => x.low24h)),
     hi = known(usePart(q, (x) => x.high24h)),
     m = useMarket(a.main);
-  return <>{lo && hi ? `Today ${priced(m, lo)} to ${priced(m, hi)}` : ''}</>;
+  return <>{lo && hi ? `${priced(m, lo)} to ${priced(m, hi)} in 24h` : ''}</>;
 });
 export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
   const plug = usePlug(),
@@ -198,7 +198,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
     <>
       {mine.length ? (
         <>
-          <Part name="You own" a="amount" b="worth" c="today" />
+          <Part name="You own" a="amount" b="worth" c="24h" />
           {mine.map((h) => (
             <Row
               key={h.where}
@@ -219,7 +219,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
                 c=""
               />
             ) : h.day ? (
-              <Fact key={h.where} name="Made you today" b={<span className={tone(h.day)}>{cash(h.day, true)}</span>} c="" />
+              <Fact key={h.where} name="Made you in 24h" b={<span className={tone(h.day)}>{cash(h.day, true)}</span>} c="" />
             ) : null,
           )}
         </>
@@ -497,7 +497,7 @@ export function Moves({
           {one('Past 90 days', r?.quarter)}
           {r?.usual ? (
             <Fact
-              name={r.times && Number(r.times) >= 1.5 ? `A usual day. Today is ${Number(r.times).toFixed(1)}×` : 'A usual day'}
+              name={r.times && Number(r.times) >= 1.5 ? `A usual day. The last 24h: ${Number(r.times).toFixed(1)}×` : 'A usual day'}
               b=""
               c={`±${pct(r.usual, 1, false)}`}
             />
@@ -521,7 +521,7 @@ export function Moves({
       )}
       {facts?.alike.length ? (
         <>
-          <Part name="Moves like it" b="price" c="today" />
+          <Part name="Moves like it" b="price" c="24h" />
           {facts.alike.slice(0, tall ? Math.max(12, Math.min(20, rows - (bare ? 48 : 60))) : 6).map((x) => (
             <Row
               key={x.asset.id}

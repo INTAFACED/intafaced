@@ -323,7 +323,7 @@ export function Home(): JSX.Element {
           name={<Word now="You have" then="You had" would="You would have" />}
           a="amount"
           b={<Word now="worth" then="worth then" would="would be" />}
-          c={<Word now="today" then="since" would="move" />}
+          c={<Word now="24h" then="since" would="move" />}
         />
         {holdings === null ? <Row id="wait" name="Reading…" /> : null}
         {coins.map((h) => (
@@ -342,7 +342,7 @@ export function Home(): JSX.Element {
         ) : null}
         {follow.length ? (
           <>
-            <Part name="You follow" b="price" c="today" />
+            <Part name="You follow" b="price" c="24h" />
             {follow.map(([id, m]) => (
               <Row
                 key={id}
@@ -358,7 +358,7 @@ export function Home(): JSX.Element {
         ) : null}
         {start.length ? (
           <>
-            <Part name="Buy your first coin" b="price" c="today" />
+            <Part name="Buy your first coin" b="price" c="24h" />
             {start.map((a) => (
               <Row
                 key={a.id}
@@ -374,7 +374,7 @@ export function Home(): JSX.Element {
         ) : null}
         {other.length ? (
           <>
-            <Part name="Or trade a share, an index or gold" b="price" c="today" />
+            <Part name="Or trade a share, an index or gold" b="price" c="24h" />
             {other.map((a) => (
               <Row
                 key={a.id}
@@ -443,7 +443,7 @@ const Total = memo(function Total(): JSX.Element {
         did ? (
           <>
             <span className={tone(did)}>{cash(did, true)}</span>
-            {share ? <span className={tone(did)}> {pct(share)}</span> : null} today
+            {share ? <span className={tone(did)}> {pct(share)}</span> : null} in 24h
           </>
         ) : (
           ''

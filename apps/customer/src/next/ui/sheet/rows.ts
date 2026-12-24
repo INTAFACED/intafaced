@@ -94,7 +94,7 @@ const OWN: Record<Kind, readonly string[]> = {
   coin: ['Amount', 'Worth', 'Price', '24 h', '24 h, $', 'Of everything', 'Order'],
   dollars: ['', 'Worth', '', '', '', 'Can leave now', ''],
   done: ['Size', 'Worth', 'Got in at', 'Got out at', 'After', 'Made', 'Closed by'],
-  watch: ['Traded, 24 h', 'Usual day', 'Price', '24 h', 'Week', 'Month', 'Today'],
+  watch: ['Traded, 24 h', 'Usual day', 'Price', '24 h', 'Week', 'Month', '× usual'],
 };
 const PLACE: Record<string, string> = { wallet: 'Your wallet', trading: 'Trading account', spending: 'Spending' };
 
@@ -192,7 +192,7 @@ export function partsOf(plug: Plug, room: Room, found: readonly Asset[] | null, 
     parts.push({
       id: 'watch',
       kind: 'watch',
-      name: !rest.length ? 'You watch' : listed.length ? 'You watch, and most traded' : 'Most traded today',
+      name: !rest.length ? 'You watch' : listed.length ? 'You watch, and most traded' : 'Most traded',
       heads: OWN.watch,
       rows,
     });

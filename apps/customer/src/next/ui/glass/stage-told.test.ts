@@ -53,14 +53,14 @@ it('says that a figure is missing instead of counting it as nothing', () => {
   const dark = plugWith(null, {});
   expect(title(dark, 'how much btc do i have')).toBe('You own 0.00000012 BTC. What it is worth isn’t known now');
   expect(title(dark, 'what if btc drops 20%')).toBe('What that does to your BTC can’t be counted right now');
-  expect(title(dark, 'is btc up today')).toBe('How Bitcoin moved today isn’t known now');
+  expect(title(dark, 'is btc up today')).toBe('How Bitcoin moved in 24 hours isn’t known now');
   expect(title(dark, 'how much money do i have')).toBe('You have $100.00 in trading. The rest isn’t known now');
 });
 it('tells the same figures when they are known', () => {
   const lit = plugWith('5000', { change24h: '0.0123' });
   expect(title(lit, 'how much btc do i have')).toBe('You own 0.00000012 BTC, worth $5,000.00');
   expect(title(lit, 'what if btc drops 20%')).toBe('If Bitcoin falls 20%, you lose $1,000.00');
-  expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% today');
+  expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
 });
 
 // Catches: "You never traded Bitcoin" and "you made $0 in all" to somebody whose trades ended more than seven days ago: the list of single trades holds only
@@ -105,7 +105,7 @@ it('never answers something to do with a figure', () => {
       board: live(partial<Board>({ groups: [], rows: { BTC: partial<Figures>({ day: '0.05', counts: true }) } })),
     }),
   };
-  expect(title(plug, 'which coin moved most')).toBe('Bitcoin moved most today');
+  expect(title(plug, 'which coin moved most')).toBe('Bitcoin moved most in 24 hours');
   for (const does of [
     'move everything to wallet',
     'can you move everything to my wallet',

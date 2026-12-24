@@ -92,6 +92,8 @@ function ofDraft(plug: Plug, d: Draft): Omit<Then, 'key' | 'money'> | null {
     m = market ? known(plug.markets.read())?.find((x) => x.id === market) : null,
     p = all.find((x) => x.market === market);
   if (d.do === 'close all') for (const x of all) put(x, { size: '0', brings: x.profit });
+  else if (m?.kind === 'spot' && 'kind' in d && d.kind === 'limit') return null;
+  // One that waits for its price changes nothing yet.
   else if (m?.kind === 'spot' && d.do === 'open' && v.size && v.value) {
     const has = (known(plug.holdings.read()) ?? []).filter((h) => h.asset === m.base),
       buys = d.side === 'long',
