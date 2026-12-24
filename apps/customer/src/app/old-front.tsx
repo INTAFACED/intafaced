@@ -13,7 +13,8 @@ import { App } from './App';
 import { LitLookRoot, applyLookSurfaces } from './LitLookRoot';
 import { currentPreferences } from '../shared/preferences';
 import { loadCopyLanguage } from '../shared/i18n';
-import { watchSharedTrades } from '../shared/shared-trade';
+import { SHARED_TRADE_PAGE, watchSharedTrades } from '../shared/shared-trade';
+import { DESK_PATHS } from './desk-paths';
 
 /**
  * An iPhone enlarges the page when a field with letters under 16 px is touched, such as the ones to sign in, and leaves it enlarged afterwards, also on
@@ -76,7 +77,12 @@ function SignedInWalletAnnouncer() {
 }
 
 keepSizeOnIphone();
-watchSharedTrades();
+// Here only the desk shows a shared trade, and the new front makes links to its Home. So whoever opens one of those gets the desk.
+watchSharedTrades((first) => {
+  if (DESK_PATHS.has(location.pathname)) return;
+  if (first) history.replaceState(history.state, '', SHARED_TRADE_PAGE);
+  else location.assign(SHARED_TRADE_PAGE);
+});
 applyLookSurfaces();
 listenSessionKeyAsks();
 const bootSession = createSessionController({ refresher: mindingTheOuterLogin(createSessionRefresher()) });

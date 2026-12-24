@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '../../../shared/money';
-import type { AccountRecord, VenueFill, VenueMarket, VenueOrder, VenuePosition } from '../venue-api';
+import type { AccountRecord, VenueApi, VenueFill, VenueMarket, VenueOrder, VenuePosition } from '../venue-api';
 import { sizeFromRisk } from '../screen/futures/risk-strip';
 import { pack, unpack, type Claim } from './code';
 import { offerOf, termsOf, type BestRead } from './plan';
+import { foundOf, isLink } from './found';
 import { claimOf, lookUp, runsOf, type SharedTrade } from './record';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
@@ -164,5 +165,34 @@ describe('taking it', () => {
         expect(lost <= amount(risk) * BPS * amount('1'), `${side} ${stop} ${risk}`).toBe(true);
       }
     }
+  });
+});
+
+describe('a link that holds only prices', () => {
+  const HERE = { here: 'v', fresh: true };
+  const NOBODY = new Proxy({} as VenueApi, {
+    get: () => () => {
+      throw new Error('asked for somebody’s record');
+    },
+  });
+
+  // Catches: today's app telling a visitor that such a link was changed, and an amount or a sender that nobody named.
+  it('is a trade by itself, asks for nobody’s record, and is taken by the same rules', async () => {
+    const code = 'i1~ZZZ-PERP~long~100~90~130';
+    expect(isLink(code)).toBe(true);
+    const found = await foundOf(NOBODY, code, HERE);
+    expect(found).toMatchObject({
+      ok: true,
+      data: {
+        is: 'trade',
+        own: false,
+        owner: null,
+        trade: { market: MARKET, side: 'long', entry: '100', stop: { price: '90' }, target: '130' },
+      },
+    });
+  });
+  it('is no link once anything was added to it or cut off', () => {
+    for (const code of ['i1~ZZZ-PERP~long~100~90~130~5000', 'i1~ZZZ-PERP~long~100~90', 'i1~ZZZ-PERP~long~100~90~80'])
+      expect(isLink(code), code).toBe(false);
   });
 });
