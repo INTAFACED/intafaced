@@ -101,7 +101,8 @@ test('J-identity-03 #7 only the mailed path opens the password form and the code
   expect(link.startsWith('completePasswordReset?code=') && !link.includes('//') && !link.includes(preview)).toBe(true);
   const field = page.getByLabel('New password', { exact: true });
   await page.goto('/resetEverything?' + link.split('?')[1]);
-  await expect(page.getByText('Nothing lives at this address.', { exact: true })).toBeVisible(wait);
+  await expect(page.getByRole('heading', { name: 'Nothing is here', exact: true })).toBeVisible(wait);
+  await expect(page.getByRole('dialog')).toContainText('There is no page at this address.');
   await expect(field).toHaveCount(0);
   await page.goto('/' + link);
   await expectFront(page, 'next');
