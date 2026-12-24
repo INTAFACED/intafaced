@@ -8,7 +8,7 @@ import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
-import { placesOf } from '../columns/can.ts';
+import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
 import {
   Face,
   Sign,
@@ -34,6 +34,7 @@ import type { End } from './money-lines.ts';
 import { Routes } from './money-routes.tsx';
 import { Title, Track } from './parts.tsx';
 import { Pane } from './pool.tsx';
+import { useMadeToday } from './reach.ts';
 import { Small } from './small.tsx';
 
 type Pour = (from: Where, to: Where, text: string) => void;
@@ -298,7 +299,7 @@ const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    account = useKnown(plug.account),
+    today = useMadeToday('place'),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
     held = (p?.stuck ?? []).filter((s) => s.why !== 'coins' && Math.abs(toPixel(s.amount)) >= CENT),
@@ -314,9 +315,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
       more={
         <>
           {p ? `Kept by ${p.keptBy}` : null}
-          {p && account?.today && Number(account.today.change) ? (
+          {p && today && Number(today) ? (
             <>
-              , <i className={tone(account.today.change)}>{cash(account.today.change, true)}</i> today
+              , <i className={tone(today)}>{cash(today, true)}</i> today
             </>
           ) : null}
         </>
@@ -411,7 +412,7 @@ function Held({
             {x.market ? <Face of={baseOf(plug, x.market)} share={by.get(x.market)?.group === 'stock'} /> : <Sign of="line" />}
             <span className="name">
               {o ? `${o[3]} ${o[1]!.toLowerCase()}` : x.words}
-              {o?.[4] ? <small>at {o[4]}</small> : null}
+              {o?.[4] ? <small>{o[4]}</small> : null}
             </span>
             {wide && t ? <Track id={t.market} /> : null}
             {t ? <span className={`n so ${tone(t.profit)}`}>{cash(t.profit, true)}</span> : null}
@@ -462,7 +463,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
       p={p}
       plan={plan}
       lit={lit}
-      more={moves ? 'Money you pay with' : 'Can’t be moved from here yet'}
+      more={moves ? 'Money you pay with' : <span title={SPENDING_STAYS}>Can’t be moved from here yet</span>}
       aside={
         p && p.stuck.length ? (
           <span className="v-may">

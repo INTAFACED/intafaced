@@ -1879,6 +1879,9 @@
   .money .p-one {
     height: 54px;
   }
+  .money .people .p-in {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  }
   .money .l-list {
     padding-top: 4px;
     align-content: start;
