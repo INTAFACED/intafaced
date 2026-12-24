@@ -12,7 +12,7 @@ pub struct Row {
     pub suffix: bool,
 }
 
-pub static CODES: [Row; 270] = [
+pub static CODES: [Row; 262] = [
     Row {
         code: "bank.space_not_found",
         trpc: "NOT_FOUND",
@@ -143,24 +143,6 @@ pub static CODES: [Row; 270] = [
         code: "bank.deposit_custody_unset",
         trpc: "PRECONDITION_FAILED",
         copy: Some("bank.deposit_custody_unset"),
-        suffix: false,
-    },
-    Row {
-        code: "bank.deposit_address_cap_unset",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.deposit_address_cap_reached",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.deposit_address_expiry_unset",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
         suffix: false,
     },
     Row {
@@ -998,39 +980,9 @@ pub static CODES: [Row; 270] = [
         suffix: false,
     },
     Row {
-        code: "bank.deposit_asset_unpublished",
-        trpc: "PRECONDITION_FAILED",
-        copy: Some("bank.deposit_asset_unpublished"),
-        suffix: false,
-    },
-    Row {
-        code: "bank.deposit_network_halted",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
         code: "bank.deposit_pending_unbounded",
         trpc: "PRECONDITION_FAILED",
         copy: Some("bank.deposit_pending_unbounded"),
-        suffix: false,
-    },
-    Row {
-        code: "bank.deposit_address_numbers_used",
-        trpc: "PRECONDITION_FAILED",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.deposit_address_not_found",
-        trpc: "NOT_FOUND",
-        copy: None,
-        suffix: false,
-    },
-    Row {
-        code: "bank.deposit_address_label_invalid",
-        trpc: "BAD_REQUEST",
-        copy: None,
         suffix: false,
     },
     Row {

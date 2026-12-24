@@ -1,4 +1,4 @@
-//! Guard-grid test: checks all 138 guarded calls across the 198-caller matrix.
+//! Guard-grid test: checks all 133 guarded calls across the 198-caller matrix.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -106,9 +106,7 @@ const GROUPS: &[Group] = &[
             "convertCash.leg",
             "convertCash.offers",
             "currencies.list",
-            "deposits.addresses.list",
             "deposits.assets",
-            "deposits.list",
             "deposits.pending",
             "earn.interestHistory",
             "earn.pools",
@@ -164,9 +162,6 @@ const GROUPS: &[Group] = &[
             "cards.setPayFromOrder",
             "cards.setStatus",
             "currencies.add",
-            "deposits.address",
-            "deposits.addresses.create",
-            "deposits.addresses.label",
             "earn.deposit",
             "earn.withdraw",
             "ownMoves.recordDeposit",

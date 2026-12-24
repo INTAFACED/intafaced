@@ -491,12 +491,7 @@ const part_bank_currencies_procedures: readonly ProcedureRecord[] = [m_bank_curr
 
 const part_bank_deposit_procedures: readonly ProcedureRecord[] = [
   m_bank_deposit_procedures.BANK_DEPOSITS_ASSETS,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESS,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_LIST,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_CREATE,
-  m_bank_deposit_procedures.BANK_DEPOSITS_ADDRESSES_LABEL,
   m_bank_deposit_procedures.BANK_DEPOSITS_PENDING,
-  m_bank_deposit_procedures.BANK_DEPOSITS_LIST,
 ];
 
 const part_bank_earn_2_procedures: readonly ProcedureRecord[] = [
