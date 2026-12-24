@@ -229,16 +229,24 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}`
     : '';
   steps.push({ do: 'order', words: entry, intent, together });
+  const brings = ({ stops, cover }: Preview): string => {
+    if (!cover || !stops) return `Stop at ${shown(stop!)}${costs}.`;
+    const both = { closes: dec(stops.covers) ?? ZERO, of: dec(stops.of) ?? ZERO };
+    return `The added ${shown(cover.adds)} ${coin} gets your stop at ${shown(stop!)} too${costs}. ${coverWords(both, coin, order.rests)}`;
+  };
   const say = (made: Preview) => ({
     preview: made,
     words: [
       ...before,
       entry,
-      stop ? `Stop at ${shown(stop)}${costs}.` : bareWords(made, coin, order.rests, market.quoteAsset),
+      stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset),
+      ...(made.cover?.why ? [made.cover.why] : []),
       ...(target ? [`Target at ${shown(target)}.`] : []),
     ].join(' '),
   });
-  const fixed = { ...draft, size: { in: 'base', amount: order.size } } as const;
+  const { cover: _asked, ...asked } = draft;
+  /** What was reviewed: the size and the stop don't follow the account on the way out. */
+  const fixed = { ...asked, size: { in: 'base', amount: order.size }, stop: stop ?? 'none' } as const;
   return {
     ok: true,
     plan: {

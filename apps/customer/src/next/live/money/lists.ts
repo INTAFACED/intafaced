@@ -10,7 +10,7 @@ import * as account from '../account';
 import { answered, api, owner, read, userId, venueStatus } from '../services';
 import { all, derive, has, LOADING, perKey, type Answer, type Get, type Store } from '../store';
 import { movedOf, type Apart, type Arrived, type Departed, type Moved, type Passed } from './moved';
-import { intoSpending, mine, spending } from './reads';
+import { intoSpending, mine, spending, takenName } from './reads';
 
 const BEGINNING = new Date(0).toISOString();
 /** Years of trades are many pages, so the whole list is read again seldom. The last week of it comes in by a read of its own. */
@@ -92,14 +92,15 @@ const PAGES = 10;
 type Row = ExplorerAddressTxsPage['rows'][number];
 
 const low = (value: string | null | undefined) => (value ?? '').toLowerCase();
-/** One transaction as the coins it moved. `sure`: the contracts whose name is proven. */
+/** One transaction as the coins it moved. `sure`: the contracts whose name is proven, under the exchange's name for them. */
 export function passedOf(
   row: Row,
   network: string,
   native: { symbol: string; decimals: number } | null,
-  sure: ReadonlySet<string>,
+  sure: { readonly has: ReadonlySet<string>; readonly name: string },
 ): Passed[] {
   const base = { hash: low(row.hash), at: row.timestamp * 1000, network, failed: row.status !== 'success', link: null };
+  const known = (token: string) => sure.has.has(low(token));
   const units = (amount: string, decimals: number) =>
     formatUnits(BigInt(amount), decimals)
       .replace(/(\.\d*?)0+$/, '$1')
@@ -112,11 +113,13 @@ export function passedOf(
             {
               ...base,
               id: `wallet:${base.hash}:${k}`,
-              asset: one.token.symbol ?? `${one.token.address.slice(0, 6)}…${one.token.address.slice(-4)}`,
+              asset: known(one.token.address)
+                ? sure.name
+                : (one.token.symbol ?? `${one.token.address.slice(0, 6)}…${one.token.address.slice(-4)}`),
               amount: units(one.amount, one.token.decimals),
               way: one.direction,
               with: low(one.direction === 'in' ? one.from : one.to),
-              sure: sure.has(low(one.token.address)),
+              sure: known(one.token.address),
             },
           ],
     ),
@@ -139,7 +142,7 @@ export function passedOf(
 }
 
 const passageOn = perKey((key) => {
-  const [chain = '', address = '', ...tokens] = key.split(' ');
+  const [chain = '', address = '', dollar = '', ...tokens] = key.split(' ');
   const chainId = Number(chain);
   return read<{ value: Passage; asOf: string }>(
     `next-passage:${key}`,
@@ -158,7 +161,7 @@ const passageOn = perKey((key) => {
       }
       // a page that is still to come hides everything older than the last row
       const reach = cursor ? (rows.at(-1)?.timestamp ?? 0) * 1000 : (last?.coverage?.since ?? 0) * 1000;
-      const sure = new Set(tokens);
+      const sure = { has: new Set(tokens), name: dollar };
       return {
         ok: true,
         data: {
@@ -185,7 +188,7 @@ export function passages(get: Get): { name: string; now: Answer<Passage> }[] {
       ...(up?.deposit?.chainId === chainId ? [up.deposit.token] : []),
       ...(up?.withdrawalNetworks ?? []).filter((one) => one.chainId === chainId).map((one) => one.token),
     ];
-    const key = [chainId, address, ...new Set(sure.map(low))].join(' ');
+    const key = [chainId, address, takenName(up?.deposit), ...new Set(sure.map(low))].join(' ');
     return { name: networkLabel(chainId).name, now: answered(get(passageOn(key))) };
   });
 }

@@ -129,6 +129,41 @@ test('Close opens its review at once on a position that has just come into an em
   await expect(page.getByTestId('list-press-refused')).toHaveCount(0);
 });
 
+// Catches: Close that does nothing right after the window with a position's stops was shut, because its lines had stood there.
+test('Close opens its review at once after the window with the exit orders is shut', async ({ page }) => {
+  const { row, close, review } = await deskWithSession(page, 1440, 900);
+  await row('BTC').getByRole('button', { name: 'Exit orders', exact: true }).click();
+  const exits = page.getByRole('dialog').filter({ has: page.locator('li[data-status="armed"]') });
+  await expect(exits.locator('li[data-status="armed"]').first()).toBeVisible();
+  const at = await middle(close('BTC'));
+  // Its lines have to stand where Close is, or this proves nothing.
+  const lines = await exits
+    .locator('li')
+    .evaluateAll((all) => all.map((one) => one.getBoundingClientRect()).map(({ top, bottom }) => [top, bottom]));
+  expect(
+    lines.some(([top, bottom]) => top <= at[1] && at[1] < bottom),
+    JSON.stringify({ at, lines }),
+  ).toBe(true);
+  await exits.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await close('BTC').click();
+  await expect(page.getByTestId('list-press-refused')).toHaveCount(0);
+  await expect(review).toBeVisible();
+});
+
+// Catches: a tick on a waiting order that is refused because the order above it has just gone.
+test('an order can be ticked at once after the one above it went', async ({ page }) => {
+  const { account } = await deskWithSession(page, 1710, 1107);
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
+  const list = page.getByTestId('venue-open-orders');
+  const row = (n) => list.locator(`tr[data-client-order-id$="${n}"]`);
+  await expect(row('810001')).toHaveCount(1);
+  await page.mouse.move(600, 400);
+  account.orders.splice(2, 1);
+  await expect(row('810003')).toHaveCount(0);
+  await row('810001').getByRole('checkbox').check({ timeout: 1_000 });
+  await expect(page.getByTestId('list-press-refused')).toHaveCount(0);
+});
+
 // Catches: a hold that ends without a word because the position was closed elsewhere: its row took the sentence along.
 test('a position that is closed elsewhere while it is held says that nothing was sent, and it can still be read', async ({ page }) => {
   const { world, row, close, leaves } = await deskWithSession(page, 1710, 1107);

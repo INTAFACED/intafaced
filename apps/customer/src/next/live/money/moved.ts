@@ -228,9 +228,10 @@ export function movedOf(all: Lists): Moved[] {
   // ---- into the trading account
   const landed = new Set<string>();
   for (const one of all.arrivals) {
+    // an exchange may count behind the transaction, when one of them paid in more than once: "…:0x12ab/1" or "…:0x12ab:0"
     const hash = low(
       one.arrivalId
-        .replace(/\/\d+$/, '')
+        .replace(/[/:]\d+$/, '')
         .split(':')
         .at(-1),
     );

@@ -114,6 +114,26 @@ describe('whose money it is', () => {
     for (const one of [money.ownAccount, money.holdings, money.places, money.mayLeave]) expect(one.read()).toMatchObject({ is: 'unknown' });
   });
 
+  // Catches: the dollar in a wallet under a name of its own, so that none of it can go to the exchange that takes it, and another coin
+  // that only calls itself like it passing for it.
+  it('gives a coin the exchange’s name only by its contract', async () => {
+    const { passedOf } = await import('./lists');
+    const [taken, other] = ['0x11', '0x22'].map((n) => `${n}${'0'.repeat(38)}`) as [string, string];
+    const transfer = (address: string, symbol: string) => ({
+      direction: 'in' as const,
+      token: { address, symbol, decimals: 6 },
+      amount: '5000000',
+      from: '0xsomebody',
+      to: '0xann',
+    });
+    const row = { hash: '0x1', timestamp: 1, status: 'success', transfers: [transfer(taken, 'USD2'), transfer(other, 'USDC')], native: [] };
+    const seen = passedOf(row as never, 'Test', null, { has: new Set([taken]), name: 'USDC' });
+    expect(seen.map(({ asset, sure }) => [asset, sure])).toEqual([
+      ['USDC', true],
+      ['USDC', false],
+    ]);
+  });
+
   // Catches: an exchange that doesn't answer shown as an account with nothing in it.
   it('says that it doesn’t know when the exchange is silent', async () => {
     account('0xann', 'ann', '1');
