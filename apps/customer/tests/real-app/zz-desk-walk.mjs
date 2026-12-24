@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
+import { expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
 import { restartWithSetting, signOutBrowser } from './stack.mjs';
 import { testWalletKey } from './test-wallet.mjs';
@@ -19,10 +19,27 @@ export function setUp(test) {
     restartWithSetting('identity', 'LOCAL_STACK_NEXT_FRONT', null);
   });
 }
-/** A look a moment later. This walk doesn't know what will stand there, so there is no outcome to wait for: it writes down what does. */
-export const looks = (page, ms) =>
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- an observer's pause in a walk that judges nothing and is never merged
-  page.waitForTimeout(ms);
+/** What a person sees of the desk, without the seconds that count down in it. */
+const seen = (page) =>
+  page
+    .locator('dialog[open], [role=dialog]:visible, section.ledger:visible, form[aria-label^="Order for"], .after')
+    .allInnerTexts()
+    .then((all) => all.join('|').replace(/\d+ ?s\b/g, ''))
+    .catch(() => 'between two pages');
+/** The page holds still: the same words for `quiet` ms. One that never does is looked at as it is. */
+export async function still(page, { quiet = 1_200, within = 15_000 } = {}) {
+  let last = null;
+  let since = Date.now();
+  const calm = async () => {
+    const now = await seen(page);
+    if (now !== last || /Loading|Checking|Reading|Searching/.test(now)) [last, since] = [now, Date.now()];
+    return Date.now() - since >= quiet;
+  };
+  await expect
+    .poll(calm, { timeout: within, intervals: [200] })
+    .toBe(true)
+    .catch(() => say('   (the page kept changing)'));
+}
 export const say = (...all) => console.log('W|', ...all.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))));
 export const mark = async (symbol, price) => {
   const { status, body } = await testVenue('/test/set-mark', { symbol, price: String(price) });
@@ -91,7 +108,7 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
   me.away = async () => {
     for (let i = 0; i < 4 && (await page.getByRole('dialog').count()) > 0; i += 1) {
       await page.keyboard.press('Escape');
-      await looks(page, 400);
+      await still(page, { quiet: 300, within: 3_000 });
     }
   };
   /** One step: its fault is written down with what the page showed, and the walk goes on. */
@@ -140,12 +157,12 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
     return got;
   };
   /** Types a line in ⌘K and says what it offers. */
-  me.type = async (line, { enter = false, wait = 1500 } = {}) => {
+  me.type = async (line, { enter = false, wait = 1_500 } = {}) => {
     await me.away();
     await page.keyboard.press('Control+K');
     const box = page.getByRole('combobox').first();
     await box.fill(line);
-    await looks(page, wait);
+    await still(page, { quiet: wait });
     const rows = (await page.getByRole('option').allInnerTexts()).map((t) => t.replace(/\s*\n\s*/g, ' · ')).slice(0, 6);
     const foot = (
       await page
@@ -158,14 +175,39 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
     if (enter) await page.keyboard.press('Enter');
     return rows;
   };
+  /** The desk beside the exchange, once they say the same or after half a minute. */
   me.compare = async () => {
-    const [ps, os, account, now] = [
-      await nf.positionsShown(page).catch((e) => String(e).slice(0, 150)),
-      await nf.ordersShown(page).catch((e) => String(e).slice(0, 150)),
-      await nf.accountShown(page).catch((e) => String(e).slice(0, 150)),
-      await held(owner),
-    ];
-    say('   desk positions:', ps, 'orders:', os, 'account:', account, '| exchange equity', now.equity, 'free', now.free);
+    const began = Date.now();
+    const plain = (x) => (x === null || x === undefined ? null : String(Number(x)));
+    let desk = null;
+    const agree = async () => {
+      const [ps, os, account] = [await nf.positionsShown(page), await nf.ordersShown(page), await nf.accountShown(page)];
+      const [positions, orders, sum] = await Promise.all([
+        at(owner, '/positions'),
+        at(owner, '/open-orders'),
+        at(owner, '/account-summary'),
+      ]);
+      desk = { positions: ps, orders: os, account };
+      const mine = Array.isArray(ps) ? ps.map((one) => `${one.side} ${plain(one.size)} ${plain(one.entry)}`).sort() : ps;
+      const theirs = positions.length ? positions.map((one) => `${one.side} ${plain(one.size)} ${plain(one.entryPrice)}`).sort() : 'none';
+      const count = Array.isArray(os) ? os.length : os === 'none' ? 0 : os;
+      return [
+        JSON.stringify(mine) === JSON.stringify(theirs) ? null : 'positions',
+        count === orders.length ? null : 'orders',
+        plain(account.equity) === plain(sum.equity) ? null : 'equity',
+        plain(account.free) === plain(sum.free) ? null : 'free',
+      ].filter(Boolean);
+    };
+    let off = ['not read'];
+    await expect
+      .poll(async () => (off = await agree().catch((e) => [String(e).slice(0, 160)])).length, { timeout: 30_000 })
+      .toBe(0)
+      .catch(() => {});
+    say(
+      off.length ? `   DESK AND EXCHANGE DIFFER in ${off.join(', ')}` : `   desk = exchange after ${Date.now() - began} ms`,
+      '| desk:',
+      desk,
+    );
     say('   desk rows:', await me.table('openPositions'));
   };
   me.done = async () => {
@@ -174,5 +216,4 @@ export async function walker(browser, { file, market = 'ETH-PERP' }) {
   };
   return me;
 }
-export const id = () => randomBytes(3).toString('hex');
 export { nf };

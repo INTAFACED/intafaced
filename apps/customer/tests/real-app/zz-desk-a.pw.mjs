@@ -1,6 +1,6 @@
 // World: book, restart
 import { test, expect } from './journey.mjs';
-import { looks, setUp, walker, say, mark, held, record, nf } from './zz-desk-walk.mjs';
+import { still, setUp, walker, say, mark, held, record, nf } from './zz-desk-walk.mjs';
 
 setUp(test);
 test('the new desk on play money: open, move, halve, close', async ({ browser }) => {
@@ -27,7 +27,7 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     const form = page.getByRole('form', { name: /^Order for / });
     await form.getByRole('button', { name: '+ Target', exact: true }).click();
     await form.locator('.field[data-label="Target price"] input').fill('3200');
-    await looks(page, 1500);
+    await still(page);
     say('   ticket:', await w.ticket(), '| fee shown', await nf.feeShown(page));
     await w.through(nf.theTrade(page));
     await until((h) => h.positions.length === 1);
@@ -37,7 +37,7 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
         (f) => `${f.side} ${f.amount} at ${f.price} fee ${f.venueFee} ours ${f.builderFee}`,
       ),
     );
-    await looks(page, 5000);
+    await still(page);
     await w.away();
     await w.compare();
   });
@@ -48,11 +48,11 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     await page.keyboard.press('s');
     for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Shift+ArrowUp');
-    await looks(page, 300);
+    await still(page);
     say('   row:', await w.table('openPositions'));
     await page.keyboard.press('Enter');
     await w.confirm();
-    await looks(page, 3000);
+    await still(page);
     await w.compare();
   });
 
@@ -61,7 +61,7 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     await row('ETH').locator('td').nth(4).click();
     await page.keyboard.press('s');
     await page.keyboard.press('e');
-    await looks(page, 500);
+    await still(page);
     say('   row:', await w.table('openPositions'), await w.windows());
     await page.keyboard.press('Escape');
   });
@@ -106,11 +106,10 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     await page.mouse.move(x, y);
     await page.mouse.down();
     for (let i = 1; i <= 8; i += 1) await page.mouse.move(x, y - i * 2);
-    await looks(page, 400);
     await w.pic('while-dragging');
     await page.mouse.up();
     await w.confirm();
-    await looks(page, 3000);
+    await still(page);
     await w.compare();
   });
 
@@ -118,14 +117,14 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     const one = await nf.anotherStop(page, 'ETH-PERP', '2890');
     await page.getByRole('dialog').locator('.field[data-label="Take profit"] input').fill('3300');
     await w.through(one);
-    await looks(page, 3000);
+    await still(page);
     await w.compare();
   });
 
   await step('half, by a tap', async () => {
     await w.through(nf.closeHalf(page, 'ETH-PERP'));
     await until((h) => /^long 0\.10* /.test(h.positions[0] ?? ''));
-    await looks(page, 4000);
+    await still(page);
     await w.away();
     await w.compare();
   });
@@ -135,21 +134,27 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     await button.waitFor();
     const box = await button.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await looks(page, 1200);
+    await still(page);
     const began = Date.now();
     await page.mouse.down();
-    let after = null;
-    for (let i = 0; i < 40 && after === null; i += 1) {
-      await looks(page, 100);
-      if (i === 6) await w.pic('while-holding');
-      if (done(await held(owner))) after = Date.now() - began;
-    }
+    await page
+      .locator('dialog.review .holding')
+      .waitFor({ timeout: 5_000 })
+      .catch(() => say('   it never said "Hold to confirm"'));
+    await w.pic('while-holding');
+    const after = await expect
+      .poll(async () => done(await held(owner)), { timeout: 6_000, intervals: [100] })
+      .toBe(true)
+      .then(
+        () => Date.now() - began,
+        () => 'NOT DONE',
+      );
     await page.mouse.up();
     say('   held down, done after ms:', after, '| windows:', await w.windows());
   };
   await step('half, by holding', async () => {
     await holds(row('ETH').getByRole('button', { name: /^Close half of / }), (h) => /^long 0\.050* /.test(h.positions[0] ?? ''));
-    await looks(page, 3000);
+    await still(page);
     await w.compare();
   });
   await step('a tap that is let go at once closes nothing', async () => {
@@ -158,17 +163,20 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     const button = row('ETH').getByRole('button', { name: 'Close', exact: true });
     const box = await button.boundingBox();
     await page.mouse.move(box.x + 5, box.y + 5);
-    await looks(page, 1200);
+    await still(page);
     await page.mouse.down();
-    await looks(page, 500);
+    await page
+      .locator('dialog.review')
+      .waitFor({ timeout: 5_000 })
+      .catch(() => say('   no review while it was held'));
     await page.mouse.up();
-    await looks(page, 2500);
+    await still(page, { quiet: 2_500 });
     say('   same position:', JSON.stringify((await held(owner)).positions) === JSON.stringify(before.positions), await w.windows());
     await w.away();
   });
   await step('close, by holding', async () => {
     await holds(row('ETH').getByRole('button', { name: 'Close', exact: true }), (h) => h.positions.length === 0);
-    await looks(page, 4000);
+    await still(page);
     await w.away();
     await w.compare();
   });
@@ -179,19 +187,19 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     const more = form.getByRole('button', { name: '+ Target', exact: true });
     if (await more.count()) await more.click();
     await form.locator('.field[data-label="Target price"] input').fill('57000');
-    await looks(page, 1000);
+    await still(page);
     say('   ticket:', await w.ticket());
     await w.through(nf.theTrade(page));
     await until((h) => h.positions.length === 1);
-    await looks(page, 4000);
+    await still(page);
     await w.away();
     await w.compare();
   });
   await step('add to it, with its own stop', async () => {
     await nf.fillTicket(page, { market: 'BTC-PERP', side: 'short', size: '0.005', stop: '61500' });
-    await looks(page, 1000);
+    await still(page);
     await w.through(nf.theTrade(page));
-    await looks(page, 4000);
+    await still(page);
     await w.away();
     await w.compare();
   });
@@ -199,13 +207,13 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     await nf.fillTicket(page, { market: 'ETH-PERP', side: 'long', size: '0.1', stop: '2900' });
     await w.through(nf.theTrade(page));
     await until((h) => h.positions.length === 2);
-    await looks(page, 3000);
+    await still(page);
     await w.away();
     await w.compare();
     await page.getByRole('button', { name: 'Close all', exact: true }).click();
     await w.confirm();
     await until((h) => h.positions.length === 0 && h.orders.length === 0);
-    await looks(page, 4000);
+    await still(page);
     await w.away();
     await w.compare();
   });
@@ -220,11 +228,11 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
 
   await step('leverage: the liquidation price before and after', async () => {
     await nf.fillTicket(page, { market: 'ETH-PERP', side: 'long', size: '3', stop: '2950' });
-    await looks(page, 1500);
+    await still(page);
     say('   ticket:', await w.ticket());
     await w.through(nf.theTrade(page));
     await until((h) => h.positions.length === 1);
-    await looks(page, 3000);
+    await still(page);
     await w.away();
     await w.compare();
     await row('ETH')
@@ -246,7 +254,7 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
       .getByRole('button', { name: /^Reverse/ })
       .click();
     await w.confirm();
-    await looks(page, 3000);
+    await still(page);
     await w.away();
     await w.compare();
   });
@@ -262,7 +270,7 @@ test('the new desk on play money: open, move, halve, close', async ({ browser })
     await w.away();
     await mark('ETH-PERP', one.startsWith('long') ? 2940 : 3060);
     await until((h) => h.positions.length === 0, 60_000);
-    await looks(page, 6000);
+    await still(page);
     await w.compare();
     say('   page says:', (await page.locator('.after').allInnerTexts()).join(' / ').replace(/\s+/g, ' ').slice(0, 600));
   });
