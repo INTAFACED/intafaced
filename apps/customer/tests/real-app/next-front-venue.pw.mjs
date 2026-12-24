@@ -466,6 +466,16 @@ test('a short survives a lost answer, reload and second tab with one entry, and 
     await second.close();
   }
   await page.unroute(submitted);
+  // Opening the second tab renews the sign-in. The first can still show its old ticket while it catches up (#17651).
+  // Require a successful read begun here, in this tab, before the one press that asks the wallet.
+  await page.waitForRequest(
+    async (request) => {
+      const url = new URL(request.url());
+      if (request.method() !== 'GET' || url.pathname !== '/api/v1/venue/session' || url.searchParams.get('owner') !== owner) return false;
+      return (await request.response())?.ok() === true;
+    },
+    { timeout: 30_000 },
+  );
   // Reload discarded this document’s signing key. The wallet must authorise its replacement.
   await readyToTrade(page);
 

@@ -503,7 +503,7 @@ const added: Kind = (past) => {
     id: 'added while behind',
     theme: 'size',
     words: say.addedWords({ trades: group.length, won, result, rest }),
-    how: compared(past, group),
+    how: say.HOW.added(group.length, past.facts.length),
     figures: [usd('Those trades', result), usd('The rest', rest), many('Trades', group.length), many('Came back', won)],
     good: false,
     sure: 'counted',

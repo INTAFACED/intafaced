@@ -62,7 +62,10 @@ const orders = createOrders({
   status: access.status,
   acting: access.acting,
   watchActing: walletNow.watch,
-  moved: reloadAllVenueReads,
+  moved(market) {
+    account.orderSent(market);
+    reloadAllVenueReads();
+  },
   standing,
   whole: account.whole,
   depth: market.depth,

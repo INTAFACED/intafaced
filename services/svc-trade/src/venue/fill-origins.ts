@@ -7,12 +7,13 @@ import {
   type VenueOrderOrigin,
 } from '@intafaced/venue-contracts';
 
-export type FillOfOrder = UserVenueFill & { readonly origin?: VenueOrderOrigin };
+export type FillOfOrder = Omit<UserVenueFill, 'origin'> & { readonly origin?: VenueOrderOrigin };
 
 /**
  * The fills, each with what its order was: placed by the person, their stop or target, or the venue itself. A venue lists only
  * its newest orders, so a fill whose order isn't among them comes without an origin: what ended that trade is not known, and
  * nobody may call it the person's own hand. The same holds while the list can't be read, because the fills are good without it.
+ * That the venue closed it by force stands on the fill itself, however old it is.
  */
 export async function withOrigins(
   venue: Pick<UserVenue, 'orderHistory'>,
@@ -28,6 +29,7 @@ export async function withOrigins(
   return {
     ...fills,
     value: fills.value.map((fill) => {
+      if (fill.origin) return fill;
       const order = fill.venueClientOrderId === null ? undefined : origins.get(fill.venueClientOrderId);
       return order ? { ...fill, origin: orderOriginOf(order) } : fill;
     }),

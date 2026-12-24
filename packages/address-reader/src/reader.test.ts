@@ -128,11 +128,15 @@ it('tells every fill from the moment on at which both lists are whole, and count
   exchange.answers.userFills = Array.from({ length: 2_000 }, (_, i) => fill(i, 9_000 - i));
   exchange.answers.userTwapSliceFills = [
     { twapId: 1, fill: fill(5_001, 8_500, { side: 'A', dir: 'Close Long', closedPnl: '3.5' }) },
+    // theirs was closed by force, and in the other one they were on the other side of somebody's
+    { twapId: 1, fill: fill(5_002, 8_600, { liquidation: { liquidatedUser: ADDRESS, markPx: '99.0', method: 'market' } }) },
+    { twapId: 1, fill: fill(5_003, 8_700, { liquidation: { liquidatedUser: `0x${'7'.repeat(40)}`, markPx: '99.0', method: 'market' } }) },
     { twapId: 1, fill: fill(5_000, 6_000) },
   ];
   const { fromMs, lines } = await reader.fills(ADDRESS);
   expect(fromMs).toBe(7_002);
-  expect(lines).toHaveLength(2_000);
+  expect(lines).toHaveLength(2_002);
+  expect(lines.filter((one) => one.liquidates).map(({ id }) => id)).toEqual(['5002']);
   expect(lines.map(({ atMs }) => atMs)).toEqual(lines.map(({ atMs }) => atMs).sort((a, b) => a - b));
   expect(lines.find(({ id }) => id === '5001')).toMatchObject({ side: 'sell', made: 3_500_000_000_000_000_000n });
   // a question costs 20, and every twenty lines of its answer one more

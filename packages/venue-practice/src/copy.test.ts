@@ -519,6 +519,7 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
     taker: true,
     fee: a('4.32'),
     feeCoin: 'USDC',
+    liquidates: false,
     atMs: at(1),
     ...more,
   });
@@ -537,7 +538,7 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   const lines = [
     fill('1', { coin: '@999', price: a('3') }),
     fill('2', { coin: '@107', price: a('55'), size: a('10'), fee: a('0.007'), feeCoin: 'HYPE', atMs: at(5) }),
-    fill('3', {}),
+    fill('3', { liquidates: true }),
     // After the copy: it happened there, and never here.
     fill('4', { side: 'sell', before: a('0.1'), made: a('400'), atMs: at(100) }),
   ];
@@ -598,9 +599,9 @@ it('what was there before stands beside the copy: it moves no dollar, and only w
   expect(await fillsOf(w, who)).toEqual([]);
   expect((await w.venue.fundingPayments(who.account, all)).value).toEqual([]);
   const past = (await w.venue.fills(who.account, all, true)).value;
-  expect(past.map(({ fillId, symbol, feeAsset, builderFee }) => [fillId, symbol, feeAsset, builderFee])).toEqual([
-    ['copied:2:buy', 'HYPE-USDC', 'HYPE', ZERO],
-    ['copied:3:buy', BTC, 'USDC', ZERO],
+  expect(past.map(({ fillId, symbol, feeAsset, builderFee, origin }) => [fillId, symbol, feeAsset, builderFee, origin])).toEqual([
+    ['copied:2:buy', 'HYPE-USDC', 'HYPE', ZERO, undefined],
+    ['copied:3:buy', BTC, 'USDC', ZERO, 'liquidation'],
   ]);
   expect((await w.venue.fundingPayments(who.account, all, true)).value).toMatchObject([{ amount: a('-0.12'), side: 'long' }]);
 
@@ -653,6 +654,7 @@ it('the past ends at the reading, also when the yes comes minutes later', async 
     taker: true,
     fee: a('4.4'),
     feeCoin: 'USDC',
+    liquidates: false,
     atMs: read + 60_000,
   };
   const from = {
@@ -736,6 +738,7 @@ it('a past from before the moves were told is read again, unless its address is 
     fee: a('4.4'),
     feeCoin: 'USDC',
     atMs: Date.parse('2026-12-20T00:00:00Z'),
+    liquidates: false,
   };
   const from = { ...reads(there({ dollars: '7000' })), fills: vi.fn(async () => ({ fromMs: null, lines: [fill] })) };
   const w = start(from);

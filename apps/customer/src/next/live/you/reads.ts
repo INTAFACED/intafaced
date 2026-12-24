@@ -15,6 +15,7 @@ import { IDENTITY_TRUSTED_DEVICES_LIST } from '@intafaced/contracts/identity-tru
 import { readDeveloperKeys } from '../../../features/account/developer-keys-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Answer, Store } from '../store';
+import { readTold } from './telling';
 
 /** One read of the person's own: what it says now, and "look again". */
 export interface Own<T> {
@@ -59,6 +60,7 @@ export function createReads(own: MakeOwn, api: () => ApiClient, userId: () => st
     wait: own('freeze-wait', (signal) => api().call(IDENTITY_SELF_FREEZE_MANAGE_WAIT, undefined, { signal }), SLOW_MS, why('The wait')),
     broken: own('broken', (signal) => api().call(IDENTITY_ACCOUNT_COMPROMISED_MINE, undefined, { signal }), SLOW_MS, why('The list')),
     handle: own('handle', (signal) => api().call(IDENTITY_HANDLE_GET, undefined, { signal }), SLOW_MS, why('Your name')),
+    told: own('told', (signal) => readTold(api(), signal), SLOW_MS, why('What we tell you')),
     keys: own('dev-keys', (signal) => readDeveloperKeys(api(), signal), SLOW_MS, why('Your keys')),
   };
 }

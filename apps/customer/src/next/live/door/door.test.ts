@@ -400,6 +400,22 @@ describe('the door', () => {
       expect(one.who()).toBeNull();
     });
 
+    // Catches: a card about losing a safeguard that makes up how long the wait is, or says nothing when our service has set none.
+    it('says how long the wait is before anybody begins it', async () => {
+      const limits = { requestMax: 3, windowSeconds: 3600, codeSeconds: 600 };
+      for (const [says, stands] of [
+        [() => yes({ ...limits, secondStepWaitSeconds: 259_200 }), { is: 'known', value: '3 days' }],
+        [() => yes({ ...limits, secondStepWaitSeconds: null }), { is: 'known', value: null }],
+        [() => LOST, { is: 'unknown' }],
+      ] as const) {
+        const one = door({ passwordResetLimits: says });
+        expect(one.removal.read()).toEqual({ is: 'loading' });
+        const over = one.removal.watch(() => undefined);
+        await vi.waitFor(() => expect(one.removal.read()).toMatchObject(stands));
+        over();
+      }
+    });
+
     // Catches: two letters to our support after an answer that was lost on the way.
     it('sends the same letter under the same key', async () => {
       const one = door({ guestCreate: () => LOST });

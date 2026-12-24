@@ -212,6 +212,7 @@ export function pastOf(
         realisedPnl: coin ? null : fill.made,
         filledAt: new Date(fill.atMs),
         ...(coin ? {} : { positionBefore: fill.before }),
+        ...(fill.liquidates ? { origin: 'liquidation' as const } : {}),
       },
     ];
   });

@@ -597,6 +597,8 @@ export interface UserVenueFill {
   readonly realisedPnl: Amount | null;
   readonly filledAt: Date;
   readonly positionBefore?: Amount;
+  /** The venue itself closed this account's position with it, and says so on the fill. It lists only its newest orders, so theirs may be gone. */
+  readonly origin?: 'liquidation';
 }
 
 export interface UserVenueOrder {
