@@ -229,7 +229,8 @@ function useSlices(): readonly Slice[] {
     for (const x of p.stuck)
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: STUCK[x.why] ?? 'Kept back',
+        // a place of which nothing can leave is one part, under its own name
+        name: STUCK[x.why] ?? (Number(p.mayLeave) ? 'Kept back' : FREE[p.where]),
         amount: x.amount,
         is: 'held',
         words: x.words,
