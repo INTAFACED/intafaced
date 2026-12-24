@@ -29,12 +29,14 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
   };
   await signUpInBrowser(page, who);
   expect(devices()).toBe(0);
-  const fresh = await browser.newPage();
+  const device = await browser.newContext();
+  await device.clearCookies();
+  const fresh = await device.newPage();
   try {
     await fresh.goto('/login?redirect=/home');
     await expectFront(fresh, 'next');
     await fresh.getByRole('button', { name: 'Password', exact: true }).click(wait);
-    await fresh.getByLabel('Email, phone or handle', { exact: true }).fill(who.email);
+    await fresh.getByLabel('Email, phone or handle', { exact: true }).fill(who.handle);
     await fresh.getByLabel('Password', { exact: true }).fill(who.password);
     await fresh.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(fresh.getByRole('heading', { name: 'New on this browser' })).toBeVisible(wait);
@@ -42,13 +44,13 @@ test('J-identity-06 #7 one notice in the account and one mail for each new devic
     await field.fill(await nextMailedCode(who.email, 0, 20_000, 'new-device-code'));
     await expectSignedIn(fresh, who);
   } finally {
-    await fresh.close();
+    await device.close();
   }
   await expect.poll(devices, wait).toBe(1);
   await account();
   await page.getByRole('button', { name: /Password.*Change/i }).click(wait);
-  await page.getByLabel('The one you have', { exact: true }).fill(who.password);
-  await page.getByLabel('The new one', { exact: true }).fill(value());
+  await page.getByLabel(/^The one you have/).fill(who.password);
+  await page.getByLabel(/^The new one/).fill(value());
   await page.getByRole('button', { name: 'Change it', exact: true }).click();
   await expect.poll(() => lines('password-changed').length, wait).toBe(1);
   expect(lines('password-changed').some((s) => s.includes('anti_phishing='))).toBe(false);
