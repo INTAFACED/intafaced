@@ -82,6 +82,7 @@ export function testRealMarket({ now = Date.now } = {}) {
   const coins = new Map([...OWN, ...STOCKS].map(([name, price]) => [name, { price, moved: [] }]));
   const sockets = new Set();
   let trades = 0;
+  let beats = 0;
 
   const ctx = (name) => {
     const price = text(coins.get(name).price);
@@ -106,7 +107,8 @@ export function testRealMarket({ now = Date.now } = {}) {
   ];
   const book = (coin, step = stepOf(coins.get(coin).price)) => {
     const { price } = coins.get(coin);
-    const size = text(50_000 / price);
+    // The size breathes, because a book in which nothing moves is read as a stream that died.
+    const size = text((50_000 + 100 * (beats % 5)) / price);
     const side = (way) => Array.from({ length: 20 }, (_, i) => ({ px: text(price + way * (i + 1) * step), sz: size, n: 1 }));
     return { coin, time: now(), levels: [side(-1), side(1)] };
   };
@@ -178,13 +180,12 @@ export function testRealMarket({ now = Date.now } = {}) {
     const row = { coin, side, px, sz: text(20 / price), time: now(), tid: trades, users: ['0x1', '0x2'] };
     for (const { wanted, say } of sockets) if (wanted.has(JSON.stringify({ type: 'trades', coin }))) say('trades', [row]);
   };
-  let beats = 0;
   const beat = setInterval(() => {
     beats += 1;
     [...coins.keys()].forEach((coin, i) => {
       if (beats % (1 + Math.floor(i / 4)) === 0) trade(coin);
     });
-    if (beats % 2 === 0) for (const { wanted, tell } of sockets) for (const one of wanted.values()) if (one.type !== 'l2') tell(one);
+    if (beats % 2 === 0) for (const { wanted, tell } of sockets) wanted.forEach((one) => tell(one));
   }, 1_000);
   beat.unref();
 
