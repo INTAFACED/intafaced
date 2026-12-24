@@ -60,7 +60,7 @@ registerProcessHooks(
 const testAgeDoor = testAgeDoorOpen(process.env);
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
-  idle_timeout: 60,
+  idle_timeout: 30,
   ssl: env.DATABASE_SSL ? 'require' : false,
   connection: { search_path: 'support,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
@@ -392,7 +392,7 @@ sweepTimer.unref();
 const routingTimer = env.SUPPORT_ROUTING_SWEEP_SECONDS
   ? startSupportAdaptiveTimer({
       baseMs: env.SUPPORT_ROUTING_SWEEP_SECONDS * 1000,
-      maxIdleMs: Math.max(env.SUPPORT_ROUTING_SWEEP_SECONDS * 1000, 30_000),
+      maxIdleMs: Math.max(env.SUPPORT_ROUTING_SWEEP_SECONDS * 1000, 90_000),
       run: async () => (await routing.routeGroup()).length > 0,
       onError: (err) => app.log.error({ err }, 'routing sweep failed'),
     })

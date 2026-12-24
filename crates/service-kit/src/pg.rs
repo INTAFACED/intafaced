@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use postgres::{Client, NoTls};
 
-const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DbError(pub String);
