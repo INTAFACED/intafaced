@@ -13,11 +13,13 @@ import {
   isTriggerEntry,
   triggerChangeRule,
   venueClientOrderId,
+  type AccountCopyFrom,
   type AccountCopyMade,
   type AccountCopyUndo,
   type AccountCopyWanted,
   type AccountFound,
   type AsOf,
+  type BorrowedBook,
   type MaybeKnown,
   type PlaceUserOrderIntent,
   type PreparedVenueAction,
@@ -103,6 +105,7 @@ import {
   isWaiting,
   madeOf,
   moneyIn,
+  newAccount,
   settingOf,
   walkBook,
   type AccountState,
@@ -113,6 +116,7 @@ import {
 import type { ChainAccounts, WithdrawalEnd } from '@intafaced/venue-sim';
 import { AccountChange } from './change.js';
 import { coinOf, coinSymbol, COIN_UNIT, isOwnable } from './coins.js';
+import { BorrowedBooks, type BookReads } from './books.js';
 import { AccountCopies, type AddressReads, type Standing } from './copies.js';
 import { keptOf, writeCopy, type CopySource } from './copy.js';
 import {
@@ -141,7 +145,7 @@ export interface PracticeVenueOptions extends PracticeOptions {
   /** Where dollars come in from a wallet and go out to one, on a TEST chain. Null: none can. */
   readonly deposit?: UserVenueDepositRoute | null;
   /** Reads a public account of the real exchange, for whoever wants it as play money. Null: nobody can copy one here. */
-  readonly addresses?: AddressReads | null;
+  readonly addresses?: (AddressReads & BookReads) | null;
 }
 
 const DAY_MS = 86_400_000;
@@ -217,6 +221,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   private lastNonce = 0;
   private listing: AsOf<readonly UserVenueMarket[]> | null = null;
   private readonly copies: AccountCopies | null;
+  private readonly books: BorrowedBooks | null;
   private forgottenAt = 0;
 
   constructor(options: PracticeVenueOptions) {
@@ -252,6 +257,16 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       ...(this.paysOn ? { withdrawalChainId: this.paysOn.chainId, withdrawalNetworks: [this.paysOn] } : {}),
     };
     refuseTestVenueOutsideTest(this.venue, options.appEnv, options.betaPosture);
+    const nobody = (): AccountChange => new AccountChange(newAccount(0, '', this.clock()), this.clock());
+    const books = options.addresses
+      ? new BorrowedBooks(options.addresses, {
+          now: () => this.clock().getTime(),
+          ours: (address) => this.store.knows(address) || (this.copies?.pasted(address) ?? false),
+          look: (source) => this.writeCopy(nobody(), source),
+          warn: (message) => options.warn?.(message),
+        })
+      : null;
+    this.books = books;
     this.copies = options.addresses
       ? new AccountCopies(options.addresses, {
           now: () => this.clock().getTime(),
@@ -259,6 +274,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           look: (no, source) => this.writeCopy(this.successor(no), source),
           take: (standing, source, reading) => this.takeCopy(standing, source, reading),
           undo: (no, before) => this.goBack(no, before),
+          bookOf: (id) => books?.addressOf(id) ?? null,
           warn: (message) => options.warn?.(message),
         })
       : null;
@@ -1484,8 +1500,12 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.asOf(this.copying().view(this.of(account).owner));
   }
 
-  async readForCopy(account: UserVenueAccount, address: string): Promise<AsOf<UserVenueAccountCopy>> {
-    return this.asOf(this.copying().read(this.of(account).owner, address));
+  async readForCopy(account: UserVenueAccount, from: AccountCopyFrom): Promise<AsOf<UserVenueAccountCopy>> {
+    return this.asOf(this.copying().read(this.of(account).owner, from));
+  }
+
+  async borrowedBooks(): Promise<AsOf<readonly BorrowedBook[]>> {
+    return this.asOf(this.books?.list() ?? this.refuse('not_offered', 'no public account can be copied here'));
   }
 
   async copyAccount(account: UserVenueAccount, wanted: AccountCopyWanted): Promise<AsOf<UserVenueAccountCopy>> {

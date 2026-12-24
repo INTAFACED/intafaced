@@ -19,10 +19,11 @@ import {
 } from 'react';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import type { MarketId, Plug } from '../../plug.ts';
-import { sells } from '../columns/can.ts';
+import { leads, sells } from '../columns/can.ts';
 import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { baseOf, coinOf, idOf, known, pageAt, repairs, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from '../glass/asked.tsx';
+import { GoIs } from '../glass/read-told.tsx';
 import { Track } from '../glass/parts.tsx';
 import { DraftSum, MoneySum, WhatSum, whatIf } from '../glass/sums.tsx';
 import { turn } from '../glass/tuner.tsx';
@@ -236,13 +237,14 @@ export function Dock({
     cmd.clear();
     field.current?.blur();
   };
+  const goes = (to: Page): void => {
+    open(to, 99);
+    leave();
+  };
   const take = (r: Found | undefined): void => {
     if (told && r === on) {
       const to = leadsTo(told);
-      if (to) {
-        open(to[1], 99);
-        leave();
-      }
+      if (to) goes(to[1]);
       return;
     }
     if (move !== null && r === on) {
@@ -309,7 +311,9 @@ export function Dock({
             <div className="found-in" ref={list}>
               {told ? (
                 <Answer title={titleOf(told)} go={leadsTo(told)?.[0] ?? null} press={() => take(on)} foot={footOf(told)}>
-                  <ToldSum x={told} />
+                  <GoIs.Provider value={goes}>
+                    <ToldSum x={told} />
+                  </GoIs.Provider>
                 </Answer>
               ) : move !== null ? (
                 <Answer
@@ -467,7 +471,7 @@ function Ideas({ plug, say, go }: { plug: Plug; say(t: string): void; go(p: Page
   return (
     <>
       <div className="quick">
-        {PRESSES.map(([w, s, p]) => (
+        {PRESSES.filter(([, , p]) => leads(plug, p)).map(([w, s, p]) => (
           <button key={w} type="button" onPointerDown={(e) => e.preventDefault()} onClick={() => go(p)}>
             <Sign of={s} />
             {w}
@@ -555,7 +559,7 @@ function FoundRow({ r, on, press }: { r: Found; on: boolean; press(): void }): J
   return (
     <button
       type="button"
-      className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}`}
+      className={`fr${on ? ' on' : ''}${r.off ? ' off' : ''}${on && r.wait ? ' whole' : ''}`}
       onPointerDown={(e) => e.preventDefault()}
       onClick={press}
     >

@@ -1,4 +1,5 @@
 /** Home. The first column answers: what you have, whether you can leave it alone, what happened, what comes next. */
+import { leads } from './can.ts';
 import { numberWords } from './locale.ts';
 import { memo, type JSX } from 'react';
 import { add, cmp, mul, toPixel } from '../../base/dec.ts';
@@ -573,26 +574,30 @@ function Acts({ visitor }: { visitor: boolean }): JSX.Element {
       ['out', 'Withdraw', { k: 'shift', from: 'trading', to: 'wallet' }],
       ['buy', 'Buy a coin', { k: 'markets', buy: true }],
     ];
+  const plug = usePlug();
+  useKnown(plug.money?.ways);
   void visitor;
   return (
     <div className="acts">
-      {all.map(([id, w, page]) => (
-        <button
-          key={id}
-          type="button"
-          className={col.pick === `act:${id}` ? 'on' : ''}
-          data-row="to"
-          data-id={`act:${id}`}
-          {...(page.k === 'shift' ? { 'data-act': '' } : {})}
-          aria-current={col.pick === `act:${id}` || undefined}
-          onClick={(e) => {
-            e.currentTarget.focus({ preventScroll: true });
-            open(`act:${id}`, page, page.k === 'shift');
-          }}
-        >
-          {w}
-        </button>
-      ))}
+      {all
+        .filter(([, , page]) => leads(plug, page))
+        .map(([id, w, page]) => (
+          <button
+            key={id}
+            type="button"
+            className={col.pick === `act:${id}` ? 'on' : ''}
+            data-row="to"
+            data-id={`act:${id}`}
+            {...(page.k === 'shift' ? { 'data-act': '' } : {})}
+            aria-current={col.pick === `act:${id}` || undefined}
+            onClick={(e) => {
+              e.currentTarget.focus({ preventScroll: true });
+              open(`act:${id}`, page, page.k === 'shift');
+            }}
+          >
+            {w}
+          </button>
+        ))}
       <button type="button" data-row="press" onClick={() => h.desk()}>
         Desk
       </button>

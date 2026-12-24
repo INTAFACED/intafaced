@@ -210,15 +210,16 @@ function lastDay({ pnl, accountValue }: VenueAccountHistory): Account['today'] {
 export const account: Live<Account> = live(whose, (get) =>
   all([summary(get), heldPositions(get)], (now, positions) => {
     const day = historyOf(get, 'day');
-    const leaves = withdrawable(get, now);
+    const [leaves, worth] = [withdrawable(get, now), worthNow(now)];
+    const unread = [...(worth === null ? (['equity'] as const) : []), ...(leaves === null ? (['withdrawable'] as const) : [])];
     return {
-      equity: worthNow(now) ?? now.equity,
+      equity: worth ?? now.equity,
       free: now.free,
       withdrawable: leaves ?? '0',
       marginUsed: now.usedMargin,
       openProfit: str(sumOf(positions.map((one) => dec(one.unrealisedPnl) ?? ZERO))),
       today: has(day) ? lastDay(day.value) : null,
-      ...(leaves === null ? { unread: ['withdrawable'] as const } : {}),
+      ...(unread.length > 0 ? { unread } : {}),
     };
   }),
 );

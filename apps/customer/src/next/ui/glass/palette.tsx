@@ -7,7 +7,7 @@ import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore,
 import { UNSEEN } from '../../base/command/command.ts';
 import { Command, type Place, type Row as Found } from '../../base/command/index.ts';
 import type { Visit } from '../../base/house.ts';
-import { atStop, atStopNear, atTarget } from '../../base/exits.ts';
+import { stopOf, targetOf } from '../../base/exits.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -33,15 +33,16 @@ import {
 import { sentTo } from '../columns/called.tsx';
 import { baseOf, coinOf, futureOf, idOf, known, marketOf, needs, repairs, waitsFor, whereOf, pageAt, type Page } from '../columns/trail.ts';
 import { ToldSum, asked, endsHere, footOf, leadsTo, titleOf } from './asked.tsx';
+import { GoIs } from './read-told.tsx';
 import { Dot } from './money-form.tsx';
 import { Track } from './parts.tsx';
 import { Pane, useLens } from './pool.tsx';
 import { SmallOf } from './small.tsx';
 import { formsOf, namedIn, sense } from './stage-ask.ts';
-import { DraftSum, MoneySum, Pair, WhatSum, whatIf } from './sums.tsx';
+import { DraftSum, Makes, MoneySum, Pair, WhatSum, atMost, whatIf } from './sums.tsx';
 import { turn } from './tuner.tsx';
 import { WouldIs, wouldOf } from './would.ts';
-import { useKept, useOn } from '../columns/kept.ts';
+import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
 import './palette.css';
 
 export type Room = 'home' | 'markets' | 'money' | 'activity' | 'account';
@@ -578,6 +579,9 @@ function found(
   return forms.length ? out.filter((e) => e.key.startsWith('form') || !e.page || !opens.has(JSON.stringify(e.page))) : out;
 }
 
+/** What stays free between the card and the picture that answers, and how narrow the card may get before it lies over it after all. */
+const GAP = 14,
+  LEAST = 330;
 export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd: ReturnType<typeof useCommand> }): JSX.Element {
   const field = useRef<HTMLInputElement>(null),
     s = useSyncExternalStore(cmd.c.watch, cmd.c.read, cmd.c.read),
@@ -648,6 +652,17 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
     };
   }, [move, times]);
   const stays = useRef(false);
+  // On Home the answer to "what if everything falls 10%" stands in the picture itself, so the card ends where that side of it begins. Counted from
+  // the middle of the line, which stays where it is while the line grows.
+  const line = useRef<HTMLDivElement>(null),
+    [ends, setEnds] = useState<number | null>(null);
+  useOnLayout([move === null, s.open], () => {
+    const side = move === null ? null : document.querySelector('.home .line-if')?.getBoundingClientRect(),
+      box = line.current?.getBoundingClientRect();
+    if (!side || !box) return setEnds(null);
+    const past = side.left - GAP - (box.left + box.width / 2);
+    setEnds(past + Math.min(760, innerWidth * 0.44) / 2 >= LEAST ? past : null);
+  });
   const shut = (): void => {
     cmd.c.type('');
     cmd.c.close();
@@ -719,6 +734,9 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
         e.preventDefault();
         e.stopPropagation();
         choose(Math.max(0, Math.min(entries.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))));
+      } else if (e.key === 'Tab' && !e.shiftKey && document.querySelector('.palette .a-read button')) {
+        // the sentences of an answer are pressed too, so Tab goes on to them
+        return;
       } else if (e.key === 'Tab' && st.open) {
         e.preventDefault();
         if (st.ghost && !e.shiftKey) cmd.c.take();
@@ -752,7 +770,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
           }}
         />
       ) : null}
-      <div className={`palette${s.open ? ' open' : ''}`}>
+      <div className={`palette${s.open ? ' open' : ''}`} ref={line}>
         <Pane as="div" className="say" r={8} edge={15}>
           <label>
             <Sign of="find" />
@@ -788,9 +806,9 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
         </Pane>
         {s.open ? (
           <div
-            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}`}
+            className={`found sheet${answer ? ' answer' : entries.length < 9 ? ' few' : ''}${entries.length ? '' : ' none'}${ends === null ? '' : ' beside'}`}
             ref={lens.ref}
-            style={lens.style}
+            style={ends === null ? lens.style : { ...lens.style, right: `max(0px, calc(50% - ${ends}px))` }}
           >
             {lens.filter}
             {answer ? (
@@ -812,7 +830,7 @@ export function Palette({ plug, go, cmd }: { plug: Plug; go(p: Page): void; cmd:
                     </button>
                   )}
                 </div>
-                {on!.sum}
+                <GoIs.Provider value={to}>{on!.sum}</GoIs.Provider>
                 <div className="a-more">
                   <span>
                     {on!.foot !== undefined
@@ -1025,7 +1043,9 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
   useLive(plug.account);
   const v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
-    b = market ? baseOf(plug, market) : '';
+    b = market ? baseOf(plug, market) : '',
+    stop = stopOf(v),
+    target = targetOf(v);
   return (
     <div className="coin-look">
       <header>
@@ -1046,19 +1066,24 @@ function DraftLook({ draft, title }: { draft: Draft; title: string }): JSX.Eleme
             {cash(v.earns.amount, true)}
           </Pair>
         ) : null}
-        {v.exits?.stop ? (
-          <Pair name={`Stop at ${priced(m, v.exits.stop)}${atStopNear(v) ? ', at most' : ''}`} t={tone(atStop(v))}>
-            {cash(atStop(v), true)}
+        {stop.at ? (
+          <Pair name={`Stop at ${priced(m, stop.at)}${atMost(v) ? ', at most' : ''}`} t={tone(stop.most ?? v.bare?.stop)}>
+            <Makes of={stop.most} bare={v.bare?.stop} />
           </Pair>
         ) : null}
-        {atStopNear(v) ? (
-          <Pair name={`The same, filled at ${priced(m, v.price)}`} t={tone(atStopNear(v))}>
-            {cash(atStopNear(v), true)}
+        {stop.near ? (
+          <Pair name={`The same, filled at ${priced(m, v.price)}`} t={tone(stop.near)}>
+            {cash(stop.near, true)}
           </Pair>
         ) : null}
-        {v.exits?.target ? (
-          <Pair name={`Target at ${priced(m, v.exits.target)}`} t={tone(atTarget(v))}>
-            {cash(atTarget(v), true)}
+        {stop.whole ? (
+          <Pair name="The whole trade at its stops" t={tone(stop.whole)}>
+            {cash(stop.whole, true)}
+          </Pair>
+        ) : null}
+        {target.at && (target.makes !== null || !stop.whole) ? (
+          <Pair name={`Target at ${priced(m, target.at)}`} t={tone(target.makes ?? v.bare?.target)}>
+            <Makes of={target.makes} bare={v.bare?.target} />
           </Pair>
         ) : null}
         {v.fee ? <Pair name="Fee">{cash(v.fee)}</Pair> : null}

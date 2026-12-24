@@ -8,6 +8,7 @@
  * Whoever needs a field that is missing adds it here, optional, with a comment, and says so in the report. Nobody renames
  * or removes one alone: this file is the same in the app and in the design ground.
  */
+import type { CopyPart } from './plug/copy.ts';
 import type { MarketsPart } from './plug/markets.ts';
 import type { Money, Sums, Where } from './plug/money.ts';
 import type { PersonHere } from './plug/person.ts';
@@ -138,7 +139,7 @@ export interface Account {
   /** From outside and not yet here, or gone to somebody and not yet there: counted in no other figure here. Between own places it is in `everything`. */
   moving?: { in: Dec; out: Dec };
   /** The exchange didn't say it; the field then holds no answer. */
-  unread?: readonly 'withdrawable'[];
+  unread?: readonly ('withdrawable' | 'equity')[];
   /** All that lies in the trading account, its coins too: the same figure as `money.places` has for trading. Null until it is known; not there where nobody counts it. */
   inTrading?: Dec | null;
   /** Only where the exchange keeps the dollars that buy coins apart from those behind futures, which `equity` and `free` count: how many there are, and how many can buy. */
@@ -617,6 +618,8 @@ export interface Preview {
   /** The whole position, also what was there before this order. Where its stops close only a part of it (`stops`), only that part. */
   ifStop: Dec | null;
   ifTarget: Dec | null;
+  /** Only while the exchange's fee isn't known yet, for an order that opens a trade: what the move of the price alone makes there. Say "before fees" beside it. */
+  bare?: { stop: Dec | null; target: Dec | null };
   /** The stop and the target that stand on the position afterwards; null inside: there is none. Null: no position is left. `ifStop` and
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
@@ -632,6 +635,8 @@ export interface Preview {
    * `why` says what keeps it from standing there, and without `why` it is an offer.
    */
   cover?: { stop: Dec; adds: Dec; was: 'all' | 'part'; taken: boolean; why?: string };
+  /** Only when it adds to a position: the stop and the target of this order alone. `exits` names the ones that are met first, also older ones. */
+  ownAt?: { stop: Dec | null; target: Dec | null };
   /** Only when it adds to a position: what this order alone makes or loses at the stop, both of its fees included. */
   ownIfStop?: Dec | null;
   ownIfTarget?: Dec | null;
@@ -954,6 +959,8 @@ export interface Plug {
   person?: PersonHere;
   /** What the person has, what may leave and what is on its way: `plug/money.ts`. */
   money?: Money;
+  /** A public account of the real exchange as their play money: `plug/copy.ts`. Absent where nothing can be copied. */
+  copy?: CopyPart;
   /** The journal, a person's own rules, agents, help and status: `plug/rest.ts`. Help is there; each other part is absent where it can't be done. */
   rest?: Pick<Rest, 'find' | 'told' | 'asks'> & Partial<Rest>;
   /** Practice only: forget everything this person did and begin again. */

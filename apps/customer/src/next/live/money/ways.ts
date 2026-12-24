@@ -26,6 +26,7 @@ export interface WaysIn {
   readonly into: { readonly chainId: number; readonly fee: Dec | null } | null;
 }
 const CENT = dec('0.01')!;
+const PLAY: Way['off'] = { words: 'It is play money. It can’t leave.', until: null, closed: true };
 const NEVER_BACK = 'You can’t undo it.';
 const of = (value: Dec | null | undefined): Scaled => dec(value) ?? ZERO;
 const off = (words: string | null): Way['off'] => (words === null ? null : { words, until: null });
@@ -35,6 +36,9 @@ function short(where: Where, asset: string, most: Scaled, least: Scaled | null):
   if (most <= ZERO) return `No ${asset} in ${place[where]} can leave now.`;
   return least !== null && most < least ? `It takes at least ${str(least)} ${asset}, and ${place[where]} has less.` : null;
 }
+
+/** A wallet with nothing in it stays so until something comes in. */
+const empty = (most: Scaled, why: Way['off']): Way['off'] => (why && most <= ZERO ? { ...why, closed: true } : why);
 
 export function waysOf(all: WaysIn): Way[] {
   const out: Way[] = [];
@@ -108,7 +112,7 @@ export function waysOf(all: WaysIn): Way[] {
         takes: door.arrivalSeconds ?? null,
         needs: ['signature'],
         legs: 1,
-        off: off(short('wallet', coin, most, dec(door.minimum)) ?? dry),
+        off: empty(most, off(short('wallet', coin, most, dec(door.minimum)) ?? dry)),
         network: net.name,
         dangers: dangersOf(door),
       });
@@ -137,7 +141,6 @@ export function waysOf(all: WaysIn): Way[] {
   const [terms, may] = [has(all.terms) ? all.terms.value : null, dec(all.leaves)];
   const ways = withdrawWays(terms);
   const whyNot = (least: Scaled | null): string | null => {
-    if (all.stays) return 'It is play money. It can’t leave.';
     return may === null ? 'What may leave your trading account can’t be read right now.' : short('trading', dollar, may, least);
   };
   for (const way of ways) {
@@ -156,7 +159,7 @@ export function waysOf(all: WaysIn): Way[] {
       takes: way.arrivalSeconds,
       needs: ['code', 'signature'],
       legs: 1,
-      off: off(whyNot(least)),
+      off: all.stays ? PLAY : off(whyNot(least)),
       ...(network ? { network } : {}),
       dangers: [],
     });
@@ -188,7 +191,7 @@ export function waysOf(all: WaysIn): Way[] {
       takes: there.arrivalSeconds,
       needs: ['code', 'signature'],
       legs: 1,
-      off: off(whyNot(least)),
+      off: all.stays ? PLAY : off(whyNot(least)),
       ...(onto ? { network: onto } : {}),
       dangers: [],
     });

@@ -8,8 +8,10 @@ import {
   openLine,
   platformFetch,
   platformSocket,
+  marketMessage,
   readAddress,
   streamMessage,
+  tradersOf,
   weightOf,
   type AccountNews,
   type AddressFetch,
@@ -36,6 +38,7 @@ export interface AddressReaderOptions {
 }
 
 /** When an account isn't there after this long, the exchange doesn't answer. */
+const TRADERS_MS = 10_000;
 const SILENT_MS = 8_000;
 /** An account that trades all the time never says the same twice: from here on its last reading counts. */
 const AGREE_MS = 3_000;
@@ -171,6 +174,24 @@ export class AddressReader {
 
   role(address: string): Promise<RealRole> {
     return this.parsed(this.ask({ of: 'role', address }), read.roleOf);
+  }
+
+  /** Who trades one of these markets in the next seconds, each once, whoever trades least first: a machine trades all the time. */
+  async traders(coins: readonly string[]): Promise<readonly string[]> {
+    const many = new Map<string, number>();
+    const socket = openLine(this.options.connect ?? platformSocket);
+    await new Promise<void>((done) => {
+      const over = setTimeout(done, TRADERS_MS);
+      socket.onopen = () => coins.forEach((coin) => socket.send(marketMessage('subscribe', { of: 'trades', coin })));
+      socket.onmessage = ({ data }) => tradersOf(data).forEach((one) => many.set(one, (many.get(one) ?? 0) + 1));
+      socket.onclose = () => {
+        clearTimeout(over);
+        done();
+      };
+    });
+    socket.onclose = null;
+    socket.close();
+    return [...many].sort(([, a], [, b]) => a - b).map(([address]) => address);
   }
 
   /** The other accounts of the same person. Their money is in none of this one's figures. */

@@ -18,6 +18,8 @@ export interface Booked {
   /** Above zero is paid. */
   readonly fees: Scaled;
   readonly by: ReadonlyMap<MarketId, Scaled>;
+  /** What it cost to move money, which no trade paid: Activity has it among the fees. */
+  readonly moving: Scaled;
 }
 export interface Past {
   /** By the time they closed, the first one first. */
@@ -27,7 +29,7 @@ export interface Past {
 }
 /**
  * `stake`: what it is about in money, above zero, measured against all that their trades won and lost. `theme`: two of one theme say the same thing
- * twice. `good`: it earned them money.
+ * twice. `good`: it is good news and nothing else.
  */
 export interface Found extends Finding {
   readonly stake: Scaled;
@@ -117,7 +119,7 @@ const costs: Kind = (past) => {
     id: 'costs',
     theme: 'costs',
     words: say.costsWords({ made, fees, funding, left }),
-    how: say.HOW.booked,
+    how: say.bookedHow(booked.moving),
     figures: [usd('Made before costs', made), usd('Fees', -fees), usd('Funding', funding), usd('Left', left)],
     good: false,
     sure: 'counted',
@@ -137,7 +139,7 @@ const quick: Kind = (past) => {
       how: compared(past, group),
       figures: [usd('Before fees', before), usd('After fees', after), many('Trades', group.length)],
       good: false,
-      sure: 'pattern',
+      sure: 'counted',
       stake: sub(before, after),
       trades: group,
     });
@@ -200,7 +202,7 @@ const carries: Kind = (past) => {
     how: say.HOW.booked,
     figures: [usd(coin, top.sum, top.market), usd('Everything else', rest)],
     market: top.market,
-    good: true,
+    good: rest >= ZERO,
     sure: 'counted',
     stake: top.sum,
     trades: top.facts,
@@ -490,9 +492,9 @@ const added: Kind = (past) => {
   const result = resultOf(group);
   const rest = sub(resultOf(past.facts), result);
   if (!steady(group, 'lost', 12, 6)) return null;
-  // said beside the rest only where they are clearly worse than the rest
-  if (won * 2 <= group.length && (rest <= ZERO || apart(shares(group), shares(past.facts.filter((one) => one.behind < 0.25))) > -1.6))
-    return null;
+  // somebody who wins often and loses large loses with any trades one picks: these have to be clearly worse than the rest
+  const others = past.facts.filter((one) => one.behind < 0.25);
+  if (apart(shares(group), shares(others)) > -1.6 || (won * 2 <= group.length && rest <= ZERO)) return null;
   return found(past, {
     id: 'added while behind',
     theme: 'size',
@@ -598,7 +600,7 @@ const fewWins: Kind = (past) => {
     words: say.fewWinsWords({ many: k, won: sum, without }),
     how: closed(past),
     figures: [usd('The largest wins', sum), usd('Everything', left), usd('Without them', without)],
-    good: true,
+    good: false,
     sure: 'counted',
     stake: sum,
     trades: sorted.slice(0, k),

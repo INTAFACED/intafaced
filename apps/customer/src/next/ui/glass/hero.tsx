@@ -5,9 +5,10 @@
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, div, sign, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
-import type { Account, Dec, Plug, Point } from '../../plug.ts';
+import { totalOf } from '../../base/total.ts';
+import type { Dec, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { SOME, Why, useGap, useHad, useLeftOut, useWhy } from '../columns/state.tsx';
+import { SOME, Why, useGap, useHad, useLeftOut, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -31,7 +32,6 @@ export const SPANS: readonly (readonly [Span, string])[] = [
 /** Beside the right half stand the dollars it goes by. */
 const END = 60;
 
-const all = (a: Account): Dec => a.everything ?? a.equity;
 export function Hero({ children }: { children?: React.ReactNode }): JSX.Element {
   const times = useContext(HouseIs).times!,
     span = useSyncExternalStore(times.line.watch, () => times.line.span),
@@ -51,15 +51,15 @@ export function Hero({ children }: { children?: React.ReactNode }): JSX.Element 
 function Total({ span }: { span: Span }): JSX.Element {
   const plug = usePlug(),
     seen = seenOf(plug),
-    k = usePart(seen.account, all),
+    k = usePart(seen.account, totalOf),
     whole_ = known(usePart(seen.account, (a) => a.everything !== undefined)),
-    /** Trading is read first. One place's money never stands here as the sum of all while the others are still being read. */
-    part = usePart(plug.holdings, () => true).is === 'loading' && whole_ === false,
+    part = usePartOnly(),
     has = 'value' in k && !part ? k.value : null,
     at = useHead(),
     then = useWould((t) => t.total),
     why = useWhy('Your account', plug.account, plug.holdings),
-    out = useLeftOut(),
+    left = useLeftOut(),
+    out = whole_ === false ? null : left,
     had = useHad(),
     gap = useGap(plug.account),
     [whole, cents] = (has === null ? gap : cash(then ? add(has, then) : has)).split('.');
@@ -145,7 +145,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
   const step = useRef(4),
     stood = useRef<number | null>(null),
     k = usePart(seenOf(plug).account, (a) => {
-      const v = Number(all(a));
+      const v = toPixel(totalOf(a) ?? '0');
       return stood.current !== null && Math.abs(v - stood.current) < step.current ? stood.current : (stood.current = v);
     }),
     total = 'value' in k ? k.value : null;
@@ -344,7 +344,7 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
               {note}
             </span>
           ) : null}
-          <span className="line-word" style={{ left: x0 }}>
+          <span className="line-word line-if" style={{ left: x0 }}>
             If every price moves
           </span>
           <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />

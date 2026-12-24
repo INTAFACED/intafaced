@@ -280,6 +280,7 @@ export class Command {
       ...(r?.rules ? [r.rules] : []),
       ...(m ? [m.moves] : []),
       ...(plug.waits ? [plug.waits] : []),
+      ...(plug.copy ? [plug.copy.now] : []),
       plug.markets,
       plug.positions,
       plug.orders,
