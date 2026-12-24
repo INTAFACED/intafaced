@@ -1,7 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { recoverAddress, type Hex } from 'viem';
-import { z } from 'zod';
 
 export type RecoverSigner = (hash: Hex, signature: Hex) => Promise<string>;
 
@@ -9,9 +8,30 @@ export const recoverInThread: RecoverSigner = async (hash, signature) => (await 
 
 const WORKER_ROLE = 'trade.signer-recovery';
 
-const job = z.object({ id: z.number(), hash: z.string(), signature: z.string() });
-const answer = z.union([z.object({ id: z.number(), address: z.string() }), z.object({ id: z.number(), refused: z.string() })]);
 const isHex = (value: string): value is Hex => value.startsWith('0x');
+
+function parseJob(message: unknown): { id: number; hash: string; signature: string } | null {
+  if (typeof message !== 'object' || message === null) return null;
+  const id: unknown = Reflect.get(message, 'id');
+  const hash: unknown = Reflect.get(message, 'hash');
+  const signature: unknown = Reflect.get(message, 'signature');
+  return typeof id === 'number' && typeof hash === 'string' && typeof signature === 'string' ? { id, hash, signature } : null;
+}
+
+function parseAnswer(message: unknown): { id: number; address: string } | { id: number; refused: string } | null {
+  if (typeof message !== 'object' || message === null) return null;
+  const id: unknown = Reflect.get(message, 'id');
+  if (typeof id !== 'number') return null;
+  const address: unknown = Reflect.get(message, 'address');
+  if (typeof address === 'string') return { id, address };
+  const refused: unknown = Reflect.get(message, 'refused');
+  if (typeof refused === 'string') return { id, refused };
+  return null;
+}
+
+function hasWorkerRole(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && Reflect.get(data, 'role') === WORKER_ROLE;
+}
 
 class RecoveryRefused extends Error {}
 
@@ -105,13 +125,13 @@ class RecoveryThread {
     const worker = this.opts.start();
     worker.unref();
     worker.on('message', (message: unknown) => {
-      const parsed = answer.safeParse(message);
-      if (!parsed.success) return;
+      const parsed = parseAnswer(message);
+      if (!parsed) return;
       this.isLate = false;
-      const pending = this.taken(parsed.data.id);
+      const pending = this.taken(parsed.id);
       if (!pending) return;
-      if ('address' in parsed.data) pending.resolve(parsed.data.address);
-      else pending.reject(new RecoveryRefused(parsed.data.refused));
+      if ('address' in parsed) pending.resolve(parsed.address);
+      else pending.reject(new RecoveryRefused(parsed.refused));
     });
     worker.on('error', () => this.recoverHere(worker));
     worker.on('exit', () => this.recoverHere(worker));
@@ -159,9 +179,9 @@ function serveRecovery(): void {
   const port = parentPort;
   if (!port) return;
   port.on('message', (message: unknown) => {
-    const parsed = job.safeParse(message);
-    if (!parsed.success) return;
-    const { id, hash, signature } = parsed.data;
+    const parsed = parseJob(message);
+    if (!parsed) return;
+    const { id, hash, signature } = parsed;
     if (!isHex(hash) || !isHex(signature)) {
       port.postMessage({ id, refused: 'not hex' });
       return;
@@ -173,4 +193,4 @@ function serveRecovery(): void {
   });
 }
 
-if (!isMainThread && z.object({ role: z.literal(WORKER_ROLE) }).safeParse(workerData).success) serveRecovery();
+if (!isMainThread && hasWorkerRole(workerData)) serveRecovery();

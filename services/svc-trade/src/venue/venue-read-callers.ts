@@ -18,21 +18,26 @@ export interface VenueReadsMinute {
 
 export class VenueReadCallers {
   private current: { startMs: number; byCaller: Map<string, Map<string, number>> } | null = null;
+  private readonly captureStacks: boolean;
 
   constructor(
     private readonly now: () => Date,
     private readonly emit: (minute: VenueReadsMinute) => void,
-  ) {}
+    options: { readonly captureStacks?: boolean } = {},
+  ) {
+    this.captureStacks = options.captureStacks ?? false;
+  }
 
   readonly onRead = (path: string): void => this.count(path);
 
-  count(read: string, stack: string | undefined = callStack()): void {
+  count(read: string, stack?: string): void {
     const startMs = Math.floor(this.now().getTime() / 60_000) * 60_000;
     if (this.current === null || this.current.startMs !== startMs) {
       if (this.current !== null) this.emit(summary(this.current));
       this.current = { startMs, byCaller: new Map() };
     }
-    const caller = readCaller(stack);
+    const resolvedStack = stack !== undefined ? stack : this.captureStacks ? callStack() : undefined;
+    const caller = resolvedStack !== undefined ? readCaller(resolvedStack) : 'all';
     const row = this.current.byCaller.get(caller) ?? new Map<string, number>();
     row.set(read, (row.get(read) ?? 0) + 1);
     this.current.byCaller.set(caller, row);
