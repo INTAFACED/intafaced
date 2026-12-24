@@ -11,6 +11,7 @@ import { arrives } from '../columns/sure.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { forced } from '../../base/if-moved.ts';
 import { dollars } from '../sheet/figures.ts';
+import { useCounted } from '../columns/state.tsx';
 import { ifAll, readNow, type If } from '../sheet/rows.ts';
 
 const AT: Record<Where, string> = { wallet: 'in your wallet', trading: 'in trading', spending: 'to spend' };
@@ -143,7 +144,9 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     owns = known((plug.seen ?? plug).holdings.read())?.filter((h) => h.asset !== 'USDC'),
     // A coin without a price now isn't in the sum. Before any of it is read there is no sum, and never a nought.
     bare = owns?.filter((h) => h.value === null) ?? [],
-    unread = !owns || (bare.length > 0 && bare.length === owns.length),
+    counted = useCounted(),
+    unread = counted !== 'all' || !owns || (bare.length > 0 && bare.length === owns.length),
+    wait = counted === 'unread' ? 'Can’t be read now' : 'Reading…',
     x = ifAll(plug, readNow(plug), move),
     of = (e: string): string =>
       x.ends
@@ -162,13 +165,13 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   return (
     <dl className="a-sum">
       <Pair name="Everything, before fees" t={unread ? '' : tone(String(all))}>
-        {unread ? 'Reading…' : sum(all)}
+        {unread ? wait : sum(all)}
       </Pair>
-      <Pair name="Your trades" t={tone(String(trades))}>
-        {sum(trades)}
+      <Pair name="Your trades" t={counted === 'all' ? tone(String(trades)) : ''}>
+        {counted === 'all' ? sum(trades) : wait}
       </Pair>
       <Pair name="Your coins" t={unread ? '' : tone(String(all - trades))}>
-        {unread ? 'Reading…' : sum(all - trades)}
+        {unread ? wait : sum(all - trades)}
       </Pair>
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name="End at their stop">{stops}</Pair> : null}

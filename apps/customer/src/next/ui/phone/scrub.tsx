@@ -4,7 +4,7 @@
  * straight on the liquid, from one edge of the phone to the other, with no pane around it: it is what this page is about. Everything under it
  * follows the thumb: each trade slides to where it stood, or to where it would end.
  */
-import { SOME, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { add, cmp, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -83,8 +83,10 @@ export function Scrub(): JSX.Element {
   const coins = known(usePart(seenOf(plug).holdings, (h) => h.some((x) => x.asset !== 'USDC' && cmp(x.amount, '0') > 0))),
     trades = known(usePart(plug.positions, (p) => p.length > 0)),
     asked = useWould((t) => t.total) !== null,
-    moves_ = coins !== false || trades !== false || asked,
-    H = moves_ && !lost ? HIGH : LOW;
+    some = coins !== false || trades !== false || asked,
+    // The right side is a sum of everything, so it waits until everything is there. The page keeps its height meanwhile.
+    moves_ = some && useCounted() === 'all',
+    H = some && !lost ? HIGH : LOW;
   const box = useRef<HTMLDivElement>(null),
     ink = useRef<HTMLCanvasElement>(null),
     [w, setW] = useState(0),
@@ -429,7 +431,7 @@ export function Scrub(): JSX.Element {
     };
   }, []);
   const x = xOf(m);
-  const cur = m.is === 'if' && total !== null ? ifAll(plug, readNow(plug), m.move) : null;
+  const cur = m.is === 'if' && moves_ && total !== null ? ifAll(plug, readNow(plug), m.move) : null;
   /** The height of the drawn line there, also between two of its points. */
   const onLine = (move: number): number => {
     const at = ((move + REACH) / (2 * REACH)) * 40,
@@ -511,7 +513,9 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
     bent = useWould((t) => t.bend);
   // Worked out from the prices of this very moment, as the answer under a typed "what if" is: one sum, and the two never differ.
   useKnown(m.is === 'if' ? plug.account : undefined);
-  const change = m.is === 'if' && total !== null ? ifAll(plug, readNow(plug), m.move).change + (bent?.(m.move) ?? 0) : null;
+  const counted = useCounted();
+  const change =
+    m.is === 'if' && counted === 'all' && total !== null ? ifAll(plug, readNow(plug), m.move).change + (bent?.(m.move) ?? 0) : null;
   const [was = null, made = null, added = null] =
     useAt((t) => {
       const v = t.whole(),
@@ -533,7 +537,9 @@ function Words({ m, span, leave }: { m: Moment; span: Span; leave(): void }): JS
             ? 'Not known'
             : dollars(was, 0)
           : total === null || change === null
-            ? gap
+            ? counted === 'unread'
+              ? 'Not known'
+              : gap
             : dollars(total + change, 0),
     up = (v: number): string => (v >= 0 ? 'up' : 'down');
   const more = soon ? (

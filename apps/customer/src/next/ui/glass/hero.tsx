@@ -8,7 +8,7 @@ import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
 import type { Dec, Event, Plug, Point } from '../../plug.ts';
 import { HouseIs, cash, everyTrade, marketsBy, pct, priced, seenOf, tone, usePlug, useSize } from '../columns/kit.tsx';
-import { SOME, Why, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
+import { SOME, Why, useCounted, useGap, useHad, useLeftOut, useNoLine, usePartOnly, useWhy } from '../columns/state.tsx';
 import { useAt, useHead, type Times } from '../columns/times.tsx';
 import { known } from '../columns/trail.ts';
 import { dollars } from '../sheet/figures.ts';
@@ -18,7 +18,7 @@ import { FOOT, GAP, TOP, drawLeft, drawRight, even, gutOf, pen, scaleOf, type Be
 import { useLean } from './lean.ts';
 import { Lens } from './parts.tsx';
 import { fits, notYet, useGain, useSpans } from './reach.ts';
-import { useLook } from './tone.ts';
+import { tint, useLook } from './tone.ts';
 import { useWould } from './would.ts';
 import { useKept, useOn, useOnLayout } from '../columns/kept.ts';
 import { useOutside } from '../columns/outside.ts';
@@ -156,7 +156,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       p.map((x) => x.market + x.side + x.size + (x.stop?.trigger ?? '') + (x.target?.trigger ?? '')).join(),
     ),
     lie = usePart(seenOf(plug).holdings, (h) => h.map((x) => x.asset + (x.asset === 'USDC' ? '' : x.amount)).join()),
-    base = useRef(0);
+    base = useRef(0),
+    counted = useCounted();
   if (total !== null && Math.abs(total / (base.current || 1) - 1) > 0.0005) base.current = total;
   // Who has been here for five weeks sees five weeks across the whole picture, not a tenth of a year.
   const ms = useMemo(() => fits(points, spanOf(span).ms), [points, span]),
@@ -214,9 +215,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     };
   // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
   const right = useKept(
-    [w > 0, plug, total === null, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
+    [w > 0, plug, total === null, counted, base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
     () => {
-      if (!w || total === null) return null;
+      if (!w || total === null || counted !== 'all') return null;
       const n = readNow(plug),
         stops = [...n.positions.values()].flatMap((p) =>
           (
@@ -251,9 +252,9 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     fresh.current = true;
     if (span === 'week' && first.t > Date.now() - 1.6 * 86_400_000) times.line.reach('day');
   });
-  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, turn, l, marks, gut], () => {
+  useOnLayout([w, h, total, past, plug, devicePixelRatio, inked, right, counted, turn, l, marks, gut], () => {
     const cv = ink.current;
-    if (!cv || !w || h < 60 || total === null || !right) return;
+    if (!cv || !w || h < 60 || total === null) return;
     const k = devicePixelRatio || 1,
       W = Math.round(w * k),
       H = Math.round(h * k);
@@ -263,14 +264,25 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
     g.setTransform(k, 0, 0, k, 0, 0);
     g.clearRect(0, 0, w, h);
     (g as { fontVariantNumeric?: string }).fontVariantNumeric = 'tabular-nums';
-    const bent = right.flat.map((x) => ({ move: x.move, change: x.change + leans(x.move) })),
-      leaning = bent.some((x, i) => Math.abs(x.change - right.flat[i]!.change) > 0.5),
-      s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...right.flat] : right.flat, h)),
+    const flat = right?.flat ?? [],
+      bent = flat.map((x) => ({ move: x.move, change: x.change + leans(x.move) })),
+      leaning = bent.some((x, i) => Math.abs(x.change - flat[i]!.change) > 0.5),
+      s = (scale.current = scaleOf(past, total, leaning ? [...bent, ...flat] : flat, h)),
       p = pen(g, k, h),
       now = Date.now();
     step.current = Math.max(0.01, ((s.hi - s.lo) / Math.max(1, bottom - TOP - 8)) * 0.5);
     drawLeft(p, { pts: past, from: now - ms, now, gut, nowX: then, marks }, s, total);
-    drawRight(p, { flat: right.flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
+    if (right) drawRight(p, { flat, bent: leaning ? bent : null, stops: right.stops, x0, x1, edge: w }, s);
+    else {
+      g.font = '500 11px Glass, sans-serif';
+      g.textAlign = 'left';
+      g.fillStyle = tint('t3', 0.58);
+      g.fillText(
+        counted === 'reading' ? 'Reading your trades…' : 'Your trades can’t be read right now, so this isn’t known.',
+        x0,
+        s.mid - 12,
+      );
+    }
     shape.current++;
   });
   const x = xOf(m),

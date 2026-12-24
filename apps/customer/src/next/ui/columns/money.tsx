@@ -119,8 +119,8 @@ export function Everything(): JSX.Element {
       {line('It was', START, true, ['You have now', (t) => money(t.engine.now.all)])}
       {Number(c.deposits) ? line('You added', (x) => x.deposits, false, ['Your dollars', () => ['stay', 'old']]) : null}
       {Number(c.withdrawals) ? line('You took out', (x) => x.withdrawals) : null}
-      {line('Your coins', (x) => x.coins, false, ['Your coins', (t) => money((t.ahead?.change ?? 0) - (t.ahead?.trades ?? 0), true)])}
-      {line('Your trades', (x) => x.trading, false, ['Your trades, stops inside', (t) => money(t.ahead?.trades ?? 0, true)])}
+      {line('Your coins', (x) => x.coins, false, ['Your coins', (t) => money(t.ahead && t.ahead.change - t.ahead.trades, true)])}
+      {line('Your trades', (x) => x.trading, false, ['Your trades, stops inside', (t) => money(t.ahead && t.ahead.trades, true)])}
       {line('Funding', (x) => x.funding, false, ['Stops reached', (t) => ended(t, 'stop')])}
       {line('Fees', (x) => x.fees, false, ['Targets reached', (t) => ended(t, 'target')])}
       {line('It is', END, true, ['It would be', (t) => money(t.whole())])}

@@ -5,6 +5,7 @@ import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
 import { cash, day, hour, seenOf, tone, useKnown, usePlug } from './kit.tsx';
+import { countedOf, type Counted } from '../sheet/rows.ts';
 import { useKept } from './kept.ts';
 import { known } from './trail.ts';
 
@@ -63,6 +64,15 @@ export function summed(of: readonly { effect: Dec | null }[]): Dec | null {
 /** What a line did to everything somebody has, or that nobody knows it. */
 export const Did = ({ of }: { of: Dec | null }): JSX.Element =>
   of === null ? <span className="dim">not known</span> : <span className={tone(of)}>{cash(of, true)}</span>;
+/** `countedOf`, for a page that says what a move of every price would make. */
+export function useCounted(): Counted {
+  const plug = usePlug(),
+    watch = useKept([plug], () => (f: () => void) => {
+      const off = [plug.account, plug.positions, plug.holdings, plug.money?.gaps].map((l) => l && whileSeen(l.watch)(f));
+      return () => off.forEach((x) => x?.());
+    });
+  return useSyncExternalStore(watch, () => countedOf(plug));
+}
 /** What stands where a figure isn't there: dots while it is being read, and a dash once it is clear that nobody can say it now. */
 export function useGap(...of: readonly Source[]): '…' | '–' {
   const why = useWhy('It', ...of);
