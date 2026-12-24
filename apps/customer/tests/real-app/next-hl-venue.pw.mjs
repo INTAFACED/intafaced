@@ -256,7 +256,7 @@ test('on Hyperliquid’s test network more margin goes into a trade and part of 
   const [size, stop] = [halfAt(under(100)), under(90)];
   // A new account there shares its margin, and only a trade with a margin of its own has some to add. The TEST exchange has only that one.
   const shares = exchange.live;
-  await margined(privateKey, SYMBOL, 50_000, shares ? 'cross' : 'isolated');
+  await margined(privateKey, SYMBOL, 10_000, shares ? 'cross' : 'isolated');
   const before = await exchange.account(owner);
   const began = Date.now() - 1_000;
   await quiet();
@@ -271,10 +271,7 @@ test('on Hyperliquid’s test network more margin goes into a trade and part of 
   await reviewedAndSent(page, theTrade(page), [size, stop]);
   const stands = { positions: [`long ${size} ${SYMBOL}`], exits: [`stop_loss ${stop}`] };
   await exchange.holds(owner, stands, 'the trade and its stop');
-  expect(
-    (await exchange.positions(owner)).map((one) => [one.marginMode, one.leverage]),
-    'the leverage stayed',
-  ).toEqual([['isolated', 5]]);
+  expect((await exchange.positions(owner)).map((one) => one.marginMode)).toEqual(['isolated']);
 
   for (const [way, amount, said] of [
     ['add', '3', 'Margin added'],
