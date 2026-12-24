@@ -14,7 +14,8 @@ async function out(page) {
   await expect(page.getByText('Sign in to see it.', { exact: true }).first()).toBeVisible(wait);
   await page.goto('/uc/account');
   await expectFront(page, 'next');
-  await expect(page.getByRole('heading', { name: 'Nobody is signed in here' })).toBeVisible(wait);
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible(wait);
+  await expect(page.getByRole('textbox', { name: 'Email, phone or handle', exact: true })).toBeVisible(wait);
   await expect(button(page, /^Signed out by itself/)).toHaveCount(0);
 }
 // Catches an idle value that is saved but ignored, or removing the newest browser when four sign in.
