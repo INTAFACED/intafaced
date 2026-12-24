@@ -14,6 +14,10 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     inventory?: RouteDeclaration;
     venueLane?: RequestLane;
+    /** What this read answers about a wallet nobody here has connected yet: only what is true of any wallet. */
+    beforeConnecting?: (owner: string) => Promise<unknown>;
+    /** Whether this call takes back an order or a permission. A person may do that on an account they signed for before. */
+    takesBack?: (body: unknown) => boolean;
   }
 }
 

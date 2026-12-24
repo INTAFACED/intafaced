@@ -2,8 +2,9 @@
  * The one rule of this product: what you pick opens beside the thing you picked it in. A trail is the row of pages from Home to where you
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
-import { plain as bare } from '../../base/dec.ts';
+import { plain as bare, toPixel } from '../../base/dec.ts';
 import { isLeft } from './left.ts';
+import { dateWords, numberWords } from './locale.ts';
 import type { Visit } from '../../base/house.ts';
 import type { Dec, Draft, Known, MarketId, Outcome, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -46,7 +47,8 @@ export type Page =
   | { k: 'suremoney'; draft: MoneyDraft }
   | { k: 'suresell'; ask: SaleAsk }
   | { k: 'sold'; asset: string; amount: Dec; price: Dec; gets: Dec; fee: Dec; left: Dec; dollars: Dec; at: number }
-  | { k: 'done'; draft: Draft; out: Outcome; words: string };
+  /** `since`: when it was sent. What became of it later is told from then on. */
+  | { k: 'done'; draft: Draft; out: Outcome; words: string; since?: number };
 export interface Step {
   page: Page;
   pick: string | null;
@@ -144,6 +146,10 @@ export interface Need {
   market: MarketId | null;
   words: string;
   cost: Dec | null;
+  /** What has to fail before it costs that, after "up to $552.39". */
+  when?: string;
+  /** What pressing it leads to, in words. */
+  act: string;
   page: Page;
 }
 export function needs(plug: Plug): Need[] {
@@ -160,13 +166,23 @@ export function needs(plug: Plug): Need[] {
       d.kind === 'no stop'
         ? `${b} has no stop`
         : d.kind === 'near liquidation'
-          ? `${b} is close to liquidation`
+          ? d.far
+            ? `${b} is ${numberWords(toPixel(d.far) * 100, { maximumFractionDigits: 1 })}% from liquidation`
+            : `${b} is close to liquidation`
           : d.kind === 'late stop'
             ? `${b}: the stop comes too late`
             : d.kind === 'weekend'
-              ? `${b} may jump on Monday`
+              ? `${b} may jump ${d.until ? `on ${dateWords(d.until, { weekday: 'long' })}` : 'when its market opens'}`
               : d.words;
-    out.push({ id: `need:${d.kind}:${d.market}`, market: d.market, words, cost: d.cost, page });
+    out.push({
+      id: `need:${d.kind}:${d.market}`,
+      market: d.market,
+      words,
+      cost: d.cost,
+      ...(d.kind === 'near liquidation' ? { when: 'without its stop' } : {}),
+      act: page.k === 'exit' ? 'Set a stop' : 'Look at it',
+      page,
+    });
   }
   const money = (known(plug.money?.moves.read()) ?? [])
     .filter((m) => m.needs && !m.endedAt)
@@ -180,7 +196,9 @@ export function needs(plug: Plug): Need[] {
           ? `$${bare(m.amount)} waits for your code`
           : m.needs!.what === 'signature'
             ? `$${bare(m.amount)} waits for your signature`
-            : m.needs!.words,
+            : // why it waits is a long sentence, and the page behind it says it whole
+              `$${bare(m.amount)} waits for you`,
+      act: m.needs!.what === 'code' ? 'Enter code' : m.needs!.what === 'signature' ? 'Sign it' : 'Look at it',
     }));
   // A trade without a stop can cost the most. Then comes money that stands still, then the rest.
   return [...out.filter((n) => n.page.k === 'exit'), ...money, ...out.filter((n) => n.page.k !== 'exit')];

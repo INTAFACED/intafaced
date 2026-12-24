@@ -72,9 +72,10 @@ export const openOrders = own<VenueOrder[]>(
   (one) => `o:${one}`,
   (from, one, signal) => from.openOrders(one, signal),
 );
+/** Each with what its order was, which the old desk doesn't ask. The key begins as its own does, so that a new fill brings both again. */
 export const readFills = own<VenueFill[]>(
-  (one) => `f:${one}`,
-  (from, one, signal) => from.fills(one, since, signal),
+  (one) => `f:${one}:origins`,
+  (from, one, signal) => from.fills(one, since, signal, { origins: 'true' }),
 );
 export const balances = own(
   (one) => `b:${one}`,
@@ -432,17 +433,6 @@ export const past: Live<readonly Past[]> = live(whose, (get) =>
     }),
   ),
 );
-
-/** Which orders that are over were a stop or a target. */
-export function endings(get: Get): ReadonlyMap<string, 'stop' | 'target'> {
-  const rows = orNull(placed(get)) ?? [];
-  return new Map(
-    rows.flatMap(({ order }) => {
-      const { role } = orderOf(order, 0);
-      return role === 'stop' || role === 'target' ? [[orderId(order), role] as const] : [];
-    }),
-  );
-}
 
 // ---------------------------------------------------------------- what happened
 

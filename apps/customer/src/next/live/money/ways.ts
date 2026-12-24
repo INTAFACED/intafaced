@@ -4,6 +4,7 @@ import { depositCoin, type VenueDepositRoute, type VenueWithdrawalTerms } from '
 import { add, dec, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { Way, Where } from '../../plug/money';
+import { nameOf } from '../moves/sending/ways';
 import { has, type Answer } from '../store';
 import type { Coin, Network } from './have';
 
@@ -142,7 +143,7 @@ export function waysOf(all: WaysIn): Way[] {
   for (const way of ways) {
     const cost = costOf(way);
     const least = way.fees.networkFee.known ? add(cost ?? ZERO, CENT) : null;
-    const network = way.network ?? undefined;
+    const network = nameOf(way.chainId, way.network);
     out.push({
       id: `trading-wallet-${dollar}${way === ways[0] ? '' : `-${way.id}`}`,
       from: 'trading',
@@ -167,6 +168,7 @@ export function waysOf(all: WaysIn): Way[] {
     const [cost, kept] = [costOf(there), dec(all.into?.fee)];
     const fee = cost === null || kept === null ? null : add(cost, kept);
     const least = fee === null ? null : add(fee, CENT);
+    const onto = nameOf(there.chainId, there.network);
     out.push({
       id: `trading-spending-${dollar}`,
       from: 'trading',
@@ -187,7 +189,7 @@ export function waysOf(all: WaysIn): Way[] {
       needs: ['code', 'signature'],
       legs: 1,
       off: off(whyNot(least)),
-      ...(there.network ? { network: there.network } : {}),
+      ...(onto ? { network: onto } : {}),
       dangers: [],
     });
   }

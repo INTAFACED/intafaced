@@ -68,8 +68,8 @@ function headline(d: Draft) {
   // A part is never called the whole position: a waiting close keeps its amount when the position grows.
   if (d.do === 'close' && cmp(d.share, '1') < 0) return 'Close ' + pct(d.share, 2, false).replace('.00%', '%');
   if (d.do === 'open') return (d.side === 'long' ? 'Buy ' : 'Sell ') + base(d.market);
-  if (d.do === 'cancel' && d.orders === 'all') return 'Cancel all orders';
   // The button never says "all" when some stay open.
+  if (d.do === 'cancel' && d.orders === 'all') return d.market ? `Cancel ${base(d.market)} orders` : 'Cancel all orders';
   if (d.do === 'close all' && d.only) return 'Close ' + (d.only.length > 4 ? d.only.length + ' positions' : d.only.map(base).join(', '));
   if (d.do === 'close all' && d.except?.length) return 'Close all except ' + d.except.map(base).join(', ');
   return names[d.do];
@@ -986,6 +986,34 @@ function TradeResult({ id, since }: { id: string; since: number }) {
 const LATE: ReadonlySet<string> = new Set(['next.too_slow', 'next.review_old']);
 /** Slower than this, and the desk says so. */
 const SLOW = 3000;
+/** No review yet. What the person can allow right here is the button, and then the same order is reviewed again: nothing is typed twice. */
+function NotYet({ why, close, again }: { why: Refused; close: () => void; again: () => void }) {
+  const [asking, ask] = useState(false),
+    { next } = why;
+  return (
+    <>
+      <p className="statement" role="alert">
+        {why.words}
+      </p>
+      {next ? (
+        <button
+          className="primary"
+          disabled={asking}
+          onClick={() => {
+            ask(true);
+            void next.start().finally(again);
+          }}
+        >
+          {asking ? 'Waiting for your wallet' : next.words}
+        </button>
+      ) : (
+        <button className="primary" onClick={close}>
+          Go back
+        </button>
+      )}
+    </>
+  );
+}
 /** Until there is a review to see. */
 function Checking({ hold }: { hold?: RowHold | undefined }) {
   const online = useOnline(),
@@ -1210,14 +1238,7 @@ export function Review({
       {!sealed ? (
         <Checking hold={revision === 0 ? hold : undefined} />
       ) : 'refused' in sealed ? (
-        <>
-          <p className="statement" role="alert">
-            {sealed.words}
-          </p>
-          <button className="primary" onClick={close}>
-            Go back
-          </button>
-        </>
+        <NotYet why={sealed} close={close} again={refresh} />
       ) : late ? (
         <Late told={late} draft={draft} close={close} />
       ) : out ? (

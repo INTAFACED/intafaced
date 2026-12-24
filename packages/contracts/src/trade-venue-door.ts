@@ -542,6 +542,8 @@ export const venueFillSchema = z.object({
   realisedPnl: signedDecimalSchema.nullable(),
   filledAt: isoTime,
   positionBefore: signedDecimalSchema.optional(),
+  /** What its order was, when the read asked for it (`origins=true`). Absent: the venue no longer lists that order, so it isn't known. */
+  origin: venueOrderOriginSchema.optional(),
 });
 export type VenueFill = z.infer<typeof venueFillSchema>;
 

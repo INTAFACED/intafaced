@@ -105,7 +105,8 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
     sent.current = r.id;
     put('sending');
     navigator.vibrate?.(12);
-    const undo = undoOf(plug, r.draft);
+    const undo = undoOf(plug, r.draft),
+      since = Date.now();
     plug.send(r).then(
       (out) => {
         if (out.result === 'accepted') {
@@ -113,7 +114,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
           if (market && r.draft.do === 'close') leave({ kind: 'weekend', market });
         }
         put('sent');
-        afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words }, at));
+        afterLift(() => open({ k: 'done', draft: r.draft, out, words: r.words, since }, at));
       },
       () => {
         put('sent');
@@ -124,6 +125,7 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
               draft: r.draft,
               out: { result: 'unanswered', words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.' },
               words: r.words,
+              since,
             },
             at,
           ),
@@ -148,7 +150,9 @@ export function PhoneSure({ draft, at }: { draft: Draft; at: number }): JSX.Elem
         {b ? <Face of={b} share={m?.group === 'stock'} /> : <Sign of="check" />}
         <span>
           <b>{title}</b>
-          <small>{state === 'sent' ? 'Sent' : 'Look once, then hold to send'}</small>
+          <small>
+            {state === 'sent' ? 'Sent' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to send'}
+          </small>
         </span>
       </div>
       {no ? <p className="lead warn">{no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the price and the rules…'}</p>}
@@ -312,7 +316,9 @@ export function PhoneSureMoney({ draft, at }: { draft: MoneyDraft; at: number })
         <Sign of={draft.do === 'send' ? 'person' : 'between'} />
         <span>
           <b>{title}</b>
-          <small>{state === 'sent' ? 'Sent' : 'Look once, then hold to send'}</small>
+          <small>
+            {state === 'sent' ? 'Sent' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to send'}
+          </small>
         </span>
       </div>
       {no || bad ? <p className="lead warn">{bad ?? no}</p> : <p className="lead">{r ? plain(r.words) : 'Reading the rules…'}</p>}
@@ -499,7 +505,9 @@ export function PhoneSureSell({ ask, at }: { ask: SaleAsk; at: number }): JSX.El
         <Face of={ask.asset} />
         <span>
           <b>{`Sell ${name}`}</b>
-          <small>{state === 'sent' ? 'Sold' : 'Look once, then hold to sell'}</small>
+          <small>
+            {state === 'sent' ? 'Sold' : state === 'sending' ? 'On its way, no second press needed' : 'Look once, then hold to sell'}
+          </small>
         </span>
       </div>
       {bad ? <p className="lead warn">{bad}</p> : null}

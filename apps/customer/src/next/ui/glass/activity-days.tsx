@@ -44,7 +44,7 @@ const Blocks = memo(function Blocks({
   base(m: string): string;
 }): JSX.Element {
   return (
-    <span className={`a-blocks${lit ? ' lit' : ''}`}>
+    <span className={`a-blocks${lit ? ' lit' : ''}`} style={of.length > 16 ? { gap: 1 } : undefined}>
       {of.map((t) => {
         const v = Number(t.result),
           s = block(v, k);

@@ -163,7 +163,7 @@ export function createApiClient(
       let body: unknown;
       try {
         body = JSON.parse(await response.text());
-      } catch {
+      } catch (error) {
         if (!response.ok) {
           const reason: RefusalReason =
             response.status === 401
@@ -191,6 +191,8 @@ export function createApiClient(
             response.status,
           );
         }
+        // It stopped halfway, because the time ran out or the connection broke: that is no answer, not an unreadable one.
+        if (!(error instanceof SyntaxError)) throw error;
         return authoredRefusal(
           method === 'GET' ? 'invalid_response' : 'uncertain',
           { key: method === 'GET' ? 'unreadableRead' : 'unreadableWrite' },

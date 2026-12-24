@@ -89,8 +89,11 @@ export class Ghost {
       if (!inside(r)) return;
       const s = getComputedStyle(el);
       if (s.visibility === 'hidden') return;
-      const was = g.globalAlpha;
+      const was = g.globalAlpha,
+        toned = g.filter;
       g.globalAlpha = was * Number(s.opacity);
+      // a coin's sign shows through in the page's own tone, never in its maker's orange or olive
+      if (s.filter !== 'none') g.filter = s.filter;
       if (el instanceof HTMLCanvasElement || el instanceof HTMLImageElement) {
         try {
           g.drawImage(el, r.x, r.y, r.width, r.height);
@@ -98,6 +101,7 @@ export class Ghost {
           /* not there yet */
         }
         g.globalAlpha = was;
+        g.filter = toned;
         return;
       }
       if (el instanceof SVGElement) {
@@ -115,6 +119,7 @@ export class Ghost {
             g.restore();
           }
         g.globalAlpha = was;
+        g.filter = toned;
         return;
       }
       if (seen(s.backgroundColor)) {
@@ -134,6 +139,7 @@ export class Ghost {
         }
       for (const n of el.children) walk(n);
       g.globalAlpha = was;
+      g.filter = toned;
     };
     for (const el of root.querySelectorAll(':scope>main,:scope>.split,:scope>.pane')) walk(el);
   }
