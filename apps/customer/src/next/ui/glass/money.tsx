@@ -197,6 +197,13 @@ interface Slice {
   /** The whole sentence, where the name is shorter. */ words?: string;
   to: Page;
 }
+/** The same name where seven parts stand beside each other on a small screen; the whole name stays in the title. */
+const SHORT: Readonly<Record<string, string>> = {
+  'Dollars in trading': 'Dollars',
+  'Coins in trading': 'Coins',
+  'Behind your trades': 'Trades',
+  'Behind your orders': 'Orders',
+};
 const FREE: Record<Where, string> = { trading: 'Dollars in trading', wallet: 'Your wallet', spending: 'Spending' },
   STUCK: Partial<Record<Place['stuck'][number]['why'], string>> = {
     coins: 'Coins in trading',
@@ -281,12 +288,13 @@ function Total(): JSX.Element {
               <i key={x.id} className={x.is} style={{ flexGrow: toPixel(x.amount) / sum, '--i': i } as CSSProperties} />
             ))}
           </div>
-          <div className="m-keys">
+          <div className={`m-keys${slices.length > 6 ? ' most' : slices.length > 5 ? ' many' : ''}`}>
             {slices.map((x, i) => (
-              <button key={x.id} type="button" title={x.words} onClick={() => open('', x.to)}>
+              <button key={x.id} type="button" title={x.words ?? x.name} onClick={() => open('', x.to)}>
                 <span>
                   <i className={x.is} style={{ '--i': i } as CSSProperties} />
-                  {x.name}
+                  <em className="whole">{x.name}</em>
+                  <em className="brief">{SHORT[x.name] ?? x.name}</em>
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>

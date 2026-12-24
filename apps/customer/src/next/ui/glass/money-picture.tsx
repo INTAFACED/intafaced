@@ -8,7 +8,7 @@ import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Dec, Holding, Known, Plug } from '../../plug.ts';
 import type { Place, StuckPart, Way as Road, Where } from '../../plug/money.ts';
-import { SPENDING_STAYS, placesOf } from '../columns/can.ts';
+import { placesOf } from '../columns/can.ts';
 import {
   Face,
   Sign,
@@ -293,7 +293,7 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
   );
 });
 
-const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions: 'Behind your trades', orders: 'Behind your orders' };
+const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions: 'Behind trades', orders: 'Behind orders' };
 /** Its coins on one side, and on the other what holds its dollars: every trade and every order with what stands behind it. */
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),
@@ -397,19 +397,25 @@ function Held({
         <span className="n">{cash(amount)}</span>
       </p>
       {parts?.map((x) => {
-        const t = trades.find((q) => q.market === x.market && x.words.includes(q.side));
+        const t = trades.find((q) => q.market === x.market && x.words.includes(q.side)),
+          o = /^(Buy|Sell) (\S+) (\S+)(?: at (\S+))?$/.exec(x.words); // "Buy 0.5 ETH at 1,650" said like the trades above it
         return (
           <button
             key={x.id}
             type="button"
             className="item v-row"
+            title={x.words}
             style={{ '--size': toPixel(x.amount) / most } as CSSProperties}
             onClick={() => open('', x.market ? coinOf(plug, x.market) : { k: 'place', where: 'trading' })}
           >
             {x.market ? <Face of={baseOf(plug, x.market)} share={by.get(x.market)?.group === 'stock'} /> : <Sign of="line" />}
-            <span className="name">{x.words}</span>
+            <span className="name">
+              {o ? `${o[3]} ${o[1]!.toLowerCase()}` : x.words}
+              {o?.[4] ? <small>at {o[4]}</small> : null}
+            </span>
             {wide && t ? <Track id={t.market} /> : null}
             {t ? <span className={`n so ${tone(t.profit)}`}>{cash(t.profit, true)}</span> : null}
+            {o ? <span className="n so dim">{many(o[2]!, 5)}</span> : null}
             <span className="n">{cash(x.amount)}</span>
           </button>
         );
@@ -456,7 +462,7 @@ function Spending({ p, plan, lit, pour }: { p: Place | undefined; plan: Plan; li
       p={p}
       plan={plan}
       lit={lit}
-      more={moves ? 'Money you pay with' : SPENDING_STAYS.replace(/^.*?\. /, '')}
+      more={moves ? 'Money you pay with' : 'Can’t be moved from here yet'}
       aside={
         p && p.stuck.length ? (
           <span className="v-may">
