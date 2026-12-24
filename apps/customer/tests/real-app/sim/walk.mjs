@@ -9,7 +9,9 @@ const [, , id, out, which] = process.argv,
   t0 = Date.now(),
   say = (x) => (console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s] ${x}`), appendFileSync(`${out}/page.log`, `-- ${x}\n`)),
   axe = (...a) => {
-    const r = spawnSync(process.env.AXE, [...a.map(String), '--udid', id], { encoding: 'utf8', timeout: 40000 });
+    const b = Date.now(),
+      r = spawnSync(process.env.AXE, [...a.map(String), '--udid', id], { encoding: 'utf8', timeout: 40000 });
+    say(`${a[0]} took ${((Date.now() - b) / 1000).toFixed(1)} s`);
     if (r.status !== 0) say(`AXE ${a.join(' ')} -> ${r.status} ${(r.stderr || r.stdout || '').slice(0, 200)}`);
   },
   pic = (n) => {
@@ -21,8 +23,14 @@ const [, , id, out, which] = process.argv,
     say(`open ${path}`);
     await W8(8000);
   },
+  ask = async (what) => (await fetch(`${U}/__at?find=${encodeURIComponent(what)}`)).json(),
   at = async (what) => {
-    const r = await (await fetch(`${U}/__at?find=${encodeURIComponent(what)}`)).json();
+    let r = await ask(what);
+    for (let i = 0; i < 4 && !r.gone; i++) {
+      const again = await ask(what);
+      if (again.x === r.x && again.y === r.y) break;
+      r = again;
+    }
     if (r.gone) say(`NOT REACHABLE ${what}`);
     return r;
   },

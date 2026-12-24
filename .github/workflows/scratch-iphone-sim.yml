@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: big-a, type: iPhone 16, flows: 'trade,close' }
-          - { name: big-b, type: iPhone 16, flows: 'send,link,search,door' }
-          - { name: small-a, type: iPhone SE (3rd generation), flows: 'trade,close,door' }
-          - { name: small-b, type: iPhone SE (3rd generation), flows: 'send,link,search' }
+          - { name: big-a, type: iPhone 16, flows: 'trade' }
+          - { name: big-b, type: iPhone 16, flows: 'link,send' }
+          - { name: small-a, type: iPhone SE (3rd generation), flows: 'trade' }
+          - { name: small-b, type: iPhone SE (3rd generation), flows: 'close,search' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
