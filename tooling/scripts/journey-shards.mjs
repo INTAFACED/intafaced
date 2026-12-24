@@ -20,7 +20,7 @@ export function journeyIdOf(file) {
   return JOURNEY_FILE_ID.exec(String(file))?.[1] ?? null;
 }
 
-/** Every journey on the launch list. */
+/** Every journey on the launch list, the ones marked `after` too: people can still open them, so main still runs their walks. */
 export const readListedJourneyIds = (file = JOURNEYS_JSON) => new Set(JSON.parse(fs.readFileSync(file, 'utf8')).map((j) => j.id));
 
 export function journeyFiles(dir) {

@@ -1,13 +1,13 @@
 # How to build a journey
 
-A journey is something a person can do from start to end, and the test of the launch (project-state decision PR #5344). `docs/roadmap/journeys.json` holds the launch journeys and their steps. In the private project-state, `product/LAUNCH.md` has the words of each step and `product/AFTER-LAUNCH.md` has one line for each feature that comes later: write that one's steps when its turn comes. Read them with `gh api repos/INTAFACED/project-state/contents/product/LAUNCH.md -H 'Accept: application/vnd.github.raw'`. [`AGENTS.md`](../../AGENTS.md) wins over this page.
+A journey is something a person can do from start to end, and the test of the launch (project-state decision PR #5344). `docs/roadmap/journeys.json` holds the launch journeys and their steps. A journey marked `"after": "launch"` there isn't counted for the launch, but its walks still run and still have to pass (project-state decision PR #5610). In the private project-state, `product/LAUNCH.md` has the words of each step and `product/AFTER-LAUNCH.md` has one line for each feature that comes later: write that one's steps when its turn comes. Read them with `gh api repos/INTAFACED/project-state/contents/product/LAUNCH.md -H 'Accept: application/vnd.github.raw'`. [`AGENTS.md`](../../AGENTS.md) wins over this page.
 
 ## Start with the test
 
 1. **Write the journey's test first,** in `apps/customer/tests/real-app/<journey id>.pw.mjs`, with at least one test per step, titled `<journey id> #<n>`. Each checks what the step's words say the person sees and gets: what happens (an order placed, a balance moved), never exact wording, so a redesign doesn't break the test (the owner, 19 Dec 2026, project-state#5091).
 2. **It goes in with the first piece** and fails at the first step that isn't built. Keep the steps that aren't built cheap: stop at once when an earlier step left nothing, and give a check on an unbuilt room a short time limit.
 3. **Change what a step checks only when its words say something else,** and say why in the pull request. Never change a step's words to fit the code. When `journeys.json` renumbers steps, rename the titles in the same pull request.
-4. **A new step says whether it is about money:** `money: true` when it moves a balance, sends a payment, handles an order or checks that the books agree. A step that doesn't say counts as money. `waits` on a step names what someone outside has to offer before it can pass. The list shrinks, and a step gets that mark, only by the owner's decision (held by `tooling/ci/journey-list-guard.mjs`).
+4. **A new step says whether it is about money:** `money: true` when it moves a balance, sends a payment, handles an order or checks that the books agree. A step that doesn't say counts as money. `waits` on a step names what someone outside has to offer before it can pass. The list shrinks, a step gets that mark and a journey gets `after`, only by the owner's decision (held by `tooling/ci/journey-list-guard.mjs`).
 
 ## What has to be right the first time
 
