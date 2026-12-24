@@ -21,4 +21,4 @@ docker compose -f docker-compose.apps.yml --profile ai exec litellm \
 
 ## 4 What must not change
 
-The gateway never faces the internet (`expose`, never `ports`). Metering is ours (`UsageMeter` via `ledger-client`); the gateway's cost numbers are not a second money book. `mock` stays the default provider. Tool-calling guardrails stay in `svc-agents`, which refuses to boot on `upstream` with no base URL.
+The gateway never faces the internet (`expose`, never `ports`). Metering is ours (`crates/svc-agents/src/metering`, posted through svc-ledger); the gateway's cost numbers are not a second money book. `mock` stays the default provider. Tool-calling guardrails stay in `svc-agents`, which refuses to boot on `upstream` with no base URL.
